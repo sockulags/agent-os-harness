@@ -9,8 +9,22 @@ publish.workspace = true
 name = "harness"
 path = "src/main.rs"
 
+# Test support only: the scripted agent from harness-acp, built here so the CLI tests can start
+# it. Cargo exposes binaries to integration tests of their own package only.
+[[bin]]
+name = "harness-fake-agent"
+path = "../acp/src/bin/fake-acp-agent.rs"
+test = false
+doc = false
+
 [dependencies]
 harness-contracts = { path = "../contracts" }
+harness-core = { path = "../core" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

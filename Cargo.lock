@@ -274,6 +274,10 @@ name = "harness-cli"
 version = "0.0.1"
 dependencies = [
  "harness-contracts",
+ "harness-core",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -287,6 +291,13 @@ dependencies = [
 [[package]]
 name = "harness-core"
 version = "0.0.1"
+dependencies = [
+ "harness-acp",
+ "harness-contracts",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "hashbrown"

@@ -1,0 +1,73 @@
+//! Built-in provider definitions. A providers file can override or add to them.
+
+use harness_contracts::ProviderDefinition;
+
+fn npx() -> String {
+    // Rust only resolves `.exe` files on Windows, and npx ships as a `.cmd` there.
+    if cfg!(windows) { "npx.cmd" } else { "npx" }.to_owned()
+}
+
+pub fn builtin() -> Vec<ProviderDefinition> {
+    vec![
+        ProviderDefinition {
+            id: "claude".into(),
+            command: npx(),
+            args: vec![
+                "-y".into(),
+                "@agentclientprotocol/claude-agent-acp@latest".into(),
+            ],
+            env: Default::default(),
+            login_hint: Some("Sign in once with Claude Code: run `claude`, then `/login`.".into()),
+        },
+        ProviderDefinition {
+            id: "codex".into(),
+            command: npx(),
+            args: vec!["-y".into(), "@agentclientprotocol/codex-acp@latest".into()],
+            env: Default::default(),
+            login_hint: Some("Sign in once with the Codex CLI: `codex login`.".into()),
+        },
+        ProviderDefinition {
+            id: "gemini".into(),
+            command: "agy".into(),
+            args: vec!["acp".into()],
+            env: Default::default(),
+            login_hint: Some("Sign in once by opening Antigravity.".into()),
+        },
+    ]
+}
+
+/// Built-ins with `overrides` applied by id; unknown ids are added in order.
+pub fn merge(overrides: Vec<ProviderDefinition>) -> Vec<ProviderDefinition> {
+    let mut providers = builtin();
+    for provider in overrides {
+        match providers.iter_mut().find(|known| known.id == provider.id) {
+            Some(known) => *known = provider,
+            None => providers.push(provider),
+        }
+    }
+    providers
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overrides_replace_by_id_and_add_new_ones() {
+        let custom = ProviderDefinition {
+            id: "codex".into(),
+            command: "codex-acp".into(),
+            args: Vec::new(),
+            env: Default::default(),
+            login_hint: None,
+        };
+        let extra = ProviderDefinition {
+            id: "local".into(),
+            ..custom.clone()
+        };
+        let merged = merge(vec![custom, extra]);
+        let ids: Vec<&str> = merged.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["claude", "codex", "gemini", "local"]);
+        assert_eq!(merged[1].command, "codex-acp");
+    }
+}
