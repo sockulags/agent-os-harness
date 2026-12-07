@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use harness_contracts::{CapabilityMatrix, ProbeSettings, ProviderDefinition, VERSION};
-use harness_core::{matrix, probe, providers};
+use harness_core::{matrix, paths, probe, providers};
 
 const USAGE: &str = "usage:
   harness --version
@@ -128,6 +128,12 @@ fn run_probe(args: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     }
     println!("wrote {}", parsed.out.display());
+    if let Some(latest) = paths::latest_probe() {
+        match write_json(&latest, &capability) {
+            Ok(()) => println!("the app now shows this probe ({})", latest.display()),
+            Err(error) => eprintln!("{error}"),
+        }
+    }
     ExitCode::SUCCESS
 }
 
@@ -139,9 +145,19 @@ fn write_outputs(out: &PathBuf, capability: &CapabilityMatrix) -> Result<(), Str
     }
     std::fs::write(out, matrix::render(capability))
         .map_err(|error| format!("could not write {}: {error}", out.display()))?;
-    let json_path = out.with_extension("json");
+    write_json(&out.with_extension("json"), capability)
+}
+
+fn write_json(path: &Path, capability: &CapabilityMatrix) -> Result<(), String> {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+    }
     let json = serde_json::to_string_pretty(capability)
         .map_err(|error| format!("could not encode the matrix: {error}"))?;
-    std::fs::write(&json_path, json + "\n")
-        .map_err(|error| format!("could not write {}: {error}", json_path.display()))
+    std::fs::write(path, json + "\n")
+        .map_err(|error| format!("could not write {}: {error}", path.display()))
 }

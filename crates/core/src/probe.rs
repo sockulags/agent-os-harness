@@ -224,6 +224,7 @@ pub async fn probe_provider(
             .iter()
             .map(|id| CheckResult {
                 id: *id,
+                title: id.title().into(),
                 status: CheckStatus::NotReached,
                 detail: "not reached".into(),
                 ms: None,

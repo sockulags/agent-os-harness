@@ -26,6 +26,7 @@ fn probe(providers: &serde_json::Value, ids: &[&str]) -> (CapabilityMatrix, Stri
     std::fs::write(&providers_file, providers.to_string()).unwrap();
     let out = dir.path().join("docs").join("acp-capabilities.md");
     let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        .env("HARNESS_HOME", dir.path().join("home"))
         .arg("probe")
         .args(ids)
         .arg("--providers")
@@ -41,6 +42,8 @@ fn probe(providers: &serde_json::Value, ids: &[&str]) -> (CapabilityMatrix, Stri
     );
     let markdown = std::fs::read_to_string(&out).unwrap();
     let json = std::fs::read_to_string(out.with_extension("json")).unwrap();
+    let latest = std::fs::read_to_string(dir.path().join("home/probe/latest.json")).unwrap();
+    assert_eq!(latest, json, "the app's copy matches the matrix");
     (serde_json::from_str(&json).unwrap(), markdown)
 }
 
@@ -144,7 +147,9 @@ fn an_agent_that_writes_without_asking_fails_check_eight_and_names_the_mode() {
 
 #[test]
 fn an_unknown_provider_is_a_usage_error() {
+    let home = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_harness"))
+        .env("HARNESS_HOME", home.path())
         .args(["probe", "nobody"])
         .output()
         .unwrap();

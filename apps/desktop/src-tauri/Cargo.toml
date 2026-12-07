@@ -1,0 +1,29 @@
+[package]
+name = "harness-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "harness_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "harness-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+harness-contracts = { path = "../../../crates/contracts" }
+harness-core = { path = "../../../crates/core" }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

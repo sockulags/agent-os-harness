@@ -1,0 +1,50 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { Api } from "./api";
+import { App } from "./App";
+import { SAMPLE_MATRIX } from "./sample-matrix";
+
+function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never): Api {
+  return {
+    appVersion: async () => "1.2.3",
+    probeMatrix: async () => matrix,
+    themeOverride: async () => null,
+  };
+}
+
+afterEach(cleanup);
+
+describe("matrix page", () => {
+  it("shows the version and every check for every provider", async () => {
+    render(<App api={api(SAMPLE_MATRIX)} />);
+
+    expect(await screen.findByText("v1.2.3")).toBeTruthy();
+    const table = await screen.findByRole("table", { name: "Capability matrix" });
+    const headers = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
+    expect(headers).toEqual(["Check", "claude", "codex", "gemini"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(8);
+    const gateRow = rows[7];
+    expect(gateRow).toBeDefined();
+    const cells = within(gateRow as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(cells).toEqual(["Gate-refused write never reaches disk", "works", "broken", "not reached"]);
+  });
+
+  it("explains each provider's status and the mode Harness must use", async () => {
+    render(<App api={api(SAMPLE_MATRIX)} />);
+
+    const gemini = await screen.findByRole("region", { name: "gemini" });
+    expect(within(gemini).getByText("Status: not installed: `agy` was not found on PATH")).toBeTruthy();
+    const claude = screen.getByRole("region", { name: "claude" });
+    expect(within(claude).getByText("default").tagName).toBe("CODE");
+    expect(screen.getByText("Probe from 2026-12-07 on windows, Harness 0.0.1")).toBeTruthy();
+  });
+
+  it("says how to run a probe when there is none", async () => {
+    render(<App api={api(null)} />);
+
+    expect(await screen.findByText(/No probe yet/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
