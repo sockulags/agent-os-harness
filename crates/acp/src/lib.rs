@@ -1,1 +1,17 @@
 //! ACP client and process supervisor.
+//!
+//! Harness talks to every provider over ACP. Only the command line that starts an adapter is
+//! provider specific; everything else here is the protocol.
+
+mod connection;
+mod error;
+mod gate;
+mod sampler;
+mod supervisor;
+
+pub use agent_client_protocol_schema::v1 as schema;
+pub use connection::{AgentConnection, AgentEvent};
+pub use error::AcpError;
+pub use gate::{Gate, GateDecision, GateFuture, GateRequest};
+pub use sampler::Sampler;
+pub use supervisor::Supervisor;
