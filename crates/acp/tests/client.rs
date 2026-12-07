@@ -18,6 +18,7 @@ fn fake_provider(state: &Path) -> ProviderDefinition {
         command: env!("CARGO_BIN_EXE_fake-acp-agent").into(),
         args: Vec::new(),
         env: BTreeMap::from([("FAKE_ACP_STATE".into(), state.display().to_string())]),
+        login_hint: None,
     }
 }
 
@@ -283,6 +284,7 @@ async fn a_missing_command_is_a_spawn_error() {
         command: "harness-no-such-agent".into(),
         args: Vec::new(),
         env: BTreeMap::new(),
+        login_hint: None,
     };
     let mut supervisor =
         Supervisor::new([provider], &AgentsSettings::default(), allow_all(), events);

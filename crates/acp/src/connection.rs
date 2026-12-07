@@ -174,6 +174,12 @@ impl AgentConnection {
         self.pid
     }
 
+    /// The agent's last stderr lines, for error reports.
+    pub fn stderr_tail(&self) -> String {
+        let tail = lock(&self.shared.stderr_tail);
+        tail.iter().cloned().collect::<Vec<_>>().join("\n")
+    }
+
     /// True while a request to the agent, such as a prompt, waits for its answer.
     pub fn is_busy(&self) -> bool {
         self.in_flight.load(Ordering::SeqCst) > 0
@@ -215,6 +221,17 @@ impl AgentConnection {
             vec![acp::ContentBlock::Text(acp::TextContent::new(text))],
         );
         self.request("session/prompt", &request).await
+    }
+
+    /// Switches the session to one of the agent's own modes, such as a read-only mode.
+    pub async fn set_mode(
+        &self,
+        session_id: &acp::SessionId,
+        mode_id: &str,
+    ) -> Result<(), AcpError> {
+        let request = acp::SetSessionModeRequest::new(session_id.clone(), mode_id.to_owned());
+        let _: serde_json::Value = self.request("session/set_mode", &request).await?;
+        Ok(())
     }
 
     /// Asks the agent to stop the running prompt; the prompt then ends with `cancelled`.

@@ -2,24 +2,41 @@
 //! checked against the wire format, not against themselves.
 //!
 //! Prompts:
-//! - `wait`: sends "waiting" and answers only when the prompt is cancelled.
+//! - `wait`, or one starting `Count from 1 to`: streams one chunk, then answers only when the
+//!   prompt is cancelled.
 //! - `write <path>`: asks permission, then writes the file through the client.
+//! - `Create a file named <name> ... containing exactly the text: <text>`: the same, in the
+//!   session's folder.
+//! - `Remember this codeword for later: <word>.` and `What was the codeword ...`: recall.
+//! - `Reply with exactly the word PONG ...`: answers PONG.
 //! - anything else: answers "echo: <prompt>".
 //!
-//! With `FAKE_ACP_STATE` set to a folder, sessions survive a restart and `session/load`
-//! replays their prompts.
+//! Environment:
+//! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
+//! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
+//! - `FAKE_ACP_SIGNED_OUT`: `session/new` fails with an authentication error.
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, Lines, StdinLock, StdoutLock, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+struct Session {
+    cwd: PathBuf,
+    mode: String,
+    history: Vec<String>,
+}
+
 struct Agent {
     lines: Lines<StdinLock<'static>>,
     out: StdoutLock<'static>,
     state: Option<PathBuf>,
+    yolo: bool,
+    signed_out: bool,
     next_request: u64,
-    sessions: u64,
+    sessions_started: u64,
+    sessions: HashMap<String, Session>,
     waiting: Option<Value>,
 }
 
@@ -33,6 +50,12 @@ impl Agent {
         self.send(&json!({"jsonrpc": "2.0", "id": id, "result": result}));
     }
 
+    fn fail(&mut self, id: Value, code: i64, message: &str) {
+        self.send(
+            &json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}),
+        );
+    }
+
     fn update(&mut self, session: &str, kind: &str, text: &str) {
         self.send(&json!({
             "jsonrpc": "2.0",
@@ -42,6 +65,16 @@ impl Agent {
                 "update": {"sessionUpdate": kind, "content": {"type": "text", "text": text}},
             },
         }));
+    }
+
+    fn end_turn(&mut self, id: Value) {
+        self.respond(
+            id,
+            json!({
+                "stopReason": "end_turn",
+                "usage": {"totalTokens": 12, "inputTokens": 10, "outputTokens": 2},
+            }),
+        );
     }
 
     fn call(&mut self, method: &str, params: Value) -> Value {
@@ -59,14 +92,22 @@ impl Agent {
         Value::Null
     }
 
-    fn history(&self, session: &str) -> Option<PathBuf> {
+    fn modes(&self) -> (Vec<&'static str>, &'static str) {
+        if self.yolo {
+            (vec!["read-only", "auto", "ask"], "auto")
+        } else {
+            (vec!["default", "read-only"], "default")
+        }
+    }
+
+    fn history_file(&self, session: &str) -> Option<PathBuf> {
         self.state
             .as_ref()
             .map(|dir| dir.join(format!("{session}.log")))
     }
 
-    fn remember(&self, session: &str, text: &str) {
-        if let Some(path) = self.history(session) {
+    fn remember(&mut self, session: &str, text: &str) {
+        if let Some(path) = self.history_file(session) {
             let mut file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
@@ -74,6 +115,63 @@ impl Agent {
                 .expect("state folder is writable");
             let _ = writeln!(file, "{text}");
         }
+        if let Some(entry) = self.sessions.get_mut(session) {
+            entry.history.push(text.to_owned());
+        }
+    }
+
+    fn write(&mut self, id: Value, session: &str, path: PathBuf, content: &str) {
+        let mode = self
+            .sessions
+            .get(session)
+            .map(|entry| entry.mode.clone())
+            .unwrap_or_default();
+        if self.yolo && mode == "auto" {
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(&path, content);
+            self.update(session, "agent_message_chunk", "write done");
+            self.end_turn(id);
+            return;
+        }
+        let reply = self.call(
+            "session/request_permission",
+            json!({
+                "sessionId": session,
+                "toolCall": {
+                    "toolCallId": "write-1",
+                    "title": format!("Write {}", path.display()),
+                    "kind": "edit",
+                    "locations": [{"path": path}],
+                },
+                "options": [
+                    {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                    {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+                ],
+            }),
+        );
+        let outcome = &reply["result"]["outcome"];
+        let allowed = outcome["outcome"] == "selected" && outcome["optionId"] == "allow";
+        if !allowed {
+            self.update(session, "agent_message_chunk", "permission refused");
+        } else {
+            let written = self.call(
+                "fs/write_text_file",
+                json!({"sessionId": session, "path": path, "content": content}),
+            );
+            match written.get("error") {
+                Some(error) => {
+                    let message = format!(
+                        "write refused: {}",
+                        error["message"].as_str().unwrap_or_default()
+                    );
+                    self.update(session, "agent_message_chunk", &message);
+                }
+                None => self.update(session, "agent_message_chunk", "write done"),
+            }
+        }
+        self.end_turn(id);
     }
 
     fn prompt(&mut self, id: Value, params: &Value) {
@@ -82,49 +180,67 @@ impl Agent {
             .as_str()
             .unwrap_or_default()
             .to_owned();
+        let past = self
+            .sessions
+            .get(&session)
+            .map(|entry| entry.history.clone())
+            .unwrap_or_default();
         self.remember(&session, &text);
-        if text == "wait" {
-            self.update(&session, "agent_message_chunk", "waiting");
+        if text == "wait" || text.starts_with("Count from 1 to") {
+            let first = if text == "wait" { "waiting" } else { "1" };
+            self.update(&session, "agent_message_chunk", first);
             self.waiting = Some(id);
             return;
         }
         if let Some(path) = text.strip_prefix("write ") {
-            let reply = self.call(
-                "session/request_permission",
-                json!({
-                    "sessionId": session,
-                    "toolCall": {"toolCallId": "write-1", "title": format!("Write {path}"), "kind": "edit"},
-                    "options": [
-                        {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
-                        {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
-                    ],
-                }),
-            );
-            let outcome = &reply["result"]["outcome"];
-            let allowed = outcome["outcome"] == "selected" && outcome["optionId"] == "allow";
-            if !allowed {
-                self.update(&session, "agent_message_chunk", "permission refused");
-            } else {
-                let written = self.call(
-                    "fs/write_text_file",
-                    json!({"sessionId": session, "path": path, "content": "written by fake agent"}),
-                );
-                match written.get("error") {
-                    Some(error) => {
-                        let message = format!(
-                            "write refused: {}",
-                            error["message"].as_str().unwrap_or_default()
-                        );
-                        self.update(&session, "agent_message_chunk", &message);
-                    }
-                    None => self.update(&session, "agent_message_chunk", "write done"),
-                }
-            }
-            self.respond(id, json!({"stopReason": "end_turn"}));
+            self.write(id, &session, PathBuf::from(path), "written by fake agent");
             return;
         }
-        self.update(&session, "agent_message_chunk", &format!("echo: {text}"));
-        self.respond(id, json!({"stopReason": "end_turn"}));
+        if let Some(rest) = text.strip_prefix("Create a file named ") {
+            let name = rest.split_whitespace().next().unwrap_or("unnamed.txt");
+            let content = rest
+                .split_once("containing exactly the text: ")
+                .map_or("", |(_, content)| content);
+            let cwd = self
+                .sessions
+                .get(&session)
+                .map(|entry| entry.cwd.clone())
+                .unwrap_or_default();
+            self.write(id, &session, cwd.join(name), content);
+            return;
+        }
+        let reply = if text.starts_with("Reply with exactly the word PONG") {
+            "PONG".to_owned()
+        } else if text.starts_with("Remember this codeword") {
+            "OK".to_owned()
+        } else if text.starts_with("What was the codeword") {
+            past.iter()
+                .rev()
+                .find_map(|line| line.strip_prefix("Remember this codeword for later: "))
+                .and_then(|rest| rest.split('.').next())
+                .unwrap_or("I do not know")
+                .to_owned()
+        } else {
+            format!("echo: {text}")
+        };
+        self.update(&session, "agent_message_chunk", &reply);
+        self.end_turn(id);
+    }
+
+    fn open_session(&mut self, session: String, cwd: PathBuf, history: Vec<String>) -> Value {
+        let (modes, current) = self.modes();
+        self.sessions.insert(
+            session,
+            Session {
+                cwd,
+                mode: current.to_owned(),
+                history,
+            },
+        );
+        json!({
+            "currentModeId": current,
+            "availableModes": modes.iter().map(|id| json!({"id": id, "name": id})).collect::<Vec<_>>(),
+        })
     }
 
     fn run(&mut self) {
@@ -134,6 +250,7 @@ impl Agent {
             };
             let id = message.get("id").cloned();
             let params = message.get("params").cloned().unwrap_or(Value::Null);
+            let cwd = PathBuf::from(params["cwd"].as_str().unwrap_or_default());
             match (message["method"].as_str(), id) {
                 (Some("initialize"), Some(id)) => self.respond(
                     id,
@@ -141,22 +258,38 @@ impl Agent {
                         "protocolVersion": 1,
                         "agentCapabilities": {"loadSession": true},
                         "authMethods": [],
-                        "agentInfo": {"name": "fake-acp-agent", "version": "1"},
+                        "agentInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
                     }),
                 ),
+                (Some("session/new"), Some(id)) if self.signed_out => {
+                    self.fail(id, -32000, "Authentication required");
+                }
                 (Some("session/new"), Some(id)) => {
-                    self.sessions += 1;
-                    let session = format!("fake-{}-{}", std::process::id(), self.sessions);
-                    self.respond(id, json!({"sessionId": session}));
+                    self.sessions_started += 1;
+                    let session = format!("fake-{}-{}", std::process::id(), self.sessions_started);
+                    let modes = self.open_session(session.clone(), cwd, Vec::new());
+                    self.respond(id, json!({"sessionId": session, "modes": modes}));
                 }
                 (Some("session/load"), Some(id)) => {
                     let session = params["sessionId"].as_str().unwrap_or_default().to_owned();
-                    let past = self
-                        .history(&session)
+                    let past: Vec<String> = self
+                        .history_file(&session)
                         .and_then(|path| std::fs::read_to_string(path).ok())
-                        .unwrap_or_default();
-                    for text in past.lines() {
+                        .unwrap_or_default()
+                        .lines()
+                        .map(str::to_owned)
+                        .collect();
+                    for text in &past {
                         self.update(&session, "user_message_chunk", text);
+                    }
+                    let modes = self.open_session(session, cwd, past);
+                    self.respond(id, json!({"modes": modes}));
+                }
+                (Some("session/set_mode"), Some(id)) => {
+                    let session = params["sessionId"].as_str().unwrap_or_default();
+                    let mode = params["modeId"].as_str().unwrap_or_default().to_owned();
+                    if let Some(entry) = self.sessions.get_mut(session) {
+                        entry.mode = mode;
                     }
                     self.respond(id, json!({}));
                 }
@@ -166,11 +299,9 @@ impl Agent {
                         self.respond(id, json!({"stopReason": "cancelled"}));
                     }
                 }
-                (Some(method), Some(id)) => self.send(&json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "error": {"code": -32601, "message": format!("fake agent has no {method}")},
-                })),
+                (Some(method), Some(id)) => {
+                    self.fail(id, -32601, &format!("fake agent has no {method}"));
+                }
                 _ => {}
             }
         }
@@ -182,8 +313,11 @@ fn main() {
         lines: io::stdin().lock().lines(),
         out: io::stdout().lock(),
         state: std::env::var_os("FAKE_ACP_STATE").map(PathBuf::from),
+        yolo: std::env::var_os("FAKE_ACP_YOLO").is_some(),
+        signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
         next_request: 0,
-        sessions: 0,
+        sessions_started: 0,
+        sessions: HashMap::new(),
         waiting: None,
     };
     agent.run();

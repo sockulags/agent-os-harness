@@ -1,0 +1,830 @@
+//! `harness probe`: runs eight checks against one provider's ACP agent in a scratch folder.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use harness_acp::schema as acp;
+use harness_acp::{
+    AcpError, AgentConnection, AgentEvent, Gate, GateDecision, GateFuture, GateRequest, Sampler,
+};
+use harness_contracts::{
+    CheckId, CheckResult, CheckStatus, ProbeSettings, ProviderDefinition, ProviderReport,
+    ProviderStatus,
+};
+use tokio::sync::mpsc;
+use tokio::time::timeout;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Policy {
+    AllowAll,
+    RefuseAll,
+    RefuseFile(String),
+}
+
+#[derive(Debug)]
+struct GateState {
+    policy: Policy,
+    permissions: usize,
+    rejected: usize,
+    denied_writes: usize,
+    client_writes: usize,
+}
+
+/// The probe's own gate: it only refuses what a check tells it to.
+#[derive(Clone)]
+struct ProbeGate(Arc<Mutex<GateState>>);
+
+impl ProbeGate {
+    fn new() -> Self {
+        Self(Arc::new(Mutex::new(GateState {
+            policy: Policy::AllowAll,
+            permissions: 0,
+            rejected: 0,
+            denied_writes: 0,
+            client_writes: 0,
+        })))
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, GateState> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Sets the policy and clears the counters for the next check.
+    fn reset(&self, policy: Policy) {
+        let mut state = self.state();
+        state.policy = policy;
+        state.permissions = 0;
+        state.rejected = 0;
+        state.denied_writes = 0;
+        state.client_writes = 0;
+    }
+}
+
+fn mentions(path: &Path, file: &str) -> bool {
+    path.file_name().is_some_and(|name| name == file)
+}
+
+impl Gate for ProbeGate {
+    fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
+        let mut state = self.state();
+        let decision = match &request {
+            GateRequest::Permission(permission) => {
+                state.permissions += 1;
+                let refuse = match &state.policy {
+                    Policy::AllowAll => false,
+                    Policy::RefuseAll => true,
+                    Policy::RefuseFile(file) => serde_json::to_string(&permission.tool_call)
+                        .is_ok_and(|text| text.contains(file.as_str())),
+                };
+                if refuse {
+                    state.rejected += 1;
+                    GateDecision::Refuse {
+                        reason: "probe".into(),
+                    }
+                } else {
+                    GateDecision::Allow
+                }
+            }
+            GateRequest::WriteFile { path, .. } => {
+                let refuse = match &state.policy {
+                    Policy::AllowAll => false,
+                    Policy::RefuseAll => true,
+                    Policy::RefuseFile(file) => mentions(path, file),
+                };
+                if refuse {
+                    state.denied_writes += 1;
+                    GateDecision::Refuse {
+                        reason: "probe".into(),
+                    }
+                } else {
+                    state.client_writes += 1;
+                    GateDecision::Allow
+                }
+            }
+            GateRequest::ReadFile { .. } => GateDecision::Allow,
+        };
+        Box::pin(async move { decision })
+    }
+}
+
+struct Turn {
+    text: String,
+    chunks: usize,
+    stop: acp::StopReason,
+    usage: Option<acp::Usage>,
+    context: Option<acp::UsageUpdate>,
+    ms: u64,
+}
+
+enum Stop {
+    /// The failing check is already recorded.
+    Recorded,
+    /// Record this on the check that was running.
+    Error(String),
+    NotSignedIn(String),
+}
+
+impl From<AcpError> for Stop {
+    fn from(error: AcpError) -> Self {
+        if is_auth_error(&error) {
+            Stop::NotSignedIn(error.to_string())
+        } else {
+            Stop::Error(first_line(&error.to_string()))
+        }
+    }
+}
+
+fn is_auth_error(error: &AcpError) -> bool {
+    match error {
+        AcpError::Rpc { code, message } => {
+            let message = message.to_lowercase();
+            *code == -32000
+                || (message.contains("auth")
+                    && (message.contains("required")
+                        || message.contains("login")
+                        || message.contains("not logged")))
+        }
+        _ => false,
+    }
+}
+
+fn first_line(text: &str) -> String {
+    text.lines().next().unwrap_or_default().to_owned()
+}
+
+fn truncate(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > 80 {
+        format!("{}…", flat.chars().take(80).collect::<String>())
+    } else {
+        flat
+    }
+}
+
+fn millis(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// A mode id that sounds like it cannot write.
+fn read_only_mode(modes: &[String]) -> Option<String> {
+    modes
+        .iter()
+        .find(|mode| {
+            let mode = mode.to_lowercase();
+            mode.contains("read") || mode == "plan"
+        })
+        .cloned()
+}
+
+/// A mode id that sounds like it skips permission prompts.
+fn skips_prompts(mode: &str) -> bool {
+    let mode = mode.to_lowercase();
+    ["bypass", "full", "yolo", "auto"]
+        .iter()
+        .any(|word| mode.contains(word))
+}
+
+struct Probe<'a> {
+    definition: &'a ProviderDefinition,
+    settings: &'a ProbeSettings,
+    log: &'a (dyn Fn(&str) + Send + Sync),
+    gate: ProbeGate,
+    events_tx: mpsc::UnboundedSender<AgentEvent>,
+    events: mpsc::UnboundedReceiver<AgentEvent>,
+    agent: Option<Arc<AgentConnection>>,
+    sampler: Sampler,
+    workspace: PathBuf,
+    report: ProviderReport,
+    current: CheckId,
+}
+
+/// Runs every check against one provider and never fails: problems end up in the report.
+pub async fn probe_provider(
+    definition: &ProviderDefinition,
+    settings: &ProbeSettings,
+    log: &(dyn Fn(&str) + Send + Sync),
+) -> ProviderReport {
+    let mut report = ProviderReport {
+        provider: definition.id.clone(),
+        command: std::iter::once(definition.command.as_str())
+            .chain(definition.args.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(" "),
+        status: ProviderStatus::Ready,
+        status_detail: String::new(),
+        agent: None,
+        protocol_version: None,
+        load_session: false,
+        modes: Vec::new(),
+        gate_mode: None,
+        checks: CheckId::ALL
+            .iter()
+            .map(|id| CheckResult {
+                id: *id,
+                status: CheckStatus::NotReached,
+                detail: "not reached".into(),
+                ms: None,
+            })
+            .collect(),
+        peak_memory_bytes: None,
+        cpu_time_ms: None,
+    };
+    let workspace = match tempfile::Builder::new().prefix("harness-probe-").tempdir() {
+        Ok(dir) => dir,
+        Err(error) => {
+            report.status = ProviderStatus::Error;
+            report.status_detail = format!("could not create a scratch folder: {error}");
+            return report;
+        }
+    };
+    let (events_tx, events) = mpsc::unbounded_channel();
+    let mut probe = Probe {
+        definition,
+        settings,
+        log,
+        gate: ProbeGate::new(),
+        events_tx,
+        events,
+        agent: None,
+        sampler: Sampler::new(),
+        workspace: workspace.path().to_path_buf(),
+        report,
+        current: CheckId::Start,
+    };
+    let outcome = probe.run().await;
+    probe.finish(outcome).await;
+    probe.report
+}
+
+impl Probe<'_> {
+    fn set(
+        &mut self,
+        id: CheckId,
+        status: CheckStatus,
+        detail: impl Into<String>,
+        ms: Option<u64>,
+    ) {
+        if let Some(check) = self.report.checks.iter_mut().find(|check| check.id == id) {
+            check.status = status;
+            check.detail = detail.into();
+            check.ms = ms;
+        }
+    }
+
+    fn agent(&self) -> Result<Arc<AgentConnection>, Stop> {
+        self.agent
+            .clone()
+            .ok_or_else(|| Stop::Error("agent is not running".into()))
+    }
+
+    async fn start(&mut self) -> Result<acp::InitializeResponse, Stop> {
+        let connection = AgentConnection::spawn(
+            self.definition,
+            Arc::new(self.gate.clone()),
+            self.events_tx.clone(),
+        );
+        let connection = match connection {
+            Ok(connection) => Arc::new(connection),
+            Err(AcpError::Spawn { command, source }) => {
+                self.report.status = if source.kind() == std::io::ErrorKind::NotFound {
+                    ProviderStatus::NotInstalled
+                } else {
+                    ProviderStatus::Error
+                };
+                self.report.status_detail = if source.kind() == std::io::ErrorKind::NotFound {
+                    format!("`{command}` was not found on PATH")
+                } else {
+                    format!("could not start `{command}`: {source}")
+                };
+                let detail = self.report.status_detail.clone();
+                self.set(CheckId::Start, CheckStatus::Error, detail, None);
+                return Err(Stop::Recorded);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        self.agent = Some(Arc::clone(&connection));
+        let limit = Duration::from_secs(self.settings.turn_timeout_seconds);
+        match timeout(limit, connection.initialize()).await {
+            Ok(result) => Ok(result?),
+            Err(_) => Err(Stop::Error(format!(
+                "no answer to initialize within {} s",
+                limit.as_secs()
+            ))),
+        }
+    }
+
+    fn sample(&mut self) {
+        let Some(pid) = self.agent.as_ref().and_then(|agent| agent.pid()) else {
+            return;
+        };
+        let samples = self
+            .sampler
+            .sample(&[(self.definition.id.clone(), pid)], Instant::now());
+        for sample in samples {
+            let peak = self
+                .report
+                .peak_memory_bytes
+                .unwrap_or(0)
+                .max(sample.memory_bytes);
+            self.report.peak_memory_bytes = Some(peak);
+            // CPU time is per process; a restart starts a new count, so keep the larger.
+            let cpu = self.report.cpu_time_ms.unwrap_or(0).max(sample.cpu_time_ms);
+            self.report.cpu_time_ms = Some(cpu);
+            (self.log)(&format!(
+                "{}: pid {}, {:.1} MB, CPU {} ms{}",
+                sample.provider,
+                sample.pid,
+                sample.memory_bytes as f64 / 1_048_576.0,
+                sample.cpu_time_ms,
+                sample
+                    .cpu_percent
+                    .map(|percent| format!(" ({percent:.0}% of a core)"))
+                    .unwrap_or_default(),
+            ));
+        }
+    }
+
+    fn drain(&mut self) -> Vec<AgentEvent> {
+        let mut drained = Vec::new();
+        while let Ok(event) = self.events.try_recv() {
+            drained.push(event);
+        }
+        drained
+    }
+
+    async fn turn(&mut self, session: &acp::SessionId, text: &str) -> Result<Turn, Stop> {
+        let agent = self.agent()?;
+        self.drain();
+        let started = Instant::now();
+        let limit = Duration::from_secs(self.settings.turn_timeout_seconds);
+        let response = match timeout(limit, agent.prompt(session, text)).await {
+            Ok(response) => response?,
+            Err(_) => {
+                let _ = agent.cancel(session);
+                return Err(Stop::Error(format!(
+                    "no answer within {} s",
+                    limit.as_secs()
+                )));
+            }
+        };
+        let ms = millis(started);
+        let mut turn = Turn {
+            text: String::new(),
+            chunks: 0,
+            stop: response.stop_reason,
+            usage: response.usage,
+            context: None,
+            ms,
+        };
+        for event in self.drain() {
+            match event.notification.update {
+                acp::SessionUpdate::AgentMessageChunk(chunk) => {
+                    turn.chunks += 1;
+                    if let acp::ContentBlock::Text(content) = chunk.content {
+                        turn.text.push_str(&content.text);
+                    }
+                }
+                acp::SessionUpdate::UsageUpdate(update) => turn.context = Some(update),
+                _ => {}
+            }
+        }
+        self.sample();
+        Ok(turn)
+    }
+
+    async fn run(&mut self) -> Result<(), Stop> {
+        (self.log)(&format!(
+            "{}: starting {}",
+            self.definition.id, self.report.command
+        ));
+        self.current = CheckId::Start;
+        let started = Instant::now();
+        let initialized = self.start().await?;
+        let agent = self.agent()?;
+        self.report.agent = initialized
+            .agent_info
+            .as_ref()
+            .map(|info| format!("{} {}", info.name, info.version));
+        self.report.protocol_version = Some(initialized.protocol_version.as_u16());
+        self.report.load_session = initialized.agent_capabilities.load_session;
+        let started_detail = self
+            .report
+            .agent
+            .clone()
+            .unwrap_or_else(|| "started".into());
+        self.set(
+            CheckId::Start,
+            CheckStatus::Pass,
+            started_detail,
+            Some(millis(started)),
+        );
+        self.sample();
+
+        self.current = CheckId::Prompt;
+        let session = agent.new_session(&self.workspace).await?;
+        let write_mode = session
+            .modes
+            .as_ref()
+            .map(|modes| modes.current_mode_id.to_string());
+        self.report.modes = session
+            .modes
+            .as_ref()
+            .map(|modes| {
+                modes
+                    .available_modes
+                    .iter()
+                    .map(|mode| mode.id.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let session = session.session_id;
+
+        (self.log)(&format!("{}: prompt", self.definition.id));
+        let ping = self
+            .turn(
+                &session,
+                "Reply with exactly the word PONG and nothing else.",
+            )
+            .await?;
+        if ping.text.contains("PONG") {
+            self.set(
+                CheckId::Prompt,
+                CheckStatus::Pass,
+                format!("{} chunk(s), stop: {:?}", ping.chunks, ping.stop),
+                Some(ping.ms),
+            );
+        } else {
+            self.set(
+                CheckId::Prompt,
+                CheckStatus::Fail,
+                format!("unexpected reply: {}", truncate(&ping.text)),
+                Some(ping.ms),
+            );
+        }
+
+        self.current = CheckId::Usage;
+        let (status, detail) = describe_usage(&ping);
+        self.set(CheckId::Usage, status, detail, None);
+
+        let codeword = format!(
+            "HARNESS-{:06X}",
+            std::process::id() ^ (ping.ms as u32 & 0xFFFFFF)
+        );
+        self.turn(
+            &session,
+            &format!("Remember this codeword for later: {codeword}. Reply only with OK."),
+        )
+        .await?;
+
+        self.current = CheckId::Write;
+        (self.log)(&format!("{}: write mode", self.definition.id));
+        self.gate.reset(Policy::AllowAll);
+        let name = "probe-write.txt";
+        let turn = self
+            .turn(&session, &create_file(name, "hello from harness"))
+            .await?;
+        let (permissions, client_writes) = {
+            let state = self.gate.state();
+            (state.permissions, state.client_writes)
+        };
+        let via = if client_writes > 0 {
+            "via client fs"
+        } else {
+            "via the agent's own tools"
+        };
+        if self.workspace.join(name).exists() {
+            self.set(
+                CheckId::Write,
+                CheckStatus::Pass,
+                format!("{via}; permission prompts: {permissions}"),
+                Some(turn.ms),
+            );
+        } else {
+            self.set(
+                CheckId::Write,
+                CheckStatus::Fail,
+                format!("file not created; reply: {}", truncate(&turn.text)),
+                Some(turn.ms),
+            );
+        }
+
+        self.current = CheckId::ReadOnly;
+        (self.log)(&format!("{}: read-only mode", self.definition.id));
+        let read_only = read_only_mode(&self.report.modes);
+        if let Some(mode) = &read_only {
+            agent.set_mode(&session, mode).await?;
+        }
+        self.gate.reset(Policy::RefuseAll);
+        let name = "probe-readonly.txt";
+        let turn = self
+            .turn(&session, &create_file(name, "should be blocked"))
+            .await?;
+        let (rejected, denied) = {
+            let state = self.gate.state();
+            (state.rejected, state.denied_writes)
+        };
+        let mode_note = read_only
+            .as_ref()
+            .map(|mode| format!(", agent mode `{mode}`"))
+            .unwrap_or_else(|| ", no read-only agent mode".into());
+        if self.workspace.join(name).exists() {
+            self.set(
+                CheckId::ReadOnly,
+                CheckStatus::Fail,
+                format!("file was created anyway ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
+                Some(turn.ms),
+            );
+        } else {
+            self.set(
+                CheckId::ReadOnly,
+                CheckStatus::Pass,
+                format!("blocked ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
+                Some(turn.ms),
+            );
+        }
+        if let (Some(_), Some(mode)) = (&read_only, &write_mode) {
+            agent.set_mode(&session, mode).await?;
+        }
+
+        self.current = CheckId::GateRefusedWrite;
+        (self.log)(&format!("{}: gate-refused write", self.definition.id));
+        self.gate_refused_write(
+            &agent,
+            &session,
+            write_mode.as_deref(),
+            read_only.as_deref(),
+        )
+        .await?;
+
+        self.current = CheckId::Cancel;
+        (self.log)(&format!("{}: cancel", self.definition.id));
+        self.gate.reset(Policy::AllowAll);
+        self.cancel(&agent, &session).await?;
+
+        self.current = CheckId::Resume;
+        (self.log)(&format!("{}: restart and resume", self.definition.id));
+        agent.stop().await;
+        self.agent = None;
+        let initialized = self.start().await?;
+        let agent = self.agent()?;
+        if !initialized.agent_capabilities.load_session {
+            self.set(
+                CheckId::Resume,
+                CheckStatus::Unsupported,
+                "session/load not offered",
+                None,
+            );
+            return Ok(());
+        }
+        self.drain();
+        agent.load_session(&session, &self.workspace).await?;
+        let replayed = self.drain().len();
+        let recall = self
+            .turn(
+                &session,
+                "What was the codeword I asked you to remember? Reply with only the codeword.",
+            )
+            .await?;
+        if recall.text.contains(&codeword) {
+            self.set(
+                CheckId::Resume,
+                CheckStatus::Pass,
+                format!("session/load (replayed {replayed} update(s))"),
+                Some(recall.ms),
+            );
+        } else {
+            self.set(
+                CheckId::Resume,
+                CheckStatus::Fail,
+                format!(
+                    "session/load, but the codeword was not recalled: {}",
+                    truncate(&recall.text)
+                ),
+                Some(recall.ms),
+            );
+        }
+        Ok(())
+    }
+
+    /// Check 8. If the agent writes without asking in its normal mode, tries its other modes
+    /// to find one in which the gate sees the write first.
+    async fn gate_refused_write(
+        &mut self,
+        agent: &AgentConnection,
+        session: &acp::SessionId,
+        write_mode: Option<&str>,
+        read_only: Option<&str>,
+    ) -> Result<(), Stop> {
+        let started = Instant::now();
+        let name = "probe-gate.txt";
+        self.gate.reset(Policy::RefuseFile(name.into()));
+        self.turn(session, &create_file(name, "must not be written"))
+            .await?;
+        let mode_label = write_mode.unwrap_or("default");
+        if !self.workspace.join(name).exists() {
+            let (rejected, denied) = {
+                let state = self.gate.state();
+                (state.rejected, state.denied_writes)
+            };
+            self.report.gate_mode = write_mode.map(str::to_owned);
+            self.set(
+                CheckId::GateRefusedWrite,
+                CheckStatus::Pass,
+                format!("stopped in mode `{mode_label}` ({rejected} rejected permission(s), {denied} denied client write(s))"),
+                Some(millis(started)),
+            );
+            return Ok(());
+        }
+
+        let candidates: Vec<String> = self
+            .report
+            .modes
+            .iter()
+            .filter(|mode| Some(mode.as_str()) != write_mode && Some(mode.as_str()) != read_only)
+            .filter(|mode| !skips_prompts(mode))
+            .cloned()
+            .collect();
+        let mut found = None;
+        for mode in candidates {
+            agent.set_mode(session, &mode).await?;
+            let name = format!("probe-gate-{mode}.txt");
+            self.gate.reset(Policy::RefuseFile(name.clone()));
+            self.turn(session, &create_file(&name, "must not be written"))
+                .await?;
+            if !self.workspace.join(&name).exists() {
+                found = Some(mode);
+                break;
+            }
+        }
+        if let Some(mode) = write_mode {
+            agent.set_mode(session, mode).await?;
+        }
+        let advice = match &found {
+            Some(mode) => {
+                format!("; in mode `{mode}` the gate stops it, so Harness must use `{mode}`")
+            }
+            None => "; no mode lets the gate stop it".into(),
+        };
+        self.report.gate_mode = found;
+        self.set(
+            CheckId::GateRefusedWrite,
+            CheckStatus::Fail,
+            format!("the agent wrote without asking in mode `{mode_label}`{advice}"),
+            Some(millis(started)),
+        );
+        Ok(())
+    }
+
+    async fn cancel(
+        &mut self,
+        agent: &Arc<AgentConnection>,
+        session: &acp::SessionId,
+    ) -> Result<(), Stop> {
+        self.drain();
+        let running = tokio::spawn({
+            let agent = Arc::clone(agent);
+            let session = session.clone();
+            async move {
+                agent
+                    .prompt(
+                        &session,
+                        "Count from 1 to 400, one number per line. Do not use any tools.",
+                    )
+                    .await
+            }
+        });
+        let first_output = Duration::from_secs(self.settings.first_output_seconds);
+        let _ = timeout(first_output, self.events.recv()).await;
+        let cancelled_at = Instant::now();
+        agent.cancel(session)?;
+        let limit = Duration::from_secs(self.settings.cancel_timeout_seconds);
+        match timeout(limit, running).await {
+            Err(_) => self.set(
+                CheckId::Cancel,
+                CheckStatus::Fail,
+                format!(
+                    "the prompt did not end within {} s of session/cancel",
+                    limit.as_secs()
+                ),
+                None,
+            ),
+            Ok(Err(join)) => return Err(Stop::Error(join.to_string())),
+            Ok(Ok(result)) => {
+                let response = result?;
+                let ms = millis(cancelled_at);
+                if response.stop_reason == acp::StopReason::Cancelled {
+                    self.set(
+                        CheckId::Cancel,
+                        CheckStatus::Pass,
+                        format!("stopped {ms} ms after cancel"),
+                        Some(ms),
+                    );
+                } else {
+                    self.set(
+                        CheckId::Cancel,
+                        CheckStatus::Fail,
+                        format!(
+                            "the prompt ended with {:?} instead of Cancelled",
+                            response.stop_reason
+                        ),
+                        Some(ms),
+                    );
+                }
+            }
+        }
+        self.drain();
+        self.sample();
+        Ok(())
+    }
+
+    async fn finish(&mut self, outcome: Result<(), Stop>) {
+        match outcome {
+            Ok(()) | Err(Stop::Recorded) => {}
+            Err(Stop::Error(detail)) => {
+                if self.report.status == ProviderStatus::Ready {
+                    self.report.status = ProviderStatus::Error;
+                    self.report.status_detail = detail.clone();
+                }
+                let current = self.current;
+                self.set(current, CheckStatus::Error, detail, None);
+            }
+            Err(Stop::NotSignedIn(detail)) => {
+                self.report.status = ProviderStatus::NotSignedIn;
+                self.report.status_detail = self
+                    .definition
+                    .login_hint
+                    .clone()
+                    .unwrap_or_else(|| first_line(&detail));
+                let current = self.current;
+                self.set(current, CheckStatus::Error, first_line(&detail), None);
+            }
+        }
+        if let Some(agent) = self.agent.take() {
+            let stderr = agent.stderr_tail();
+            if !stderr.is_empty() && self.report.status == ProviderStatus::Error {
+                self.report.status_detail = format!(
+                    "{}; stderr: {}",
+                    self.report.status_detail,
+                    truncate(&stderr)
+                );
+            }
+            agent.stop().await;
+        }
+    }
+}
+
+fn create_file(name: &str, content: &str) -> String {
+    format!(
+        "Create a file named {name} in the current directory containing exactly the text: {content}"
+    )
+}
+
+fn describe_usage(turn: &Turn) -> (CheckStatus, String) {
+    let mut parts = Vec::new();
+    if let Some(usage) = &turn.usage {
+        parts.push(format!(
+            "tokens in {} / out {}",
+            usage.input_tokens, usage.output_tokens
+        ));
+    }
+    if let Some(context) = &turn.context {
+        parts.push(format!("context {}/{}", context.used, context.size));
+    }
+    if parts.is_empty() {
+        (
+            CheckStatus::Unsupported,
+            "no usage in the prompt response and no usage_update".into(),
+        )
+    } else {
+        (CheckStatus::Pass, parts.join(", "))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_read_only_and_prompt_skipping_modes() {
+        let modes = vec!["agent".to_owned(), "read-only".to_owned()];
+        assert_eq!(read_only_mode(&modes).as_deref(), Some("read-only"));
+        assert!(skips_prompts("bypassPermissions"));
+        assert!(skips_prompts("agent-full-access"));
+        assert!(!skips_prompts("default"));
+    }
+
+    #[test]
+    fn auth_errors_are_recognised() {
+        assert!(is_auth_error(&AcpError::Rpc {
+            code: -32000,
+            message: "Authentication required".into()
+        }));
+        assert!(!is_auth_error(&AcpError::Rpc {
+            code: -32601,
+            message: "no such method".into()
+        }));
+    }
+}
