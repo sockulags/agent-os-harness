@@ -3,11 +3,13 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// How to start one provider's ACP agent. Only the command line is provider specific.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDefinition {
     pub id: String,
@@ -22,11 +24,13 @@ pub struct ProviderDefinition {
 }
 
 /// The `agents` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentsSettings {
     /// Seconds an agent process may sit unused before Harness stops it.
     #[serde(default = "default_idle_stop_seconds")]
+    #[ts(type = "number")]
     pub idle_stop_seconds: u64,
 }
 
@@ -43,17 +47,21 @@ impl Default for AgentsSettings {
 }
 
 /// The `probe` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeSettings {
     /// Longest wait for one prompt to finish.
     #[serde(default = "default_turn_timeout_seconds")]
+    #[ts(type = "number")]
     pub turn_timeout_seconds: u64,
     /// Longest wait for the first streamed output before the cancel check cancels anyway.
     #[serde(default = "default_first_output_seconds")]
+    #[ts(type = "number")]
     pub first_output_seconds: u64,
     /// Longest wait for a prompt to end after `session/cancel`.
     #[serde(default = "default_cancel_timeout_seconds")]
+    #[ts(type = "number")]
     pub cancel_timeout_seconds: u64,
 }
 
@@ -80,7 +88,8 @@ impl Default for ProbeSettings {
 }
 
 /// The eight probe checks, in the order the matrix shows them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum CheckId {
     Start,
@@ -119,7 +128,8 @@ impl CheckId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum CheckStatus {
     Pass,
@@ -129,16 +139,20 @@ pub enum CheckStatus {
     NotReached,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckResult {
     pub id: CheckId,
+    pub title: String,
     pub status: CheckStatus,
     pub detail: String,
+    #[ts(type = "number | null")]
     pub ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum ProviderStatus {
     Ready,
@@ -148,7 +162,8 @@ pub enum ProviderStatus {
 }
 
 /// What the probe found for one provider.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderReport {
     pub provider: String,
@@ -164,12 +179,15 @@ pub struct ProviderReport {
     /// write turns in this mode. Absent when no mode let the gate stop it.
     pub gate_mode: Option<String>,
     pub checks: Vec<CheckResult>,
+    #[ts(type = "number | null")]
     pub peak_memory_bytes: Option<u64>,
+    #[ts(type = "number | null")]
     pub cpu_time_ms: Option<u64>,
 }
 
 /// The dated result of one `harness probe` run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityMatrix {
     pub date: String,
@@ -179,13 +197,16 @@ pub struct CapabilityMatrix {
 }
 
 /// One reading of an agent process's resource use.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessSample {
     pub provider: String,
     pub pid: u32,
+    #[ts(type = "number")]
     pub memory_bytes: u64,
     /// CPU time the process has used since it started.
+    #[ts(type = "number")]
     pub cpu_time_ms: u64,
     /// Share of one core used since the previous sample; absent on the first sample.
     pub cpu_percent: Option<f32>,

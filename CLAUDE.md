@@ -15,9 +15,11 @@
   `Intent-Unit: <intent-id>/<unit-key>`. Keep the change inside the unit's boundaries.
 - Before claiming a unit done, run its ground truth and the repository checks and paste the exact
   commands and results in the pull request.
-- Repository checks: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
-  `cargo test`, `pnpm --dir apps/desktop test` once the app exists, `git diff --check`. CI runs
-  them on Windows and Linux.
+- Repository checks: `pnpm --dir apps/desktop build` (the Tauri crate embeds the built UI, so
+  run it before cargo), `pnpm --dir apps/desktop test`, `cargo fmt --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test` (it also regenerates the UI's types in
+  `apps/desktop/src/contracts`; commit them), `git diff --check`. CI runs them on Windows and
+  Linux.
 - Never commit secrets, agent logins, or anything from `~/.harness`.
 
 ## Code
