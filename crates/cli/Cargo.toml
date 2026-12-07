@@ -1,0 +1,16 @@
+[package]
+name = "harness-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "harness"
+path = "src/main.rs"
+
+[dependencies]
+harness-contracts = { path = "../contracts" }
+
+[lints]
+workspace = true
