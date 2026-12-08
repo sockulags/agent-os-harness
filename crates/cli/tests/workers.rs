@@ -76,6 +76,32 @@ impl World {
         let project = root.path().join("e-forms");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
+        std::fs::create_dir_all(work.join("playbooks")).unwrap();
+        std::fs::write(work.join("playbooks").join("feature.md"), "# feature").unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.test",
+                "commit",
+                "-q",
+                "-m",
+                "start",
+            ],
+        ] {
+            assert!(
+                std::process::Command::new("git")
+                    .arg("-C")
+                    .arg(&project)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
         let agent_state = root.path().join("agent-state");
         std::fs::create_dir_all(&agent_state).unwrap();
         Self {
@@ -303,7 +329,6 @@ async fn delegate_refuses_what_it_cannot_start() {
         .await;
     let script = [
         call("delegate", json!({"role": "coordinator", "brief": "x"})),
-        call("delegate", json!({"role": "builder", "brief": "x"})),
         call("delegate", json!({"role": "judge", "brief": "x"})),
         call("delegate", json!({"role": "reader", "brief": " "})),
         call("wait_workers", json!({"ids": ["w9"]})),
@@ -314,7 +339,7 @@ async fn delegate_refuses_what_it_cannot_start() {
         .unwrap();
     let main = agent_text(&world.entries(&session), None).join("\n");
     assert!(main.contains("no role named `coordinator`"), "{main}");
-    assert!(main.contains("a builder needs its own worktree"), "{main}");
+
     assert!(
         main.contains("roles.judge names the provider `missing`"),
         "{main}"
@@ -368,5 +393,86 @@ async fn workers_beyond_the_limit_queue_and_a_stopped_one_reads_stopped() {
         })
         .await;
     assert_eq!(states(&ended), [WorkerState::Stopped, WorkerState::Stopped]);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_began() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let outside = world.project.join("outside.txt");
+    let summary = world
+        .project
+        .join(".agent-os")
+        .join("evidence")
+        .join("f1")
+        .join("summary.md");
+    let script = [
+        "plan: playbooks/feature.md; build; review".to_owned(),
+        call(
+            "delegate",
+            json!({"role": "builder", "brief": format!("Create a file named feature.txt containing exactly the text: new feature\nwrite {}", outside.display())}),
+        ),
+        call("wait_workers", json!({"ids": ["w1"]})),
+        call("accept_worker", json!({"id": "w1"})),
+        call(
+            "begin_stage",
+            json!({"journey": "something-new", "stage": "feature", "run": "f1"}),
+        ),
+        call("accept_worker", json!({"id": "w1"})),
+        call("accept_worker", json!({"id": "w1"})),
+        call("delegate", json!({"role": "reviewer", "brief": "say fine"})),
+        format!("write {}", summary.display()),
+    ]
+    .join("\n");
+    let (session, outcome) =
+        ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    assert_eq!(outcome.missing, None);
+
+    assert_eq!(
+        std::fs::read_to_string(world.project.join("feature.txt")).unwrap(),
+        "new feature"
+    );
+    assert!(
+        !outside.exists(),
+        "the builder could not write outside its worktree"
+    );
+    let entries = world.entries(&session);
+    let main = agent_text(&entries, None).join("\n");
+    let waited: Value =
+        serde_json::from_str(&main[main.find("[{").unwrap()..main.find("}]").unwrap() + 2])
+            .unwrap();
+    assert_eq!(waited[0]["files"], json!(["feature.txt"]));
+    let mut rest = main.as_str();
+    for part in [
+        "so the run must have begun",
+        "applied w1's changes to the project: feature.txt",
+        "w1's changes are in the project already",
+        "a reviewer may not run on fake, which built in this run",
+    ] {
+        let at = rest
+            .find(part)
+            .unwrap_or_else(|| panic!("{part} in {main}"));
+        rest = &rest[at + part.len()..];
+    }
+    assert!(entries.iter().any(|entry| entry.worker.as_deref() == Some("w1")
+        && matches!(&entry.event, ThreadEvent::Gate { rule, decision: Decision::Refused, .. } if rule == "worker-change")));
+
+    assert_eq!(
+        session.hub().state().phase,
+        harness_contracts::RunPhase::Ended
+    );
+    let trees = world
+        .root
+        .path()
+        .join("home")
+        .join("worktrees")
+        .join(session.id());
+    assert!(
+        !trees.join("w1").exists(),
+        "the builder's worktree went with the run"
+    );
     session.close().await;
 }

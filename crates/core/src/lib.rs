@@ -14,3 +14,4 @@ pub mod settings;
 pub mod update;
 pub mod view;
 pub mod workers;
+pub mod worktree;

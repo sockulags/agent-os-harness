@@ -21,7 +21,7 @@ use harness_contracts::{
 use tokio::sync::{mpsc, oneshot};
 
 use crate::ledger::{LedgerError, Thread, ThreadStore};
-use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler};
+use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
 use crate::workers::{WorkerContext, Workers};
 use serde_json::Value;
@@ -177,6 +177,16 @@ impl ToolHandler for ThreadTools {
         let workers = self.workers.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            // Accepting a builder's work changes the project, which the run must allow first.
+            if tool == "accept_worker" && hub.state().phase != RunPhase::Begun {
+                let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: reason.to_owned(),
+                });
+                return ToolOutcome::refused(reason);
+            }
             match workers.call(&tool, &arguments).await {
                 Some(outcome) => {
                     hub.record(ThreadEvent::ToolUse {
@@ -463,6 +473,7 @@ impl ThreadSession {
             main_provider: provider.id.clone(),
             project: cwd.clone(),
             work_skill,
+            worktrees: deps.home.join("worktrees").join(&worker_id),
             mcp: Arc::clone(&deps.mcp),
             record: Arc::new(move |worker, event| {
                 let _ = lock(&worker_ledger).append_from(worker, event);
@@ -782,6 +793,9 @@ impl ThreadSession {
                 }
             }
         };
+        if self.hub.state().phase == RunPhase::Ended {
+            self.workers.run_ended();
+        }
         lock(&self.thread).save_run_state(&self.hub.state())?;
         self.last_turn = Instant::now();
         Ok(outcome)

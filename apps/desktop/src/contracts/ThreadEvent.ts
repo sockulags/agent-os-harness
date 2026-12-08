@@ -10,4 +10,8 @@ export type ThreadEvent = { "type": "sessionStarted", sessionId: string, mode: s
 /**
  * Whether Harness could set the model the role asks for.
  */
-modelSet: boolean, } | { "type": "workerFinished", worker: string, state: WorkerState, report: string, };
+modelSet: boolean, } | { "type": "workerFinished", worker: string, state: WorkerState, report: string, 
+/**
+ * Files a builder changed in its worktree, relative to the project.
+ */
+files: Array<string>, };

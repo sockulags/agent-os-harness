@@ -164,6 +164,9 @@ pub enum ThreadEvent {
         worker: String,
         state: WorkerState,
         report: String,
+        /// Files a builder changed in its worktree, relative to the project.
+        #[serde(default)]
+        files: Vec<String>,
     },
 }
 

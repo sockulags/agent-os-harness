@@ -24,6 +24,7 @@ use tokio::sync::{Notify, Semaphore, mpsc};
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{EVIDENCE, command_of, gate_event, real};
+use crate::worktree::{self, Worktree};
 
 /// Writes one event to the thread's ledger, tagged with the worker when there is one.
 pub type WorkerRecorder = Arc<dyn Fn(Option<&str>, ThreadEvent) + Send + Sync>;
@@ -44,6 +45,8 @@ pub struct WorkerContext {
     pub project: PathBuf,
     /// The beta's `skills/work/` folder.
     pub work_skill: PathBuf,
+    /// Where this thread's builders get their worktrees.
+    pub worktrees: PathBuf,
     pub mcp: Arc<McpServer>,
     pub record: WorkerRecorder,
 }
@@ -52,6 +55,8 @@ struct Entry {
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     stop_asked: bool,
+    worktree: Option<Worktree>,
+    accepted: bool,
 }
 
 struct Inner {
@@ -91,15 +96,35 @@ impl Workers {
             .retain(|_, entry| !entry.status.state.finished());
     }
 
+    /// Spec 36: removes finished builders' worktrees when the run ends, unless they are kept.
+    pub fn run_ended(&self) {
+        if self.0.context.settings.workers.keep_worktrees {
+            return;
+        }
+        let trees: Vec<Worktree> = self
+            .table()
+            .values_mut()
+            .filter(|entry| entry.status.state.finished())
+            .filter_map(|entry| entry.worktree.take())
+            .collect();
+        for tree in trees {
+            if let Err(reason) = tree.remove(&self.0.context.project) {
+                (self.0.context.record)(
+                    None,
+                    ThreadEvent::Error {
+                        message: format!("could not remove {}: {reason}", tree.path.display()),
+                    },
+                );
+            }
+        }
+    }
+
     /// Spec 31 to 33: checks the role and starts the worker in the background.
     pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
         let context = &self.0.context;
         let role = Role::from_name(role).ok_or_else(|| {
             format!("no role named `{role}`; roles are reader, builder, verifier, reviewer, judge")
         })?;
-        if role == Role::Builder {
-            return Err("a builder needs its own worktree, which this Harness version does not make yet. Write the change yourself and have a reviewer check it.".into());
-        }
         if brief.trim().is_empty() {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
@@ -143,6 +168,17 @@ impl Workers {
         let prompt = worker_prompt(&context.work_skill, role, brief)?;
 
         let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
+        let worktree = if role == Role::Builder {
+            Some(worktree::create(
+                &context.project,
+                &context.worktrees.join(&id),
+            )?)
+        } else {
+            None
+        };
+        let cwd = worktree
+            .as_ref()
+            .map_or_else(|| context.project.clone(), |tree| tree.path.clone());
         let status = WorkerStatus {
             id: id.clone(),
             role,
@@ -160,6 +196,8 @@ impl Workers {
                 status: status.clone(),
                 live: None,
                 stop_asked: false,
+                worktree,
+                accepted: false,
             },
         );
         let workers = self.clone();
@@ -173,7 +211,7 @@ impl Workers {
             }
             workers.set_state(&id, WorkerState::Running);
             let result = workers
-                .run(&id, &definition, &assignment, choice.mode, &prompt)
+                .run(&id, &definition, &assignment, choice.mode, &cwd, &prompt)
                 .await;
             workers.finish(&id, result).await;
         });
@@ -196,17 +234,28 @@ impl Workers {
     }
 
     fn finish_now(&self, id: &str, state: WorkerState, report: String) {
-        if let Some(entry) = self.table().get_mut(id) {
-            entry.status.state = state;
-            entry.status.report = Some(report.clone());
-            entry.live = None;
-        }
+        let files = {
+            let mut table = self.table();
+            match table.get_mut(id) {
+                Some(entry) => {
+                    if let Some(tree) = &entry.worktree {
+                        entry.status.files = tree.changed_files().unwrap_or_default();
+                    }
+                    entry.status.state = state;
+                    entry.status.report = Some(report.clone());
+                    entry.live = None;
+                    entry.status.files.clone()
+                }
+                None => Vec::new(),
+            }
+        };
         (self.0.context.record)(
             None,
             ThreadEvent::WorkerFinished {
                 worker: id.to_owned(),
                 state,
                 report,
+                files,
             },
         );
         self.0.changed.notify_waiters();
@@ -240,6 +289,7 @@ impl Workers {
         definition: &ProviderDefinition,
         assignment: &RoleAssignment,
         mode: Option<String>,
+        cwd: &Path,
         prompt: &str,
     ) -> Result<String, String> {
         let context = &self.0.context;
@@ -249,6 +299,7 @@ impl Workers {
         let gate = WorkerGate::new(
             assignment.role,
             &context.project,
+            cwd,
             &context.settings,
             Arc::clone(&tagged),
         )?;
@@ -270,7 +321,7 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let created = agent
-                .new_session(&context.project, vec![context.mcp.acp_server(&tools)])
+                .new_session(cwd, vec![context.mcp.acp_server(&tools)])
                 .await
                 .map_err(|error| error.to_string())?;
             let session = created.session_id.clone();
@@ -397,6 +448,33 @@ impl Workers {
             .collect()
     }
 
+    /// Spec 32: brings a finished builder's changes into the project's working tree.
+    pub fn accept(&self, id: &str) -> Result<Vec<String>, String> {
+        let mut table = self.table();
+        let entry = table
+            .get_mut(id)
+            .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+        if entry.status.role != Role::Builder {
+            return Err(format!(
+                "{id} is a {}, and only a builder's changes can be accepted",
+                entry.status.role.name()
+            ));
+        }
+        if entry.status.state != WorkerState::Done {
+            return Err(format!("{id} has not finished its task"));
+        }
+        if entry.accepted {
+            return Err(format!("{id}'s changes are in the project already"));
+        }
+        let tree = entry
+            .worktree
+            .as_ref()
+            .ok_or_else(|| format!("{id}'s worktree is gone"))?;
+        let files = tree.accept(&self.0.context.project)?;
+        entry.accepted = true;
+        Ok(files)
+    }
+
     /// Cancels the worker's turn; it then stops and reads as stopped.
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let mut table = self.table();
@@ -453,6 +531,19 @@ impl Workers {
                         })
                         .collect();
                     ToolOutcome::ok(Value::Array(answers).to_string())
+                }
+            }
+            "accept_worker" => {
+                let id = arguments["id"].as_str().unwrap_or_default();
+                match self.accept(id) {
+                    Ok(files) if files.is_empty() => {
+                        ToolOutcome::ok(format!("{id} changed no file"))
+                    }
+                    Ok(files) => ToolOutcome::ok(format!(
+                        "applied {id}'s changes to the project: {}. Read the diff and run the check yourself.",
+                        files.join(", ")
+                    )),
+                    Err(reason) => ToolOutcome::refused(reason),
                 }
             }
             "stop_worker" => {
@@ -637,6 +728,8 @@ fn plain<T: serde::Serialize>(value: &T) -> String {
 struct WorkerGate {
     role: Role,
     evidence: PathBuf,
+    /// Where the worker works: a builder's worktree, else the project.
+    cwd: PathBuf,
     refuse: Vec<Regex>,
     record: Tagged,
 }
@@ -645,6 +738,7 @@ impl WorkerGate {
     fn new(
         role: Role,
         project: &Path,
+        cwd: &Path,
         settings: &Settings,
         record: Tagged,
     ) -> Result<Self, String> {
@@ -664,6 +758,7 @@ impl WorkerGate {
         Ok(Self {
             role,
             evidence: real(&project.join(EVIDENCE)),
+            cwd: real(cwd),
             refuse,
             record,
         })
@@ -700,8 +795,16 @@ impl WorkerGate {
                     )
                 })
             }
-            // Builders are confined to their worktree once they can start.
-            Role::Builder => Some("a builder works only in its own worktree".into()),
+            Role::Builder => {
+                let outside =
+                    paths.is_empty() || paths.iter().any(|path| !real(path).starts_with(&self.cwd));
+                outside.then(|| {
+                    format!(
+                        "A builder changes files only in its own worktree, {}.",
+                        self.cwd.display()
+                    )
+                })
+            }
         };
         self.decide("worker-change", subject, refusal)
     }
@@ -813,6 +916,7 @@ mod tests {
             main_provider: "claude".into(),
             project: dir.path().to_path_buf(),
             work_skill: dir.path().to_path_buf(),
+            worktrees: dir.path().join("worktrees"),
             mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
             record: Arc::new(|_, _| {}),
         });
@@ -832,6 +936,8 @@ mod tests {
                 },
                 live: None,
                 stop_asked: false,
+                worktree: None,
+                accepted: false,
             },
         );
         (dir, workers)
