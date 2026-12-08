@@ -234,15 +234,19 @@ details.line summary {
 }
 
 .activity {
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
   color: var(--color-text-muted);
 }
 
 .activitySummary {
   cursor: pointer;
-  padding: var(--space-1) var(--space-3);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   list-style-position: inside;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .activitySummary:hover {

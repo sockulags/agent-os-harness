@@ -21,7 +21,7 @@ export const SAMPLE_THREAD: ThreadView = {
     { type: "user", text: "Why does the address form lose the postcode?" },
     {
       type: "activity",
-      summary: "1 Harness call",
+      summary: "read_playbook",
       steps: [
         {
           type: "harnessTool",
@@ -40,7 +40,7 @@ export const SAMPLE_THREAD: ThreadView = {
     },
     {
       type: "activity",
-      summary: "1 Harness call",
+      summary: "begin_stage",
       steps: [
         {
           type: "harnessTool",
