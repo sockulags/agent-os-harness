@@ -153,6 +153,43 @@ pub struct SettingChange {
     pub undoes: Option<u64>,
 }
 
+/// A log line with what the settings page needs to offer Undo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LoggedChange {
+    pub change: SettingChange,
+    pub can_undo: bool,
+    #[ts(type = "number | null")]
+    pub undone_by: Option<u64>,
+}
+
+/// One key of the effective settings, as the settings page lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingValue {
+    /// A dotted path such as `workers.maxParallel`.
+    pub key: String,
+    /// The value as JSON.
+    pub value: String,
+    /// The global file sets it; otherwise it is the default.
+    pub in_file: bool,
+    pub locked: bool,
+}
+
+/// Spec 53: what the settings page shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsPage {
+    pub global_file: String,
+    pub log_file: String,
+    pub values: Vec<SettingValue>,
+    /// Newest first.
+    pub log: Vec<LoggedChange>,
+}
+
 /// The `threads` settings section.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

@@ -21,6 +21,11 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
+    settingsPage: async () => {
+      throw new Error("no settings in this test");
+    },
+    changeSetting: async () => undefined,
+    undoSettingChange: async () => undefined,
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {
