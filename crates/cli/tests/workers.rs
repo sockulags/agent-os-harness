@@ -254,7 +254,8 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
             .unwrap_or_else(|| panic!("{part} in {reader}"));
         rest = &rest[at + part.len()..];
     }
-    let refused: Vec<(&str, &str)> = entries
+    // The two workers run at once, so only each worker's own order is fixed.
+    let mut refused: Vec<(&str, &str)> = entries
         .iter()
         .filter_map(|entry| match &entry.event {
             ThreadEvent::Gate {
@@ -265,6 +266,7 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
             _ => None,
         })
         .collect();
+    refused.sort_by_key(|(worker, _)| *worker);
     assert_eq!(
         refused,
         [
