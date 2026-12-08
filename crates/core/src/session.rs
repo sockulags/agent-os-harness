@@ -21,7 +21,11 @@ use harness_contracts::{
 use tokio::sync::{mpsc, oneshot};
 
 use crate::ledger::{LedgerError, Thread, ThreadStore};
+<<<<<<< HEAD
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
+=======
+use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler};
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
 use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
 use crate::workers::{WorkerContext, Workers};
 use serde_json::Value;
@@ -177,6 +181,7 @@ impl ToolHandler for ThreadTools {
         let workers = self.workers.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+<<<<<<< HEAD
             // Accepting a builder's work changes the project, which the run must allow first.
             if tool == "accept_worker" && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
@@ -187,6 +192,8 @@ impl ToolHandler for ThreadTools {
                 });
                 return ToolOutcome::refused(reason);
             }
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
             match workers.call(&tool, &arguments).await {
                 Some(outcome) => {
                     hub.record(ThreadEvent::ToolUse {
@@ -473,7 +480,10 @@ impl ThreadSession {
             main_provider: provider.id.clone(),
             project: cwd.clone(),
             work_skill,
+<<<<<<< HEAD
             worktrees: deps.home.join("worktrees").join(&worker_id),
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
             mcp: Arc::clone(&deps.mcp),
             record: Arc::new(move |worker, event| {
                 let _ = lock(&worker_ledger).append_from(worker, event);

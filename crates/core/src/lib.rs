@@ -14,4 +14,7 @@ pub mod settings;
 pub mod update;
 pub mod view;
 pub mod workers;
+<<<<<<< HEAD
 pub mod worktree;
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8

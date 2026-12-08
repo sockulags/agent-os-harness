@@ -332,6 +332,7 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+<<<<<<< HEAD
             "name": "accept_worker",
             "description": "Apply a finished builder's changes to the project's working tree. Refused when the project changed one of those files meanwhile.",
             "inputSchema": {
@@ -341,6 +342,8 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
             "name": "stop_worker",
             "description": "Stop a worker's turn and its process.",
             "inputSchema": {

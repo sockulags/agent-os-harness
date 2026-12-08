@@ -76,6 +76,7 @@ impl World {
         let project = root.path().join("e-forms");
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
+<<<<<<< HEAD
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
         std::fs::write(work.join("playbooks").join("feature.md"), "# feature").unwrap();
         for args in [
@@ -102,6 +103,8 @@ impl World {
                     .success()
             );
         }
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
         let agent_state = root.path().join("agent-state");
         std::fs::create_dir_all(&agent_state).unwrap();
         Self {
@@ -329,6 +332,10 @@ async fn delegate_refuses_what_it_cannot_start() {
         .await;
     let script = [
         call("delegate", json!({"role": "coordinator", "brief": "x"})),
+<<<<<<< HEAD
+=======
+        call("delegate", json!({"role": "builder", "brief": "x"})),
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
         call("delegate", json!({"role": "judge", "brief": "x"})),
         call("delegate", json!({"role": "reader", "brief": " "})),
         call("wait_workers", json!({"ids": ["w9"]})),
@@ -339,7 +346,11 @@ async fn delegate_refuses_what_it_cannot_start() {
         .unwrap();
     let main = agent_text(&world.entries(&session), None).join("\n");
     assert!(main.contains("no role named `coordinator`"), "{main}");
+<<<<<<< HEAD
 
+=======
+    assert!(main.contains("a builder needs its own worktree"), "{main}");
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
     assert!(
         main.contains("roles.judge names the provider `missing`"),
         "{main}"
@@ -395,6 +406,7 @@ async fn workers_beyond_the_limit_queue_and_a_stopped_one_reads_stopped() {
     assert_eq!(states(&ended), [WorkerState::Stopped, WorkerState::Stopped]);
     session.close().await;
 }
+<<<<<<< HEAD
 
 #[tokio::test]
 async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_began() {
@@ -476,3 +488,5 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
     );
     session.close().await;
 }
+=======
+>>>>>>> 09e71a862880afe7a698011d6313c938902f4cb8
