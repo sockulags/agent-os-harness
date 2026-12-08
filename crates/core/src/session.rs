@@ -461,6 +461,30 @@ type Live = Arc<Mutex<Option<(Arc<AgentConnection>, acp::SessionId)>>>;
 pub struct Canceller(Live);
 
 impl Canceller {
+    /// Spec 56: the main agent's provider and process id while its process runs.
+    pub fn process(&self) -> Option<(String, u32)> {
+        let live = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (agent, _) = live.as_ref()?;
+        Some((agent.provider().to_owned(), agent.pid()?))
+    }
+
+    /// Spec 57: stops the running turn and the agent's process. The next message starts the
+    /// agent again and loads its session.
+    pub async fn stop_process(&self) {
+        let live = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some((agent, session)) = live {
+            let _ = agent.cancel(&session);
+            agent.stop().await;
+        }
+    }
+
     pub fn cancel(&self) {
         let live = self
             .0

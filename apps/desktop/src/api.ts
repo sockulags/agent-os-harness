@@ -1,6 +1,7 @@
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
@@ -34,6 +35,10 @@ export interface Api {
   agentOsSource(): Promise<AgentOsSource>;
   /** Fetches the newest commit of the chosen ref, for threads that start from now on. */
   fetchAgentOs(): Promise<AgentOsSource>;
+  /** Spec 56: one sample of Harness and the running agents. */
+  resources(): Promise<Resources>;
+  /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
+  stopProcess(thread: string, worker: string | null): Promise<void>;
   /** Probes every provider again; the result also becomes the latest probe. */
   runProbe(): Promise<CapabilityMatrix>;
   /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
@@ -71,6 +76,8 @@ export const tauriApi: Api = {
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
   agentOsSource: () => call<AgentOsSource>("agent_os_source"),
   fetchAgentOs: () => call<AgentOsSource>("fetch_agent_os"),
+  resources: () => call<Resources>("resources"),
+  stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: () => call<CapabilityMatrix>("run_probe"),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
