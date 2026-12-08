@@ -46,6 +46,125 @@ impl Default for AgentsSettings {
     }
 }
 
+/// What a thread is, kept beside its ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadMeta {
+    pub id: String,
+    pub title: String,
+    /// The provider of the main agent.
+    pub provider: String,
+    /// The project folder, if the thread has one.
+    pub project: Option<String>,
+    pub created_at: String,
+    /// The agent's ACP session, once it has one, for `session/load` after a restart.
+    pub session_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    Allowed,
+    Refused,
+    /// Waiting for Lucas's answer on a card.
+    Asked,
+}
+
+/// One thing that happened in a thread. The thread view is built from these and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ThreadEvent {
+    SessionStarted {
+        session_id: String,
+        mode: Option<String>,
+    },
+    UserMessage {
+        text: String,
+    },
+    AgentMessage {
+        text: String,
+    },
+    AgentThought {
+        text: String,
+    },
+    ToolCall {
+        id: String,
+        title: String,
+        kind: String,
+        status: String,
+    },
+    ToolCallUpdate {
+        id: String,
+        status: Option<String>,
+        title: Option<String>,
+    },
+    /// The agent's task list, as ACP plan entries.
+    Plan {
+        entries: Vec<String>,
+    },
+    /// A permission request, client file access or MCP call the gate decided.
+    Gate {
+        rule: String,
+        subject: String,
+        decision: Decision,
+        reason: String,
+    },
+    /// A Harness MCP tool call and a short account of its result.
+    ToolUse {
+        tool: String,
+        arguments: String,
+        result: String,
+    },
+    StageBegun {
+        run: String,
+        journey: String,
+        stage: String,
+    },
+    RunEnded {
+        run: String,
+    },
+    Card {
+        id: String,
+        question: String,
+        options: Vec<String>,
+    },
+    CardAnswer {
+        id: String,
+        answer: String,
+    },
+    TurnEnded {
+        stop_reason: String,
+    },
+    Usage {
+        #[ts(type = "number")]
+        input_tokens: u64,
+        #[ts(type = "number")]
+        output_tokens: u64,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// A ledger line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerEntry {
+    /// Counts from 1 in each thread.
+    #[ts(type = "number")]
+    pub seq: u64,
+    pub at: String,
+    pub event: ThreadEvent,
+}
+
 /// The `updates` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
