@@ -1,6 +1,6 @@
 ---
 intent: 2026-12-harness
-rev: 3
+rev: 4
 built_on: intent@1
 status: draft
 ---
@@ -247,12 +247,28 @@ Claude. Still one thread at a time.
     and to the roles each entry names. This is how Basis tools reach a thread, without Harness
     depending on Basis.
 
+### A thread Lucas can work in (rev 4, after Lucas looked at the phase 2 screenshots)
+
+45. The thread view folds the steps between two messages into one activity line that counts
+    what happened (files read, edits, commands, Harness calls, thoughts) and opens to the single
+    steps. Gate refusals, cards, stage markers and errors stay on their own lines. The task list
+    shows once, its latest version, above the conversation.
+46. Starting a thread, Lucas picks the main agent's model among the models the probe saw the
+    provider offer, or leaves the provider's default. The thread keeps the choice and sets it
+    again when the session is loaded after a restart.
+47. Starting a thread, Lucas picks a trust level, kept with the thread: `ask` (every change and
+    every command of the main agent waits for his yes on a card, once the run rules allow it),
+    `standard` (only commands matching `gate.confirmPatterns` wait) or `full` (no command
+    waits). The run rules and the worker refusals hold at every level. The setting
+    `threads.defaultTrust` (standard) is preselected.
+
 ## Ground truth: phase 2
 
 - `cargo test` covers 29 to 42 with the scripted fake agent as main agent, builder and reviewer
   in a scratch git repository, including a builder refused outside its worktree and a reviewer
   refused on the builder's provider.
-- The UI tests cover 43 against recorded ledgers.
+- The UI tests cover 43 and 45 to 47 against recorded ledgers; `cargo test` covers the folding
+  of 45, the model of 46 with the fake agent's model option, and each trust level of 47.
 - On Lucas's machine (the phase gate): a `feature` journey in e-forms delivered to a pull
   request, with the builder and the reviewer on different providers, recorded in
   `docs/phase-gates.md`.

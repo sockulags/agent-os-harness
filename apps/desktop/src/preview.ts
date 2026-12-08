@@ -7,6 +7,7 @@ export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
+  defaultTrust: async () => "standard",
   mainAgents: async () => SAMPLE_CHOICES,
   listThreads: async () => [SAMPLE_META],
   threadView: async () => SAMPLE_THREAD,

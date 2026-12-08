@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, RunState, ThreadEvent, ThreadMeta};
+use harness_contracts::{LedgerEntry, RunState, ThreadEvent, ThreadMeta, Trust};
 
 use crate::clock;
 
@@ -68,6 +68,8 @@ impl ThreadStore {
             project: project.map(str::to_owned),
             created_at,
             session_id: None,
+            model: None,
+            trust: Trust::default(),
         };
         write_meta(&dir, &meta)?;
         Thread::open_dir(dir, meta)
@@ -203,6 +205,13 @@ impl Thread {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(io(&path)(error)),
         }
+    }
+
+    /// Spec 46, 47: the model and trust level Lucas picked for the thread.
+    pub fn set_choice(&mut self, model: Option<String>, trust: Trust) -> Result<(), LedgerError> {
+        self.meta.model = model;
+        self.meta.trust = trust;
+        write_meta(&self.dir, &self.meta)
     }
 
     pub fn set_session(&mut self, session_id: &str) -> Result<(), LedgerError> {

@@ -11,6 +11,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     appVersion: async () => "1.2.3",
     probeMatrix: async () => null,
     themeOverride: async () => null,
+    defaultTrust: async () => "standard",
     mainAgents: async () => SAMPLE_CHOICES,
     listThreads: async () => [SAMPLE_META],
     threadView: async () => view,
@@ -45,6 +46,21 @@ describe("thread view", () => {
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
     expect(screen.getByLabelText("Task list").querySelectorAll("li")).toHaveLength(4);
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
+  });
+
+  it("folds the agent's steps into activity lines that open to the single steps", async () => {
+    render(<App api={api()} initial={thread} />);
+
+    const lines = await screen.findAllByText("read 1 file · 1 search · thought");
+    const activity = lines[0]?.closest("details");
+    expect(activity?.open).toBe(false);
+    fireEvent.click(lines[0] as HTMLElement);
+    expect(activity?.open).toBe(true);
+    expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
+    // Harness calls read as their values, not as JSON.
+    expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
+    expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
+    expect(screen.getByText(/claude · default · asks before risky commands/)).toBeTruthy();
   });
 
   it("shows each worker as a row that opens its own transcript", async () => {
@@ -133,7 +149,22 @@ describe("new thread", () => {
     fireEvent.change(screen.getByLabelText("Project folder (optional)"), { target: { value: "C:\\code\\e-forms" } });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?");
+    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", null, "standard");
+  });
+
+  it("starts with the model and trust level picked", async () => {
+    const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
+    render(<App api={calls} />);
+
+    const model = (await screen.findByLabelText("Model")) as HTMLSelectElement;
+    expect(model.value).toBe("");
+    expect(within(model).getByText("Provider default (Opus 5.5)")).toBeTruthy();
+    await screen.findByRole("radio", { name: /Full/, checked: true });
+    fireEvent.change(model, { target: { value: "sonnet" } });
+    fireEvent.click(screen.getByRole("radio", { name: /Ask me/ }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix the postcode" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", "sonnet", "ask");
   });
 
   it("lists earlier threads in the sidebar", async () => {

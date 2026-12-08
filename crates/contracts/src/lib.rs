@@ -60,6 +60,44 @@ pub struct ThreadMeta {
     pub created_at: String,
     /// The agent's ACP session, once it has one, for `session/load` after a restart.
     pub session_id: Option<String>,
+    /// The main agent's model Lucas picked; none keeps the provider's default.
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub trust: Trust,
+}
+
+/// How much the main agent may do before Lucas says yes (spec 47).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum Trust {
+    /// Every change and every command waits for a yes.
+    Ask,
+    /// Commands matching `gate.confirmPatterns` wait.
+    #[default]
+    Standard,
+    /// Nothing waits; the run rules still hold.
+    Full,
+}
+
+/// The `threads` settings section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsSettings {
+    /// The trust level the new-thread page preselects.
+    #[serde(default)]
+    pub default_trust: Trust,
+}
+
+/// A model an agent offers, from its `session/new` config options.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelOption {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -299,6 +337,8 @@ pub struct Settings {
     pub workers: WorkersSettings,
     #[serde(default)]
     pub checks: ChecksSettings,
+    #[serde(default)]
+    pub threads: ThreadsSettings,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
     #[serde(default)]
     pub mcp_servers: Vec<ExtraMcpServer>,
@@ -636,8 +676,10 @@ pub enum ThreadItem {
         arguments: String,
         result: String,
     },
-    Plan {
-        entries: Vec<String>,
+    /// The steps between two messages, folded: `summary` counts them.
+    Activity {
+        summary: String,
+        steps: Vec<ThreadItem>,
     },
     Gate {
         rule: String,
@@ -697,6 +739,8 @@ pub struct WorkerRow {
 pub struct ThreadView {
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,
+    /// The main agent's latest task list.
+    pub plan: Vec<String>,
     /// The workers of every run in the thread, in the order they were delegated.
     pub workers: Vec<WorkerRow>,
     pub run: RunState,
@@ -719,6 +763,9 @@ pub struct MainAgentChoice {
     pub reason: Option<String>,
     /// The mode its write turns run in, from the probe.
     pub mode: Option<String>,
+    /// The models the probe saw it offer, and its default.
+    pub models: Vec<ModelOption>,
+    pub default_model: Option<String>,
 }
 
 /// Where a thread's run stands, as the gate sees it.
@@ -922,6 +969,11 @@ pub struct ProviderReport {
     /// The agent mode in which the gate saw and stopped the refused write. Harness must run
     /// write turns in this mode. Absent when no mode let the gate stop it.
     pub gate_mode: Option<String>,
+    /// The models `session/new` offered, and the one it started on.
+    #[serde(default)]
+    pub models: Vec<ModelOption>,
+    #[serde(default)]
+    pub default_model: Option<String>,
     pub checks: Vec<CheckResult>,
     #[ts(type = "number | null")]
     pub peak_memory_bytes: Option<u64>,

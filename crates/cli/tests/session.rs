@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProviderDefinition,
-    ProviderReport, ProviderStatus, RunPhase, Settings, ThreadEvent,
+    ProviderReport, ProviderStatus, RunPhase, Settings, ThreadEvent, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::session::{SessionDeps, SessionError, ThreadSession, main_agent_choices};
@@ -36,6 +36,8 @@ fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> Provider
         load_session: true,
         modes: vec!["default".into()],
         gate_mode: gate_mode.map(str::to_owned),
+        models: Vec::new(),
+        default_model: None,
         checks: vec![CheckResult {
             id: CheckId::McpTool,
             title: CheckId::McpTool.title().into(),
@@ -381,4 +383,44 @@ fn the_picker_says_why_a_provider_cannot_be_main_agent() {
             .unwrap()
             .contains("has not checked")
     );
+}
+
+#[tokio::test]
+async fn spec_46_the_picked_model_is_set_on_start_and_again_after_a_restart() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (session, _) = ThreadSession::start_with(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "which model",
+        Some("strong".into()),
+        Trust::Full,
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    let meta = deps.store().open(&id).unwrap().meta().clone();
+    assert_eq!(meta.model.as_deref(), Some("strong"));
+    assert_eq!(meta.trust, Trust::Full);
+    session.close().await;
+
+    let deps = world.harness().await;
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
+    session.send("which model").await.unwrap();
+    session.close().await;
+    let replies: Vec<String> = deps
+        .store()
+        .open(&id)
+        .unwrap()
+        .replay()
+        .unwrap()
+        .into_iter()
+        .filter_map(|entry| match entry.event {
+            ThreadEvent::AgentMessage { text } => Some(text),
+            _ => None,
+        })
+        .filter(|text| text.starts_with("model:"))
+        .collect();
+    assert_eq!(replies, ["model: strong", "model: strong"]);
 }

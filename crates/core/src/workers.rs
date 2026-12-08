@@ -15,8 +15,8 @@ use std::time::Duration;
 use harness_acp::schema as acp;
 use harness_acp::{AgentConnection, Gate, GateDecision, GateFuture, GateRequest};
 use harness_contracts::{
-    CapabilityMatrix, Decision, ProviderDefinition, Role, RoleAssignment, Settings, ThreadEvent,
-    WorkerState, WorkerStatus,
+    CapabilityMatrix, Decision, ModelOption, ProviderDefinition, Role, RoleAssignment, Settings,
+    ThreadEvent, WorkerState, WorkerStatus,
 };
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
@@ -604,7 +604,38 @@ fn worker_prompt(work_skill: &Path, role: Role, brief: &str) -> Result<String, S
 
 /// Spec 30: sets the role's model when the agent offers a model choice. Returns the model the
 /// session runs on, if the agent says, and whether the role's model was set.
-async fn choose_model(
+/// The models a session offers in its model config option, and the current one.
+pub fn model_options(options: &[acp::SessionConfigOption]) -> (Vec<ModelOption>, Option<String>) {
+    let select = options
+        .iter()
+        .find_map(|option| match (&option.kind, &option.category) {
+            (
+                acp::SessionConfigKind::Select(select),
+                Some(acp::SessionConfigOptionCategory::Model),
+            ) => Some(select),
+            _ => None,
+        });
+    let Some(select) = select else {
+        return (Vec::new(), None);
+    };
+    let values: Vec<ModelOption> = match &select.options {
+        acp::SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect::<Vec<_>>(),
+        acp::SessionConfigSelectOptions::Grouped(groups) => groups
+            .iter()
+            .flat_map(|group| group.options.iter())
+            .collect(),
+        _ => Vec::new(),
+    }
+    .into_iter()
+    .map(|option| ModelOption {
+        id: option.value.0.to_string(),
+        name: option.name.clone(),
+    })
+    .collect();
+    (values, Some(select.current_value.0.to_string()))
+}
+
+pub(crate) async fn choose_model(
     agent: &AgentConnection,
     session: &acp::SessionId,
     options: &[acp::SessionConfigOption],

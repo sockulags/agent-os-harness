@@ -88,6 +88,7 @@ pub fn run() {
             threads::start_thread,
             threads::send_message,
             threads::stop_turn,
+            threads::default_trust,
             threads::stop_worker,
             threads::answer_card,
             threads::run_probe

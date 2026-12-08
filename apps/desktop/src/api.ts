@@ -2,6 +2,7 @@ import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { Trust } from "./contracts/Trust";
 
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
@@ -11,7 +12,9 @@ export interface Api {
   mainAgents(): Promise<MainAgentChoice[]>;
   listThreads(): Promise<ThreadMeta[]>;
   threadView(id: string): Promise<ThreadView>;
-  startThread(provider: string, project: string | null, message: string): Promise<string>;
+  /** The trust level the new-thread page preselects. */
+  defaultTrust(): Promise<Trust>;
+  startThread(provider: string, project: string | null, message: string, model: string | null, trust: Trust): Promise<string>;
   sendMessage(id: string, message: string): Promise<void>;
   stopTurn(): Promise<void>;
   /** Stops one worker of the open thread. */
@@ -41,7 +44,9 @@ export const tauriApi: Api = {
   mainAgents: () => call<MainAgentChoice[]>("main_agents"),
   listThreads: () => call<ThreadMeta[]>("list_threads"),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
-  startThread: (provider, project, message) => call<string>("start_thread", { provider, project, message }),
+  defaultTrust: () => call<Trust>("default_trust"),
+  startThread: (provider, project, message, model, trust) =>
+    call<string>("start_thread", { provider, project, message, model, trust }),
   sendMessage: (id, message) => call<void>("send_message", { id, message }),
   stopTurn: () => call<void>("stop_turn"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),

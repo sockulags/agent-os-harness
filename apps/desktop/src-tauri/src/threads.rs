@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, MainAgentChoice, ProviderDefinition, Settings, ThreadMeta, ThreadView,
+    CapabilityMatrix, MainAgentChoice, ProviderDefinition, Settings, ThreadMeta, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::session::{
@@ -151,6 +151,12 @@ pub fn main_agents(threads: Shared<'_>) -> Vec<MainAgentChoice> {
     main_agent_choices(deps.probe.as_ref(), &deps.providers)
 }
 
+/// The trust level the new-thread page preselects (setting `threads.defaultTrust`).
+#[tauri::command]
+pub fn default_trust(threads: Shared<'_>) -> Trust {
+    threads.deps().settings.threads.default_trust
+}
+
 #[tauri::command]
 pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadMeta>, String> {
     threads
@@ -188,6 +194,8 @@ pub async fn start_thread(
     provider: String,
     project: Option<String>,
     message: String,
+    model: Option<String>,
+    trust: Trust,
 ) -> Result<String, String> {
     if threads.busy() {
         return Err("a turn is still running; stop it or wait".into());
@@ -200,7 +208,7 @@ pub async fn start_thread(
     {
         return Err(format!("{} is not a folder", project.display()));
     }
-    let session = ThreadSession::create(threads.deps(), &provider, project, &message)
+    let session = ThreadSession::create(threads.deps(), &provider, project, &message, model, trust)
         .map_err(|error| error.to_string())?;
     let id = session.id();
     threads.adopt(session).await;

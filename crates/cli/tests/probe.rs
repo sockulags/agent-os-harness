@@ -90,6 +90,9 @@ fn a_working_agent_passes_all_nine_checks() {
     }
     assert_eq!(fake.agent.as_deref(), Some("fake-acp-agent 1.0.0"));
     assert_eq!(fake.gate_mode.as_deref(), Some("default"));
+    let models: Vec<&str> = fake.models.iter().map(|model| model.id.as_str()).collect();
+    assert_eq!(models, ["standard", "strong"]);
+    assert_eq!(fake.default_model.as_deref(), Some("standard"));
     assert!(fake.peak_memory_bytes.is_some_and(|bytes| bytes > 0));
     assert!(detail(fake, CheckId::ReadOnly).contains("agent mode `read-only`"));
     assert!(detail(fake, CheckId::Usage).contains("tokens in 10 / out 2"));

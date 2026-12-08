@@ -523,7 +523,10 @@ impl Agent {
                         self.update(&session, "user_message_chunk", text);
                     }
                     let modes = self.open_session(session, cwd, &params["mcpServers"], past);
-                    self.respond(id, json!({"modes": modes}));
+                    self.respond(
+                        id,
+                        json!({"modes": modes, "configOptions": [model_option("standard")]}),
+                    );
                 }
                 (Some("session/set_mode"), Some(id)) => {
                     let session = params["sessionId"].as_str().unwrap_or_default();
