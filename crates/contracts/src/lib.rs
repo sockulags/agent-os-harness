@@ -914,6 +914,11 @@ pub enum ThreadItem {
         summary: String,
         steps: Vec<ThreadItem>,
     },
+    /// Spec 45 rev 6: a finished turn's work, folded under one line above its last message.
+    Turn {
+        summary: String,
+        items: Vec<ThreadItem>,
+    },
     Gate {
         rule: String,
         subject: String,

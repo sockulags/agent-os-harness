@@ -101,6 +101,17 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
           </div>
         </details>
       );
+    case "turn":
+      return (
+        <details className={styles.turn} data-kind="turn">
+          <summary className={styles.turnSummary}>{item.summary}</summary>
+          <div className={styles.turnItems}>
+            {item.items.map((inner, index) => (
+              <Item key={index} item={inner} onAnswer={onAnswer} onUndo={onUndo} />
+            ))}
+          </div>
+        </details>
+      );
     case "gate":
       if (item.decision === "allowed") return null;
       return (
