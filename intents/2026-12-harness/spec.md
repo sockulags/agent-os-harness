@@ -1,6 +1,6 @@
 ---
 intent: 2026-12-harness
-rev: 5
+rev: 6
 built_on: intent@1
 status: draft
 ---
@@ -55,6 +55,9 @@ the reasoning.
 
 5. An agent process starts when a session first needs it and stops after the idle time in the
    setting `agents.idleStopSeconds`.
+   (rev 6) The built-in provider definitions name an exact adapter version, never `@latest`,
+   so the adapter the probe checked is the one threads run. A newer adapter comes with a
+   Harness release, or through `providers.json`, and the probe runs again.
 6. The probe reports CPU and memory per agent process while it runs.
 
 ### App and updates
@@ -141,6 +144,9 @@ writes, tool calls and the git working tree.
 23. A shell command that merges, deploys, deletes data, force-pushes a shared branch, sends a
     message or writes to a tracker waits for Lucas's yes on a card, whatever the agent's mode.
     The patterns are a setting.
+    (rev 6) A pattern matches the command itself, not a word in its arguments: it starts where
+    a command starts (the start, after `;`, `&&`, `|`, `(`, a quote, or inside a
+    `bash -c`/`pwsh -Command` wrapper), so `cargo build --release` or `rg mail` do not wait.
 24. Every gate decision, with its reason, is in the ledger.
 
 ### Ledger and resume
@@ -291,6 +297,10 @@ settings page, and every change can be undone.
 49. Harness never changes provider connections (`providers.json`, sign-ins) and refuses the keys
     listed in the setting `settings.lockedKeys` (by default `updates` and `mcp`). The lock list
     itself is always locked.
+    (rev 6) The keys in `settings.agentLockedKeys` (by default `gate` and
+    `roles.reviewerOtherProvider`) are refused to the main agent but not to Lucas on the
+    settings page, so an agent cannot loosen its own gate. That list is always locked to the
+    agent too.
 50. Every change, by the agent or by Lucas, is one line in `~/.harness/settings-log.jsonl`: when,
     who (the thread or Lucas), the file, the key, the value before and after, and the reason.
     Undo writes the value from before back, as a new line that names the line it undoes. Undo is

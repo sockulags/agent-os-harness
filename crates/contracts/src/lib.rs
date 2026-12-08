@@ -163,16 +163,25 @@ pub struct SettingsSettings {
     /// Keys `change_setting` refuses, with everything under them (spec 49).
     #[serde(default = "default_locked_keys")]
     pub locked_keys: Vec<String>,
+    /// Keys the main agent may not change or undo, though Lucas may on the settings page, so an
+    /// agent cannot loosen its own gate (spec 49, rev 6).
+    #[serde(default = "default_agent_locked_keys")]
+    pub agent_locked_keys: Vec<String>,
 }
 
 fn default_locked_keys() -> Vec<String> {
     vec!["updates".into(), "mcp".into()]
 }
 
+fn default_agent_locked_keys() -> Vec<String> {
+    vec!["gate".into(), "roles.reviewerOtherProvider".into()]
+}
+
 impl Default for SettingsSettings {
     fn default() -> Self {
         Self {
             locked_keys: default_locked_keys(),
+            agent_locked_keys: default_agent_locked_keys(),
         }
     }
 }
@@ -783,32 +792,53 @@ pub struct GateSettings {
     pub worker_refuse_patterns: Vec<String>,
 }
 
+/// Where a command starts: the start of the line, after a separator or `$(`, or after the
+/// (maybe quoted) script of a shell wrapper (`bash -lc`, `pwsh -Command`, `cmd /c`), then any `sudo`, `env`
+/// or `NAME=value` in front. Patterns begin here so a word in an argument does not count.
+const COMMAND_START: &str = r#"(?:^|[;&|(\n`]|\$\(|\s(?:-l?c|-Command|/c)\s+['"]?)\s*(?:(?:sudo|env|nohup|time)\s+|\w+=\S*\s+)*"#;
+
+fn at_command_start(patterns: &[&str]) -> Vec<String> {
+    patterns
+        .iter()
+        .map(|pattern| format!("{COMMAND_START}{pattern}"))
+        .collect()
+}
+
 fn default_worker_refuse_patterns() -> Vec<String> {
-    let mut patterns = vec![r"\bgit\s+push\b".to_owned()];
+    let mut patterns = at_command_start(&[r"git(?:\s+-C\s+\S+)?\s+push\b"]);
     patterns.extend(default_confirm_patterns());
     patterns
 }
 
 fn default_confirm_patterns() -> Vec<String> {
-    [
-        r"\bgit\s+merge\b",
-        r"\bgh\s+pr\s+merge\b",
-        r"\bgh\s+api\b.*\bmerge\b",
-        r"\bgit\s+push\b.*(--force\b|--force-with-lease\b|\s-f\b)",
-        r"\b(deploy|publish|release)\b",
-        r"\bnpm\s+publish\b",
-        r"\bcargo\s+publish\b",
-        r"\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r",
-        r"\bRemove-Item\b.*-Recurse",
-        r"\b(drop|truncate)\s+(table|database)\b",
-        r"\bdelete\s+from\b",
-        r"\bgh\s+(issue|pr)\s+(create|comment|edit|close)\b",
-        r"\b(curl|Invoke-WebRequest|Invoke-RestMethod)\b.*\s(-X\s*(POST|PUT|PATCH|DELETE)|--data|-d\s|-Method\s+(Post|Put|Patch|Delete))",
-        r"\b(sendmail|mail|Send-MailMessage)\b",
-    ]
-    .iter()
-    .map(|pattern| (*pattern).to_owned())
-    .collect()
+    let mut patterns = at_command_start(&[
+        r"git(?:\s+-C\s+\S+)?\s+merge(?:\s|$)",
+        r"git(?:\s+-C\s+\S+)?\s+push\b[^;&|\n]*(?:--force\b|--force-with-lease\b|\s-f\b|\s\+\S)",
+        r"gh\s+pr\s+(?:merge|create|comment|edit|close|reopen|review)\b",
+        r"gh\s+issue\s+(?:create|comment|edit|close|reopen|delete)\b",
+        r"gh\s+release\s+(?:create|delete|edit|upload)\b",
+        r"gh\s+workflow\s+run\b",
+        r"gh\s+api\b[^;&|\n]*(?:\bmerge\b|\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--method\s+(?:POST|PUT|PATCH|DELETE)\b|\s-[fF]\s)",
+        r"(?:npm|pnpm|yarn|cargo|gem|poetry|uv)\s+publish\b",
+        r"(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:deploy|release)\b",
+        r"twine\s+upload\b",
+        r"dotnet\s+nuget\s+push\b",
+        r"(?:vercel|netlify|flyctl|fly|firebase|wrangler)\b[^;&|\n]*\bdeploy\b",
+        r"vercel\b[^;&|\n]*\s--prod\b",
+        r"(?:terraform|pulumi)\s+(?:apply|up|destroy)\b",
+        r"kubectl\s+(?:apply|delete|rollout)\b",
+        r"helm\s+(?:install|upgrade|uninstall)\b",
+        r"rm\s+(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-r\s+-f|-f\s+-r)",
+        r"(?:Remove-Item|rd|rmdir)\b[^;&|\n]*\s(?:-Recurse|/s)\b",
+        r"(?:curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b[^;&|\n]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--request\s+(?:POST|PUT|PATCH|DELETE)\b|\s--data\b|\s-d\s|\s--post-data\b|\s-Method\s+(?:Post|Put|Patch|Delete)\b)",
+        r"(?:sendmail|mail|mailx|Send-MailMessage)\b",
+    ]);
+    // SQL runs inside a client's arguments, so these two cannot be tied to where a command starts.
+    patterns.extend([
+        r"\b(?:drop|truncate)\s+(?:table|database|schema)\b".to_owned(),
+        r"\bdelete\s+from\b".to_owned(),
+    ]);
+    patterns
 }
 
 fn default_follow_up_limit() -> u32 {

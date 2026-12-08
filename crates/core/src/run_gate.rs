@@ -1096,14 +1096,39 @@ mod tests {
             "psql -c 'DROP TABLE users'",
             "gh issue comment 3 -b hi",
             "curl -X POST https://example.test/hook",
+            "cd app && npm publish",
+            "pnpm test; pnpm run deploy",
+            "bash -lc 'git push --force origin main'",
+            "bash -lc git merge main",
+            "pwsh -Command gh pr merge 4",
+            "NPM_TOKEN=x npm publish",
+            "git -C ../e-forms merge main",
+            "gh release create v1.0.0",
+            "vercel deploy --prod",
+            "kubectl apply -f deploy.yaml",
+            "mail -s hi lucas@example.test",
         ] {
             assert!(gate.confirmation_for(risky).is_some(), "{risky}");
         }
+        // Rev 6: a risky word in an argument is not a risky command.
         for plain in [
             "git status",
             "git push origin agent/x",
             "cargo test",
             "rm notes.txt",
+            "cargo build --release",
+            "cargo test --release",
+            "dotnet publish -c Release",
+            "dotnet build -c Release",
+            "git log --grep=release",
+            "git log --oneline -- docs/releasing.md",
+            "rg -n \"mail\" src",
+            "grep -rn deploy docs",
+            "sed -n 1,80p docs/releasing.md",
+            "gh pr view 12",
+            "gh api repos/o/r/pulls/12",
+            "git merge-base main HEAD",
+            "cat .github/workflows/release.yml",
         ] {
             assert!(gate.confirmation_for(plain).is_none(), "{plain}");
         }
