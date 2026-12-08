@@ -12,6 +12,7 @@ pub mod release;
 pub mod run_gate;
 pub mod session;
 pub mod settings;
+pub mod settings_change;
 pub mod update;
 pub mod view;
 pub mod workers;
