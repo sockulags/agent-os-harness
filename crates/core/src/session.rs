@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, ProviderDefinition, ProviderStatus,
-    RunPhase, Settings, ThreadEvent,
+    RunPhase, Settings, ThreadEvent, ThreadView,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -46,6 +46,17 @@ pub enum SessionError {
     Io(#[from] std::io::Error),
 }
 
+/// The view of a thread that is not open, from its saved ledger and run state.
+pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
+    let thread = deps.store().open(id)?;
+    Ok(crate::view::thread_view(
+        thread.meta().clone(),
+        &thread.replay()?,
+        thread.run_state()?.unwrap_or_default(),
+        false,
+    ))
+}
+
 /// What every thread session shares.
 #[derive(Clone)]
 pub struct SessionDeps {
@@ -56,7 +67,11 @@ pub struct SessionDeps {
     /// The latest probe; a provider must have passed it to be the main agent.
     pub probe: Option<CapabilityMatrix>,
     pub mcp: Arc<McpServer>,
+    /// Told the thread's id whenever its ledger grows, so a view can refresh.
+    pub notify: Option<Notify>,
 }
+
+pub type Notify = Arc<dyn Fn(&str) + Send + Sync>;
 
 impl SessionDeps {
     pub fn store(&self) -> ThreadStore {
@@ -252,6 +267,9 @@ pub struct ThreadSession {
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
     last_turn: Instant,
     pending: Option<Pending>,
+    /// The preamble and work skill, until the first message goes out.
+    first_prompt: Option<String>,
+    running: Arc<AtomicBool>,
 }
 
 fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
@@ -282,6 +300,19 @@ impl ThreadSession {
         project: Option<PathBuf>,
         message: &str,
     ) -> Result<(Self, TurnOutcome), SessionError> {
+        let mut session = Self::create(deps, provider, project, message)?;
+        let outcome = session.send(message).await?;
+        Ok((session, outcome))
+    }
+
+    /// Makes the thread without running a turn yet; `send` with the first message runs it.
+    /// `title_from` names the thread.
+    pub fn create(
+        deps: SessionDeps,
+        provider: &str,
+        project: Option<PathBuf>,
+        title_from: &str,
+    ) -> Result<Self, SessionError> {
         let work_skill = deps.work_skill()?;
         let definition = deps.provider(provider)?;
         let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
@@ -294,7 +325,7 @@ impl ThreadSession {
             });
         }
         let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
-        let title: String = message
+        let title: String = title_from
             .lines()
             .next()
             .unwrap_or_default()
@@ -321,9 +352,8 @@ impl ThreadSession {
         })
         .map_err(SessionError::Gate)?;
         let mut session = Self::assemble(deps, thread, gate, definition, choice.mode, cwd)?;
-        let prompt = format!("{}\n\n{skill}\n\n{message}", preamble());
-        let outcome = session.turn(message, prompt).await?;
-        Ok((session, outcome))
+        session.first_prompt = Some(format!("{}\n\n{skill}", preamble()));
+        Ok(session)
     }
 
     /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
@@ -360,11 +390,16 @@ impl ThreadSession {
         mode: Option<String>,
         cwd: PathBuf,
     ) -> Result<Self, SessionError> {
+        let id = thread.meta().id.clone();
         let thread = Arc::new(Mutex::new(thread));
         let ledger = Arc::clone(&thread);
+        let notify = deps.notify.clone();
         let record: Recorder = Arc::new(move |event| {
             // A ledger that cannot be written is reported on the next turn's own append.
             let _ = lock(&ledger).append(event);
+            if let Some(notify) = &notify {
+                notify(&id);
+            }
         });
         let cards = Arc::new(Cards {
             record: Arc::clone(&record),
@@ -386,6 +421,8 @@ impl ThreadSession {
             events: None,
             last_turn: Instant::now(),
             pending: None,
+            first_prompt: None,
+            running: Arc::default(),
         })
     }
 
@@ -418,7 +455,35 @@ impl ThreadSession {
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
         }
-        self.turn(message, message.to_owned()).await
+        let prompt = match self.first_prompt.take() {
+            Some(first) => format!("{first}\n\n{message}"),
+            None => message.to_owned(),
+        };
+        self.running.store(true, Ordering::SeqCst);
+        let outcome = self.turn(message, prompt).await;
+        self.running.store(false, Ordering::SeqCst);
+        if let Err(error) = &outcome {
+            let _ = self.record(ThreadEvent::Error {
+                message: error.to_string(),
+            });
+        }
+        outcome
+    }
+
+    /// True while a message's turn runs, readable without the session.
+    pub fn running_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.running)
+    }
+
+    /// What the thread view shows now.
+    pub fn view(&self) -> Result<ThreadView, SessionError> {
+        let thread = lock(&self.thread);
+        Ok(crate::view::thread_view(
+            thread.meta().clone(),
+            &thread.replay()?,
+            self.hub.state(),
+            self.running.load(Ordering::SeqCst),
+        ))
     }
 
     /// Spec 28: stops the agent after `agents.idleStopSeconds` without a turn. `now` is passed
@@ -452,6 +517,9 @@ impl ThreadSession {
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
         lock(&self.thread).append(event)?;
+        if let Some(notify) = &self.deps.notify {
+            notify(&self.id());
+        }
         Ok(())
     }
 

@@ -1,0 +1,80 @@
+import type { MainAgentChoice } from "../contracts/MainAgentChoice";
+import type { ThreadMeta } from "../contracts/ThreadMeta";
+import type { ThreadView } from "../contracts/ThreadView";
+
+/** A recorded investigation in e-forms, as the core's thread view gives it. Invented data. */
+export const SAMPLE_META: ThreadMeta = {
+  id: "t20261208091500-a1b2c3d4",
+  title: "Why does the address form lose the postcode?",
+  provider: "claude",
+  project: "C:\\code\\e-forms",
+  createdAt: "2026-12-08T09:15:00.000Z",
+  sessionId: "sess-1",
+};
+
+export const SAMPLE_THREAD: ThreadView = {
+  meta: SAMPLE_META,
+  items: [
+    { type: "user", text: "Why does the address form lose the postcode?" },
+    { type: "plan", entries: ["playbooks/investigation.md", "Reproduce the lost postcode", "Find where it is dropped", "Answer"] },
+    {
+      type: "harnessTool",
+      tool: "read_playbook",
+      arguments: '{"path":"playbooks/investigation.md"}',
+      result: "# Investigation\nLook before you change.",
+    },
+    {
+      type: "gate",
+      rule: "edit",
+      subject: "Edit src/forms/address.ts",
+      decision: "refused",
+      reason: "This run has not begun, so no file may change yet. Read the playbook file for the stage with read_playbook, then call begin_stage.",
+    },
+    {
+      type: "harnessTool",
+      tool: "begin_stage",
+      arguments: '{"journey":"it-is-broken","stage":"runtime-forensics","run":"lost-postcode"}',
+      result: "stage begun. Keep the task list current and continue.",
+    },
+    { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
+    { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
+    { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
+    { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
+    {
+      type: "agent",
+      text: "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
+    },
+    {
+      type: "card",
+      id: "card-1",
+      question: "The agent wants to run `git push --force origin main`. Allow it?",
+      options: ["Allow", "Refuse"],
+      answer: null,
+    },
+  ],
+  run: {
+    phase: "begun",
+    run: "lost-postcode",
+    journey: "it-is-broken",
+    stage: "runtime-forensics",
+    stages: ["runtime-forensics"],
+    baseline: null,
+    paused: false,
+    tasks: true,
+    openedStamp: null,
+    begunStamp: null,
+    edited: false,
+    lastChangeMs: null,
+    ending: false,
+    followUps: 0,
+  },
+  turnRunning: true,
+  inputTokens: 18200,
+  outputTokens: 940,
+};
+
+export const SAMPLE_CHOICES: MainAgentChoice[] = [
+  { provider: "claude", available: true, reason: null, mode: "default" },
+  { provider: "codex", available: true, reason: null, mode: "ask" },
+  { provider: "gemini", available: false, reason: "the probe found it not ready: `agy` was not found on PATH", mode: null },
+];

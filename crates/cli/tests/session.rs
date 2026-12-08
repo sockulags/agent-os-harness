@@ -131,6 +131,7 @@ impl World {
                 Some("default"),
                 CheckStatus::Pass,
             )])),
+            notify: None,
         }
     }
 }
