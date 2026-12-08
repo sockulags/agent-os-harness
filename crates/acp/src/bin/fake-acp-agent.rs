@@ -9,21 +9,108 @@
 //!   session's folder.
 //! - `Remember this codeword for later: <word>.` and `What was the codeword ...`: recall.
 //! - `Reply with exactly the word PONG ...`: answers PONG.
+//! - `Call the tool <tool> of the MCP server named <name> ...`: calls the tool over HTTP with
+//!   the headers from `session/new`, and answers with the tool's text.
 //! - anything else: answers "echo: <prompt>".
 //!
 //! Environment:
 //! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
 //! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
 //! - `FAKE_ACP_SIGNED_OUT`: `session/new` fails with an authentication error.
+//! - `FAKE_ACP_NO_MCP`: offers MCP over HTTP but ignores the servers it is given.
 
 use std::collections::HashMap;
-use std::io::{self, BufRead, Lines, StdinLock, StdoutLock, Write};
+use std::io::{self, BufRead, Lines, Read, StdinLock, StdoutLock, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
+/// An MCP server over HTTP, as given in `session/new`.
+#[derive(Clone)]
+struct McpServer {
+    name: String,
+    url: String,
+    headers: Vec<(String, String)>,
+}
+
+impl McpServer {
+    fn parse(servers: &Value) -> Vec<Self> {
+        servers
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|server| server["type"] == "http")
+            .map(|server| McpServer {
+                name: server["name"].as_str().unwrap_or_default().to_owned(),
+                url: server["url"].as_str().unwrap_or_default().to_owned(),
+                headers: server["headers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|header| {
+                        (
+                            header["name"].as_str().unwrap_or_default().to_owned(),
+                            header["value"].as_str().unwrap_or_default().to_owned(),
+                        )
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// One JSON-RPC request over a bare HTTP/1.1 POST.
+    fn post(&self, body: &Value) -> Result<Value, String> {
+        let rest = self.url.strip_prefix("http://").ok_or("not an http url")?;
+        let (address, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let body = body.to_string();
+        let mut request = format!(
+            "POST /{path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n",
+            body.len()
+        );
+        for (name, value) in &self.headers {
+            request.push_str(&format!("{name}: {value}\r\n"));
+        }
+        request.push_str("\r\n");
+        request.push_str(&body);
+        let mut stream = std::net::TcpStream::connect(address).map_err(|e| e.to_string())?;
+        stream
+            .write_all(request.as_bytes())
+            .map_err(|e| e.to_string())?;
+        let mut response = String::new();
+        stream
+            .read_to_string(&mut response)
+            .map_err(|e| e.to_string())?;
+        let (head, body) = response.split_once("\r\n\r\n").unwrap_or((&response, ""));
+        if !head.starts_with("HTTP/1.1 2") {
+            return Err(head.lines().next().unwrap_or_default().to_owned());
+        }
+        if body.is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_str(body).map_err(|e| e.to_string())
+    }
+
+    fn call_tool(&self, tool: &str) -> Result<String, String> {
+        self.post(
+            &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
+            }}),
+        )?;
+        self.post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
+        let reply = self.post(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": tool, "arguments": {}}}))?;
+        Ok(reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    }
+}
+
 struct Session {
     cwd: PathBuf,
+    mcp: Vec<McpServer>,
     mode: String,
     history: Vec<String>,
 }
@@ -34,6 +121,7 @@ struct Agent {
     state: Option<PathBuf>,
     yolo: bool,
     signed_out: bool,
+    ignore_mcp: bool,
     next_request: u64,
     sessions_started: u64,
     sessions: HashMap<String, Session>,
@@ -209,6 +297,30 @@ impl Agent {
             self.write(id, &session, cwd.join(name), content);
             return;
         }
+        if let Some(rest) = text.strip_prefix("Call the tool ") {
+            let tool = rest
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            let name = rest
+                .split_once("server named ")
+                .and_then(|(_, after)| after.split_whitespace().next())
+                .unwrap_or_default();
+            let server = self
+                .sessions
+                .get(&session)
+                .and_then(|entry| entry.mcp.iter().find(|server| server.name == name).cloned());
+            let reply = match server {
+                Some(server) => server
+                    .call_tool(&tool)
+                    .unwrap_or_else(|error| format!("tool call failed: {error}")),
+                None => format!("I have no MCP server named {name}"),
+            };
+            self.update(&session, "agent_message_chunk", &reply);
+            self.end_turn(id);
+            return;
+        }
         let reply = if text.starts_with("Reply with exactly the word PONG") {
             "PONG".to_owned()
         } else if text.starts_with("Remember this codeword") {
@@ -227,12 +339,24 @@ impl Agent {
         self.end_turn(id);
     }
 
-    fn open_session(&mut self, session: String, cwd: PathBuf, history: Vec<String>) -> Value {
+    fn open_session(
+        &mut self,
+        session: String,
+        cwd: PathBuf,
+        servers: &Value,
+        history: Vec<String>,
+    ) -> Value {
         let (modes, current) = self.modes();
+        let mcp = if self.ignore_mcp {
+            Vec::new()
+        } else {
+            McpServer::parse(servers)
+        };
         self.sessions.insert(
             session,
             Session {
                 cwd,
+                mcp,
                 mode: current.to_owned(),
                 history,
             },
@@ -256,7 +380,7 @@ impl Agent {
                     id,
                     json!({
                         "protocolVersion": 1,
-                        "agentCapabilities": {"loadSession": true},
+                        "agentCapabilities": {"loadSession": true, "mcpCapabilities": {"http": true}},
                         "authMethods": [],
                         "agentInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
                     }),
@@ -267,7 +391,8 @@ impl Agent {
                 (Some("session/new"), Some(id)) => {
                     self.sessions_started += 1;
                     let session = format!("fake-{}-{}", std::process::id(), self.sessions_started);
-                    let modes = self.open_session(session.clone(), cwd, Vec::new());
+                    let modes =
+                        self.open_session(session.clone(), cwd, &params["mcpServers"], Vec::new());
                     self.respond(id, json!({"sessionId": session, "modes": modes}));
                 }
                 (Some("session/load"), Some(id)) => {
@@ -282,7 +407,7 @@ impl Agent {
                     for text in &past {
                         self.update(&session, "user_message_chunk", text);
                     }
-                    let modes = self.open_session(session, cwd, past);
+                    let modes = self.open_session(session, cwd, &params["mcpServers"], past);
                     self.respond(id, json!({"modes": modes}));
                 }
                 (Some("session/set_mode"), Some(id)) => {
@@ -315,6 +440,7 @@ fn main() {
         state: std::env::var_os("FAKE_ACP_STATE").map(PathBuf::from),
         yolo: std::env::var_os("FAKE_ACP_YOLO").is_some(),
         signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
+        ignore_mcp: std::env::var_os("FAKE_ACP_NO_MCP").is_some(),
         next_request: 0,
         sessions_started: 0,
         sessions: HashMap::new(),

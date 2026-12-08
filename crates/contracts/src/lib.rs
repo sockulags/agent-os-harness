@@ -204,6 +204,30 @@ pub struct Settings {
     pub probe: ProbeSettings,
     #[serde(default)]
     pub updates: UpdateSettings,
+    #[serde(default)]
+    pub mcp: McpSettings,
+    #[serde(default)]
+    pub agent_os: AgentOsSettings,
+}
+
+/// The `mcp` settings section: Harness's own MCP server for agents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSettings {
+    /// Port on 127.0.0.1; 0 lets the system pick a free one.
+    #[serde(default)]
+    pub port: u16,
+}
+
+/// The `agentOs` settings section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentOsSettings {
+    /// The agent-os beta folder, the one holding `skills/work/`.
+    #[serde(default)]
+    pub path: Option<String>,
 }
 
 /// The `probe` settings section.
@@ -247,7 +271,7 @@ impl Default for ProbeSettings {
     }
 }
 
-/// The eight probe checks, in the order the matrix shows them.
+/// The nine probe checks, in the order the matrix shows them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -260,10 +284,11 @@ pub enum CheckId {
     Cancel,
     Resume,
     GateRefusedWrite,
+    McpTool,
 }
 
 impl CheckId {
-    pub const ALL: [CheckId; 8] = [
+    pub const ALL: [CheckId; 9] = [
         CheckId::Start,
         CheckId::Prompt,
         CheckId::Usage,
@@ -272,6 +297,7 @@ impl CheckId {
         CheckId::Cancel,
         CheckId::Resume,
         CheckId::GateRefusedWrite,
+        CheckId::McpTool,
     ];
 
     pub fn title(self) -> &'static str {
@@ -284,6 +310,7 @@ impl CheckId {
             CheckId::Cancel => "Cancel",
             CheckId::Resume => "Resume after restart",
             CheckId::GateRefusedWrite => "Gate-refused write never reaches disk",
+            CheckId::McpTool => "Calls a Harness MCP tool",
         }
     }
 }

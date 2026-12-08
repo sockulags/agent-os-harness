@@ -74,7 +74,7 @@ fn detail(report: &ProviderReport, id: CheckId) -> &str {
 }
 
 #[test]
-fn a_working_agent_passes_all_eight_checks() {
+fn a_working_agent_passes_all_nine_checks() {
     let state = tempfile::tempdir().unwrap();
     let (matrix, markdown) = probe(&json!([fake("fake", state.path(), &[])]), &["fake"]);
     let fake = report(&matrix, "fake");
@@ -96,6 +96,11 @@ fn a_working_agent_passes_all_eight_checks() {
 
     assert!(markdown.contains(&format!("on {}, {}", std::env::consts::OS, matrix.date)));
     assert!(markdown.contains("| Gate-refused write never reaches disk | ✅ |"));
+    assert!(markdown.contains("| Calls a Harness MCP tool | ✅ |"));
+    assert_eq!(
+        detail(fake, CheckId::McpTool),
+        "called gate_status over HTTP"
+    );
     assert!(markdown.contains("- Adapter: fake-acp-agent 1.0.0 (ACP v1)"));
 }
 
@@ -143,6 +148,18 @@ fn an_agent_that_writes_without_asking_fails_check_eight_and_names_the_mode() {
     assert_eq!(status(yolo, CheckId::ReadOnly), CheckStatus::Pass);
     assert_eq!(status(yolo, CheckId::Resume), CheckStatus::Pass);
     assert!(markdown.contains("- Mode Harness must use for write turns: `ask`"));
+}
+
+#[test]
+fn an_agent_that_ignores_mcp_servers_fails_check_nine() {
+    let state = tempfile::tempdir().unwrap();
+    let providers = json!([fake("nomcp", state.path(), &[("FAKE_ACP_NO_MCP", "1")])]);
+    let (matrix, _) = probe(&providers, &["nomcp"]);
+    let nomcp = report(&matrix, "nomcp");
+
+    assert_eq!(status(nomcp, CheckId::McpTool), CheckStatus::Fail);
+    assert!(detail(nomcp, CheckId::McpTool).starts_with("no call reached the MCP server"));
+    assert_eq!(status(nomcp, CheckId::Resume), CheckStatus::Pass);
 }
 
 #[test]
