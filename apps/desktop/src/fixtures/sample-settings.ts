@@ -1,3 +1,4 @@
+import type { AgentOsSource } from "../contracts/AgentOsSource";
 import type { SettingsPage } from "../contracts/SettingsPage";
 
 /** A recorded settings page: invented values, no real paths from anyone's machine. */
@@ -62,4 +63,15 @@ export const SAMPLE_SETTINGS: SettingsPage = {
       undoneBy: 2,
     },
   ],
+};
+
+/** A recorded agent-os source: a checkout of a branch, with the repository's refs. */
+export const SAMPLE_SOURCE: AgentOsSource = {
+  kind: "checkout",
+  folder: "C:/Users/you/.harness/agent-os/agent-os-3f9a1c20/8d1e5b7a90c4/experimental/agent-os-beta",
+  repo: "https://github.com/example/agent-os",
+  ref: "agent/beta-skeleton",
+  commit: "8d1e5b7a90c4f2e6b1a3c5d7e9f0a2b4c6d8e0f1",
+  refs: ["agent/beta-skeleton", "main", "v0.19.0", "v0.19.1"],
+  problem: null,
 };

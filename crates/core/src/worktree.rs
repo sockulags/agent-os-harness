@@ -19,7 +19,7 @@ pub struct Worktree {
     pub base: String,
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with_input(dir, args, None)
 }
 

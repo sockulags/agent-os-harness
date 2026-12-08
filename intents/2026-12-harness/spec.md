@@ -312,9 +312,9 @@ settings page, and every change can be undone.
     Harness keeps its own read-only checkout of that ref under `~/.harness/agent-os/` and reads
     the work skill there. `agentOs.path`, when set, wins: a local folder Harness reads as it is.
 55. The settings page shows the source in use with its commit, lists the repository's tags and
-    branches, and fetches the newest commit of the chosen ref on request. A thread reads the
-    checkout as it was when the thread started its current run; a fetch never changes a run in
-    progress.
+    branches, and fetches the newest commit of the chosen ref on request. Each commit Harness
+    uses gets its own read-only folder: a thread reads the folder of the commit in use when it
+    started or was opened again, and a fetch never changes the files of a thread that is open.
 
 ### Resources
 

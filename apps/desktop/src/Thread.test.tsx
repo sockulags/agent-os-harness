@@ -26,6 +26,12 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     },
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
+    agentOsSource: async () => {
+      throw new Error("no agent-os in this test");
+    },
+    fetchAgentOs: async () => {
+      throw new Error("no agent-os in this test");
+    },
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {

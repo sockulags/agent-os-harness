@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import type { AgentOsSource } from "../contracts/AgentOsSource";
 import type { LoggedChange } from "../contracts/LoggedChange";
 import type { SettingsPage as Page } from "../contracts/SettingsPage";
 import tables from "./MatrixPage.module.css";
@@ -11,6 +12,75 @@ interface Props {
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
   onUndo(change: number): void;
+  source: AgentOsSource | null;
+  fetching: boolean;
+  onFetch(): void;
+}
+
+/** Spec 55: where the agent-os content comes from, its commit, the refs, and a fetch. */
+function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; fetching: boolean; onFetch(): void; onUse(ref: string): void }) {
+  const [picked, setPicked] = useState(source.ref ?? "");
+  if (source.kind === "unset") {
+    return (
+      <p className={styles.empty}>
+        No agent-os source yet. Set <code>agentOs.repo</code> (with <code>agentOs.ref</code> and <code>agentOs.folder</code>) or{" "}
+        <code>agentOs.path</code> below.
+      </p>
+    );
+  }
+  if (source.kind === "path") {
+    return (
+      <p className={styles.empty}>
+        Local folder <code>{source.folder}</code>, read as it is (<code>agentOs.path</code>). Remove it to use a version from{" "}
+        <code>agentOs.repo</code>.
+      </p>
+    );
+  }
+  return (
+    <div className={styles.source}>
+      <dl className={styles.facts}>
+        <dt>Repository</dt>
+        <dd>
+          <code>{source.repo}</code>
+        </dd>
+        <dt>Ref</dt>
+        <dd>{source.ref ?? "default branch"}</dd>
+        <dt>Commit</dt>
+        <dd>
+          <code>{source.commit ? source.commit.slice(0, 12) : "none yet"}</code>
+        </dd>
+        <dt>Folder</dt>
+        <dd>
+          <code>{source.folder ?? "none"}</code>
+        </dd>
+      </dl>
+      {source.problem && (
+        <p className={forms.error} role="alert">
+          {source.problem}
+        </p>
+      )}
+      <div className={styles.sourceActions}>
+        <label className={forms.field}>
+          <span>Version</span>
+          <select className={forms.textInput} value={picked} onChange={(event) => setPicked(event.target.value)}>
+            {source.ref === null && <option value="">default branch</option>}
+            {source.refs.map((ref) => (
+              <option key={ref} value={ref}>
+                {ref}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className={forms.button} disabled={picked === (source.ref ?? "")} onClick={() => onUse(picked)}>
+          Use this version
+        </button>
+        <button type="button" className={`${forms.button} ${forms.primary}`} disabled={fetching} onClick={onFetch}>
+          {fetching ? "Fetching…" : "Fetch newest"}
+        </button>
+      </div>
+      <p className={styles.note}>New threads use this commit. Threads already open keep the files they started with.</p>
+    </div>
+  );
 }
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -24,7 +94,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53: the effective global settings, a change form, the log with Undo, and the files. */
-export function SettingsPage({ page, error, onChange, onUndo }: Props) {
+export function SettingsPage({ page, error, onChange, onUndo, source, fetching, onFetch }: Props) {
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
@@ -81,8 +151,27 @@ export function SettingsPage({ page, error, onChange, onUndo }: Props) {
           {error}
         </p>
       )}
+      <h3 className={styles.heading}>agent-os</h3>
+      <div className={`${tables.card} ${styles.keep}`} role="region" aria-label="agent-os source">
+        {source ? (
+          <Source
+            key={`${source.ref ?? ""}-${source.commit ?? ""}`}
+            source={source}
+            fetching={fetching}
+            onFetch={onFetch}
+            onUse={(ref) => {
+              onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page").then(
+                () => undefined,
+                () => undefined,
+              );
+            }}
+          />
+        ) : (
+          <p className={styles.empty}>Reading the agent-os source…</p>
+        )}
+      </div>
       <h3 className={styles.heading}>Changes</h3>
-      <div className={tables.card}>
+      <div className={`${tables.card} ${styles.keep}`}>
         {page.log.length === 0 ? (
           <p className={styles.empty}>No changes yet.</p>
         ) : (
@@ -131,7 +220,7 @@ export function SettingsPage({ page, error, onChange, onUndo }: Props) {
         )}
       </div>
       <h3 className={styles.heading}>In use</h3>
-      <div className={tables.card}>
+      <div className={`${tables.card} ${styles.keep}`}>
         <table className={tables.table} aria-label="Settings in use">
           <thead>
             <tr>

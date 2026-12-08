@@ -200,7 +200,7 @@ pub(crate) fn real(path: &Path) -> PathBuf {
 
 /// FNV-1a: a stamp must stay the same across Harness versions, which std's hasher does not
 /// promise.
-fn fnv(parts: &[String]) -> String {
+pub(crate) fn fnv(parts: &[String]) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
         for byte in part.bytes().chain(std::iter::once(0)) {

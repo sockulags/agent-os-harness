@@ -1,6 +1,6 @@
 import type { Api } from "./api";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
-import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
+import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
@@ -21,6 +21,8 @@ export const previewApi: Api = {
   settingsPage: async () => SAMPLE_SETTINGS,
   changeSetting: async () => undefined,
   undoSettingChange: async () => undefined,
+  agentOsSource: async () => SAMPLE_SOURCE,
+  fetchAgentOs: async () => SAMPLE_SOURCE,
   runProbe: async () => SAMPLE_MATRIX,
   onProbeProgress: () => () => undefined,
   onThreadChanged: () => () => undefined,

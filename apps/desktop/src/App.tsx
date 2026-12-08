@@ -4,6 +4,7 @@ import type { Api } from "./api";
 import styles from "./App.module.css";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
@@ -30,6 +31,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [source, setSource] = useState<AgentOsSource | null>(null);
+  const [fetching, setFetching] = useState(false);
 
   const refreshList = useCallback(() => {
     api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
@@ -66,14 +69,27 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   }, [api, openId]);
 
   const onSettings = page.kind === "settings";
-  const loadSettings = useCallback(
-    () =>
-      api.settingsPage().then(
-        (loaded) => setSettings(loaded),
-        (failure: unknown) => setError(message(failure)),
-      ),
-    [api],
-  );
+  const loadSettings = useCallback(() => {
+    api.agentOsSource().then(setSource, (failure: unknown) => setError(message(failure)));
+    return api.settingsPage().then(
+      (loaded) => setSettings(loaded),
+      (failure: unknown) => setError(message(failure)),
+    );
+  }, [api]);
+  const fetchAgentOs = () => {
+    setError(null);
+    setFetching(true);
+    api.fetchAgentOs().then(
+      (loaded) => {
+        setFetching(false);
+        setSource(loaded);
+      },
+      (failure: unknown) => {
+        setFetching(false);
+        setError(message(failure));
+      },
+    );
+  };
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
@@ -151,6 +167,9 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           <SettingsPage
             page={settings}
             error={error}
+            source={source}
+            fetching={fetching}
+            onFetch={fetchAgentOs}
             onChange={(key, value, reason) => {
               setError(null);
               return api.changeSetting(key, value, reason).then(
