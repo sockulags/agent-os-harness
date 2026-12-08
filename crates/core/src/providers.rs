@@ -2,6 +2,11 @@
 
 use harness_contracts::ProviderDefinition;
 
+// Exact versions, so the adapter a thread runs is the one the probe checked (spec 5, rev 6).
+// A newer one comes with a Harness release, or through `providers.json`, and the probe runs again.
+const CLAUDE_AGENT_ACP: &str = "0.115.1";
+const CODEX_ACP: &str = "2.13.0";
+
 fn npx() -> String {
     // Rust only resolves `.exe` files on Windows, and npx ships as a `.cmd` there.
     if cfg!(windows) { "npx.cmd" } else { "npx" }.to_owned()
@@ -14,7 +19,7 @@ pub fn builtin() -> Vec<ProviderDefinition> {
             command: npx(),
             args: vec![
                 "-y".into(),
-                "@agentclientprotocol/claude-agent-acp@latest".into(),
+                format!("@agentclientprotocol/claude-agent-acp@{CLAUDE_AGENT_ACP}"),
             ],
             env: Default::default(),
             login_hint: Some("Sign in once with Claude Code: run `claude`, then `/login`.".into()),
@@ -22,7 +27,10 @@ pub fn builtin() -> Vec<ProviderDefinition> {
         ProviderDefinition {
             id: "codex".into(),
             command: npx(),
-            args: vec!["-y".into(), "@agentclientprotocol/codex-acp@latest".into()],
+            args: vec![
+                "-y".into(),
+                format!("@agentclientprotocol/codex-acp@{CODEX_ACP}"),
+            ],
             env: Default::default(),
             login_hint: Some("Sign in once with the Codex CLI: `codex login`.".into()),
         },
@@ -51,6 +59,16 @@ pub fn merge(overrides: Vec<ProviderDefinition>) -> Vec<ProviderDefinition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn built_in_adapters_name_an_exact_version() {
+        let exact = regex::Regex::new(r"@\d+\.\d+\.\d+$").unwrap();
+        for provider in builtin() {
+            for arg in provider.args.iter().filter(|arg| arg.starts_with('@')) {
+                assert!(exact.is_match(arg), "{}: {arg}", provider.id);
+            }
+        }
+    }
 
     #[test]
     fn overrides_replace_by_id_and_add_new_ones() {
