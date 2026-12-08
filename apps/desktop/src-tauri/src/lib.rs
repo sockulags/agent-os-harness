@@ -1,10 +1,13 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
-use std::path::Path;
+mod updates;
+
+use std::path::{Path, PathBuf};
 
 use harness_contracts::{CapabilityMatrix, VERSION};
-use harness_core::paths;
+use harness_core::{paths, settings};
+use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 fn app_version() -> &'static str {
@@ -40,18 +43,85 @@ fn read_matrix(path: &Path) -> Result<Option<CapabilityMatrix>, String> {
         .transpose()
 }
 
+#[derive(Debug, PartialEq)]
+enum Mode {
+    Window,
+    /// Start without a window, write the version to a file and exit. Used by the release
+    /// rehearsal to show an installed build starts.
+    SelfCheck(PathBuf),
+    /// Start without a window, install any newer release at once and exit.
+    UpdateNow,
+}
+
+fn mode(args: &[String]) -> Mode {
+    match args.first().map(String::as_str) {
+        Some("--self-check") => Mode::SelfCheck(
+            args.get(1)
+                .map_or_else(|| PathBuf::from("harness-self-check.txt"), PathBuf::from),
+        ),
+        Some("--update-now") => Mode::UpdateNow,
+        _ => Mode::Window,
+    }
+}
+
 pub fn run() {
-    let result = tauri::Builder::default()
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mode = mode(&args);
+    let settings = match settings::load() {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("{error}; using default settings");
+            Default::default()
+        }
+    };
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Pending::default())
         .invoke_handler(tauri::generate_handler![
             app_version,
             probe_matrix,
             theme_override
         ])
-        .run(tauri::generate_context!());
-    if let Err(error) = result {
-        eprintln!("Harness could not start: {error}");
-        std::process::exit(1);
-    }
+        .setup(move |app| {
+            let handle = app.handle();
+            match &mode {
+                Mode::Window => {
+                    WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                        .title("Harness")
+                        .inner_size(1100.0, 760.0)
+                        .min_inner_size(640.0, 480.0)
+                        .build()?;
+                    updates::start_background(handle, settings.updates.clone());
+                }
+                Mode::SelfCheck(file) => {
+                    // The bundle's version, which is what an update changes.
+                    let version = app.package_info().version.to_string();
+                    let code = match std::fs::write(file, version) {
+                        Ok(()) => 0,
+                        Err(error) => {
+                            eprintln!("could not write {}: {error}", file.display());
+                            1
+                        }
+                    };
+                    handle.exit(code);
+                }
+                Mode::UpdateNow => updates::update_now(handle, settings.updates.clone()),
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(error) => {
+            eprintln!("Harness could not start: {error}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|handle, event| {
+        if let RunEvent::ExitRequested { .. } = event {
+            updates::install_pending(handle);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -77,5 +147,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read_matrix(&path).unwrap().unwrap().date, "2026-12-07");
+    }
+
+    #[test]
+    fn reads_the_headless_modes() {
+        let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        assert_eq!(mode(&args(&[])), Mode::Window);
+        assert_eq!(mode(&args(&["--update-now"])), Mode::UpdateNow);
+        assert_eq!(
+            mode(&args(&["--self-check", "out.txt"])),
+            Mode::SelfCheck(PathBuf::from("out.txt"))
+        );
     }
 }

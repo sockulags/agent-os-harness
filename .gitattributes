@@ -5,3 +5,4 @@ apps/desktop/src/contracts/*.ts -whitespace
 *.png binary
 *.ico binary
 *.icns binary
+crates/core/tests/fixtures/update/* -text

@@ -1,0 +1,77 @@
+name: Release
+
+# A tag v<version> on a commit of main builds the signed installer and the update manifest and
+# publishes a non-draft GitHub Release marked Latest.
+#
+# Needs: secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has
+# one), and variable HARNESS_UPDATER_PUBKEY holding the matching public key, which is built into
+# the app.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      HARNESS_UPDATER_PUBKEY: ${{ vars.HARNESS_UPDATER_PUBKEY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main and matches every manifest
+        run: |
+          if (-not $env:HARNESS_UPDATER_PUBKEY -or -not $env:TAURI_SIGNING_PRIVATE_KEY) {
+            throw "set the HARNESS_UPDATER_PUBKEY variable and the TAURI_SIGNING_PRIVATE_KEY secret first"
+          }
+          git fetch origin main
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "the tag is not on main" }
+          $version = $env:GITHUB_REF_NAME.TrimStart("v")
+          "VERSION=$version" >> $env:GITHUB_ENV
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+      - name: Versions agree with the tag
+        run: |
+          $said = (cargo run -q -p harness-cli -- release check).Split(' ')[-1]
+          if ($said -ne $env:VERSION) { throw "manifests say $said, the tag says $env:VERSION" }
+      - name: Build the signed installer
+        run: |
+          '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content "$env:RUNNER_TEMP\release.json"
+          pnpm --dir apps/desktop tauri build --bundles nsis --config "$env:RUNNER_TEMP\release.json"
+      - name: Publish the release
+        run: |
+          $installer = "Harness_$($env:VERSION)_x64-setup.exe"
+          $dir = "target\release\bundle\nsis"
+          @{
+            version   = $env:VERSION
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{
+              signature = (Get-Content "$dir\$installer.sig" -Raw).Trim()
+              url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$($env:VERSION)/$installer"
+            } }
+          } | ConvertTo-Json -Depth 5 | Set-Content "$dir\latest.json"
+          gh release create "v$($env:VERSION)" "$dir\$installer" "$dir\$installer.sig" "$dir\latest.json" `
+            --title "Harness $($env:VERSION)" --notes "Harness $($env:VERSION)" --latest --verify-tag
+      - name: Verify the published release
+        run: cargo run -q -p harness-cli -- release verify $env:VERSION

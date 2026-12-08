@@ -46,6 +46,47 @@ impl Default for AgentsSettings {
     }
 }
 
+/// The `updates` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSettings {
+    /// URL of the update manifest. Without one the app never checks for updates.
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    /// Seconds the app is open before it checks for an update.
+    #[serde(default = "default_check_delay_seconds")]
+    #[ts(type = "number")]
+    pub check_delay_seconds: u64,
+}
+
+fn default_check_delay_seconds() -> u64 {
+    600
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self {
+            endpoint: None,
+            check_delay_seconds: default_check_delay_seconds(),
+        }
+    }
+}
+
+/// Harness's settings file, `settings.json` in the Harness home folder. Every section and value
+/// is optional; missing ones take their defaults.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    #[serde(default)]
+    pub agents: AgentsSettings,
+    #[serde(default)]
+    pub probe: ProbeSettings,
+    #[serde(default)]
+    pub updates: UpdateSettings,
+}
+
 /// The `probe` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
