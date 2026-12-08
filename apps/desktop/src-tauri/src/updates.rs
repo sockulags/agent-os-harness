@@ -1,0 +1,118 @@
+//! Background updates. The app downloads a newer signed release while it is open and installs it
+//! only when it exits, so nothing running is ever interrupted by an update.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use harness_contracts::UpdateSettings;
+use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri_plugin_updater::{Update, UpdaterExt};
+
+/// The release key is built in at compile time; a build without one never updates.
+pub const PUBLIC_KEY: Option<&str> = option_env!("HARNESS_UPDATER_PUBKEY");
+
+#[derive(Default)]
+pub struct Pending(Mutex<Option<(Update, Vec<u8>)>>);
+
+fn updater<R: Runtime>(
+    app: &AppHandle<R>,
+    settings: &UpdateSettings,
+) -> Result<Option<tauri_plugin_updater::Updater>, String> {
+    let Some(key) = PUBLIC_KEY.map(str::trim).filter(|key| !key.is_empty()) else {
+        return Ok(None);
+    };
+    let Some(endpoint) = settings.endpoint.as_deref().filter(|url| !url.is_empty()) else {
+        return Ok(None);
+    };
+    let url = Url::parse(endpoint).map_err(|error| format!("updates.endpoint: {error}"))?;
+    app.updater_builder()
+        .pubkey(key)
+        .endpoints(vec![url])
+        .and_then(|builder| builder.build())
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
+/// Checks and downloads; the signature is verified as part of the download.
+async fn fetch<R: Runtime>(
+    app: &AppHandle<R>,
+    settings: &UpdateSettings,
+) -> Result<Option<(Update, Vec<u8>)>, String> {
+    let Some(updater) = updater(app, settings)? else {
+        return Ok(None);
+    };
+    let Some(update) = updater.check().await.map_err(|error| error.to_string())? else {
+        return Ok(None);
+    };
+    let bytes = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|error| format!("update {} refused: {error}", update.version))?;
+    Ok(Some((update, bytes)))
+}
+
+/// Waits `checkDelaySeconds`, then downloads a newer release and keeps it for exit.
+pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(settings.check_delay_seconds)).await;
+        match fetch(&app, &settings).await {
+            Ok(Some(found)) => {
+                eprintln!(
+                    "update {} downloaded; it installs when Harness closes",
+                    found.0.version
+                );
+                if let Some(pending) = app.try_state::<Pending>() {
+                    *pending
+                        .0
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
+                }
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("update check failed: {error}"),
+        }
+    });
+}
+
+/// Installs a downloaded update. On Windows the installer takes over and this process ends.
+pub fn install_pending<R: Runtime>(app: &AppHandle<R>) {
+    let Some(pending) = app.try_state::<Pending>() else {
+        return;
+    };
+    let found = pending
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some((update, bytes)) = found
+        && let Err(error) = update.install(bytes)
+    {
+        eprintln!("installing update {} failed: {error}", update.version);
+    }
+}
+
+/// `--update-now`: check, download and install at once, without a window.
+pub fn update_now<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let code = match fetch(&app, &settings).await {
+            Ok(Some((update, bytes))) => match update.install(bytes) {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("installing update {} failed: {error}", update.version);
+                    1
+                }
+            },
+            Ok(None) => {
+                eprintln!("no update");
+                3
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        };
+        app.exit(code);
+    });
+}

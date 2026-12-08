@@ -38,6 +38,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      - run: cargo run -q -p harness-cli -- release check
       - name: UI types match crates/contracts
         shell: bash
         run: git diff --exit-code -- apps/desktop/src/contracts

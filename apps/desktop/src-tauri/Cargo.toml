@@ -21,6 +21,8 @@ harness-contracts = { path = "../../../crates/contracts" }
 harness-core = { path = "../../../crates/core" }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+tokio = { version = "1", features = ["time"] }
 
 [dev-dependencies]
 tempfile = "3"

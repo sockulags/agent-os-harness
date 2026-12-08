@@ -1,0 +1,125 @@
+name: Update rehearsal
+
+# Builds the candidate installer, installs an older build of the same code on a clean Windows
+# runner, lets that build update itself to the candidate through the real updater, and starts the
+# result without a window. Runs on release pull requests (branch release/*), on pull requests
+# labelled "rehearsal", and by hand.
+#
+# Until a first release exists, "the previous release" is the same code built as 0.0.0 and signed
+# with a key made for this run, served from the runner. Once releases exist, set
+# REHEARSAL_FROM_RELEASE to install the real latest release instead.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  workflow_dispatch:
+
+jobs:
+  rehearse:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      startsWith(github.head_ref, 'release/') ||
+      contains(github.event.pull_request.labels.*.name, 'rehearsal')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      KEY_PASSWORD: rehearsal-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+
+      - name: Version and a signing key for this run only
+        run: |
+          cargo run -q -p harness-cli -- release check
+          $version = (cargo run -q -p harness-cli -- release check).Split(' ')[-1]
+          "VERSION=$version" >> $env:GITHUB_ENV
+          $dir = "$env:RUNNER_TEMP\rehearsal"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          "WORK=$dir" >> $env:GITHUB_ENV
+          pnpm --dir apps/desktop tauri signer generate -w "$dir\key" --ci -p $env:KEY_PASSWORD
+          $pub = (Get-Content "$dir\key.pub" -Raw).Trim()
+          "HARNESS_UPDATER_PUBKEY=$pub" >> $env:GITHUB_ENV
+          "TAURI_SIGNING_PRIVATE_KEY=$((Get-Content "$dir\key" -Raw).Trim())" >> $env:GITHUB_ENV
+          "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:KEY_PASSWORD" >> $env:GITHUB_ENV
+          @{
+            bundle  = @{ createUpdaterArtifacts = $true }
+            plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
+          } | ConvertTo-Json -Depth 5 | Set-Content "$dir\candidate.json"
+          @{
+            version = "0.0.0"
+            bundle  = @{ createUpdaterArtifacts = $true }
+            plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
+          } | ConvertTo-Json -Depth 5 | Set-Content "$dir\previous.json"
+
+      - name: Build the previous version (0.0.0)
+        run: |
+          pnpm --dir apps/desktop tauri build --bundles nsis --config "$env:WORK\previous.json"
+          Copy-Item target\release\bundle\nsis\Harness_0.0.0_x64-setup.exe $env:WORK
+
+      - name: Build the candidate
+        run: |
+          pnpm --dir apps/desktop tauri build --bundles nsis --config "$env:WORK\candidate.json"
+          $installer = "Harness_$($env:VERSION)_x64-setup.exe"
+          Copy-Item "target\release\bundle\nsis\$installer" $env:WORK
+          Copy-Item "target\release\bundle\nsis\$installer.sig" $env:WORK
+          @{
+            version   = $env:VERSION
+            platforms = @{ "windows-x86_64" = @{
+              signature = (Get-Content "$env:WORK\$installer.sig" -Raw).Trim()
+              url       = "http://127.0.0.1:8765/$installer"
+            } }
+          } | ConvertTo-Json -Depth 5 | Set-Content "$env:WORK\latest.json"
+
+      - name: Install the previous version on this clean runner
+        run: |
+          Start-Process -Wait "$env:WORK\Harness_0.0.0_x64-setup.exe" -ArgumentList "/S"
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Harness" -Filter *.exe -Recurse |
+            Where-Object { $_.Name -notlike "uninstall*" } | Select-Object -First 1
+          if (-not $exe) { throw "the previous version did not install" }
+          "APP=$($exe.FullName)" >> $env:GITHUB_ENV
+          Write-Output "installed $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+
+      - name: Update it to the candidate through the updater
+        run: |
+          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $env:WORK -PassThru
+          $home_dir = "$env:RUNNER_TEMP\harness-home"
+          New-Item -ItemType Directory -Force $home_dir | Out-Null
+          '{"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":0}}' |
+            Set-Content "$home_dir\settings.json"
+          $env:HARNESS_HOME = $home_dir
+          $app = Start-Process $env:APP -ArgumentList "--update-now" -PassThru -Wait
+          Write-Output "the previous version exited with $($app.ExitCode)"
+          if ($app.ExitCode -ne 0) { throw "the update did not start" }
+          # The updater hands over to the installer and exits, so wait for the installed file.
+          $deadline = (Get-Date).AddMinutes(5)
+          do {
+            Start-Sleep -Seconds 5
+            $version = (Get-Item $env:APP -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+          } until ($version -eq $env:VERSION -or (Get-Date) -gt $deadline)
+          Start-Sleep -Seconds 5
+          Stop-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:APP)) -ErrorAction SilentlyContinue
+          Stop-Process -Id $server.Id
+          Write-Output "installed version is now $version"
+          if ($version -ne $env:VERSION) { throw "expected $env:VERSION after the update" }
+
+      - name: Start the updated app without a window
+        run: |
+          $out = "$env:WORK\self-check.txt"
+          $app = Start-Process $env:APP -ArgumentList "--self-check", $out -PassThru -Wait
+          if ($app.ExitCode -ne 0) { throw "the updated app exited with $($app.ExitCode)" }
+          $version = Get-Content $out -Raw
+          Write-Output "the updated app reports $version"
+          if ($version.Trim() -ne $env:VERSION) { throw "expected $env:VERSION" }

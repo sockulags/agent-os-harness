@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+default-run = "harness"
 
 [[bin]]
 name = "harness"
@@ -22,6 +23,7 @@ harness-contracts = { path = "../contracts" }
 harness-core = { path = "../core" }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+ureq = "3"
 
 [dev-dependencies]
 tempfile = "3"

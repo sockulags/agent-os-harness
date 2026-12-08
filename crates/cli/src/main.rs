@@ -2,11 +2,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use harness_contracts::{CapabilityMatrix, ProbeSettings, ProviderDefinition, VERSION};
-use harness_core::{matrix, paths, probe, providers};
+use harness_core::{matrix, paths, probe, providers, release};
 
 const USAGE: &str = "usage:
   harness --version
-  harness probe [claude|codex|gemini|<id>...|all] [--providers <file>] [--out <file>]";
+  harness probe [claude|codex|gemini|<id>...|all] [--providers <file>] [--out <file>]
+  harness release check
+  harness release prepare <version>
+  harness release verify <version> [--repo <owner/name>] [--public-key <file>]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -16,6 +19,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("probe") => run_probe(&args[1..]),
+        Some("release") => run_release(&args[1..]),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -160,4 +164,114 @@ fn write_json(path: &Path, capability: &CapabilityMatrix) -> Result<(), String> 
         .map_err(|error| format!("could not encode the matrix: {error}"))?;
     std::fs::write(path, json + "\n")
         .map_err(|error| format!("could not write {}: {error}", path.display()))
+}
+
+fn fail(message: impl std::fmt::Display) -> ExitCode {
+    eprintln!("{message}");
+    ExitCode::FAILURE
+}
+
+fn run_release(args: &[String]) -> ExitCode {
+    let root = PathBuf::from(".");
+    match (args.first().map(String::as_str), args.get(1)) {
+        (Some("check"), None) => match release::check(&root) {
+            Ok(version) => {
+                println!("every manifest says {version}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(error),
+        },
+        (Some("prepare"), Some(version)) => match release::prepare(&root, version) {
+            Ok(()) => {
+                println!("set {version} in {}", release::VERSIONED_FILES.join(", "));
+                ExitCode::SUCCESS
+            }
+            Err(error) => fail(error),
+        },
+        (Some("verify"), Some(version)) => verify_release(version, &args[2..]),
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn verify_release(version: &str, args: &[String]) -> ExitCode {
+    let mut repo = std::env::var("GITHUB_REPOSITORY").ok();
+    let mut key = std::env::var("HARNESS_UPDATER_PUBKEY").ok();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--repo", Some(value)) => repo = Some(value.clone()),
+            ("--public-key", Some(file)) => match std::fs::read_to_string(file) {
+                Ok(text) => key = Some(text.trim().to_owned()),
+                Err(error) => return fail(format!("could not read {file}: {error}")),
+            },
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let Some(repo) = repo else {
+        return fail("name the repository with --repo or GITHUB_REPOSITORY");
+    };
+    let Some(key) = key.filter(|key| !key.is_empty()) else {
+        return fail("give the app's public key with --public-key or HARNESS_UPDATER_PUBKEY");
+    };
+    let token = std::env::var("GITHUB_TOKEN").ok();
+    let get = |url: &str, accept: &str| -> Result<Vec<u8>, String> {
+        let mut request = ureq::get(url)
+            .header("Accept", accept)
+            .header("User-Agent", "harness-release-verify");
+        if let Some(token) = &token {
+            request = request.header("Authorization", &format!("Bearer {token}"));
+        }
+        request
+            .call()
+            .map_err(|error| format!("{url}: {error}"))?
+            .body_mut()
+            .with_config()
+            .limit(1 << 30)
+            .read_to_vec()
+            .map_err(|error| format!("{url}: {error}"))
+    };
+    let latest = match get(
+        &format!("https://api.github.com/repos/{repo}/releases/latest"),
+        "application/vnd.github+json",
+    )
+    .and_then(|bytes| {
+        serde_json::from_slice::<serde_json::Value>(&bytes).map_err(|e| e.to_string())
+    }) {
+        Ok(latest) => latest,
+        Err(error) => return fail(error),
+    };
+    let asset = |name: &str| -> Result<Vec<u8>, String> {
+        let url = latest["assets"]
+            .as_array()
+            .and_then(|assets| assets.iter().find(|asset| asset["name"] == name))
+            .and_then(|asset| asset["url"].as_str())
+            .ok_or_else(|| format!("the latest release has no {name}"))?;
+        get(url, "application/octet-stream")
+    };
+    let downloaded = asset("latest.json")
+        .and_then(|manifest| Ok((manifest, asset(&release::installer_name(version))?)));
+    let (manifest, installer) = match downloaded {
+        Ok(downloaded) => downloaded,
+        Err(error) => return fail(error),
+    };
+    let published = release::Published {
+        latest_release: &latest,
+        manifest: &manifest,
+        installer: &installer,
+    };
+    match release::verify(version, &key, &published) {
+        Ok(passed) => {
+            for line in passed {
+                println!("ok: {line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(error) => fail(error),
+    }
 }
