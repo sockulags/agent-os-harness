@@ -208,6 +208,98 @@ pub struct Settings {
     pub mcp: McpSettings,
     #[serde(default)]
     pub agent_os: AgentOsSettings,
+    #[serde(default)]
+    pub gate: GateSettings,
+}
+
+/// The `gate` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct GateSettings {
+    /// Shell commands matching one of these patterns (regular expressions, case ignored) wait
+    /// for Lucas's yes, whatever the agent's mode.
+    #[serde(default = "default_confirm_patterns")]
+    pub confirm_patterns: Vec<String>,
+    /// Follow-up prompts in a row, when a turn ends with the run's rules unmet, before the turn
+    /// ends anyway and the thread shows what was missing.
+    #[serde(default = "default_follow_up_limit")]
+    pub follow_up_limit: u32,
+}
+
+fn default_confirm_patterns() -> Vec<String> {
+    [
+        r"\bgit\s+merge\b",
+        r"\bgh\s+pr\s+merge\b",
+        r"\bgh\s+api\b.*\bmerge\b",
+        r"\bgit\s+push\b.*(--force\b|--force-with-lease\b|\s-f\b)",
+        r"\b(deploy|publish|release)\b",
+        r"\bnpm\s+publish\b",
+        r"\bcargo\s+publish\b",
+        r"\brm\s+-[a-z]*r[a-z]*f|\brm\s+-[a-z]*f[a-z]*r",
+        r"\bRemove-Item\b.*-Recurse",
+        r"\b(drop|truncate)\s+(table|database)\b",
+        r"\bdelete\s+from\b",
+        r"\bgh\s+(issue|pr)\s+(create|comment|edit|close)\b",
+        r"\b(curl|Invoke-WebRequest|Invoke-RestMethod)\b.*\s(-X\s*(POST|PUT|PATCH|DELETE)|--data|-d\s|-Method\s+(Post|Put|Patch|Delete))",
+        r"\b(sendmail|mail|Send-MailMessage)\b",
+    ]
+    .iter()
+    .map(|pattern| (*pattern).to_owned())
+    .collect()
+}
+
+fn default_follow_up_limit() -> u32 {
+    2
+}
+
+impl Default for GateSettings {
+    fn default() -> Self {
+        Self {
+            confirm_patterns: default_confirm_patterns(),
+            follow_up_limit: default_follow_up_limit(),
+        }
+    }
+}
+
+/// Where a thread's run stands, as the gate sees it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum RunPhase {
+    /// The thread started a run that has not begun: no file may change yet.
+    #[default]
+    Open,
+    Begun,
+    Ended,
+}
+
+/// The gate's state for one thread. It is saved with the thread so a restart continues it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RunState {
+    pub phase: RunPhase,
+    pub run: Option<String>,
+    pub journey: Option<String>,
+    pub stage: Option<String>,
+    pub stages: Vec<String>,
+    pub baseline: Option<String>,
+    pub paused: bool,
+    /// The agent has written its task list.
+    pub tasks: bool,
+    /// The working tree's stamp when the run opened, and when it began.
+    pub opened_stamp: Option<String>,
+    pub begun_stamp: Option<String>,
+    /// A file edit the gate let through after the run began.
+    pub edited: bool,
+    /// Milliseconds since the epoch of the last change the gate saw.
+    #[ts(type = "number | null")]
+    pub last_change_ms: Option<u64>,
+    /// The agent asked to end the run.
+    pub ending: bool,
+    /// Follow-up prompts sent in a row for unmet rules.
+    pub follow_ups: u32,
 }
 
 /// The `mcp` settings section: Harness's own MCP server for agents.

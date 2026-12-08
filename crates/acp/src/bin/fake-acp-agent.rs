@@ -10,7 +10,10 @@
 //! - `Remember this codeword for later: <word>.` and `What was the codeword ...`: recall.
 //! - `Reply with exactly the word PONG ...`: answers PONG.
 //! - `Call the tool <tool> of the MCP server named <name> ...`: calls the tool over HTTP with
-//!   the headers from `session/new`, and answers with the tool's text.
+//!   the headers from `session/new`, and answers with the tool's text. A trailing
+//!   `with arguments <json>` passes those arguments.
+//! - `plan: <a>; <b>`: sends a plan with those entries.
+//! - `run <command>`: asks permission to run a shell command, and says whether it may.
 //! - anything else: answers "echo: <prompt>".
 //!
 //! Environment:
@@ -90,7 +93,7 @@ impl McpServer {
         serde_json::from_str(body).map_err(|e| e.to_string())
     }
 
-    fn call_tool(&self, tool: &str) -> Result<String, String> {
+    fn call_tool(&self, tool: &str, arguments: Value) -> Result<String, String> {
         self.post(
             &json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                 "protocolVersion": "2025-06-18",
@@ -100,7 +103,7 @@ impl McpServer {
         )?;
         self.post(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}))?;
         let reply = self.post(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": tool, "arguments": {}}}))?;
+            "params": {"name": tool, "arguments": arguments}}))?;
         Ok(reply["result"]["content"][0]["text"]
             .as_str()
             .unwrap_or_default()
@@ -297,6 +300,48 @@ impl Agent {
             self.write(id, &session, cwd.join(name), content);
             return;
         }
+        if let Some(rest) = text.strip_prefix("plan: ") {
+            let entries: Vec<Value> = rest
+                .split(';')
+                .map(|entry| json!({"content": entry.trim(), "priority": "medium", "status": "pending"}))
+                .collect();
+            self.send(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {"sessionId": session, "update": {"sessionUpdate": "plan", "entries": entries}},
+            }));
+            self.update(&session, "agent_message_chunk", "planned");
+            self.end_turn(id);
+            return;
+        }
+        if let Some(command) = text.strip_prefix("run ") {
+            let reply = self.call(
+                "session/request_permission",
+                json!({
+                    "sessionId": session,
+                    "toolCall": {
+                        "toolCallId": "run-1",
+                        "title": command,
+                        "kind": "execute",
+                        "rawInput": {"command": command},
+                    },
+                    "options": [
+                        {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
+                        {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
+                    ],
+                }),
+            );
+            let outcome = &reply["result"]["outcome"];
+            let allowed = outcome["outcome"] == "selected" && outcome["optionId"] == "allow";
+            let answer = if allowed {
+                format!("ran: {command}")
+            } else {
+                "permission refused".into()
+            };
+            self.update(&session, "agent_message_chunk", &answer);
+            self.end_turn(id);
+            return;
+        }
         if let Some(rest) = text.strip_prefix("Call the tool ") {
             let tool = rest
                 .split_whitespace()
@@ -311,9 +356,13 @@ impl Agent {
                 .sessions
                 .get(&session)
                 .and_then(|entry| entry.mcp.iter().find(|server| server.name == name).cloned());
+            let arguments = rest
+                .split_once(" with arguments ")
+                .and_then(|(_, json)| serde_json::from_str(json).ok())
+                .unwrap_or_else(|| json!({}));
             let reply = match server {
                 Some(server) => server
-                    .call_tool(&tool)
+                    .call_tool(&tool, arguments)
                     .unwrap_or_else(|error| format!("tool call failed: {error}")),
                 None => format!("I have no MCP server named {name}"),
             };
