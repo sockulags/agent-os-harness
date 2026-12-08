@@ -100,8 +100,18 @@ jobs:
           '{"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":0}}' |
             Set-Content "$home_dir\settings.json"
           $env:HARNESS_HOME = $home_dir
-          $app = Start-Process $env:APP -ArgumentList "--update-now" -PassThru -Wait
+          # The server takes a moment to listen; an update check before that fails outright.
+          $deadline = (Get-Date).AddSeconds(30)
+          do {
+            Start-Sleep -Milliseconds 500
+            $up = $true
+            try { Invoke-WebRequest "http://127.0.0.1:8765/latest.json" -UseBasicParsing | Out-Null } catch { $up = $false }
+          } until ($up -or (Get-Date) -gt $deadline)
+          if (-not $up) { throw "the update server did not start" }
+          $app = Start-Process $env:APP -ArgumentList "--update-now" -PassThru -Wait `
+            -RedirectStandardError "$env:RUNNER_TEMP\update-now.err"
           Write-Output "the previous version exited with $($app.ExitCode)"
+          Get-Content "$env:RUNNER_TEMP\update-now.err" -ErrorAction SilentlyContinue
           if ($app.ExitCode -ne 0) { throw "the update did not start" }
           # The updater hands over to the installer and exits, so wait for the installed file.
           $deadline = (Get-Date).AddMinutes(5)
