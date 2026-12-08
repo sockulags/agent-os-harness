@@ -1,7 +1,9 @@
 name: Release
 
 # A tag v<version> on a commit of main builds the signed installer and the update manifest and
-# publishes a non-draft GitHub Release marked Latest.
+# publishes a non-draft GitHub Release marked Latest. Running the workflow by hand on main does the
+# same for the version the manifests carry and creates the tag itself, so a release can start from
+# the GitHub website.
 #
 # Needs: secret TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if the key has
 # one), and variable HARNESS_UPDATER_PUBKEY holding the matching public key, which is built into
@@ -10,6 +12,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -31,16 +34,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: The tag is on main and matches every manifest
+      - name: The commit is on main
         run: |
           if (-not $env:HARNESS_UPDATER_PUBKEY -or -not $env:TAURI_SIGNING_PRIVATE_KEY) {
             throw "set the HARNESS_UPDATER_PUBKEY variable and the TAURI_SIGNING_PRIVATE_KEY secret first"
           }
-          git fetch origin main
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE -ne 0) { throw "the tag is not on main" }
-          $version = $env:GITHUB_REF_NAME.TrimStart("v")
-          "VERSION=$version" >> $env:GITHUB_ENV
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            if ($env:GITHUB_REF -ne "refs/heads/main") { throw "run the release from main" }
+          } else {
+            git fetch origin main
+            git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+            if ($LASTEXITCODE -ne 0) { throw "the tag is not on main" }
+            "VERSION=$($env:GITHUB_REF_NAME.TrimStart('v'))" >> $env:GITHUB_ENV
+          }
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: apps/desktop/package.json
@@ -54,7 +60,14 @@ jobs:
       - name: Versions agree with the tag
         run: |
           $said = (cargo run -q -p harness-cli -- release check).Split(' ')[-1]
-          if ($said -ne $env:VERSION) { throw "manifests say $said, the tag says $env:VERSION" }
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            git ls-remote --exit-code --tags origin "refs/tags/v$said" | Out-Null
+            if ($LASTEXITCODE -eq 0) { throw "v$said is already tagged; prepare a new version first" }
+            $global:LASTEXITCODE = 0
+            "VERSION=$said" >> $env:GITHUB_ENV
+          } elseif ($said -ne $env:VERSION) {
+            throw "manifests say $said, the tag says $env:VERSION"
+          }
       - name: Build the signed installer
         run: |
           @{
@@ -74,7 +87,9 @@ jobs:
               url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$($env:VERSION)/$installer"
             } }
           } | ConvertTo-Json -Depth 5 | Set-Content "$dir\latest.json"
+          # A tag created here with the workflow's own token starts no second run.
           gh release create "v$($env:VERSION)" "$dir\$installer" "$dir\$installer.sig" "$dir\latest.json" `
-            --title "Harness $($env:VERSION)" --notes "Harness $($env:VERSION)" --latest --verify-tag
+            --title "Harness $($env:VERSION)" --notes "Harness $($env:VERSION)" --latest `
+            --target $env:GITHUB_SHA
       - name: Verify the published release
         run: cargo run -q -p harness-cli -- release verify $env:VERSION
