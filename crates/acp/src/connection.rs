@@ -196,9 +196,14 @@ impl AgentConnection {
         self.request("initialize", &request).await
     }
 
-    pub async fn new_session(&self, cwd: &Path) -> Result<acp::NewSessionResponse, AcpError> {
-        self.request("session/new", &acp::NewSessionRequest::new(cwd))
-            .await
+    /// Starts a session. `mcp_servers` are offered to the agent for this session only.
+    pub async fn new_session(
+        &self,
+        cwd: &Path,
+        mcp_servers: Vec<acp::McpServer>,
+    ) -> Result<acp::NewSessionResponse, AcpError> {
+        let request = acp::NewSessionRequest::new(cwd).mcp_servers(mcp_servers);
+        self.request("session/new", &request).await
     }
 
     /// Loads an earlier session. The agent replays it as `session/update` events.
@@ -206,8 +211,10 @@ impl AgentConnection {
         &self,
         session_id: &acp::SessionId,
         cwd: &Path,
+        mcp_servers: Vec<acp::McpServer>,
     ) -> Result<acp::LoadSessionResponse, AcpError> {
-        let request = acp::LoadSessionRequest::new(session_id.clone(), cwd);
+        let request =
+            acp::LoadSessionRequest::new(session_id.clone(), cwd).mcp_servers(mcp_servers);
         self.request("session/load", &request).await
     }
 

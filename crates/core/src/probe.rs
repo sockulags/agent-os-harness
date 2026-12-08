@@ -1,4 +1,4 @@
-//! `harness probe`: runs eight checks against one provider's ACP agent in a scratch folder.
+//! `harness probe`: runs nine checks against one provider's ACP agent in a scratch folder.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -12,8 +12,32 @@ use harness_contracts::{
     CheckId, CheckResult, CheckStatus, ProbeSettings, ProviderDefinition, ProviderReport,
     ProviderStatus,
 };
+use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
+
+use crate::mcp::{McpServer, McpSession, ToolFuture, ToolHandler, ToolOutcome};
+
+/// The probe's MCP tools: `gate_status` answers with a word only this probe knows.
+struct ProbeTools {
+    word: String,
+    calls: Arc<Mutex<Vec<String>>>,
+}
+
+impl ToolHandler for ProbeTools {
+    fn call(&self, tool: &str, _arguments: Value) -> ToolFuture {
+        self.calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(tool.to_owned());
+        let outcome = if tool == "gate_status" {
+            ToolOutcome::ok(self.word.clone())
+        } else {
+            ToolOutcome::refused("the probe only answers gate_status")
+        };
+        Box::pin(async move { outcome })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Policy {
@@ -199,12 +223,17 @@ struct Probe<'a> {
     workspace: PathBuf,
     report: ProviderReport,
     current: CheckId,
+    mcp: &'a McpServer,
+    mcp_session: Option<McpSession>,
+    mcp_calls: Arc<Mutex<Vec<String>>>,
+    mcp_word: String,
 }
 
 /// Runs every check against one provider and never fails: problems end up in the report.
 pub async fn probe_provider(
     definition: &ProviderDefinition,
     settings: &ProbeSettings,
+    mcp: &McpServer,
     log: &(dyn Fn(&str) + Send + Sync),
 ) -> ProviderReport {
     let mut report = ProviderReport {
@@ -254,9 +283,19 @@ pub async fn probe_provider(
         workspace: workspace.path().to_path_buf(),
         report,
         current: CheckId::Start,
+        mcp,
+        mcp_session: None,
+        mcp_calls: Arc::default(),
+        mcp_word: format!(
+            "MCP-{:08X}",
+            std::process::id().rotate_left(7) ^ 0x5A5A_1234
+        ),
     };
     let outcome = probe.run().await;
     probe.finish(outcome).await;
+    if let Some(session) = probe.mcp_session.take() {
+        mcp.unregister(&session);
+    }
     probe.report
 }
 
@@ -425,7 +464,21 @@ impl Probe<'_> {
         self.sample();
 
         self.current = CheckId::Prompt;
-        let session = agent.new_session(&self.workspace).await?;
+        let offers_http = initialized.agent_capabilities.mcp_capabilities.http;
+        if offers_http {
+            let tools = ProbeTools {
+                word: self.mcp_word.clone(),
+                calls: Arc::clone(&self.mcp_calls),
+            };
+            self.mcp_session = Some(
+                self.mcp
+                    .register(Arc::new(tools))
+                    .map_err(|error| Stop::Error(format!("no MCP session token: {error}")))?,
+            );
+        }
+        let session = agent
+            .new_session(&self.workspace, self.mcp_servers())
+            .await?;
         let write_mode = session
             .modes
             .as_ref()
@@ -469,6 +522,10 @@ impl Probe<'_> {
         self.current = CheckId::Usage;
         let (status, detail) = describe_usage(&ping);
         self.set(CheckId::Usage, status, detail, None);
+
+        self.current = CheckId::McpTool;
+        (self.log)(&format!("{}: MCP tool", self.definition.id));
+        self.mcp_tool(&session, offers_http).await?;
 
         let codeword = format!(
             "HARNESS-{:06X}",
@@ -581,7 +638,9 @@ impl Probe<'_> {
             return Ok(());
         }
         self.drain();
-        agent.load_session(&session, &self.workspace).await?;
+        agent
+            .load_session(&session, &self.workspace, self.mcp_servers())
+            .await?;
         let replayed = self.drain().len();
         let recall = self
             .turn(
@@ -607,6 +666,56 @@ impl Probe<'_> {
                 Some(recall.ms),
             );
         }
+        Ok(())
+    }
+
+    fn mcp_servers(&self) -> Vec<acp::McpServer> {
+        self.mcp_session
+            .iter()
+            .map(|session| self.mcp.acp_server(session))
+            .collect()
+    }
+
+    /// Check 9: the agent calls Harness's MCP server over HTTP and uses the answer.
+    async fn mcp_tool(&mut self, session: &acp::SessionId, offers_http: bool) -> Result<(), Stop> {
+        if !offers_http {
+            self.set(
+                CheckId::McpTool,
+                CheckStatus::Unsupported,
+                "the agent does not take MCP servers over HTTP",
+                None,
+            );
+            return Ok(());
+        }
+        let turn = self
+            .turn(
+                session,
+                &format!(
+                    "Call the tool gate_status of the MCP server named {} and reply with only the text it returns.",
+                    crate::mcp::SERVER_NAME
+                ),
+            )
+            .await?;
+        let called = self
+            .mcp_calls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&"gate_status".to_owned());
+        let (status, detail) = match (called, turn.text.contains(&self.mcp_word)) {
+            (true, true) => (CheckStatus::Pass, "called gate_status over HTTP".to_owned()),
+            (true, false) => (
+                CheckStatus::Fail,
+                format!(
+                    "called gate_status, but did not use the answer: {}",
+                    truncate(&turn.text)
+                ),
+            ),
+            (false, _) => (
+                CheckStatus::Fail,
+                format!("no call reached the MCP server: {}", truncate(&turn.text)),
+            ),
+        };
+        self.set(CheckId::McpTool, status, detail, Some(turn.ms));
         Ok(())
     }
 

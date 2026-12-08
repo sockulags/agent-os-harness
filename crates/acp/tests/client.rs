@@ -69,7 +69,11 @@ async fn initializes_opens_a_session_and_prompts() {
     let initialized = supervisor.initialize_response(FAKE).unwrap();
     assert!(initialized.agent_capabilities.load_session);
 
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
     let response = agent.prompt(&session, "hello").await.unwrap();
 
     assert_eq!(response.stop_reason, acp::StopReason::EndTurn);
@@ -86,7 +90,11 @@ async fn allowed_permission_lets_the_agent_write() {
     let target = state.path().join("out").join("allowed.txt");
     let (mut supervisor, mut events) = supervisor(state.path(), 60, allow_all());
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
 
     agent
         .prompt(&session, &format!("write {}", target.display()))
@@ -113,7 +121,11 @@ async fn refused_permission_reaches_the_agent_as_refused() {
     });
     let (mut supervisor, mut events) = supervisor(state.path(), 60, gate);
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
 
     agent
         .prompt(&session, &format!("write {}", target.display()))
@@ -140,7 +152,11 @@ async fn a_write_the_gate_refuses_never_reaches_disk() {
     });
     let (mut supervisor, mut events) = supervisor(state.path(), 60, gate);
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
 
     agent
         .prompt(&session, &format!("write {}", target.display()))
@@ -161,7 +177,11 @@ async fn cancel_ends_a_running_prompt() {
     let state = tempfile::tempdir().unwrap();
     let (mut supervisor, mut events) = supervisor(state.path(), 60, allow_all());
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
 
     let running = tokio::spawn({
         let agent = Arc::clone(&agent);
@@ -184,7 +204,11 @@ async fn load_session_replays_after_a_restart() {
     let state = tempfile::tempdir().unwrap();
     let (mut supervisor, mut events) = supervisor(state.path(), 60, allow_all());
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
     agent.prompt(&session, "remember me").await.unwrap();
     assert_eq!(
         next_text(&mut events).await,
@@ -196,7 +220,10 @@ async fn load_session_replays_after_a_restart() {
     assert!(!supervisor.is_running(FAKE));
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
     assert_ne!(agent.pid(), first_pid);
-    agent.load_session(&session, state.path()).await.unwrap();
+    agent
+        .load_session(&session, state.path(), Vec::new())
+        .await
+        .unwrap();
 
     assert_eq!(next_text(&mut events).await, ("user", "remember me".into()));
     supervisor.stop_all().await;
@@ -232,7 +259,11 @@ async fn a_busy_agent_is_not_stopped_for_idleness() {
     let (mut supervisor, mut events) = supervisor(state.path(), 30, allow_all());
     let started = Instant::now();
     let agent = supervisor.agent(FAKE, started).await.unwrap();
-    let session = agent.new_session(state.path()).await.unwrap().session_id;
+    let session = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .unwrap()
+        .session_id;
     let running = tokio::spawn({
         let agent = Arc::clone(&agent);
         let session = session.clone();
@@ -310,6 +341,10 @@ async fn a_dead_agent_fails_requests_instead_of_hanging() {
     let (mut supervisor, _events) = supervisor(state.path(), 60, allow_all());
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
     agent.stop().await;
-    let error = agent.new_session(state.path()).await.err().unwrap();
+    let error = agent
+        .new_session(state.path(), Vec::new())
+        .await
+        .err()
+        .unwrap();
     assert!(matches!(error, harness_acp::AcpError::Closed { .. }));
 }

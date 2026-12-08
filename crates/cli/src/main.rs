@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use harness_contracts::{CapabilityMatrix, ProbeSettings, ProviderDefinition, VERSION};
-use harness_core::{matrix, paths, probe, providers, release};
+use harness_contracts::{CapabilityMatrix, ProviderDefinition, VERSION};
+use harness_core::mcp::McpServer;
+use harness_core::{matrix, paths, probe, providers, release, settings};
 
 const USAGE: &str = "usage:
   harness --version
@@ -111,15 +112,31 @@ fn run_probe(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let settings = ProbeSettings::default();
+    let settings = match settings::load() {
+        Ok(settings) => settings,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let log = |line: &str| eprintln!("{line}");
     let reports = runtime.block_on(async {
+        let mcp = McpServer::start(&settings.mcp)
+            .await
+            .map_err(|error| format!("could not start the MCP server: {error}"))?;
         let mut reports = Vec::new();
         for provider in &selected {
-            reports.push(probe::probe_provider(provider, &settings, &log).await);
+            reports.push(probe::probe_provider(provider, &settings.probe, &mcp, &log).await);
         }
-        reports
+        Ok::<_, String>(reports)
     });
+    let reports = match reports {
+        Ok(reports) => reports,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let capability = CapabilityMatrix {
         date: matrix::today(),
