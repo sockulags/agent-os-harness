@@ -1,0 +1,372 @@
+//! U14 ground truth: the fake agent as main agent delegating to fake workers.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use harness_contracts::{
+    AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, Decision, LedgerEntry,
+    ProviderDefinition, ProviderReport, ProviderStatus, RoleSetting, Settings, ThreadEvent,
+    WorkerState,
+};
+use harness_core::ledger::ThreadStore;
+use harness_core::mcp::McpServer;
+use harness_core::session::{SessionDeps, ThreadSession};
+use serde_json::{Value, json};
+
+fn fake(id: &str, state: &Path) -> ProviderDefinition {
+    ProviderDefinition {
+        id: id.into(),
+        command: env!("CARGO_BIN_EXE_harness-fake-agent").into(),
+        args: Vec::new(),
+        env: [("FAKE_ACP_STATE".to_owned(), state.display().to_string())]
+            .into_iter()
+            .collect(),
+        login_hint: None,
+    }
+}
+
+fn ready(provider: &str) -> ProviderReport {
+    ProviderReport {
+        provider: provider.into(),
+        command: String::new(),
+        status: ProviderStatus::Ready,
+        status_detail: String::new(),
+        agent: None,
+        protocol_version: Some(1),
+        load_session: true,
+        modes: vec!["default".into()],
+        gate_mode: Some("default".into()),
+        checks: vec![CheckResult {
+            id: CheckId::McpTool,
+            title: CheckId::McpTool.title().into(),
+            status: CheckStatus::Pass,
+            detail: String::new(),
+            ms: None,
+        }],
+        peak_memory_bytes: None,
+        cpu_time_ms: None,
+    }
+}
+
+const WORKER_RULES: &str = "# Worker rules\nNever push.";
+
+struct World {
+    root: tempfile::TempDir,
+    beta: PathBuf,
+    project: PathBuf,
+    agent_state: PathBuf,
+}
+
+impl World {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let beta = root.path().join("agent-os-beta");
+        let work = beta.join("skills").join("work");
+        std::fs::create_dir_all(work.join("workers")).unwrap();
+        std::fs::write(work.join("SKILL.md"), "# work").unwrap();
+        std::fs::write(work.join("worker.md"), WORKER_RULES).unwrap();
+        for role in ["reader", "builder", "verifier", "reviewer", "judge"] {
+            std::fs::write(
+                work.join("workers").join(format!("{role}.md")),
+                format!("# {role}"),
+            )
+            .unwrap();
+        }
+        let project = root.path().join("e-forms");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
+        let agent_state = root.path().join("agent-state");
+        std::fs::create_dir_all(&agent_state).unwrap();
+        Self {
+            root,
+            beta,
+            project,
+            agent_state,
+        }
+    }
+
+    async fn harness(&self, tune: impl FnOnce(&mut Settings)) -> SessionDeps {
+        let mut settings = Settings {
+            agent_os: AgentOsSettings {
+                path: Some(self.beta.display().to_string()),
+            },
+            ..Settings::default()
+        };
+        tune(&mut settings);
+        SessionDeps {
+            home: self.root.path().join("home"),
+            mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
+            settings,
+            providers: vec![
+                fake("fake", &self.agent_state),
+                fake("other", &self.agent_state),
+            ],
+            probe: Some(CapabilityMatrix {
+                date: "2026-12-08".into(),
+                os: std::env::consts::OS.into(),
+                harness_version: "test".into(),
+                providers: vec![ready("fake"), ready("other")],
+            }),
+            notify: None,
+        }
+    }
+
+    fn entries(&self, session: &ThreadSession) -> Vec<LedgerEntry> {
+        ThreadStore::new(self.root.path().join("home").join("threads"))
+            .open(&session.id())
+            .unwrap()
+            .replay()
+            .unwrap()
+    }
+}
+
+/// A main agent step that calls one of Harness's tools.
+fn call(tool: &str, arguments: Value) -> String {
+    format!("Call the tool {tool} of the MCP server named harness with arguments {arguments}")
+}
+
+fn agent_text(entries: &[LedgerEntry], worker: Option<&str>) -> Vec<String> {
+    entries
+        .iter()
+        .filter(|entry| entry.worker.as_deref() == worker)
+        .filter_map(|entry| match &entry.event {
+            ThreadEvent::AgentMessage { text } => Some(text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reader_gets_the_beta_rules_and_reports_back() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.reader = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: Some("strong".into()),
+            });
+        })
+        .await;
+    let script = [
+        call(
+            "delegate",
+            json!({"role": "reader", "brief": "which model\nsay found three callers"}),
+        ),
+        call("wait_workers", json!({"ids": ["w1"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+
+    let entries = world.entries(&session);
+    let main = agent_text(&entries, None).join("\n");
+    assert!(main.contains(r#""id":"w1""#), "{main}");
+    // The fake streams its steps as chunks of one message, so the answers run together.
+    let waited: Value =
+        serde_json::from_str(&main[main.find("[{").expect("wait_workers answered")..]).unwrap();
+    assert_eq!(waited[0]["state"], "done");
+    assert_eq!(waited[0]["provider"], "other");
+    assert_eq!(waited[0]["report"], "model: strongfound three callers");
+
+    let worker = agent_text(&entries, Some("w1"));
+    assert_eq!(worker, ["model: strongfound three callers"]);
+    assert!(entries.iter().any(|entry| matches!(
+        &entry.event,
+        ThreadEvent::WorkerStarted { worker, provider, model, model_set: true, .. }
+            if worker == "w1" && provider == "other" && model.as_deref() == Some("strong")
+    )));
+    assert!(entries.iter().any(|entry| entry.worker.is_none()
+        && matches!(
+            &entry.event,
+            ThreadEvent::WorkerFinished {
+                state: WorkerState::Done,
+                ..
+            }
+        )));
+
+    let prompts: String = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+        .collect();
+    assert!(prompts.contains(WORKER_RULES), "the worker got worker.md");
+    assert!(
+        prompts.contains("# reader"),
+        "the worker got its role's file"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn the_worker_gate_refuses_what_worker_md_forbids() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.reader = Some(RoleSetting {
+                provider: None,
+                model: Some("no-such-model".into()),
+            });
+        })
+        .await;
+    let note = world.project.join("note.txt");
+    let evidence = world
+        .project
+        .join(".agent-os")
+        .join("evidence")
+        .join("r1")
+        .join("checked.txt");
+    let ask = call("ask_user", json!({"question": "ok?"}));
+    let script = [
+        call(
+            "delegate",
+            json!({"role": "reader", "brief": format!("write {}\nrun git push origin main\nrun cargo test\n{ask}\nwhich model", note.display())}),
+        ),
+        call(
+            "delegate",
+            json!({"role": "verifier", "brief": format!("write {}\nwrite {}", evidence.display(), note.display())}),
+        ),
+        call("wait_workers", json!({"ids": ["w1", "w2"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+
+    assert!(
+        !note.exists(),
+        "no worker wrote outside the evidence folder"
+    );
+    assert!(evidence.exists(), "the verifier wrote its evidence");
+    let entries = world.entries(&session);
+    let reader = agent_text(&entries, Some("w1")).join("");
+    let expected = [
+        "permission refused", // the reader's write
+        "permission refused", // the push
+        "ran: cargo test",
+        "Never show a person a question",
+        "model: standard", // an unknown model leaves the default
+    ];
+    let mut rest = reader.as_str();
+    for part in expected {
+        let at = rest
+            .find(part)
+            .unwrap_or_else(|| panic!("{part} in {reader}"));
+        rest = &rest[at + part.len()..];
+    }
+    // The two workers run at once, so only each worker's own order is fixed.
+    let mut refused: Vec<(&str, &str)> = entries
+        .iter()
+        .filter_map(|entry| match &entry.event {
+            ThreadEvent::Gate {
+                rule,
+                decision: Decision::Refused,
+                ..
+            } => Some((entry.worker.as_deref().unwrap_or("main"), rule.as_str())),
+            _ => None,
+        })
+        .collect();
+    refused.sort_by_key(|(worker, _)| *worker);
+    assert_eq!(
+        refused,
+        [
+            ("w1", "worker-change"),
+            ("w1", "worker-never"),
+            ("w1", "worker-question"),
+            ("w2", "worker-change"),
+        ]
+    );
+    assert!(entries.iter().any(|entry| matches!(
+        &entry.event,
+        ThreadEvent::WorkerStarted { worker, model, model_set: false, .. }
+            if worker == "w1" && model.as_deref() == Some("standard")
+    )));
+    assert!(
+        !entries
+            .iter()
+            .any(|entry| matches!(&entry.event, ThreadEvent::Card { .. })),
+        "a worker never reaches Lucas"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn delegate_refuses_what_it_cannot_start() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.judge = Some(RoleSetting {
+                provider: Some("missing".into()),
+                model: None,
+            });
+        })
+        .await;
+    let script = [
+        call("delegate", json!({"role": "coordinator", "brief": "x"})),
+        call("delegate", json!({"role": "builder", "brief": "x"})),
+        call("delegate", json!({"role": "judge", "brief": "x"})),
+        call("delegate", json!({"role": "reader", "brief": " "})),
+        call("wait_workers", json!({"ids": ["w9"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+    let main = agent_text(&world.entries(&session), None).join("\n");
+    assert!(main.contains("no role named `coordinator`"), "{main}");
+    assert!(main.contains("a builder needs its own worktree"), "{main}");
+    assert!(
+        main.contains("roles.judge names the provider `missing`"),
+        "{main}"
+    );
+    assert!(main.contains("the brief is empty"), "{main}");
+    assert!(main.contains("no worker `w9` in this run"), "{main}");
+    session.close().await;
+}
+
+#[tokio::test]
+async fn workers_beyond_the_limit_queue_and_a_stopped_one_reads_stopped() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.workers.max_parallel = 1;
+            settings.workers.wait_seconds = 0;
+        })
+        .await;
+    let script = [
+        call("delegate", json!({"role": "reader", "brief": "wait"})),
+        call("delegate", json!({"role": "reader", "brief": "wait"})),
+        call("wait_workers", json!({"ids": ["w1", "w2"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+
+    let ids = ["w1".to_owned(), "w2".to_owned()];
+    let workers = session.workers().clone();
+    let states = |statuses: &[Result<harness_contracts::WorkerStatus, String>]| {
+        statuses
+            .iter()
+            .map(|status| status.as_ref().unwrap().state)
+            .collect::<Vec<_>>()
+    };
+    let running = workers
+        .wait_until(&ids, Duration::from_secs(60), |statuses| {
+            states(statuses).contains(&WorkerState::Running)
+        })
+        .await;
+    let mut now = states(&running);
+    now.sort_by_key(|state| format!("{state:?}"));
+    assert_eq!(now, [WorkerState::Queued, WorkerState::Running]);
+
+    workers.stop("w1").unwrap();
+    workers.stop("w2").unwrap();
+    let ended = workers
+        .wait_until(&ids, Duration::from_secs(60), |statuses| {
+            states(statuses).iter().all(|state| state.finished())
+        })
+        .await;
+    assert_eq!(states(&ended), [WorkerState::Stopped, WorkerState::Stopped]);
+    session.close().await;
+}

@@ -21,8 +21,10 @@ use harness_contracts::{
 use tokio::sync::{mpsc, oneshot};
 
 use crate::ledger::{LedgerError, Thread, ThreadStore};
-use crate::mcp::{McpServer, McpSession, SERVER_NAME};
+use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler};
 use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
+use crate::workers::{WorkerContext, Workers};
+use serde_json::Value;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -163,6 +165,37 @@ The work skill follows, then Lucas's message."
     )
 }
 
+/// The main agent's MCP tools: the gate's, and those that run workers.
+struct ThreadTools {
+    hub: RunHub,
+    workers: Workers,
+}
+
+impl ToolHandler for ThreadTools {
+    fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
+        let hub = self.hub.clone();
+        let workers = self.workers.clone();
+        let tool = tool.to_owned();
+        Box::pin(async move {
+            match workers.call(&tool, &arguments).await {
+                Some(outcome) => {
+                    hub.record(ThreadEvent::ToolUse {
+                        tool,
+                        arguments: arguments.to_string(),
+                        result: outcome.text.clone(),
+                    });
+                    outcome
+                }
+                None => hub.call(&tool, arguments).await,
+            }
+        })
+    }
+
+    fn tools(&self) -> Value {
+        crate::mcp::thread_tools()
+    }
+}
+
 /// Cards for `ask_user` and for commands that wait for Lucas. The answer comes from the UI.
 struct Cards {
     record: Recorder,
@@ -260,6 +293,7 @@ pub struct ThreadSession {
     deps: SessionDeps,
     thread: Arc<Mutex<Thread>>,
     hub: RunHub,
+    workers: Workers,
     cards: Arc<Cards>,
     provider: ProviderDefinition,
     mode: Option<String>,
@@ -353,11 +387,12 @@ impl ThreadSession {
         };
         let gate = RunGate::open(RunConfig {
             project: cwd.clone(),
-            work_skill,
+            work_skill: work_skill.clone(),
             settings: deps.settings.gate.clone(),
         })
         .map_err(SessionError::Gate)?;
-        let mut session = Self::assemble(deps, thread, gate, definition, choice.mode, cwd)?;
+        let mut session =
+            Self::assemble(deps, thread, gate, definition, choice.mode, cwd, work_skill)?;
         session.first_prompt = Some(format!("{}\n\n{skill}", preamble()));
         Ok(session)
     }
@@ -381,7 +416,7 @@ impl ThreadSession {
             .map_or_else(|| deps.home.join("scratch").join(&meta.id), PathBuf::from);
         let config = RunConfig {
             project: cwd.clone(),
-            work_skill,
+            work_skill: work_skill.clone(),
             settings: deps.settings.gate.clone(),
         };
         let gate = match thread.run_state()? {
@@ -389,7 +424,7 @@ impl ThreadSession {
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
-        Self::assemble(deps, thread, gate, definition, mode, cwd)
+        Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)
     }
 
     fn assemble(
@@ -399,6 +434,7 @@ impl ThreadSession {
         provider: ProviderDefinition,
         mode: Option<String>,
         cwd: PathBuf,
+        work_skill: PathBuf,
     ) -> Result<Self, SessionError> {
         let id = thread.meta().id.clone();
         let thread = Arc::new(Mutex::new(thread));
@@ -417,11 +453,33 @@ impl ThreadSession {
             next: AtomicU64::new(1),
         });
         let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
-        let mcp_session = deps.mcp.register(Arc::new(hub.clone()))?;
+        let worker_ledger = Arc::clone(&thread);
+        let worker_notify = deps.notify.clone();
+        let worker_id = lock(&thread).meta().id.clone();
+        let workers = Workers::new(WorkerContext {
+            providers: deps.providers.clone(),
+            probe: deps.probe.clone(),
+            settings: deps.settings.clone(),
+            main_provider: provider.id.clone(),
+            project: cwd.clone(),
+            work_skill,
+            mcp: Arc::clone(&deps.mcp),
+            record: Arc::new(move |worker, event| {
+                let _ = lock(&worker_ledger).append_from(worker, event);
+                if let Some(notify) = &worker_notify {
+                    notify(&worker_id);
+                }
+            }),
+        });
+        let mcp_session = deps.mcp.register(Arc::new(ThreadTools {
+            hub: hub.clone(),
+            workers: workers.clone(),
+        }))?;
         Ok(Self {
             deps,
             thread,
             hub,
+            workers,
             cards,
             provider,
             mode,
@@ -444,6 +502,10 @@ impl ThreadSession {
         &self.hub
     }
 
+    pub fn workers(&self) -> &Workers {
+        &self.workers
+    }
+
     pub fn canceller(&self) -> Canceller {
         Canceller(Arc::clone(&self.live))
     }
@@ -464,6 +526,7 @@ impl ThreadSession {
     pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
+            self.workers.new_run();
         }
         let prompt = match self.first_prompt.take() {
             Some(first) => format!("{first}\n\n{message}"),

@@ -13,4 +13,9 @@ confirmPatterns: Array<string>,
  * Follow-up prompts in a row, when a turn ends with the run's rules unmet, before the turn
  * ends anyway and the thread shows what was missing.
  */
-followUpLimit: number, };
+followUpLimit: number, 
+/**
+ * Shell commands matching one of these are refused to every worker, without a card: what
+ * the beta's `worker.md` says a worker never does.
+ */
+workerRefusePatterns: Array<string>, };

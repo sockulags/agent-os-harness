@@ -212,10 +212,20 @@ impl Thread {
 
     /// Writes the event as the next line and flushes it to disk before returning.
     pub fn append(&mut self, event: ThreadEvent) -> Result<LedgerEntry, LedgerError> {
+        self.append_from(None, event)
+    }
+
+    /// Appends an event from a worker's session, or from the main agent and Harness for `None`.
+    pub fn append_from(
+        &mut self,
+        worker: Option<&str>,
+        event: ThreadEvent,
+    ) -> Result<LedgerEntry, LedgerError> {
         let path = self.dir.join(LEDGER);
         let entry = LedgerEntry {
             seq: self.next_seq,
             at: clock::now_utc(),
+            worker: worker.map(str::to_owned),
             event,
         };
         let mut line = serde_json::to_string(&entry).map_err(|error| LedgerError::Corrupt {

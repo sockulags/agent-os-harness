@@ -15,10 +15,13 @@
 //! - `plan: <a>; <b>`: sends a plan with those entries.
 //! - `run <command>`: asks permission to run a shell command, and says whether it may.
 //! - `say <text>`: answers the text.
+//! - `which model`: answers `model: <value>`; sessions offer a `model` config option with the
+//!   values `standard` (the default) and `strong`.
 //! - anything else: answers "echo: <prompt>".
 //!
 //! A prompt with a blank line runs only its last block, line by line, in one turn: that is the
-//! message after the preamble Harness puts first.
+//! message after the preamble Harness puts first. A line `wait` there ends the steps and leaves
+//! the turn open until it is cancelled.
 //!
 //! Environment:
 //! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
@@ -119,6 +122,7 @@ struct Session {
     cwd: PathBuf,
     mcp: Vec<McpServer>,
     mode: String,
+    model: String,
     history: Vec<String>,
 }
 
@@ -288,8 +292,18 @@ impl Agent {
         // A prompt Harness built ends with Lucas's message after a blank line; each of its lines
         // is one step of the turn.
         let message = text.rsplit("\n\n").next().unwrap_or_default().to_owned();
-        for line in message.lines().filter(|line| !line.trim().is_empty()) {
-            self.step(&session, line.trim(), &past);
+        let lines: Vec<&str> = message
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        for line in &lines {
+            if *line == "wait" {
+                self.update(&session, "agent_message_chunk", "waiting");
+                self.waiting = Some(id);
+                return;
+            }
+            self.step(&session, line, &past);
         }
         self.end_turn(id);
     }
@@ -384,6 +398,15 @@ impl Agent {
             self.update(&session, "agent_message_chunk", &reply);
             return;
         }
+        if text == "which model" {
+            let model = self
+                .sessions
+                .get(&session)
+                .map(|entry| entry.model.clone())
+                .unwrap_or_default();
+            self.update(&session, "agent_message_chunk", &format!("model: {model}"));
+            return;
+        }
         let reply = if text.starts_with("Reply with exactly the word PONG") {
             "PONG".to_owned()
         } else if text.starts_with("Remember this codeword") {
@@ -420,6 +443,7 @@ impl Agent {
                 cwd,
                 mcp,
                 mode: current.to_owned(),
+                model: "standard".into(),
                 history,
             },
         );
@@ -455,7 +479,10 @@ impl Agent {
                     let session = format!("fake-{}-{}", std::process::id(), self.sessions_started);
                     let modes =
                         self.open_session(session.clone(), cwd, &params["mcpServers"], Vec::new());
-                    self.respond(id, json!({"sessionId": session, "modes": modes}));
+                    self.respond(
+                        id,
+                        json!({"sessionId": session, "modes": modes, "configOptions": [model_option("standard")]}),
+                    );
                 }
                 (Some("session/load"), Some(id)) => {
                     let session = params["sessionId"].as_str().unwrap_or_default().to_owned();
@@ -480,6 +507,18 @@ impl Agent {
                     }
                     self.respond(id, json!({}));
                 }
+                (Some("session/set_config_option"), Some(id)) => {
+                    let session = params["sessionId"].as_str().unwrap_or_default();
+                    let value = params["value"].as_str().unwrap_or_default().to_owned();
+                    let known = ["standard", "strong"].contains(&value.as_str());
+                    match self.sessions.get_mut(session) {
+                        Some(entry) if params["configId"] == "model" && known => {
+                            entry.model = value.clone();
+                            self.respond(id, json!({"configOptions": [model_option(&value)]}));
+                        }
+                        _ => self.fail(id, -32602, "no such option value"),
+                    }
+                }
                 (Some("session/prompt"), Some(id)) => self.prompt(id, &params),
                 (Some("session/cancel"), None) => {
                     if let Some(id) = self.waiting.take() {
@@ -493,6 +532,21 @@ impl Agent {
             }
         }
     }
+}
+
+/// The model choice the fake offers in `session/new`: `standard` or `strong`.
+fn model_option(current: &str) -> Value {
+    json!({
+        "id": "model",
+        "name": "Model",
+        "category": "model",
+        "type": "select",
+        "currentValue": current,
+        "options": [
+            {"value": "standard", "name": "Standard"},
+            {"value": "strong", "name": "Strong"},
+        ],
+    })
 }
 
 fn main() {

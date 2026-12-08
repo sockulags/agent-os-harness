@@ -8,4 +8,8 @@ export type LedgerEntry = {
 /**
  * Counts from 1 in each thread.
  */
-seq: number, at: string, event: ThreadEvent, };
+seq: number, at: string, 
+/**
+ * The worker whose session this came from; none for the main agent and Harness itself.
+ */
+worker?: string, event: ThreadEvent, };
