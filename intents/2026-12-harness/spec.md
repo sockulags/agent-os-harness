@@ -1,6 +1,6 @@
 ---
 intent: 2026-12-harness
-rev: 1
+rev: 2
 built_on: intent@1
 status: draft
 ---
@@ -15,8 +15,9 @@ are processes it starts and stops over ACP: Claude Code through `claude-agent-ac
 Harness MCP server. The gate sits in Harness's ACP client, so the beta's rules hold for every
 provider without host-specific hooks.
 
-This rev specifies phase 0 in full. Phases 1 to 4 are outlined at the end and get their own
-behavior sections in later revs. The design document holds the reasoning.
+Rev 1 specified phase 0, which is built. Rev 2 adds phase 1, one thread. Phases 2 to 4 stay
+outlined at the end and get their own behavior sections in later revs. The design document holds
+the reasoning.
 
 ## Decisions
 
@@ -84,12 +85,92 @@ behavior sections in later revs. The design document holds the reasoning.
   version 0.1 installed from the GitHub Release; 0.2 arrives by auto update. Recorded in
   `docs/phase-gates.md` with date and versions.
 
+## Behavior: phase 1, one thread
+
+Phase 1 runs one thread at a time with one main agent and no workers. The main agent follows the
+agent-os beta's `work` skill as it is on Lucas's chosen checkout; Harness changes nothing in
+agent-os. Where the beta tells the agent to run `node <plugin>/scripts/gate.mjs`, Harness gives it
+MCP tools that do the same, and the gate lives in Harness instead of a host hook.
+
+### Starting a thread
+
+13. When Lucas starts a thread, he picks the main agent among the providers the latest probe shows
+    as ready, and optionally a project folder. Without a folder the thread runs in a scratch folder
+    under the Harness home and can still read files Lucas names.
+14. The main agent's session starts in the mode the probe recorded as the provider's mode for
+    write turns. A provider without one cannot be picked as main agent, and the picker says why.
+15. The first prompt of a thread carries a Harness preamble, then the beta's `skills/work/SKILL.md`
+    from the setting `agentOs.path`, then Lucas's message. The preamble maps each gate command to
+    its MCP tool and says that files under `skills/work/` are read through `read_playbook`. Without
+    `agentOs.path` the thread does not start and the app says which setting to set.
+
+### Harness MCP server
+
+16. Each session gets Harness's MCP server over HTTP on `127.0.0.1`, with a token for that session
+    only, passed in `session/new`. No extra process runs for it. A request without the session's
+    token is refused.
+17. Tools in phase 1:
+    - `read_playbook(path)`: a file under the agent-os checkout's `skills/work/`, such as
+      `playbooks/investigation.md` or `tools/how.md`. Paths outside it are refused.
+    - `begin_stage(journey, stage, run?, baseline?)`: the beta's `gate.mjs begin`. Refused until
+      the agent has written its task list (an ACP `plan` update), as the beta refuses it.
+    - `end_run()`: the beta's `gate.mjs end`, for a run that changed no file.
+    - `gate_status()`: the open run, its stages, what the gate will refuse next and why.
+    - `ask_user(question, options?)`: shows Lucas a card in the thread and returns his answer.
+      The agent's turn waits; nothing else in the thread runs meanwhile.
+18. The probe gets a ninth check: the agent calls a Harness MCP tool over HTTP and gets its
+    answer. A provider that fails it cannot be main agent.
+
+### Gate
+
+The rules are the beta's, enforced on what Harness sees over ACP: permission requests, client file
+writes, tool calls and the git working tree.
+
+19. Before the run has begun, an edit, delete or move (by tool kind, or a client file write) is
+    refused, except under `.agent-os/evidence/<run>/`. The refusal reaches the agent with the
+    beta's wording and the tool to call.
+20. When the stage is `bug-fix`, `perf-issue`, `hillclimb`, `refactoring` or `visual-parity`,
+    `begin_stage` needs a `baseline` that exists under the run's evidence folder.
+21. A file that changed in the working tree before the run began makes `begin_stage` refuse until
+    the change is undone, as in the beta.
+22. When a turn ends while the run's rules are unmet (a run that changed files has no current
+    evidence report, or a run is open and neither ended nor paused), Harness sends the agent one
+    follow-up prompt naming what is missing. After two such prompts in a row the turn ends and
+    the thread shows Lucas what was missing.
+23. A shell command that merges, deploys, deletes data, force-pushes a shared branch, sends a
+    message or writes to a tracker waits for Lucas's yes on a card, whatever the agent's mode.
+    The patterns are a setting.
+24. Every gate decision, with its reason, is in the ledger.
+
+### Ledger and resume
+
+25. Each thread has an append-only ledger `~/.harness/threads/<id>/ledger.jsonl`: Lucas's
+    messages, the agent's message and thought chunks, tool calls and their updates, permission and
+    gate decisions, MCP tool calls, cards and answers, turn ends, usage. The thread view is built
+    from it and nothing else.
+26. After Harness restarts, the thread list shows earlier threads. Opening one replays its ledger,
+    restarts the agent with `session/load`, and the run's gate state continues where it was.
+
+### Thread view
+
+27. The thread view shows the conversation, tool calls folded to one line each, the run's journey
+    and current stage, gate refusals and cards. Lucas can send a message while no turn runs, stop
+    a running turn, and answer a card.
+28. The agent process stops after `agents.idleStopSeconds` without a turn and starts again, with
+    `session/load`, on the next message.
+
+## Ground truth: phase 1
+
+- `cargo test` covers 16 to 26 against the scripted fake agent, which gains an MCP client so it
+  can call Harness's tools.
+- The UI tests cover 13, 14, 27 against recorded ledgers.
+- On Lucas's machine, when he has time (not blocking phase 2): the beta's `investigation` run end
+  to end in e-forms with Claude as main agent and again with Codex, each ending in `end_run` with
+  the gate's log showing every stage begun. Recorded in `docs/phase-gates.md`.
+
 ## Later phases (outline)
 
-- Phase 1, one thread: pick the main agent, with or without a project; ledger per thread; gate
-  rules from the beta; MCP tools `read_playbook`, `begin_stage`, `end_run`, `gate_status`,
-  `ask_user`. Gate: the beta's `investigation` run end to end with Claude and with Codex as main
-  agent.
+- Phase 1, one thread: specified above.
 - Phase 2, workers: `delegate`, roles mapped to providers, a git worktree per worker,
   `run_check`, evidence under `.agent-os/evidence/<run>/`, optional Basis MCP tools. Gate: a
   `feature` journey delivered to a pull request in e-forms, reviewed by another provider than the
