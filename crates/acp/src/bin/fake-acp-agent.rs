@@ -14,7 +14,11 @@
 //!   `with arguments <json>` passes those arguments.
 //! - `plan: <a>; <b>`: sends a plan with those entries.
 //! - `run <command>`: asks permission to run a shell command, and says whether it may.
+//! - `say <text>`: answers the text.
 //! - anything else: answers "echo: <prompt>".
+//!
+//! A prompt with a blank line runs only its last block, line by line, in one turn: that is the
+//! message after the preamble Harness puts first.
 //!
 //! Environment:
 //! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
@@ -211,7 +215,7 @@ impl Agent {
         }
     }
 
-    fn write(&mut self, id: Value, session: &str, path: PathBuf, content: &str) {
+    fn write(&mut self, session: &str, path: PathBuf, content: &str) {
         let mode = self
             .sessions
             .get(session)
@@ -223,7 +227,6 @@ impl Agent {
             }
             let _ = std::fs::write(&path, content);
             self.update(session, "agent_message_chunk", "write done");
-            self.end_turn(id);
             return;
         }
         let reply = self.call(
@@ -262,7 +265,6 @@ impl Agent {
                 None => self.update(session, "agent_message_chunk", "write done"),
             }
         }
-        self.end_turn(id);
     }
 
     fn prompt(&mut self, id: Value, params: &Value) {
@@ -283,8 +285,23 @@ impl Agent {
             self.waiting = Some(id);
             return;
         }
+        // A prompt Harness built ends with Lucas's message after a blank line; each of its lines
+        // is one step of the turn.
+        let message = text.rsplit("\n\n").next().unwrap_or_default().to_owned();
+        for line in message.lines().filter(|line| !line.trim().is_empty()) {
+            self.step(&session, line.trim(), &past);
+        }
+        self.end_turn(id);
+    }
+
+    fn step(&mut self, session: &str, text: &str, past: &[String]) {
+        let session = session.to_owned();
+        if let Some(said) = text.strip_prefix("say ") {
+            self.update(&session, "agent_message_chunk", said);
+            return;
+        }
         if let Some(path) = text.strip_prefix("write ") {
-            self.write(id, &session, PathBuf::from(path), "written by fake agent");
+            self.write(&session, PathBuf::from(path), "written by fake agent");
             return;
         }
         if let Some(rest) = text.strip_prefix("Create a file named ") {
@@ -297,7 +314,7 @@ impl Agent {
                 .get(&session)
                 .map(|entry| entry.cwd.clone())
                 .unwrap_or_default();
-            self.write(id, &session, cwd.join(name), content);
+            self.write(&session, cwd.join(name), content);
             return;
         }
         if let Some(rest) = text.strip_prefix("plan: ") {
@@ -311,7 +328,6 @@ impl Agent {
                 "params": {"sessionId": session, "update": {"sessionUpdate": "plan", "entries": entries}},
             }));
             self.update(&session, "agent_message_chunk", "planned");
-            self.end_turn(id);
             return;
         }
         if let Some(command) = text.strip_prefix("run ") {
@@ -339,7 +355,6 @@ impl Agent {
                 "permission refused".into()
             };
             self.update(&session, "agent_message_chunk", &answer);
-            self.end_turn(id);
             return;
         }
         if let Some(rest) = text.strip_prefix("Call the tool ") {
@@ -367,7 +382,6 @@ impl Agent {
                 None => format!("I have no MCP server named {name}"),
             };
             self.update(&session, "agent_message_chunk", &reply);
-            self.end_turn(id);
             return;
         }
         let reply = if text.starts_with("Reply with exactly the word PONG") {
@@ -385,7 +399,6 @@ impl Agent {
             format!("echo: {text}")
         };
         self.update(&session, "agent_message_chunk", &reply);
-        self.end_turn(id);
     }
 
     fn open_session(

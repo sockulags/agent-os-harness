@@ -8,12 +8,13 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, ThreadEvent, ThreadMeta};
+use harness_contracts::{LedgerEntry, RunState, ThreadEvent, ThreadMeta};
 
 use crate::clock;
 
 const LEDGER: &str = "ledger.jsonl";
 const META: &str = "meta.json";
+const RUN: &str = "run.json";
 
 #[derive(Debug, thiserror::Error)]
 pub enum LedgerError {
@@ -129,9 +130,14 @@ fn read_meta(dir: &Path) -> Result<ThreadMeta, LedgerError> {
 }
 
 fn write_meta(dir: &Path, meta: &ThreadMeta) -> Result<(), LedgerError> {
-    let path = dir.join(META);
-    let temporary = dir.join(format!("{META}.tmp"));
-    let json = serde_json::to_string_pretty(meta).map_err(|error| LedgerError::Corrupt {
+    write_json(dir, META, meta)
+}
+
+/// Replaces the file whole, so a crash leaves the old one or the new one.
+fn write_json(dir: &Path, name: &str, value: &impl serde::Serialize) -> Result<(), LedgerError> {
+    let path = dir.join(name);
+    let temporary = dir.join(format!("{name}.tmp"));
+    let json = serde_json::to_string_pretty(value).map_err(|error| LedgerError::Corrupt {
         path: path.clone(),
         line: 1,
         message: error.to_string(),
@@ -175,6 +181,28 @@ impl Thread {
 
     pub fn meta(&self) -> &ThreadMeta {
         &self.meta
+    }
+
+    /// The gate's state for this thread's run, saved so a restart continues it.
+    pub fn save_run_state(&self, state: &RunState) -> Result<(), LedgerError> {
+        write_json(&self.dir, RUN, state)
+    }
+
+    pub fn run_state(&self) -> Result<Option<RunState>, LedgerError> {
+        let path = self.dir.join(RUN);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                serde_json::from_str(&text)
+                    .map(Some)
+                    .map_err(|error| LedgerError::Corrupt {
+                        path,
+                        line: 1,
+                        message: error.to_string(),
+                    })
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(io(&path)(error)),
+        }
     }
 
     pub fn set_session(&mut self, session_id: &str) -> Result<(), LedgerError> {

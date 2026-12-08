@@ -1,0 +1,383 @@
+//! U10 ground truth: a scripted investigation with the fake agent as main agent, then a
+//! restart of Harness and the thread going on.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use harness_contracts::{
+    AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProviderDefinition,
+    ProviderReport, ProviderStatus, RunPhase, Settings, ThreadEvent,
+};
+use harness_core::mcp::McpServer;
+use harness_core::session::{SessionDeps, SessionError, ThreadSession, main_agent_choices};
+
+fn fake(state: &Path) -> ProviderDefinition {
+    ProviderDefinition {
+        id: "fake".into(),
+        command: env!("CARGO_BIN_EXE_harness-fake-agent").into(),
+        args: Vec::new(),
+        env: [("FAKE_ACP_STATE".to_owned(), state.display().to_string())]
+            .into_iter()
+            .collect(),
+        login_hint: None,
+    }
+}
+
+fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> ProviderReport {
+    ProviderReport {
+        provider: provider.into(),
+        command: String::new(),
+        status: ProviderStatus::Ready,
+        status_detail: String::new(),
+        agent: None,
+        protocol_version: Some(1),
+        load_session: true,
+        modes: vec!["default".into()],
+        gate_mode: gate_mode.map(str::to_owned),
+        checks: vec![CheckResult {
+            id: CheckId::McpTool,
+            title: CheckId::McpTool.title().into(),
+            status: mcp,
+            detail: String::new(),
+            ms: None,
+        }],
+        peak_memory_bytes: None,
+        cpu_time_ms: None,
+    }
+}
+
+fn matrix(reports: Vec<ProviderReport>) -> CapabilityMatrix {
+    CapabilityMatrix {
+        date: "2026-12-08".into(),
+        os: std::env::consts::OS.into(),
+        harness_version: "test".into(),
+        providers: reports,
+    }
+}
+
+struct World {
+    root: tempfile::TempDir,
+    beta: PathBuf,
+    project: PathBuf,
+    agent_state: PathBuf,
+}
+
+impl World {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let beta = root.path().join("agent-os-beta");
+        let work = beta.join("skills").join("work");
+        std::fs::create_dir_all(work.join("playbooks")).unwrap();
+        std::fs::write(work.join("SKILL.md"), "# work\nThe beta's work skill.").unwrap();
+        std::fs::write(
+            work.join("playbooks").join("investigation.md"),
+            "# investigation\nLook before you change.",
+        )
+        .unwrap();
+        let project = root.path().join("e-forms");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "."],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.test",
+                "commit",
+                "-q",
+                "-m",
+                "start",
+            ],
+        ] {
+            assert!(
+                Command::new("git")
+                    .arg("-C")
+                    .arg(&project)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        let agent_state = root.path().join("agent-state");
+        std::fs::create_dir_all(&agent_state).unwrap();
+        Self {
+            root,
+            beta,
+            project,
+            agent_state,
+        }
+    }
+
+    /// A fresh Harness: its own MCP server, as after a restart.
+    async fn harness(&self) -> SessionDeps {
+        let settings = Settings {
+            agent_os: AgentOsSettings {
+                path: Some(self.beta.display().to_string()),
+            },
+            ..Settings::default()
+        };
+        SessionDeps {
+            home: self.root.path().join("home"),
+            mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
+            settings,
+            providers: vec![fake(&self.agent_state)],
+            probe: Some(matrix(vec![report(
+                "fake",
+                Some("default"),
+                CheckStatus::Pass,
+            )])),
+        }
+    }
+}
+
+const INVESTIGATION: &str = r#"plan: playbooks/investigation.md; look around; answer
+Call the tool begin_stage of the MCP server named harness with arguments {"journey": "something-new", "stage": "investigation", "run": "look"}
+Call the tool read_playbook of the MCP server named harness with arguments {"path": "playbooks/investigation.md"}
+Remember this codeword for later: KIWI.
+say The form has three fields.
+Call the tool end_run of the MCP server named harness with arguments {}"#;
+
+#[tokio::test]
+async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (mut session, outcome) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        INVESTIGATION,
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.stop_reason, "end_turn");
+    assert_eq!(outcome.missing, None);
+    let id = session.id();
+
+    let state = session.hub().state();
+    assert_eq!(state.phase, RunPhase::Ended);
+    assert_eq!(state.run.as_deref(), Some("look"));
+    assert_eq!(state.stages, ["investigation"]);
+
+    let thread = deps.store().open(&id).unwrap();
+    let events: Vec<ThreadEvent> = thread
+        .replay()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect();
+    assert!(matches!(&events[0], ThreadEvent::UserMessage { text } if text == INVESTIGATION));
+    assert!(
+        matches!(&events[1], ThreadEvent::SessionStarted { mode: Some(mode), .. } if mode == "default")
+    );
+    let tools: Vec<&str> = events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ToolUse { tool, .. } => Some(tool.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tools, ["begin_stage", "read_playbook", "end_run"]);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, ThreadEvent::Plan { entries } if entries.len() == 3))
+    );
+    assert!(events.iter().any(
+        |event| matches!(event, ThreadEvent::StageBegun { stage, .. } if stage == "investigation")
+    ));
+    assert!(events.iter().any(|event| matches!(event, ThreadEvent::AgentMessage { text } if text.contains("The form has three fields."))));
+    let tail = &events[events.len() - 2..];
+    assert!(
+        matches!(&tail[0], ThreadEvent::TurnEnded { stop_reason } if stop_reason == "end_turn")
+    );
+    assert!(matches!(&tail[1], ThreadEvent::RunEnded { run } if run == "look"));
+
+    // The first prompt was the preamble, the work skill, then the message.
+    let sent = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect::<String>();
+    let preamble = sent
+        .find("Harness runs the agent-os beta's gate itself")
+        .unwrap();
+    let skill = sent.find("The beta's work skill.").unwrap();
+    let message = sent.find("plan: playbooks/investigation.md").unwrap();
+    assert!(preamble < skill && skill < message);
+
+    // Spec 28: the agent stops when idle, and comes back with session/load.
+    let idle = Duration::from_secs(deps.settings.agents.idle_stop_seconds);
+    assert!(!session.stop_if_idle(Instant::now()).await);
+    assert!(session.stop_if_idle(Instant::now() + idle).await);
+    assert!(!session.agent_running());
+    let outcome = session.send("say still here").await.unwrap();
+    assert_eq!(outcome.missing, None);
+    assert!(session.agent_running());
+    let saved = session.hub().state();
+    assert_eq!(
+        saved.phase,
+        RunPhase::Open,
+        "a new message after an ended run opens a new one"
+    );
+    session.close().await;
+
+    // Spec 26: Harness restarts; the thread list shows the thread and it goes on.
+    let deps = world.harness().await;
+    let listed = deps.store().list().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, id);
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
+    assert_eq!(session.hub().state(), saved);
+    assert!(!session.agent_running());
+    session
+        .send("What was the codeword I asked you to remember?\nCall the tool gate_status of the MCP server named harness")
+        .await
+        .unwrap();
+    let events: Vec<ThreadEvent> = deps
+        .store()
+        .open(&id)
+        .unwrap()
+        .replay()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect();
+    let last_reply = events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            ThreadEvent::AgentMessage { text } => Some(text.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(last_reply.starts_with("KIWI"), "{last_reply}");
+    assert!(
+        last_reply.contains("A run is open and has not begun."),
+        "{last_reply}"
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| matches!(event, ThreadEvent::SessionStarted { .. }))
+            .count(),
+        1,
+        "the restart loaded the session instead of starting a new one"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_turn_that_leaves_the_run_open_gets_follow_ups_then_stops() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let message = r#"plan: playbooks/investigation.md
+Call the tool begin_stage of the MCP server named harness with arguments {"journey": "something-new", "stage": "investigation", "run": "open"}"#;
+    let (session, outcome) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
+            .await
+            .unwrap();
+    assert!(outcome.missing.unwrap().contains("end_run"));
+    let events: Vec<ThreadEvent> = deps
+        .store()
+        .open(&session.id())
+        .unwrap()
+        .replay()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect();
+    let turns = events
+        .iter()
+        .filter(|event| matches!(event, ThreadEvent::TurnEnded { .. }))
+        .count();
+    assert_eq!(turns, 3, "the first turn and two follow-ups");
+    let id = session.id();
+    session.close().await;
+
+    // After a restart the begun run is still open, and ending it is all that is left.
+    let deps = world.harness().await;
+    let mut session = ThreadSession::open(deps, &id).unwrap();
+    let state = session.hub().state();
+    assert_eq!(
+        (state.phase, state.run.as_deref()),
+        (RunPhase::Begun, Some("open"))
+    );
+    let outcome = session
+        .send("Call the tool end_run of the MCP server named harness with arguments {}")
+        .await
+        .unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(session.hub().state().phase, RunPhase::Ended);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn without_a_project_the_thread_runs_in_a_scratch_folder() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (session, _) = ThreadSession::start(deps.clone(), "fake", None, "say hello")
+        .await
+        .unwrap();
+    assert!(deps.home.join("scratch").join(session.id()).is_dir());
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_thread_does_not_start_without_agent_os_or_with_an_unfit_provider() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    deps.settings.agent_os.path = None;
+    let error = ThreadSession::start(deps.clone(), "fake", None, "hi")
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(error, SessionError::NoAgentOs));
+    assert!(error.to_string().contains("agentOs.path"));
+
+    let mut deps = world.harness().await;
+    deps.probe = Some(matrix(vec![report("fake", None, CheckStatus::Pass)]));
+    let error = ThreadSession::start(deps, "fake", None, "hi")
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("no mode in which Harness sees its writes"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_picker_says_why_a_provider_cannot_be_main_agent() {
+    let providers = vec![
+        fake(Path::new(".")),
+        ProviderDefinition {
+            id: "nomcp".into(),
+            ..fake(Path::new("."))
+        },
+        ProviderDefinition {
+            id: "unprobed".into(),
+            ..fake(Path::new("."))
+        },
+    ];
+    let probe = matrix(vec![
+        report("fake", Some("default"), CheckStatus::Pass),
+        report("nomcp", Some("default"), CheckStatus::Fail),
+    ]);
+    let choices = main_agent_choices(Some(&probe), &providers);
+    assert!(choices[0].available);
+    assert_eq!(choices[0].mode.as_deref(), Some("default"));
+    assert!(choices[1].reason.as_deref().unwrap().contains("MCP"));
+    assert!(
+        choices[2]
+            .reason
+            .as_deref()
+            .unwrap()
+            .contains("has not checked")
+    );
+}

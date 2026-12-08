@@ -1,0 +1,648 @@
+//! The main agent's session for one thread. Phase 1 runs one thread at a time.
+//!
+//! A thread starts with Lucas's first message. Its first prompt is the Harness preamble, the
+//! beta's `work` skill as it is in the agent-os checkout, and the message. Every update the
+//! agent streams goes to the thread's ledger; the gate's state is saved after each turn. The
+//! agent process stops when idle and comes back with `session/load` on the next message, also
+//! after Harness itself restarted.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use harness_acp::schema as acp;
+use harness_acp::{AcpError, AgentConnection, AgentEvent};
+use harness_contracts::{
+    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, ProviderDefinition, ProviderStatus,
+    RunPhase, Settings, ThreadEvent,
+};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::ledger::{LedgerError, Thread, ThreadStore};
+use crate::mcp::{McpServer, McpSession, SERVER_NAME};
+use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
+
+#[derive(Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error(
+        "set agentOs.path in settings.json to the agent-os beta folder, the one holding skills/work/"
+    )]
+    NoAgentOs,
+    #[error("{0}")]
+    AgentOs(String),
+    #[error("no provider named `{0}`")]
+    UnknownProvider(String),
+    #[error("{provider} cannot be the main agent: {reason}")]
+    NotPickable { provider: String, reason: String },
+    #[error(transparent)]
+    Ledger(#[from] LedgerError),
+    #[error(transparent)]
+    Acp(#[from] AcpError),
+    #[error("{0}")]
+    Gate(String),
+    #[error("could not prepare the thread: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// What every thread session shares.
+#[derive(Clone)]
+pub struct SessionDeps {
+    /// The Harness home folder, usually `~/.harness`.
+    pub home: PathBuf,
+    pub settings: Settings,
+    pub providers: Vec<ProviderDefinition>,
+    /// The latest probe; a provider must have passed it to be the main agent.
+    pub probe: Option<CapabilityMatrix>,
+    pub mcp: Arc<McpServer>,
+}
+
+impl SessionDeps {
+    pub fn store(&self) -> ThreadStore {
+        ThreadStore::new(self.home.join("threads"))
+    }
+
+    fn work_skill(&self) -> Result<PathBuf, SessionError> {
+        let root = self
+            .settings
+            .agent_os
+            .path
+            .as_deref()
+            .ok_or(SessionError::NoAgentOs)?;
+        let work = Path::new(root).join("skills").join("work");
+        if work.join("SKILL.md").is_file() {
+            Ok(work)
+        } else {
+            Err(SessionError::AgentOs(format!(
+                "agentOs.path is {root}, but {} is missing",
+                work.join("SKILL.md").display()
+            )))
+        }
+    }
+
+    fn provider(&self, id: &str) -> Result<ProviderDefinition, SessionError> {
+        self.providers
+            .iter()
+            .find(|provider| provider.id == id)
+            .cloned()
+            .ok_or_else(|| SessionError::UnknownProvider(id.to_owned()))
+    }
+}
+
+/// Spec 14 and 18: which providers can be the main agent, and why not.
+pub fn main_agent_choices(
+    probe: Option<&CapabilityMatrix>,
+    providers: &[ProviderDefinition],
+) -> Vec<MainAgentChoice> {
+    providers
+        .iter()
+        .map(|provider| {
+            let report = probe.and_then(|matrix| {
+                matrix
+                    .providers
+                    .iter()
+                    .find(|report| report.provider == provider.id)
+            });
+            let reason = match report {
+                None => Some("the probe has not checked it yet".to_owned()),
+                Some(report) if report.status != ProviderStatus::Ready => Some(format!(
+                    "the probe found it not ready: {}",
+                    report.status_detail
+                )),
+                Some(report) if report.gate_mode.is_none() => Some(
+                    "the probe found no mode in which Harness sees its writes before they happen"
+                        .to_owned(),
+                ),
+                Some(report)
+                    if !report.checks.iter().any(|check| {
+                        check.id == CheckId::McpTool && check.status == CheckStatus::Pass
+                    }) =>
+                {
+                    Some("it could not call Harness's MCP tools in the probe".to_owned())
+                }
+                Some(_) => None,
+            };
+            MainAgentChoice {
+                provider: provider.id.clone(),
+                available: reason.is_none(),
+                reason,
+                mode: report.and_then(|report| report.gate_mode.clone()),
+            }
+        })
+        .collect()
+}
+
+/// Spec 15: what comes before the beta's work skill in a thread's first prompt.
+pub fn preamble() -> String {
+    format!(
+        "You are the main agent of a Harness thread. Harness runs the agent-os beta's gate itself, through the MCP server named {SERVER_NAME}. Where the work skill below says to run a gate command, call its tool instead:\n\
+- `gate.mjs begin --journey J --stage S --run R [--baseline B]`: begin_stage with journey, stage, run and baseline.\n\
+- `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
+- `gate.mjs end`: end_run.\n\
+- `gate.mjs status`: gate_status.\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current. To ask Lucas something, call ask_user and wait for the answer. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+The work skill follows, then Lucas's message."
+    )
+}
+
+/// Cards for `ask_user` and for commands that wait for Lucas. The answer comes from the UI.
+struct Cards {
+    record: Recorder,
+    pending: Mutex<HashMap<String, oneshot::Sender<String>>>,
+    next: AtomicU64,
+}
+
+impl Cards {
+    fn answer(&self, id: &str, answer: &str) -> bool {
+        let waiting = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+        match waiting {
+            Some(sender) => {
+                (self.record)(ThreadEvent::CardAnswer {
+                    id: id.to_owned(),
+                    answer: answer.to_owned(),
+                });
+                sender.send(answer.to_owned()).is_ok()
+            }
+            None => false,
+        }
+    }
+}
+
+impl Asker for Arc<Cards> {
+    fn ask(&self, question: String, options: Vec<String>) -> AskFuture {
+        let id = format!(
+            "card-{}-{}",
+            crate::clock::now_utc(),
+            self.next.fetch_add(1, Ordering::SeqCst)
+        );
+        let (sender, receiver) = oneshot::channel();
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.clone(), sender);
+        (self.record)(ThreadEvent::Card {
+            id,
+            question,
+            options,
+        });
+        // A card left unanswered when the thread closes reads as no.
+        Box::pin(async move { receiver.await.unwrap_or_default() })
+    }
+}
+
+/// Answers a card the agent or the gate is waiting on.
+#[derive(Clone)]
+pub struct CardAnswerer(Arc<Cards>);
+
+impl CardAnswerer {
+    /// False when no card with this id is waiting.
+    pub fn answer(&self, id: &str, answer: &str) -> bool {
+        self.0.answer(id, answer)
+    }
+}
+
+/// How a message's turn ended, after any follow-ups the gate asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnOutcome {
+    pub stop_reason: String,
+    /// What the run still lacked when the follow-ups ran out.
+    pub missing: Option<String>,
+}
+
+type Live = Arc<Mutex<Option<(Arc<AgentConnection>, acp::SessionId)>>>;
+
+/// Stops the running turn from outside the session, such as from the UI's stop button.
+#[derive(Clone)]
+pub struct Canceller(Live);
+
+impl Canceller {
+    pub fn cancel(&self) {
+        let live = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some((agent, session)) = live {
+            let _ = agent.cancel(&session);
+        }
+    }
+}
+
+/// Text chunks of one kind, joined until something else arrives.
+struct Pending {
+    thought: bool,
+    text: String,
+}
+
+pub struct ThreadSession {
+    deps: SessionDeps,
+    thread: Arc<Mutex<Thread>>,
+    hub: RunHub,
+    cards: Arc<Cards>,
+    provider: ProviderDefinition,
+    mode: Option<String>,
+    cwd: PathBuf,
+    mcp_session: McpSession,
+    live: Live,
+    events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
+    last_turn: Instant,
+    pending: Option<Pending>,
+}
+
+fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
+    thread
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn text_of(block: &acp::ContentBlock) -> Option<&str> {
+    match block {
+        acp::ContentBlock::Text(text) => Some(&text.text),
+        _ => None,
+    }
+}
+
+fn plain<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+impl ThreadSession {
+    /// Starts a thread with Lucas's first message and runs its first turn.
+    pub async fn start(
+        deps: SessionDeps,
+        provider: &str,
+        project: Option<PathBuf>,
+        message: &str,
+    ) -> Result<(Self, TurnOutcome), SessionError> {
+        let work_skill = deps.work_skill()?;
+        let definition = deps.provider(provider)?;
+        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
+            .pop()
+            .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(SessionError::NotPickable {
+                provider: provider.to_owned(),
+                reason,
+            });
+        }
+        let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
+        let title: String = message
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .take(80)
+            .collect();
+        let project_text = project.as_ref().map(|path| path.display().to_string());
+        let thread = deps
+            .store()
+            .create(&title, provider, project_text.as_deref())?;
+        let id = thread.meta().id.clone();
+        let cwd = match project {
+            Some(project) => project,
+            None => {
+                let scratch = deps.home.join("scratch").join(&id);
+                std::fs::create_dir_all(&scratch)?;
+                scratch
+            }
+        };
+        let gate = RunGate::open(RunConfig {
+            project: cwd.clone(),
+            work_skill,
+            settings: deps.settings.gate.clone(),
+        })
+        .map_err(SessionError::Gate)?;
+        let mut session = Self::assemble(deps, thread, gate, definition, choice.mode, cwd)?;
+        let prompt = format!("{}\n\n{skill}\n\n{message}", preamble());
+        let outcome = session.turn(message, prompt).await?;
+        Ok((session, outcome))
+    }
+
+    /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
+    /// with `session/load`, and the run continues where it was.
+    pub fn open(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
+        let work_skill = deps.work_skill()?;
+        let thread = deps.store().open(id)?;
+        let meta = thread.meta().clone();
+        let definition = deps.provider(&meta.provider)?;
+        let mode = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
+            .pop()
+            .and_then(|choice| choice.mode);
+        let cwd = meta
+            .project
+            .map_or_else(|| deps.home.join("scratch").join(&meta.id), PathBuf::from);
+        let config = RunConfig {
+            project: cwd.clone(),
+            work_skill,
+            settings: deps.settings.gate.clone(),
+        };
+        let gate = match thread.run_state()? {
+            Some(state) => RunGate::resume(config, state),
+            None => RunGate::open(config),
+        }
+        .map_err(SessionError::Gate)?;
+        Self::assemble(deps, thread, gate, definition, mode, cwd)
+    }
+
+    fn assemble(
+        deps: SessionDeps,
+        thread: Thread,
+        gate: RunGate,
+        provider: ProviderDefinition,
+        mode: Option<String>,
+        cwd: PathBuf,
+    ) -> Result<Self, SessionError> {
+        let thread = Arc::new(Mutex::new(thread));
+        let ledger = Arc::clone(&thread);
+        let record: Recorder = Arc::new(move |event| {
+            // A ledger that cannot be written is reported on the next turn's own append.
+            let _ = lock(&ledger).append(event);
+        });
+        let cards = Arc::new(Cards {
+            record: Arc::clone(&record),
+            pending: Mutex::default(),
+            next: AtomicU64::new(1),
+        });
+        let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
+        let mcp_session = deps.mcp.register(Arc::new(hub.clone()))?;
+        Ok(Self {
+            deps,
+            thread,
+            hub,
+            cards,
+            provider,
+            mode,
+            cwd,
+            mcp_session,
+            live: Live::default(),
+            events: None,
+            last_turn: Instant::now(),
+            pending: None,
+        })
+    }
+
+    pub fn id(&self) -> String {
+        lock(&self.thread).meta().id.clone()
+    }
+
+    pub fn hub(&self) -> &RunHub {
+        &self.hub
+    }
+
+    pub fn canceller(&self) -> Canceller {
+        Canceller(Arc::clone(&self.live))
+    }
+
+    /// Answers cards while a turn runs, such as from the UI.
+    pub fn card_answerer(&self) -> CardAnswerer {
+        CardAnswerer(Arc::clone(&self.cards))
+    }
+
+    pub fn agent_running(&self) -> bool {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
+    }
+
+    /// Lucas's next message in the thread.
+    pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
+        if self.hub.state().phase == RunPhase::Ended {
+            self.hub.open_new_run().map_err(SessionError::Gate)?;
+        }
+        self.turn(message, message.to_owned()).await
+    }
+
+    /// Spec 28: stops the agent after `agents.idleStopSeconds` without a turn. `now` is passed
+    /// in so the caller's clock decides.
+    pub async fn stop_if_idle(&mut self, now: Instant) -> bool {
+        let idle = Duration::from_secs(self.deps.settings.agents.idle_stop_seconds);
+        if !self.agent_running() || now.saturating_duration_since(self.last_turn) < idle {
+            return false;
+        }
+        self.stop_agent().await;
+        true
+    }
+
+    async fn stop_agent(&mut self) {
+        let live = self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some((agent, _)) = live {
+            agent.stop().await;
+        }
+        self.events = None;
+    }
+
+    /// Stops the agent and closes the thread's MCP access.
+    pub async fn close(mut self) {
+        self.stop_agent().await;
+        self.deps.mcp.unregister(&self.mcp_session);
+    }
+
+    fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
+        lock(&self.thread).append(event)?;
+        Ok(())
+    }
+
+    fn mcp_servers(&self) -> Vec<acp::McpServer> {
+        vec![self.deps.mcp.acp_server(&self.mcp_session)]
+    }
+
+    /// Starts the agent if it is not running: a new session the first time, `session/load`
+    /// after that.
+    async fn agent(&mut self) -> Result<(Arc<AgentConnection>, acp::SessionId), SessionError> {
+        if let Some(live) = self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        {
+            return Ok(live);
+        }
+        let (sender, mut events) = mpsc::unbounded_channel();
+        let agent = Arc::new(AgentConnection::spawn(
+            &self.provider,
+            Arc::new(self.hub.clone()),
+            sender,
+        )?);
+        agent.initialize().await?;
+        let known = lock(&self.thread).meta().session_id.clone();
+        let (session, current) = match known {
+            Some(id) => {
+                let session = acp::SessionId::new(id);
+                let loaded = agent
+                    .load_session(&session, &self.cwd, self.mcp_servers())
+                    .await?;
+                // The agent replays the conversation; the ledger has it already.
+                while events.try_recv().is_ok() {}
+                (session, loaded.modes.map(|modes| modes.current_mode_id))
+            }
+            None => {
+                let created = agent.new_session(&self.cwd, self.mcp_servers()).await?;
+                lock(&self.thread).set_session(&created.session_id.0)?;
+                self.record(ThreadEvent::SessionStarted {
+                    session_id: created.session_id.0.to_string(),
+                    mode: self.mode.clone(),
+                })?;
+                (
+                    created.session_id,
+                    created.modes.map(|modes| modes.current_mode_id),
+                )
+            }
+        };
+        if let Some(mode) = &self.mode
+            && current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str())
+        {
+            agent.set_mode(&session, mode).await?;
+        }
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((Arc::clone(&agent), session.clone()));
+        self.events = Some(events);
+        Ok((agent, session))
+    }
+
+    fn flush(&mut self) -> Result<(), SessionError> {
+        if let Some(pending) = self.pending.take() {
+            self.record(if pending.thought {
+                ThreadEvent::AgentThought { text: pending.text }
+            } else {
+                ThreadEvent::AgentMessage { text: pending.text }
+            })?;
+        }
+        Ok(())
+    }
+
+    fn chunk(&mut self, thought: bool, text: &str) -> Result<(), SessionError> {
+        match &mut self.pending {
+            Some(pending) if pending.thought == thought => pending.text.push_str(text),
+            _ => {
+                self.flush()?;
+                self.pending = Some(Pending {
+                    thought,
+                    text: text.to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// One streamed update into the ledger. A plan is also the task list the gate waits for.
+    fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
+        let entry = match event.notification.update {
+            acp::SessionUpdate::AgentMessageChunk(chunk) => {
+                return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(false, text));
+            }
+            acp::SessionUpdate::AgentThoughtChunk(chunk) => {
+                return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(true, text));
+            }
+            acp::SessionUpdate::ToolCall(call) => ThreadEvent::ToolCall {
+                id: call.tool_call_id.0.to_string(),
+                title: call.title,
+                kind: plain(&call.kind),
+                status: plain(&call.status),
+            },
+            acp::SessionUpdate::ToolCallUpdate(update) => ThreadEvent::ToolCallUpdate {
+                id: update.tool_call_id.0.to_string(),
+                status: update.fields.status.as_ref().map(plain),
+                title: update.fields.title,
+            },
+            acp::SessionUpdate::Plan(plan) => {
+                self.hub.plan_written();
+                ThreadEvent::Plan {
+                    entries: plan
+                        .entries
+                        .into_iter()
+                        .map(|entry| entry.content)
+                        .collect(),
+                }
+            }
+            _ => return Ok(()),
+        };
+        self.flush()?;
+        self.record(entry)
+    }
+
+    async fn prompt_once(&mut self, text: &str) -> Result<acp::PromptResponse, SessionError> {
+        let (agent, session) = self.agent().await?;
+        let mut events = self.events.take().expect("a running agent has its events");
+        let prompt = agent.prompt(&session, text);
+        tokio::pin!(prompt);
+        let result = loop {
+            tokio::select! {
+                biased;
+                Some(event) = events.recv() => self.take(event)?,
+                response = &mut prompt => {
+                    while let Ok(event) = events.try_recv() {
+                        self.take(event)?;
+                    }
+                    break response;
+                }
+            }
+        };
+        self.events = Some(events);
+        self.flush()?;
+        Ok(result?)
+    }
+
+    async fn turn(
+        &mut self,
+        message: &str,
+        first_prompt: String,
+    ) -> Result<TurnOutcome, SessionError> {
+        self.record(ThreadEvent::UserMessage {
+            text: message.to_owned(),
+        })?;
+        let mut prompt = first_prompt;
+        let outcome = loop {
+            let response = self.prompt_once(&prompt).await?;
+            if let Some(usage) = &response.usage {
+                self.record(ThreadEvent::Usage {
+                    input_tokens: usage.input_tokens,
+                    output_tokens: usage.output_tokens,
+                })?;
+            }
+            let stop_reason = plain(&response.stop_reason);
+            self.record(ThreadEvent::TurnEnded {
+                stop_reason: stop_reason.clone(),
+            })?;
+            if response.stop_reason != acp::StopReason::EndTurn {
+                break TurnOutcome {
+                    stop_reason,
+                    missing: None,
+                };
+            }
+            match self.hub.turn_ended() {
+                TurnCheck::Done => {
+                    break TurnOutcome {
+                        stop_reason,
+                        missing: None,
+                    };
+                }
+                TurnCheck::FollowUp(text) => prompt = text,
+                TurnCheck::GiveUp(missing) => {
+                    break TurnOutcome {
+                        stop_reason,
+                        missing: Some(missing),
+                    };
+                }
+            }
+        };
+        lock(&self.thread).save_run_state(&self.hub.state())?;
+        self.last_turn = Instant::now();
+        Ok(outcome)
+    }
+}
