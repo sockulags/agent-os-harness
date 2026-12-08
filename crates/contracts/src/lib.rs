@@ -262,6 +262,19 @@ impl Default for GateSettings {
     }
 }
 
+/// A provider as the new-thread picker offers it for main agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct MainAgentChoice {
+    pub provider: String,
+    pub available: bool,
+    /// Why it cannot be picked, when it cannot.
+    pub reason: Option<String>,
+    /// The mode its write turns run in, from the probe.
+    pub mode: Option<String>,
+}
+
 /// Where a thread's run stands, as the gate sees it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

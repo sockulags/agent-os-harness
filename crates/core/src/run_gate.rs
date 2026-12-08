@@ -766,6 +766,14 @@ impl RunHub {
         self.0.lock().state().clone()
     }
 
+    /// Starts a fresh run after the last one ended, for Lucas's next piece of work.
+    pub fn open_new_run(&self) -> Result<(), String> {
+        let mut gate = self.0.lock();
+        let config = gate.config.clone();
+        *gate = RunGate::open(config)?;
+        Ok(())
+    }
+
     /// The agent sent its plan: that is the task list the beta asks for before a begin.
     pub fn plan_written(&self) {
         self.0.lock().task_list_written();

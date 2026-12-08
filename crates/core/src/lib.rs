@@ -9,5 +9,6 @@ pub mod probe;
 pub mod providers;
 pub mod release;
 pub mod run_gate;
+pub mod session;
 pub mod settings;
 pub mod update;
