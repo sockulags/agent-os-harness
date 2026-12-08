@@ -42,6 +42,8 @@ pub enum SessionError {
     Acp(#[from] AcpError),
     #[error("{0}")]
     Gate(String),
+    #[error("{0}")]
+    Settings(String),
     #[error("could not prepare the thread: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -308,11 +310,15 @@ impl ThreadSession {
     /// Makes the thread without running a turn yet; `send` with the first message runs it.
     /// `title_from` names the thread.
     pub fn create(
-        deps: SessionDeps,
+        mut deps: SessionDeps,
         provider: &str,
         project: Option<PathBuf>,
         title_from: &str,
     ) -> Result<Self, SessionError> {
+        if let Some(project) = &project {
+            deps.settings = crate::settings::for_project(&deps.settings, project)
+                .map_err(SessionError::Settings)?;
+        }
         let work_skill = deps.work_skill()?;
         let definition = deps.provider(provider)?;
         let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
@@ -358,10 +364,14 @@ impl ThreadSession {
 
     /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
     /// with `session/load`, and the run continues where it was.
-    pub fn open(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
-        let work_skill = deps.work_skill()?;
+    pub fn open(mut deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
         let thread = deps.store().open(id)?;
         let meta = thread.meta().clone();
+        if let Some(project) = &meta.project {
+            deps.settings = crate::settings::for_project(&deps.settings, Path::new(project))
+                .map_err(SessionError::Settings)?;
+        }
+        let work_skill = deps.work_skill()?;
         let definition = deps.provider(&meta.provider)?;
         let mode = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
             .pop()
