@@ -15,14 +15,15 @@ download whose signature does not match is refused and nothing is installed.
 2. In the repository settings, add the secret `TAURI_SIGNING_PRIVATE_KEY` (the content of
    `harness.key`), the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the variable
    `HARNESS_UPDATER_PUBKEY` (the content of `harness.key.pub`).
-3. Decide where the app downloads updates from and set it in `~/.harness/settings.json`:
+3. The repository is public, so the app reads updates from the latest release's
+   `latest.json` by default. Another source, or `""` to turn checks off, goes in
+   `~/.harness/settings.json`:
 
    ```json
    { "updates": { "endpoint": "https://.../latest.json", "checkDelaySeconds": 600 } }
    ```
 
-   A private repository's release files cannot be downloaded without a token, so the endpoint
-   must be public. Without an endpoint, or in a build without a key, the app never checks.
+   A build without a key never checks.
 
 ## Each release
 

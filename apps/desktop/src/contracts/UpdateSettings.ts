@@ -5,7 +5,8 @@
  */
 export type UpdateSettings = { 
 /**
- * URL of the update manifest. Without one the app never checks for updates.
+ * URL of the update manifest: by default the latest GitHub release's `latest.json`. An
+ * empty string, or null, turns update checks off.
  */
 endpoint: string | null, 
 /**
