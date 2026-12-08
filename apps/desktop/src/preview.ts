@@ -1,5 +1,6 @@
 import type { Api } from "./api";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
@@ -13,6 +14,7 @@ export const previewApi: Api = {
   mainAgents: async () => SAMPLE_CHOICES,
   listThreads: async () => [SAMPLE_META],
   threadView: async () => SAMPLE_THREAD,
+  listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
   stopTurn: async () => undefined,

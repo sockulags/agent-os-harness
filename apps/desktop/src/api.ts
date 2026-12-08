@@ -1,5 +1,6 @@
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
+import type { FolderListing } from "./contracts/FolderListing";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
@@ -18,6 +19,8 @@ export interface Api {
   threadView(id: string): Promise<ThreadView>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
+  /** The folder picker: the folders in `path`, or the places to start from. */
+  listFolders(path: string | null): Promise<FolderListing>;
   startThread(provider: string, project: string | null, message: string, choice: ThreadChoice): Promise<string>;
   sendMessage(id: string, message: string): Promise<void>;
   stopTurn(): Promise<void>;
@@ -64,6 +67,7 @@ export const tauriApi: Api = {
   listThreads: () => call<ThreadMeta[]>("list_threads"),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
   defaultTrust: () => call<Trust>("default_trust"),
+  listFolders: (path) => call<FolderListing>("list_folders", { path }),
   startThread: (provider, project, message, choice) =>
     call<string>("start_thread", { provider, project, message, choice }),
   sendMessage: (id, message) => call<void>("send_message", { id, message }),

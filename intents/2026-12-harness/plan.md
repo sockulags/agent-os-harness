@@ -51,12 +51,14 @@ time; a defect U19 finds gets its own unit.
 - [U24] Settings page — depends on U22
 - [U25] agent-os version choice — depends on U22
 - [U26] Resources page — depends on U17
-- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29
+- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29, U30, U31
 
-Before U27 (spec rev 6), from a review of 0.3.0's code on 2026-12-08:
+Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 2026-12-08:
 
 - [U28] Gate patterns that match commands, and agent-locked keys — depends on U23
 - [U29] Pinned adapter versions — depends on U3
+- [U30] Folder picker at thread start — depends on U11
+- [U31] Compact activity lines that name Harness tools — depends on U20
 
 ### U1 Rust workspace and repository checks
 
@@ -336,7 +338,7 @@ Outcome: a week of Lucas's own threads without opening a settings file by hand, 
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 3 ground truth.
 Ground truth: the record in `docs/phase-gates.md`.
-Dependencies: U23, U24, U25, U26, U28, U29.
+Dependencies: U23, U24, U25, U26, U28, U29, U30, U31.
 
 ### U28 Gate patterns that match commands, and agent-locked keys
 
@@ -359,3 +361,22 @@ Acceptance: spec 5 as of rev 6.
 Ground truth: `cargo test` that no built-in definition asks for `@latest` or an unpinned
 package.
 Dependencies: U3.
+
+### U30 Folder picker at thread start
+
+Outcome: the new-thread page picks its project from recent projects or an in-app folder browser
+(home folder and drives, folders only, Git repositories with their branch, a filter, up, a
+path to paste) instead of a text field.
+Boundaries: no change to how a thread uses its folder.
+Acceptance: spec 13 as of rev 6.
+Ground truth: `cargo test -p harness-core --lib folders` on a scratch tree with a repository,
+a detached head and a worktree; UI test browsing to a repository and starting a thread in it.
+Dependencies: U11.
+
+### U31 Compact activity lines that name Harness tools
+
+Outcome: the folded activity line is one small line, and names the Harness tools in it.
+Boundaries: the folding itself (spec 45) is unchanged.
+Acceptance: spec 45 as of rev 6.
+Ground truth: `cargo test -p harness-core --lib view`; screenshots light and dark.
+Dependencies: U20.

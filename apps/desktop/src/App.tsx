@@ -71,6 +71,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     };
   }, [api, openId]);
 
+  const recentFolders = [...new Set(threads.flatMap((thread) => (thread.project ? [thread.project] : [])))];
+
   const onSettings = page.kind === "settings";
   const loadSettings = useCallback(() => {
     api.agentOsSource().then(setSource, (failure: unknown) => setError(message(failure)));
@@ -248,6 +250,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
+            recentFolders={recentFolders}
+            listFolders={api.listFolders}
             defaultTrust={defaultTrust}
             error={error}
             onOpenProviders={() => open({ kind: "providers" })}
