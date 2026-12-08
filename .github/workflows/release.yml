@@ -57,7 +57,10 @@ jobs:
           if ($said -ne $env:VERSION) { throw "manifests say $said, the tag says $env:VERSION" }
       - name: Build the signed installer
         run: |
-          '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content "$env:RUNNER_TEMP\release.json"
+          @{
+            bundle  = @{ createUpdaterArtifacts = $true }
+            plugins = @{ updater = @{ pubkey = $env:HARNESS_UPDATER_PUBKEY } }
+          } | ConvertTo-Json -Depth 5 | Set-Content "$env:RUNNER_TEMP\release.json"
           pnpm --dir apps/desktop tauri build --bundles nsis --config "$env:RUNNER_TEMP\release.json"
       - name: Publish the release
         run: |

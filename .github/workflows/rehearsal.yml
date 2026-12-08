@@ -50,17 +50,18 @@ jobs:
           New-Item -ItemType Directory -Force $dir | Out-Null
           "WORK=$dir" >> $env:GITHUB_ENV
           pnpm --dir apps/desktop tauri signer generate -w "$dir\key" --ci -p $env:KEY_PASSWORD
-          "HARNESS_UPDATER_PUBKEY=$((Get-Content "$dir\key.pub" -Raw).Trim())" >> $env:GITHUB_ENV
+          $pub = (Get-Content "$dir\key.pub" -Raw).Trim()
+          "HARNESS_UPDATER_PUBKEY=$pub" >> $env:GITHUB_ENV
           "TAURI_SIGNING_PRIVATE_KEY=$((Get-Content "$dir\key" -Raw).Trim())" >> $env:GITHUB_ENV
           "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:KEY_PASSWORD" >> $env:GITHUB_ENV
           @{
             bundle  = @{ createUpdaterArtifacts = $true }
-            plugins = @{ updater = @{ dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
+            plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
           } | ConvertTo-Json -Depth 5 | Set-Content "$dir\candidate.json"
           @{
             version = "0.0.0"
             bundle  = @{ createUpdaterArtifacts = $true }
-            plugins = @{ updater = @{ dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
+            plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
           } | ConvertTo-Json -Depth 5 | Set-Content "$dir\previous.json"
 
       - name: Build the previous version (0.0.0)
