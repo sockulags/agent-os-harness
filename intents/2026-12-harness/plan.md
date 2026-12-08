@@ -1,12 +1,12 @@
 ---
 intent: 2026-12-harness
-rev: 2
-built_on: spec@2
+rev: 3
+built_on: spec@3
 status: draft
 source: files
 ---
 
-# Plan: phase 0, probe and skeleton; phase 1, one thread
+# Plan: phase 0, probe and skeleton; phase 1, one thread; phase 2, workers
 
 Execution: units are delivered one at a time in the order below. Every unit leaves the repository
 checks green on Windows and Linux. U6 needs Lucas at his Windows machine and runs when he has
@@ -29,6 +29,17 @@ Phase 1 (spec rev 2), in this order:
 - [U10] Main agent session — depends on U8, U9
 - [U11] Thread view — depends on U4, U10
 - [U12] Phase 1 check on Lucas's machine, deferred — depends on U11
+
+Phase 2 (spec rev 3), in this order. U3 also gained a "Run probe" button in the app (PR 27), so
+an installed app can pick a main agent without a developer checkout.
+
+- [U13] Repository settings and roles — depends on U10
+- [U14] Worker sessions and the worker gate — depends on U13
+- [U15] Builder worktrees and `accept_worker` — depends on U14
+- [U16] `run_check`, the code-run rule and `harness.json` — depends on U14
+- [U17] Workers in the thread view — depends on U11, U14
+- [U18] Extra MCP servers — depends on U14
+- [U19] Phase 2 check on Lucas's machine — depends on U15, U16, U17
 
 ### U1 Rust workspace and repository checks
 
@@ -154,3 +165,77 @@ Boundaries: no code change unless the check finds a defect, which then gets its 
 Acceptance: spec's phase 1 ground truth.
 Ground truth: the recorded runs.
 Dependencies: U11. Runs when Lucas has time; does not block phase 2 planning.
+
+### U13 Repository settings and roles
+
+Outcome: `.harness/settings.json` in a thread's project overrides the global settings key by key;
+the `roles`, `workers` and `checks` sections in `crates/contracts` with defaults; a resolver that
+gives the provider and model for a role in a thread.
+Boundaries: no worker starts yet.
+Acceptance: spec 29 and the settings parts of 31 to 33.
+Ground truth: `cargo test` on the merge and the resolver, including a role with no entry falling
+back to the main agent's provider.
+Dependencies: U10.
+
+### U14 Worker sessions and the worker gate
+
+Outcome: `delegate`, `wait_workers` and `stop_worker`; worker sessions with the beta's
+`worker.md` and role file first; the parallel limit and queue; model choice over ACP where
+offered; worker events in the ledger tagged by worker; the worker gate of spec 37 to 39 and the
+reviewer rule of 31.
+Boundaries: builders cannot start yet (U15). No UI.
+Acceptance: spec 30 to 34 and 37 to 39, 41.
+Ground truth: `cargo test` with the fake agent as main agent delegating to a fake reader and a
+fake reviewer; a worker's push and file write refused; a reviewer on the builder's provider
+refused; `wait_workers` returning "running" after its wait.
+Dependencies: U13.
+
+### U15 Builder worktrees and `accept_worker`
+
+Outcome: a builder's worktree from the project's commit plus uncommitted changes, the builder
+confined to it, `accept_worker` applying its changes with the conflict refusal, removal at run
+end unless kept.
+Boundaries: Git through the `git` command, as the gate already uses it.
+Acceptance: spec 35, 36 and the `accept_worker` part of 32.
+Ground truth: `cargo test` in a scratch repository: a fake builder edits in its worktree, a write
+outside it is refused, `accept_worker` brings the change over, a conflicting change is refused.
+Dependencies: U14.
+
+### U16 `run_check`, the code-run rule and `harness.json`
+
+Outcome: `run_check` with output saved under the evidence folder; the code-run rule of spec 40 in
+the run-end follow-up; `harness.json` written when a run ends.
+Boundaries: checks come only from settings.
+Acceptance: spec 32 (`run_check`), 40, 42.
+Ground truth: `cargo test`: a passing and a failing check with their logs; a code run without a
+reviewer gets the follow-up; `harness.json` matches the workers and checks of the run.
+Dependencies: U14.
+
+### U17 Workers in the thread view
+
+Outcome: worker rows in the thread view with role, provider, state and files changed, each
+opening its transcript, and a stop button. Styled only through tokens.
+Boundaries: the view is still built from the ledger alone.
+Acceptance: spec 43.
+Ground truth: UI tests against a recorded ledger with a builder and a reviewer; screenshots,
+light and dark, in the pull request.
+Dependencies: U11, U14.
+
+### U18 Extra MCP servers
+
+Outcome: the `mcpServers` setting passed in `session/new` to the main agent and to the roles each
+entry names.
+Boundaries: no Basis-specific code.
+Acceptance: spec 44.
+Ground truth: `cargo test`: the fake agent sees the extra server in `session/new` for the roles
+named and not for others.
+Dependencies: U14.
+
+### U19 Phase 2 check on Lucas's machine
+
+Outcome: a `feature` journey in e-forms delivered to a pull request with builder and reviewer on
+different providers, recorded in `docs/phase-gates.md` with date and versions.
+Boundaries: no code change unless the check finds a defect, which then gets its own unit.
+Acceptance: spec's phase 2 ground truth.
+Ground truth: the recorded run and its pull request.
+Dependencies: U15, U16, U17. Lucas runs it on the release that carries them.
