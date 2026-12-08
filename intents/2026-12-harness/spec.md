@@ -1,6 +1,6 @@
 ---
 intent: 2026-12-harness
-rev: 2
+rev: 3
 built_on: intent@1
 status: draft
 ---
@@ -15,8 +15,9 @@ are processes it starts and stops over ACP: Claude Code through `claude-agent-ac
 Harness MCP server. The gate sits in Harness's ACP client, so the beta's rules hold for every
 provider without host-specific hooks.
 
-Rev 1 specified phase 0, which is built. Rev 2 adds phase 1, one thread. Phases 2 to 4 stay
-outlined at the end and get their own behavior sections in later revs. The design document holds
+Rev 1 specified phase 0 and rev 2 phase 1; both are built and released as 0.1.0. Rev 3 adds
+phase 2, workers. Phases 3 and 4 stay outlined at the end and get their own behavior sections in
+later revs. The design document holds
 the reasoning.
 
 ## Decisions
@@ -168,13 +169,98 @@ writes, tool calls and the git working tree.
   to end in e-forms with Claude as main agent and again with Codex, each ending in `end_run` with
   the gate's log showing every stage begun. Recorded in `docs/phase-gates.md`.
 
+## Behavior: phase 2, workers
+
+Phase 2 lets the main agent hand work to workers, as the beta's playbooks say ("hand the code to
+one subagent", "a reviewer subagent with `tools/check.md`"). A worker is an ACP session of any
+ready provider, started and owned by Harness, so a builder can be Codex while the reviewer is
+Claude. Still one thread at a time.
+
+### Roles and providers
+
+29. The setting `roles` maps each beta role (reader, builder, verifier, reviewer, judge) to a
+    provider and, optionally, a model. A role without an entry runs on the main agent's provider.
+    The repository's `.harness/settings.json`, when present, overrides the global settings key by
+    key, so e-forms can say "builder: codex" without changing other repos.
+30. A worker's model is set over ACP when the provider offers a model choice for the session.
+    When it does not, the worker runs on the provider's default, and the ledger says so.
+31. With `roles.reviewerOtherProvider` true (the default), a reviewer may not run on the
+    provider of any builder in the same run. `delegate` refuses it and names the setting.
+
+### Delegating
+
+32. New MCP tools for the main agent:
+    - `delegate(role, brief)`: starts a worker and returns its id at once. The worker's first
+      prompt is the beta's `worker.md`, then `workers/<role>.md`, then the brief, all read by
+      Harness from `agentOs.path`, so the rules reach every provider.
+    - `wait_workers(ids)`: returns each worker's state, and for a finished one its last message
+      as the report, the files it changed and its usage. It waits at most
+      `workers.waitSeconds` (default 45, under the shortest provider tool timeout) and then
+      returns the ones still running as running; the agent calls it again.
+    - `stop_worker(id)`: cancels a worker's turn and stops its process.
+    - `accept_worker(id)`: applies a finished builder's changes to the thread's project working
+      tree. It refuses when the working tree changed the same files since the worker started,
+      and lists them.
+    - `run_check(name)`: runs a check named in the setting `checks` (a map from name to command,
+      usually in the repository's file) in the thread's project folder, saves its output under
+      the run's evidence folder as `checks/<n>-<name>.log`, and returns the exit code and the
+      last `checks.tailLines` lines. Only named checks run; the agent cannot pass a command.
+33. At most `workers.maxParallel` workers (default 2) run at once; a `delegate` beyond that waits
+    in a queue and says so in `wait_workers`.
+34. A worker's process stops when its turn ends. A fix round is a new `delegate` with the first
+    brief, the later instructions and the earlier report, as the beta says.
+
+### Where workers work
+
+35. A builder works in its own git worktree under `~/.harness/worktrees/<thread>/<worker>`,
+    created from the thread project's current commit plus its uncommitted changes. Other roles
+    work in the thread's project folder.
+36. Worktrees are removed when the run ends, unless `workers.keepWorktrees` is true. A thread
+    without a project folder cannot start a builder; `delegate` says so.
+
+### Worker gate
+
+37. Every worker is refused, without a card, what `worker.md` forbids: merge, deploy, data
+    deletion, force-push, push, opening a pull request, tracker writes and messages. The patterns
+    are the setting `gate.workerRefusePatterns`.
+38. Reader, reviewer and judge may change no file. A verifier may change files only under the
+    run's evidence folder. A builder may change files only inside its worktree.
+39. A worker's `ask_user` is refused with the beta's wording: make the choice, say what was
+    chosen and why.
+40. The run rules of spec 22 grow by the beta's code rule: a run that changed code needs
+    `tools/deslop.md` and `tools/no-comments.md` read through `read_playbook`, and a reviewer
+    worker started, before its report counts.
+
+### Ledger, evidence and view
+
+41. A worker's events are in the thread's ledger, tagged with the worker's id. A thread's
+    ledger stays the only source for its view.
+42. When a run ends, Harness writes `.agent-os/evidence/<run>/harness.json`: each worker's role,
+    provider, the model it really ran on and whether the model was set, its result, and each
+    `run_check` with its exit code. This is Harness's form of the beta's `runs.jsonl` line.
+43. The thread view shows each worker as one row (role, provider, state, files changed) that
+    opens its own transcript. Lucas can stop a worker from its row.
+
+### Extra MCP servers
+
+44. The setting `mcpServers` lists extra MCP servers (stdio or HTTP) handed to the main agent
+    and to the roles each entry names. This is how Basis tools reach a thread, without Harness
+    depending on Basis.
+
+## Ground truth: phase 2
+
+- `cargo test` covers 29 to 42 with the scripted fake agent as main agent, builder and reviewer
+  in a scratch git repository, including a builder refused outside its worktree and a reviewer
+  refused on the builder's provider.
+- The UI tests cover 43 against recorded ledgers.
+- On Lucas's machine (the phase gate): a `feature` journey in e-forms delivered to a pull
+  request, with the builder and the reviewer on different providers, recorded in
+  `docs/phase-gates.md`.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.
-- Phase 2, workers: `delegate`, roles mapped to providers, a git worktree per worker,
-  `run_check`, evidence under `.agent-os/evidence/<run>/`, optional Basis MCP tools. Gate: a
-  `feature` journey delivered to a pull request in e-forms, reviewed by another provider than the
-  builder.
+- Phase 2, workers: specified above.
 - Phase 3, settings: `change_setting` with log and Undo, agent-os version choice, resource view.
   Gate: a week of Lucas's own threads without opening a settings file by hand. Then 1.0.
 - Phase 4, parallel threads: only on Lucas's decision. Assumed limit: free CPU and memory.
