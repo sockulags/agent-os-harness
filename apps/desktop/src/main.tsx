@@ -7,12 +7,13 @@ import { applyTheme, mergeDesign, type Design } from "./theme/tokens";
 import defaultDesign from "./theme/design-system.json";
 import "./global.css";
 
-/** `?page=providers` or `?thread=<id>` opens that page first, for previews and screenshots. */
+/** `?page=providers`, `?page=settings` or `?thread=<id>` opens that page first, for previews and screenshots. */
 function initialPage() {
   const query = new URLSearchParams(window.location.search);
   const thread = query.get("thread");
   if (thread) return { kind: "thread" as const, id: thread };
   if (query.get("page") === "providers") return { kind: "providers" as const };
+  if (query.get("page") === "settings") return { kind: "settings" as const };
   return { kind: "new" as const };
 }
 

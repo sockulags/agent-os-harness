@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{SettingChange, SettingScope, Settings};
+use harness_contracts::{SettingChange, SettingScope, SettingValue, Settings, SettingsPage};
 use serde_json::{Map, Value};
 
 use crate::clock;
@@ -24,13 +24,7 @@ pub struct ChangeRequest<'a> {
     pub thread: Option<String>,
 }
 
-/// One log line with what the settings page needs to offer Undo.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LoggedChange {
-    pub change: SettingChange,
-    pub can_undo: bool,
-    pub undone_by: Option<u64>,
-}
+pub use harness_contracts::LoggedChange;
 
 /// The settings files under one Harness home folder and their log.
 pub struct SettingsFiles {
@@ -165,6 +159,42 @@ impl SettingsFiles {
             .collect())
     }
 
+    /// Spec 53: the effective global settings key by key, and the log newest first.
+    pub fn page(&self) -> Result<SettingsPage, String> {
+        let file = read_file(&self.global())?;
+        let settings = crate::settings::load_from(&self.global())?;
+        let effective = serde_json::to_value(&settings)
+            .map_err(|error| format!("could not encode the settings: {error}"))?;
+        let mut keys = Vec::new();
+        leaves(&effective, "", &mut keys);
+        let mut locked = settings.settings.locked_keys.clone();
+        locked.push(LOCK_LIST.into());
+        let values = keys
+            .into_iter()
+            .map(|key| {
+                let parts: Vec<&str> = key.split('.').collect();
+                SettingValue {
+                    value: get(&effective, &parts)
+                        .map(Value::to_string)
+                        .unwrap_or_default(),
+                    in_file: get(&file, &parts).is_some(),
+                    locked: locked
+                        .iter()
+                        .any(|lock| key == lock.as_str() || key.starts_with(&format!("{lock}."))),
+                    key,
+                }
+            })
+            .collect();
+        let mut log = self.log()?;
+        log.reverse();
+        Ok(SettingsPage {
+            global_file: self.global().display().to_string(),
+            log_file: self.log_file().display().to_string(),
+            values,
+            log,
+        })
+    }
+
     /// Grows with every logged change, so an open thread can tell the settings changed.
     pub fn stamp(&self) -> u64 {
         std::fs::metadata(self.log_file()).map_or(0, |meta| meta.len())
@@ -220,6 +250,11 @@ fn read_file(path: &Path) -> Result<Value, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Value::Object(Map::new())),
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
     }
+}
+
+/// What Lucas types on the settings page: JSON, or else plain text taken as a string.
+pub fn typed_value(text: &str) -> Value {
+    serde_json::from_str(text.trim()).unwrap_or_else(|_| Value::String(text.trim().to_owned()))
 }
 
 fn leaves(value: &Value, prefix: &str, keys: &mut Vec<String>) {
@@ -507,5 +542,38 @@ mod tests {
             SettingsFiles::project_keys(project.path()).unwrap(),
             ["checks.commands.test"]
         );
+    }
+
+    #[test]
+    fn the_page_lists_every_key_marks_the_file_and_locks_and_shows_the_log_newest_first() {
+        let home = tempfile::tempdir().unwrap();
+        let files = SettingsFiles::new(home.path());
+        files
+            .change(request("workers.maxParallel", Value::from(2)))
+            .unwrap();
+        files
+            .change(request("workers.maxParallel", Value::from(3)))
+            .unwrap();
+        let page = files.page().unwrap();
+        let value = |key: &str| page.values.iter().find(|value| value.key == key).unwrap();
+        assert_eq!(value("workers.maxParallel").value, "3");
+        assert!(value("workers.maxParallel").in_file);
+        assert!(!value("workers.waitSeconds").in_file);
+        assert!(value("mcp.port").locked);
+        assert!(value("settings.lockedKeys").locked);
+        let ids: Vec<(u64, bool)> = page
+            .log
+            .iter()
+            .map(|line| (line.change.id, line.can_undo))
+            .collect();
+        assert_eq!(ids, [(2, true), (1, false)]);
+    }
+
+    #[test]
+    fn typed_text_is_json_or_a_string() {
+        assert_eq!(typed_value("3"), Value::from(3));
+        assert_eq!(typed_value("pnpm test"), Value::from("pnpm test"));
+        assert_eq!(typed_value("[\"a\"]"), serde_json::json!(["a"]));
+        assert_eq!(typed_value("null"), Value::Null);
     }
 }

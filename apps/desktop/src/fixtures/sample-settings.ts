@@ -1,0 +1,65 @@
+import type { SettingsPage } from "../contracts/SettingsPage";
+
+/** A recorded settings page: invented values, no real paths from anyone's machine. */
+export const SAMPLE_SETTINGS: SettingsPage = {
+  globalFile: "C:/Users/you/.harness/settings.json",
+  logFile: "C:/Users/you/.harness/settings-log.jsonl",
+  values: [
+    { key: "agentOs.path", value: '"C:/code/agent-os/experimental/agent-os-beta"', inFile: true, locked: false },
+    { key: "mcp.port", value: "0", inFile: false, locked: true },
+    { key: "roles.builder.provider", value: '"codex"', inFile: true, locked: false },
+    { key: "settings.lockedKeys", value: '["updates","mcp"]', inFile: false, locked: true },
+    { key: "workers.maxParallel", value: "3", inFile: true, locked: false },
+    { key: "workers.waitSeconds", value: "50", inFile: false, locked: false },
+  ],
+  log: [
+    {
+      change: {
+        id: 3,
+        at: "2026-12-08T11:02:00Z",
+        thread: null,
+        scope: "global",
+        file: "C:/Users/you/.harness/settings.json",
+        key: "workers.maxParallel",
+        before: "2",
+        after: "3",
+        reason: "Three builders fit on this machine.",
+        undoes: null,
+      },
+      canUndo: true,
+      undoneBy: null,
+    },
+    {
+      change: {
+        id: 2,
+        at: "2026-12-08T10:40:00Z",
+        thread: null,
+        scope: "global",
+        file: "C:/Users/you/.harness/settings.json",
+        key: "roles.builder.provider",
+        before: '"claude"',
+        after: '"codex"',
+        reason: "undo of change 1",
+        undoes: 1,
+      },
+      canUndo: false,
+      undoneBy: null,
+    },
+    {
+      change: {
+        id: 1,
+        at: "2026-12-08T10:12:00Z",
+        thread: "t-20261208-0001",
+        scope: "global",
+        file: "C:/Users/you/.harness/settings.json",
+        key: "roles.builder.provider",
+        before: '"codex"',
+        after: '"claude"',
+        reason: "Codex timed out twice on this repository.",
+        undoes: null,
+      },
+      canUndo: false,
+      undoneBy: 2,
+    },
+  ],
+};

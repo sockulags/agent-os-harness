@@ -1,5 +1,6 @@
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
@@ -23,6 +24,11 @@ export interface Api {
   /** Spec 51: undoes a settings change made in the thread. */
   undoSetting(id: string, change: number): Promise<void>;
   answerCard(card: string, answer: string): Promise<boolean>;
+  /** Spec 53: the global settings, the log and the files. */
+  settingsPage(): Promise<SettingsPage>;
+  /** Lucas's own change; `value` is JSON, or text for a string. */
+  changeSetting(key: string, value: string, reason: string): Promise<void>;
+  undoSettingChange(change: number): Promise<void>;
   /** Probes every provider again; the result also becomes the latest probe. */
   runProbe(): Promise<CapabilityMatrix>;
   /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
@@ -55,6 +61,9 @@ export const tauriApi: Api = {
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (card, answer) => call<boolean>("answer_card", { card, answer }),
+  settingsPage: () => call<SettingsPage>("settings_page"),
+  changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
+  undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
   runProbe: () => call<CapabilityMatrix>("run_probe"),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),

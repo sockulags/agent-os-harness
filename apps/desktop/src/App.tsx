@@ -4,16 +4,18 @@ import type { Api } from "./api";
 import styles from "./App.module.css";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
 type ProbeRun = { running: boolean; lines: string[]; error: string | null };
-type Page = { kind: "new" } | { kind: "providers" } | { kind: "thread"; id: string };
+type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "thread"; id: string };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -27,6 +29,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, lines: [], error: null });
+  const [settings, setSettings] = useState<SettingsData | null>(null);
 
   const refreshList = useCallback(() => {
     api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
@@ -61,6 +64,19 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       stop();
     };
   }, [api, openId]);
+
+  const onSettings = page.kind === "settings";
+  const loadSettings = useCallback(
+    () =>
+      api.settingsPage().then(
+        (loaded) => setSettings(loaded),
+        (failure: unknown) => setError(message(failure)),
+      ),
+    [api],
+  );
+  useEffect(() => {
+    if (onSettings) void loadSettings();
+  }, [onSettings, loadSettings]);
 
   const runProbe = () => {
     setProbe({ running: true, lines: [], error: null });
@@ -120,9 +136,40 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         >
           Providers
         </button>
+        <button
+          type="button"
+          className={styles.navButton}
+          aria-current={page.kind === "settings"}
+          onClick={() => open({ kind: "settings" })}
+        >
+          Settings
+        </button>
       </nav>
       <main className={styles.main}>
         {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
+        {page.kind === "settings" && (
+          <SettingsPage
+            page={settings}
+            error={error}
+            onChange={(key, value, reason) => {
+              setError(null);
+              return api.changeSetting(key, value, reason).then(
+                () => loadSettings(),
+                (failure: unknown) => {
+                  setError(message(failure));
+                  throw failure;
+                },
+              );
+            }}
+            onUndo={(change) => {
+              setError(null);
+              api.undoSettingChange(change).then(
+                () => loadSettings(),
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}

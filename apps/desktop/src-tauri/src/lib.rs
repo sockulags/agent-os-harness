@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod settings_page;
 mod threads;
 mod updates;
 
@@ -92,7 +93,10 @@ pub fn run() {
             threads::stop_worker,
             threads::undo_setting,
             threads::answer_card,
-            threads::run_probe
+            threads::run_probe,
+            settings_page::settings_page,
+            settings_page::change_setting,
+            settings_page::undo_setting_change
         ])
         .setup(move |app| {
             let handle = app.handle();
