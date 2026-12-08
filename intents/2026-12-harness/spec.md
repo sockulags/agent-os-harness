@@ -201,8 +201,8 @@ Claude. Still one thread at a time.
     - `accept_worker(id)`: applies a finished builder's changes to the thread's project working
       tree. It refuses when the working tree changed the same files since the worker started,
       and lists them.
-    - `run_check(name)`: runs a check named in the setting `checks` (a map from name to command,
-      usually in the repository's file) in the thread's project folder, saves its output under
+    - `run_check(name)`: runs a check named in the setting `checks.commands` (a map from name
+      to command, usually in the repository's file) in the thread's project folder, saves its output under
       the run's evidence folder as `checks/<n>-<name>.log`, and returns the exit code and the
       last `checks.tailLines` lines. Only named checks run; the agent cannot pass a command.
 33. At most `workers.maxParallel` workers (default 2) run at once; a `delegate` beyond that waits
