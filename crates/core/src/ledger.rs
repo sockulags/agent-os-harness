@@ -150,13 +150,20 @@ pub struct Thread {
 impl Thread {
     fn open_dir(dir: PathBuf, meta: ThreadMeta) -> Result<Self, LedgerError> {
         let path = dir.join(LEDGER);
-        let mut file = OpenOptions::new()
+        // Windows refuses to truncate through an append-only handle, so the repair gets its own.
+        let mut repair = OpenOptions::new()
             .create(true)
+            .truncate(false)
             .read(true)
+            .write(true)
+            .open(&path)
+            .map_err(io(&path))?;
+        drop_torn_tail(&mut repair, &path)?;
+        drop(repair);
+        let file = OpenOptions::new()
             .append(true)
             .open(&path)
             .map_err(io(&path))?;
-        drop_torn_tail(&mut file, &path)?;
         let next_seq = read_entries(&path)?.last().map_or(1, |entry| entry.seq + 1);
         Ok(Self {
             dir,
