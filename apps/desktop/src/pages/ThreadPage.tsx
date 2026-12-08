@@ -227,6 +227,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error
         <p className={styles.meta}>
           {view.meta.provider}
           {view.meta.model ? ` · ${view.meta.model}` : ""}
+          {view.meta.thoughtLevel ? ` · thinking ${view.meta.thoughtLevel}` : ""}
           {` · ${TRUST[view.meta.trust]}`}
           {view.meta.project ? ` · ${view.meta.project}` : " · no project"}
           {` · ${view.inputTokens.toLocaleString("en")} in / ${view.outputTokens.toLocaleString("en")} out`}

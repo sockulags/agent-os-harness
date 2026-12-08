@@ -20,4 +20,8 @@ sessionId: string | null,
 /**
  * The main agent's model Lucas picked; none keeps the provider's default.
  */
-model: string | null, trust: Trust, };
+model: string | null, 
+/**
+ * The thought level Lucas picked; none keeps the provider's default.
+ */
+thoughtLevel: string | null, trust: Trust, };

@@ -11,6 +11,7 @@ export const SAMPLE_META: ThreadMeta = {
   createdAt: "2026-12-08T09:15:00.000Z",
   sessionId: "sess-1",
   model: "default",
+  thoughtLevel: null,
   trust: "standard",
 };
 
@@ -150,6 +151,12 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "sonnet", name: "Sonnet 5.5" },
     ],
     defaultModel: "default",
+    thoughtLevels: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Medium" },
+      { id: "high", name: "High" },
+    ],
+    defaultThoughtLevel: "medium",
   },
   {
     provider: "codex",
@@ -161,6 +168,12 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "gpt-5.5", name: "gpt-5.5" },
     ],
     defaultModel: "gpt-5.5-codex",
+    thoughtLevels: [
+      { id: "low", name: "Low" },
+      { id: "medium", name: "Medium" },
+      { id: "high", name: "High" },
+    ],
+    defaultThoughtLevel: "medium",
   },
   {
     provider: "gemini",
@@ -169,5 +182,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
     mode: null,
     models: [],
     defaultModel: null,
+    thoughtLevels: [],
+    defaultThoughtLevel: null,
   },
 ];
