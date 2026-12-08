@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, Decision, LedgerEntry,
-    ProviderDefinition, ProviderReport, ProviderStatus, RoleSetting, Settings, ThreadEvent,
+    ProviderDefinition, ProviderReport, ProviderStatus, Role, RoleSetting, Settings, ThreadEvent,
     WorkerState,
 };
 use harness_core::ledger::ThreadStore;
@@ -519,6 +519,30 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         .contains("checked feature")
     );
 
+    let view = session.view().unwrap();
+    let rows: Vec<(&str, Role, WorkerState, &[String])> = view
+        .workers
+        .iter()
+        .map(|row| (row.id.as_str(), row.role, row.state, row.files.as_slice()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "w1",
+                Role::Builder,
+                WorkerState::Done,
+                &["feature.txt".to_owned()][..]
+            ),
+            ("w2", Role::Reviewer, WorkerState::Done, &[][..]),
+        ]
+    );
+    assert!(!view.workers[0].items.is_empty());
+    assert!(
+        view.items.iter().all(|item| !matches!(item, harness_contracts::ThreadItem::Gate { rule, .. } if rule == "worker-change")),
+        "a worker's gate lines stay in its own transcript"
+    );
+
     assert_eq!(
         session.hub().state().phase,
         harness_contracts::RunPhase::Ended
@@ -533,5 +557,31 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         !trees.join("w1").exists(),
         "the builder's worktree went with the run"
     );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_reopened_thread_stops_workers_harness_lost_and_numbers_new_ones_after_them() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let project = world.project.to_string_lossy().into_owned();
+    let mut thread = deps.store().create("t", "fake", Some(&project)).unwrap();
+    thread
+        .append(ThreadEvent::WorkerQueued {
+            worker: "w1".into(),
+            role: Role::Reader,
+            provider: "fake".into(),
+        })
+        .unwrap();
+    let id = thread.meta().id.clone();
+    drop(thread);
+
+    let session = ThreadSession::open(deps.clone(), &id).unwrap();
+    let view = session.view().unwrap();
+    assert_eq!(view.workers.len(), 1);
+    assert_eq!(view.workers[0].state, WorkerState::Stopped);
+    let next = session.workers().delegate("reader", "say hi").unwrap();
+    assert_eq!(next.id, "w2");
+    session.workers().stop("w2").unwrap();
     session.close().await;
 }

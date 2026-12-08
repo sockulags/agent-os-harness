@@ -83,6 +83,11 @@ impl Workers {
         }))
     }
 
+    /// Starts worker ids after the `count` workers a reopened thread already had.
+    pub fn skip_ids(&self, count: u64) {
+        self.0.next.store(count + 1, Ordering::SeqCst);
+    }
+
     fn table(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Entry>> {
         self.0
             .table
@@ -200,6 +205,14 @@ impl Workers {
                 stop_asked: false,
                 worktree,
                 accepted: false,
+            },
+        );
+        (context.record)(
+            None,
+            ThreadEvent::WorkerQueued {
+                worker: id.clone(),
+                role,
+                provider: assignment.provider.clone(),
             },
         );
         let workers = self.clone();

@@ -1,22 +1,22 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
-use harness_contracts::{LedgerEntry, RunState, ThreadEvent, ThreadItem, ThreadMeta, ThreadView};
+use harness_contracts::{
+    LedgerEntry, Role, RunState, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow,
+    WorkerState,
+};
 
-pub fn thread_view(
-    meta: ThreadMeta,
-    entries: &[LedgerEntry],
-    run: RunState,
-    turn_running: bool,
-) -> ThreadView {
-    let mut items: Vec<ThreadItem> = Vec::new();
-    let mut input_tokens = 0;
-    let mut output_tokens = 0;
-    for entry in entries {
-        // Workers get their own rows in a later unit; their sessions stay out of the main view.
-        if entry.worker.is_some() {
-            continue;
-        }
-        let item = match entry.event.clone() {
+/// A transcript being folded: the items and the tokens spent.
+#[derive(Default)]
+struct Fold {
+    items: Vec<ThreadItem>,
+    input_tokens: u64,
+    output_tokens: u64,
+}
+
+impl Fold {
+    fn take(&mut self, event: ThreadEvent) {
+        let items = &mut self.items;
+        let item = match event {
             ThreadEvent::UserMessage { text } => ThreadItem::User { text },
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent { text },
             ThreadEvent::AgentThought { text } => ThreadItem::Thought { text },
@@ -49,7 +49,7 @@ pub fn thread_view(
                         if let Some(status) = status {
                             *known_status = status;
                         }
-                        continue;
+                        return;
                     }
                     None => ThreadItem::Tool {
                         id,
@@ -112,31 +112,129 @@ pub fn thread_view(
                         *slot = Some(answer.clone());
                     }
                 }
-                continue;
+                return;
             }
             ThreadEvent::TurnEnded { stop_reason } => ThreadItem::TurnEnded { stop_reason },
             ThreadEvent::Usage {
-                input_tokens: input,
-                output_tokens: output,
+                input_tokens,
+                output_tokens,
             } => {
-                input_tokens += input;
-                output_tokens += output;
-                continue;
+                self.input_tokens += input_tokens;
+                self.output_tokens += output_tokens;
+                return;
             }
             ThreadEvent::Error { message } => ThreadItem::Error { message },
             ThreadEvent::SessionStarted { .. }
+            | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }
-            | ThreadEvent::WorkerFinished { .. } => continue,
+            | ThreadEvent::WorkerFinished { .. } => return,
         };
         items.push(item);
     }
+}
+
+/// A worker's row while the ledger is read.
+struct Worker {
+    row: WorkerRow,
+    fold: Fold,
+}
+
+impl Worker {
+    fn new(id: String, role: Role, provider: String) -> Self {
+        Self {
+            row: WorkerRow {
+                id,
+                role,
+                provider,
+                model: None,
+                model_set: false,
+                state: WorkerState::Queued,
+                report: None,
+                files: Vec::new(),
+                items: Vec::new(),
+                input_tokens: 0,
+                output_tokens: 0,
+            },
+            fold: Fold::default(),
+        }
+    }
+}
+
+/// Finds a worker's row, adding one when the ledger names a worker it never queued.
+fn worker<'a>(workers: &'a mut Vec<Worker>, id: &str) -> &'a mut Worker {
+    let index = match workers.iter().rposition(|known| known.row.id == id) {
+        Some(index) => index,
+        None => {
+            workers.push(Worker::new(id.to_owned(), Role::Builder, String::new()));
+            workers.len() - 1
+        }
+    };
+    &mut workers[index]
+}
+
+pub fn thread_view(
+    meta: ThreadMeta,
+    entries: &[LedgerEntry],
+    run: RunState,
+    turn_running: bool,
+) -> ThreadView {
+    let mut main = Fold::default();
+    let mut workers: Vec<Worker> = Vec::new();
+    for entry in entries {
+        match entry.event.clone() {
+            ThreadEvent::WorkerQueued {
+                worker: id,
+                role,
+                provider,
+            } => workers.push(Worker::new(id, role, provider)),
+            ThreadEvent::WorkerStarted {
+                worker: id,
+                role,
+                provider,
+                model,
+                model_set,
+            } => {
+                let known = worker(&mut workers, &id);
+                known.row.role = role;
+                known.row.provider = provider;
+                known.row.model = model;
+                known.row.model_set = model_set;
+                known.row.state = WorkerState::Running;
+            }
+            ThreadEvent::WorkerFinished {
+                worker: id,
+                state,
+                report,
+                files,
+            } => {
+                let known = worker(&mut workers, &id);
+                known.row.state = state;
+                known.row.report = Some(report);
+                known.row.files = files;
+            }
+            event => match &entry.worker {
+                Some(id) => worker(&mut workers, id).fold.take(event),
+                None => main.take(event),
+            },
+        }
+    }
+    let workers = workers
+        .into_iter()
+        .map(|Worker { mut row, fold }| {
+            row.items = fold.items;
+            row.input_tokens = fold.input_tokens;
+            row.output_tokens = fold.output_tokens;
+            row
+        })
+        .collect();
     ThreadView {
         meta,
-        items,
+        items: main.items,
+        workers,
         run,
         turn_running,
-        input_tokens,
-        output_tokens,
+        input_tokens: main.input_tokens,
+        output_tokens: main.output_tokens,
     }
 }
 
@@ -227,5 +325,105 @@ mod tests {
             matches!(&view.items[2], ThreadItem::Card { answer: Some(answer), .. } if answer == "Refuse")
         );
         assert_eq!((view.input_tokens, view.output_tokens), (15, 3));
+    }
+
+    #[test]
+    fn gives_each_worker_a_row_and_its_own_transcript() {
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+        };
+        let tagged = |seq, worker: &str, event| LedgerEntry {
+            worker: Some(worker.into()),
+            ..entry(seq, event)
+        };
+        let entries = vec![
+            entry(
+                1,
+                ThreadEvent::UserMessage {
+                    text: "build it".into(),
+                },
+            ),
+            entry(
+                2,
+                ThreadEvent::WorkerQueued {
+                    worker: "w1".into(),
+                    role: Role::Builder,
+                    provider: "codex".into(),
+                },
+            ),
+            tagged(
+                3,
+                "w1",
+                ThreadEvent::WorkerStarted {
+                    worker: "w1".into(),
+                    role: Role::Builder,
+                    provider: "codex".into(),
+                    model: Some("strong".into()),
+                    model_set: true,
+                },
+            ),
+            tagged(
+                4,
+                "w1",
+                ThreadEvent::AgentMessage {
+                    text: "done".into(),
+                },
+            ),
+            tagged(
+                5,
+                "w1",
+                ThreadEvent::Usage {
+                    input_tokens: 7,
+                    output_tokens: 3,
+                },
+            ),
+            entry(
+                6,
+                ThreadEvent::WorkerFinished {
+                    worker: "w1".into(),
+                    state: WorkerState::Done,
+                    report: "done".into(),
+                    files: vec!["src/a.rs".into()],
+                },
+            ),
+            entry(
+                7,
+                ThreadEvent::WorkerQueued {
+                    worker: "w2".into(),
+                    role: Role::Reviewer,
+                    provider: "claude".into(),
+                },
+            ),
+        ];
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        assert_eq!(
+            view.items,
+            vec![ThreadItem::User {
+                text: "build it".into()
+            }]
+        );
+        assert_eq!(view.workers.len(), 2);
+        let builder = &view.workers[0];
+        assert_eq!(builder.state, WorkerState::Done);
+        assert_eq!(builder.model.as_deref(), Some("strong"));
+        assert_eq!(builder.files, vec!["src/a.rs".to_string()]);
+        assert_eq!(
+            builder.items,
+            vec![ThreadItem::Agent {
+                text: "done".into()
+            }]
+        );
+        assert_eq!((builder.input_tokens, builder.output_tokens), (7, 3));
+        assert_eq!((view.input_tokens, view.output_tokens), (0, 0));
+        let reviewer = &view.workers[1];
+        assert_eq!(
+            (reviewer.role, reviewer.state),
+            (Role::Reviewer, WorkerState::Queued)
+        );
     }
 }

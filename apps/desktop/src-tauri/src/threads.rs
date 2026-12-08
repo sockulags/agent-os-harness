@@ -13,6 +13,7 @@ use harness_core::mcp::McpServer;
 use harness_core::session::{
     self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
 };
+use harness_core::workers::Workers;
 use harness_core::{paths, probe, providers};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -24,6 +25,7 @@ struct Controls {
     id: String,
     canceller: Canceller,
     cards: CardAnswerer,
+    workers: Workers,
     running: Arc<AtomicBool>,
 }
 
@@ -100,6 +102,7 @@ impl Threads {
             id: session.id(),
             canceller: session.canceller(),
             cards: session.card_answerer(),
+            workers: session.workers().clone(),
             running: session.running_flag(),
         });
         let old = self.session.lock().await.replace(session);
@@ -227,6 +230,15 @@ pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> R
 pub fn stop_turn(threads: Shared<'_>) {
     if let Some(controls) = threads.controls().as_ref() {
         controls.canceller.cancel();
+    }
+}
+
+/// Stops one worker of the open thread; its row then reads stopped.
+#[tauri::command]
+pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<(), String> {
+    match threads.controls().as_ref() {
+        Some(controls) if controls.id == id => controls.workers.stop(&worker),
+        _ => Err("the thread is not open, so it has no running workers".into()),
     }
 }
 

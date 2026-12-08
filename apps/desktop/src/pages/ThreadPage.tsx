@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
+import type { WorkerRow } from "../contracts/WorkerRow";
 import styles from "./ThreadPage.module.css";
 
 interface Props {
@@ -9,6 +10,7 @@ interface Props {
   onSend(message: string): void;
   onStop(): void;
   onAnswer(card: string, answer: string): void;
+  onStopWorker(worker: string): void;
   error: string | null;
 }
 
@@ -106,8 +108,81 @@ function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"
   }
 }
 
-export function ThreadPage({ view, onSend, onStop, onAnswer, error }: Props) {
+const STATE: Record<WorkerRow["state"], string> = {
+  queued: "queued",
+  running: "running",
+  done: "done",
+  failed: "failed",
+  stopped: "stopped",
+};
+
+function files(count: number): string {
+  return count === 1 ? "1 file changed" : `${count} files changed`;
+}
+
+function Worker({
+  worker,
+  open,
+  onToggle,
+  onStop,
+  onAnswer,
+}: {
+  worker: WorkerRow;
+  open: boolean;
+  onToggle(): void;
+  onStop(): void;
+  onAnswer: Props["onAnswer"];
+}) {
+  const live = worker.state === "queued" || worker.state === "running";
+  const label = `${worker.role} ${worker.id} on ${worker.provider}`;
+  return (
+    <li className={styles.worker} data-state={worker.state}>
+      <div className={styles.workerRow}>
+        <button type="button" className={styles.workerOpen} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${label}`} onClick={onToggle}>
+          <span className={styles.workerRole}>{worker.role}</span>
+          <span className={styles.workerProvider}>
+            {worker.provider}
+            {worker.model ? ` · ${worker.model}` : ""}
+          </span>
+          <span className={styles.badge} data-state={worker.state}>
+            {STATE[worker.state]}
+          </span>
+          <span className={styles.workerFiles}>{files(worker.files.length)}</span>
+        </button>
+        {live && (
+          <button type="button" className={`${styles.button} ${styles.small}`} aria-label={`Stop ${label}`} onClick={onStop}>
+            Stop
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className={styles.transcript} role="region" aria-label={`Transcript of ${label}`}>
+          {worker.items.length === 0 && <p className={styles.answered}>Nothing yet.</p>}
+          {worker.items.map((item, index) => (
+            <Item key={index} item={item} onAnswer={onAnswer} />
+          ))}
+          {worker.files.length > 0 && (
+            <ul className={styles.fileList} aria-label="Files changed">
+              {worker.files.map((file) => (
+                <li key={file}>
+                  <code>{file}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          {worker.report !== null && worker.state !== "done" && <p className={styles.answered}>{worker.report}</p>}
+          <p className={styles.meta}>
+            {`${worker.inputTokens.toLocaleString("en")} in / ${worker.outputTokens.toLocaleString("en")} out`}
+          </p>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error }: Props) {
   const [draft, setDraft] = useState("");
+  const [openWorker, setOpenWorker] = useState<string | null>(null);
   const { run } = view;
   const itemsRef = useRef<HTMLDivElement>(null);
   // New entries arrive at the bottom; keep them in sight.
@@ -141,6 +216,25 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, error }: Props) {
           )}
         </p>
       </header>
+      {view.workers.length > 0 && (
+        <section className={styles.workers} aria-label="Workers">
+          <ul className={styles.workerList}>
+            {view.workers.map((worker, index) => {
+              const key = `${index}-${worker.id}`;
+              return (
+                <Worker
+                  key={key}
+                  worker={worker}
+                  open={openWorker === key}
+                  onToggle={() => setOpenWorker(openWorker === key ? null : key)}
+                  onStop={() => onStopWorker(worker.id)}
+                  onAnswer={onAnswer}
+                />
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <div className={styles.items} ref={itemsRef}>
         {view.items.map((item, index) => (
           <Item key={index} item={item} onAnswer={onAnswer} />
