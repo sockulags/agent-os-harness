@@ -67,6 +67,8 @@ export const SAMPLE_THREAD: ThreadView = {
     lastChangeMs: null,
     ending: false,
     followUps: 0,
+    read: [],
+    reviewerStarted: false,
   },
   turnRunning: true,
   inputTokens: 18200,

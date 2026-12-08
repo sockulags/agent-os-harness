@@ -26,6 +26,14 @@ lastChangeMs: number | null,
  */
 ending: boolean, 
 /**
+ * Work skill files read with `read_playbook` in this run.
+ */
+read: Array<string>, 
+/**
+ * A reviewer worker was started in this run.
+ */
+reviewerStarted: boolean, 
+/**
  * Follow-up prompts sent in a row for unmet rules.
  */
 followUps: number, };

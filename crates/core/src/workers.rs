@@ -184,6 +184,8 @@ impl Workers {
             role,
             provider: assignment.provider.clone(),
             model: assignment.model.clone(),
+            ran_on: None,
+            model_set: false,
             state: WorkerState::Queued,
             report: None,
             files: Vec::new(),
@@ -347,6 +349,10 @@ impl Workers {
                 assignment.model.as_deref(),
             )
             .await;
+            if let Some(entry) = self.table().get_mut(id) {
+                entry.status.ran_on = model.clone();
+                entry.status.model_set = model_set;
+            }
             tagged(ThreadEvent::WorkerStarted {
                 worker: id.to_owned(),
                 role: assignment.role,
@@ -928,6 +934,8 @@ mod tests {
                     role: Role::Builder,
                     provider: "claude".into(),
                     model: None,
+                    ran_on: None,
+                    model_set: false,
                     state: WorkerState::Done,
                     report: None,
                     files: Vec::new(),

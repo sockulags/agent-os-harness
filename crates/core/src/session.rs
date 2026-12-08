@@ -16,10 +16,11 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, ProviderDefinition, ProviderStatus,
-    RunPhase, Settings, ThreadEvent, ThreadView,
+    RunPhase, RunRecord, Settings, ThreadEvent, ThreadView,
 };
 use tokio::sync::{mpsc, oneshot};
 
+use crate::checks::Checks;
 use crate::ledger::{LedgerError, Thread, ThreadStore};
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
@@ -169,14 +170,38 @@ The work skill follows, then Lucas's message."
 struct ThreadTools {
     hub: RunHub,
     workers: Workers,
+    checks: Checks,
+    project: PathBuf,
 }
 
 impl ToolHandler for ThreadTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
         let hub = self.hub.clone();
         let workers = self.workers.clone();
+        let checks = self.checks.clone();
+        let project = self.project.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            if tool == "run_check" {
+                let name = arguments["name"].as_str().unwrap_or_default();
+                let state = hub.state();
+                let outcome = match (&state.phase, &state.run) {
+                    (RunPhase::Begun, Some(run)) => {
+                        checks
+                            .run(name, &project.join(crate::run_gate::EVIDENCE).join(run))
+                            .await
+                    }
+                    _ => ToolOutcome::refused(
+                        "run_check saves its output in the run's evidence folder, so the run must have begun. Call begin_stage first.",
+                    ),
+                };
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
             // Accepting a builder's work changes the project, which the run must allow first.
             if tool == "accept_worker" && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
@@ -189,6 +214,9 @@ impl ToolHandler for ThreadTools {
             }
             match workers.call(&tool, &arguments).await {
                 Some(outcome) => {
+                    if tool == "delegate" && !outcome.is_error && arguments["role"] == "reviewer" {
+                        hub.reviewer_started();
+                    }
                     hub.record(ThreadEvent::ToolUse {
                         tool,
                         arguments: arguments.to_string(),
@@ -304,6 +332,7 @@ pub struct ThreadSession {
     thread: Arc<Mutex<Thread>>,
     hub: RunHub,
     workers: Workers,
+    checks: Checks,
     cards: Arc<Cards>,
     provider: ProviderDefinition,
     mode: Option<String>,
@@ -482,15 +511,23 @@ impl ThreadSession {
                 }
             }),
         });
+        let checks = Checks::new(
+            deps.settings.checks.clone(),
+            cwd.clone(),
+            Duration::from_secs(deps.settings.workers.wait_seconds),
+        );
         let mcp_session = deps.mcp.register(Arc::new(ThreadTools {
             hub: hub.clone(),
             workers: workers.clone(),
+            checks: checks.clone(),
+            project: cwd.clone(),
         }))?;
         Ok(Self {
             deps,
             thread,
             hub,
             workers,
+            checks,
             cards,
             provider,
             mode,
@@ -538,6 +575,7 @@ impl ThreadSession {
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
             self.workers.new_run();
+            self.checks.new_run();
         }
         let prompt = match self.first_prompt.take() {
             Some(first) => format!("{first}\n\n{message}"),
@@ -597,6 +635,29 @@ impl ThreadSession {
     pub async fn close(mut self) {
         self.stop_agent().await;
         self.deps.mcp.unregister(&self.mcp_session);
+    }
+
+    /// Spec 42: `harness.json` in the ended run's evidence folder.
+    fn record_run(&self) -> Result<(), SessionError> {
+        let Some(run) = self.hub.state().run else {
+            return Ok(());
+        };
+        let workers = self.workers.all();
+        let checks = self.checks.all();
+        if workers.is_empty() && checks.is_empty() {
+            return Ok(());
+        }
+        let record = RunRecord {
+            run: run.clone(),
+            main_provider: self.provider.id.clone(),
+            workers,
+            checks,
+        };
+        let folder = self.cwd.join(crate::run_gate::EVIDENCE).join(&run);
+        std::fs::create_dir_all(&folder)?;
+        let json = serde_json::to_string_pretty(&record).map_err(std::io::Error::other)?;
+        std::fs::write(folder.join("harness.json"), json + "\n")?;
+        Ok(())
     }
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
@@ -794,6 +855,7 @@ impl ThreadSession {
             }
         };
         if self.hub.state().phase == RunPhase::Ended {
+            self.record_run()?;
             self.workers.run_ended();
         }
         lock(&self.thread).save_run_state(&self.hub.state())?;

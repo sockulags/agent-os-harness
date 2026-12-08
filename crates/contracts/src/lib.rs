@@ -202,6 +202,12 @@ pub struct WorkerStatus {
     pub provider: String,
     /// The model the role asks for, if any.
     pub model: Option<String>,
+    /// The model the session ran on, when the agent says.
+    #[serde(default)]
+    pub ran_on: Option<String>,
+    /// Whether Harness could set the model the role asks for.
+    #[serde(default)]
+    pub model_set: bool,
     pub state: WorkerState,
     /// The worker's last message, once it finished; the reason, when it failed.
     pub report: Option<String>,
@@ -448,6 +454,31 @@ impl Default for ChecksSettings {
     }
 }
 
+/// One `run_check` in a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckRun {
+    pub name: String,
+    pub command: String,
+    /// The output file, relative to the project.
+    pub log: String,
+    /// None while it runs, or when it could not start.
+    pub exit_code: Option<i32>,
+    pub started_at: String,
+}
+
+/// `.agent-os/evidence/<run>/harness.json`: who worked on the run and which checks ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RunRecord {
+    pub run: String,
+    pub main_provider: String,
+    pub workers: Vec<WorkerStatus>,
+    pub checks: Vec<CheckRun>,
+}
+
 /// Where a role runs in one thread, after settings and the main agent's provider.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -645,6 +676,12 @@ pub struct RunState {
     pub last_change_ms: Option<u64>,
     /// The agent asked to end the run.
     pub ending: bool,
+    /// Work skill files read with `read_playbook` in this run.
+    #[serde(default)]
+    pub read: Vec<String>,
+    /// A reviewer worker was started in this run.
+    #[serde(default)]
+    pub reviewer_started: bool,
     /// Follow-up prompts sent in a row for unmet rules.
     pub follow_ups: u32,
 }

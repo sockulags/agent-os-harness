@@ -78,6 +78,14 @@ impl World {
         std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
         std::fs::write(work.join("playbooks").join("feature.md"), "# feature").unwrap();
+        std::fs::create_dir_all(work.join("tools")).unwrap();
+        for tool in ["deslop", "no-comments"] {
+            std::fs::write(
+                work.join("tools").join(format!("{tool}.md")),
+                format!("# {tool}"),
+            )
+            .unwrap();
+        }
         for args in [
             &["init", "-q"][..],
             &["add", "."],
@@ -399,7 +407,18 @@ async fn workers_beyond_the_limit_queue_and_a_stopped_one_reads_stopped() {
 #[tokio::test]
 async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_began() {
     let world = World::new();
-    let deps = world.harness(|_| {}).await;
+    let deps = world
+        .harness(|settings| {
+            settings.roles.reviewer = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: None,
+            });
+            settings
+                .checks
+                .commands
+                .insert("test".into(), "echo checked feature".into());
+        })
+        .await;
     let outside = world.project.join("outside.txt");
     let summary = world
         .project
@@ -421,7 +440,11 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         ),
         call("accept_worker", json!({"id": "w1"})),
         call("accept_worker", json!({"id": "w1"})),
+        call("run_check", json!({"name": "test"})),
+        call("read_playbook", json!({"path": "tools/deslop.md"})),
+        call("read_playbook", json!({"path": "tools/no-comments.md"})),
         call("delegate", json!({"role": "reviewer", "brief": "say fine"})),
+        call("wait_workers", json!({"ids": ["w2"]})),
         format!("write {}", summary.display()),
     ]
     .join("\n");
@@ -450,7 +473,8 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         "so the run must have begun",
         "applied w1's changes to the project: feature.txt",
         "w1's changes are in the project already",
-        "a reviewer may not run on fake, which built in this run",
+        "exited with 0",
+        "checked feature",
     ] {
         let at = rest
             .find(part)
@@ -459,6 +483,41 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
     }
     assert!(entries.iter().any(|entry| entry.worker.as_deref() == Some("w1")
         && matches!(&entry.event, ThreadEvent::Gate { rule, decision: Decision::Refused, .. } if rule == "worker-change")));
+
+    let record: Value = serde_json::from_str(
+        &std::fs::read_to_string(summary.with_file_name("harness.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["run"], "f1");
+    assert_eq!(record["mainProvider"], "fake");
+    let workers: Vec<(&str, &str, &str)> = record["workers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|worker| {
+            (
+                worker["role"].as_str().unwrap(),
+                worker["provider"].as_str().unwrap(),
+                worker["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        workers,
+        [("builder", "fake", "done"), ("reviewer", "other", "done")]
+    );
+    assert_eq!(record["workers"][0]["ranOn"], "standard");
+    assert_eq!(record["checks"][0]["name"], "test");
+    assert_eq!(record["checks"][0]["exitCode"], 0);
+    assert!(
+        std::fs::read_to_string(
+            world
+                .project
+                .join(record["checks"][0]["log"].as_str().unwrap())
+        )
+        .unwrap()
+        .contains("checked feature")
+    );
 
     assert_eq!(
         session.hub().state().phase,

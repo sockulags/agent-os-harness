@@ -65,6 +65,14 @@ impl Scene {
 
         let work = home.path().join("beta").join("skills").join("work");
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
+        std::fs::create_dir_all(work.join("tools")).unwrap();
+        for tool in ["deslop", "no-comments"] {
+            std::fs::write(
+                work.join("tools").join(format!("{tool}.md")),
+                format!("# {tool}"),
+            )
+            .unwrap();
+        }
         for stage in ["feature", "bug-fix", "investigation", "pause-safely"] {
             std::fs::write(
                 work.join("playbooks").join(format!("{stage}.md")),
@@ -294,16 +302,42 @@ async fn rule_22_a_turn_ends_only_with_a_current_report_after_two_follow_ups() {
     let code = scene.file("src/new.txt");
     scene.say(&format!("write {}", code.display())).await;
 
-    for _ in 0..2 {
-        match scene.hub.turn_ended() {
-            TurnCheck::FollowUp(text) => {
-                assert!(text.contains("has no evidence report"), "{text}");
-                assert!(text.contains("evidence-and-pr.md"), "{text}");
-            }
-            other => panic!("expected a follow-up, got {other:?}"),
-        }
+    // Spec 40: a run that changed code first needs the cleanup tools and a reviewer.
+    match scene.hub.turn_ended() {
+        TurnCheck::FollowUp(text) => assert!(
+            text.contains("tools/deslop.md, tools/no-comments.md, a reviewer"),
+            "{text}"
+        ),
+        other => panic!("expected a follow-up, got {other:?}"),
     }
-    assert!(matches!(scene.hub.turn_ended(), TurnCheck::GiveUp(_)));
+    let reply = scene.tool("end_run", serde_json::json!({})).await;
+    assert!(reply.starts_with("This run changed code."), "{reply}");
+    scene
+        .tool(
+            "read_playbook",
+            serde_json::json!({"path": "tools/deslop.md"}),
+        )
+        .await;
+    scene
+        .tool(
+            "read_playbook",
+            serde_json::json!({"path": "tools/no-comments.md"}),
+        )
+        .await;
+    match scene.hub.turn_ended() {
+        TurnCheck::FollowUp(text) => assert!(text.contains("needs: a reviewer."), "{text}"),
+        other => panic!("expected a follow-up, got {other:?}"),
+    }
+    scene.hub.reviewer_started();
+
+    // Two follow-ups are spent; the third unmet end gives up, naming the report.
+    match scene.hub.turn_ended() {
+        TurnCheck::GiveUp(text) => {
+            assert!(text.contains("has no evidence report"), "{text}");
+            assert!(text.contains("evidence-and-pr.md"), "{text}");
+        }
+        other => panic!("expected the turn to give up, got {other:?}"),
+    }
 
     let reply = scene.tool("end_run", serde_json::json!({})).await;
     assert!(reply.starts_with("This run changed files and has no current evidence report."));
