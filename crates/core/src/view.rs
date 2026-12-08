@@ -99,6 +99,71 @@ fn summary(steps: &[ThreadItem]) -> String {
     }
 }
 
+/// Spec 45 rev 6: a finished turn keeps its last message, open cards, errors and settings in
+/// view; the rest goes under one line.
+fn fold_turn(turn: Vec<ThreadItem>) -> Vec<ThreadItem> {
+    let last = turn
+        .iter()
+        .rposition(|item| matches!(item, ThreadItem::Agent { .. }));
+    let mut folded = Vec::new();
+    let mut kept = Vec::new();
+    let mut reply = None;
+    for (index, item) in turn.into_iter().enumerate() {
+        match item {
+            _ if Some(index) == last => reply = Some(item),
+            ThreadItem::Card { answer: None, .. }
+            | ThreadItem::Error { .. }
+            | ThreadItem::Setting { .. } => kept.push(item),
+            other => folded.push(other),
+        }
+    }
+    let mut items = Vec::new();
+    if !folded.is_empty() {
+        items.push(ThreadItem::Turn {
+            summary: turn_summary(&folded),
+            items: folded,
+        });
+    }
+    items.extend(kept);
+    items.extend(reply);
+    items
+}
+
+/// What a folded turn's line says: its steps counted as an activity line does, plus refusals.
+fn turn_summary(items: &[ThreadItem]) -> String {
+    let steps: Vec<ThreadItem> = items
+        .iter()
+        .flat_map(|item| match item {
+            ThreadItem::Activity { steps, .. } => steps.clone(),
+            _ => Vec::new(),
+        })
+        .collect();
+    let refused = items
+        .iter()
+        .filter(|item| {
+            matches!(
+                item,
+                ThreadItem::Gate {
+                    decision: Decision::Refused,
+                    ..
+                }
+            )
+        })
+        .count();
+    let parts: Vec<String> = [
+        (!steps.is_empty()).then(|| summary(&steps)),
+        count(refused, "1 refused", "# refused"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if parts.is_empty() {
+        "worked".to_owned()
+    } else {
+        parts.join(" · ")
+    }
+}
+
 impl Fold {
     /// Adds an item, folding steps into the activity line they follow.
     fn push(&mut self, item: ThreadItem) {
@@ -116,7 +181,7 @@ impl Fold {
         }
     }
 
-    /// The items with each activity line's summary written.
+    /// The items with each activity line's summary written and each finished turn folded.
     fn finish(mut self) -> Self {
         for item in &mut self.items {
             if let ThreadItem::Activity {
@@ -127,6 +192,23 @@ impl Fold {
                 *text = summary(steps);
             }
         }
+        let mut items = Vec::new();
+        let mut turn = Vec::new();
+        for item in std::mem::take(&mut self.items) {
+            match item {
+                ThreadItem::User { .. } => {
+                    items.append(&mut turn);
+                    items.push(item);
+                }
+                ThreadItem::TurnEnded { .. } => {
+                    items.extend(fold_turn(std::mem::take(&mut turn)));
+                    items.push(item);
+                }
+                other => turn.push(other),
+            }
+        }
+        items.append(&mut turn);
+        self.items = items;
         self
     }
 
@@ -663,5 +745,91 @@ mod tests {
             ]
         );
         assert_eq!(view.plan, vec!["one".to_string(), "two".to_string()]);
+    }
+
+    #[test]
+    fn folds_a_finished_turn_under_one_line_above_its_last_message() {
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            thought_level: None,
+            trust: Default::default(),
+        };
+        let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
+            id: id.into(),
+            title: format!("{kind} {id}"),
+            kind: kind.into(),
+            status: "completed".into(),
+        };
+        let harness = |name: &str| ThreadEvent::ToolUse {
+            tool: name.into(),
+            arguments: "{}".into(),
+            result: "ok".into(),
+        };
+        let events = vec![
+            ThreadEvent::UserMessage { text: "go".into() },
+            ThreadEvent::AgentThought { text: "hm".into() },
+            harness("delegate"),
+            harness("delegate"),
+            harness("wait_workers"),
+            ThreadEvent::AgentMessage {
+                text: "workers are on it".into(),
+            },
+            tool("r1", "read"),
+            ThreadEvent::Gate {
+                rule: "edit".into(),
+                subject: "Edit a.rs".into(),
+                decision: Decision::Refused,
+                reason: "not begun".into(),
+            },
+            ThreadEvent::Error {
+                message: "worker failed".into(),
+            },
+            ThreadEvent::AgentMessage {
+                text: "done".into(),
+            },
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+            ThreadEvent::UserMessage {
+                text: "more".into(),
+            },
+            tool("x1", "execute"),
+        ];
+        let entries: Vec<LedgerEntry> = events
+            .into_iter()
+            .enumerate()
+            .map(|(index, event)| entry(index as u64 + 1, event))
+            .collect();
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        let shape: Vec<String> = view
+            .items
+            .iter()
+            .map(|item| match item {
+                ThreadItem::User { text } => format!("user {text}"),
+                ThreadItem::Agent { text } => format!("agent {text}"),
+                ThreadItem::Turn { summary, items } => format!("turn {summary} ({})", items.len()),
+                ThreadItem::Activity { summary, .. } => format!("activity {summary}"),
+                ThreadItem::Error { .. } => "error".to_owned(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                "user go",
+                "turn read 1 file · delegate ×2 · wait_workers · thought · 1 refused (4)",
+                "error",
+                "agent done",
+                "TurnEnded { stop_reason: \"end_turn\" }",
+                "user more",
+                "activity ran 1 command",
+            ]
+        );
     }
 }

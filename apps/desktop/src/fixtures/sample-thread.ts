@@ -20,44 +20,50 @@ export const SAMPLE_THREAD: ThreadView = {
   items: [
     { type: "user", text: "Why does the address form lose the postcode?" },
     {
-      type: "activity",
-      summary: "read_playbook",
-      steps: [
-        {
-          type: "harnessTool",
-          tool: "read_playbook",
-          arguments: '{"path":"playbooks/investigation.md"}',
-          result: "# Investigation\nLook before you change.",
-        },
-      ],
-    },
-    {
-      type: "gate",
-      rule: "edit",
-      subject: "Edit src/forms/address.ts",
-      decision: "refused",
-      reason: "This run has not begun, so no file may change yet. Read the playbook file for the stage with read_playbook, then call begin_stage.",
-    },
-    {
-      type: "activity",
-      summary: "begin_stage",
-      steps: [
-        {
-          type: "harnessTool",
-          tool: "begin_stage",
-          arguments: '{"journey":"it-is-broken","stage":"runtime-forensics","run":"lost-postcode"}',
-          result: "stage begun. Keep the task list current and continue.",
-        },
-      ],
-    },
-    { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
-    {
-      type: "activity",
-      summary: "read 1 file · 1 search · thought",
-      steps: [
-        { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
-        { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
-        { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
+      type: "turn",
+      summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
+      items: [
+      {
+        type: "activity",
+        summary: "read_playbook",
+        steps: [
+          {
+            type: "harnessTool",
+            tool: "read_playbook",
+            arguments: '{"path":"playbooks/investigation.md"}',
+            result: "# Investigation\nLook before you change.",
+          },
+        ],
+      },
+      {
+        type: "gate",
+        rule: "edit",
+        subject: "Edit src/forms/address.ts",
+        decision: "refused",
+        reason: "This run has not begun, so no file may change yet. Read the playbook file for the stage with read_playbook, then call begin_stage.",
+      },
+      {
+        type: "activity",
+        summary: "begin_stage",
+        steps: [
+          {
+            type: "harnessTool",
+            tool: "begin_stage",
+            arguments: '{"journey":"it-is-broken","stage":"runtime-forensics","run":"lost-postcode"}',
+            result: "stage begun. Keep the task list current and continue.",
+          },
+        ],
+      },
+      { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
+      {
+        type: "activity",
+        summary: "read 1 file · 1 search · thought",
+        steps: [
+          { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
+          { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
+          { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
+        ],
+      },
       ],
     },
     {

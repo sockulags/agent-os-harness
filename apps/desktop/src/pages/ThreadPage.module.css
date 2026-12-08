@@ -236,11 +236,13 @@ details.line summary {
 .activity {
   font-size: var(--text-xs);
   line-height: var(--leading-snug);
-  color: var(--color-text-muted);
+  color: var(--color-text-subtle);
 }
 
 .activitySummary {
   cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
   padding: 0 var(--space-2);
   border-radius: var(--radius-sm);
   list-style-position: inside;
@@ -251,6 +253,62 @@ details.line summary {
 
 .activitySummary:hover {
   background: var(--color-surface-sunken);
+}
+
+.turn {
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  color: var(--color-text-subtle);
+}
+
+.turnSummary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  list-style-position: inside;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turnSummary:hover {
+  color: var(--color-text-muted);
+  background: var(--color-surface-sunken);
+}
+
+.turnItems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2) var(--space-3);
+  padding-left: var(--space-3);
+  border-left: var(--border-thin) solid var(--color-border);
+}
+
+.turnItems .bubble {
+  font-size: var(--text-sm);
+}
+
+.turnItems .gate {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.turnItems .marker {
+  align-self: flex-start;
+}
+
+.steps .line {
+  padding: 0;
+  font-size: var(--text-xs);
+  background: none;
+}
+
+.steps .thought {
+  padding: 0;
+  font-size: var(--text-xs);
 }
 
 .steps {
