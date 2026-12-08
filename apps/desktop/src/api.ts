@@ -20,6 +20,8 @@ export interface Api {
   stopTurn(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
+  /** Spec 51: undoes a settings change made in the thread. */
+  undoSetting(id: string, change: number): Promise<void>;
   answerCard(card: string, answer: string): Promise<boolean>;
   /** Probes every provider again; the result also becomes the latest probe. */
   runProbe(): Promise<CapabilityMatrix>;
@@ -51,6 +53,7 @@ export const tauriApi: Api = {
   sendMessage: (id, message) => call<void>("send_message", { id, message }),
   stopTurn: () => call<void>("stop_turn"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
+  undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (card, answer) => call<boolean>("answer_card", { card, answer }),
   runProbe: () => call<CapabilityMatrix>("run_probe"),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),

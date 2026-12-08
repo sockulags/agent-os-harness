@@ -11,6 +11,7 @@ use harness_contracts::{
     ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
+use harness_core::run_gate::RunHub;
 use harness_core::session::{
     self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
 };
@@ -27,6 +28,7 @@ struct Controls {
     canceller: Canceller,
     cards: CardAnswerer,
     workers: Workers,
+    hub: RunHub,
     running: Arc<AtomicBool>,
 }
 
@@ -79,11 +81,17 @@ impl Threads {
         })
     }
 
+    /// The shared deps with the settings as the file says now, since a thread or Lucas may
+    /// have changed them (spec 52). A file that does not load leaves the last good settings.
     fn deps(&self) -> SessionDeps {
-        self.deps
+        let mut deps = self
+            .deps
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(settings) = harness_core::settings::load_from(&deps.home.join("settings.json")) {
+            deps.settings = settings;
+        }
+        deps.clone()
     }
 
     fn controls(&self) -> std::sync::MutexGuard<'_, Option<Controls>> {
@@ -104,6 +112,7 @@ impl Threads {
             canceller: session.canceller(),
             cards: session.card_answerer(),
             workers: session.workers().clone(),
+            hub: session.hub().clone(),
             running: session.running_flag(),
         });
         let old = self.session.lock().await.replace(session);
@@ -248,6 +257,19 @@ pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<()
         Some(controls) if controls.id == id => controls.workers.stop(&worker),
         _ => Err("the thread is not open, so it has no running workers".into()),
     }
+}
+
+/// Spec 51: Lucas's Undo on a settings line in a thread.
+#[tauri::command]
+pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), String> {
+    let hub = threads
+        .controls()
+        .as_ref()
+        .filter(|controls| controls.id == id)
+        .map(|controls| controls.hub.clone());
+    session::undo_setting(&threads.deps(), &id, change, hub.as_ref())
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

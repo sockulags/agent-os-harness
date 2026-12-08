@@ -26,9 +26,9 @@ struct Inner {
 /// One thread's checks in the current run. Clones share them.
 #[derive(Clone)]
 pub struct Checks {
-    settings: ChecksSettings,
+    /// The checks and the longest wait; replaced when the settings change (spec 52).
+    tuning: Arc<Mutex<(ChecksSettings, Duration)>>,
     project: PathBuf,
-    wait: Duration,
     inner: Arc<Mutex<Inner>>,
 }
 
@@ -55,9 +55,8 @@ impl Checks {
     /// `wait` is the longest one `run_check` call waits, as for workers.
     pub fn new(settings: ChecksSettings, project: PathBuf, wait: Duration) -> Self {
         Self {
-            settings,
+            tuning: Arc::new(Mutex::new((settings, wait))),
             project,
-            wait,
             inner: Arc::default(),
         }
     }
@@ -66,6 +65,21 @@ impl Checks {
         self.inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn tuning(&self) -> (ChecksSettings, Duration) {
+        self.tuning
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Spec 52: the next `run_check` uses these.
+    pub fn set_settings(&self, settings: ChecksSettings, wait: Duration) {
+        *self
+            .tuning
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = (settings, wait);
     }
 
     /// Every check of the run, for `harness.json`.
@@ -83,8 +97,9 @@ impl Checks {
     /// Spec 32: starts the named check, or keeps waiting for it when it runs already, and
     /// answers once it ends or the wait is up. The output goes to `evidence/checks/`.
     pub async fn run(&self, name: &str, evidence: &Path) -> ToolOutcome {
-        let Some(command) = self.settings.commands.get(name).cloned() else {
-            let known: Vec<&str> = self.settings.commands.keys().map(String::as_str).collect();
+        let (settings, wait) = self.tuning();
+        let Some(command) = settings.commands.get(name).cloned() else {
+            let known: Vec<&str> = settings.commands.keys().map(String::as_str).collect();
             return ToolOutcome::refused(if known.is_empty() {
                 "no checks are set. Lucas names them in the project's .harness/settings.json under checks.commands.".to_owned()
             } else {
@@ -106,7 +121,7 @@ impl Checks {
                 Err(reason) => return ToolOutcome::refused(reason),
             },
         };
-        let finished = tokio::time::timeout(self.wait, done.wait_for(|done| *done))
+        let finished = tokio::time::timeout(wait, done.wait_for(|done| *done))
             .await
             .is_ok();
         let index = self.lock().running.get(name).map(|running| running.index);
@@ -122,7 +137,7 @@ impl Checks {
             ));
         }
         self.lock().running.remove(name);
-        let lines = self.settings.tail_lines as usize;
+        let lines = settings.tail_lines as usize;
         let text = format!(
             "`{name}` ({}) exited with {}. Full output: {}\n{}",
             run.command,

@@ -155,6 +155,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               setError(null);
               api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
             }}
+            onUndoSetting={(change) => {
+              setError(null);
+              api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));
+            }}
           />
         )}
       </main>

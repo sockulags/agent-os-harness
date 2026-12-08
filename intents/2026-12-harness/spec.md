@@ -286,7 +286,8 @@ settings page, and every change can be undone.
     `key` is a dotted path such as `roles.builder.provider`; `scope` is `global`
     (`~/.harness/settings.json`) or `project` (the thread's `.harness/settings.json`), global by
     default. Harness checks the new settings against the settings schema before it writes; a
-    value that does not fit is refused with the reason and nothing changes.
+    value that does not fit is refused with the reason and nothing changes. The project's settings
+    file is Harness's own: the gate does not count a change to it as a change to the project.
 49. Harness never changes provider connections (`providers.json`, sign-ins) and refuses the keys
     listed in the setting `settings.lockedKeys` (by default `updates` and `mcp`). The lock list
     itself is always locked.

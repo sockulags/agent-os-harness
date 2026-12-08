@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import type { ThreadItem } from "./contracts/ThreadItem";
 import type { ThreadView } from "./contracts/ThreadView";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
@@ -19,6 +20,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     sendMessage: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
+    undoSetting: vi.fn(async () => undefined),
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {
@@ -97,6 +99,37 @@ describe("thread view", () => {
     expect(screen.queryByRole("button", { name: "Stop builder w1 on codex" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop reviewer w2 on claude" }));
     expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+  });
+
+  it("shows a setting the agent changed, with its reason, and undoes it", async () => {
+    const calls = api();
+    render(<App api={calls} initial={thread} />);
+
+    const line = await screen.findByRole("note", { name: "Setting checks.commands.forms changed" });
+    expect(within(line).getByText("The forms tests are the check for this kind of bug.")).toBeTruthy();
+    expect(line.textContent).toContain("unset → pnpm test forms");
+    fireEvent.click(within(line).getByRole("button", { name: "Undo" }));
+    expect(calls.undoSetting).toHaveBeenCalledWith(SAMPLE_META.id, 4);
+  });
+
+  it("offers no Undo on a change that was undone, and says what the undo did", async () => {
+    const undone = SAMPLE_THREAD.items.flatMap((item): ThreadItem[] =>
+      item.type === "setting"
+        ? [
+            { ...item, undoneBy: 5 },
+            { ...item, change: { ...item.change, id: 5, before: item.change.after, after: null, undoes: 4 }, undoneBy: null },
+          ]
+        : [item],
+    );
+    render(<App api={api({ ...SAMPLE_THREAD, items: undone })} initial={thread} />);
+
+    const [first, second] = await screen.findAllByRole("note", { name: "Setting checks.commands.forms changed" });
+    if (!first || !second) throw new Error("two setting lines");
+    expect(within(first).queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(within(first).getByText("undone")).toBeTruthy();
+    expect(second.textContent).toContain("Undid change 4");
+    expect(second.textContent).toContain("is unset again");
+    expect(within(second).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("shows no workers section in a thread without workers", async () => {

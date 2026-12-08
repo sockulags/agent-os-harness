@@ -16,8 +16,8 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ProviderDefinition,
-    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadChoice, ThreadEvent, ThreadView,
-    WorkerState,
+    ProviderStatus, RunPhase, RunRecord, RunState, SettingScope, Settings, ThreadChoice,
+    ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -25,6 +25,7 @@ use crate::checks::Checks;
 use crate::ledger::{LedgerError, Thread, ThreadStore};
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
+use crate::settings_change::{ChangeRequest, SettingsFiles};
 use crate::workers::{WorkerContext, Workers};
 use serde_json::Value;
 
@@ -131,6 +132,33 @@ impl SessionDeps {
     }
 }
 
+/// Spec 51: Lucas's Undo on a settings line in a thread. The line for the undo goes through
+/// the open session's hub when the thread is open, so its view and next turn see it; otherwise
+/// straight into the thread's ledger.
+pub fn undo_setting(
+    deps: &SessionDeps,
+    thread: &str,
+    change: u64,
+    open: Option<&RunHub>,
+) -> Result<harness_contracts::SettingChange, SessionError> {
+    let undone = SettingsFiles::new(&deps.home)
+        .undo(change, Some(thread.to_owned()))
+        .map_err(SessionError::Settings)?;
+    let event = ThreadEvent::SettingChanged {
+        change: undone.clone(),
+    };
+    match open {
+        Some(hub) => hub.record(event),
+        None => {
+            deps.store().open(thread)?.append(event)?;
+            if let Some(notify) = &deps.notify {
+                notify(thread);
+            }
+        }
+    }
+    Ok(undone)
+}
+
 /// Spec 14 and 18: which providers can be the main agent, and why not.
 pub fn main_agent_choices(
     probe: Option<&CapabilityMatrix>,
@@ -202,6 +230,84 @@ struct ThreadTools {
     workers: Workers,
     checks: Checks,
     project: PathBuf,
+    settings: SettingsAccess,
+}
+
+/// What the settings tools need: where the files are and whose thread asks.
+#[derive(Clone)]
+struct SettingsAccess {
+    home: PathBuf,
+    /// The thread's project, when it has one; a scratch folder has no settings file.
+    project: Option<PathBuf>,
+    thread: String,
+}
+
+impl SettingsAccess {
+    /// The settings as the files say now: the global file with the project's laid over it.
+    fn load(&self) -> Result<Settings, String> {
+        crate::settings::load_for_project(&self.home.join("settings.json"), self.project.as_deref())
+    }
+
+    /// Spec 48: the effective settings and which keys the project's file sets.
+    fn read(&self, workers: &Workers) -> ToolOutcome {
+        let project_keys = match &self.project {
+            Some(project) => match SettingsFiles::project_keys(project) {
+                Ok(keys) => keys,
+                Err(reason) => return ToolOutcome::refused(reason),
+            },
+            None => Vec::new(),
+        };
+        let answer = serde_json::json!({
+            "settings": workers.settings(),
+            "fromProjectFile": project_keys,
+            "globalFile": SettingsFiles::new(&self.home).global().display().to_string(),
+            "projectFile": self.project.as_ref().map(|project| {
+                project.join(".harness").join("settings.json").display().to_string()
+            }),
+        });
+        ToolOutcome::ok(serde_json::to_string_pretty(&answer).unwrap_or_default())
+    }
+
+    /// Spec 48 to 52: checks, writes and logs the change, then gives new workers the result.
+    fn change(&self, arguments: &Value, hub: &RunHub, workers: &Workers) -> ToolOutcome {
+        let scope = match arguments["scope"].as_str() {
+            None | Some("global") => SettingScope::Global,
+            Some("project") => SettingScope::Project,
+            Some(other) => {
+                return ToolOutcome::refused(format!(
+                    "scope is `global` or `project`, not `{other}`"
+                ));
+            }
+        };
+        let request = ChangeRequest {
+            scope,
+            project: self.project.as_deref(),
+            key: arguments["key"].as_str().unwrap_or_default(),
+            value: arguments.get("value").cloned().unwrap_or(Value::Null),
+            reason: arguments["reason"].as_str().unwrap_or_default(),
+            thread: Some(self.thread.clone()),
+        };
+        let change = match SettingsFiles::new(&self.home).change(request) {
+            Ok(change) => change,
+            Err(reason) => return ToolOutcome::refused(reason),
+        };
+        let text = format!(
+            "Change {}: `{}` in {} is now {} (was {}). This thread uses it from its next turn and new workers from their next delegate. Lucas can undo it from the thread.",
+            change.id,
+            change.key,
+            change.file,
+            change.after.as_deref().unwrap_or("unset"),
+            change.before.as_deref().unwrap_or("unset"),
+        );
+        hub.record(ThreadEvent::SettingChanged { change });
+        match self.load() {
+            Ok(settings) => workers.set_settings(settings),
+            Err(reason) => hub.record(ThreadEvent::Error {
+                message: format!("the changed settings did not load: {reason}"),
+            }),
+        }
+        ToolOutcome::ok(text)
+    }
 }
 
 impl ToolHandler for ThreadTools {
@@ -210,8 +316,25 @@ impl ToolHandler for ThreadTools {
         let workers = self.workers.clone();
         let checks = self.checks.clone();
         let project = self.project.clone();
+        let settings = self.settings.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            if tool == "read_settings" || tool == "change_setting" {
+                let outcome = if tool == "read_settings" {
+                    settings.read(&workers)
+                } else {
+                    settings.change(&arguments, &hub, &workers)
+                };
+                // A change that went through is its own line in the thread (spec 51).
+                if tool == "read_settings" || outcome.is_error {
+                    hub.record(ThreadEvent::ToolUse {
+                        tool,
+                        arguments: arguments.to_string(),
+                        result: outcome.text.clone(),
+                    });
+                }
+                return outcome;
+            }
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
                 let state = hub.state();
@@ -375,6 +498,9 @@ pub struct ThreadSession {
     /// The preamble and work skill, until the first message goes out.
     first_prompt: Option<String>,
     running: Arc<AtomicBool>,
+    settings_access: SettingsAccess,
+    /// The settings log's stamp when the settings were last read (spec 52).
+    settings_stamp: u64,
 }
 
 fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
@@ -570,12 +696,20 @@ impl ThreadSession {
             cwd.clone(),
             Duration::from_secs(deps.settings.workers.wait_seconds),
         );
+        let meta = lock(&thread).meta().clone();
+        let settings_access = SettingsAccess {
+            home: deps.home.clone(),
+            project: meta.project.map(PathBuf::from),
+            thread: meta.id,
+        };
         let mcp_session = deps.mcp.register(Arc::new(ThreadTools {
             hub: hub.clone(),
             workers: workers.clone(),
             checks: checks.clone(),
             project: cwd.clone(),
+            settings: settings_access.clone(),
         }))?;
+        let settings_stamp = SettingsFiles::new(&deps.home).stamp();
         Ok(Self {
             deps,
             thread,
@@ -593,6 +727,8 @@ impl ThreadSession {
             pending: None,
             first_prompt: None,
             running: Arc::default(),
+            settings_access,
+            settings_stamp,
         })
     }
 
@@ -626,6 +762,7 @@ impl ThreadSession {
 
     /// Lucas's next message in the thread.
     pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
+        self.reload_settings();
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
             self.workers.new_run();
@@ -644,6 +781,37 @@ impl ThreadSession {
             });
         }
         outcome
+    }
+
+    /// Spec 52: after any logged change, the gate, workers and checks take the settings from
+    /// the files, so the turn about to start uses them.
+    fn reload_settings(&mut self) {
+        let stamp = SettingsFiles::new(&self.deps.home).stamp();
+        if stamp == self.settings_stamp {
+            return;
+        }
+        self.settings_stamp = stamp;
+        let loaded = self.settings_access.load().and_then(|settings| {
+            self.hub.set_settings(settings.gate.clone())?;
+            Ok(settings)
+        });
+        match loaded {
+            Ok(settings) => {
+                self.workers.set_settings(settings.clone());
+                self.checks.set_settings(
+                    settings.checks.clone(),
+                    Duration::from_secs(settings.workers.wait_seconds),
+                );
+                self.deps.settings = settings;
+            }
+            Err(reason) => {
+                let _ = self.record(ThreadEvent::Error {
+                    message: format!(
+                        "the changed settings did not load, so the thread keeps its earlier ones: {reason}"
+                    ),
+                });
+            }
+        }
     }
 
     /// True while a message's turn runs, readable without the session.

@@ -229,6 +229,24 @@ impl Fold {
                 return;
             }
             ThreadEvent::Error { message } => ThreadItem::Error { message },
+            ThreadEvent::SettingChanged { change } => {
+                if let Some(undone) = change.undoes {
+                    for item in &mut self.items {
+                        if let ThreadItem::Setting {
+                            change: earlier,
+                            undone_by,
+                        } = item
+                            && earlier.id == undone
+                        {
+                            *undone_by = Some(change.id);
+                        }
+                    }
+                }
+                ThreadItem::Setting {
+                    change,
+                    undone_by: None,
+                }
+            }
             ThreadEvent::SessionStarted { .. }
             | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }

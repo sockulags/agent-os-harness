@@ -292,8 +292,9 @@ thread item with Undo for each change; open sessions and workers use reloaded se
 their next turn or delegate.
 Boundaries: workers do not get the tools.
 Acceptance: spec 48, 51, 52.
-Ground truth: `cargo test` with the fake agent changing `gate.confirmPatterns` and the next turn
-asking under the new pattern; UI test for the thread item's Undo.
+Ground truth: `cargo test` with the fake agent changing `checks.commands.hello` in the project's
+file, `run_check hello` working from the next turn on and not after Undo, and a locked key and a
+bad value refused; UI test for the thread item's Undo.
 Dependencies: U22.
 
 ### U24 Settings page

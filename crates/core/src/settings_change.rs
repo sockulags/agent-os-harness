@@ -165,6 +165,22 @@ impl SettingsFiles {
             .collect())
     }
 
+    /// Grows with every logged change, so an open thread can tell the settings changed.
+    pub fn stamp(&self) -> u64 {
+        std::fs::metadata(self.log_file()).map_or(0, |meta| meta.len())
+    }
+
+    /// The dotted keys the project's `.harness/settings.json` sets.
+    pub fn project_keys(project: &Path) -> Result<Vec<String>, String> {
+        let mut keys = Vec::new();
+        leaves(
+            &read_file(&project.join(".harness").join("settings.json"))?,
+            "",
+            &mut keys,
+        );
+        Ok(keys)
+    }
+
     fn check_unlocked(&self, key: &str) -> Result<(), String> {
         let settings = crate::settings::load_from(&self.global())?;
         let mut locked = settings.settings.locked_keys;
@@ -203,6 +219,23 @@ fn read_file(path: &Path) -> Result<Value, String> {
             .map_err(|error| format!("{} has an error: {error}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Value::Object(Map::new())),
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
+    }
+}
+
+fn leaves(value: &Value, prefix: &str, keys: &mut Vec<String>) {
+    match value.as_object() {
+        Some(object) if !object.is_empty() => {
+            for (name, child) in object {
+                let key = if prefix.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{prefix}.{name}")
+                };
+                leaves(child, &key, keys);
+            }
+        }
+        _ if !prefix.is_empty() => keys.push(prefix.to_owned()),
+        _ => {}
     }
 }
 
@@ -449,5 +482,30 @@ mod tests {
         let mut without = request("checks.tailLines", serde_json::json!(5));
         without.scope = SettingScope::Project;
         assert!(files.change(without).unwrap_err().contains("no project"));
+    }
+
+    #[test]
+    fn the_stamp_grows_with_each_change_and_project_keys_are_dotted() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let files = SettingsFiles::new(home.path());
+        assert_eq!(files.stamp(), 0);
+        files
+            .change(ChangeRequest {
+                scope: SettingScope::Project,
+                project: Some(project.path()),
+                ..request("checks.commands.test", Value::from("pnpm test"))
+            })
+            .unwrap();
+        let first = files.stamp();
+        assert!(first > 0);
+        files
+            .change(request("workers.maxParallel", Value::from(2)))
+            .unwrap();
+        assert!(files.stamp() > first);
+        assert_eq!(
+            SettingsFiles::project_keys(project.path()).unwrap(),
+            ["checks.commands.test"]
+        );
     }
 }
