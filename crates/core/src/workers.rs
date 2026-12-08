@@ -54,6 +54,8 @@ pub struct WorkerContext {
 struct Entry {
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
+    /// The worker's agent process from its start to its end, for the resources page.
+    process: Option<Arc<AgentConnection>>,
     stop_asked: bool,
     worktree: Option<Worktree>,
     accepted: bool,
@@ -224,6 +226,7 @@ impl Workers {
             Entry {
                 status: status.clone(),
                 live: None,
+                process: None,
                 stop_asked: false,
                 worktree,
                 accepted: false,
@@ -281,6 +284,7 @@ impl Workers {
                     entry.status.state = state;
                     entry.status.report = Some(report.clone());
                     entry.live = None;
+                    entry.process = None;
                     entry.status.files.clone()
                 }
                 None => Vec::new(),
@@ -354,6 +358,9 @@ impl Workers {
                 AgentConnection::spawn(definition, Arc::new(gate), sender)
                     .map_err(|error| error.to_string())?,
             );
+            if let Some(entry) = self.table().get_mut(id) {
+                entry.process = Some(Arc::clone(&agent));
+            }
             agent
                 .initialize()
                 .await
@@ -523,6 +530,22 @@ impl Workers {
     }
 
     /// Cancels the worker's turn; it then stops and reads as stopped.
+    /// Spec 56: the workers whose process runs now: id, role, provider and process id.
+    pub fn processes(&self) -> Vec<(String, Role, String, u32)> {
+        self.table()
+            .iter()
+            .filter_map(|(id, entry)| {
+                let agent = entry.process.as_ref()?;
+                Some((
+                    id.clone(),
+                    entry.status.role,
+                    entry.status.provider.clone(),
+                    agent.pid()?,
+                ))
+            })
+            .collect()
+    }
+
     pub fn stop(&self, id: &str) -> Result<(), String> {
         let mut table = self.table();
         let entry = table
@@ -1031,6 +1054,7 @@ mod tests {
                     output_tokens: 0,
                 },
                 live: None,
+                process: None,
                 stop_asked: false,
                 worktree: None,
                 accepted: false,

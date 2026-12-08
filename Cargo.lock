@@ -1389,6 +1389,7 @@ dependencies = [
 name = "harness-desktop"
 version = "0.2.2"
 dependencies = [
+ "harness-acp",
  "harness-contracts",
  "harness-core",
  "serde_json",

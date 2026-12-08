@@ -32,6 +32,8 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     fetchAgentOs: async () => {
       throw new Error("no agent-os in this test");
     },
+    resources: async () => ({ rows: [], sampleSeconds: 2 }),
+    stopProcess: async () => undefined,
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {

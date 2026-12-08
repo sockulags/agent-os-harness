@@ -94,6 +94,8 @@ pub fn run() {
             threads::undo_setting,
             threads::answer_card,
             threads::run_probe,
+            threads::resources,
+            threads::stop_process,
             settings_page::settings_page,
             settings_page::change_setting,
             settings_page::undo_setting_change,

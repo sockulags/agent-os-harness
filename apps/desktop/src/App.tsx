@@ -5,18 +5,20 @@ import styles from "./App.module.css";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
+import type { Resources } from "./contracts/Resources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
+import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
 type ProbeRun = { running: boolean; lines: string[]; error: string | null };
-type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "thread"; id: string };
+type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "resources" } | { kind: "thread"; id: string };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -33,6 +35,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
+  const [resources, setResources] = useState<Resources | null>(null);
 
   const refreshList = useCallback(() => {
     api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
@@ -93,6 +96,37 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
+
+  // Spec 56: samples only while the resources page is open.
+  const onResources = page.kind === "resources";
+  const sampleResources = useCallback(
+    () =>
+      api.resources().then(
+        (loaded) => {
+          setResources(loaded);
+          return loaded.sampleSeconds;
+        },
+        (failure: unknown) => {
+          setError(message(failure));
+          return null;
+        },
+      ),
+    [api],
+  );
+  useEffect(() => {
+    if (!onResources) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let current = true;
+    const next = () =>
+      void sampleResources().then((seconds) => {
+        if (current && seconds) timer = setTimeout(next, seconds * 1000);
+      });
+    next();
+    return () => {
+      current = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [onResources, sampleResources]);
 
   const runProbe = () => {
     setProbe({ running: true, lines: [], error: null });
@@ -160,9 +194,31 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         >
           Settings
         </button>
+        <button
+          type="button"
+          className={styles.navButton}
+          aria-current={page.kind === "resources"}
+          onClick={() => open({ kind: "resources" })}
+        >
+          Resources
+        </button>
       </nav>
       <main className={styles.main}>
         {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
+        {page.kind === "resources" && (
+          <ResourcesPage
+            resources={resources}
+            error={error}
+            onStop={(row) => {
+              if (!row.thread) return;
+              setError(null);
+              api.stopProcess(row.thread, row.worker).then(
+                () => void sampleResources(),
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
         {page.kind === "settings" && (
           <SettingsPage
             page={settings}

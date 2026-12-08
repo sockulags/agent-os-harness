@@ -1,5 +1,6 @@
 import type { Api } from "./api";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
@@ -23,6 +24,8 @@ export const previewApi: Api = {
   undoSettingChange: async () => undefined,
   agentOsSource: async () => SAMPLE_SOURCE,
   fetchAgentOs: async () => SAMPLE_SOURCE,
+  resources: async () => SAMPLE_RESOURCES,
+  stopProcess: async () => undefined,
   runProbe: async () => SAMPLE_MATRIX,
   onProbeProgress: () => () => undefined,
   onThreadChanged: () => () => undefined,

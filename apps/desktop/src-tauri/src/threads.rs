@@ -7,10 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, MainAgentChoice, ProviderDefinition, Settings, ThreadChoice, ThreadMeta,
-    ThreadView, Trust,
+    CapabilityMatrix, MainAgentChoice, ProviderDefinition, ResourceKind, Resources, Settings,
+    ThreadChoice, ThreadMeta, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
+use harness_core::resources::{self, Target};
 use harness_core::run_gate::RunHub;
 use harness_core::session::{
     self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
@@ -38,6 +39,8 @@ pub struct Threads {
     probing: AtomicBool,
     session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
     controls: Mutex<Option<Controls>>,
+    /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
+    sampler: Mutex<harness_acp::Sampler>,
 }
 
 fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
@@ -78,6 +81,7 @@ impl Threads {
             }),
             session: Arc::default(),
             controls: Mutex::default(),
+            sampler: Mutex::new(harness_acp::Sampler::new()),
         })
     }
 
@@ -256,6 +260,74 @@ pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<()
     match threads.controls().as_ref() {
         Some(controls) if controls.id == id => controls.workers.stop(&worker),
         _ => Err("the thread is not open, so it has no running workers".into()),
+    }
+}
+
+/// Spec 56: one sample of Harness and the open thread's agent processes.
+#[tauri::command]
+pub fn resources(threads: Shared<'_>) -> Resources {
+    let deps = threads.deps();
+    let mut targets = vec![Target::harness()];
+    if let Some(controls) = threads.controls().as_ref() {
+        let title = deps
+            .store()
+            .list()
+            .ok()
+            .and_then(|list| list.into_iter().find(|meta| meta.id == controls.id))
+            .map(|meta| meta.title);
+        if let Some((provider, pid)) = controls.canceller.process() {
+            targets.push(Target {
+                kind: ResourceKind::MainAgent,
+                pid,
+                provider: Some(provider),
+                thread: Some(controls.id.clone()),
+                thread_title: title.clone(),
+                worker: None,
+                role: None,
+            });
+        }
+        for (worker, role, provider, pid) in controls.workers.processes() {
+            targets.push(Target {
+                kind: ResourceKind::Worker,
+                pid,
+                provider: Some(provider),
+                thread: Some(controls.id.clone()),
+                thread_title: title.clone(),
+                worker: Some(worker),
+                role: Some(role),
+            });
+        }
+    }
+    let mut sampler = threads
+        .sampler
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    resources::sample(
+        &mut sampler,
+        targets,
+        deps.settings.resources.sample_seconds,
+    )
+}
+
+/// Spec 57: stops a main agent's or a worker's process from the resources page.
+#[tauri::command]
+pub async fn stop_process(
+    threads: Shared<'_>,
+    thread: String,
+    worker: Option<String>,
+) -> Result<(), String> {
+    let (canceller, workers) = match threads.controls().as_ref() {
+        Some(controls) if controls.id == thread => {
+            (controls.canceller.clone(), controls.workers.clone())
+        }
+        _ => return Err("that thread is not open, so its agents are not running".into()),
+    };
+    match worker {
+        Some(worker) => workers.stop(&worker),
+        None => {
+            canceller.stop_process().await;
+            Ok(())
+        }
     }
 }
 
