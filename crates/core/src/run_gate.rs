@@ -71,6 +71,8 @@ const BASELINE_STAGES: [&str; 5] = [
     "visual-parity",
 ];
 const UNIT_STAGES: [&str; 1] = ["deliver-units"];
+/// The cleanup tools a run that changed code reads before its report.
+const CODE_TOOLS: [&str; 2] = ["tools/deslop.md", "tools/no-comments.md"];
 const INTERRUPTS: [&str; 2] = ["pause-safely", "session-pickup"];
 
 const HOW_TO_BEGIN: &str = "Read the playbook file for the stage with read_playbook, then call begin_stage with journey, stage and run (a short name). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
@@ -318,6 +320,42 @@ impl RunGate {
     /// The agent wrote its task list.
     pub fn task_list_written(&mut self) {
         self.state.tasks = true;
+    }
+
+    /// A work skill file the agent read; the code rule looks for the cleanup tools.
+    pub fn playbook_read(&mut self, path: &str) {
+        let path = path.trim_start_matches("./").replace('\\', "/");
+        if !self.state.read.contains(&path) {
+            self.state.read.push(path);
+        }
+    }
+
+    /// A reviewer worker started in this run.
+    pub fn reviewer_started(&mut self) {
+        self.state.reviewer_started = true;
+    }
+
+    /// Spec 40, the beta's code rule, for a run that changed code.
+    fn code_rule(&self, changed: bool) -> Option<String> {
+        let missing = self.code_steps_missing();
+        (changed && !missing.is_empty()).then(|| format!(
+            "This run changed code. Before the report it needs: {}. Read tools/deslop.md and tools/no-comments.md with read_playbook and apply them to the change, then start a reviewer with delegate (role reviewer) following tools/check.md.",
+            missing.join(", ")
+        ))
+    }
+
+    /// Spec 40: what a run that changed code still lacks before its report counts.
+    fn code_steps_missing(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        for tool in CODE_TOOLS {
+            if !self.state.read.iter().any(|read| read == tool) {
+                missing.push(tool);
+            }
+        }
+        if !self.state.reviewer_started {
+            missing.push("a reviewer");
+        }
+        missing
     }
 
     /// Spec 19: a file edit, delete or move, by permission request or client write.
@@ -625,6 +663,9 @@ impl RunGate {
             return refuse("this run is paused, and a paused run stays open. Do not end it. A new session goes on with it by beginning its stage again.".into());
         }
         let (changed, newest) = self.changes();
+        if let Some(missing) = self.code_rule(changed) {
+            return refuse(missing);
+        }
         if changed && !self.report_is_current(newest) {
             return refuse(format!(
                 "This run changed files and has no current evidence report. {}",
@@ -657,6 +698,9 @@ impl RunGate {
             return None;
         }
         let (changed, newest) = self.changes();
+        if let Some(missing) = self.code_rule(changed) {
+            return Some(missing);
+        }
         if changed && !self.report_is_current(newest) {
             return Some(format!(
                 "This run changed files and has no evidence report built from the code as it is now. {}",
@@ -777,6 +821,11 @@ impl RunHub {
         let config = gate.config.clone();
         *gate = RunGate::open(config)?;
         Ok(())
+    }
+
+    /// A reviewer worker started; the code rule counts it.
+    pub fn reviewer_started(&self) {
+        self.0.lock().reviewer_started();
     }
 
     /// Writes an event to the thread's ledger.
@@ -914,7 +963,10 @@ impl ToolHandler for RunHub {
                 "read_playbook" => {
                     let path = arguments["path"].as_str().unwrap_or_default();
                     match mcp::read_playbook(&hub.work_skill, path) {
-                        Ok(text) => ToolOutcome::ok(text),
+                        Ok(text) => {
+                            hub.lock().playbook_read(path);
+                            ToolOutcome::ok(text)
+                        }
                         Err(reason) => ToolOutcome::refused(reason),
                     }
                 }

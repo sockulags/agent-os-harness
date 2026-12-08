@@ -9,7 +9,15 @@ export type WorkerStatus = { id: string, role: Role, provider: string,
 /**
  * The model the role asks for, if any.
  */
-model: string | null, state: WorkerState, 
+model: string | null, 
+/**
+ * The model the session ran on, when the agent says.
+ */
+ranOn: string | null, 
+/**
+ * Whether Harness could set the model the role asks for.
+ */
+modelSet: boolean, state: WorkerState, 
 /**
  * The worker's last message, once it finished; the reason, when it failed.
  */

@@ -341,6 +341,15 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "run_check",
+            "description": "Run one of the project's named checks (checks.commands in settings). Its output is saved in the run's evidence folder; you get the exit code and the last lines. A long check answers that it still runs; call again with the same name to keep waiting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"name": {"type": "string"}},
+                "required": ["name"],
+            },
+        },
+        {
             "name": "stop_worker",
             "description": "Stop a worker's turn and its process.",
             "inputSchema": {
