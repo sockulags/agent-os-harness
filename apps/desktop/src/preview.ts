@@ -1,4 +1,5 @@
 import type { Api } from "./api";
+import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
@@ -6,4 +7,12 @@ export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
+  mainAgents: async () => SAMPLE_CHOICES,
+  listThreads: async () => [SAMPLE_META],
+  threadView: async () => SAMPLE_THREAD,
+  startThread: async () => SAMPLE_META.id,
+  sendMessage: async () => undefined,
+  stopTurn: async () => undefined,
+  answerCard: async () => true,
+  onThreadChanged: () => () => undefined,
 };

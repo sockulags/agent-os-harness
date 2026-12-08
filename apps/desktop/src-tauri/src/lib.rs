@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod threads;
 mod updates;
 
 use std::path::{Path, PathBuf};
@@ -80,12 +81,20 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_version,
             probe_matrix,
-            theme_override
+            theme_override,
+            threads::main_agents,
+            threads::list_threads,
+            threads::thread_view,
+            threads::start_thread,
+            threads::send_message,
+            threads::stop_turn,
+            threads::answer_card
         ])
         .setup(move |app| {
             let handle = app.handle();
             match &mode {
                 Mode::Window => {
+                    threads::install(app, settings.clone());
                     WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                         .title("Harness")
                         .inner_size(1100.0, 760.0)

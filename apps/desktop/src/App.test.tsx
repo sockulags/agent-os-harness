@@ -10,14 +10,26 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     appVersion: async () => "1.2.3",
     probeMatrix: async () => matrix,
     themeOverride: async () => null,
+    mainAgents: async () => [],
+    listThreads: async () => [],
+    threadView: async () => {
+      throw new Error("no threads");
+    },
+    startThread: async () => "",
+    sendMessage: async () => undefined,
+    stopTurn: async () => undefined,
+    answerCard: async () => false,
+    onThreadChanged: () => () => undefined,
   };
 }
+
+const providers = { kind: "providers" } as const;
 
 afterEach(cleanup);
 
 describe("matrix page", () => {
   it("shows the version and every check for every provider", async () => {
-    render(<App api={api(SAMPLE_MATRIX)} />);
+    render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
     expect(await screen.findByText("v1.2.3")).toBeTruthy();
     const table = await screen.findByRole("table", { name: "Capability matrix" });
@@ -32,7 +44,7 @@ describe("matrix page", () => {
   });
 
   it("explains each provider's status and the mode Harness must use", async () => {
-    render(<App api={api(SAMPLE_MATRIX)} />);
+    render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
     const gemini = await screen.findByRole("region", { name: "gemini" });
     expect(within(gemini).getByText("Status: not installed: `agy` was not found on PATH")).toBeTruthy();
@@ -42,7 +54,7 @@ describe("matrix page", () => {
   });
 
   it("says how to run a probe when there is none", async () => {
-    render(<App api={api(null)} />);
+    render(<App api={api(null)} initial={providers} />);
 
     expect(await screen.findByText(/No probe yet/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();

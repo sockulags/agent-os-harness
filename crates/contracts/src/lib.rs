@@ -262,6 +262,83 @@ impl Default for GateSettings {
     }
 }
 
+/// One line of the thread view: the ledger with each tool call folded into one item and each
+/// card joined with its answer. The core builds it; the UI only renders it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ThreadItem {
+    User {
+        text: String,
+    },
+    Agent {
+        text: String,
+    },
+    Thought {
+        text: String,
+    },
+    Tool {
+        id: String,
+        title: String,
+        kind: String,
+        status: String,
+    },
+    HarnessTool {
+        tool: String,
+        arguments: String,
+        result: String,
+    },
+    Plan {
+        entries: Vec<String>,
+    },
+    Gate {
+        rule: String,
+        subject: String,
+        decision: Decision,
+        reason: String,
+    },
+    Stage {
+        run: String,
+        journey: String,
+        stage: String,
+    },
+    RunEnded {
+        run: String,
+    },
+    Card {
+        id: String,
+        question: String,
+        options: Vec<String>,
+        answer: Option<String>,
+    },
+    TurnEnded {
+        stop_reason: String,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// Everything the thread view shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadView {
+    pub meta: ThreadMeta,
+    pub items: Vec<ThreadItem>,
+    pub run: RunState,
+    /// A turn is running: Lucas can stop it but not send.
+    pub turn_running: bool,
+    #[ts(type = "number")]
+    pub input_tokens: u64,
+    #[ts(type = "number")]
+    pub output_tokens: u64,
+}
+
 /// A provider as the new-thread picker offers it for main agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

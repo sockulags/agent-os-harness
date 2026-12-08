@@ -1,0 +1,240 @@
+//! Commands for the thread view. One thread is open at a time; its turns run in the
+//! background and the UI hears `thread-changed` with the thread's id whenever the ledger grows.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use harness_contracts::{
+    CapabilityMatrix, MainAgentChoice, ProviderDefinition, Settings, ThreadMeta, ThreadView,
+};
+use harness_core::mcp::McpServer;
+use harness_core::session::{
+    self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
+};
+use harness_core::{paths, providers};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+pub const CHANGED: &str = "thread-changed";
+
+/// The open thread's controls that work while its turn holds the session.
+struct Controls {
+    id: String,
+    canceller: Canceller,
+    cards: CardAnswerer,
+    running: Arc<AtomicBool>,
+}
+
+pub struct Threads {
+    deps: SessionDeps,
+    session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
+    controls: Mutex<Option<Controls>>,
+}
+
+fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
+    let file = home.join("providers.json");
+    let overrides = match std::fs::read_to_string(&file) {
+        Ok(text) => serde_json::from_str(&text)
+            .map_err(|error| format!("{} is not a provider list: {error}", file.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(format!("could not read {}: {error}", file.display())),
+    };
+    Ok(providers::merge(overrides))
+}
+
+fn read_probe() -> Option<CapabilityMatrix> {
+    let text = std::fs::read_to_string(paths::latest_probe()?).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+impl Threads {
+    /// Starts Harness's MCP server and reads what threads need.
+    pub async fn start(app: AppHandle, settings: Settings) -> Result<Self, String> {
+        let home = paths::harness_home().ok_or("no home folder for Harness")?;
+        let mcp = McpServer::start(&settings.mcp)
+            .await
+            .map_err(|error| format!("could not start the MCP server: {error}"))?;
+        let notify: session::Notify = Arc::new(move |id: &str| {
+            let _ = app.emit(CHANGED, id.to_owned());
+        });
+        Ok(Self {
+            deps: SessionDeps {
+                providers: read_providers(&home)?,
+                home,
+                settings,
+                probe: read_probe(),
+                mcp: Arc::new(mcp),
+                notify: Some(notify),
+            },
+            session: Arc::default(),
+            controls: Mutex::default(),
+        })
+    }
+
+    fn controls(&self) -> std::sync::MutexGuard<'_, Option<Controls>> {
+        self.controls
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn busy(&self) -> bool {
+        self.controls()
+            .as_ref()
+            .is_some_and(|controls| controls.running.load(Ordering::SeqCst))
+    }
+
+    async fn adopt(&self, session: ThreadSession) {
+        *self.controls() = Some(Controls {
+            id: session.id(),
+            canceller: session.canceller(),
+            cards: session.card_answerer(),
+            running: session.running_flag(),
+        });
+        let old = self.session.lock().await.replace(session);
+        if let Some(old) = old {
+            old.close().await;
+        }
+    }
+
+    /// Runs a turn in the background; the UI follows it through `thread-changed`.
+    fn run_turn(&self, message: String) {
+        let session = Arc::clone(&self.session);
+        if let Some(controls) = self.controls().as_ref() {
+            controls.running.store(true, Ordering::SeqCst);
+        }
+        tauri::async_runtime::spawn(async move {
+            if let Some(session) = session.lock().await.as_mut() {
+                // A failed turn is in the ledger as an error; nothing else to do here.
+                let _ = session.send(&message).await;
+            }
+        });
+    }
+
+    /// Spec 28: stops the open thread's agent once it has been idle long enough.
+    pub fn watch_idle(self: &Arc<Self>) {
+        let threads = Arc::clone(self);
+        let idle = threads.deps.settings.agents.idle_stop_seconds.max(4);
+        tauri::async_runtime::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(idle / 4));
+            loop {
+                tick.tick().await;
+                if let Ok(mut session) = threads.session.try_lock()
+                    && let Some(session) = session.as_mut()
+                {
+                    session.stop_if_idle(Instant::now()).await;
+                }
+            }
+        });
+    }
+}
+
+type Shared<'a> = State<'a, Arc<Threads>>;
+
+#[tauri::command]
+pub fn main_agents(threads: Shared<'_>) -> Vec<MainAgentChoice> {
+    main_agent_choices(threads.deps.probe.as_ref(), &threads.deps.providers)
+}
+
+#[tauri::command]
+pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadMeta>, String> {
+    threads
+        .deps
+        .store()
+        .list()
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn thread_view(threads: Shared<'_>, id: String) -> Result<ThreadView, String> {
+    let open = threads
+        .controls()
+        .as_ref()
+        .map(|controls| controls.id.clone());
+    if open.as_deref() == Some(id.as_str()) {
+        let running = threads.busy();
+        // While a turn holds the session, the saved state is what the last turn left.
+        if let Ok(session) = threads.session.try_lock()
+            && let Some(session) = session.as_ref()
+        {
+            return session.view().map_err(|error| error.to_string());
+        }
+        let mut view =
+            session::stored_view(&threads.deps, &id).map_err(|error| error.to_string())?;
+        view.turn_running = running;
+        return Ok(view);
+    }
+    session::stored_view(&threads.deps, &id).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn start_thread(
+    threads: Shared<'_>,
+    provider: String,
+    project: Option<String>,
+    message: String,
+) -> Result<String, String> {
+    if threads.busy() {
+        return Err("a turn is still running; stop it or wait".into());
+    }
+    let project = project
+        .filter(|path| !path.trim().is_empty())
+        .map(PathBuf::from);
+    if let Some(project) = &project
+        && !project.is_dir()
+    {
+        return Err(format!("{} is not a folder", project.display()));
+    }
+    let session = ThreadSession::create(threads.deps.clone(), &provider, project, &message)
+        .map_err(|error| error.to_string())?;
+    let id = session.id();
+    threads.adopt(session).await;
+    threads.run_turn(message);
+    Ok(id)
+}
+
+#[tauri::command]
+pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> Result<(), String> {
+    if threads.busy() {
+        return Err("a turn is still running; stop it or wait".into());
+    }
+    let open = threads
+        .controls()
+        .as_ref()
+        .map(|controls| controls.id.clone());
+    if open.as_deref() != Some(id.as_str()) {
+        let session =
+            ThreadSession::open(threads.deps.clone(), &id).map_err(|error| error.to_string())?;
+        threads.adopt(session).await;
+    }
+    threads.run_turn(message);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stop_turn(threads: Shared<'_>) {
+    if let Some(controls) = threads.controls().as_ref() {
+        controls.canceller.cancel();
+    }
+}
+
+#[tauri::command]
+pub fn answer_card(threads: Shared<'_>, card: String, answer: String) -> bool {
+    threads
+        .controls()
+        .as_ref()
+        .is_some_and(|controls| controls.cards.answer(&card, &answer))
+}
+
+/// Starts the thread service; the app runs without threads if it cannot.
+pub fn install(app: &tauri::App, settings: Settings) {
+    let handle = app.handle().clone();
+    match tauri::async_runtime::block_on(Threads::start(handle, settings)) {
+        Ok(threads) => {
+            let threads = Arc::new(threads);
+            threads.watch_idle();
+            app.manage(threads);
+        }
+        Err(error) => eprintln!("threads are unavailable: {error}"),
+    }
+}

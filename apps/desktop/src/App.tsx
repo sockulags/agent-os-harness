@@ -1,34 +1,134 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "./api";
 import styles from "./App.module.css";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
+import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { ThreadMeta } from "./contracts/ThreadMeta";
+import type { ThreadView } from "./contracts/ThreadView";
 import { MatrixPage } from "./pages/MatrixPage";
+import { NewThreadPage } from "./pages/NewThreadPage";
+import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
+type Page = { kind: "new" } | { kind: "providers" } | { kind: "thread"; id: string };
 
-export function App({ api }: { api: Api }) {
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
+  const [threads, setThreads] = useState<ThreadMeta[]>([]);
+  const [choices, setChoices] = useState<MainAgentChoice[]>([]);
+  const [page, setPage] = useState<Page>(initial);
+  const [view, setView] = useState<ThreadView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshList = useCallback(() => {
+    api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
+  }, [api]);
 
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
     api.probeMatrix().then(
       (loaded) => setMatrix({ state: "ready", matrix: loaded }),
-      (error: unknown) => setMatrix({ state: "error", message: String(error) }),
+      (failure: unknown) => setMatrix({ state: "error", message: String(failure) }),
     );
-  }, [api]);
+    api.mainAgents().then(setChoices, () => setChoices([]));
+    refreshList();
+  }, [api, refreshList]);
+
+  const openId = page.kind === "thread" ? page.id : null;
+  useEffect(() => {
+    if (!openId) return;
+    let current = true;
+    const load = () =>
+      api.threadView(openId).then(
+        (loaded) => current && setView(loaded),
+        (failure: unknown) => current && setError(message(failure)),
+      );
+    void load();
+    const stop = api.onThreadChanged((id) => {
+      if (id === openId) void load();
+    });
+    return () => {
+      current = false;
+      stop();
+    };
+  }, [api, openId]);
+
+  const open = (next: Page) => {
+    setError(null);
+    setView(null);
+    setPage(next);
+  };
 
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
-        <h1 className={styles.name}>Harness</h1>
-        <span className={styles.version} data-testid="version">
-          {version ? `v${version}` : ""}
-        </span>
-      </header>
+      <nav className={styles.sidebar} aria-label="Threads">
+        <div className={styles.brand}>
+          <h1 className={styles.name}>Harness</h1>
+          <span className={styles.version} data-testid="version">
+            {version ? `v${version}` : ""}
+          </span>
+        </div>
+        <button type="button" className={styles.navButton} aria-current={page.kind === "new"} onClick={() => open({ kind: "new" })}>
+          New thread
+        </button>
+        <ul className={styles.threadList}>
+          {threads.map((thread) => (
+            <li key={thread.id}>
+              <button
+                type="button"
+                className={styles.threadButton}
+                aria-current={openId === thread.id}
+                onClick={() => open({ kind: "thread", id: thread.id })}
+              >
+                <span className={styles.threadTitle}>{thread.title}</span>
+                <span className={styles.threadMeta}>{thread.provider}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          className={styles.navButton}
+          aria-current={page.kind === "providers"}
+          onClick={() => open({ kind: "providers" })}
+        >
+          Providers
+        </button>
+      </nav>
       <main className={styles.main}>
-        <MatrixPage loaded={matrix} />
+        {page.kind === "providers" && <MatrixPage loaded={matrix} />}
+        {page.kind === "new" && (
+          <NewThreadPage
+            choices={choices}
+            error={error}
+            onStart={(provider, project, text) => {
+              setError(null);
+              api.startThread(provider, project, text).then(
+                (id) => {
+                  refreshList();
+                  open({ kind: "thread", id });
+                },
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
+        {page.kind === "thread" && view && (
+          <ThreadPage
+            view={view}
+            error={error}
+            onSend={(text) => {
+              setError(null);
+              api.sendMessage(page.id, text).catch((failure: unknown) => setError(message(failure)));
+            }}
+            onStop={() => void api.stopTurn()}
+            onAnswer={(card, answer) => void api.answerCard(card, answer)}
+          />
+        )}
       </main>
     </div>
   );
