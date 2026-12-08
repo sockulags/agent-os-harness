@@ -7,9 +7,10 @@ interface Props {
   choices: MainAgentChoice[];
   onStart(provider: string, project: string | null, message: string): void;
   error: string | null;
+  onOpenProviders(): void;
 }
 
-export function NewThreadPage({ choices, onStart, error }: Props) {
+export function NewThreadPage({ choices, onStart, error, onOpenProviders }: Props) {
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [project, setProject] = useState("");
@@ -27,7 +28,15 @@ export function NewThreadPage({ choices, onStart, error }: Props) {
       <h2 className={styles.title}>New thread</h2>
       <fieldset className={styles.fieldset}>
         <legend>Main agent</legend>
-        {choices.length === 0 && <p className={styles.meta}>No providers. Run the probe first.</p>}
+        {choices.length === 0 && (
+          <p className={styles.meta}>
+            No providers yet.{" "}
+            <button type="button" className={styles.link} onClick={onOpenProviders}>
+              Check your providers
+            </button>{" "}
+            first.
+          </p>
+        )}
         {choices.map((choice) => (
           <label key={choice.provider} className={styles.choice} data-available={choice.available}>
             <input

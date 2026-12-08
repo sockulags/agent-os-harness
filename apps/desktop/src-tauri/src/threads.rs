@@ -13,10 +13,11 @@ use harness_core::mcp::McpServer;
 use harness_core::session::{
     self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
 };
-use harness_core::{paths, providers};
+use harness_core::{paths, probe, providers};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CHANGED: &str = "thread-changed";
+pub const PROBE_PROGRESS: &str = "probe-progress";
 
 /// The open thread's controls that work while its turn holds the session.
 struct Controls {
@@ -27,7 +28,9 @@ struct Controls {
 }
 
 pub struct Threads {
-    deps: SessionDeps,
+    /// Shared by every session; the probe in it changes when Lucas runs the probe again.
+    deps: Mutex<SessionDeps>,
+    probing: AtomicBool,
     session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
     controls: Mutex<Option<Controls>>,
 }
@@ -59,17 +62,25 @@ impl Threads {
             let _ = app.emit(CHANGED, id.to_owned());
         });
         Ok(Self {
-            deps: SessionDeps {
+            probing: AtomicBool::new(false),
+            deps: Mutex::new(SessionDeps {
                 providers: read_providers(&home)?,
                 home,
                 settings,
                 probe: read_probe(),
                 mcp: Arc::new(mcp),
                 notify: Some(notify),
-            },
+            }),
             session: Arc::default(),
             controls: Mutex::default(),
         })
+    }
+
+    fn deps(&self) -> SessionDeps {
+        self.deps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn controls(&self) -> std::sync::MutexGuard<'_, Option<Controls>> {
@@ -114,7 +125,7 @@ impl Threads {
     /// Spec 28: stops the open thread's agent once it has been idle long enough.
     pub fn watch_idle(self: &Arc<Self>) {
         let threads = Arc::clone(self);
-        let idle = threads.deps.settings.agents.idle_stop_seconds.max(4);
+        let idle = threads.deps().settings.agents.idle_stop_seconds.max(4);
         tauri::async_runtime::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(idle / 4));
             loop {
@@ -133,13 +144,14 @@ type Shared<'a> = State<'a, Arc<Threads>>;
 
 #[tauri::command]
 pub fn main_agents(threads: Shared<'_>) -> Vec<MainAgentChoice> {
-    main_agent_choices(threads.deps.probe.as_ref(), &threads.deps.providers)
+    let deps = threads.deps();
+    main_agent_choices(deps.probe.as_ref(), &deps.providers)
 }
 
 #[tauri::command]
 pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadMeta>, String> {
     threads
-        .deps
+        .deps()
         .store()
         .list()
         .map_err(|error| error.to_string())
@@ -160,11 +172,11 @@ pub async fn thread_view(threads: Shared<'_>, id: String) -> Result<ThreadView, 
             return session.view().map_err(|error| error.to_string());
         }
         let mut view =
-            session::stored_view(&threads.deps, &id).map_err(|error| error.to_string())?;
+            session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
         view.turn_running = running;
         return Ok(view);
     }
-    session::stored_view(&threads.deps, &id).map_err(|error| error.to_string())
+    session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -185,7 +197,7 @@ pub async fn start_thread(
     {
         return Err(format!("{} is not a folder", project.display()));
     }
-    let session = ThreadSession::create(threads.deps.clone(), &provider, project, &message)
+    let session = ThreadSession::create(threads.deps(), &provider, project, &message)
         .map_err(|error| error.to_string())?;
     let id = session.id();
     threads.adopt(session).await;
@@ -204,7 +216,7 @@ pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> R
         .map(|controls| controls.id.clone());
     if open.as_deref() != Some(id.as_str()) {
         let session =
-            ThreadSession::open(threads.deps.clone(), &id).map_err(|error| error.to_string())?;
+            ThreadSession::open(threads.deps(), &id).map_err(|error| error.to_string())?;
         threads.adopt(session).await;
     }
     threads.run_turn(message);
@@ -224,6 +236,28 @@ pub fn answer_card(threads: Shared<'_>, card: String, answer: String) -> bool {
         .controls()
         .as_ref()
         .is_some_and(|controls| controls.cards.answer(&card, &answer))
+}
+
+/// Probes every provider again and keeps the result for the main agent picker. Each line of
+/// progress reaches the UI as `probe-progress`.
+#[tauri::command]
+pub async fn run_probe(app: AppHandle, threads: Shared<'_>) -> Result<CapabilityMatrix, String> {
+    if threads.probing.swap(true, Ordering::SeqCst) {
+        return Err("a probe is already running".into());
+    }
+    let deps = threads.deps();
+    let log = move |line: &str| {
+        let _ = app.emit(PROBE_PROGRESS, line.to_owned());
+    };
+    let capability = probe::probe_all(&deps.providers, &deps.settings.probe, &deps.mcp, &log).await;
+    threads.probing.store(false, Ordering::SeqCst);
+    probe::save_latest(&capability)?;
+    threads
+        .deps
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .probe = Some(capability.clone());
+    Ok(capability)
 }
 
 /// Starts the thread service; the app runs without threads if it cannot.

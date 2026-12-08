@@ -19,6 +19,10 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     stopTurn: vi.fn(async () => undefined),
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
+    runProbe: vi.fn(async () => {
+      throw new Error("no probe in this test");
+    }),
+    onProbeProgress: () => () => undefined,
     ...overrides,
   };
 }

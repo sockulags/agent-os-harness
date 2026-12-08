@@ -88,7 +88,8 @@ pub fn run() {
             threads::start_thread,
             threads::send_message,
             threads::stop_turn,
-            threads::answer_card
+            threads::answer_card,
+            threads::run_probe
         ])
         .setup(move |app| {
             let handle = app.handle();

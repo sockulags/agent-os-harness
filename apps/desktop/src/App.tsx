@@ -11,6 +11,7 @@ import { NewThreadPage } from "./pages/NewThreadPage";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
+type ProbeRun = { running: boolean; lines: string[]; error: string | null };
 type Page = { kind: "new" } | { kind: "providers" } | { kind: "thread"; id: string };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -23,6 +24,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [page, setPage] = useState<Page>(initial);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<ProbeRun>({ running: false, lines: [], error: null });
 
   const refreshList = useCallback(() => {
     api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
@@ -56,6 +58,23 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       stop();
     };
   }, [api, openId]);
+
+  const runProbe = () => {
+    setProbe({ running: true, lines: [], error: null });
+    const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [...run.lines, line] })));
+    api.runProbe().then(
+      (loaded) => {
+        stop();
+        setMatrix({ state: "ready", matrix: loaded });
+        setProbe({ running: false, lines: [], error: null });
+        api.mainAgents().then(setChoices, () => setChoices([]));
+      },
+      (failure: unknown) => {
+        stop();
+        setProbe((run) => ({ ...run, running: false, error: message(failure) }));
+      },
+    );
+  };
 
   const open = (next: Page) => {
     setError(null);
@@ -100,11 +119,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         </button>
       </nav>
       <main className={styles.main}>
-        {page.kind === "providers" && <MatrixPage loaded={matrix} />}
+        {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
             error={error}
+            onOpenProviders={() => open({ kind: "providers" })}
             onStart={(provider, project, text) => {
               setError(null);
               api.startThread(provider, project, text).then(
