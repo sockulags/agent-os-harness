@@ -1,6 +1,6 @@
 ---
 intent: 2026-12-harness
-rev: 4
+rev: 5
 built_on: intent@1
 status: draft
 ---
@@ -274,12 +274,69 @@ Claude. Still one thread at a time.
   request, with the builder and the reviewer on different providers, recorded in
   `docs/phase-gates.md`.
 
+## Behavior: phase 3, settings
+
+Lucas never opens a settings file by hand: he asks the main agent in a thread, or uses the
+settings page, and every change can be undone.
+
+### Changing settings
+
+48. The main agent gets `read_settings()`, which answers the effective settings of its thread and
+    says which keys come from the project's file, and `change_setting(key, value, reason, scope)`.
+    `key` is a dotted path such as `roles.builder.provider`; `scope` is `global`
+    (`~/.harness/settings.json`) or `project` (the thread's `.harness/settings.json`), global by
+    default. Harness checks the new settings against the settings schema before it writes; a
+    value that does not fit is refused with the reason and nothing changes.
+49. Harness never changes provider connections (`providers.json`, sign-ins) and refuses the keys
+    listed in the setting `settings.lockedKeys` (by default `updates` and `mcp`). The lock list
+    itself is always locked.
+50. Every change, by the agent or by Lucas, is one line in `~/.harness/settings-log.jsonl`: when,
+    who (the thread or Lucas), the file, the key, the value before and after, and the reason.
+    Undo writes the value from before back, as a new line that names the line it undoes. Undo is
+    refused when the key has changed since, and says by which line.
+51. A change made in a thread is also a line in that thread's view, with an Undo button.
+52. Harness reloads the settings after every change. Open threads use the new values from their
+    next turn on, and new workers from their next `delegate`.
+
+### Settings page
+
+53. The settings page shows the effective global settings, the log with an Undo button on each
+    change that can still be undone, and where the files are. Lucas can change a value there; it
+    goes through the same check and log as the agent's change, with Lucas as the author.
+
+### agent-os version
+
+54. The settings `agentOs.repo`, `agentOs.ref` and `agentOs.folder` name where the beta comes
+    from: a Git repository, a tag or branch, and the folder inside it that holds `skills/work/`.
+    Harness keeps its own read-only checkout of that ref under `~/.harness/agent-os/` and reads
+    the work skill there. `agentOs.path`, when set, wins: a local folder Harness reads as it is.
+55. The settings page shows the source in use with its commit, lists the repository's tags and
+    branches, and fetches the newest commit of the chosen ref on request. A thread reads the
+    checkout as it was when the thread started its current run; a fetch never changes a run in
+    progress.
+
+### Resources
+
+56. A resources page lists every running agent process (main agents and workers) with its
+    provider, thread, role, memory and CPU, and Harness's own process, sampled every
+    `resources.sampleSeconds` while the page is open.
+57. Lucas can stop an agent process from that page; its thread or worker then reads stopped,
+    as with the stop buttons in the thread.
+
+## Ground truth: phase 3
+
+- `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and
+  undone; locked keys refused; a session using a changed value on its next turn; a checkout of a
+  ref in a scratch repository.
+- The UI tests cover 51, 53, 55 and 56 against recorded data; screenshots light and dark.
+- On Lucas's machine (the phase gate): a week of his own threads without opening a settings file
+  by hand, recorded in `docs/phase-gates.md`. Then 1.0.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.
 - Phase 2, workers: specified above.
-- Phase 3, settings: `change_setting` with log and Undo, agent-os version choice, resource view.
-  Gate: a week of Lucas's own threads without opening a settings file by hand. Then 1.0.
+- Phase 3, settings: specified above.
 - Phase 4, parallel threads: only on Lucas's decision. Assumed limit: free CPU and memory.
 
 ## Open

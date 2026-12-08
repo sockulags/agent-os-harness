@@ -1,12 +1,12 @@
 ---
 intent: 2026-12-harness
-rev: 4
-built_on: spec@4
+rev: 5
+built_on: spec@5
 status: draft
 source: files
 ---
 
-# Plan: phase 0, probe and skeleton; phase 1, one thread; phase 2, workers
+# Plan: phase 0, probe and skeleton; phase 1, one thread; phase 2, workers; phase 3, settings
 
 Execution: units are delivered one at a time in the order below. Every unit leaves the repository
 checks green on Windows and Linux. U6 needs Lucas at his Windows machine and runs when he has
@@ -39,7 +39,19 @@ an installed app can pick a main agent without a developer checkout.
 - [U16] `run_check`, the code-run rule and `harness.json` — depends on U14
 - [U17] Workers in the thread view — depends on U11, U14
 - [U18] Extra MCP servers — depends on U14
-- [U19] Phase 2 check on Lucas's machine — depends on U15, U16, U17
+- [U20] Compact thread, model and trust at thread start — depends on U17
+- [U21] Thought level at thread start — depends on U20
+- [U19] Phase 2 check on Lucas's machine — depends on U15, U16, U17, U20, U21
+
+Phase 3 (spec rev 5), in this order. Lucas asked to go on to phase 3 while U19 waits for his
+time; a defect U19 finds gets its own unit.
+
+- [U22] Settings changes with log and Undo — depends on U13
+- [U23] `change_setting` for the main agent, live reload — depends on U22
+- [U24] Settings page — depends on U22
+- [U25] agent-os version choice — depends on U22
+- [U26] Resources page — depends on U17
+- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26
 
 ### U1 Rust workspace and repository checks
 
@@ -261,3 +273,61 @@ Boundaries: no code change unless the check finds a defect, which then gets its 
 Acceptance: spec's phase 2 ground truth.
 Ground truth: the recorded run and its pull request.
 Dependencies: U15, U16, U17, U20, U21. Lucas runs it on the release that carries them.
+
+### U22 Settings changes with log and Undo
+
+Outcome: the core can change one key in the global or a project settings file after checking
+the result against the schema, refuses locked keys, writes the log line of spec 50 and undoes a
+logged change.
+Boundaries: core only; no MCP tool or UI yet. `providers.json` is out of reach by construction.
+Acceptance: spec 48 (the check and the scopes), 49, 50.
+Ground truth: `cargo test`: a change in each scope, a bad value refused with nothing written, a
+locked key refused, Undo, and Undo refused after a later change.
+Dependencies: U13.
+
+### U23 `change_setting` for the main agent, live reload
+
+Outcome: `read_settings` and `change_setting` in the main agent's MCP tools; a ledger event and
+thread item with Undo for each change; open sessions and workers use reloaded settings from
+their next turn or delegate.
+Boundaries: workers do not get the tools.
+Acceptance: spec 48, 51, 52.
+Ground truth: `cargo test` with the fake agent changing `gate.confirmPatterns` and the next turn
+asking under the new pattern; UI test for the thread item's Undo.
+Dependencies: U22.
+
+### U24 Settings page
+
+Outcome: the page of spec 53, with Lucas's own changes going through the same check and log.
+Boundaries: styled only through tokens; the UI renders what the core gives it.
+Acceptance: spec 53.
+Ground truth: UI tests against a recorded log; screenshots light and dark.
+Dependencies: U22.
+
+### U25 agent-os version choice
+
+Outcome: settings `agentOs.repo`, `agentOs.ref`, `agentOs.folder`; a managed checkout under
+`~/.harness/agent-os/`; the source, commit, refs and a fetch on the settings page.
+Boundaries: Harness only reads the checkout; `agentOs.path` keeps working as before.
+Acceptance: spec 54, 55.
+Ground truth: `cargo test` against a scratch Git repository with two tags; UI test for the
+source panel.
+Dependencies: U22.
+
+### U26 Resources page
+
+Outcome: the page of spec 56 and the stop of spec 57.
+Boundaries: sampling runs only while the page is open.
+Acceptance: spec 56, 57.
+Ground truth: `cargo test` sampling the fake agent; UI test against recorded samples;
+screenshots light and dark.
+Dependencies: U17.
+
+### U27 Phase 3 check on Lucas's machine
+
+Outcome: a week of Lucas's own threads without opening a settings file by hand, recorded in
+`docs/phase-gates.md`. Then release 1.0.
+Boundaries: no code change unless the check finds a defect, which then gets its own unit.
+Acceptance: spec's phase 3 ground truth.
+Ground truth: the record in `docs/phase-gates.md`.
+Dependencies: U23, U24, U25, U26.
