@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProviderDefinition,
-    ProviderReport, ProviderStatus, RunPhase, Settings, ThreadEvent, Trust,
+    ProviderReport, ProviderStatus, RunPhase, Settings, ThreadChoice, ThreadEvent, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::session::{SessionDeps, SessionError, ThreadSession, main_agent_choices};
@@ -38,6 +38,8 @@ fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> Provider
         gate_mode: gate_mode.map(str::to_owned),
         models: Vec::new(),
         default_model: None,
+        thought_levels: Vec::new(),
+        default_thought_level: None,
         checks: vec![CheckResult {
             id: CheckId::McpTool,
             title: CheckId::McpTool.title().into(),
@@ -386,28 +388,32 @@ fn the_picker_says_why_a_provider_cannot_be_main_agent() {
 }
 
 #[tokio::test]
-async fn spec_46_the_picked_model_is_set_on_start_and_again_after_a_restart() {
+async fn spec_46_the_picked_model_and_thought_level_are_set_on_start_and_after_a_restart() {
     let world = World::new();
     let deps = world.harness().await;
     let (session, _) = ThreadSession::start_with(
         deps.clone(),
         "fake",
         Some(world.project.clone()),
-        "which model",
-        Some("strong".into()),
-        Trust::Full,
+        "which model\nwhich effort",
+        ThreadChoice {
+            model: Some("strong".into()),
+            thought_level: Some("high".into()),
+            trust: Trust::Full,
+        },
     )
     .await
     .unwrap();
     let id = session.id();
     let meta = deps.store().open(&id).unwrap().meta().clone();
     assert_eq!(meta.model.as_deref(), Some("strong"));
+    assert_eq!(meta.thought_level.as_deref(), Some("high"));
     assert_eq!(meta.trust, Trust::Full);
     session.close().await;
 
     let deps = world.harness().await;
     let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
-    session.send("which model").await.unwrap();
+    session.send("which model\nwhich effort").await.unwrap();
     session.close().await;
     let replies: Vec<String> = deps
         .store()
@@ -422,5 +428,9 @@ async fn spec_46_the_picked_model_is_set_on_start_and_again_after_a_restart() {
         })
         .filter(|text| text.starts_with("model:"))
         .collect();
-    assert_eq!(replies, ["model: strong", "model: strong"]);
+    // The fake streams both answers as chunks of one message.
+    assert_eq!(
+        replies,
+        ["model: strongeffort: high", "model: strongeffort: high"]
+    );
 }

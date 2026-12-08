@@ -369,6 +369,7 @@ mod tests {
             created_at: "2026-12-08T00:00:00.000Z".into(),
             session_id: None,
             model: None,
+            thought_level: None,
             trust: Default::default(),
         };
         let entries = vec![
@@ -450,6 +451,7 @@ mod tests {
             created_at: "2026-12-08T00:00:00.000Z".into(),
             session_id: None,
             model: None,
+            thought_level: None,
             trust: Default::default(),
         };
         let tagged = |seq, worker: &str, event| LedgerEntry {
@@ -552,6 +554,7 @@ mod tests {
             created_at: "2026-12-08T00:00:00.000Z".into(),
             session_id: None,
             model: None,
+            thought_level: None,
             trust: Default::default(),
         };
         let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {

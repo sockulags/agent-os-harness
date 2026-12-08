@@ -17,6 +17,8 @@
 //! - `say <text>`: answers the text.
 //! - `which model`: answers `model: <value>`; sessions offer a `model` config option with the
 //!   values `standard` (the default) and `strong`.
+//! - `which effort`: answers `effort: <value>`; sessions also offer an `effort` option in the
+//!   `thought_level` category: `low`, `medium` (the default), `high`.
 //! - `which servers`: answers `servers: <name> (<type>), ...` for the MCP servers of
 //!   `session/new`.
 //! - anything else: answers "echo: <prompt>".
@@ -127,6 +129,7 @@ struct Session {
     servers: Vec<String>,
     mode: String,
     model: String,
+    effort: String,
     history: Vec<String>,
 }
 
@@ -415,6 +418,19 @@ impl Agent {
             );
             return;
         }
+        if text == "which effort" {
+            let effort = self
+                .sessions
+                .get(&session)
+                .map(|entry| entry.effort.clone())
+                .unwrap_or_default();
+            self.update(
+                &session,
+                "agent_message_chunk",
+                &format!("effort: {effort}"),
+            );
+            return;
+        }
         if text == "which model" {
             let model = self
                 .sessions
@@ -470,6 +486,7 @@ impl Agent {
                     .collect(),
                 mode: current.to_owned(),
                 model: "standard".into(),
+                effort: "medium".into(),
                 history,
             },
         );
@@ -507,7 +524,7 @@ impl Agent {
                         self.open_session(session.clone(), cwd, &params["mcpServers"], Vec::new());
                     self.respond(
                         id,
-                        json!({"sessionId": session, "modes": modes, "configOptions": [model_option("standard")]}),
+                        json!({"sessionId": session, "modes": modes, "configOptions": config_options("standard", "medium")}),
                     );
                 }
                 (Some("session/load"), Some(id)) => {
@@ -525,7 +542,7 @@ impl Agent {
                     let modes = self.open_session(session, cwd, &params["mcpServers"], past);
                     self.respond(
                         id,
-                        json!({"modes": modes, "configOptions": [model_option("standard")]}),
+                        json!({"modes": modes, "configOptions": config_options("standard", "medium")}),
                     );
                 }
                 (Some("session/set_mode"), Some(id)) => {
@@ -539,14 +556,27 @@ impl Agent {
                 (Some("session/set_config_option"), Some(id)) => {
                     let session = params["sessionId"].as_str().unwrap_or_default();
                     let value = params["value"].as_str().unwrap_or_default().to_owned();
-                    let known = ["standard", "strong"].contains(&value.as_str());
                     match self.sessions.get_mut(session) {
-                        Some(entry) if params["configId"] == "model" && known => {
+                        Some(entry)
+                            if params["configId"] == "model"
+                                && ["standard", "strong"].contains(&value.as_str()) =>
+                        {
                             entry.model = value.clone();
-                            self.respond(id, json!({"configOptions": [model_option(&value)]}));
                         }
-                        _ => self.fail(id, -32602, "no such option value"),
+                        Some(entry)
+                            if params["configId"] == "effort"
+                                && ["low", "medium", "high"].contains(&value.as_str()) =>
+                        {
+                            entry.effort = value.clone();
+                        }
+                        _ => {
+                            self.fail(id, -32602, "no such option value");
+                            continue;
+                        }
                     }
+                    let entry = &self.sessions[session];
+                    let options = config_options(&entry.model, &entry.effort);
+                    self.respond(id, json!({"configOptions": options}));
                 }
                 (Some("session/prompt"), Some(id)) => self.prompt(id, &params),
                 (Some("session/cancel"), None) => {
@@ -564,18 +594,32 @@ impl Agent {
 }
 
 /// The model choice the fake offers in `session/new`: `standard` or `strong`.
-fn model_option(current: &str) -> Value {
-    json!({
-        "id": "model",
-        "name": "Model",
-        "category": "model",
-        "type": "select",
-        "currentValue": current,
-        "options": [
-            {"value": "standard", "name": "Standard"},
-            {"value": "strong", "name": "Strong"},
-        ],
-    })
+fn config_options(model: &str, effort: &str) -> Value {
+    json!([
+        {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": model,
+            "options": [
+                {"value": "standard", "name": "Standard"},
+                {"value": "strong", "name": "Strong"},
+            ],
+        },
+        {
+            "id": "effort",
+            "name": "Effort",
+            "category": "thought_level",
+            "type": "select",
+            "currentValue": effort,
+            "options": [
+                {"value": "low", "name": "Low"},
+                {"value": "medium", "name": "Medium"},
+                {"value": "high", "name": "High"},
+            ],
+        },
+    ])
 }
 
 fn main() {

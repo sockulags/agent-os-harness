@@ -253,9 +253,10 @@ Claude. Still one thread at a time.
     what happened (files read, edits, commands, Harness calls, thoughts) and opens to the single
     steps. Gate refusals, cards, stage markers and errors stay on their own lines. The task list
     shows once, its latest version, above the conversation.
-46. Starting a thread, Lucas picks the main agent's model among the models the probe saw the
-    provider offer, or leaves the provider's default. The thread keeps the choice and sets it
-    again when the session is loaded after a restart.
+46. Starting a thread, Lucas picks the main agent's model and thought level (reasoning effort)
+    among those the probe saw the provider offer in its ACP config options, or leaves the
+    provider's defaults. The thread keeps the choices and sets them again when the session is
+    loaded after a restart.
 47. Starting a thread, Lucas picks a trust level, kept with the thread: `ask` (every change and
     every command of the main agent waits for his yes on a card, once the run rules allow it),
     `standard` (only commands matching `gate.confirmPatterns` wait) or `full` (no command

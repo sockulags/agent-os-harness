@@ -1,13 +1,15 @@
 import { useState } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
+import type { ModelOption } from "../contracts/ModelOption";
+import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
 import styles from "./ThreadPage.module.css";
 
 interface Props {
   choices: MainAgentChoice[];
   defaultTrust: Trust;
-  onStart(provider: string, project: string | null, message: string, model: string | null, trust: Trust): void;
+  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice): void;
   error: string | null;
   onOpenProviders(): void;
 }
@@ -18,10 +20,41 @@ const TRUST: { value: Trust; label: string; note: string }[] = [
   { value: "full", label: "Full", note: "nothing waits; the run rules still hold" },
 ];
 
+/** A select of the provider's own values; "" keeps its default. */
+function ProviderSelect({
+  label,
+  options,
+  fallback,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: ModelOption[];
+  fallback: string | null;
+  value: string;
+  onChange(value: string): void;
+}) {
+  const named = options.find((option) => option.id === fallback)?.name ?? fallback;
+  return (
+    <label className={styles.field}>
+      <span>{label}</span>
+      <select className={styles.textInput} value={value} disabled={options.length === 0} onChange={(event) => onChange(event.target.value)}>
+        <option value="">{options.length === 0 ? "The provider's default (the probe saw no choice)" : `Provider default (${named ?? "unnamed"})`}</option>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders }: Props) {
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [models, setModels] = useState<Record<string, string>>({});
+  const [levels, setLevels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
   const [project, setProject] = useState("");
   const [message, setMessage] = useState("");
@@ -29,6 +62,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
   const choice = choices.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
+  const thoughtLevel = chosen ? (levels[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
   const ready = chosen !== null && message.trim() !== "";
   return (
@@ -36,7 +70,12 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
       className={styles.newThread}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onStart(chosen, project.trim() || null, message.trim(), model || null, level);
+        if (ready)
+          onStart(chosen, project.trim() || null, message.trim(), {
+            model: model || null,
+            thoughtLevel: thoughtLevel || null,
+            trust: level,
+          });
       }}
     >
       <h2 className={styles.title}>New thread</h2>
@@ -67,26 +106,22 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
         ))}
       </fieldset>
       {choice && choice.available && (
-        <label className={styles.field}>
-          <span>Model</span>
-          <select
-            className={styles.textInput}
+        <div className={styles.pickers}>
+          <ProviderSelect
+            label="Model"
+            options={choice.models}
+            fallback={choice.defaultModel}
             value={model}
-            disabled={choice.models.length === 0}
-            onChange={(event) => setModels({ ...models, [choice.provider]: event.target.value })}
-          >
-            <option value="">
-              {choice.models.length === 0
-                ? "The provider's default (the probe saw no model choice)"
-                : `Provider default (${choice.models.find((option) => option.id === choice.defaultModel)?.name ?? choice.defaultModel ?? "the provider's"})`}
-            </option>
-            {choice.models.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(value) => setModels({ ...models, [choice.provider]: value })}
+          />
+          <ProviderSelect
+            label="Thinking"
+            options={choice.thoughtLevels}
+            fallback={choice.defaultThoughtLevel}
+            value={thoughtLevel}
+            onChange={(value) => setLevels({ ...levels, [choice.provider]: value })}
+          />
+        </div>
       )}
       <fieldset className={styles.fieldset}>
         <legend>Trust</legend>

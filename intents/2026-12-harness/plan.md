@@ -243,6 +243,16 @@ Ground truth: `cargo test` for the view's folding, the model set on start and on
 three trust levels; UI tests for the activity line and the pickers; screenshots light and dark.
 Dependencies: U17.
 
+### U21 Thought level at thread start
+
+Outcome: the thought level of spec 46 beside the model: recorded by the probe, picked on the
+new-thread page, kept in the thread's meta and set after the model on `session/new` and
+`session/load`.
+Boundaries: values come only from the provider's `thought_level` config option.
+Acceptance: spec 46.
+Ground truth: `cargo test` with the fake agent's effort option; UI test for the picker.
+Dependencies: U20.
+
 ### U19 Phase 2 check on Lucas's machine
 
 Outcome: a `feature` journey in e-forms delivered to a pull request with builder and reviewer on
@@ -250,4 +260,4 @@ different providers, recorded in `docs/phase-gates.md` with date and versions.
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 2 ground truth.
 Ground truth: the recorded run and its pull request.
-Dependencies: U15, U16, U17, U20. Lucas runs it on the release that carries them.
+Dependencies: U15, U16, U17, U20, U21. Lucas runs it on the release that carries them.

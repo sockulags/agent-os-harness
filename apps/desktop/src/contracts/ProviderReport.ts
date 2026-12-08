@@ -19,4 +19,8 @@ gateMode: string | null,
 /**
  * The models `session/new` offered, and the one it started on.
  */
-models: Array<ModelOption>, defaultModel: string | null, checks: Array<CheckResult>, peakMemoryBytes: number | null, cpuTimeMs: number | null, };
+models: Array<ModelOption>, defaultModel: string | null, 
+/**
+ * The thought levels (reasoning effort) `session/new` offered, and its default.
+ */
+thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null, checks: Array<CheckResult>, peakMemoryBytes: number | null, cpuTimeMs: number | null, };

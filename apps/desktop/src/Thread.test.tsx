@@ -149,10 +149,14 @@ describe("new thread", () => {
     fireEvent.change(screen.getByLabelText("Project folder (optional)"), { target: { value: "C:\\code\\e-forms" } });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", null, "standard");
+    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
+      model: null,
+      thoughtLevel: null,
+      trust: "standard",
+    });
   });
 
-  it("starts with the model and trust level picked", async () => {
+  it("starts with the model, thinking and trust level picked", async () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
@@ -161,10 +165,17 @@ describe("new thread", () => {
     expect(within(model).getByText("Provider default (Opus 5.5)")).toBeTruthy();
     await screen.findByRole("radio", { name: /Full/, checked: true });
     fireEvent.change(model, { target: { value: "sonnet" } });
+    const thinking = screen.getByLabelText("Thinking") as HTMLSelectElement;
+    expect(within(thinking).getByText("Provider default (Medium)")).toBeTruthy();
+    fireEvent.change(thinking, { target: { value: "high" } });
     fireEvent.click(screen.getByRole("radio", { name: /Ask me/ }));
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix the postcode" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-    expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", "sonnet", "ask");
+    expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", {
+      model: "sonnet",
+      thoughtLevel: "high",
+      trust: "ask",
+    });
   });
 
   it("lists earlier threads in the sidebar", async () => {

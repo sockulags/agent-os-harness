@@ -93,6 +93,13 @@ fn a_working_agent_passes_all_nine_checks() {
     let models: Vec<&str> = fake.models.iter().map(|model| model.id.as_str()).collect();
     assert_eq!(models, ["standard", "strong"]);
     assert_eq!(fake.default_model.as_deref(), Some("standard"));
+    let levels: Vec<&str> = fake
+        .thought_levels
+        .iter()
+        .map(|level| level.id.as_str())
+        .collect();
+    assert_eq!(levels, ["low", "medium", "high"]);
+    assert_eq!(fake.default_thought_level.as_deref(), Some("medium"));
     assert!(fake.peak_memory_bytes.is_some_and(|bytes| bytes > 0));
     assert!(detail(fake, CheckId::ReadOnly).contains("agent mode `read-only`"));
     assert!(detail(fake, CheckId::Usage).contains("tokens in 10 / out 2"));

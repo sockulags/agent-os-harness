@@ -390,6 +390,12 @@ details.line summary {
   max-width: 44rem;
 }
 
+.pickers {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--space-4);
+}
+
 .fieldset {
   border: var(--border-thin) solid var(--color-border);
   border-radius: var(--radius-md);

@@ -16,4 +16,8 @@ mode: string | null,
 /**
  * The models the probe saw it offer, and its default.
  */
-models: Array<ModelOption>, defaultModel: string | null, };
+models: Array<ModelOption>, defaultModel: string | null, 
+/**
+ * The thought levels the probe saw it offer, and its default.
+ */
+thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null, };

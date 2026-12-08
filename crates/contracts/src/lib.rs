@@ -63,7 +63,20 @@ pub struct ThreadMeta {
     /// The main agent's model Lucas picked; none keeps the provider's default.
     #[serde(default)]
     pub model: Option<String>,
+    /// The thought level Lucas picked; none keeps the provider's default.
     #[serde(default)]
+    pub thought_level: Option<String>,
+    #[serde(default)]
+    pub trust: Trust,
+}
+
+/// What Lucas picks when he starts a thread (spec 46, 47).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadChoice {
+    pub model: Option<String>,
+    pub thought_level: Option<String>,
     pub trust: Trust,
 }
 
@@ -91,7 +104,8 @@ pub struct ThreadsSettings {
     pub default_trust: Trust,
 }
 
-/// A model an agent offers, from its `session/new` config options.
+/// A value an agent offers for a model or a thought level, from its `session/new` config
+/// options.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -766,6 +780,9 @@ pub struct MainAgentChoice {
     /// The models the probe saw it offer, and its default.
     pub models: Vec<ModelOption>,
     pub default_model: Option<String>,
+    /// The thought levels the probe saw it offer, and its default.
+    pub thought_levels: Vec<ModelOption>,
+    pub default_thought_level: Option<String>,
 }
 
 /// Where a thread's run stands, as the gate sees it.
@@ -974,6 +991,11 @@ pub struct ProviderReport {
     pub models: Vec<ModelOption>,
     #[serde(default)]
     pub default_model: Option<String>,
+    /// The thought levels (reasoning effort) `session/new` offered, and its default.
+    #[serde(default)]
+    pub thought_levels: Vec<ModelOption>,
+    #[serde(default)]
+    pub default_thought_level: Option<String>,
     pub checks: Vec<CheckResult>,
     #[ts(type = "number | null")]
     pub peak_memory_bytes: Option<u64>,

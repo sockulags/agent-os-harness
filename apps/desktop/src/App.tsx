@@ -129,9 +129,9 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             defaultTrust={defaultTrust}
             error={error}
             onOpenProviders={() => open({ kind: "providers" })}
-            onStart={(provider, project, text, model, trust) => {
+            onStart={(provider, project, text, choice) => {
               setError(null);
-              api.startThread(provider, project, text, model, trust).then(
+              api.startThread(provider, project, text, choice).then(
                 (id) => {
                   refreshList();
                   open({ kind: "thread", id });

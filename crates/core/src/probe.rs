@@ -251,6 +251,8 @@ pub async fn probe_provider(
         gate_mode: None,
         models: Vec::new(),
         default_model: None,
+        thought_levels: Vec::new(),
+        default_thought_level: None,
         checks: CheckId::ALL
             .iter()
             .map(|id| CheckResult {
@@ -481,10 +483,15 @@ impl Probe<'_> {
         let session = agent
             .new_session(&self.workspace, self.mcp_servers())
             .await?;
+        let options = session.config_options.as_deref().unwrap_or_default();
         let (models, default_model) =
-            crate::workers::model_options(session.config_options.as_deref().unwrap_or_default());
+            crate::workers::select_options(options, acp::SessionConfigOptionCategory::Model);
+        let (levels, default_level) =
+            crate::workers::select_options(options, acp::SessionConfigOptionCategory::ThoughtLevel);
         self.report.models = models;
         self.report.default_model = default_model;
+        self.report.thought_levels = levels;
+        self.report.default_thought_level = default_level;
         let write_mode = session
             .modes
             .as_ref()

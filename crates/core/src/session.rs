@@ -16,7 +16,7 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ProviderDefinition,
-    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, Trust,
+    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadChoice, ThreadEvent, ThreadView,
     WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -173,6 +173,11 @@ pub fn main_agent_choices(
                     .map(|report| report.models.clone())
                     .unwrap_or_default(),
                 default_model: report.and_then(|report| report.default_model.clone()),
+                thought_levels: report
+                    .map(|report| report.thought_levels.clone())
+                    .unwrap_or_default(),
+                default_thought_level: report
+                    .and_then(|report| report.default_thought_level.clone()),
             }
         })
         .collect()
@@ -400,8 +405,11 @@ impl ThreadSession {
         project: Option<PathBuf>,
         message: &str,
     ) -> Result<(Self, TurnOutcome), SessionError> {
-        let trust = deps.settings.threads.default_trust;
-        Self::start_with(deps, provider, project, message, None, trust).await
+        let choice = ThreadChoice {
+            trust: deps.settings.threads.default_trust,
+            ..ThreadChoice::default()
+        };
+        Self::start_with(deps, provider, project, message, choice).await
     }
 
     /// `start` with the model and trust level Lucas picked (spec 46, 47).
@@ -410,10 +418,9 @@ impl ThreadSession {
         provider: &str,
         project: Option<PathBuf>,
         message: &str,
-        model: Option<String>,
-        trust: Trust,
+        choice: ThreadChoice,
     ) -> Result<(Self, TurnOutcome), SessionError> {
-        let mut session = Self::create(deps, provider, project, message, model, trust)?;
+        let mut session = Self::create(deps, provider, project, message, choice)?;
         let outcome = session.send(message).await?;
         Ok((session, outcome))
     }
@@ -425,9 +432,9 @@ impl ThreadSession {
         provider: &str,
         project: Option<PathBuf>,
         title_from: &str,
-        model: Option<String>,
-        trust: Trust,
+        picked: ThreadChoice,
     ) -> Result<Self, SessionError> {
+        let trust = picked.trust;
         if let Some(project) = &project {
             deps.settings = crate::settings::for_project(&deps.settings, project)
                 .map_err(SessionError::Settings)?;
@@ -455,7 +462,7 @@ impl ThreadSession {
         let mut thread = deps
             .store()
             .create(&title, provider, project_text.as_deref())?;
-        thread.set_choice(model, trust)?;
+        thread.set_choice(picked)?;
         let id = thread.meta().id.clone();
         let cwd = match project {
             Some(project) => project,
@@ -771,13 +778,30 @@ impl ThreadSession {
                 )
             }
         };
-        let wanted = lock(&self.thread).meta().model.clone();
-        if wanted.is_some() {
-            crate::workers::choose_model(
+        let (model, thought_level) = {
+            let thread = lock(&self.thread);
+            let meta = thread.meta();
+            (meta.model.clone(), meta.thought_level.clone())
+        };
+        let mut options = options.unwrap_or_default();
+        if model.is_some() {
+            let (_, _, after) = crate::workers::choose_option(
                 &agent,
                 &session,
-                options.as_deref().unwrap_or_default(),
-                wanted.as_deref(),
+                &options,
+                acp::SessionConfigOptionCategory::Model,
+                model.as_deref(),
+            )
+            .await;
+            options = after.unwrap_or(options);
+        }
+        if thought_level.is_some() {
+            crate::workers::choose_option(
+                &agent,
+                &session,
+                &options,
+                acp::SessionConfigOptionCategory::ThoughtLevel,
+                thought_level.as_deref(),
             )
             .await;
         }

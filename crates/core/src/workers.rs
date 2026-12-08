@@ -602,81 +602,97 @@ fn worker_prompt(work_skill: &Path, role: Role, brief: &str) -> Result<String, S
     ))
 }
 
-/// Spec 30: sets the role's model when the agent offers a model choice. Returns the model the
-/// session runs on, if the agent says, and whether the role's model was set.
-/// The models a session offers in its model config option, and the current one.
-pub fn model_options(options: &[acp::SessionConfigOption]) -> (Vec<ModelOption>, Option<String>) {
-    let select = options
+/// The select option of one category (model, thought level) a session offers.
+fn select_of(
+    options: &[acp::SessionConfigOption],
+    category: acp::SessionConfigOptionCategory,
+) -> Option<(&acp::SessionConfigId, &acp::SessionConfigSelect)> {
+    options
         .iter()
         .find_map(|option| match (&option.kind, &option.category) {
-            (
-                acp::SessionConfigKind::Select(select),
-                Some(acp::SessionConfigOptionCategory::Model),
-            ) => Some(select),
+            (acp::SessionConfigKind::Select(select), Some(found)) if *found == category => {
+                Some((&option.id, select))
+            }
             _ => None,
-        });
-    let Some(select) = select else {
-        return (Vec::new(), None);
-    };
-    let values: Vec<ModelOption> = match &select.options {
-        acp::SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect::<Vec<_>>(),
-        acp::SessionConfigSelectOptions::Grouped(groups) => groups
-            .iter()
-            .flat_map(|group| group.options.iter())
-            .collect(),
-        _ => Vec::new(),
-    }
-    .into_iter()
-    .map(|option| ModelOption {
-        id: option.value.0.to_string(),
-        name: option.name.clone(),
-    })
-    .collect();
-    (values, Some(select.current_value.0.to_string()))
+        })
 }
 
-pub(crate) async fn choose_model(
-    agent: &AgentConnection,
-    session: &acp::SessionId,
-    options: &[acp::SessionConfigOption],
-    wanted: Option<&str>,
-) -> (Option<String>, bool) {
-    let model = options.iter().find_map(|option| {
-        let is_model = matches!(
-            option.category,
-            Some(acp::SessionConfigOptionCategory::Model)
-        );
-        match (&option.kind, is_model) {
-            (acp::SessionConfigKind::Select(select), true) => Some((option.id.clone(), select)),
-            _ => None,
-        }
-    });
-    let Some((config, select)) = model else {
-        return (None, false);
-    };
-    let current = select.current_value.0.to_string();
-    let Some(wanted) = wanted else {
-        return (Some(current), false);
-    };
-    let values: Vec<&acp::SessionConfigSelectOption> = match &select.options {
+fn values_of(select: &acp::SessionConfigSelect) -> Vec<&acp::SessionConfigSelectOption> {
+    match &select.options {
         acp::SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect(),
         acp::SessionConfigSelectOptions::Grouped(groups) => groups
             .iter()
             .flat_map(|group| group.options.iter())
             .collect(),
         _ => Vec::new(),
+    }
+}
+
+/// The values a session offers in one category, and the current one.
+pub fn select_options(
+    options: &[acp::SessionConfigOption],
+    category: acp::SessionConfigOptionCategory,
+) -> (Vec<ModelOption>, Option<String>) {
+    let Some((_, select)) = select_of(options, category) else {
+        return (Vec::new(), None);
     };
-    let found = values.iter().find(|option| {
+    let values = values_of(select)
+        .into_iter()
+        .map(|option| ModelOption {
+            id: option.value.0.to_string(),
+            name: option.name.clone(),
+        })
+        .collect();
+    (values, Some(select.current_value.0.to_string()))
+}
+
+/// Sets the value `wanted` names in one category, when the agent offers it. Returns the value
+/// the session runs on, if the agent says, whether it is the one wanted, and the session's
+/// options after the change (a new model can offer other thought levels).
+pub(crate) async fn choose_option(
+    agent: &AgentConnection,
+    session: &acp::SessionId,
+    options: &[acp::SessionConfigOption],
+    category: acp::SessionConfigOptionCategory,
+    wanted: Option<&str>,
+) -> (Option<String>, bool, Option<Vec<acp::SessionConfigOption>>) {
+    let Some((config, select)) = select_of(options, category) else {
+        return (None, false, None);
+    };
+    let current = select.current_value.0.to_string();
+    let Some(wanted) = wanted else {
+        return (Some(current), false, None);
+    };
+    let found = values_of(select).into_iter().find(|option| {
         option.value.0.as_ref() == wanted || option.name.eq_ignore_ascii_case(wanted)
     });
     let Some(found) = found else {
-        return (Some(current), false);
+        return (Some(current), false, None);
     };
     let value = found.value.0.to_string();
     match agent.set_config_option(session, &config.0, &value).await {
-        Ok(_) => (Some(value), true),
-        Err(_) => (Some(current), false),
+        Ok(response) => (Some(value), true, Some(response.config_options)),
+        Err(_) => (Some(current), false, None),
     }
+}
+
+/// Spec 30: sets the role's model when the agent offers a model choice. Returns the model the
+/// session runs on, if the agent says, and whether the role's model was set.
+async fn choose_model(
+    agent: &AgentConnection,
+    session: &acp::SessionId,
+    options: &[acp::SessionConfigOption],
+    wanted: Option<&str>,
+) -> (Option<String>, bool) {
+    let (model, set, _) = choose_option(
+        agent,
+        session,
+        options,
+        acp::SessionConfigOptionCategory::Model,
+        wanted,
+    )
+    .await;
+    (model, set)
 }
 
 /// The worker's streamed updates, joined into messages for the ledger. The last message is the
