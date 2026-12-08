@@ -2,6 +2,7 @@
 import type { AgentOsSettings } from "./AgentOsSettings";
 import type { AgentsSettings } from "./AgentsSettings";
 import type { ChecksSettings } from "./ChecksSettings";
+import type { ExtraMcpServer } from "./ExtraMcpServer";
 import type { GateSettings } from "./GateSettings";
 import type { McpSettings } from "./McpSettings";
 import type { ProbeSettings } from "./ProbeSettings";
@@ -13,4 +14,8 @@ import type { WorkersSettings } from "./WorkersSettings";
  * Harness's settings file, `settings.json` in the Harness home folder. Every section and value
  * is optional; missing ones take their defaults.
  */
-export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, };
+export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, 
+/**
+ * Extra MCP servers handed to the main agent and to the roles each entry names.
+ */
+mcpServers: Array<ExtraMcpServer>, };

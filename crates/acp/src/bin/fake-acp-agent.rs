@@ -17,6 +17,8 @@
 //! - `say <text>`: answers the text.
 //! - `which model`: answers `model: <value>`; sessions offer a `model` config option with the
 //!   values `standard` (the default) and `strong`.
+//! - `which servers`: answers `servers: <name> (<type>), ...` for the MCP servers of
+//!   `session/new`.
 //! - anything else: answers "echo: <prompt>".
 //!
 //! A prompt with a blank line runs only its last block, line by line, in one turn: that is the
@@ -121,6 +123,8 @@ impl McpServer {
 struct Session {
     cwd: PathBuf,
     mcp: Vec<McpServer>,
+    /// Every server `session/new` named, stdio ones too.
+    servers: Vec<String>,
     mode: String,
     model: String,
     history: Vec<String>,
@@ -398,6 +402,19 @@ impl Agent {
             self.update(&session, "agent_message_chunk", &reply);
             return;
         }
+        if text == "which servers" {
+            let servers = self
+                .sessions
+                .get(&session)
+                .map(|entry| entry.servers.join(", "))
+                .unwrap_or_default();
+            self.update(
+                &session,
+                "agent_message_chunk",
+                &format!("servers: {servers}"),
+            );
+            return;
+        }
         if text == "which model" {
             let model = self
                 .sessions
@@ -442,6 +459,15 @@ impl Agent {
             Session {
                 cwd,
                 mcp,
+                servers: servers
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|server| {
+                        let kind = server["type"].as_str().unwrap_or("stdio");
+                        format!("{} ({kind})", server["name"].as_str().unwrap_or_default())
+                    })
+                    .collect(),
                 mode: current.to_owned(),
                 model: "standard".into(),
                 history,

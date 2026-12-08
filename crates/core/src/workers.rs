@@ -170,6 +170,7 @@ impl Workers {
                 assignment.provider
             ));
         }
+        crate::mcp::extra_servers(&context.settings.mcp_servers, role.into())?;
         let prompt = worker_prompt(&context.work_skill, role, brief)?;
 
         let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
@@ -335,8 +336,13 @@ impl Workers {
                 .initialize()
                 .await
                 .map_err(|error| error.to_string())?;
+            let mut servers = vec![context.mcp.acp_server(&tools)];
+            servers.extend(crate::mcp::extra_servers(
+                &context.settings.mcp_servers,
+                assignment.role.into(),
+            )?);
             let created = agent
-                .new_session(cwd, vec![context.mcp.acp_server(&tools)])
+                .new_session(cwd, servers)
                 .await
                 .map_err(|error| error.to_string())?;
             let session = created.session_id.clone();

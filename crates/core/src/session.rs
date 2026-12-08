@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
-    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, ProviderDefinition, ProviderStatus,
-    RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, WorkerState,
+    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ProviderDefinition,
+    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -692,8 +692,13 @@ impl ThreadSession {
         Ok(())
     }
 
-    fn mcp_servers(&self) -> Vec<acp::McpServer> {
-        vec![self.deps.mcp.acp_server(&self.mcp_session)]
+    fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
+        let mut servers = vec![self.deps.mcp.acp_server(&self.mcp_session)];
+        servers.extend(
+            crate::mcp::extra_servers(&self.deps.settings.mcp_servers, McpTarget::Main)
+                .map_err(SessionError::Settings)?,
+        );
+        Ok(servers)
     }
 
     /// Starts the agent if it is not running: a new session the first time, `session/load`
@@ -719,14 +724,14 @@ impl ThreadSession {
             Some(id) => {
                 let session = acp::SessionId::new(id);
                 let loaded = agent
-                    .load_session(&session, &self.cwd, self.mcp_servers())
+                    .load_session(&session, &self.cwd, self.mcp_servers()?)
                     .await?;
                 // The agent replays the conversation; the ledger has it already.
                 while events.try_recv().is_ok() {}
                 (session, loaded.modes.map(|modes| modes.current_mode_id))
             }
             None => {
-                let created = agent.new_session(&self.cwd, self.mcp_servers()).await?;
+                let created = agent.new_session(&self.cwd, self.mcp_servers()?).await?;
                 lock(&self.thread).set_session(&created.session_id.0)?;
                 self.record(ThreadEvent::SessionStarted {
                     session_id: created.session_id.0.to_string(),

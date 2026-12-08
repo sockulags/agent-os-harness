@@ -18,7 +18,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use harness_acp::schema as acp;
-use harness_contracts::McpSettings;
+use harness_contracts::{ExtraMcpServer, McpSettings, McpTarget};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -134,6 +134,51 @@ impl McpServer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
+}
+
+/// Spec 44: the extra servers from the `mcpServers` setting that `target` gets, in ACP's form.
+/// Harness's own server keeps its name, so an entry cannot take its place.
+pub fn extra_servers(
+    servers: &[ExtraMcpServer],
+    target: McpTarget,
+) -> Result<Vec<acp::McpServer>, String> {
+    servers
+        .iter()
+        .filter(|server| server.to.contains(&target))
+        .map(|server| {
+            if server.name == SERVER_NAME {
+                return Err(format!(
+                    "mcpServers: `{SERVER_NAME}` is Harness's own server; pick another name"
+                ));
+            }
+            match (&server.command, &server.url) {
+                (Some(command), None) => Ok(acp::McpServer::Stdio(
+                    acp::McpServerStdio::new(&server.name, command)
+                        .args(server.args.clone())
+                        .env(
+                            server
+                                .env
+                                .iter()
+                                .map(|(name, value)| acp::EnvVariable::new(name, value))
+                                .collect(),
+                        ),
+                )),
+                (None, Some(url)) => Ok(acp::McpServer::Http(
+                    acp::McpServerHttp::new(&server.name, url).headers(
+                        server
+                            .headers
+                            .iter()
+                            .map(|(name, value)| acp::HttpHeader::new(name, value))
+                            .collect(),
+                    ),
+                )),
+                _ => Err(format!(
+                    "mcpServers: `{}` needs either a command or a url, not both",
+                    server.name
+                )),
+            }
+        })
+        .collect()
 }
 
 impl Drop for McpServer {
