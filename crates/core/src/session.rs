@@ -16,7 +16,7 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, ProviderDefinition, ProviderStatus,
-    RunPhase, RunRecord, Settings, ThreadEvent, ThreadView,
+    RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -52,6 +52,26 @@ pub enum SessionError {
 }
 
 /// The view of a thread that is not open, from its saved ledger and run state.
+/// Workers whose session ended with Harness never finished in the ledger: they are stopped now,
+/// so the thread view does not show them running. Returns the count of workers so far, so new
+/// ids do not repeat old ones.
+fn close_orphan_workers(thread: &mut Thread) -> Result<u64, SessionError> {
+    let entries = thread.replay()?;
+    let view =
+        crate::view::thread_view(thread.meta().clone(), &entries, RunState::default(), false);
+    for row in &view.workers {
+        if !row.state.finished() {
+            thread.append(ThreadEvent::WorkerFinished {
+                worker: row.id.clone(),
+                state: WorkerState::Stopped,
+                report: "Harness closed before it finished".into(),
+                files: Vec::new(),
+            })?;
+        }
+    }
+    Ok(view.workers.len() as u64)
+}
+
 pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
     let thread = deps.store().open(id)?;
     Ok(crate::view::thread_view(
@@ -463,7 +483,11 @@ impl ThreadSession {
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
-        Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)
+        let mut thread = thread;
+        let first_worker = close_orphan_workers(&mut thread)?;
+        let session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
+        session.workers.skip_ids(first_worker);
+        Ok(session)
     }
 
     fn assemble(

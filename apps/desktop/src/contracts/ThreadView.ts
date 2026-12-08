@@ -2,11 +2,16 @@
 import type { RunState } from "./RunState";
 import type { ThreadItem } from "./ThreadItem";
 import type { ThreadMeta } from "./ThreadMeta";
+import type { WorkerRow } from "./WorkerRow";
 
 /**
  * Everything the thread view shows.
  */
-export type ThreadView = { meta: ThreadMeta, items: Array<ThreadItem>, run: RunState, 
+export type ThreadView = { meta: ThreadMeta, items: Array<ThreadItem>, 
+/**
+ * The workers of every run in the thread, in the order they were delegated.
+ */
+workers: Array<WorkerRow>, run: RunState, 
 /**
  * A turn is running: Lucas can stop it but not send.
  */

@@ -14,6 +14,8 @@ export interface Api {
   startThread(provider: string, project: string | null, message: string): Promise<string>;
   sendMessage(id: string, message: string): Promise<void>;
   stopTurn(): Promise<void>;
+  /** Stops one worker of the open thread. */
+  stopWorker(id: string, worker: string): Promise<void>;
   answerCard(card: string, answer: string): Promise<boolean>;
   /** Probes every provider again; the result also becomes the latest probe. */
   runProbe(): Promise<CapabilityMatrix>;
@@ -42,6 +44,7 @@ export const tauriApi: Api = {
   startThread: (provider, project, message) => call<string>("start_thread", { provider, project, message }),
   sendMessage: (id, message) => call<void>("send_message", { id, message }),
   stopTurn: () => call<void>("stop_turn"),
+  stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   answerCard: (card, answer) => call<boolean>("answer_card", { card, answer }),
   runProbe: () => call<CapabilityMatrix>("run_probe"),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),

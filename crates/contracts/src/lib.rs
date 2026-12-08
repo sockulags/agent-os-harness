@@ -151,6 +151,12 @@ pub enum ThreadEvent {
     Error {
         message: String,
     },
+    /// The main agent delegated work; the worker waits for a free place.
+    WorkerQueued {
+        worker: String,
+        role: Role,
+        provider: String,
+    },
     /// A worker's session is up. `model` is what it runs on when the agent says so.
     WorkerStarted {
         worker: String,
@@ -611,6 +617,29 @@ pub enum ThreadItem {
     },
 }
 
+/// One worker in the thread view: its row, and its own transcript built like the main one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerRow {
+    pub id: String,
+    pub role: Role,
+    pub provider: String,
+    /// The model the session ran on, when the agent says.
+    pub model: Option<String>,
+    pub model_set: bool,
+    pub state: WorkerState,
+    /// The worker's last message, or why it failed or stopped.
+    pub report: Option<String>,
+    /// Files a builder changed, relative to the project.
+    pub files: Vec<String>,
+    pub items: Vec<ThreadItem>,
+    #[ts(type = "number")]
+    pub input_tokens: u64,
+    #[ts(type = "number")]
+    pub output_tokens: u64,
+}
+
 /// Everything the thread view shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -618,6 +647,8 @@ pub enum ThreadItem {
 pub struct ThreadView {
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,
+    /// The workers of every run in the thread, in the order they were delegated.
+    pub workers: Vec<WorkerRow>,
     pub run: RunState,
     /// A turn is running: Lucas can stop it but not send.
     pub turn_running: bool,

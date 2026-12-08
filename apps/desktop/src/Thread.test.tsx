@@ -17,6 +17,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
+    stopWorker: vi.fn(async () => undefined),
     answerCard: vi.fn(async () => true),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {
@@ -44,6 +45,49 @@ describe("thread view", () => {
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
     expect(screen.getByLabelText("Task list").querySelectorAll("li")).toHaveLength(4);
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
+  });
+
+  it("shows each worker as a row that opens its own transcript", async () => {
+    render(<App api={api()} initial={thread} />);
+
+    const workers = await screen.findByRole("region", { name: "Workers" });
+    const rows = within(workers).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain("builder");
+    expect(rows[0]?.textContent).toContain("codex · gpt-5.5-codex");
+    expect(rows[0]?.textContent).toContain("done");
+    expect(rows[0]?.textContent).toContain("2 files changed");
+    expect(rows[1]?.textContent).toContain("reviewer");
+    expect(rows[1]?.textContent).toContain("running");
+    expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    const transcript = screen.getByRole("region", { name: "Transcript of builder w1 on codex" });
+    expect(within(transcript).getByText("pnpm test serialize")).toBeTruthy();
+    expect(within(transcript).getByText("src/forms/serialize.test.ts")).toBeTruthy();
+    expect(within(transcript).getByText("9,400 in / 610 out")).toBeTruthy();
+    // The worker's tool calls stay out of the main agent's transcript.
+    expect(document.querySelectorAll('[data-kind="tool"]')).toHaveLength(4);
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide builder w1 on codex" }));
+    expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
+  });
+
+  it("stops a running worker from its row, and offers no stop for a finished one", async () => {
+    const calls = api();
+    render(<App api={calls} initial={thread} />);
+
+    await screen.findByRole("region", { name: "Workers" });
+    expect(screen.queryByRole("button", { name: "Stop builder w1 on codex" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop reviewer w2 on claude" }));
+    expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+  });
+
+  it("shows no workers section in a thread without workers", async () => {
+    render(<App api={api({ ...SAMPLE_THREAD, workers: [] })} initial={thread} />);
+
+    await screen.findByLabelText("Run");
+    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
   });
 
   it("answers a waiting card and stops a running turn", async () => {
