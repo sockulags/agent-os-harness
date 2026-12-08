@@ -32,6 +32,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         assert_eq!(load_from(&path).unwrap(), Settings::default());
+        assert!(
+            Settings::default()
+                .updates
+                .endpoint
+                .unwrap()
+                .ends_with("/releases/latest/download/latest.json")
+        );
 
         std::fs::write(
             &path,

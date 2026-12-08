@@ -170,8 +170,9 @@ pub struct LedgerEntry {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateSettings {
-    /// URL of the update manifest. Without one the app never checks for updates.
-    #[serde(default)]
+    /// URL of the update manifest: by default the latest GitHub release's `latest.json`. An
+    /// empty string, or null, turns update checks off.
+    #[serde(default = "default_endpoint")]
     pub endpoint: Option<String>,
     /// Seconds the app is open before it checks for an update.
     #[serde(default = "default_check_delay_seconds")]
@@ -183,10 +184,16 @@ fn default_check_delay_seconds() -> u64 {
     600
 }
 
+fn default_endpoint() -> Option<String> {
+    Some(
+        "https://github.com/sockulags/agent-os-harness/releases/latest/download/latest.json".into(),
+    )
+}
+
 impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
-            endpoint: None,
+            endpoint: default_endpoint(),
             check_delay_seconds: default_check_delay_seconds(),
         }
     }
