@@ -10,18 +10,25 @@ export const SAMPLE_META: ThreadMeta = {
   project: "C:\\code\\e-forms",
   createdAt: "2026-12-08T09:15:00.000Z",
   sessionId: "sess-1",
+  model: "default",
+  trust: "standard",
 };
 
 export const SAMPLE_THREAD: ThreadView = {
   meta: SAMPLE_META,
   items: [
     { type: "user", text: "Why does the address form lose the postcode?" },
-    { type: "plan", entries: ["playbooks/investigation.md", "Reproduce the lost postcode", "Find where it is dropped", "Answer"] },
     {
-      type: "harnessTool",
-      tool: "read_playbook",
-      arguments: '{"path":"playbooks/investigation.md"}',
-      result: "# Investigation\nLook before you change.",
+      type: "activity",
+      summary: "1 Harness call",
+      steps: [
+        {
+          type: "harnessTool",
+          tool: "read_playbook",
+          arguments: '{"path":"playbooks/investigation.md"}',
+          result: "# Investigation\nLook before you change.",
+        },
+      ],
     },
     {
       type: "gate",
@@ -31,15 +38,27 @@ export const SAMPLE_THREAD: ThreadView = {
       reason: "This run has not begun, so no file may change yet. Read the playbook file for the stage with read_playbook, then call begin_stage.",
     },
     {
-      type: "harnessTool",
-      tool: "begin_stage",
-      arguments: '{"journey":"it-is-broken","stage":"runtime-forensics","run":"lost-postcode"}',
-      result: "stage begun. Keep the task list current and continue.",
+      type: "activity",
+      summary: "1 Harness call",
+      steps: [
+        {
+          type: "harnessTool",
+          tool: "begin_stage",
+          arguments: '{"journey":"it-is-broken","stage":"runtime-forensics","run":"lost-postcode"}',
+          result: "stage begun. Keep the task list current and continue.",
+        },
+      ],
     },
     { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
-    { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
-    { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
-    { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
+    {
+      type: "activity",
+      summary: "read 1 file · 1 search · thought",
+      steps: [
+        { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
+        { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
+        { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
+      ],
+    },
     {
       type: "agent",
       text: "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
@@ -52,6 +71,7 @@ export const SAMPLE_THREAD: ThreadView = {
       answer: null,
     },
   ],
+  plan: ["playbooks/investigation.md", "Reproduce the lost postcode", "Find where it is dropped", "Answer"],
   workers: [
     {
       id: "w1",
@@ -63,8 +83,14 @@ export const SAMPLE_THREAD: ThreadView = {
       report: "Renamed the check to promoCode and added a test for the postcode.",
       files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
       items: [
-        { type: "tool", id: "b1", title: "Edit src/forms/serialize.ts", kind: "edit", status: "completed" },
-        { type: "tool", id: "b2", title: "pnpm test serialize", kind: "execute", status: "completed" },
+        {
+          type: "activity",
+          summary: "1 edit · ran 1 command",
+          steps: [
+            { type: "tool", id: "b1", title: "Edit src/forms/serialize.ts", kind: "edit", status: "completed" },
+            { type: "tool", id: "b2", title: "pnpm test serialize", kind: "execute", status: "completed" },
+          ],
+        },
         { type: "agent", text: "Renamed the check to promoCode and added a test for the postcode." },
       ],
       inputTokens: 9400,
@@ -79,7 +105,13 @@ export const SAMPLE_THREAD: ThreadView = {
       state: "running",
       report: null,
       files: [],
-      items: [{ type: "tool", id: "r1", title: "Read src/forms/serialize.ts", kind: "read", status: "completed" }],
+      items: [
+        {
+          type: "activity",
+          summary: "read 1 file",
+          steps: [{ type: "tool", id: "r1", title: "Read src/forms/serialize.ts", kind: "read", status: "completed" }],
+        },
+      ],
       inputTokens: 2100,
       outputTokens: 40,
     },
@@ -108,7 +140,34 @@ export const SAMPLE_THREAD: ThreadView = {
 };
 
 export const SAMPLE_CHOICES: MainAgentChoice[] = [
-  { provider: "claude", available: true, reason: null, mode: "default" },
-  { provider: "codex", available: true, reason: null, mode: "ask" },
-  { provider: "gemini", available: false, reason: "the probe found it not ready: `agy` was not found on PATH", mode: null },
+  {
+    provider: "claude",
+    available: true,
+    reason: null,
+    mode: "default",
+    models: [
+      { id: "default", name: "Opus 5.5" },
+      { id: "sonnet", name: "Sonnet 5.5" },
+    ],
+    defaultModel: "default",
+  },
+  {
+    provider: "codex",
+    available: true,
+    reason: null,
+    mode: "ask",
+    models: [
+      { id: "gpt-5.5-codex", name: "gpt-5.5-codex" },
+      { id: "gpt-5.5", name: "gpt-5.5" },
+    ],
+    defaultModel: "gpt-5.5-codex",
+  },
+  {
+    provider: "gemini",
+    available: false,
+    reason: "the probe found it not ready: `agy` was not found on PATH",
+    mode: null,
+    models: [],
+    defaultModel: null,
+  },
 ];

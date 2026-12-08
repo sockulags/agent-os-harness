@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use harness_acp::schema as acp;
 use harness_acp::{AgentConnection, AgentEvent};
-use harness_contracts::{Decision, GateSettings, ProviderDefinition, RunPhase, ThreadEvent};
+use harness_contracts::{Decision, GateSettings, ProviderDefinition, RunPhase, ThreadEvent, Trust};
 use harness_core::ledger::{Thread, ThreadStore};
 use harness_core::mcp::{McpServer, McpSession};
 use harness_core::run_gate::{AskFuture, Asker, RunConfig, RunGate, RunHub, TurnCheck};
@@ -55,6 +55,10 @@ fn git(project: &Path, args: &[&str]) {
 
 impl Scene {
     async fn new() -> Self {
+        Self::with_trust(Trust::Standard).await
+    }
+
+    async fn with_trust(trust: Trust) -> Self {
         let home = tempfile::tempdir().unwrap();
         let project = home.path().join("project");
         std::fs::create_dir_all(project.join("src")).unwrap();
@@ -92,6 +96,7 @@ impl Scene {
             project: project.clone(),
             work_skill: work,
             settings: GateSettings::default(),
+            trust,
         })
         .unwrap();
         let hub = RunHub::new(gate, record, asker.clone());
@@ -442,4 +447,42 @@ async fn rule_24_every_decision_and_tool_call_is_in_the_ledger() {
     let refusal = scene.gate_log().pop().unwrap();
     assert_eq!(refusal.1, Decision::Refused);
     assert!(!refusal.2.is_empty());
+}
+
+#[tokio::test]
+async fn rule_47_trust_ask_waits_for_every_change_and_command() {
+    let mut scene = Scene::with_trust(Trust::Ask).await;
+    scene
+        .asker
+        .answers
+        .lock()
+        .unwrap()
+        .extend(["Allow".to_owned(), "Refuse".to_owned()]);
+
+    assert_eq!(scene.say("run git status").await, "ran: git status");
+    let evidence = scene.file(".agent-os/evidence/notes.md");
+    assert_eq!(
+        scene.say(&format!("write {}", evidence.display())).await,
+        "permission refused"
+    );
+    assert!(!evidence.exists());
+    // The run rules come first: a refused change never reaches a card.
+    let code = scene.file("src/new.txt");
+    assert_eq!(
+        scene.say(&format!("write {}", code.display())).await,
+        "permission refused"
+    );
+    assert_eq!(scene.asker.asked.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn rule_47_trust_full_asks_nothing_but_keeps_the_run_rules() {
+    let mut scene = Scene::with_trust(Trust::Full).await;
+    assert_eq!(scene.say("run git merge main").await, "ran: git merge main");
+    let code = scene.file("src/new.txt");
+    assert_eq!(
+        scene.say(&format!("write {}", code.display())).await,
+        "permission refused"
+    );
+    assert!(scene.asker.asked.lock().unwrap().is_empty());
 }

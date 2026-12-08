@@ -6,6 +6,7 @@ import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { ThreadMeta } from "./contracts/ThreadMeta";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { Trust } from "./contracts/Trust";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { ThreadPage } from "./pages/ThreadPage";
@@ -21,6 +22,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
   const [threads, setThreads] = useState<ThreadMeta[]>([]);
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
+  const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [page, setPage] = useState<Page>(initial);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       (failure: unknown) => setMatrix({ state: "error", message: String(failure) }),
     );
     api.mainAgents().then(setChoices, () => setChoices([]));
+    api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
     refreshList();
   }, [api, refreshList]);
 
@@ -123,11 +126,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
+            defaultTrust={defaultTrust}
             error={error}
             onOpenProviders={() => open({ kind: "providers" })}
-            onStart={(provider, project, text) => {
+            onStart={(provider, project, text, model, trust) => {
               setError(null);
-              api.startThread(provider, project, text).then(
+              api.startThread(provider, project, text, model, trust).then(
                 (id) => {
                   refreshList();
                   open({ kind: "thread", id });

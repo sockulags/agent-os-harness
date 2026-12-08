@@ -10,6 +10,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     appVersion: async () => "1.2.3",
     probeMatrix: async () => matrix,
     themeOverride: async () => null,
+    defaultTrust: async () => "standard",
     mainAgents: async () => [],
     listThreads: async () => [],
     threadView: async () => {

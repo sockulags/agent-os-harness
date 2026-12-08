@@ -37,6 +37,8 @@ fn ready(provider: &str) -> ProviderReport {
         load_session: true,
         modes: vec!["default".into()],
         gate_mode: Some("default".into()),
+        models: Vec::new(),
+        default_model: None,
         checks: vec![CheckResult {
             id: CheckId::McpTool,
             title: CheckId::McpTool.title().into(),

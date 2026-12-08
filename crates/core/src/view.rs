@@ -1,21 +1,115 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    LedgerEntry, Role, RunState, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow,
-    WorkerState,
+    Decision, LedgerEntry, Role, RunState, ThreadEvent, ThreadItem, ThreadMeta, ThreadView,
+    WorkerRow, WorkerState,
 };
 
-/// A transcript being folded: the items and the tokens spent.
+/// A transcript being folded: the items, the latest task list and the tokens spent.
 #[derive(Default)]
 struct Fold {
     items: Vec<ThreadItem>,
+    plan: Vec<String>,
     input_tokens: u64,
     output_tokens: u64,
 }
 
+/// Spec 45: steps that go into an activity line rather than standing alone.
+fn is_step(item: &ThreadItem) -> bool {
+    match item {
+        ThreadItem::Tool { .. } | ThreadItem::HarnessTool { .. } | ThreadItem::Thought { .. } => {
+            true
+        }
+        ThreadItem::Gate { decision, .. } => *decision != Decision::Refused,
+        _ => false,
+    }
+}
+
+fn count(number: usize, one: &str, many: &str) -> Option<String> {
+    match number {
+        0 => None,
+        1 => Some(one.to_owned()),
+        _ => Some(many.replace('#', &number.to_string())),
+    }
+}
+
+/// "read 3 files · 2 edits · ran 1 command": what an activity line says.
+fn summary(steps: &[ThreadItem]) -> String {
+    let tools = |kinds: &[&str]| {
+        steps
+            .iter()
+            .filter(|step| matches!(step, ThreadItem::Tool { kind, .. } if kinds.contains(&kind.as_str())))
+            .count()
+    };
+    let known = [
+        "read", "edit", "delete", "move", "execute", "search", "fetch",
+    ];
+    let other = steps
+        .iter()
+        .filter(
+            |step| matches!(step, ThreadItem::Tool { kind, .. } if !known.contains(&kind.as_str())),
+        )
+        .count();
+    let harness = steps
+        .iter()
+        .filter(|step| matches!(step, ThreadItem::HarnessTool { .. }))
+        .count();
+    let thoughts = steps
+        .iter()
+        .filter(|step| matches!(step, ThreadItem::Thought { .. }))
+        .count();
+    let parts: Vec<String> = [
+        count(tools(&["read"]), "read 1 file", "read # files"),
+        count(tools(&["edit", "delete", "move"]), "1 edit", "# edits"),
+        count(tools(&["execute"]), "ran 1 command", "ran # commands"),
+        count(tools(&["search"]), "1 search", "# searches"),
+        count(tools(&["fetch"]), "1 fetch", "# fetches"),
+        count(other, "1 other step", "# other steps"),
+        count(harness, "1 Harness call", "# Harness calls"),
+        count(thoughts, "thought", "thought # times"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if parts.is_empty() {
+        "checked by the gate".to_owned()
+    } else {
+        parts.join(" · ")
+    }
+}
+
 impl Fold {
+    /// Adds an item, folding steps into the activity line they follow.
+    fn push(&mut self, item: ThreadItem) {
+        if is_step(&item) {
+            if let Some(ThreadItem::Activity { steps, .. }) = self.items.last_mut() {
+                steps.push(item);
+                return;
+            }
+            self.items.push(ThreadItem::Activity {
+                summary: String::new(),
+                steps: vec![item],
+            });
+        } else {
+            self.items.push(item);
+        }
+    }
+
+    /// The items with each activity line's summary written.
+    fn finish(mut self) -> Self {
+        for item in &mut self.items {
+            if let ThreadItem::Activity {
+                summary: text,
+                steps,
+            } = item
+            {
+                *text = summary(steps);
+            }
+        }
+        self
+    }
+
     fn take(&mut self, event: ThreadEvent) {
-        let items = &mut self.items;
         let item = match event {
             ThreadEvent::UserMessage { text } => ThreadItem::User { text },
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent { text },
@@ -32,15 +126,23 @@ impl Fold {
                 status,
             },
             ThreadEvent::ToolCallUpdate { id, status, title } => {
-                let earlier = items.iter_mut().rev().find_map(|item| match item {
-                    ThreadItem::Tool {
-                        id: known,
-                        title: known_title,
-                        status: known_status,
-                        ..
-                    } if *known == id => Some((known_title, known_status)),
-                    _ => None,
-                });
+                let earlier = self
+                    .items
+                    .iter_mut()
+                    .rev()
+                    .flat_map(|item| match item {
+                        ThreadItem::Activity { steps, .. } => steps.iter_mut().rev().collect(),
+                        other => vec![other],
+                    })
+                    .find_map(|item| match item {
+                        ThreadItem::Tool {
+                            id: known,
+                            title: known_title,
+                            status: known_status,
+                            ..
+                        } if *known == id => Some((known_title, known_status)),
+                        _ => None,
+                    });
                 match earlier {
                     Some((known_title, known_status)) => {
                         if let Some(title) = title {
@@ -59,7 +161,10 @@ impl Fold {
                     },
                 }
             }
-            ThreadEvent::Plan { entries } => ThreadItem::Plan { entries },
+            ThreadEvent::Plan { entries } => {
+                self.plan = entries;
+                return;
+            }
             ThreadEvent::Gate {
                 rule,
                 subject,
@@ -101,7 +206,7 @@ impl Fold {
                 answer: None,
             },
             ThreadEvent::CardAnswer { id, answer } => {
-                for item in items.iter_mut() {
+                for item in self.items.iter_mut() {
                     if let ThreadItem::Card {
                         id: known,
                         answer: slot,
@@ -129,7 +234,7 @@ impl Fold {
             | ThreadEvent::WorkerStarted { .. }
             | ThreadEvent::WorkerFinished { .. } => return,
         };
-        items.push(item);
+        self.push(item);
     }
 }
 
@@ -221,15 +326,18 @@ pub fn thread_view(
     let workers = workers
         .into_iter()
         .map(|Worker { mut row, fold }| {
+            let fold = fold.finish();
             row.items = fold.items;
             row.input_tokens = fold.input_tokens;
             row.output_tokens = fold.output_tokens;
             row
         })
         .collect();
+    let main = main.finish();
     ThreadView {
         meta,
         items: main.items,
+        plan: main.plan,
         workers,
         run,
         turn_running,
@@ -260,6 +368,8 @@ mod tests {
             project: None,
             created_at: "2026-12-08T00:00:00.000Z".into(),
             session_id: None,
+            model: None,
+            trust: Default::default(),
         };
         let entries = vec![
             entry(1, ThreadEvent::UserMessage { text: "hi".into() }),
@@ -314,11 +424,14 @@ mod tests {
         assert_eq!(view.items.len(), 3);
         assert_eq!(
             view.items[1],
-            ThreadItem::Tool {
-                id: "c1".into(),
-                title: "Read file".into(),
-                kind: "read".into(),
-                status: "completed".into(),
+            ThreadItem::Activity {
+                summary: "read 1 file".into(),
+                steps: vec![ThreadItem::Tool {
+                    id: "c1".into(),
+                    title: "Read file".into(),
+                    kind: "read".into(),
+                    status: "completed".into(),
+                }],
             }
         );
         assert!(
@@ -336,6 +449,8 @@ mod tests {
             project: None,
             created_at: "2026-12-08T00:00:00.000Z".into(),
             session_id: None,
+            model: None,
+            trust: Default::default(),
         };
         let tagged = |seq, worker: &str, event| LedgerEntry {
             worker: Some(worker.into()),
@@ -425,5 +540,86 @@ mod tests {
             (reviewer.role, reviewer.state),
             (Role::Reviewer, WorkerState::Queued)
         );
+    }
+
+    #[test]
+    fn folds_steps_between_messages_into_one_activity_line() {
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            trust: Default::default(),
+        };
+        let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
+            id: id.into(),
+            title: format!("{kind} {id}"),
+            kind: kind.into(),
+            status: "completed".into(),
+        };
+        let gate = |decision| ThreadEvent::Gate {
+            rule: "edit".into(),
+            subject: "Edit a.rs".into(),
+            decision,
+            reason: "because".into(),
+        };
+        let events = vec![
+            ThreadEvent::UserMessage { text: "go".into() },
+            ThreadEvent::Plan {
+                entries: vec!["one".into()],
+            },
+            ThreadEvent::AgentThought { text: "hm".into() },
+            tool("r1", "read"),
+            tool("r2", "read"),
+            ThreadEvent::ToolUse {
+                tool: "begin_stage".into(),
+                arguments: "{}".into(),
+                result: "begun".into(),
+            },
+            gate(Decision::Allowed),
+            tool("e1", "edit"),
+            tool("x1", "execute"),
+            gate(Decision::Refused),
+            tool("x2", "execute"),
+            ThreadEvent::Plan {
+                entries: vec!["one".into(), "two".into()],
+            },
+            ThreadEvent::AgentMessage {
+                text: "done".into(),
+            },
+        ];
+        let entries: Vec<LedgerEntry> = events
+            .into_iter()
+            .enumerate()
+            .map(|(index, event)| entry(index as u64 + 1, event))
+            .collect();
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        let shape: Vec<String> = view
+            .items
+            .iter()
+            .map(|item| match item {
+                ThreadItem::User { .. } => "user".to_owned(),
+                ThreadItem::Agent { .. } => "agent".to_owned(),
+                ThreadItem::Gate { decision, .. } => format!("gate {decision:?}"),
+                ThreadItem::Activity { summary, steps } => {
+                    format!("{summary} ({} steps)", steps.len())
+                }
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            [
+                "user",
+                "read 2 files · 1 edit · ran 1 command · 1 Harness call · thought (7 steps)",
+                "gate Refused",
+                "ran 1 command (1 steps)",
+                "agent",
+            ]
+        );
+        assert_eq!(view.plan, vec!["one".to_string(), "two".to_string()]);
     }
 }

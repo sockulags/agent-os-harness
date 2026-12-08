@@ -1,28 +1,42 @@
 import { useState } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
+import type { Trust } from "../contracts/Trust";
 import styles from "./ThreadPage.module.css";
 
 interface Props {
   choices: MainAgentChoice[];
-  onStart(provider: string, project: string | null, message: string): void;
+  defaultTrust: Trust;
+  onStart(provider: string, project: string | null, message: string, model: string | null, trust: Trust): void;
   error: string | null;
   onOpenProviders(): void;
 }
 
-export function NewThreadPage({ choices, onStart, error, onOpenProviders }: Props) {
+const TRUST: { value: Trust; label: string; note: string }[] = [
+  { value: "ask", label: "Ask me", note: "every change and every command waits for your yes" },
+  { value: "standard", label: "Standard", note: "risky commands (gate.confirmPatterns) wait for your yes" },
+  { value: "full", label: "Full", note: "nothing waits; the run rules still hold" },
+];
+
+export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders }: Props) {
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
+  const [models, setModels] = useState<Record<string, string>>({});
+  const [trust, setTrust] = useState<Trust | null>(null);
   const [project, setProject] = useState("");
   const [message, setMessage] = useState("");
   const chosen = provider ?? firstAvailable;
+  const choice = choices.find((known) => known.provider === chosen) ?? null;
+  // "" keeps the provider's own default.
+  const model = chosen ? (models[chosen] ?? "") : "";
+  const level = trust ?? defaultTrust;
   const ready = chosen !== null && message.trim() !== "";
   return (
     <form
       className={styles.newThread}
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready) onStart(chosen, project.trim() || null, message.trim());
+        if (ready) onStart(chosen, project.trim() || null, message.trim(), model || null, level);
       }}
     >
       <h2 className={styles.title}>New thread</h2>
@@ -37,20 +51,56 @@ export function NewThreadPage({ choices, onStart, error, onOpenProviders }: Prop
             first.
           </p>
         )}
-        {choices.map((choice) => (
-          <label key={choice.provider} className={styles.choice} data-available={choice.available}>
+        {choices.map((known) => (
+          <label key={known.provider} className={styles.choice} data-available={known.available}>
             <input
               type="radio"
               name="provider"
-              value={choice.provider}
-              disabled={!choice.available}
-              checked={chosen === choice.provider}
-              onChange={() => setProvider(choice.provider)}
+              value={known.provider}
+              disabled={!known.available}
+              checked={chosen === known.provider}
+              onChange={() => setProvider(known.provider)}
             />
-            <span className={styles.choiceName}>{choice.provider}</span>
-            <span className={styles.choiceNote}>
-              {choice.available ? `write turns in mode ${choice.mode ?? "default"}` : `cannot be main agent: ${choice.reason ?? ""}`}
-            </span>
+            <span className={styles.choiceName}>{known.provider}</span>
+            <span className={styles.choiceNote}>{known.available ? "" : `cannot be main agent: ${known.reason ?? ""}`}</span>
+          </label>
+        ))}
+      </fieldset>
+      {choice && choice.available && (
+        <label className={styles.field}>
+          <span>Model</span>
+          <select
+            className={styles.textInput}
+            value={model}
+            disabled={choice.models.length === 0}
+            onChange={(event) => setModels({ ...models, [choice.provider]: event.target.value })}
+          >
+            <option value="">
+              {choice.models.length === 0
+                ? "The provider's default (the probe saw no model choice)"
+                : `Provider default (${choice.models.find((option) => option.id === choice.defaultModel)?.name ?? choice.defaultModel ?? "the provider's"})`}
+            </option>
+            {choice.models.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <fieldset className={styles.fieldset}>
+        <legend>Trust</legend>
+        {TRUST.map((option) => (
+          <label key={option.value} className={styles.choice}>
+            <input
+              type="radio"
+              name="trust"
+              value={option.value}
+              checked={level === option.value}
+              onChange={() => setTrust(option.value)}
+            />
+            <span className={styles.choiceName}>{option.label}</span>
+            <span className={styles.choiceNote}>{option.note}</span>
           </label>
         ))}
       </fieldset>

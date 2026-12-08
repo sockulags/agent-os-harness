@@ -25,6 +25,30 @@ function short(text: string, length = 140): string {
   return line.length > length ? `${line.slice(0, length - 1)}…` : line;
 }
 
+/** `{"path":"a.md"}` reads as `a.md`: the values, without the JSON around them. */
+function argumentsLine(text: string): string {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return short(
+        Object.values(parsed as Record<string, unknown>)
+          .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
+          .join(" · "),
+        80,
+      );
+    }
+  } catch {
+    // Not JSON: shown as it is.
+  }
+  return short(text, 80);
+}
+
+const TRUST: Record<ThreadView["meta"]["trust"], string> = {
+  ask: "asks before every change",
+  standard: "asks before risky commands",
+  full: "asks nothing",
+};
+
 function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"] }) {
   switch (item.type) {
     case "user":
@@ -47,22 +71,22 @@ function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"
           <summary>
             <span className={styles.lineKind}>harness</span>
             <span className={styles.lineText}>
-              {item.tool} {short(item.arguments, 80)}
+              {item.tool} {argumentsLine(item.arguments)}
             </span>
           </summary>
           <pre className={styles.result}>{item.result}</pre>
         </details>
       );
-    case "plan":
+    case "activity":
       return (
-        <div className={styles.plan} aria-label="Task list">
-          <span className={styles.lineKind}>task list</span>
-          <ol>
-            {item.entries.map((entry, index) => (
-              <li key={index}>{entry}</li>
+        <details className={styles.activity} data-kind="activity">
+          <summary className={styles.activitySummary}>{item.summary}</summary>
+          <div className={styles.steps}>
+            {item.steps.map((step, index) => (
+              <Item key={index} item={step} onAnswer={onAnswer} />
             ))}
-          </ol>
-        </div>
+          </div>
+        </details>
       );
     case "gate":
       if (item.decision === "allowed") return null;
@@ -147,7 +171,7 @@ function Worker({
           <span className={styles.badge} data-state={worker.state}>
             {STATE[worker.state]}
           </span>
-          <span className={styles.workerFiles}>{files(worker.files.length)}</span>
+          <span className={styles.workerFiles}>{worker.role === "builder" ? files(worker.files.length) : ""}</span>
         </button>
         {live && (
           <button type="button" className={`${styles.button} ${styles.small}`} aria-label={`Stop ${label}`} onClick={onStop}>
@@ -202,6 +226,8 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error
         <h2 className={styles.title}>{view.meta.title}</h2>
         <p className={styles.meta}>
           {view.meta.provider}
+          {view.meta.model ? ` · ${view.meta.model}` : ""}
+          {` · ${TRUST[view.meta.trust]}`}
           {view.meta.project ? ` · ${view.meta.project}` : " · no project"}
           {` · ${view.inputTokens.toLocaleString("en")} in / ${view.outputTokens.toLocaleString("en")} out`}
         </p>
@@ -216,6 +242,16 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error
           )}
         </p>
       </header>
+      {view.plan.length > 0 && (
+        <details className={styles.plan} aria-label="Task list">
+          <summary className={styles.lineKind}>task list · {view.plan.length} steps</summary>
+          <ol>
+            {view.plan.map((entry, index) => (
+              <li key={index}>{entry}</li>
+            ))}
+          </ol>
+        </details>
+      )}
       {view.workers.length > 0 && (
         <section className={styles.workers} aria-label="Workers">
           <ul className={styles.workerList}>

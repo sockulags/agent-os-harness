@@ -249,6 +249,8 @@ pub async fn probe_provider(
         load_session: false,
         modes: Vec::new(),
         gate_mode: None,
+        models: Vec::new(),
+        default_model: None,
         checks: CheckId::ALL
             .iter()
             .map(|id| CheckResult {
@@ -479,6 +481,10 @@ impl Probe<'_> {
         let session = agent
             .new_session(&self.workspace, self.mcp_servers())
             .await?;
+        let (models, default_model) =
+            crate::workers::model_options(session.config_options.as_deref().unwrap_or_default());
+        self.report.models = models;
+        self.report.default_model = default_model;
         let write_mode = session
             .modes
             .as_ref()

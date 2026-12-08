@@ -9,6 +9,10 @@ import type { WorkerRow } from "./WorkerRow";
  */
 export type ThreadView = { meta: ThreadMeta, items: Array<ThreadItem>, 
 /**
+ * The main agent's latest task list.
+ */
+plan: Array<string>, 
+/**
  * The workers of every run in the thread, in the order they were delegated.
  */
 workers: Array<WorkerRow>, run: RunState, 

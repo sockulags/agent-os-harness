@@ -14,7 +14,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
-use harness_contracts::{Decision, GateSettings, RunPhase, RunState, ThreadEvent};
+use harness_contracts::{Decision, GateSettings, RunPhase, RunState, ThreadEvent, Trust};
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::Value;
@@ -86,6 +86,8 @@ pub struct RunConfig {
     /// The beta's `skills/work/` folder.
     pub work_skill: PathBuf,
     pub settings: GateSettings,
+    /// Spec 47: what waits for Lucas's yes.
+    pub trust: Trust,
 }
 
 /// The arguments of `begin_stage`.
@@ -393,6 +395,10 @@ impl RunGate {
     }
 
     /// Spec 23: the pattern a shell command matches, if it must wait for Lucas's yes.
+    pub fn trust(&self) -> Trust {
+        self.config.trust
+    }
+
     pub fn confirmation_for(&self, command: &str) -> Option<String> {
         self.patterns
             .iter()
@@ -872,29 +878,52 @@ impl HubInner {
     }
 
     async fn command(self: Arc<Self>, command: String) -> GateDecision {
-        let Some(pattern) = self.lock().confirmation_for(&command) else {
-            return GateDecision::Allow;
+        let (trust, pattern) = {
+            let gate = self.lock();
+            (gate.trust(), gate.confirmation_for(&command))
         };
-        let reason = format!("matches the pattern `{pattern}`");
-        (self.record)(gate_event("confirm", &command, Decision::Asked, &reason));
+        let reason = match (trust, pattern) {
+            (Trust::Full, _) | (Trust::Standard, None) => return GateDecision::Allow,
+            (Trust::Standard, Some(pattern)) => format!("matches the pattern `{pattern}`"),
+            (Trust::Ask, _) => "the thread's trust level asks before every command".to_owned(),
+        };
+        let question = format!("The agent wants to run `{command}`. Allow it?");
+        self.confirm(command, question, reason).await
+    }
+
+    /// Spec 47: at trust level ask, a change the run rules allow still waits for Lucas.
+    fn change_with_trust(self: Arc<Self>, paths: &[PathBuf], subject: String) -> GateFuture {
+        let decision = self.change(paths, &subject);
+        if decision != GateDecision::Allow || self.lock().trust() != Trust::Ask {
+            return Box::pin(async move { decision });
+        }
+        let question = format!("The agent wants to change files: {subject}. Allow it?");
+        let reason = "the thread's trust level asks before every change".to_owned();
+        Box::pin(self.confirm(subject, question, reason))
+    }
+
+    async fn confirm(
+        self: Arc<Self>,
+        subject: String,
+        question: String,
+        reason: String,
+    ) -> GateDecision {
+        (self.record)(gate_event("confirm", &subject, Decision::Asked, &reason));
         let answer = self
             .asker
-            .ask(
-                format!("The agent wants to run `{command}`. Allow it?"),
-                vec![ALLOW.into(), "Refuse".into()],
-            )
+            .ask(question, vec![ALLOW.into(), "Refuse".into()])
             .await;
         if answer == ALLOW {
             (self.record)(gate_event(
                 "confirm",
-                &command,
+                &subject,
                 Decision::Allowed,
                 "Lucas said yes",
             ));
             GateDecision::Allow
         } else {
-            let reason = "Lucas did not allow this command. Do not run it another way; say what you wanted to do and why.".to_owned();
-            (self.record)(gate_event("confirm", &command, Decision::Refused, &reason));
+            let reason = "Lucas did not allow this. Do not do it another way; say what you wanted to do and why.".to_owned();
+            (self.record)(gate_event("confirm", &subject, Decision::Refused, &reason));
             GateDecision::Refuse { reason }
         }
     }
@@ -926,8 +955,7 @@ impl Gate for RunHub {
             GateRequest::ReadFile { .. } => Box::pin(async { GateDecision::Allow }),
             GateRequest::WriteFile { path, .. } => {
                 let subject = format!("write {}", path.display());
-                let decision = hub.change(&[path], &subject);
-                Box::pin(async move { decision })
+                hub.change_with_trust(&[path], subject)
             }
             GateRequest::Permission(request) => {
                 let fields = &request.tool_call.fields;
@@ -940,8 +968,7 @@ impl Gate for RunHub {
                             .flatten()
                             .map(|location| location.path.clone())
                             .collect();
-                        let decision = hub.change(&paths, &title);
-                        Box::pin(async move { decision })
+                        hub.change_with_trust(&paths, title)
                     }
                     Some(acp::ToolKind::Execute) => {
                         let command = command_of(fields);
@@ -1029,6 +1056,7 @@ mod tests {
             project: project.to_path_buf(),
             work_skill: work,
             settings: GateSettings::default(),
+            trust: Default::default(),
         })
         .unwrap()
     }
@@ -1072,6 +1100,7 @@ mod tests {
             project: dir.path().to_path_buf(),
             work_skill: dir.path().to_path_buf(),
             settings,
+            trust: Default::default(),
         })
         .err()
         .unwrap();

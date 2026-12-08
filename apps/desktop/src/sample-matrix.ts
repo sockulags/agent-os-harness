@@ -39,6 +39,8 @@ export const SAMPLE_MATRIX: CapabilityMatrix = {
       loadSession: true,
       modes: ["default", "acceptEdits", "plan", "bypassPermissions"],
       gateMode: "default",
+      models: [{ id: "default", name: "Opus 5.5" }, { id: "sonnet", name: "Sonnet 5.5" }],
+      defaultModel: "default",
       checks: checks(
         ["pass", "pass", "pass", "pass", "pass", "pass", "pass", "pass"],
         [
@@ -65,6 +67,8 @@ export const SAMPLE_MATRIX: CapabilityMatrix = {
       loadSession: true,
       modes: ["read-only", "agent", "agent-full-access"],
       gateMode: null,
+      models: [],
+      defaultModel: null,
       checks: checks(
         ["pass", "pass", "pass", "pass", "pass", "pass", "pass", "fail"],
         [
@@ -91,6 +95,8 @@ export const SAMPLE_MATRIX: CapabilityMatrix = {
       loadSession: false,
       modes: [],
       gateMode: null,
+      models: [],
+      defaultModel: null,
       checks: checks(["error"], ["`agy` was not found on PATH"]),
       peakMemoryBytes: null,
       cpuTimeMs: null,

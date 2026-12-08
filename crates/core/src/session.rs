@@ -16,7 +16,8 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ProviderDefinition,
-    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, WorkerState,
+    ProviderStatus, RunPhase, RunRecord, RunState, Settings, ThreadEvent, ThreadView, Trust,
+    WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -168,6 +169,10 @@ pub fn main_agent_choices(
                 available: reason.is_none(),
                 reason,
                 mode: report.and_then(|report| report.gate_mode.clone()),
+                models: report
+                    .map(|report| report.models.clone())
+                    .unwrap_or_default(),
+                default_model: report.and_then(|report| report.default_model.clone()),
             }
         })
         .collect()
@@ -395,7 +400,20 @@ impl ThreadSession {
         project: Option<PathBuf>,
         message: &str,
     ) -> Result<(Self, TurnOutcome), SessionError> {
-        let mut session = Self::create(deps, provider, project, message)?;
+        let trust = deps.settings.threads.default_trust;
+        Self::start_with(deps, provider, project, message, None, trust).await
+    }
+
+    /// `start` with the model and trust level Lucas picked (spec 46, 47).
+    pub async fn start_with(
+        deps: SessionDeps,
+        provider: &str,
+        project: Option<PathBuf>,
+        message: &str,
+        model: Option<String>,
+        trust: Trust,
+    ) -> Result<(Self, TurnOutcome), SessionError> {
+        let mut session = Self::create(deps, provider, project, message, model, trust)?;
         let outcome = session.send(message).await?;
         Ok((session, outcome))
     }
@@ -407,6 +425,8 @@ impl ThreadSession {
         provider: &str,
         project: Option<PathBuf>,
         title_from: &str,
+        model: Option<String>,
+        trust: Trust,
     ) -> Result<Self, SessionError> {
         if let Some(project) = &project {
             deps.settings = crate::settings::for_project(&deps.settings, project)
@@ -432,9 +452,10 @@ impl ThreadSession {
             .take(80)
             .collect();
         let project_text = project.as_ref().map(|path| path.display().to_string());
-        let thread = deps
+        let mut thread = deps
             .store()
             .create(&title, provider, project_text.as_deref())?;
+        thread.set_choice(model, trust)?;
         let id = thread.meta().id.clone();
         let cwd = match project {
             Some(project) => project,
@@ -448,6 +469,7 @@ impl ThreadSession {
             project: cwd.clone(),
             work_skill: work_skill.clone(),
             settings: deps.settings.gate.clone(),
+            trust,
         })
         .map_err(SessionError::Gate)?;
         let mut session =
@@ -477,6 +499,7 @@ impl ThreadSession {
             project: cwd.clone(),
             work_skill: work_skill.clone(),
             settings: deps.settings.gate.clone(),
+            trust: meta.trust,
         };
         let gate = match thread.run_state()? {
             Some(state) => RunGate::resume(config, state),
@@ -720,7 +743,7 @@ impl ThreadSession {
         )?);
         agent.initialize().await?;
         let known = lock(&self.thread).meta().session_id.clone();
-        let (session, current) = match known {
+        let (session, current, options) = match known {
             Some(id) => {
                 let session = acp::SessionId::new(id);
                 let loaded = agent
@@ -728,7 +751,11 @@ impl ThreadSession {
                     .await?;
                 // The agent replays the conversation; the ledger has it already.
                 while events.try_recv().is_ok() {}
-                (session, loaded.modes.map(|modes| modes.current_mode_id))
+                (
+                    session,
+                    loaded.modes.map(|modes| modes.current_mode_id),
+                    loaded.config_options,
+                )
             }
             None => {
                 let created = agent.new_session(&self.cwd, self.mcp_servers()?).await?;
@@ -740,9 +767,20 @@ impl ThreadSession {
                 (
                     created.session_id,
                     created.modes.map(|modes| modes.current_mode_id),
+                    created.config_options,
                 )
             }
         };
+        let wanted = lock(&self.thread).meta().model.clone();
+        if wanted.is_some() {
+            crate::workers::choose_model(
+                &agent,
+                &session,
+                options.as_deref().unwrap_or_default(),
+                wanted.as_deref(),
+            )
+            .await;
+        }
         if let Some(mode) = &self.mode
             && current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str())
         {

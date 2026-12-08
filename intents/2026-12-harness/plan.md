@@ -1,7 +1,7 @@
 ---
 intent: 2026-12-harness
-rev: 3
-built_on: spec@3
+rev: 4
+built_on: spec@4
 status: draft
 source: files
 ---
@@ -231,6 +231,18 @@ Ground truth: `cargo test`: the fake agent sees the extra server in `session/new
 named and not for others.
 Dependencies: U14.
 
+### U20 Compact thread, model and trust at thread start
+
+Outcome: the activity folding and the single task list of spec 45; model and trust pickers on
+the new-thread page, kept in the thread's meta and applied by the session (spec 46, 47). The
+probe records the models each provider offers.
+Boundaries: the folding and the counts are done by the core's view, not by the UI. Role models
+stay in settings until phase 3.
+Acceptance: spec 45 to 47.
+Ground truth: `cargo test` for the view's folding, the model set on start and on load, and the
+three trust levels; UI tests for the activity line and the pickers; screenshots light and dark.
+Dependencies: U17.
+
 ### U19 Phase 2 check on Lucas's machine
 
 Outcome: a `feature` journey in e-forms delivered to a pull request with builder and reviewer on
@@ -238,4 +250,4 @@ different providers, recorded in `docs/phase-gates.md` with date and versions.
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 2 ground truth.
 Ground truth: the recorded run and its pull request.
-Dependencies: U15, U16, U17. Lucas runs it on the release that carries them.
+Dependencies: U15, U16, U17, U20. Lucas runs it on the release that carries them.
