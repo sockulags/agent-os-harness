@@ -351,7 +351,7 @@ pub fn tools() -> Value {
     ])
 }
 
-/// The main agent's tools in phase 2: phase 1's and those that run workers.
+/// The main agent's tools: phase 1's, those that run workers, and the settings tools.
 pub fn thread_tools() -> Value {
     let mut all = tools();
     let more = json!([
@@ -401,6 +401,25 @@ pub fn thread_tools() -> Value {
                 "type": "object",
                 "properties": {"id": {"type": "string"}},
                 "required": ["id"],
+            },
+        },
+        {
+            "name": "read_settings",
+            "description": "The thread's settings as Harness uses them, which keys come from the project's .harness/settings.json, and where both files are.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "change_setting",
+            "description": "Change one Harness setting. Harness checks the value, writes it, logs it with your reason, and Lucas can undo it from the thread. The thread uses it from its next turn; new workers from their next delegate. Provider connections and the keys in settings.lockedKeys cannot be changed.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "key": {"type": "string", "description": "A dotted path such as roles.builder.provider."},
+                    "value": {"description": "The new value as JSON; null removes the key so the default or the global value applies."},
+                    "reason": {"type": "string", "description": "Why, for the settings log."},
+                    "scope": {"type": "string", "enum": ["global", "project"], "description": "global is ~/.harness/settings.json (the default); project is the thread's .harness/settings.json."},
+                },
+                "required": ["key", "value", "reason"],
             },
         },
     ]);

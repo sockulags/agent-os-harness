@@ -20,6 +20,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     sendMessage: async () => undefined,
     stopTurn: async () => undefined,
     stopWorker: async () => undefined,
+    undoSetting: async () => undefined,
     answerCard: async () => false,
     onThreadChanged: () => () => undefined,
     runProbe: async () => {

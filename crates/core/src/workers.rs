@@ -61,6 +61,8 @@ struct Entry {
 
 struct Inner {
     context: WorkerContext,
+    /// Spec 52: replaced when the settings change; read at each `delegate`.
+    settings: Mutex<Settings>,
     slots: Arc<Semaphore>,
     table: Mutex<BTreeMap<String, Entry>>,
     changed: Notify,
@@ -75,12 +77,31 @@ impl Workers {
     pub fn new(context: WorkerContext) -> Self {
         let parallel = context.settings.workers.max_parallel.max(1) as usize;
         Self(Arc::new(Inner {
+            settings: Mutex::new(context.settings.clone()),
             context,
             slots: Arc::new(Semaphore::new(parallel)),
             table: Mutex::default(),
             changed: Notify::new(),
             next: AtomicU64::new(1),
         }))
+    }
+
+    /// The thread's settings as they are now.
+    pub fn settings(&self) -> Settings {
+        self.0
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Spec 52: workers started from now on use these settings.
+    pub fn set_settings(&self, settings: Settings) {
+        *self
+            .0
+            .settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
     }
 
     /// Starts worker ids after the `count` workers a reopened thread already had.
@@ -103,7 +124,7 @@ impl Workers {
 
     /// Spec 36: removes finished builders' worktrees when the run ends, unless they are kept.
     pub fn run_ended(&self) {
-        if self.0.context.settings.workers.keep_worktrees {
+        if self.settings().workers.keep_worktrees {
             return;
         }
         let trees: Vec<Worktree> = self
@@ -133,9 +154,9 @@ impl Workers {
         if brief.trim().is_empty() {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
-        let assignment =
-            crate::settings::role_assignment(&context.settings, role, &context.main_provider);
-        if role == Role::Reviewer && context.settings.roles.reviewer_other_provider {
+        let settings = self.settings();
+        let assignment = crate::settings::role_assignment(&settings, role, &context.main_provider);
+        if role == Role::Reviewer && settings.roles.reviewer_other_provider {
             let clash = self.table().values().any(|entry| {
                 entry.status.role == Role::Builder && entry.status.provider == assignment.provider
             });
@@ -170,7 +191,7 @@ impl Workers {
                 assignment.provider
             ));
         }
-        crate::mcp::extra_servers(&context.settings.mcp_servers, role.into())?;
+        crate::mcp::extra_servers(&settings.mcp_servers, role.into())?;
         let prompt = worker_prompt(&context.work_skill, role, brief)?;
 
         let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
@@ -309,6 +330,7 @@ impl Workers {
         prompt: &str,
     ) -> Result<String, String> {
         let context = &self.0.context;
+        let settings = self.settings();
         let record = Arc::clone(&context.record);
         let worker = id.to_owned();
         let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
@@ -316,7 +338,7 @@ impl Workers {
             assignment.role,
             &context.project,
             cwd,
-            &context.settings,
+            &settings,
             Arc::clone(&tagged),
         )?;
         let tools = context
@@ -338,7 +360,7 @@ impl Workers {
                 .map_err(|error| error.to_string())?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
             servers.extend(crate::mcp::extra_servers(
-                &context.settings.mcp_servers,
+                &settings.mcp_servers,
                 assignment.role.into(),
             )?);
             let created = agent
@@ -425,7 +447,7 @@ impl Workers {
 
     /// Spec 32: the workers' states, once all have finished or `workers.waitSeconds` passed.
     pub async fn wait(&self, ids: &[String]) -> Vec<Result<WorkerStatus, String>> {
-        let limit = Duration::from_secs(self.0.context.settings.workers.wait_seconds);
+        let limit = Duration::from_secs(self.settings().workers.wait_seconds);
         self.wait_until(ids, limit, |statuses| {
             statuses
                 .iter()

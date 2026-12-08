@@ -11,6 +11,7 @@ interface Props {
   onStop(): void;
   onAnswer(card: string, answer: string): void;
   onStopWorker(worker: string): void;
+  onUndoSetting(change: number): void;
   error: string | null;
 }
 
@@ -49,7 +50,19 @@ const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   full: "asks nothing",
 };
 
-function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"] }) {
+/** `"a"` reads as a, and a missing value as unset. */
+function settingValue(json: string | null): string {
+  if (json === null) return "unset";
+  return short(json.startsWith('"') ? (JSON.parse(json) as string) : json, 60);
+}
+
+interface ItemProps {
+  item: ThreadItem;
+  onAnswer: Props["onAnswer"];
+  onUndo?: Props["onUndoSetting"];
+}
+
+function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
       return <div className={`${styles.bubble} ${styles.user}`}>{item.text}</div>;
@@ -83,7 +96,7 @@ function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"
           <summary className={styles.activitySummary}>{item.summary}</summary>
           <div className={styles.steps}>
             {item.steps.map((step, index) => (
-              <Item key={index} item={step} onAnswer={onAnswer} />
+              <Item key={index} item={step} onAnswer={onAnswer} onUndo={onUndo} />
             ))}
           </div>
         </details>
@@ -129,6 +142,34 @@ function Item({ item, onAnswer }: { item: ThreadItem; onAnswer: Props["onAnswer"
           {item.message}
         </div>
       );
+    case "setting": {
+      const { change, undoneBy } = item;
+      return (
+        <div className={styles.setting} role="note" aria-label={`Setting ${change.key} changed`}>
+          <div className={styles.settingHead}>
+            <span className={styles.lineKind}>setting</span>
+            <span className={styles.lineText}>
+              {change.undoes === null ? (
+                <>
+                  <code>{change.key}</code> {settingValue(change.before)} → {settingValue(change.after)}
+                </>
+              ) : (
+                <>
+                  Undid change {change.undoes}: <code>{change.key}</code> is {settingValue(change.after)} again
+                </>
+              )}
+            </span>
+            {change.undoes === null && undoneBy === null && onUndo ? (
+              <button type="button" className={styles.button} onClick={() => onUndo(change.id)}>
+                Undo
+              </button>
+            ) : null}
+            {undoneBy !== null ? <span className={styles.lineStatus}>undone</span> : null}
+          </div>
+          {change.undoes === null ? <p className={styles.settingReason}>{change.reason}</p> : null}
+        </div>
+      );
+    }
   }
 }
 
@@ -204,7 +245,7 @@ function Worker({
   );
 }
 
-export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error }: Props) {
+export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error }: Props) {
   const [draft, setDraft] = useState("");
   const [openWorker, setOpenWorker] = useState<string | null>(null);
   const { run } = view;
@@ -274,7 +315,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, error
       )}
       <div className={styles.items} ref={itemsRef}>
         {view.items.map((item, index) => (
-          <Item key={index} item={item} onAnswer={onAnswer} />
+          <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
         ))}
       </div>
       <footer className={styles.composer}>

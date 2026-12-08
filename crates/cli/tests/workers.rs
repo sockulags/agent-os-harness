@@ -678,3 +678,93 @@ async fn an_extra_mcp_server_needs_a_command_or_a_url() {
     );
     session.close().await;
 }
+
+/// U23 ground truth: the main agent changes a setting, the thread uses it from its next turn,
+/// and Lucas undoes it from the thread.
+#[tokio::test]
+async fn a_setting_the_main_agent_changes_holds_from_the_next_turn_and_can_be_undone() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    std::fs::create_dir_all(&deps.home).unwrap();
+    std::fs::write(
+        deps.home.join("settings.json"),
+        json!({"agentOs": {"path": world.beta.display().to_string()}}).to_string(),
+    )
+    .unwrap();
+    let begin = call(
+        "begin_stage",
+        json!({"journey": "something-new", "stage": "feature", "run": "s1"}),
+    );
+    let script = [
+        "plan: playbooks/feature.md".to_owned(),
+        call(
+            "change_setting",
+            json!({"key": "mcp.port", "value": 9, "reason": "try"}),
+        ),
+        call(
+            "change_setting",
+            json!({"key": "workers.maxParallel", "value": "many", "reason": "try"}),
+        ),
+        call(
+            "change_setting",
+            json!({"key": "checks.commands.hello", "value": "echo hello from settings", "reason": "the project's smoke check", "scope": "project"}),
+        ),
+        begin.clone(),
+        call("run_check", json!({"name": "hello"})),
+        call("read_settings", json!({})),
+    ]
+    .join("\n");
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    let first = agent_text(&world.entries(&session), None).join("\n");
+    assert!(first.contains("`mcp.port` is locked"), "{first}");
+    assert!(first.contains("`workers.maxParallel` cannot be"), "{first}");
+    assert!(
+        first.contains("Change 1: `checks.commands.hello`"),
+        "{first}"
+    );
+    assert!(
+        first.contains("no checks are set"),
+        "the change waits for the next turn: {first}"
+    );
+    assert!(
+        first.contains(
+            r#""fromProjectFile": [
+    "checks.commands.hello"
+  ]"#
+        ),
+        "{first}"
+    );
+
+    session
+        .send(&call("run_check", json!({"name": "hello"})))
+        .await
+        .unwrap();
+    let second = agent_text(&world.entries(&session), None).join("\n");
+    assert!(second.contains("hello from settings"), "{second}");
+
+    let undone =
+        harness_core::session::undo_setting(&deps, &session.id(), 1, Some(session.hub())).unwrap();
+    assert_eq!(undone.undoes, Some(1));
+    let view = session.view().unwrap();
+    let lines: Vec<(u64, Option<u64>)> = view
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            harness_contracts::ThreadItem::Setting { change, undone_by } => {
+                Some((change.id, *undone_by))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines, [(1, Some(2)), (2, None)]);
+    session
+        .send(&call("run_check", json!({"name": "hello"})))
+        .await
+        .unwrap();
+    let third = agent_text(&world.entries(&session), None).join("\n");
+    let after_undo = &third[third.find("hello from settings").unwrap()..];
+    assert!(after_undo.contains("no checks are set"), "{third}");
+}

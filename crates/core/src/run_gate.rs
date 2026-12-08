@@ -126,6 +126,19 @@ pub struct RunGate {
     state: RunState,
 }
 
+fn compile(settings: &GateSettings) -> Result<Vec<Regex>, String> {
+    settings
+        .confirm_patterns
+        .iter()
+        .map(|pattern| {
+            RegexBuilder::new(pattern)
+                .case_insensitive(true)
+                .build()
+                .map_err(|error| format!("gate.confirmPatterns has a bad pattern: {error}"))
+        })
+        .collect()
+}
+
 pub(crate) fn gate_event(
     rule: &str,
     subject: &str,
@@ -211,7 +224,11 @@ fn git(project: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Files that differ from HEAD in the working tree, leaving out evidence and plans.
+/// The project's Harness settings: Harness and Lucas change them, not the work (spec 48).
+pub const PROJECT_SETTINGS: &str = ".harness/settings.json";
+
+/// Files that differ from HEAD in the working tree, leaving out evidence, plans and the
+/// project's Harness settings.
 fn changed_files(project: &Path) -> Vec<PathBuf> {
     let mut args = vec![
         "status",
@@ -221,7 +238,8 @@ fn changed_files(project: &Path) -> Vec<PathBuf> {
         "--",
         ":(top)",
     ];
-    let excludes: Vec<String> = std::iter::once(EVIDENCE)
+    let excludes: Vec<String> = [EVIDENCE, PROJECT_SETTINGS]
+        .into_iter()
         .chain(PLAN_PATHS)
         .map(|name| format!(":(top,exclude){name}"))
         .collect();
@@ -272,17 +290,7 @@ impl RunGate {
 
     /// Continues a run from its saved state.
     pub fn resume(config: RunConfig, state: RunState) -> Result<Self, String> {
-        let patterns = config
-            .settings
-            .confirm_patterns
-            .iter()
-            .map(|pattern| {
-                RegexBuilder::new(pattern)
-                    .case_insensitive(true)
-                    .build()
-                    .map_err(|error| format!("gate.confirmPatterns has a bad pattern: {error}"))
-            })
-            .collect::<Result<_, _>>()?;
+        let patterns = compile(&config.settings)?;
         let project = real(&config.project);
         Ok(Self {
             config,
@@ -294,6 +302,13 @@ impl RunGate {
 
     pub fn state(&self) -> &RunState {
         &self.state
+    }
+
+    /// Spec 52: the gate's settings after a change; the run itself goes on.
+    pub fn set_settings(&mut self, settings: GateSettings) -> Result<(), String> {
+        self.patterns = compile(&settings)?;
+        self.config.settings = settings;
+        Ok(())
     }
 
     fn evidence(&self) -> PathBuf {
@@ -827,6 +842,11 @@ impl RunHub {
         let config = gate.config.clone();
         *gate = RunGate::open(config)?;
         Ok(())
+    }
+
+    /// Spec 52: the gate's settings after a change.
+    pub fn set_settings(&self, settings: GateSettings) -> Result<(), String> {
+        self.0.lock().set_settings(settings)
     }
 
     /// A reviewer worker started; the code rule counts it.

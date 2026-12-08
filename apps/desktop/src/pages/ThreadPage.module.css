@@ -441,3 +441,25 @@ details.line summary {
   text-decoration: underline;
   cursor: pointer;
 }
+
+.setting {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  font-size: var(--text-sm);
+}
+
+.settingHead {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.settingHead .button {
+  margin-left: auto;
+}
+
+.settingReason {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+}

@@ -15,6 +15,7 @@ export const previewApi: Api = {
   sendMessage: async () => undefined,
   stopTurn: async () => undefined,
   stopWorker: async () => undefined,
+  undoSetting: async () => undefined,
   answerCard: async () => true,
   runProbe: async () => SAMPLE_MATRIX,
   onProbeProgress: () => () => undefined,

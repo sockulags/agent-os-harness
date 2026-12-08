@@ -90,6 +90,7 @@ pub fn run() {
             threads::stop_turn,
             threads::default_trust,
             threads::stop_worker,
+            threads::undo_setting,
             threads::answer_card,
             threads::run_probe
         ])

@@ -285,6 +285,10 @@ pub enum ThreadEvent {
         #[serde(default)]
         files: Vec<String>,
     },
+    /// Spec 51: a setting changed from this thread, by its main agent or by Lucas's Undo.
+    SettingChanged {
+        change: SettingChange,
+    },
 }
 
 /// Where a worker is.
@@ -781,6 +785,12 @@ pub enum ThreadItem {
     },
     Error {
         message: String,
+    },
+    /// Spec 51: a settings change, with Undo until a later change in this thread undoes it.
+    Setting {
+        change: SettingChange,
+        #[ts(type = "number | null")]
+        undone_by: Option<u64>,
     },
 }
 

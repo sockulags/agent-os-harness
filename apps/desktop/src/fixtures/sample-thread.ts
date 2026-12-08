@@ -65,6 +65,22 @@ export const SAMPLE_THREAD: ThreadView = {
       text: "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
     },
     {
+      type: "setting",
+      change: {
+        id: 4,
+        at: "2026-12-08T10:12:00Z",
+        thread: "t-20261208-0001",
+        scope: "project",
+        file: "C:/code/e-forms/.harness/settings.json",
+        key: "checks.commands.forms",
+        before: null,
+        after: '"pnpm test forms"',
+        reason: "The forms tests are the check for this kind of bug.",
+        undoes: null,
+      },
+      undoneBy: null,
+    },
+    {
       type: "card",
       id: "card-1",
       question: "The agent wants to run `git push --force origin main`. Allow it?",
