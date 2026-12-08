@@ -94,6 +94,65 @@ pub enum Trust {
     Full,
 }
 
+/// The `settings` settings section: what changes to settings may touch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsSettings {
+    /// Keys `change_setting` refuses, with everything under them (spec 49).
+    #[serde(default = "default_locked_keys")]
+    pub locked_keys: Vec<String>,
+}
+
+fn default_locked_keys() -> Vec<String> {
+    vec!["updates".into(), "mcp".into()]
+}
+
+impl Default for SettingsSettings {
+    fn default() -> Self {
+        Self {
+            locked_keys: default_locked_keys(),
+        }
+    }
+}
+
+/// Which settings file a change goes to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingScope {
+    /// `~/.harness/settings.json`.
+    #[default]
+    Global,
+    /// The project's `.harness/settings.json`.
+    Project,
+}
+
+/// One line of `~/.harness/settings-log.jsonl` (spec 50).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingChange {
+    /// Counts from 1.
+    #[ts(type = "number")]
+    pub id: u64,
+    pub at: String,
+    /// The thread whose main agent made the change; none when Lucas made it.
+    pub thread: Option<String>,
+    pub scope: SettingScope,
+    /// The settings file that changed.
+    pub file: String,
+    /// A dotted path such as `roles.builder.provider`.
+    pub key: String,
+    /// The value in the file before and after, as JSON; none when the file did not set it.
+    pub before: Option<String>,
+    pub after: Option<String>,
+    pub reason: String,
+    /// The change this one undoes.
+    #[ts(type = "number | null")]
+    pub undoes: Option<u64>,
+}
+
 /// The `threads` settings section.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -353,6 +412,8 @@ pub struct Settings {
     pub checks: ChecksSettings,
     #[serde(default)]
     pub threads: ThreadsSettings,
+    #[serde(default)]
+    pub settings: SettingsSettings,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
     #[serde(default)]
     pub mcp_servers: Vec<ExtraMcpServer>,
