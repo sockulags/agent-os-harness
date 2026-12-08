@@ -1,9 +1,9 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use harness_contracts::{CapabilityMatrix, ProviderDefinition, VERSION};
 use harness_core::mcp::McpServer;
-use harness_core::{matrix, paths, probe, providers, release, settings};
+use harness_core::{matrix, probe, providers, release, settings};
 
 const USAGE: &str = "usage:
   harness --version
@@ -120,40 +120,27 @@ fn run_probe(args: &[String]) -> ExitCode {
         }
     };
     let log = |line: &str| eprintln!("{line}");
-    let reports = runtime.block_on(async {
+    let capability = runtime.block_on(async {
         let mcp = McpServer::start(&settings.mcp)
             .await
             .map_err(|error| format!("could not start the MCP server: {error}"))?;
-        let mut reports = Vec::new();
-        for provider in &selected {
-            reports.push(probe::probe_provider(provider, &settings.probe, &mcp, &log).await);
-        }
-        Ok::<_, String>(reports)
+        Ok::<_, String>(probe::probe_all(&selected, &settings.probe, &mcp, &log).await)
     });
-    let reports = match reports {
-        Ok(reports) => reports,
+    let capability = match capability {
+        Ok(capability) => capability,
         Err(error) => {
             eprintln!("{error}");
             return ExitCode::FAILURE;
         }
-    };
-
-    let capability = CapabilityMatrix {
-        date: matrix::today(),
-        os: std::env::consts::OS.into(),
-        harness_version: VERSION.into(),
-        providers: reports,
     };
     if let Err(error) = write_outputs(&parsed.out, &capability) {
         eprintln!("{error}");
         return ExitCode::FAILURE;
     }
     println!("wrote {}", parsed.out.display());
-    if let Some(latest) = paths::latest_probe() {
-        match write_json(&latest, &capability) {
-            Ok(()) => println!("the app now shows this probe ({})", latest.display()),
-            Err(error) => eprintln!("{error}"),
-        }
+    match probe::save_latest(&capability) {
+        Ok(latest) => println!("the app now shows this probe ({})", latest.display()),
+        Err(error) => eprintln!("{error}"),
     }
     ExitCode::SUCCESS
 }
@@ -166,21 +153,7 @@ fn write_outputs(out: &PathBuf, capability: &CapabilityMatrix) -> Result<(), Str
     }
     std::fs::write(out, matrix::render(capability))
         .map_err(|error| format!("could not write {}: {error}", out.display()))?;
-    write_json(&out.with_extension("json"), capability)
-}
-
-fn write_json(path: &Path, capability: &CapabilityMatrix) -> Result<(), String> {
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
-    }
-    let json = serde_json::to_string_pretty(capability)
-        .map_err(|error| format!("could not encode the matrix: {error}"))?;
-    std::fs::write(path, json + "\n")
-        .map_err(|error| format!("could not write {}: {error}", path.display()))
+    probe::write_json(&out.with_extension("json"), capability)
 }
 
 fn fail(message: impl std::fmt::Display) -> ExitCode {

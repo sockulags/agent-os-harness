@@ -15,6 +15,10 @@ export interface Api {
   sendMessage(id: string, message: string): Promise<void>;
   stopTurn(): Promise<void>;
   answerCard(card: string, answer: string): Promise<boolean>;
+  /** Probes every provider again; the result also becomes the latest probe. */
+  runProbe(): Promise<CapabilityMatrix>;
+  /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
+  onProbeProgress(callback: (line: string) => void): () => void;
   /** Calls back with a thread's id whenever its ledger grows. Returns the unsubscribe. */
   onThreadChanged(callback: (id: string) => void): () => void;
 }
@@ -39,18 +43,22 @@ export const tauriApi: Api = {
   sendMessage: (id, message) => call<void>("send_message", { id, message }),
   stopTurn: () => call<void>("stop_turn"),
   answerCard: (card, answer) => call<boolean>("answer_card", { card, answer }),
-  onThreadChanged(callback) {
-    let stop: (() => void) | null = null;
-    let stopped = false;
-    void import("@tauri-apps/api/event").then(({ listen }) =>
-      listen<string>("thread-changed", (event) => callback(event.payload)).then((unlisten) => {
-        if (stopped) unlisten();
-        else stop = unlisten;
-      }),
-    );
-    return () => {
-      stopped = true;
-      stop?.();
-    };
-  },
+  runProbe: () => call<CapabilityMatrix>("run_probe"),
+  onThreadChanged: (callback) => listenTo("thread-changed", callback),
+  onProbeProgress: (callback) => listenTo("probe-progress", callback),
 };
+
+function listenTo(event: string, callback: (payload: string) => void): () => void {
+  let stop: (() => void) | null = null;
+  let stopped = false;
+  void import("@tauri-apps/api/event").then(({ listen }) =>
+    listen<string>(event, (message) => callback(message.payload)).then((unlisten) => {
+      if (stopped) unlisten();
+      else stop = unlisten;
+    }),
+  );
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
