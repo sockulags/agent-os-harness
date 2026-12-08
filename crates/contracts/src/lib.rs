@@ -217,6 +217,181 @@ pub struct Settings {
     pub agent_os: AgentOsSettings,
     #[serde(default)]
     pub gate: GateSettings,
+    #[serde(default)]
+    pub roles: RolesSettings,
+    #[serde(default)]
+    pub workers: WorkersSettings,
+    #[serde(default)]
+    pub checks: ChecksSettings,
+}
+
+/// A worker's kind of task, as the agent-os beta's `roles.md` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    Reader,
+    Builder,
+    Verifier,
+    Reviewer,
+    Judge,
+}
+
+impl Role {
+    pub const ALL: [Role; 5] = [
+        Role::Reader,
+        Role::Builder,
+        Role::Verifier,
+        Role::Reviewer,
+        Role::Judge,
+    ];
+
+    /// The name the beta uses, also the file name under `workers/`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Reader => "reader",
+            Role::Builder => "builder",
+            Role::Verifier => "verifier",
+            Role::Reviewer => "reviewer",
+            Role::Judge => "judge",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Role> {
+        Role::ALL.into_iter().find(|role| role.name() == name)
+    }
+}
+
+/// Where one role runs. Both fields are optional: no provider means the main agent's provider,
+/// no model means the provider's default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleSetting {
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+}
+
+/// The `roles` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RolesSettings {
+    #[serde(default)]
+    pub reader: Option<RoleSetting>,
+    #[serde(default)]
+    pub builder: Option<RoleSetting>,
+    #[serde(default)]
+    pub verifier: Option<RoleSetting>,
+    #[serde(default)]
+    pub reviewer: Option<RoleSetting>,
+    #[serde(default)]
+    pub judge: Option<RoleSetting>,
+    /// A reviewer may not run on the provider of a builder in the same run.
+    #[serde(default = "yes")]
+    pub reviewer_other_provider: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for RolesSettings {
+    fn default() -> Self {
+        Self {
+            reader: None,
+            builder: None,
+            verifier: None,
+            reviewer: None,
+            judge: None,
+            reviewer_other_provider: true,
+        }
+    }
+}
+
+impl RolesSettings {
+    pub fn get(&self, role: Role) -> Option<&RoleSetting> {
+        match role {
+            Role::Reader => self.reader.as_ref(),
+            Role::Builder => self.builder.as_ref(),
+            Role::Verifier => self.verifier.as_ref(),
+            Role::Reviewer => self.reviewer.as_ref(),
+            Role::Judge => self.judge.as_ref(),
+        }
+    }
+}
+
+/// The `workers` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkersSettings {
+    /// Workers running at once; more wait in a queue.
+    #[serde(default = "default_max_parallel")]
+    pub max_parallel: u32,
+    /// Longest wait inside one `wait_workers` call. Below the shortest provider tool timeout.
+    #[serde(default = "default_wait_seconds")]
+    #[ts(type = "number")]
+    pub wait_seconds: u64,
+    /// Keep builders' worktrees after the run ends.
+    #[serde(default)]
+    pub keep_worktrees: bool,
+}
+
+fn default_max_parallel() -> u32 {
+    2
+}
+
+fn default_wait_seconds() -> u64 {
+    45
+}
+
+impl Default for WorkersSettings {
+    fn default() -> Self {
+        Self {
+            max_parallel: default_max_parallel(),
+            wait_seconds: default_wait_seconds(),
+            keep_worktrees: false,
+        }
+    }
+}
+
+/// The `checks` settings section, usually set in a repository's `.harness/settings.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ChecksSettings {
+    /// Check name to the shell command `run_check` runs in the project folder.
+    #[serde(default)]
+    pub commands: BTreeMap<String, String>,
+    /// Lines of output `run_check` returns; the whole output is in the evidence folder.
+    #[serde(default = "default_tail_lines")]
+    pub tail_lines: u32,
+}
+
+fn default_tail_lines() -> u32 {
+    40
+}
+
+impl Default for ChecksSettings {
+    fn default() -> Self {
+        Self {
+            commands: BTreeMap::new(),
+            tail_lines: default_tail_lines(),
+        }
+    }
+}
+
+/// Where a role runs in one thread, after settings and the main agent's provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RoleAssignment {
+    pub role: Role,
+    pub provider: String,
+    pub model: Option<String>,
 }
 
 /// The `gate` settings section.

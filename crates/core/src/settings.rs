@@ -1,8 +1,10 @@
-//! Reads `settings.json` from the Harness home folder.
+//! Reads `settings.json` from the Harness home folder, and a project's `.harness/settings.json`
+//! on top of it.
 
 use std::path::Path;
 
-use harness_contracts::Settings;
+use harness_contracts::{Role, RoleAssignment, Settings};
+use serde_json::Value;
 
 use crate::paths;
 
@@ -15,11 +17,76 @@ pub fn load() -> Result<Settings, String> {
 }
 
 pub fn load_from(path: &Path) -> Result<Settings, String> {
+    parse(read_value(path)?, path)
+}
+
+/// The global settings with the project's `.harness/settings.json` laid over them key by key.
+pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Settings, String> {
+    let mut merged = read_value(global)?;
+    let Some(project) = project else {
+        return parse(merged, global);
+    };
+    let local = project.join(".harness").join("settings.json");
+    overlay(&mut merged, read_value(&local)?);
+    parse(merged, &local)
+}
+
+/// `base` with the project's `.harness/settings.json` laid over it key by key.
+pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> {
+    let local = project.join(".harness").join("settings.json");
+    let mut merged = serde_json::to_value(base)
+        .map_err(|error| format!("could not encode the settings: {error}"))?;
+    overlay(&mut merged, read_value(&local)?);
+    parse(merged, &local)
+}
+
+/// The global settings file, under the Harness home folder.
+pub fn global_file() -> Option<std::path::PathBuf> {
+    paths::harness_home().map(|home| home.join("settings.json"))
+}
+
+fn read_value(path: &Path) -> Result<Value, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text)
             .map_err(|error| format!("{} has an error: {error}", path.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(Value::Object(Default::default()))
+        }
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
+    }
+}
+
+fn parse(value: Value, path: &Path) -> Result<Settings, String> {
+    serde_json::from_value(value)
+        .map_err(|error| format!("{} has an error: {error}", path.display()))
+}
+
+/// Objects merge key by key; anything else in `over` replaces what is in `base`.
+fn overlay(base: &mut Value, over: Value) {
+    match (base, over) {
+        (Value::Object(base), Value::Object(over)) => {
+            for (key, value) in over {
+                match base.get_mut(&key) {
+                    Some(existing) => overlay(existing, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (base, over) => *base = over,
+    }
+}
+
+/// The provider and model a role runs on in a thread whose main agent is `main_provider`.
+pub fn role_assignment(settings: &Settings, role: Role, main_provider: &str) -> RoleAssignment {
+    let setting = settings.roles.get(role);
+    RoleAssignment {
+        role,
+        provider: setting
+            .and_then(|setting| setting.provider.clone())
+            .unwrap_or_else(|| main_provider.to_owned()),
+        model: setting.and_then(|setting| setting.model.clone()),
     }
 }
 
@@ -55,5 +122,112 @@ mod tests {
 
         std::fs::write(&path, r#"{"updates": {"checkDelaySecond": 5}}"#).unwrap();
         assert!(load_from(&path).is_ok(), "unknown keys are ignored for now");
+    }
+
+    #[test]
+    fn a_project_file_overrides_the_global_one_key_by_key() {
+        let home = tempfile::tempdir().unwrap();
+        let global = home.path().join("settings.json");
+        std::fs::write(
+            &global,
+            r#"{"roles": {"builder": {"provider": "claude", "model": "opus"}, "reviewer": {"provider": "codex"}},
+               "workers": {"maxParallel": 3},
+               "checks": {"commands": {"test": "cargo test"}}}"#,
+        )
+        .unwrap();
+        let project = tempfile::tempdir().unwrap();
+
+        let without = load_for_project(&global, Some(project.path())).unwrap();
+        assert_eq!(
+            without,
+            load_from(&global).unwrap(),
+            "no project file changes nothing"
+        );
+
+        std::fs::create_dir(project.path().join(".harness")).unwrap();
+        std::fs::write(
+            project.path().join(".harness").join("settings.json"),
+            r#"{"roles": {"builder": {"provider": "codex"}},
+               "checks": {"commands": {"lint": "pnpm lint"}, "tailLines": 10}}"#,
+        )
+        .unwrap();
+        let settings = load_for_project(&global, Some(project.path())).unwrap();
+        let builder = settings.roles.builder.clone().unwrap();
+        assert_eq!(builder.provider.as_deref(), Some("codex"));
+        assert_eq!(
+            builder.model.as_deref(),
+            Some("opus"),
+            "keys the project leaves out stay"
+        );
+        assert_eq!(
+            settings
+                .roles
+                .reviewer
+                .as_ref()
+                .unwrap()
+                .provider
+                .as_deref(),
+            Some("codex")
+        );
+        assert_eq!(settings.workers.max_parallel, 3);
+        assert_eq!(settings.workers.wait_seconds, 45);
+        assert!(settings.roles.reviewer_other_provider);
+        assert_eq!(
+            settings.checks.commands.keys().collect::<Vec<_>>(),
+            ["lint", "test"]
+        );
+        assert_eq!(settings.checks.tail_lines, 10);
+
+        assert_eq!(
+            load_for_project(&global, None).unwrap(),
+            load_from(&global).unwrap()
+        );
+        assert_eq!(
+            for_project(&load_from(&global).unwrap(), project.path()).unwrap(),
+            settings,
+            "laying the file over loaded settings gives the same"
+        );
+    }
+
+    #[test]
+    fn a_broken_project_file_names_itself() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        std::fs::create_dir(project.path().join(".harness")).unwrap();
+        std::fs::write(project.path().join(".harness").join("settings.json"), "{").unwrap();
+        let error =
+            load_for_project(&home.path().join("settings.json"), Some(project.path())).unwrap_err();
+        assert!(error.contains(".harness"), "{error}");
+    }
+
+    #[test]
+    fn a_role_without_an_entry_runs_on_the_main_agents_provider() {
+        let mut settings = Settings::default();
+        settings.roles.builder = Some(harness_contracts::RoleSetting {
+            provider: Some("codex".into()),
+            model: Some("gpt-5.5".into()),
+        });
+        settings.roles.reader = Some(harness_contracts::RoleSetting {
+            provider: None,
+            model: Some("haiku".into()),
+        });
+
+        let builder = role_assignment(&settings, Role::Builder, "claude");
+        assert_eq!(builder.provider, "codex");
+        assert_eq!(builder.model.as_deref(), Some("gpt-5.5"));
+        let reader = role_assignment(&settings, Role::Reader, "claude");
+        assert_eq!(reader.provider, "claude");
+        assert_eq!(reader.model.as_deref(), Some("haiku"));
+        let reviewer = role_assignment(&settings, Role::Reviewer, "gemini");
+        assert_eq!(reviewer.provider, "gemini");
+        assert_eq!(reviewer.model, None);
+    }
+
+    #[test]
+    fn role_names_match_the_beta_files() {
+        for role in Role::ALL {
+            assert_eq!(Role::from_name(role.name()), Some(role));
+        }
+        assert_eq!(Role::from_name("coordinator"), None);
     }
 }
