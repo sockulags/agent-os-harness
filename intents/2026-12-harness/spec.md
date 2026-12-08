@@ -101,6 +101,9 @@ MCP tools that do the same, and the gate lives in Harness instead of a host hook
 13. When Lucas starts a thread, he picks the main agent among the providers the latest probe shows
     as ready, and optionally a project folder. Without a folder the thread runs in a scratch folder
     under the Harness home and can still read files Lucas names.
+    (rev 6) He picks the folder without typing a path: from the projects of earlier threads, or by
+    browsing folders inside the app from his home folder or a drive, where Git repositories show
+    their branch. The system's own file dialog is not the way in.
 14. The main agent's session starts in the mode the probe recorded as the provider's mode for
     write turns. A provider without one cannot be picked as main agent, and the picker says why.
 15. The first prompt of a thread carries a Harness preamble, then the beta's `skills/work/SKILL.md`
@@ -259,6 +262,9 @@ Claude. Still one thread at a time.
     what happened (files read, edits, commands, Harness calls, thoughts) and opens to the single
     steps. Gate refusals, cards, stage markers and errors stay on their own lines. The task list
     shows once, its latest version, above the conversation.
+    (rev 6) The line is compact (small text, one line) and names the Harness tools it holds, such
+    as `begin_stage` or `delegate · wait_workers`, instead of counting them as Harness calls.
+
 46. Starting a thread, Lucas picks the main agent's model and thought level (reasoning effort)
     among those the probe saw the provider offer in its ACP config options, or leaves the
     provider's defaults. The thread keeps the choices and sets them again when the session is

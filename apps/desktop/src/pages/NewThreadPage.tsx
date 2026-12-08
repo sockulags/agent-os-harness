@@ -1,9 +1,12 @@
 import { useState } from "react";
 
+import type { FolderEntry } from "../contracts/FolderEntry";
+import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
+import { FolderPicker } from "./FolderPicker";
 import styles from "./ThreadPage.module.css";
 
 interface Props {
@@ -12,6 +15,9 @@ interface Props {
   onStart(provider: string, project: string | null, message: string, choice: ThreadChoice): void;
   error: string | null;
   onOpenProviders(): void;
+  /** Project folders of earlier threads, newest first. */
+  recentFolders: string[];
+  listFolders(path: string | null): Promise<FolderListing>;
 }
 
 const TRUST: { value: Trust; label: string; note: string }[] = [
@@ -50,13 +56,13 @@ function ProviderSelect({
   );
 }
 
-export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders }: Props) {
+export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [models, setModels] = useState<Record<string, string>>({});
   const [levels, setLevels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState<FolderEntry | null>(null);
   const [message, setMessage] = useState("");
   const chosen = provider ?? firstAvailable;
   const choice = choices.find((known) => known.provider === chosen) ?? null;
@@ -71,7 +77,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
       onSubmit={(event) => {
         event.preventDefault();
         if (ready)
-          onStart(chosen, project.trim() || null, message.trim(), {
+          onStart(chosen, project?.path ?? null, message.trim(), {
             model: model || null,
             thoughtLevel: thoughtLevel || null,
             trust: level,
@@ -139,15 +145,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
           </label>
         ))}
       </fieldset>
-      <label className={styles.field}>
-        <span>Project folder (optional)</span>
-        <input
-          className={styles.textInput}
-          value={project}
-          placeholder="C:\code\e-forms"
-          onChange={(event) => setProject(event.target.value)}
-        />
-      </label>
+      <FolderPicker value={project} onChange={setProject} recent={recentFolders} listFolders={listFolders} />
       <label className={styles.field}>
         <span>Message</span>
         <textarea className={styles.input} value={message} onChange={(event) => setMessage(event.target.value)} />

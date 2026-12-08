@@ -5,6 +5,7 @@ import type { Api } from "./api";
 import { App } from "./App";
 import type { ThreadItem } from "./contracts/ThreadItem";
 import type { ThreadView } from "./contracts/ThreadView";
+import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
 function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Api {
@@ -16,6 +17,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     mainAgents: async () => SAMPLE_CHOICES,
     listThreads: async () => [SAMPLE_META],
     threadView: async () => view,
+    listFolders: sampleListFolders,
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
@@ -192,7 +194,9 @@ describe("new thread", () => {
     expect((screen.getByRole("radio", { name: /claude/ }) as HTMLInputElement).checked).toBe(true);
 
     fireEvent.click(screen.getByRole("radio", { name: /codex/ }));
-    fireEvent.change(screen.getByLabelText("Project folder (optional)"), { target: { value: "C:\\code\\e-forms" } });
+    const recent = await screen.findByRole("button", { name: /e-forms/ });
+    expect(within(recent).getByText("git · main")).toBeTruthy();
+    fireEvent.click(recent);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
@@ -221,6 +225,30 @@ describe("new thread", () => {
       model: "sonnet",
       thoughtLevel: "high",
       trust: "ask",
+    });
+  });
+
+  it("browses to a repository without typing a path", async () => {
+    const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
+    render(<App api={calls} />);
+
+    expect(await screen.findByText("No project")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    const browser = await screen.findByRole("region", { name: "Browse folders" });
+    fireEvent.click(await within(browser).findByRole("button", { name: "C:\\" }));
+    fireEvent.click(await within(browser).findByRole("button", { name: "code" }));
+    fireEvent.change(within(browser).getByLabelText("Filter folders"), { target: { value: "for" } });
+    expect(within(browser).queryByText("agent-os")).toBeNull();
+    fireEvent.click(await within(browser).findByRole("button", { name: "Use e-forms" }));
+
+    expect(screen.queryByRole("region", { name: "Browse folders" })).toBeNull();
+    expect(screen.getByText("C:\\code\\e-forms")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect(calls.startThread).toHaveBeenCalledWith("claude", "C:\\code\\e-forms", "Why is the form slow?", {
+      model: null,
+      thoughtLevel: null,
+      trust: "standard",
     });
   });
 

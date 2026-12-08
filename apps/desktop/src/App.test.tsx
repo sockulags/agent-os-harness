@@ -16,6 +16,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     threadView: async () => {
       throw new Error("no threads");
     },
+    listFolders: async () => ({ folder: null, parent: null, folders: [] }),
     startThread: async () => "",
     sendMessage: async () => undefined,
     stopTurn: async () => undefined,

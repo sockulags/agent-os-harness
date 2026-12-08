@@ -7,13 +7,20 @@ mod updates;
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CapabilityMatrix, VERSION};
+use harness_contracts::{CapabilityMatrix, FolderListing, VERSION};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 fn app_version() -> &'static str {
     VERSION
+}
+
+/// The new-thread folder picker: the folders in `path`, or the places to start from.
+#[tauri::command]
+fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
+    let home = std::env::home_dir();
+    harness_core::folders::list(path.as_deref().map(Path::new), home.as_deref())
 }
 
 #[tauri::command]
@@ -81,6 +88,7 @@ pub fn run() {
         .manage(updates::Pending::default())
         .invoke_handler(tauri::generate_handler![
             app_version,
+            list_folders,
             probe_matrix,
             theme_override,
             threads::main_agents,
