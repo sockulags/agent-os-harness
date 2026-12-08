@@ -65,8 +65,14 @@ describe("thread view", () => {
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
   });
 
-  it("folds the agent's steps into activity lines that open to the single steps", async () => {
+  it("folds a finished turn under one line, and its steps into activity lines that open", async () => {
     render(<App api={api()} initial={thread} />);
+
+    const turn = (await screen.findByText(/^read 1 file · 1 search · read_playbook · begin_stage/)).closest("details");
+    expect(turn?.dataset.kind).toBe("turn");
+    expect(turn?.open).toBe(false);
+    // The turn's last message stays outside the fold.
+    expect(turn?.textContent).not.toContain("The postcode is dropped");
 
     const lines = await screen.findAllByText("read 1 file · 1 search · thought");
     const activity = lines[0]?.closest("details");

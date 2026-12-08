@@ -375,8 +375,9 @@ Dependencies: U11.
 
 ### U31 Compact activity lines that name Harness tools
 
-Outcome: the folded activity line is one small line, and names the Harness tools in it.
-Boundaries: the folding itself (spec 45) is unchanged.
+Outcome: the folded activity line is one small, muted line that names the Harness tools in it,
+and a finished turn folds its work under one such line above its last message.
+Boundaries: the ledger and the events are unchanged; only the view folds.
 Acceptance: spec 45 as of rev 6.
 Ground truth: `cargo test -p harness-core --lib view`; screenshots light and dark.
 Dependencies: U20.

@@ -262,8 +262,11 @@ Claude. Still one thread at a time.
     what happened (files read, edits, commands, Harness calls, thoughts) and opens to the single
     steps. Gate refusals, cards, stage markers and errors stay on their own lines. The task list
     shows once, its latest version, above the conversation.
-    (rev 6) The line is compact (small text, one line) and names the Harness tools it holds, such
-    as `begin_stage` or `delegate · wait_workers`, instead of counting them as Harness calls.
+    (rev 6) The line is as quiet as it can be: small, muted text on one line that opens on click.
+    It names the Harness tools it holds, such as `begin_stage` or `delegate ×2 · wait_workers`,
+    instead of counting them as Harness calls. When a turn ends, everything in it except its last
+    message, open cards, errors and settings changes folds under one such line above that
+    message; inside it, each run of steps is again one line.
 
 46. Starting a thread, Lucas picks the main agent's model and thought level (reasoning effort)
     among those the probe saw the provider offer in its ACP config options, or leaves the
