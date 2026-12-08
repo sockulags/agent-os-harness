@@ -1,3 +1,4 @@
+import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { SettingsPage } from "./contracts/SettingsPage";
@@ -29,6 +30,10 @@ export interface Api {
   /** Lucas's own change; `value` is JSON, or text for a string. */
   changeSetting(key: string, value: string, reason: string): Promise<void>;
   undoSettingChange(change: number): Promise<void>;
+  /** Spec 55: the agent-os source in use. */
+  agentOsSource(): Promise<AgentOsSource>;
+  /** Fetches the newest commit of the chosen ref, for threads that start from now on. */
+  fetchAgentOs(): Promise<AgentOsSource>;
   /** Probes every provider again; the result also becomes the latest probe. */
   runProbe(): Promise<CapabilityMatrix>;
   /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
@@ -64,6 +69,8 @@ export const tauriApi: Api = {
   settingsPage: () => call<SettingsPage>("settings_page"),
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
+  agentOsSource: () => call<AgentOsSource>("agent_os_source"),
+  fetchAgentOs: () => call<AgentOsSource>("fetch_agent_os"),
   runProbe: () => call<CapabilityMatrix>("run_probe"),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),

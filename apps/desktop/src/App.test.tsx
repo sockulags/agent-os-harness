@@ -26,6 +26,12 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     },
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
+    agentOsSource: async () => {
+      throw new Error("no agent-os in this test");
+    },
+    fetchAgentOs: async () => {
+      throw new Error("no agent-os in this test");
+    },
     answerCard: async () => false,
     onThreadChanged: () => () => undefined,
     runProbe: async () => {

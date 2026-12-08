@@ -5,6 +5,18 @@
  */
 export type AgentOsSettings = { 
 /**
- * The agent-os beta folder, the one holding `skills/work/`.
+ * A local agent-os folder, the one holding `skills/work/`. When set it wins over `repo`.
  */
-path: string | null, };
+path: string | null, 
+/**
+ * Spec 54: a Git repository (URL or path) Harness keeps a read-only checkout of.
+ */
+repo: string | null, 
+/**
+ * A tag, branch or commit of `repo`; none means the repository's default branch.
+ */
+ref: string | null, 
+/**
+ * The folder inside `repo` that holds `skills/work/`; none means its root.
+ */
+folder: string | null, };

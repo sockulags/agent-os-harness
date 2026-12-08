@@ -96,7 +96,9 @@ pub fn run() {
             threads::run_probe,
             settings_page::settings_page,
             settings_page::change_setting,
-            settings_page::undo_setting_change
+            settings_page::undo_setting_change,
+            settings_page::agent_os_source,
+            settings_page::fetch_agent_os
         ])
         .setup(move |app| {
             let handle = app.handle();

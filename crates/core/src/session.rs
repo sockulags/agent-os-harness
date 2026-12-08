@@ -32,7 +32,7 @@ use serde_json::Value;
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     #[error(
-        "set agentOs.path in settings.json to the agent-os beta folder, the one holding skills/work/"
+        "set agentOs.repo (with ref and folder) or agentOs.path in settings.json to where the agent-os beta is, the folder holding skills/work/"
     )]
     NoAgentOs,
     #[error("{0}")]
@@ -105,19 +105,18 @@ impl SessionDeps {
         ThreadStore::new(self.home.join("threads"))
     }
 
+    /// The beta's `skills/work/` as a thread starting now reads it (spec 54).
     fn work_skill(&self) -> Result<PathBuf, SessionError> {
-        let root = self
-            .settings
-            .agent_os
-            .path
-            .as_deref()
+        let root = crate::agent_os::work_root(&self.settings.agent_os, &self.home)
+            .map_err(SessionError::AgentOs)?
             .ok_or(SessionError::NoAgentOs)?;
-        let work = Path::new(root).join("skills").join("work");
+        let work = root.join("skills").join("work");
         if work.join("SKILL.md").is_file() {
             Ok(work)
         } else {
             Err(SessionError::AgentOs(format!(
-                "agentOs.path is {root}, but {} is missing",
+                "the agent-os folder is {}, but {} is missing; check agentOs.path, or agentOs.repo, ref and folder",
+                root.display(),
                 work.join("SKILL.md").display()
             )))
         }

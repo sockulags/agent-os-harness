@@ -1,9 +1,9 @@
 //! Spec 53: the settings page. Lucas's changes go through the same check and log as the main
 //! agent's, with Lucas as the author; open threads pick them up on their next turn.
 
-use harness_contracts::{SettingScope, SettingsPage};
-use harness_core::paths;
+use harness_contracts::{AgentOsSource, SettingScope, SettingsPage};
 use harness_core::settings_change::{ChangeRequest, SettingsFiles, typed_value};
+use harness_core::{agent_os, paths};
 
 fn files() -> Result<SettingsFiles, String> {
     paths::harness_home()
@@ -34,4 +34,28 @@ pub fn change_setting(key: String, value: String, reason: String) -> Result<(), 
 #[tauri::command]
 pub fn undo_setting_change(change: u64) -> Result<(), String> {
     files()?.undo(change, None).map(|_| ())
+}
+
+fn agent_os_settings() -> Result<(harness_contracts::AgentOsSettings, std::path::PathBuf), String> {
+    let home = paths::harness_home().ok_or("no home folder for Harness")?;
+    let settings = harness_core::settings::load_from(&home.join("settings.json"))?;
+    Ok((settings.agent_os, home))
+}
+
+/// Spec 55: the agent-os source in use. Clones the repository on first use; never fetches.
+#[tauri::command]
+pub async fn agent_os_source() -> Result<AgentOsSource, String> {
+    let (settings, home) = agent_os_settings()?;
+    tauri::async_runtime::spawn_blocking(move || agent_os::source(&settings, &home))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Spec 55: fetches the newest commit of the chosen ref for threads that start from now on.
+#[tauri::command]
+pub async fn fetch_agent_os() -> Result<AgentOsSource, String> {
+    let (settings, home) = agent_os_settings()?;
+    tauri::async_runtime::spawn_blocking(move || agent_os::fetch(&settings, &home))
+        .await
+        .map_err(|error| error.to_string())?
 }

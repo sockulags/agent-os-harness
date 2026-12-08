@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
-import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
+import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { previewApi } from "./preview";
 
 function api(overrides: Partial<Api> = {}): Api {
@@ -13,6 +13,8 @@ function api(overrides: Partial<Api> = {}): Api {
     settingsPage: vi.fn(async () => SAMPLE_SETTINGS),
     changeSetting: vi.fn(async () => undefined),
     undoSettingChange: vi.fn(async () => undefined),
+    agentOsSource: vi.fn(async () => SAMPLE_SOURCE),
+    fetchAgentOs: vi.fn(async () => ({ ...SAMPLE_SOURCE, commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" })),
     ...overrides,
   };
 }
@@ -79,5 +81,36 @@ describe("settings page", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Change" }));
     expect((await screen.findByRole("alert")).textContent).toContain("cannot be");
     expect((within(form).getByLabelText("Value") as HTMLInputElement).value).toBe("many");
+  });
+
+  it("shows the agent-os source with its commit, switches the version and fetches the newest", async () => {
+    const calls = api();
+    render(<App api={calls} initial={settings} />);
+
+    const panel = await screen.findByRole("region", { name: "agent-os source" });
+    await within(panel).findByText("8d1e5b7a90c4");
+    expect(within(panel).getByText("agent/beta-skeleton", { selector: "dd" })).toBeTruthy();
+    const use = within(panel).getByRole("button", { name: "Use this version" }) as HTMLButtonElement;
+    expect(use.disabled).toBe(true);
+    fireEvent.change(within(panel).getByLabelText("Version"), { target: { value: "v0.19.1" } });
+    fireEvent.click(use);
+    expect(calls.changeSetting).toHaveBeenCalledWith("agentOs.ref", '"v0.19.1"', "Chosen on the settings page");
+    await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Fetch newest" }));
+    expect(await within(panel).findByText("a1b2c3d4e5f6")).toBeTruthy();
+  });
+
+  it("says a local folder is read as it is", async () => {
+    render(
+      <App
+        api={api({ agentOsSource: async () => ({ ...SAMPLE_SOURCE, kind: "path", folder: "C:/code/beta", refs: [] }) })}
+        initial={settings}
+      />,
+    );
+
+    const panel = await screen.findByRole("region", { name: "agent-os source" });
+    expect((await within(panel).findByText("C:/code/beta")).closest("p")?.textContent).toContain("read as it is");
+    expect(within(panel).queryByRole("button")).toBeNull();
   });
 });

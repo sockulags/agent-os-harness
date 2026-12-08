@@ -128,6 +128,7 @@ impl World {
         let mut settings = Settings {
             agent_os: AgentOsSettings {
                 path: Some(self.beta.display().to_string()),
+                ..AgentOsSettings::default()
             },
             ..Settings::default()
         };
