@@ -158,8 +158,19 @@ impl Worktree {
         }
         let mut moved = Vec::new();
         for file in &files {
-            let then = git_bytes(&self.path, &["show", &format!("{}:{file}", self.base)]).ok();
-            let now = std::fs::read(project.join(file)).ok();
+            // Blob ids, so line endings the checkout converted do not count as a change.
+            let then = git(&self.path, &["rev-parse", &format!("{}:{file}", self.base)])
+                .ok()
+                .map(|id| id.trim().to_owned());
+            let on_disk = project.join(file);
+            let now = if on_disk.exists() {
+                let path = on_disk.to_string_lossy();
+                git(project, &["hash-object", "--path", file, &path])
+                    .ok()
+                    .map(|id| id.trim().to_owned())
+            } else {
+                None
+            };
             if then != now {
                 moved.push(file.clone());
             }
@@ -196,6 +207,8 @@ mod tests {
         std::fs::write(project.join("src").join("lib.rs"), "fn a() {}\n").unwrap();
         std::fs::write(project.join("README.md"), "readme\n").unwrap();
         git(&project, &["init", "-q"]).unwrap();
+        // Byte-exact comparisons below; line ending conversion is the platform's business.
+        git(&project, &["config", "core.autocrlf", "false"]).unwrap();
         git(&project, &["add", "."]).unwrap();
         let mut args = IDENTITY.to_vec();
         args.extend(["commit", "-q", "-m", "start"]);
