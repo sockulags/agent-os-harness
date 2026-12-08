@@ -35,6 +35,10 @@ download whose signature does not match is refused and nothing is installed.
    the signed installer and `latest.json`, publishes a non-draft release marked Latest, and runs
    `harness release verify <version>`.
 
+   Without a Git client (for example from a phone): after the merge, open Actions → Release →
+   Run workflow on `main`. The run takes the version from the manifests, refuses one that is
+   already tagged, and creates the tag `v<version>` on that commit when it publishes.
+
 `harness release verify <version> --repo <owner/name> --public-key <file>` can be run by hand
 too. It checks the release is Latest, its files are attached, `latest.json` announces this
 version and points at its installer, and the installer's signature matches the key and the
