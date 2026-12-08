@@ -73,19 +73,53 @@ function Provider({ report }: { report: ProviderReport }) {
   );
 }
 
-export function MatrixPage({ loaded }: { loaded: Loaded }) {
+interface ProbeRun {
+  running: boolean;
+  lines: string[];
+  error: string | null;
+}
+
+function ProbeControls({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(): void }) {
+  return (
+    <div className={styles.probe}>
+      <button type="button" className={styles.button} disabled={probe.running} onClick={onRunProbe}>
+        {probe.running ? "Probing…" : "Run probe"}
+      </button>
+      {probe.running && (
+        <p className={styles.progress} aria-live="polite">
+          {probe.lines.at(-1) ?? "Starting each provider's agent; this can take a few minutes."}
+        </p>
+      )}
+      {probe.error && (
+        <p className={styles.error} role="alert">
+          {probe.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function MatrixPage({ loaded, probe, onRunProbe }: { loaded: Loaded; probe: ProbeRun; onRunProbe(): void }) {
   if (loaded.state === "loading") return null;
+  const controls = <ProbeControls probe={probe} onRunProbe={onRunProbe} />;
   if (loaded.state === "error") {
-    return <p className={styles.empty}>Could not read the probe matrix: {loaded.message}</p>;
+    return (
+      <>
+        <p className={styles.empty}>Could not read the probe matrix: {loaded.message}</p>
+        {controls}
+      </>
+    );
   }
   const { matrix } = loaded;
   if (!matrix || matrix.providers.length === 0) {
     return (
-      <div className={styles.card}>
-        <p className={styles.empty}>
-          No probe yet. Run <code>harness probe</code> to check your providers.
-        </p>
-      </div>
+      <>
+        <h2 className={styles.title}>Providers</h2>
+        <div className={styles.card}>
+          <p className={styles.empty}>No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
+        </div>
+        {controls}
+      </>
     );
   }
   const titles = matrix.providers[0]?.checks.map((check) => ({ id: check.id, title: check.title })) ?? [];
@@ -95,6 +129,7 @@ export function MatrixPage({ loaded }: { loaded: Loaded }) {
       <p className={styles.meta}>
         Probe from {matrix.date} on {matrix.os}, Harness {matrix.harnessVersion}
       </p>
+      {controls}
       <div className={styles.card}>
         <table className={styles.table} aria-label="Capability matrix">
           <thead>

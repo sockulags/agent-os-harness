@@ -1,11 +1,11 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
-function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never): Api {
+function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never, overrides: Partial<Api> = {}): Api {
   return {
     appVersion: async () => "1.2.3",
     probeMatrix: async () => matrix,
@@ -20,6 +20,11 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     stopTurn: async () => undefined,
     answerCard: async () => false,
     onThreadChanged: () => () => undefined,
+    runProbe: async () => {
+      throw new Error("no probe in this test");
+    },
+    onProbeProgress: () => () => undefined,
+    ...overrides,
   };
 }
 
@@ -58,5 +63,38 @@ describe("matrix page", () => {
 
     expect(await screen.findByText(/No probe yet/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("runs the probe from the app, shows its progress and then the new matrix", async () => {
+    let finish: (matrix: typeof SAMPLE_MATRIX) => void = () => undefined;
+    let progress: (line: string) => void = () => undefined;
+    render(
+      <App
+        api={api(null, {
+          runProbe: () => new Promise((resolve) => (finish = resolve)),
+          onProbeProgress: (callback) => {
+            progress = callback;
+            return () => undefined;
+          },
+        })}
+        initial={providers}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Run probe" }));
+    expect(screen.getByRole("button", { name: "Probing…" })).toHaveProperty("disabled", true);
+    progress("claude: starting the agent");
+    expect(await screen.findByText("claude: starting the agent")).toBeTruthy();
+    finish(SAMPLE_MATRIX);
+
+    expect(await screen.findByRole("table", { name: "Capability matrix" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Run probe" })).toHaveProperty("disabled", false);
+  });
+
+  it("shows why a probe failed", async () => {
+    render(<App api={api(null)} initial={providers} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Run probe" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("no probe in this test");
   });
 });
