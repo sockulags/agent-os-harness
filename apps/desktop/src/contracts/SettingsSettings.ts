@@ -7,4 +7,9 @@ export type SettingsSettings = {
 /**
  * Keys `change_setting` refuses, with everything under them (spec 49).
  */
-lockedKeys: Array<string>, };
+lockedKeys: Array<string>, 
+/**
+ * Keys the main agent may not change or undo, though Lucas may on the settings page, so an
+ * agent cannot loosen its own gate (spec 49, rev 6).
+ */
+agentLockedKeys: Array<string>, };

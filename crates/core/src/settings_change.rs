@@ -10,6 +10,7 @@ use crate::clock;
 
 const LOG: &str = "settings-log.jsonl";
 const LOCK_LIST: &str = "settings.lockedKeys";
+const AGENT_LOCK_LIST: &str = "settings.agentLockedKeys";
 
 /// What to change.
 pub struct ChangeRequest<'a> {
@@ -60,6 +61,9 @@ impl SettingsFiles {
     pub fn change(&self, request: ChangeRequest<'_>) -> Result<SettingChange, String> {
         let key = request.key.trim();
         self.check_unlocked(key)?;
+        if request.thread.is_some() {
+            self.check_open_to_agent(key)?;
+        }
         if request.reason.trim().is_empty() {
             return Err("say why: the reason goes into the settings log".into());
         }
@@ -221,6 +225,22 @@ impl SettingsFiles {
         {
             Some(lock) => Err(format!(
                 "`{key}` is locked (setting settings.lockedKeys has `{lock}`); Lucas changes it himself"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Spec 49, rev 6: keys only Lucas changes, so an agent cannot loosen its own gate.
+    fn check_open_to_agent(&self, key: &str) -> Result<(), String> {
+        let settings = crate::settings::load_from(&self.global())?;
+        let mut locked = settings.settings.agent_locked_keys;
+        locked.push(AGENT_LOCK_LIST.into());
+        match locked
+            .iter()
+            .find(|lock| key == lock.as_str() || key.starts_with(&format!("{lock}.")))
+        {
+            Some(lock) => Err(format!(
+                "`{key}` is only Lucas's to change (setting settings.agentLockedKeys has `{lock}`); ask him with ask_user, saying what you would change and why"
             )),
             None => Ok(()),
         }
@@ -453,6 +473,35 @@ mod tests {
             file(&files.global()),
             serde_json::json!({"checks": {"tailLines": 10}})
         );
+    }
+
+    #[test]
+    fn the_agent_cannot_loosen_its_own_gate_but_lucas_can() {
+        let home = tempfile::tempdir().unwrap();
+        let files = SettingsFiles::new(home.path());
+        for key in [
+            "gate.confirmPatterns",
+            "gate",
+            "roles.reviewerOtherProvider",
+            "settings.agentLockedKeys",
+        ] {
+            let error = files
+                .change(request(key, serde_json::json!([])))
+                .unwrap_err();
+            assert!(error.contains("only Lucas's"), "{key}: {error}");
+        }
+        assert!(files.log().unwrap().is_empty());
+
+        let mut by_lucas = request("gate.confirmPatterns", serde_json::json!(["^npm publish"]));
+        by_lucas.thread = None;
+        files.change(by_lucas).unwrap();
+        files
+            .change(request(
+                "roles.builder.provider",
+                serde_json::json!("codex"),
+            ))
+            .unwrap();
+        assert_eq!(files.log().unwrap().len(), 2);
     }
 
     #[test]

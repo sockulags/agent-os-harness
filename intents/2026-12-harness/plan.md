@@ -1,7 +1,7 @@
 ---
 intent: 2026-12-harness
-rev: 5
-built_on: spec@5
+rev: 6
+built_on: spec@6
 status: draft
 source: files
 ---
@@ -51,7 +51,12 @@ time; a defect U19 finds gets its own unit.
 - [U24] Settings page — depends on U22
 - [U25] agent-os version choice — depends on U22
 - [U26] Resources page — depends on U17
-- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26
+- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29
+
+Before U27 (spec rev 6), from a review of 0.3.0's code on 2026-12-08:
+
+- [U28] Gate patterns that match commands, and agent-locked keys — depends on U23
+- [U29] Pinned adapter versions — depends on U3
 
 ### U1 Rust workspace and repository checks
 
@@ -331,4 +336,26 @@ Outcome: a week of Lucas's own threads without opening a settings file by hand, 
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 3 ground truth.
 Ground truth: the record in `docs/phase-gates.md`.
-Dependencies: U23, U24, U25, U26.
+Dependencies: U23, U24, U25, U26, U28, U29.
+
+### U28 Gate patterns that match commands, and agent-locked keys
+
+Outcome: the default `gate.confirmPatterns` and `gate.workerRefusePatterns` match a command
+where it starts, including inside a shell wrapper, so arguments such as `--release` or a
+search for `mail` do not wait or get refused. The setting `settings.agentLockedKeys` keeps
+`gate` and `roles.reviewerOtherProvider` away from `change_setting`.
+Boundaries: no change to the run rules or the trust levels.
+Acceptance: spec 23 and 49 as of rev 6.
+Ground truth: `cargo test` with a table of commands that must and must not match, and a
+locked key refused to a thread but accepted from Lucas.
+Dependencies: U23.
+
+### U29 Pinned adapter versions
+
+Outcome: the built-in provider definitions name exact versions of `claude-agent-acp` and
+`codex-acp`.
+Boundaries: no change to how a provider starts beyond the version.
+Acceptance: spec 5 as of rev 6.
+Ground truth: `cargo test` that no built-in definition asks for `@latest` or an unpinned
+package.
+Dependencies: U3.
