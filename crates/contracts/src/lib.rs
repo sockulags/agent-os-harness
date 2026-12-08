@@ -151,6 +151,63 @@ pub enum ThreadEvent {
     Error {
         message: String,
     },
+    /// A worker's session is up. `model` is what it runs on when the agent says so.
+    WorkerStarted {
+        worker: String,
+        role: Role,
+        provider: String,
+        model: Option<String>,
+        /// Whether Harness could set the model the role asks for.
+        model_set: bool,
+    },
+    WorkerFinished {
+        worker: String,
+        state: WorkerState,
+        report: String,
+    },
+}
+
+/// Where a worker is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum WorkerState {
+    /// Waiting for a free place under `workers.maxParallel`.
+    Queued,
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+impl WorkerState {
+    pub fn finished(self) -> bool {
+        matches!(
+            self,
+            WorkerState::Done | WorkerState::Failed | WorkerState::Stopped
+        )
+    }
+}
+
+/// A worker as `wait_workers` reports it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerStatus {
+    pub id: String,
+    pub role: Role,
+    pub provider: String,
+    /// The model the role asks for, if any.
+    pub model: Option<String>,
+    pub state: WorkerState,
+    /// The worker's last message, once it finished; the reason, when it failed.
+    pub report: Option<String>,
+    /// Files the worker changed, relative to the project.
+    pub files: Vec<String>,
+    #[ts(type = "number")]
+    pub input_tokens: u64,
+    #[ts(type = "number")]
+    pub output_tokens: u64,
 }
 
 /// A ledger line.
@@ -162,6 +219,10 @@ pub struct LedgerEntry {
     #[ts(type = "number")]
     pub seq: u64,
     pub at: String,
+    /// The worker whose session this came from; none for the main agent and Harness itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub worker: Option<String>,
     pub event: ThreadEvent,
 }
 
@@ -407,6 +468,16 @@ pub struct GateSettings {
     /// ends anyway and the thread shows what was missing.
     #[serde(default = "default_follow_up_limit")]
     pub follow_up_limit: u32,
+    /// Shell commands matching one of these are refused to every worker, without a card: what
+    /// the beta's `worker.md` says a worker never does.
+    #[serde(default = "default_worker_refuse_patterns")]
+    pub worker_refuse_patterns: Vec<String>,
+}
+
+fn default_worker_refuse_patterns() -> Vec<String> {
+    let mut patterns = vec![r"\bgit\s+push\b".to_owned()];
+    patterns.extend(default_confirm_patterns());
+    patterns
 }
 
 fn default_confirm_patterns() -> Vec<String> {
@@ -440,6 +511,7 @@ impl Default for GateSettings {
         Self {
             confirm_patterns: default_confirm_patterns(),
             follow_up_limit: default_follow_up_limit(),
+            worker_refuse_patterns: default_worker_refuse_patterns(),
         }
     }
 }

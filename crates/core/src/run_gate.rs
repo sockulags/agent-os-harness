@@ -122,7 +122,12 @@ pub struct RunGate {
     state: RunState,
 }
 
-fn gate_event(rule: &str, subject: &str, decision: Decision, reason: &str) -> ThreadEvent {
+pub(crate) fn gate_event(
+    rule: &str,
+    subject: &str,
+    decision: Decision,
+    reason: &str,
+) -> ThreadEvent {
     ThreadEvent::Gate {
         rule: rule.into(),
         subject: subject.into(),
@@ -147,7 +152,7 @@ fn mtime_ms(path: &Path) -> Option<u64> {
 
 /// The path with every existing part resolved, so links and `..` cannot hide where it points.
 /// `..` is applied first, by name: a folder that does not exist yet cannot be resolved later.
-fn real(path: &Path) -> PathBuf {
+pub(crate) fn real(path: &Path) -> PathBuf {
     let mut plain = PathBuf::new();
     for part in path.components() {
         match part {
@@ -774,6 +779,11 @@ impl RunHub {
         Ok(())
     }
 
+    /// Writes an event to the thread's ledger.
+    pub fn record(&self, event: ThreadEvent) {
+        (self.0.record)(event);
+    }
+
     /// The agent sent its plan: that is the task list the beta asks for before a begin.
     pub fn plan_written(&self) {
         self.0.lock().task_list_written();
@@ -842,7 +852,7 @@ impl HubInner {
 }
 
 /// The command a shell tool call runs, from its raw input or else its title.
-fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
+pub(crate) fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
     let raw = fields.raw_input.as_ref().map(|input| {
         let command = input.get("command").or_else(|| input.get("cmd"));
         match command {

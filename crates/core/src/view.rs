@@ -12,6 +12,10 @@ pub fn thread_view(
     let mut input_tokens = 0;
     let mut output_tokens = 0;
     for entry in entries {
+        // Workers get their own rows in a later unit; their sessions stay out of the main view.
+        if entry.worker.is_some() {
+            continue;
+        }
         let item = match entry.event.clone() {
             ThreadEvent::UserMessage { text } => ThreadItem::User { text },
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent { text },
@@ -120,7 +124,9 @@ pub fn thread_view(
                 continue;
             }
             ThreadEvent::Error { message } => ThreadItem::Error { message },
-            ThreadEvent::SessionStarted { .. } => continue,
+            ThreadEvent::SessionStarted { .. }
+            | ThreadEvent::WorkerStarted { .. }
+            | ThreadEvent::WorkerFinished { .. } => continue,
         };
         items.push(item);
     }
@@ -142,6 +148,7 @@ mod tests {
         LedgerEntry {
             seq,
             at: "2026-12-08T00:00:00.000Z".into(),
+            worker: None,
             event,
         }
     }

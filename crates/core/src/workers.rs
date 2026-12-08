@@ -1,0 +1,861 @@
+//! Workers: ACP sessions the main agent starts through `delegate`, one task each.
+//!
+//! A worker runs on the provider its role maps to, gets the beta's `worker.md` and its role's
+//! file before the brief, and works under the worker gate: what `worker.md` forbids is refused
+//! without a card, and only a verifier may change files, under the evidence folder. Its events go
+//! to the thread's ledger tagged with its id. `delegate` returns at once; `wait_workers` waits a
+//! bounded time so no provider's tool call timeout cuts it off.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use harness_acp::schema as acp;
+use harness_acp::{AgentConnection, Gate, GateDecision, GateFuture, GateRequest};
+use harness_contracts::{
+    CapabilityMatrix, Decision, ProviderDefinition, Role, RoleAssignment, Settings, ThreadEvent,
+    WorkerState, WorkerStatus,
+};
+use regex::{Regex, RegexBuilder};
+use serde_json::{Value, json};
+use tokio::sync::{Notify, Semaphore, mpsc};
+
+use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
+use crate::run_gate::{EVIDENCE, command_of, gate_event, real};
+
+/// Writes one event to the thread's ledger, tagged with the worker when there is one.
+pub type WorkerRecorder = Arc<dyn Fn(Option<&str>, ThreadEvent) + Send + Sync>;
+
+const NEVER: &str = "Workers never merge, deploy, delete data, force-push, push, open a pull request, write to a tracker, or message anyone. Your parent decides those. Say in your report what you wanted to do and why.";
+const NO_QUESTIONS: &str = "Never show a person a question. Make any choice you can undo, then say what you chose and why. Stop and report to your parent for product behavior, a public interface, a new dependency, or a system outside this repository.";
+
+/// What every worker of one thread shares.
+#[derive(Clone)]
+pub struct WorkerContext {
+    pub providers: Vec<ProviderDefinition>,
+    pub probe: Option<CapabilityMatrix>,
+    /// The thread's settings, with the project's file laid over the global ones.
+    pub settings: Settings,
+    /// The main agent's provider: roles without their own run there.
+    pub main_provider: String,
+    /// The thread's project folder; workers other than builders work in it.
+    pub project: PathBuf,
+    /// The beta's `skills/work/` folder.
+    pub work_skill: PathBuf,
+    pub mcp: Arc<McpServer>,
+    pub record: WorkerRecorder,
+}
+
+struct Entry {
+    status: WorkerStatus,
+    live: Option<(Arc<AgentConnection>, acp::SessionId)>,
+    stop_asked: bool,
+}
+
+struct Inner {
+    context: WorkerContext,
+    slots: Arc<Semaphore>,
+    table: Mutex<BTreeMap<String, Entry>>,
+    changed: Notify,
+    next: AtomicU64,
+}
+
+/// One thread's workers. Clones share them.
+#[derive(Clone)]
+pub struct Workers(Arc<Inner>);
+
+impl Workers {
+    pub fn new(context: WorkerContext) -> Self {
+        let parallel = context.settings.workers.max_parallel.max(1) as usize;
+        Self(Arc::new(Inner {
+            context,
+            slots: Arc::new(Semaphore::new(parallel)),
+            table: Mutex::default(),
+            changed: Notify::new(),
+            next: AtomicU64::new(1),
+        }))
+    }
+
+    fn table(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Entry>> {
+        self.0
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Forgets finished workers when a new run opens, so the reviewer rule looks at this run.
+    pub fn new_run(&self) {
+        self.table()
+            .retain(|_, entry| !entry.status.state.finished());
+    }
+
+    /// Spec 31 to 33: checks the role and starts the worker in the background.
+    pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
+        let context = &self.0.context;
+        let role = Role::from_name(role).ok_or_else(|| {
+            format!("no role named `{role}`; roles are reader, builder, verifier, reviewer, judge")
+        })?;
+        if role == Role::Builder {
+            return Err("a builder needs its own worktree, which this Harness version does not make yet. Write the change yourself and have a reviewer check it.".into());
+        }
+        if brief.trim().is_empty() {
+            return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
+        }
+        let assignment =
+            crate::settings::role_assignment(&context.settings, role, &context.main_provider);
+        if role == Role::Reviewer && context.settings.roles.reviewer_other_provider {
+            let clash = self.table().values().any(|entry| {
+                entry.status.role == Role::Builder && entry.status.provider == assignment.provider
+            });
+            if clash {
+                return Err(format!(
+                    "a reviewer may not run on {}, which built in this run. Map roles.reviewer to another provider, or set roles.reviewerOtherProvider to false.",
+                    assignment.provider
+                ));
+            }
+        }
+        let definition = context
+            .providers
+            .iter()
+            .find(|provider| provider.id == assignment.provider)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "roles.{} names the provider `{}`, which Harness does not know",
+                    role.name(),
+                    assignment.provider
+                )
+            })?;
+        let choice = crate::session::main_agent_choices(
+            context.probe.as_ref(),
+            std::slice::from_ref(&definition),
+        )
+        .pop()
+        .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(format!(
+                "{} cannot run a worker: {reason}",
+                assignment.provider
+            ));
+        }
+        let prompt = worker_prompt(&context.work_skill, role, brief)?;
+
+        let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
+        let status = WorkerStatus {
+            id: id.clone(),
+            role,
+            provider: assignment.provider.clone(),
+            model: assignment.model.clone(),
+            state: WorkerState::Queued,
+            report: None,
+            files: Vec::new(),
+            input_tokens: 0,
+            output_tokens: 0,
+        };
+        self.table().insert(
+            id.clone(),
+            Entry {
+                status: status.clone(),
+                live: None,
+                stop_asked: false,
+            },
+        );
+        let workers = self.clone();
+        tokio::spawn(async move {
+            let slots = Arc::clone(&workers.0.slots);
+            let Ok(_slot) = slots.acquire_owned().await else {
+                return;
+            };
+            if workers.stopped_before_start(&id) {
+                return;
+            }
+            workers.set_state(&id, WorkerState::Running);
+            let result = workers
+                .run(&id, &definition, &assignment, choice.mode, &prompt)
+                .await;
+            workers.finish(&id, result).await;
+        });
+        Ok(status)
+    }
+
+    fn stopped_before_start(&self, id: &str) -> bool {
+        let stopped = self.table().get(id).is_some_and(|entry| entry.stop_asked);
+        if stopped {
+            self.finish_now(id, WorkerState::Stopped, "stopped before it started".into());
+        }
+        stopped
+    }
+
+    fn set_state(&self, id: &str, state: WorkerState) {
+        if let Some(entry) = self.table().get_mut(id) {
+            entry.status.state = state;
+        }
+        self.0.changed.notify_waiters();
+    }
+
+    fn finish_now(&self, id: &str, state: WorkerState, report: String) {
+        if let Some(entry) = self.table().get_mut(id) {
+            entry.status.state = state;
+            entry.status.report = Some(report.clone());
+            entry.live = None;
+        }
+        (self.0.context.record)(
+            None,
+            ThreadEvent::WorkerFinished {
+                worker: id.to_owned(),
+                state,
+                report,
+            },
+        );
+        self.0.changed.notify_waiters();
+    }
+
+    async fn finish(&self, id: &str, result: Result<String, String>) {
+        let (live, stop_asked) = {
+            let mut table = self.table();
+            match table.get_mut(id) {
+                Some(entry) => (entry.live.take(), entry.stop_asked),
+                None => (None, false),
+            }
+        };
+        if let Some((agent, _)) = live {
+            agent.stop().await;
+        }
+        let (state, report) = match result {
+            _ if stop_asked => (
+                WorkerState::Stopped,
+                "stopped by the main agent or Lucas".into(),
+            ),
+            Ok(report) => (WorkerState::Done, report),
+            Err(reason) => (WorkerState::Failed, reason),
+        };
+        self.finish_now(id, state, report);
+    }
+
+    async fn run(
+        &self,
+        id: &str,
+        definition: &ProviderDefinition,
+        assignment: &RoleAssignment,
+        mode: Option<String>,
+        prompt: &str,
+    ) -> Result<String, String> {
+        let context = &self.0.context;
+        let record = Arc::clone(&context.record);
+        let worker = id.to_owned();
+        let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
+        let gate = WorkerGate::new(
+            assignment.role,
+            &context.project,
+            &context.settings,
+            Arc::clone(&tagged),
+        )?;
+        let tools = context
+            .mcp
+            .register(Arc::new(WorkerTools {
+                work_skill: context.work_skill.clone(),
+                record: Arc::clone(&tagged),
+            }))
+            .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
+        let result = async {
+            let (sender, mut events) = mpsc::unbounded_channel();
+            let agent = Arc::new(
+                AgentConnection::spawn(definition, Arc::new(gate), sender)
+                    .map_err(|error| error.to_string())?,
+            );
+            agent
+                .initialize()
+                .await
+                .map_err(|error| error.to_string())?;
+            let created = agent
+                .new_session(&context.project, vec![context.mcp.acp_server(&tools)])
+                .await
+                .map_err(|error| error.to_string())?;
+            let session = created.session_id.clone();
+            if let Some(entry) = self.table().get_mut(id) {
+                entry.live = Some((Arc::clone(&agent), session.clone()));
+            }
+            if let Some(mode) = &mode {
+                let current = created
+                    .modes
+                    .as_ref()
+                    .map(|modes| modes.current_mode_id.0.to_string());
+                if current.as_deref() != Some(mode.as_str()) {
+                    agent
+                        .set_mode(&session, mode)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                }
+            }
+            let (model, model_set) = choose_model(
+                &agent,
+                &session,
+                created.config_options.as_deref().unwrap_or_default(),
+                assignment.model.as_deref(),
+            )
+            .await;
+            tagged(ThreadEvent::WorkerStarted {
+                worker: id.to_owned(),
+                role: assignment.role,
+                provider: assignment.provider.clone(),
+                model,
+                model_set,
+            });
+            let mut transcript = Transcript::new(Arc::clone(&tagged));
+            let prompt_call = agent.prompt(&session, prompt);
+            tokio::pin!(prompt_call);
+            let response = loop {
+                tokio::select! {
+                    biased;
+                    Some(event) = events.recv() => transcript.take(event.notification.update),
+                    response = &mut prompt_call => {
+                        while let Ok(event) = events.try_recv() {
+                            transcript.take(event.notification.update);
+                        }
+                        break response;
+                    }
+                }
+            };
+            transcript.flush();
+            let response = response.map_err(|error| error.to_string())?;
+            if let Some(usage) = &response.usage {
+                tagged(ThreadEvent::Usage {
+                    input_tokens: usage.input_tokens,
+                    output_tokens: usage.output_tokens,
+                });
+                if let Some(entry) = self.table().get_mut(id) {
+                    entry.status.input_tokens = usage.input_tokens;
+                    entry.status.output_tokens = usage.output_tokens;
+                }
+            }
+            let stop_reason = serde_json::to_value(response.stop_reason)
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            tagged(ThreadEvent::TurnEnded {
+                stop_reason: stop_reason.clone(),
+            });
+            if response.stop_reason != acp::StopReason::EndTurn {
+                return Err(format!("the worker's turn ended with {stop_reason}"));
+            }
+            Ok(transcript.last_message())
+        }
+        .await;
+        context.mcp.unregister(&tools);
+        result
+    }
+
+    /// Spec 32: the workers' states, once all have finished or `workers.waitSeconds` passed.
+    pub async fn wait(&self, ids: &[String]) -> Vec<Result<WorkerStatus, String>> {
+        let limit = Duration::from_secs(self.0.context.settings.workers.wait_seconds);
+        self.wait_until(ids, limit, |statuses| {
+            statuses
+                .iter()
+                .all(|status| !matches!(status, Ok(status) if !status.state.finished()))
+        })
+        .await
+    }
+
+    /// The workers' states once `done` holds for them, or when `limit` has passed.
+    pub async fn wait_until(
+        &self,
+        ids: &[String],
+        limit: Duration,
+        done: impl Fn(&[Result<WorkerStatus, String>]) -> bool,
+    ) -> Vec<Result<WorkerStatus, String>> {
+        let deadline = tokio::time::Instant::now() + limit;
+        loop {
+            let changed = self.0.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            let statuses = self.statuses(ids);
+            if done(&statuses) || tokio::time::timeout_at(deadline, changed).await.is_err() {
+                return self.statuses(ids);
+            }
+        }
+    }
+
+    pub fn statuses(&self, ids: &[String]) -> Vec<Result<WorkerStatus, String>> {
+        let table = self.table();
+        ids.iter()
+            .map(|id| {
+                table
+                    .get(id)
+                    .map(|entry| entry.status.clone())
+                    .ok_or_else(|| format!("no worker `{id}` in this run"))
+            })
+            .collect()
+    }
+
+    /// Every worker of the run, for the view and for `harness.json`.
+    pub fn all(&self) -> Vec<WorkerStatus> {
+        self.table()
+            .values()
+            .map(|entry| entry.status.clone())
+            .collect()
+    }
+
+    /// Cancels the worker's turn; it then stops and reads as stopped.
+    pub fn stop(&self, id: &str) -> Result<(), String> {
+        let mut table = self.table();
+        let entry = table
+            .get_mut(id)
+            .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+        if entry.status.state.finished() {
+            return Ok(());
+        }
+        entry.stop_asked = true;
+        if let Some((agent, session)) = &entry.live {
+            let _ = agent.cancel(session);
+        }
+        Ok(())
+    }
+
+    /// The MCP calls of the main agent that work on workers.
+    pub async fn call(&self, tool: &str, arguments: &Value) -> Option<ToolOutcome> {
+        let outcome = match tool {
+            "delegate" => {
+                let role = arguments["role"].as_str().unwrap_or_default();
+                let brief = arguments["brief"].as_str().unwrap_or_default();
+                match self.delegate(role, brief) {
+                    Ok(status) => ToolOutcome::ok(
+                        json!({
+                            "id": status.id,
+                            "provider": status.provider,
+                            "model": status.model,
+                            "next": "call wait_workers with this id",
+                        })
+                        .to_string(),
+                    ),
+                    Err(reason) => ToolOutcome::refused(reason),
+                }
+            }
+            "wait_workers" => {
+                let ids: Vec<String> = arguments["ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
+                if ids.is_empty() {
+                    ToolOutcome::refused("give the ids delegate returned")
+                } else {
+                    let answers: Vec<Value> = self
+                        .wait(&ids)
+                        .await
+                        .into_iter()
+                        .map(|answer| match answer {
+                            Ok(status) => serde_json::to_value(status).unwrap_or_default(),
+                            Err(reason) => json!({"error": reason}),
+                        })
+                        .collect();
+                    ToolOutcome::ok(Value::Array(answers).to_string())
+                }
+            }
+            "stop_worker" => {
+                let id = arguments["id"].as_str().unwrap_or_default();
+                match self.stop(id) {
+                    Ok(()) => ToolOutcome::ok(format!("{id} is stopping")),
+                    Err(reason) => ToolOutcome::refused(reason),
+                }
+            }
+            _ => return None,
+        };
+        Some(outcome)
+    }
+}
+
+type Tagged = Arc<dyn Fn(ThreadEvent) + Send + Sync>;
+
+/// The worker's first prompt: the beta's rules for every worker and for its role, then the
+/// brief, so the rules reach any provider.
+fn worker_prompt(work_skill: &Path, role: Role, brief: &str) -> Result<String, String> {
+    let read = |relative: &str| {
+        mcp::read_playbook(work_skill, relative)
+            .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))
+    };
+    let rules = read("worker.md")?;
+    let role_rules = read(&format!("workers/{}.md", role.name()))?;
+    Ok(format!(
+        "You are a {} worker in a Harness thread. Files the rules name under skills/work/ are read with the read_playbook tool of the MCP server named {}.\n\n{rules}\n\n{role_rules}\n\nYour brief follows.\n\n{brief}",
+        role.name(),
+        mcp::SERVER_NAME
+    ))
+}
+
+/// Spec 30: sets the role's model when the agent offers a model choice. Returns the model the
+/// session runs on, if the agent says, and whether the role's model was set.
+async fn choose_model(
+    agent: &AgentConnection,
+    session: &acp::SessionId,
+    options: &[acp::SessionConfigOption],
+    wanted: Option<&str>,
+) -> (Option<String>, bool) {
+    let model = options.iter().find_map(|option| {
+        let is_model = matches!(
+            option.category,
+            Some(acp::SessionConfigOptionCategory::Model)
+        );
+        match (&option.kind, is_model) {
+            (acp::SessionConfigKind::Select(select), true) => Some((option.id.clone(), select)),
+            _ => None,
+        }
+    });
+    let Some((config, select)) = model else {
+        return (None, false);
+    };
+    let current = select.current_value.0.to_string();
+    let Some(wanted) = wanted else {
+        return (Some(current), false);
+    };
+    let values: Vec<&acp::SessionConfigSelectOption> = match &select.options {
+        acp::SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect(),
+        acp::SessionConfigSelectOptions::Grouped(groups) => groups
+            .iter()
+            .flat_map(|group| group.options.iter())
+            .collect(),
+        _ => Vec::new(),
+    };
+    let found = values.iter().find(|option| {
+        option.value.0.as_ref() == wanted || option.name.eq_ignore_ascii_case(wanted)
+    });
+    let Some(found) = found else {
+        return (Some(current), false);
+    };
+    let value = found.value.0.to_string();
+    match agent.set_config_option(session, &config.0, &value).await {
+        Ok(_) => (Some(value), true),
+        Err(_) => (Some(current), false),
+    }
+}
+
+/// The worker's streamed updates, joined into messages for the ledger. The last message is the
+/// report.
+struct Transcript {
+    record: Tagged,
+    text: String,
+    thought: bool,
+    last: String,
+}
+
+impl Transcript {
+    fn new(record: Tagged) -> Self {
+        Self {
+            record,
+            text: String::new(),
+            thought: false,
+            last: String::new(),
+        }
+    }
+
+    fn flush(&mut self) {
+        if self.text.is_empty() {
+            return;
+        }
+        let text = std::mem::take(&mut self.text);
+        if self.thought {
+            (self.record)(ThreadEvent::AgentThought { text });
+        } else {
+            self.last = text.clone();
+            (self.record)(ThreadEvent::AgentMessage { text });
+        }
+    }
+
+    fn chunk(&mut self, thought: bool, text: &str) {
+        if thought != self.thought {
+            self.flush();
+            self.thought = thought;
+        }
+        self.text.push_str(text);
+    }
+
+    fn take(&mut self, update: acp::SessionUpdate) {
+        let text_of = |block: &acp::ContentBlock| match block {
+            acp::ContentBlock::Text(text) => Some(text.text.clone()),
+            _ => None,
+        };
+        match update {
+            acp::SessionUpdate::AgentMessageChunk(chunk) => {
+                if let Some(text) = text_of(&chunk.content) {
+                    self.chunk(false, &text);
+                }
+            }
+            acp::SessionUpdate::AgentThoughtChunk(chunk) => {
+                if let Some(text) = text_of(&chunk.content) {
+                    self.chunk(true, &text);
+                }
+            }
+            acp::SessionUpdate::ToolCall(call) => {
+                self.flush();
+                (self.record)(ThreadEvent::ToolCall {
+                    id: call.tool_call_id.0.to_string(),
+                    title: call.title,
+                    kind: plain(&call.kind),
+                    status: plain(&call.status),
+                });
+            }
+            acp::SessionUpdate::ToolCallUpdate(update) => {
+                self.flush();
+                (self.record)(ThreadEvent::ToolCallUpdate {
+                    id: update.tool_call_id.0.to_string(),
+                    status: update.fields.status.as_ref().map(plain),
+                    title: update.fields.title,
+                });
+            }
+            acp::SessionUpdate::Plan(plan) => {
+                self.flush();
+                (self.record)(ThreadEvent::Plan {
+                    entries: plan
+                        .entries
+                        .into_iter()
+                        .map(|entry| entry.content)
+                        .collect(),
+                });
+            }
+            _ => {}
+        }
+    }
+
+    fn last_message(&mut self) -> String {
+        self.flush();
+        std::mem::take(&mut self.last)
+    }
+}
+
+/// An enum's wire name, such as `edit` for a tool kind.
+fn plain<T: serde::Serialize>(value: &T) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// Spec 37 and 38: what a worker may change and run.
+struct WorkerGate {
+    role: Role,
+    evidence: PathBuf,
+    refuse: Vec<Regex>,
+    record: Tagged,
+}
+
+impl WorkerGate {
+    fn new(
+        role: Role,
+        project: &Path,
+        settings: &Settings,
+        record: Tagged,
+    ) -> Result<Self, String> {
+        let refuse = settings
+            .gate
+            .worker_refuse_patterns
+            .iter()
+            .map(|pattern| {
+                RegexBuilder::new(pattern)
+                    .case_insensitive(true)
+                    .build()
+                    .map_err(|error| {
+                        format!("gate.workerRefusePatterns has a bad pattern: {error}")
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            role,
+            evidence: real(&project.join(EVIDENCE)),
+            refuse,
+            record,
+        })
+    }
+
+    fn decide(&self, rule: &str, subject: &str, refusal: Option<String>) -> GateDecision {
+        match refusal {
+            Some(reason) => {
+                (self.record)(gate_event(rule, subject, Decision::Refused, &reason));
+                GateDecision::Refuse { reason }
+            }
+            None => {
+                (self.record)(gate_event(rule, subject, Decision::Allowed, "allowed"));
+                GateDecision::Allow
+            }
+        }
+    }
+
+    fn change(&self, paths: &[PathBuf], subject: &str) -> GateDecision {
+        let refusal = match self.role {
+            Role::Reader | Role::Reviewer | Role::Judge => Some(format!(
+                "A {} changes no file. Put what should change in your report.",
+                self.role.name()
+            )),
+            Role::Verifier => {
+                let outside = paths.is_empty()
+                    || paths
+                        .iter()
+                        .any(|path| !real(path).starts_with(&self.evidence));
+                outside.then(|| {
+                    format!(
+                        "A verifier changes files only under the run's evidence folder, {}.",
+                        self.evidence.display()
+                    )
+                })
+            }
+            // Builders are confined to their worktree once they can start.
+            Role::Builder => Some("a builder works only in its own worktree".into()),
+        };
+        self.decide("worker-change", subject, refusal)
+    }
+
+    fn command(&self, command: &str) -> GateDecision {
+        let refusal = self
+            .refuse
+            .iter()
+            .any(|pattern| pattern.is_match(command))
+            .then(|| NEVER.to_owned());
+        if refusal.is_none() {
+            return GateDecision::Allow;
+        }
+        self.decide("worker-never", command, refusal)
+    }
+}
+
+impl Gate for WorkerGate {
+    fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
+        let decision = match request {
+            GateRequest::ReadFile { .. } => GateDecision::Allow,
+            GateRequest::WriteFile { path, .. } => {
+                let subject = format!("write {}", path.display());
+                self.change(&[path], &subject)
+            }
+            GateRequest::Permission(request) => {
+                let fields = &request.tool_call.fields;
+                match fields.kind {
+                    Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
+                        let paths: Vec<PathBuf> = fields
+                            .locations
+                            .iter()
+                            .flatten()
+                            .map(|location| location.path.clone())
+                            .collect();
+                        self.change(&paths, &fields.title.clone().unwrap_or_default())
+                    }
+                    Some(acp::ToolKind::Execute) => self.command(&command_of(fields)),
+                    _ => GateDecision::Allow,
+                }
+            }
+        };
+        Box::pin(async move { decision })
+    }
+}
+
+/// A worker's MCP tools.
+struct WorkerTools {
+    work_skill: PathBuf,
+    record: Tagged,
+}
+
+impl ToolHandler for WorkerTools {
+    fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
+        let outcome = match tool {
+            "read_playbook" => {
+                let path = arguments["path"].as_str().unwrap_or_default();
+                match mcp::read_playbook(&self.work_skill, path) {
+                    Ok(text) => ToolOutcome::ok(text),
+                    Err(reason) => ToolOutcome::refused(reason),
+                }
+            }
+            "ask_user" => {
+                (self.record)(gate_event(
+                    "worker-question",
+                    arguments["question"].as_str().unwrap_or_default(),
+                    Decision::Refused,
+                    NO_QUESTIONS,
+                ));
+                ToolOutcome::refused(NO_QUESTIONS)
+            }
+            other => ToolOutcome::refused(format!("no tool named `{other}`")),
+        };
+        (self.record)(ThreadEvent::ToolUse {
+            tool: tool.to_owned(),
+            arguments: arguments.to_string(),
+            result: outcome.text.clone(),
+        });
+        Box::pin(async move { outcome })
+    }
+
+    fn tools(&self) -> Value {
+        mcp::worker_tools()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn provider(id: &str) -> ProviderDefinition {
+        ProviderDefinition {
+            id: id.into(),
+            command: "unused".into(),
+            args: Vec::new(),
+            env: Default::default(),
+            login_hint: None,
+        }
+    }
+
+    async fn workers(reviewer_other_provider: bool) -> (tempfile::TempDir, Workers) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings.roles.reviewer_other_provider = reviewer_other_provider;
+        let workers = Workers::new(WorkerContext {
+            providers: vec![provider("claude")],
+            probe: None,
+            settings,
+            main_provider: "claude".into(),
+            project: dir.path().to_path_buf(),
+            work_skill: dir.path().to_path_buf(),
+            mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
+            record: Arc::new(|_, _| {}),
+        });
+        workers.table().insert(
+            "w1".into(),
+            Entry {
+                status: WorkerStatus {
+                    id: "w1".into(),
+                    role: Role::Builder,
+                    provider: "claude".into(),
+                    model: None,
+                    state: WorkerState::Done,
+                    report: None,
+                    files: Vec::new(),
+                    input_tokens: 0,
+                    output_tokens: 0,
+                },
+                live: None,
+                stop_asked: false,
+            },
+        );
+        (dir, workers)
+    }
+
+    #[tokio::test]
+    async fn a_reviewer_may_not_run_on_a_builders_provider() {
+        let (_dir, strict) = workers(true).await;
+        let refusal = strict.delegate("reviewer", "review it").unwrap_err();
+        assert!(
+            refusal.contains("may not run on claude, which built"),
+            "{refusal}"
+        );
+
+        // With the rule off, the next check is the probe, which has not seen claude.
+        let (_dir, relaxed) = workers(false).await;
+        let refusal = relaxed.delegate("reviewer", "review it").unwrap_err();
+        assert!(refusal.contains("probe has not checked it"), "{refusal}");
+
+        strict.new_run();
+        let refusal = strict.delegate("reviewer", "review it").unwrap_err();
+        assert!(
+            refusal.contains("probe has not checked it"),
+            "a new run forgets the last run's builders: {refusal}"
+        );
+    }
+}

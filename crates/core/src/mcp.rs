@@ -56,6 +56,11 @@ pub type ToolFuture = Pin<Box<dyn Future<Output = ToolOutcome> + Send>>;
 /// Runs the tools for one agent session.
 pub trait ToolHandler: Send + Sync {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture;
+
+    /// The tools this session lists and may call, with their input schemas.
+    fn tools(&self) -> Value {
+        tools()
+    }
 }
 
 /// The token an agent session uses to reach its tools.
@@ -216,10 +221,16 @@ async fn handle(State(sessions): State<Sessions>, headers: HeaderMap, body: Byte
             }})
         }
         "ping" => json!({"jsonrpc": "2.0", "id": id, "result": {}}),
-        "tools/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"tools": tools()}}),
+        "tools/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"tools": handler.tools()}}),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
-            if !TOOL_NAMES.contains(&name) {
+            let listed = handler.tools();
+            let known = listed
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|tool| tool["name"] == name);
+            if !known {
                 rpc_error(id, -32602, &format!("no tool named `{name}`"))
             } else {
                 let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
@@ -235,6 +246,7 @@ async fn handle(State(sessions): State<Sessions>, headers: HeaderMap, body: Byte
     json_response(reply)
 }
 
+#[cfg(test)]
 const TOOL_NAMES: [&str; 5] = [
     "read_playbook",
     "begin_stage",
@@ -292,6 +304,60 @@ pub fn tools() -> Value {
             },
         },
     ])
+}
+
+/// The main agent's tools in phase 2: phase 1's and those that run workers.
+pub fn thread_tools() -> Value {
+    let mut all = tools();
+    let more = json!([
+        {
+            "name": "delegate",
+            "description": "Start a worker for one task and get its id at once. The worker gets the beta's worker.md and its role's file before your brief. Roles: reader, builder, verifier, reviewer, judge.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "role": {"type": "string", "enum": ["reader", "builder", "verifier", "reviewer", "judge"]},
+                    "brief": {"type": "string", "description": "The whole task: files, target shape, the check that decides done."},
+                },
+                "required": ["role", "brief"],
+            },
+        },
+        {
+            "name": "wait_workers",
+            "description": "Wait for workers to finish, for a limited time, and get each one's state, report, changed files and usage. Call it again for workers still running.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+                "required": ["ids"],
+            },
+        },
+        {
+            "name": "stop_worker",
+            "description": "Stop a worker's turn and its process.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"id": {"type": "string"}},
+                "required": ["id"],
+            },
+        },
+    ]);
+    if let (Some(all), Some(more)) = (all.as_array_mut(), more.as_array()) {
+        all.extend(more.iter().cloned());
+    }
+    all
+}
+
+/// A worker's tools: the beta's files, and `ask_user`, which explains why a worker asks no one.
+pub fn worker_tools() -> Value {
+    let all = tools();
+    Value::Array(
+        all.as_array()
+            .into_iter()
+            .flatten()
+            .filter(|tool| tool["name"] == "read_playbook" || tool["name"] == "ask_user")
+            .cloned()
+            .collect(),
+    )
 }
 
 /// Reads `path` under `root` (the beta's `skills/work/`). Absolute paths and paths that leave

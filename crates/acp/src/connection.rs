@@ -241,6 +241,21 @@ impl AgentConnection {
         Ok(())
     }
 
+    /// Sets one of the session's config options, such as its model, to one of its values.
+    pub async fn set_config_option(
+        &self,
+        session_id: &acp::SessionId,
+        config_id: &str,
+        value: &str,
+    ) -> Result<acp::SetSessionConfigOptionResponse, AcpError> {
+        let request = acp::SetSessionConfigOptionRequest::new(
+            session_id.clone(),
+            config_id.to_owned(),
+            value,
+        );
+        self.request("session/set_config_option", &request).await
+    }
+
     /// Asks the agent to stop the running prompt; the prompt then ends with `cancelled`.
     pub fn cancel(&self, session_id: &acp::SessionId) -> Result<(), AcpError> {
         let params = acp::CancelNotification::new(session_id.clone());
