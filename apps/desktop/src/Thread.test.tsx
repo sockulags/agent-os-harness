@@ -93,7 +93,7 @@ describe("thread view", () => {
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("claude · Opus 5.5");
+    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The running thread sits under In progress in the sidebar, with its project below the title.
@@ -298,11 +298,11 @@ describe("new thread", () => {
 
     // Spec 63: the providers sit side by side; the unfit one is greyed with its reason.
     const group = screen.getByRole("radiogroup", { name: "Main agent" });
-    const gemini = within(group).getByRole("radio", { name: "gemini" }) as HTMLButtonElement;
+    const gemini = within(group).getByRole("radio", { name: "Gemini" }) as HTMLButtonElement;
     expect(gemini.disabled).toBe(true);
     expect(gemini.title).toMatch(/cannot be main agent: the probe found it not ready/);
-    expect(within(group).getByRole("radio", { name: "claude" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(group).getByRole("radio", { name: "codex" }));
+    expect(within(group).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));

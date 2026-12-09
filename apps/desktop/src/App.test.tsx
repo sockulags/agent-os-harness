@@ -61,21 +61,22 @@ describe("providers (spec 65)", () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
     expect(await screen.findByTitle("Agent OS v1.2.3")).toBeTruthy();
-    const claude = await screen.findByRole("region", { name: "claude" });
-    expect(within(claude).getByText("8 of 8 checks work")).toBeTruthy();
-    expect(within(claude).getByText("Every check works.")).toBeTruthy();
-    expect(within(claude).getByText(/write turns in default/)).toBeTruthy();
+    const claude = await screen.findByRole("region", { name: "Claude" });
+    expect(within(claude).getByText("Ready")).toBeTruthy();
+    // Nothing went wrong, so there is nothing to list.
+    expect(within(claude).queryByRole("list", { name: "Problems for Claude" })).toBeNull();
 
-    const codex = screen.getByRole("region", { name: "codex" });
-    const problems = within(codex).getByRole("list", { name: "Problems for codex" });
+    const codex = screen.getByRole("region", { name: "Codex" });
+    const problems = within(codex).getByRole("list", { name: "Problems for Codex" });
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
     expect(within(problems).getByText("Gate-refused write never reaches disk")).toBeTruthy();
 
-    const gemini = screen.getByRole("region", { name: "gemini" });
-    const geminiProblems = within(gemini).getByRole("list", { name: "Problems for gemini" });
+    const gemini = screen.getByRole("region", { name: "Gemini" });
+    expect(within(gemini).getByText("Not installed")).toBeTruthy();
+    const geminiProblems = within(gemini).getByRole("list", { name: "Problems for Gemini" });
+    expect(within(geminiProblems).getAllByRole("listitem")).toHaveLength(1);
     expect(within(geminiProblems).getByText("Starts and initializes")).toBeTruthy();
-    expect(within(geminiProblems).getByText("7 checks were not reached after that.")).toBeTruthy();
-    expect(screen.getByText("Last probe 2026-12-07 on windows, Harness 0.0.1")).toBeTruthy();
+    expect(screen.getByText("Last probe 2026-12-07")).toBeTruthy();
   });
 
   it("says how to run a probe when there is none", async () => {
@@ -102,25 +103,25 @@ describe("providers (spec 65)", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Probe Codex" }));
     expect(runProbe).toHaveBeenCalledWith("codex");
-    const codex = screen.getByRole("region", { name: "codex" });
-    expect(within(codex).getByRole("button", { name: "Probe codex" }).textContent).toBe("Probing…");
+    const codex = screen.getByRole("region", { name: "Codex" });
+    expect(within(codex).getByRole("button", { name: "Probe Codex" }).textContent).toBe("Probing…");
     // One probe at a time.
-    expect(screen.getByRole("button", { name: "Probe claude" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", true);
     progress("codex: starting the agent");
     expect(await within(codex).findByText("codex: starting the agent")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
-    expect(await within(codex).findByRole("list", { name: "Problems for codex" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Probe claude" })).toHaveProperty("disabled", false);
+    expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", false);
   });
 
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe claude" }));
-    const claude = screen.getByRole("region", { name: "claude" });
+    fireEvent.click(await screen.findByRole("button", { name: "Probe Claude" }));
+    const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("no probe in this test");
   });
 

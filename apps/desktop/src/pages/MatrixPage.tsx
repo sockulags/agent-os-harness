@@ -8,7 +8,7 @@ import { IconPlayerPlay } from "@tabler/icons-react";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Loaded =
@@ -17,18 +17,18 @@ type Loaded =
   | { state: "error"; message: string };
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
-  pass: "works",
-  fail: "broken",
-  unsupported: "not offered",
-  error: "error",
-  notReached: "not reached",
+  pass: "Works",
+  fail: "Broken",
+  unsupported: "Not offered",
+  error: "Error",
+  notReached: "Not reached",
 };
 
 const PROVIDER_LABEL: Record<ProviderStatus, string> = {
-  ready: "ready",
-  notInstalled: "not installed",
-  notSignedIn: "not signed in",
-  error: "error",
+  ready: "Ready",
+  notInstalled: "Not installed",
+  notSignedIn: "Not signed in",
+  error: "Error",
 };
 
 const STATUS_CLASS: Record<CheckStatus, string> = {
@@ -55,8 +55,8 @@ function PickerModels({ choice, onSave }: { choice: MainAgentChoice; onSave(key:
     onSave(`pickers.${choice.provider}.models`, JSON.stringify(value));
   };
   return (
-    <fieldset className="flex flex-col gap-2" aria-label={`Models in the pickers for ${choice.provider}`}>
-      <legend className="mb-1 text-sm font-medium">In the pickers</legend>
+    <fieldset className="flex flex-col gap-2" aria-label={`Models for ${providerName(choice.provider)}`}>
+      <legend className="mb-1 text-sm font-medium">Models</legend>
       <div className="flex flex-wrap gap-1.5">
         {choice.allModels.map((model) => {
           const on = kept.has(model.id);
@@ -108,7 +108,6 @@ function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(k
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">The main agent and every worker on {choice.provider} think at this level.</p>
     </div>
   );
 }
@@ -123,12 +122,11 @@ const PROVIDER_CLASS: Record<ProviderStatus, string> = {
 /** Spec 65: what went wrong, and nothing else. Checks a provider does not offer are not problems. */
 function Problems({ report }: { report: ProviderReport }) {
   const problems = report.checks.filter((check) => check.status === "fail" || check.status === "error");
-  const skipped = report.checks.filter((check) => check.status === "notReached").length;
   if (problems.length === 0 && report.status === "ready") {
-    return <p className="text-sm text-emerald-700 dark:text-emerald-300">Every check works.</p>;
+    return null;
   }
   return (
-    <ul className="flex flex-col gap-2" aria-label={`Problems for ${report.provider}`}>
+    <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
       {report.status !== "ready" && report.statusDetail && problems.length === 0 && (
         <li className="text-sm">
           <span className="text-destructive">{PROVIDER_LABEL[report.status]}</span>
@@ -141,7 +139,6 @@ function Problems({ report }: { report: ProviderReport }) {
           <span className="block font-mono text-xs whitespace-pre-wrap text-muted-foreground">{check.detail}</span>
         </li>
       ))}
-      {skipped > 0 && <li className="text-xs text-muted-foreground">{skipped === 1 ? "1 check was" : `${skipped} checks were`} not reached after that.</li>}
     </ul>
   );
 }
@@ -150,7 +147,7 @@ function AllChecks({ report }: { report: ProviderReport }) {
   return (
     <details className="group">
       <summary className="cursor-pointer text-xs text-muted-foreground select-none hover:text-foreground">All checks ({report.checks.length})</summary>
-      <Table aria-label={`Checks for ${report.provider}`} className="mt-2">
+      <Table aria-label={`Checks for ${providerName(report.provider)}`} className="mt-2">
         <TableHeader>
           <TableRow>
             <TableHead>Check</TableHead>
@@ -176,33 +173,21 @@ function AllChecks({ report }: { report: ProviderReport }) {
 
 /** Spec 65: everything about one provider in one group, with its own probe. */
 function Provider({ report, choice, probe, onProbe, onSave }: { report: ProviderReport; choice: MainAgentChoice | undefined; probe: ProbeRun; onProbe(): void; onSave(key: string, value: string): void }) {
-  const working = report.checks.filter((check) => check.status === "pass").length;
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
-  const facts = [
-    report.agent,
-    report.gateMode ? `write turns in ${report.gateMode}` : null,
-    report.peakMemoryBytes !== null ? `peak ${Math.round(report.peakMemoryBytes / 1_048_576)} MB` : null,
-  ].filter((fact): fact is string => fact !== null);
   return (
-    <section aria-label={report.provider}>
+    <section aria-label={providerName(report.provider)}>
       <Panel className="gap-5 px-5">
         <header className="flex items-center gap-3">
-          <h3 className="font-heading text-base font-semibold">{report.provider}</h3>
+          <h3 className="font-heading text-base font-semibold">{providerName(report.provider)}</h3>
           <Badge className={PROVIDER_CLASS[report.status]}>{PROVIDER_LABEL[report.status]}</Badge>
-          {report.checks.length > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {working} of {report.checks.length} checks work
-            </span>
-          )}
-          <Button variant="outline" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} aria-label={`Probe ${report.provider}`}>
+          <Button variant="outline" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} aria-label={`Probe ${providerName(report.provider)}`}>
             <IconPlayerPlay data-icon="inline-start" />
             {mine ? "Probing…" : "Probe"}
           </Button>
         </header>
-        {facts.length > 0 && <p className="-mt-3 text-xs text-muted-foreground">{facts.join(" · ")}</p>}
         {mine ? (
           <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
-            {probe.lines.at(-1) ?? "Starting the agent; this can take a minute."}
+            {probe.lines.at(-1) ?? "Starting…"}
           </p>
         ) : (
           <Problems report={report} />
@@ -250,7 +235,7 @@ function ProbeAll({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(provider:
       </div>
       {probe.running && probe.provider === null && (
         <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
-          {probe.lines.at(-1) ?? "Starting each provider's agent; this can take a few minutes."}
+          {probe.lines.at(-1) ?? "Starting…"}
         </p>
       )}
       {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}
@@ -273,14 +258,14 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     return (
       <Page title="Providers">
         <Panel className="px-5">
-          <p className="text-sm text-muted-foreground">No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
+          <p className="text-sm text-muted-foreground">No probe yet.</p>
         </Panel>
         <ProbeAll probe={probe} onRunProbe={onRunProbe} />
       </Page>
     );
   }
   return (
-    <Page title="Providers" description={`Last probe ${matrix.date} on ${matrix.os}, Harness ${matrix.harnessVersion}`}>
+    <Page title="Providers" description={`Last probe ${matrix.date}`}>
       {matrix.providers.map((report) => (
         <Provider
           key={report.provider}
