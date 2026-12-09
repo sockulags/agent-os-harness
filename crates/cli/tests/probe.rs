@@ -173,6 +173,22 @@ fn an_agent_that_ignores_mcp_servers_fails_check_nine() {
 }
 
 #[test]
+fn a_failed_resume_fails_its_check_but_leaves_the_agent_ready() {
+    let state = tempfile::tempdir().unwrap();
+    let providers = json!([fake(
+        "inuse",
+        state.path(),
+        &[("FAKE_ACP_LOAD_IN_USE", "1")]
+    )]);
+    let (matrix, _) = probe(&providers, &["inuse"]);
+    let inuse = report(&matrix, "inuse");
+
+    assert_eq!(inuse.status, ProviderStatus::Ready);
+    assert_eq!(status(inuse, CheckId::Resume), CheckStatus::Fail);
+    assert!(detail(inuse, CheckId::Resume).contains("in use by another Codex client"));
+}
+
+#[test]
 fn an_unknown_provider_is_a_usage_error() {
     let home = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_harness"))

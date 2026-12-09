@@ -32,6 +32,10 @@
 //! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
 //! - `FAKE_ACP_SIGNED_OUT`: `session/new` fails with an authentication error.
 //! - `FAKE_ACP_NO_MCP`: offers MCP over HTTP but ignores the servers it is given.
+//! - `FAKE_ACP_LOAD_IN_USE`: `session/load` fails the way Codex does when another process
+//!   still holds the session.
+//! - `FAKE_ACP_CHILD`: a file; the agent starts a copy of itself that waits forever, as an
+//!   adapter's own server would, and writes that copy's process id there.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Lines, Read, StdinLock, StdoutLock, Write};
@@ -139,6 +143,7 @@ struct Agent {
     state: Option<PathBuf>,
     yolo: bool,
     signed_out: bool,
+    load_in_use: bool,
     ignore_mcp: bool,
     next_request: u64,
     sessions_started: u64,
@@ -527,6 +532,13 @@ impl Agent {
                         json!({"sessionId": session, "modes": modes, "configOptions": config_options("standard", "medium")}),
                     );
                 }
+                (Some("session/load"), Some(id)) if self.load_in_use => {
+                    self.fail(
+                        id,
+                        -32600,
+                        "Invalid request: This Codex session is in use by another Codex client",
+                    );
+                }
                 (Some("session/load"), Some(id)) => {
                     let session = params["sessionId"].as_str().unwrap_or_default().to_owned();
                     let past: Vec<String> = self
@@ -623,12 +635,31 @@ fn config_options(model: &str, effort: &str) -> Value {
 }
 
 fn main() {
+    if std::env::var_os("FAKE_ACP_WAIT_FOREVER").is_some() {
+        loop {
+            std::thread::park();
+        }
+    }
+    if let Some(file) = std::env::var_os("FAKE_ACP_CHILD") {
+        let me = std::env::current_exe().expect("own path");
+        let mut child = std::process::Command::new(me)
+            .env_remove("FAKE_ACP_CHILD")
+            .env("FAKE_ACP_WAIT_FOREVER", "1")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("start the child");
+        std::fs::write(file, child.id().to_string()).expect("write the child's id");
+        std::thread::spawn(move || child.wait());
+    }
     let mut agent = Agent {
         lines: io::stdin().lock().lines(),
         out: io::stdout().lock(),
         state: std::env::var_os("FAKE_ACP_STATE").map(PathBuf::from),
         yolo: std::env::var_os("FAKE_ACP_YOLO").is_some(),
         signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
+        load_in_use: std::env::var_os("FAKE_ACP_LOAD_IN_USE").is_some(),
         ignore_mcp: std::env::var_os("FAKE_ACP_NO_MCP").is_some(),
         next_request: 0,
         sessions_started: 0,

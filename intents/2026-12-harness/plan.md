@@ -51,7 +51,7 @@ time; a defect U19 finds gets its own unit.
 - [U24] Settings page — depends on U22
 - [U25] agent-os version choice — depends on U22
 - [U26] Resources page — depends on U17
-- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29, U30, U31
+- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29, U30, U31, U32
 
 Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 2026-12-08:
 
@@ -59,6 +59,10 @@ Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 20
 - [U29] Pinned adapter versions — depends on U3
 - [U30] Folder picker at thread start — depends on U11
 - [U31] Compact activity lines that name Harness tools — depends on U20
+
+Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
+
+- [U32] Stop an agent's whole process tree — depends on U2, U3
 
 ### U1 Rust workspace and repository checks
 
@@ -338,7 +342,7 @@ Outcome: a week of Lucas's own threads without opening a settings file by hand, 
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 3 ground truth.
 Ground truth: the record in `docs/phase-gates.md`.
-Dependencies: U23, U24, U25, U26, U28, U29, U30, U31.
+Dependencies: U23, U24, U25, U26, U28, U29, U30, U31, U32.
 
 ### U28 Gate patterns that match commands, and agent-locked keys
 
@@ -381,3 +385,15 @@ Boundaries: the ledger and the events are unchanged; only the view folds.
 Acceptance: spec 45 as of rev 6.
 Ground truth: `cargo test -p harness-core --lib view`; screenshots light and dark.
 Dependencies: U20.
+
+### U32 Stop an agent's whole process tree
+
+Outcome: stopping an agent, or dropping its connection, ends every process it started, on
+Windows through `taskkill /T` and on Unix through the agent's own process group. The probe
+records a failed `session/load` as a failed resume check instead of marking the provider not
+ready.
+Boundaries: no change to when agents start or stop.
+Acceptance: spec 5 as of rev 7.
+Ground truth: `cargo test -p harness-acp --test client stopping` with a fake agent that
+starts a child; `cargo test -p harness-cli --test probe a_failed_resume`.
+Dependencies: U2, U3.

@@ -348,3 +348,40 @@ async fn a_dead_agent_fails_requests_instead_of_hanging() {
         .unwrap();
     assert!(matches!(error, harness_acp::AcpError::Closed { .. }));
 }
+
+#[tokio::test]
+async fn stopping_an_agent_stops_the_processes_it_started() {
+    let state = tempfile::tempdir().unwrap();
+    let pid_file = state.path().join("child.pid");
+    let mut provider = fake_provider(state.path());
+    provider
+        .env
+        .insert("FAKE_ACP_CHILD".into(), pid_file.display().to_string());
+    let (events, _received) = mpsc::unbounded_channel();
+    let settings = AgentsSettings {
+        idle_stop_seconds: 60,
+    };
+    let mut supervisor = Supervisor::new([provider], &settings, allow_all(), events);
+    supervisor.agent(FAKE, Instant::now()).await.unwrap();
+    let child: u32 = std::fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let running = |pid: u32| {
+        let pid = sysinfo::Pid::from_u32(pid);
+        let mut system = sysinfo::System::new().unwrap();
+        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+        system.process(pid).is_some_and(|process| {
+            !matches!(
+                process.status(),
+                sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
+            )
+        })
+    };
+    assert!(running(child), "the agent's own child starts");
+
+    supervisor.stop_all().await;
+
+    assert!(!running(child), "the agent's child stops with it");
+}

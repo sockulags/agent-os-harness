@@ -71,6 +71,14 @@ pub struct AgentConnection {
     in_flight: AtomicUsize,
 }
 
+impl Drop for AgentConnection {
+    fn drop(&mut self) {
+        if let Some(pid) = self.child.get_mut().as_ref().and_then(Child::id) {
+            crate::tree::kill(pid);
+        }
+    }
+}
+
 struct InFlight<'a>(&'a AtomicUsize);
 
 impl<'a> InFlight<'a> {
@@ -93,7 +101,9 @@ impl AgentConnection {
         gate: Arc<dyn Gate>,
         events: mpsc::UnboundedSender<AgentEvent>,
     ) -> Result<Self, AcpError> {
-        let mut child = Command::new(&definition.command)
+        let mut command = Command::new(&definition.command);
+        crate::tree::own_group(&mut command);
+        let mut child = command
             .args(&definition.args)
             .envs(&definition.env)
             .stdin(Stdio::piped())
@@ -268,9 +278,12 @@ impl AgentConnection {
             .map_err(|_| self.shared.closed_error())
     }
 
-    /// Stops the agent process and waits for it to exit.
+    /// Stops the agent process and everything it started, and waits for it to exit.
     pub async fn stop(&self) {
         if let Some(mut child) = self.child.lock().await.take() {
+            if let Some(pid) = child.id() {
+                let _ = tokio::task::spawn_blocking(move || crate::tree::kill(pid)).await;
+            }
             let _ = child.kill().await;
         }
         self.shared.fail_pending();
