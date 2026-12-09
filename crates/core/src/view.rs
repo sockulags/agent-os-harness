@@ -372,6 +372,8 @@ impl Worker {
                 id,
                 role,
                 provider,
+                title: None,
+                group: None,
                 model: None,
                 model_set: false,
                 state: WorkerState::Queued,
@@ -412,7 +414,14 @@ pub fn thread_view(
                 worker: id,
                 role,
                 provider,
-            } => workers.push(Worker::new(id, role, provider)),
+                title,
+                group,
+            } => {
+                let mut known = Worker::new(id, role, provider);
+                known.row.title = title;
+                known.row.group = group;
+                workers.push(known);
+            }
             ThreadEvent::WorkerStarted {
                 worker: id,
                 role,
@@ -592,6 +601,8 @@ mod tests {
                     worker: "w1".into(),
                     role: Role::Builder,
                     provider: "codex".into(),
+                    title: Some("Fix the form".into()),
+                    group: None,
                 },
             ),
             tagged(
@@ -635,6 +646,8 @@ mod tests {
                     worker: "w2".into(),
                     role: Role::Reviewer,
                     provider: "claude".into(),
+                    title: None,
+                    group: None,
                 },
             ),
         ];
@@ -648,6 +661,7 @@ mod tests {
         assert_eq!(view.workers.len(), 2);
         let builder = &view.workers[0];
         assert_eq!(builder.state, WorkerState::Done);
+        assert_eq!(builder.title.as_deref(), Some("Fix the form"));
         assert_eq!(builder.model.as_deref(), Some("strong"));
         assert_eq!(builder.files, vec!["src/a.rs".to_string()]);
         assert_eq!(
@@ -662,6 +676,10 @@ mod tests {
         assert_eq!(
             (reviewer.role, reviewer.state),
             (Role::Reviewer, WorkerState::Queued)
+        );
+        assert_eq!(
+            (reviewer.title.clone(), reviewer.group.clone()),
+            (None, None)
         );
     }
 

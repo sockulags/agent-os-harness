@@ -408,7 +408,9 @@ overrides preset variables.
 Boundaries: no change to what a page shows or does; tool calls stay one quiet line and a finished
 turn stays folded under one row (U31).
 Acceptance: a theme file value changes the look without code; spec 58 (model, thinking and trust
-from the composer, from the next turn).
-Ground truth: `pnpm --dir apps/desktop test`; `cargo test` (spec 58 with the fake agent); screenshots of every page, light and dark, in the
+from the composer, from the next turn); spec 59 (workers in one card beside the chat, grouped by
+issue).
+Ground truth: `pnpm --dir apps/desktop test`; `cargo test` (spec 58 with the fake agent, spec 59's
+title and group in the ledger); screenshots of every page, light and dark, in the
 pull request.
 Dependencies: U4, U31.

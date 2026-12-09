@@ -190,7 +190,7 @@ async fn a_reader_gets_the_beta_rules_and_reports_back() {
     let script = [
         call(
             "delegate",
-            json!({"role": "reader", "brief": "which model\nsay found three callers"}),
+            json!({"role": "reader", "brief": "which model\nsay found three callers", "title": "Find who calls it", "group": " "}),
         ),
         call("wait_workers", json!({"ids": ["w1"]})),
     ]
@@ -211,6 +211,11 @@ async fn a_reader_gets_the_beta_rules_and_reports_back() {
 
     let worker = agent_text(&entries, Some("w1"));
     assert_eq!(worker, ["model: strongfound three callers"]);
+    // Spec 59: the title reaches the ledger; a blank group is no group.
+    assert!(entries.iter().any(|entry| matches!(
+        &entry.event,
+        ThreadEvent::WorkerQueued { title: Some(title), group: None, .. } if title == "Find who calls it"
+    )));
     assert!(entries.iter().any(|entry| matches!(
         &entry.event,
         ThreadEvent::WorkerStarted { worker, provider, model, model_set: true, .. }
@@ -576,6 +581,8 @@ async fn a_reopened_thread_stops_workers_harness_lost_and_numbers_new_ones_after
             worker: "w1".into(),
             role: Role::Reader,
             provider: "fake".into(),
+            title: None,
+            group: None,
         })
         .unwrap();
     let id = thread.meta().id.clone();

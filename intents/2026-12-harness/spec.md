@@ -349,6 +349,16 @@ settings page, and every change can be undone.
 58. In an open thread, Lucas can pick another model, thought level or trust level from the
     composer. It holds from the next turn: a running turn keeps what it started with, a new model
     or thought level restarts the agent with `session/load`, and the thread's file keeps the pick.
+59. A thread's workers sit in one quiet card beside the chat. Each step is one row: a dot, what
+    it does in plain words (the `title` the main agent gives `delegate`, else its role), and the
+    model at the end. Grey is not started, teal pulsing is working, green is done, amber waits for
+    Lucas, red is stuck. Steps the main agent gives the same `group` (an issue or unit) sit under
+    one row that carries the most urgent dot, or a check once every step is done, and opens to
+    show its steps. A review round and its fixes are steps like any other. A step opens to its
+    summary, and from there to its change and transcript. When the card appears, the chat column
+    narrows smoothly to make room. In a thread narrower than about 56rem the card folds into a chip
+    in the header (a dot per row and a count) that drops the card down over the chat, leaving the
+    chat's width alone, until Lucas clicks outside it.
 
 ## Ground truth: phase 3
 

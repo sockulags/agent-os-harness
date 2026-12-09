@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
-import type { WorkerRow } from "../contracts/WorkerRow";
 import { IconArrowUp, IconChevronDown, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
 
 import { Markdown } from "@/components/markdown";
@@ -25,6 +24,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+
+import { WorkCard, WorkChip } from "./WorkCard";
 
 interface Props {
   view: ThreadView;
@@ -337,94 +338,10 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
   }
 }
 
-const STATE: Record<WorkerRow["state"], string> = {
-  queued: "queued",
-  running: "running",
-  done: "done",
-  failed: "failed",
-  stopped: "stopped",
-};
-
-function files(count: number): string {
-  return count === 1 ? "1 file changed" : `${count} files changed`;
-}
-
-const STATE_CLASS: Record<WorkerRow["state"], string> = {
-  queued: "bg-muted text-muted-foreground",
-  running: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  done: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  failed: "bg-destructive/10 text-destructive",
-  stopped: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-};
-
-function Worker({
-  worker,
-  open,
-  onToggle,
-  onStop,
-  onAnswer,
-}: {
-  worker: WorkerRow;
-  open: boolean;
-  onToggle(): void;
-  onStop(): void;
-  onAnswer: Props["onAnswer"];
-}) {
-  const live = worker.state === "queued" || worker.state === "running";
-  const label = `${worker.role} ${worker.id} on ${worker.provider}`;
-  return (
-    <li className="rounded-2xl border bg-card" data-state={worker.state}>
-      <div className="flex items-center gap-2 pr-2">
-        <button
-          type="button"
-          className="grid flex-1 grid-cols-[1rem_6rem_1fr_auto_8rem] items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm"
-          aria-expanded={open}
-          aria-label={`${open ? "Hide" : "Show"} ${label}`}
-          onClick={onToggle}
-        >
-          <IconChevronRight className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
-          <span className="font-medium">{worker.role}</span>
-          <span className="truncate text-muted-foreground">
-            {worker.provider}
-            {worker.model ? ` · ${worker.model}` : ""}
-          </span>
-          <Badge className={STATE_CLASS[worker.state]}>{STATE[worker.state]}</Badge>
-          <span className="text-right text-xs text-muted-foreground">{worker.role === "builder" ? files(worker.files.length) : ""}</span>
-        </button>
-        {live && (
-          <Button variant="outline" size="xs" aria-label={`Stop ${label}`} onClick={onStop}>
-            Stop
-          </Button>
-        )}
-      </div>
-      {open && (
-        <div className="flex flex-col gap-2 border-t px-4 py-3" role="region" aria-label={`Transcript of ${label}`}>
-          {worker.items.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet.</p>}
-          {worker.items.map((item, index) => (
-            <Item key={index} item={item} onAnswer={onAnswer} />
-          ))}
-          {worker.files.length > 0 && (
-            <ul className="list-disc pl-5 text-xs" aria-label="Files changed">
-              {worker.files.map((file) => (
-                <li key={file}>
-                  <code>{file}</code>
-                </li>
-              ))}
-            </ul>
-          )}
-          {worker.report !== null && worker.state !== "done" && <p className="text-sm text-muted-foreground">{worker.report}</p>}
-          <p className="text-xs text-muted-foreground">
-            {`${worker.inputTokens.toLocaleString("en")} in / ${worker.outputTokens.toLocaleString("en")} out`}
-          </p>
-        </div>
-      )}
-    </li>
-  );
-}
-
 export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice }: Props) {
   const [draft, setDraft] = useState("");
-  const [openWorker, setOpenWorker] = useState<string | null>(null);
+  // A stable component, so an open transcript keeps its state while the view updates.
+  const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const { run } = view;
   const itemsRef = useRef<HTMLDivElement>(null);
   // New entries arrive at the bottom; keep them in sight.
@@ -439,7 +356,8 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
     setDraft("");
   };
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // The thread measures its own width, so the worker card folds the same beside any sidebar.
+    <div className="@container flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-1 border-b px-8 py-3">
         <div className="flex items-center gap-3">
           <h2 className="min-w-0 truncate font-heading text-sm font-semibold">{view.meta.title}</h2>
@@ -459,6 +377,9 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
             {view.meta.project ? folderName(view.meta.project) : "no project"} ·{" "}
             {`${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`}
           </span>
+          {view.workers.length > 0 && (
+            <WorkChip workers={view.workers} Item={WorkerItem} onStop={onStopWorker} className="@min-[56rem]:hidden" />
+          )}
         </div>
         {view.plan.length > 0 && (
           <details className="group text-xs" aria-label="Task list">
@@ -474,77 +395,75 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
           </details>
         )}
       </header>
-      {view.workers.length > 0 && (
-        <section className="max-h-[45%] overflow-y-auto border-b px-8 py-3" aria-label="Workers">
-          <ul className="mx-auto flex max-w-3xl flex-col gap-2">
-            {view.workers.map((worker, index) => {
-              const key = `${index}-${worker.id}`;
-              return (
-                <Worker
-                  key={key}
-                  worker={worker}
-                  open={openWorker === key}
-                  onToggle={() => setOpenWorker(openWorker === key ? null : key)}
-                  onStop={() => onStopWorker(worker.id)}
-                  onAnswer={onAnswer}
-                />
-              );
-            })}
-          </ul>
-        </section>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
-        <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10">
-          {view.items.map((item, index) => (
-            <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
-          ))}
-          {view.turnRunning && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
-                <span className="relative inline-flex size-2 rounded-full bg-primary" />
-              </span>
-              Working…
-            </div>
-          )}
-        </div>
-      </div>
-      <footer className="relative px-8 pb-5">
-        {/* The conversation fades under the composer instead of ending at a hard line. */}
-        <div className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-background to-transparent" />
-        <div className="mx-auto flex max-w-3xl flex-col gap-2">
-          {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex flex-col rounded-3xl border bg-card shadow-sm transition-shadow focus-within:border-ring/60 focus-within:shadow-md">
-            <Textarea
-              className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
-              aria-label="Message"
-              value={draft}
-              placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                // Enter sends; Shift+Enter is a new line, and nothing sends while a turn runs.
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  if (!view.turnRunning) send();
-                }
-              }}
-            />
-            <div className="flex items-center gap-2 px-2.5 pb-2.5">
-              <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
-              <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
-              {view.turnRunning ? (
-                <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>
-                  <IconPlayerStopFilled />
-                </Button>
-              ) : (
-                <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!draft.trim()}>
-                  <IconArrowUp />
-                </Button>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10">
+              {view.items.map((item, index) => (
+                <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
+              ))}
+              {view.turnRunning && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+                  <span className="relative flex size-2">
+                    <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+                    <span className="relative inline-flex size-2 rounded-full bg-primary" />
+                  </span>
+                  Working…
+                </div>
               )}
             </div>
           </div>
+          <footer className="relative px-8 pb-5">
+            {/* The conversation fades under the composer instead of ending at a hard line. */}
+            <div className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-background to-transparent" />
+            <div className="mx-auto flex max-w-3xl flex-col gap-2">
+              {error && <ErrorText>{error}</ErrorText>}
+              <div className="flex flex-col rounded-3xl border bg-card shadow-sm transition-shadow focus-within:border-ring/60 focus-within:shadow-md">
+                <Textarea
+                  className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  aria-label="Message"
+                  value={draft}
+                  placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    // Enter sends; Shift+Enter is a new line, and nothing sends while a turn runs.
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      if (!view.turnRunning) send();
+                    }
+                  }}
+                />
+                <div className="flex items-center gap-2 px-2.5 pb-2.5">
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
+                  <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
+                  {view.turnRunning ? (
+                    <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>
+                      <IconPlayerStopFilled />
+                    </Button>
+                  ) : (
+                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!draft.trim()}>
+                      <IconArrowUp />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </footer>
         </div>
-      </footer>
+        {/* The card slides in by growing its column, so the chat moves over instead of jumping. */}
+        <aside
+          className={cn(
+            "hidden shrink-0 overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none @min-[56rem]:block",
+            view.workers.length > 0 ? "w-78 opacity-100" : "w-0 opacity-0",
+          )}
+        >
+          {view.workers.length > 0 && (
+            <div className="py-6 pr-6">
+              <WorkCard workers={view.workers} Item={WorkerItem} onStop={onStopWorker} />
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

@@ -8,6 +8,14 @@ import type { WorkerState } from "./WorkerState";
  */
 export type WorkerRow = { id: string, role: Role, provider: string, 
 /**
+ * What the worker does, in plain words; none when the main agent gave no title.
+ */
+title: string | null, 
+/**
+ * The issue or plan unit it belongs to; workers with the same group show under one row.
+ */
+group: string | null, 
+/**
  * The model the session ran on, when the agent says.
  */
 model: string | null, modelSet: boolean, state: WorkerState, 
