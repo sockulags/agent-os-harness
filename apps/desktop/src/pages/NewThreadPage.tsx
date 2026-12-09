@@ -17,7 +17,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
@@ -67,7 +66,6 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [models, setModels] = useState<Record<string, string>>({});
-  const [levels, setLevels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
   const [project, setProject] = useState<FolderEntry | null>(null);
   const [message, setMessage] = useState("");
@@ -75,17 +73,16 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
   const choice = choices.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
-  const thoughtLevel = chosen ? (levels[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
   const ready = chosen !== null && message.trim() !== "";
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
-  const levelName = choice?.thoughtLevels.find((option) => option.id === thoughtLevel)?.name;
   const trustLabel = TRUST.find((option) => option.value === level);
   const start = () => {
     if (ready)
       onStart(chosen, project?.path ?? null, message.trim(), {
         model: model || null,
-        thoughtLevel: thoughtLevel || null,
+        // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
+        thoughtLevel: null,
         trust: level,
       });
   };
@@ -131,47 +128,40 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
             }}
           />
           <div className="flex items-center gap-2 px-3 pb-3">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Main agent" disabled={choices.length === 0} />}>
-                {chosen ?? "No agent"} · {modelName}
-                {levelName ? ` · ${levelName}` : ""}
-                <IconChevronDown data-icon="inline-end" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" className="w-auto min-w-64">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Main agent</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup value={chosen ?? ""} onValueChange={(picked: string) => setProvider(picked)}>
-                    {choices.map((known) => (
-                      <DropdownMenuRadioItem key={known.provider} value={known.provider} disabled={!known.available} className="items-start">
-                        <span className="flex flex-col">
-                          <span>{known.provider}</span>
-                          {!known.available && <span className="text-xs text-muted-foreground">cannot be main agent: {known.reason ?? ""}</span>}
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-                {choice && choice.available && (choice.models.length > 0 || choice.thoughtLevels.length > 0) && <DropdownMenuSeparator />}
-                {choice && choice.available && (
-                  <>
-                    <OptionGroup
-                      label="Model"
-                      options={choice.models}
-                      fallback={choice.defaultModel}
-                      value={model}
-                      onChange={(value) => setModels({ ...models, [choice.provider]: value })}
-                    />
-                    <OptionGroup
-                      label="Thinking"
-                      options={choice.thoughtLevels}
-                      fallback={choice.defaultThoughtLevel}
-                      value={thoughtLevel}
-                      onChange={(value) => setLevels({ ...levels, [choice.provider]: value })}
-                    />
-                  </>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
+            <div role="radiogroup" aria-label="Main agent" className="flex rounded-full bg-foreground/5 p-0.5">
+              {choices.map((known) => (
+                <button
+                  key={known.provider}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen === known.provider}
+                  disabled={!known.available}
+                  title={known.available ? undefined : `cannot be main agent: ${known.reason ?? ""}`}
+                  onClick={() => setProvider(known.provider)}
+                  className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
+                >
+                  {known.provider}
+                </button>
+              ))}
+            </div>
+            {choice && choice.available && choice.models.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={chip} aria-label="Model" />}>
+                  {modelName}
+                  <IconChevronDown data-icon="inline-end" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" className="w-auto min-w-48">
+                  <OptionGroup
+                    label="Model"
+                    options={choice.models}
+                    fallback={choice.defaultModel}
+                    value={model}
+                    onChange={(value) => setModels({ ...models, [choice.provider]: value })}
+                  />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}

@@ -4,4 +4,8 @@ import type { Role } from "./Role";
 /**
  * Where a role runs in one thread, after settings and the main agent's provider.
  */
-export type RoleAssignment = { role: Role, provider: string, model: string | null, };
+export type RoleAssignment = { role: Role, provider: string, model: string | null, 
+/**
+ * The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
+ */
+thoughtLevel: string | null, };

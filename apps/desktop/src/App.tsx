@@ -239,7 +239,21 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
+        {page.kind === "providers" && (
+          <MatrixPage
+            loaded={matrix}
+            probe={probe}
+            onRunProbe={runProbe}
+            choices={choices}
+            onPicker={(key, value) => {
+              setError(null);
+              api.changeSetting(key, value, "Picked on the Providers page").then(
+                () => api.mainAgents().then(setChoices),
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
         {page.kind === "resources" && (
           <ResourcesPage
             resources={resources}

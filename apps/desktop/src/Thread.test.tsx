@@ -93,7 +93,7 @@ describe("thread view", () => {
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
+    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The running thread sits under In progress in the sidebar, with its project below the title.
@@ -296,12 +296,13 @@ describe("new thread", () => {
     fireEvent.click(recent);
     expect(recent.getAttribute("aria-pressed")).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Main agent" }));
-    const gemini = await screen.findByRole("menuitemradio", { name: /gemini/ });
-    expect(gemini.getAttribute("aria-disabled")).toBe("true");
-    expect(within(gemini).getByText(/cannot be main agent: the probe found it not ready/)).toBeTruthy();
-    expect(screen.getByRole("menuitemradio", { name: /claude/ }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("menuitemradio", { name: /codex/ }));
+    // Spec 63: the providers sit side by side; the unfit one is greyed with its reason.
+    const group = screen.getByRole("radiogroup", { name: "Main agent" });
+    const gemini = within(group).getByRole("radio", { name: "gemini" }) as HTMLButtonElement;
+    expect(gemini.disabled).toBe(true);
+    expect(gemini.title).toMatch(/cannot be main agent: the probe found it not ready/);
+    expect(within(group).getByRole("radio", { name: "claude" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "codex" }));
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
@@ -312,16 +313,18 @@ describe("new thread", () => {
     });
   });
 
-  it("starts with the model, thinking and trust level picked, and Enter starts it", async () => {
+  it("starts with the model and trust level picked, and Enter starts it", async () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
     expect((await screen.findByRole("button", { name: "Trust" })).textContent).toBe("Full");
-    fireEvent.click(screen.getByRole("button", { name: "Main agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect((await screen.findByRole("menuitemradio", { name: "Provider default (Opus 5.5)" })).getAttribute("aria-checked")).toBe("true");
+    // Only the models kept on the Providers page are offered.
+    expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
-    expect(screen.getByRole("menuitemradio", { name: "Provider default (Medium)" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "High" }));
+    // Reasoning is the provider's, set on the Providers page, so there is no level to pick here.
+    expect(screen.queryByRole("menuitemradio", { name: "High" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Trust" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     const box = screen.getByLabelText("Message");
@@ -329,7 +332,7 @@ describe("new thread", () => {
     fireEvent.keyDown(box, { key: "Enter" });
     expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", {
       model: "sonnet",
-      thoughtLevel: "high",
+      thoughtLevel: null,
       trust: "ask",
     });
   });

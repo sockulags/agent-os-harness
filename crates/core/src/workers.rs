@@ -22,6 +22,12 @@ use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 use tokio::sync::{Notify, Semaphore, mpsc};
 
+/// Spec 63: a model the main agent asks for in `delegate`, over the role's.
+#[derive(Debug, Default, Clone)]
+pub struct Pick {
+    pub model: Option<String>,
+}
+
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{EVIDENCE, command_of, gate_event, real};
 use crate::worktree::{self, Worktree};
@@ -152,7 +158,7 @@ impl Workers {
 
     /// Spec 31 to 33: checks the role and starts the worker in the background.
     pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
-        self.delegate_task(role, brief, None, None)
+        self.delegate_task(role, brief, None, None, Pick::default())
     }
 
     /// `delegate` with the plain-words title and the issue or unit the thread view shows (spec 59).
@@ -162,6 +168,7 @@ impl Workers {
         brief: &str,
         title: Option<String>,
         group: Option<String>,
+        pick: Pick,
     ) -> Result<WorkerStatus, String> {
         let context = &self.0.context;
         let role = Role::from_name(role).ok_or_else(|| {
@@ -171,7 +178,12 @@ impl Workers {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
         let settings = self.settings();
-        let assignment = crate::settings::role_assignment(&settings, role, &context.main_provider);
+        let mut assignment =
+            crate::settings::role_assignment(&settings, role, &context.main_provider);
+        if pick.model.is_some() {
+            assignment.model = pick.model;
+        }
+
         if role == Role::Reviewer && settings.roles.reviewer_other_provider {
             let clash = self.table().values().any(|entry| {
                 entry.status.role == Role::Builder && entry.status.provider == assignment.provider
@@ -195,12 +207,36 @@ impl Workers {
                     assignment.provider
                 )
             })?;
-        let choice = crate::session::main_agent_choices(
-            context.probe.as_ref(),
-            std::slice::from_ref(&definition),
+        let choice = crate::session::with_pickers(
+            crate::session::main_agent_choices(
+                context.probe.as_ref(),
+                std::slice::from_ref(&definition),
+            ),
+            &settings.pickers,
         )
         .pop()
         .expect("one provider gives one choice");
+        // Spec 63: the main agent picks from the same models Lucas keeps in his pickers.
+        let kept_only = settings
+            .pickers
+            .get(&assignment.provider)
+            .is_some_and(|picker| !picker.models.is_empty());
+        if let Some(model) = &assignment.model
+            && kept_only
+            && !choice
+                .models
+                .iter()
+                .any(|kept| &kept.id == model || kept.name.eq_ignore_ascii_case(model))
+        {
+            let kept: Vec<&str> = choice.models.iter().map(|kept| kept.id.as_str()).collect();
+            return Err(format!(
+                "{} is not a model Lucas keeps for {}; use one of {}",
+                model,
+                assignment.provider,
+                kept.join(", ")
+            ));
+        }
+        assignment.thought_level = choice.reasoning.clone();
         if let Some(reason) = choice.reason {
             return Err(format!(
                 "{} cannot run a worker: {reason}",
@@ -407,13 +443,28 @@ impl Workers {
                         .map_err(|error| error.to_string())?;
                 }
             }
-            let (model, model_set) = choose_model(
+            let (model, model_set, after) = choose_option(
                 &agent,
                 &session,
                 created.config_options.as_deref().unwrap_or_default(),
+                acp::SessionConfigOptionCategory::Model,
                 assignment.model.as_deref(),
             )
             .await;
+            // A new model can offer other levels, so the level is set from the options after it.
+            if assignment.thought_level.is_some() {
+                let options = after
+                    .or_else(|| created.config_options.clone())
+                    .unwrap_or_default();
+                choose_option(
+                    &agent,
+                    &session,
+                    &options,
+                    acp::SessionConfigOptionCategory::ThoughtLevel,
+                    assignment.thought_level.as_deref(),
+                )
+                .await;
+            }
             if let Some(entry) = self.table().get_mut(id) {
                 entry.status.ran_on = model.clone();
                 entry.status.model_set = model_set;
@@ -598,7 +649,10 @@ impl Workers {
                         .filter(|text| !text.is_empty())
                         .map(str::to_owned)
                 };
-                match self.delegate_task(role, brief, words("title"), words("group")) {
+                let pick = Pick {
+                    model: words("model"),
+                };
+                match self.delegate_task(role, brief, words("title"), words("group"), pick) {
                     Ok(status) => ToolOutcome::ok(
                         json!({
                             "id": status.id,
@@ -750,25 +804,6 @@ pub(crate) async fn choose_option(
         Ok(response) => (Some(value), true, Some(response.config_options)),
         Err(_) => (Some(current), false, None),
     }
-}
-
-/// Spec 30: sets the role's model when the agent offers a model choice. Returns the model the
-/// session runs on, if the agent says, and whether the role's model was set.
-async fn choose_model(
-    agent: &AgentConnection,
-    session: &acp::SessionId,
-    options: &[acp::SessionConfigOption],
-    wanted: Option<&str>,
-) -> (Option<String>, bool) {
-    let (model, set, _) = choose_option(
-        agent,
-        session,
-        options,
-        acp::SessionConfigOptionCategory::Model,
-        wanted,
-    )
-    .await;
-    (model, set)
 }
 
 /// The worker's streamed updates, joined into messages for the ledger. The last message is the

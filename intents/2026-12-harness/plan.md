@@ -435,10 +435,22 @@ Dependencies: U33.
 Outcome: Providers, Resources and Settings sit on the window's glass, with their tables and forms
 on raised glass panels instead of white cards. A new thread starts from a page that asks "What
 should we work on?": recent projects as cards (plus No project and Choose folder) and one large
-composer in the thread's style, with the main agent, model, thinking and trust as chips in it.
+composer in the thread's style, with the main agent, model and trust as chips in it.
 Enter starts the thread.
 Boundaries: no change to what a page shows or does (spec 46, 47, 13 rev 6 hold); no release.
 Acceptance: the same picks reach `start_thread` as before; the shared glass looks live in one file.
 Ground truth: `pnpm --dir apps/desktop test` (new-thread picks through the chips, Enter starts,
 recent project cards); screenshots of the four pages, light and dark.
 Dependencies: U34.
+
+### U36 Pickers per provider
+
+Outcome: spec 63. The new-thread page picks provider then model; the Providers page keeps the
+models per provider and one reasoning level that the main agent and its workers use.
+Boundaries: settings stay generic files (`pickers` section); no release.
+Acceptance: an unkept model is not offered and is refused in `delegate`; a set reasoning level
+reaches the main agent's and the workers' ACP sessions.
+Ground truth: `cargo test` (spec_63 tests in `crates/cli/tests/workers.rs` and the picker test in
+`session.rs`); `pnpm --dir apps/desktop test` (provider group, model chip, Providers page
+picks); screenshots light and dark.
+Dependencies: U35.

@@ -87,6 +87,7 @@ pub fn role_assignment(settings: &Settings, role: Role, main_provider: &str) -> 
             .and_then(|setting| setting.provider.clone())
             .unwrap_or_else(|| main_provider.to_owned()),
         model: setting.and_then(|setting| setting.model.clone()),
+        thought_level: None,
     }
 }
 

@@ -120,3 +120,21 @@ describe("settings page", () => {
     expect(within(panel).queryByRole("button")).toBeNull();
   });
 });
+
+describe("providers page", () => {
+  it("keeps the models and the reasoning level the pickers use, per provider", async () => {
+    const calls = api();
+    render(<App api={calls} initial={{ kind: "providers" }} />);
+
+    const claude = await screen.findByRole("group", { name: "Models in the pickers for claude" });
+    expect(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(claude).getByRole("checkbox", { name: "Haiku 5.5" }).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }));
+    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.models", '["default"]', "Picked on the Providers page");
+
+    const reasoning = screen.getAllByRole("radiogroup", { name: "Reasoning" })[0] as HTMLElement;
+    expect(within(reasoning).getByRole("radio", { name: "Default (Medium)" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
+    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+  });
+});

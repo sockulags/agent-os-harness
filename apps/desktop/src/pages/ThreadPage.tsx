@@ -101,19 +101,16 @@ const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 const chip = "font-normal data-popup-open:bg-muted";
 
-/** The composer's two chips: the agent's model and thinking, and the trust level. Each opens a menu. */
+/** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
 function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; choice: MainAgentChoice | null; onChoice(choice: ThreadChoice): void }) {
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
   const models = choice?.models ?? [];
-  const levels = choice?.thoughtLevels ?? [];
   const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
-  const levelName = levels.find((option) => option.id === meta.thoughtLevel)?.name ?? meta.thoughtLevel;
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model and thinking" />}>
+        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model" />}>
           {meta.provider} · {modelName}
-          {levelName ? ` · ${levelName}` : ""}
           <IconChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-56">
@@ -128,21 +125,6 @@ function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; cho
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
-          {levels.length > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Thinking</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={meta.thoughtLevel ?? ""} onValueChange={(value: string) => onChoice({ ...current, thoughtLevel: value })}>
-                  {levels.map((option) => (
-                    <DropdownMenuRadioItem key={option.id} value={option.id}>
-                      {option.name}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>

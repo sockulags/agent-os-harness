@@ -643,6 +643,9 @@ pub struct Settings {
     pub resources: ResourcesSettings,
     #[serde(default)]
     pub window: WindowSettings,
+    /// Spec 63: the models the pickers offer and the reasoning level, by provider.
+    #[serde(default)]
+    pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
     #[serde(default)]
     pub mcp_servers: Vec<ExtraMcpServer>,
@@ -887,6 +890,9 @@ pub struct RoleAssignment {
     pub role: Role,
     pub provider: String,
     pub model: Option<String>,
+    /// The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
+    #[serde(default)]
+    pub thought_level: Option<String>,
 }
 
 /// The `gate` settings section.
@@ -1109,6 +1115,25 @@ pub struct MainAgentChoice {
     /// The thought levels the probe saw it offer, and its default.
     pub thought_levels: Vec<ModelOption>,
     pub default_thought_level: Option<String>,
+    /// Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
+    /// Lucas keeps in the pickers.
+    pub all_models: Vec<ModelOption>,
+    /// Spec 63: the provider's own thought level Lucas set for it, used by every thread and
+    /// worker on it; none keeps the provider's default.
+    pub reasoning: Option<String>,
+}
+
+/// Spec 63: what the pickers offer for one provider (`pickers.<provider>` in settings).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderPicker {
+    /// The models to offer; empty offers every model the probe saw.
+    #[serde(default)]
+    pub models: Vec<String>,
+    /// The provider's own thought level for every thread and worker on it.
+    #[serde(default)]
+    pub reasoning: Option<String>,
 }
 
 /// Where a thread's run stands, as the gate sees it.

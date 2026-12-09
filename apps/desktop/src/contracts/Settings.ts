@@ -6,6 +6,7 @@ import type { ExtraMcpServer } from "./ExtraMcpServer";
 import type { GateSettings } from "./GateSettings";
 import type { McpSettings } from "./McpSettings";
 import type { ProbeSettings } from "./ProbeSettings";
+import type { ProviderPicker } from "./ProviderPicker";
 import type { ResourcesSettings } from "./ResourcesSettings";
 import type { RolesSettings } from "./RolesSettings";
 import type { SettingsSettings } from "./SettingsSettings";
@@ -19,6 +20,10 @@ import type { WorkersSettings } from "./WorkersSettings";
  * is optional; missing ones take their defaults.
  */
 export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, 
+/**
+ * Spec 63: the models the pickers offer and the reasoning level, by provider.
+ */
+pickers: { [key in string]: ProviderPicker }, 
 /**
  * Extra MCP servers handed to the main agent and to the roles each entry names.
  */
