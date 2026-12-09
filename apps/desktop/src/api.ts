@@ -23,6 +23,8 @@ export interface Api {
   listFolders(path: string | null): Promise<FolderListing>;
   startThread(provider: string, project: string | null, message: string, choice: ThreadChoice): Promise<string>;
   sendMessage(id: string, message: string): Promise<void>;
+  /** Spec 58: the model, thought level and trust level from the next turn on. */
+  changeChoice(id: string, choice: ThreadChoice): Promise<void>;
   stopTurn(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
@@ -71,6 +73,7 @@ export const tauriApi: Api = {
   startThread: (provider, project, message, choice) =>
     call<string>("start_thread", { provider, project, message, choice }),
   sendMessage: (id, message) => call<void>("send_message", { id, message }),
+  changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
   stopTurn: () => call<void>("stop_turn"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),

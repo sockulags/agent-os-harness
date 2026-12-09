@@ -398,6 +398,12 @@ pub enum ThreadEvent {
         worker: String,
         role: Role,
         provider: String,
+        /// Spec 59: what the worker does, in plain words, as the main agent named it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Spec 59: the issue or plan unit the worker belongs to, if any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<String>,
     },
     /// A worker's session is up. `model` is what it runs on when the agent says so.
     WorkerStarted {
@@ -961,6 +967,10 @@ pub struct WorkerRow {
     pub id: String,
     pub role: Role,
     pub provider: String,
+    /// What the worker does, in plain words; none when the main agent gave no title.
+    pub title: Option<String>,
+    /// The issue or plan unit it belongs to; workers with the same group show under one row.
+    pub group: Option<String>,
     /// The model the session ran on, when the agent says.
     pub model: Option<String>,
     pub model_set: bool,

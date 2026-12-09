@@ -14,7 +14,7 @@ use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
 use harness_core::run_gate::RunHub;
 use harness_core::session::{
-    self, Canceller, CardAnswerer, SessionDeps, ThreadSession, main_agent_choices,
+    self, Canceller, CardAnswerer, ChoiceSlot, SessionDeps, ThreadSession, main_agent_choices,
 };
 use harness_core::workers::Workers;
 use harness_core::{paths, probe, providers};
@@ -31,6 +31,7 @@ struct Controls {
     workers: Workers,
     hub: RunHub,
     running: Arc<AtomicBool>,
+    choice: ChoiceSlot,
 }
 
 pub struct Threads {
@@ -118,6 +119,7 @@ impl Threads {
             workers: session.workers().clone(),
             hub: session.hub().clone(),
             running: session.running_flag(),
+            choice: session.choice_slot().clone(),
         });
         let old = self.session.lock().await.replace(session);
         if let Some(old) = old {
@@ -197,6 +199,15 @@ pub async fn thread_view(threads: Shared<'_>, id: String) -> Result<ThreadView, 
         let mut view =
             session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
         view.turn_running = running;
+        let waiting = threads
+            .controls()
+            .as_ref()
+            .and_then(|controls| controls.choice.peek());
+        if let Some(choice) = waiting {
+            view.meta.model = choice.model;
+            view.meta.thought_level = choice.thought_level;
+            view.meta.trust = choice.trust;
+        }
         return Ok(view);
     }
     session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())
@@ -244,6 +255,39 @@ pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> R
         threads.adopt(session).await;
     }
     threads.run_turn(message);
+    Ok(())
+}
+
+/// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
+/// next turn; a turn that is running keeps what it started with.
+#[tauri::command]
+pub async fn change_choice(
+    threads: Shared<'_>,
+    id: String,
+    choice: ThreadChoice,
+) -> Result<(), String> {
+    let slot = threads
+        .controls()
+        .as_ref()
+        .filter(|controls| controls.id == id)
+        .map(|controls| controls.choice.clone());
+    let Some(slot) = slot else {
+        return session::change_stored_choice(&threads.deps(), &id, choice)
+            .map_err(|error| error.to_string());
+    };
+    slot.set(choice);
+    // When no turn holds the session, the choice is saved now; otherwise the next turn takes it.
+    if let Ok(mut session) = threads.session.try_lock()
+        && let Some(session) = session.as_mut()
+    {
+        session
+            .apply_choice()
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
     Ok(())
 }
 

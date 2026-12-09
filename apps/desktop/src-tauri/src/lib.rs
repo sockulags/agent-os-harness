@@ -96,6 +96,7 @@ pub fn run() {
             threads::thread_view,
             threads::start_thread,
             threads::send_message,
+            threads::change_choice,
             threads::stop_turn,
             threads::default_trust,
             threads::stop_worker,

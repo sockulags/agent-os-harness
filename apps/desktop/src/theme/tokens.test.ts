@@ -1,37 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import defaultDesign from "./design-system.json";
-import { applyTheme, baseVars, colorVars, type Design, mergeDesign, themeCss } from "./tokens";
+import { applyTheme, followColorScheme, themeCss } from "./tokens";
 
-const design = defaultDesign as Design;
-
-describe("theme tokens", () => {
-  it("maps Basis paths to the same CSS variables as Basis", () => {
-    const vars = new Map([...baseVars(design), ...colorVars(design, "light")]);
-    expect(vars.get("--color-primary")).toBe(design.color.light.primary);
-    expect(vars.get("--color-surface-sunken")).toBe(design.color.light.surfaceSunken);
-    expect(vars.get("--text-2xl")).toBe(design.typography.size["2xl"]);
-    expect(vars.get("--badge-padding-x")).toBe(design.components.badge?.paddingX);
-    expect(vars.has("--tabs-variant")).toBe(false);
+describe("theme override", () => {
+  it("writes light values on :root and dark values on .dark, by the preset's variable names", () => {
+    const css = themeCss({ light: { primary: "#123456", mutedForeground: "#777" }, dark: { primary: "#abcdef" }, radius: "0.5rem" });
+    expect(css).toContain(":root {\n  --primary: #123456;\n  --muted-foreground: #777;\n  --radius: 0.5rem;\n}");
+    expect(css).toContain(".dark {\n  --primary: #abcdef;\n}");
   });
 
-  it("has light and dark values for every color role", () => {
-    expect(Object.keys(design.color.dark).sort()).toEqual(Object.keys(design.color.light).sort());
-    const css = themeCss(design);
-    expect(css).toContain('[data-theme="dark"]');
-    expect(css).toContain("prefers-color-scheme: dark");
+  it("changes the look when a value changes, without code changes", () => {
+    applyTheme({ light: { primary: "#123456" } });
+    expect(document.getElementById("harness-theme")?.textContent).toContain("--primary: #123456;");
+    applyTheme(null);
+    expect(document.getElementById("harness-theme")?.textContent).toBe("");
   });
 
-  it("changes the look when a token value changes, without code changes", () => {
-    const changed = mergeDesign(design, { color: { light: { primary: "#123456" } } });
-    applyTheme(changed);
-    const css = document.getElementById("harness-theme")?.textContent ?? "";
-    expect(css).toContain("--color-primary: #123456;");
-    expect(css).toContain(`--color-text: ${design.color.light.text};`);
+  it("drops names and values that could break out of the stylesheet", () => {
+    const css = themeCss({ light: { primary: "red; } body { display: none", "x;y": "1" } });
+    expect(css).not.toContain("display: none");
+    expect(css).not.toContain("x;y");
   });
 
-  it("drops values that could break out of the stylesheet", () => {
-    const hostile = mergeDesign(design, { color: { light: { primary: "red; } body { display: none" } } });
-    expect(themeCss(hostile)).not.toContain("display: none");
+  it("follows a forced theme from the address", () => {
+    followColorScheme("dark");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    followColorScheme("light");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

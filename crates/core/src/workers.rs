@@ -152,6 +152,17 @@ impl Workers {
 
     /// Spec 31 to 33: checks the role and starts the worker in the background.
     pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
+        self.delegate_task(role, brief, None, None)
+    }
+
+    /// `delegate` with the plain-words title and the issue or unit the thread view shows (spec 59).
+    pub fn delegate_task(
+        &self,
+        role: &str,
+        brief: &str,
+        title: Option<String>,
+        group: Option<String>,
+    ) -> Result<WorkerStatus, String> {
         let context = &self.0.context;
         let role = Role::from_name(role).ok_or_else(|| {
             format!("no role named `{role}`; roles are reader, builder, verifier, reviewer, judge")
@@ -242,6 +253,8 @@ impl Workers {
                 worker: id.clone(),
                 role,
                 provider: assignment.provider.clone(),
+                title,
+                group,
             },
         );
         let workers = self.clone();
@@ -578,7 +591,14 @@ impl Workers {
             "delegate" => {
                 let role = arguments["role"].as_str().unwrap_or_default();
                 let brief = arguments["brief"].as_str().unwrap_or_default();
-                match self.delegate(role, brief) {
+                let words = |key: &str| {
+                    arguments[key]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|text| !text.is_empty())
+                        .map(str::to_owned)
+                };
+                match self.delegate_task(role, brief, words("title"), words("group")) {
                     Ok(status) => ToolOutcome::ok(
                         json!({
                             "id": status.id,

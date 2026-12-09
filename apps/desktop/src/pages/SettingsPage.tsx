@@ -2,13 +2,15 @@ import { useState } from "react";
 
 import type { AgentOsSource } from "../contracts/AgentOsSource";
 import type { LoggedChange } from "../contracts/LoggedChange";
-import type { SettingsPage as Page } from "../contracts/SettingsPage";
-import tables from "./MatrixPage.module.css";
-import styles from "./SettingsPage.module.css";
-import forms from "./ThreadPage.module.css";
+import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
+import { ErrorText, fieldClass, Page, SectionTitle, selectClass } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Props {
-  page: Page | null;
+  page: SettingsData | null;
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
   onUndo(change: number): void;
@@ -22,7 +24,7 @@ function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; f
   const [picked, setPicked] = useState(source.ref ?? "");
   if (source.kind === "unset") {
     return (
-      <p className={styles.empty}>
+      <p className="text-sm text-muted-foreground">
         No agent-os source yet. Set <code>agentOs.repo</code> (with <code>agentOs.ref</code> and <code>agentOs.folder</code>) or{" "}
         <code>agentOs.path</code> below.
       </p>
@@ -30,15 +32,15 @@ function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; f
   }
   if (source.kind === "path") {
     return (
-      <p className={styles.empty}>
+      <p className="text-sm text-muted-foreground">
         Local folder <code>{source.folder}</code>, read as it is (<code>agentOs.path</code>). Remove it to use a version from{" "}
         <code>agentOs.repo</code>.
       </p>
     );
   }
   return (
-    <div className={styles.source}>
-      <dl className={styles.facts}>
+    <div className="flex flex-col gap-4">
+      <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm [&_dt]:text-muted-foreground">
         <dt>Repository</dt>
         <dd>
           <code>{source.repo}</code>
@@ -54,15 +56,11 @@ function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; f
           <code>{source.folder ?? "none"}</code>
         </dd>
       </dl>
-      {source.problem && (
-        <p className={forms.error} role="alert">
-          {source.problem}
-        </p>
-      )}
-      <div className={styles.sourceActions}>
-        <label className={forms.field}>
+      {source.problem && <ErrorText>{source.problem}</ErrorText>}
+      <div className="flex flex-wrap items-end gap-2">
+        <label className={`${fieldClass} w-56`}>
           <span>Version</span>
-          <select className={forms.textInput} value={picked} onChange={(event) => setPicked(event.target.value)}>
+          <select className={selectClass} value={picked} onChange={(event) => setPicked(event.target.value)}>
             {source.ref === null && <option value="">default branch</option>}
             {source.refs.map((ref) => (
               <option key={ref} value={ref}>
@@ -71,14 +69,14 @@ function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; f
             ))}
           </select>
         </label>
-        <button type="button" className={forms.button} disabled={picked === (source.ref ?? "")} onClick={() => onUse(picked)}>
+        <Button variant="outline" disabled={picked === (source.ref ?? "")} onClick={() => onUse(picked)}>
           Use this version
-        </button>
-        <button type="button" className={`${forms.button} ${forms.primary}`} disabled={fetching} onClick={onFetch}>
+        </Button>
+        <Button disabled={fetching} onClick={onFetch}>
           {fetching ? "Fetching…" : "Fetch newest"}
-        </button>
+        </Button>
       </div>
-      <p className={styles.note}>New threads use this commit. Threads already open keep the files they started with.</p>
+      <p className="text-xs text-muted-foreground">New threads use this commit. Threads already open keep the files they started with.</p>
     </div>
   );
 }
@@ -100,9 +98,9 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
   const [reason, setReason] = useState("");
   if (!page) {
     return error ? (
-      <p className={forms.error} role="alert">
-        {error}
-      </p>
+      <Page>
+        <ErrorText>{error}</ErrorText>
+      </Page>
     ) : null;
   }
   const submit = () => {
@@ -116,151 +114,151 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
     );
   };
   return (
-    <>
-      <h2 className={tables.title}>Settings</h2>
-      <p className={tables.meta}>
-        Global file <code>{page.globalFile}</code> · log <code>{page.logFile}</code>. A project's own
-        <code> .harness/settings.json</code> overrides these for its threads.
-      </p>
+    <Page
+      title="Settings"
+      description={
+        <>
+          Global file <code>{page.globalFile}</code> · log <code>{page.logFile}</code>. A project's own
+          <code> .harness/settings.json</code> overrides these for its threads.
+        </>
+      }
+    >
       <form
-        className={styles.form}
+        className="grid grid-cols-[1fr_1fr_1.5fr_auto] items-end gap-2"
         aria-label="Change a setting"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <label className={forms.field}>
+        <label className={fieldClass}>
           <span>Key</span>
-          <input className={forms.textInput} value={key} onChange={(event) => setKey(event.target.value)} placeholder="workers.maxParallel" />
+          <Input value={key} onChange={(event) => setKey(event.target.value)} placeholder="workers.maxParallel" />
         </label>
-        <label className={forms.field}>
+        <label className={fieldClass}>
           <span>Value</span>
-          <input className={forms.textInput} value={value} onChange={(event) => setValue(event.target.value)} placeholder="JSON, or text" />
+          <Input value={value} onChange={(event) => setValue(event.target.value)} placeholder="JSON, or text" />
         </label>
-        <label className={forms.field}>
+        <label className={fieldClass}>
           <span>Reason</span>
-          <input className={forms.textInput} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why, for the log" />
+          <Input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why, for the log" />
         </label>
-        <button type="submit" className={`${forms.button} ${forms.primary}`} disabled={!key.trim() || !reason.trim()}>
+        <Button type="submit" disabled={!key.trim() || !reason.trim()}>
           Change
-        </button>
+        </Button>
       </form>
-      {error && (
-        <p className={forms.error} role="alert">
-          {error}
-        </p>
-      )}
-      <h3 className={styles.heading}>agent-os</h3>
-      <div className={`${tables.card} ${styles.keep}`} role="region" aria-label="agent-os source">
-        {source ? (
-          <Source
-            key={`${source.ref ?? ""}-${source.commit ?? ""}`}
-            source={source}
-            fetching={fetching}
-            onFetch={onFetch}
-            onUse={(ref) => {
-              onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page").then(
-                () => undefined,
-                () => undefined,
-              );
-            }}
-          />
-        ) : (
-          <p className={styles.empty}>Reading the agent-os source…</p>
-        )}
-      </div>
-      <h3 className={styles.heading}>Changes</h3>
-      <div className={`${tables.card} ${styles.keep}`}>
-        {page.log.length === 0 ? (
-          <p className={styles.empty}>No changes yet.</p>
-        ) : (
-          <table className={tables.table} aria-label="Settings log">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Key</th>
-                <th>Change</th>
-                <th>By</th>
-                <th>Reason</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {page.log.map((line) => (
-                <tr key={line.change.id}>
-                  <td>{line.change.id}</td>
-                  <td>
-                    <code>{line.change.key}</code>
-                    {line.change.scope === "project" ? <span className={styles.note}> project</span> : null}
-                  </td>
-                  <td>
-                    {shown(line.change.before)} → {shown(line.change.after)}
-                  </td>
-                  <td>{who(line)}</td>
-                  <td>{line.change.reason}</td>
-                  <td className={styles.action}>
-                    {line.canUndo ? (
-                      <button
-                        type="button"
-                        className={forms.button}
-                        aria-label={`Undo change ${line.change.id}`}
-                        onClick={() => onUndo(line.change.id)}
+      {error && <ErrorText>{error}</ErrorText>}
+      <section className="flex flex-col gap-3">
+        <SectionTitle>agent-os</SectionTitle>
+        <Card className="px-5" role="region" aria-label="agent-os source">
+          {source ? (
+            <Source
+              key={`${source.ref ?? ""}-${source.commit ?? ""}`}
+              source={source}
+              fetching={fetching}
+              onFetch={onFetch}
+              onUse={(ref) => {
+                onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page").then(
+                  () => undefined,
+                  () => undefined,
+                );
+              }}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Reading the agent-os source…</p>
+          )}
+        </Card>
+      </section>
+      <section className="flex flex-col gap-3">
+        <SectionTitle>Changes</SectionTitle>
+        <Card className="py-1">
+          {page.log.length === 0 ? (
+            <p className="px-5 py-3 text-sm text-muted-foreground">No changes yet.</p>
+          ) : (
+            <Table aria-label="Settings log">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="pl-5">#</TableHead>
+                  <TableHead>Key</TableHead>
+                  <TableHead>Change</TableHead>
+                  <TableHead>By</TableHead>
+                  <TableHead>Reason</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {page.log.map((line) => (
+                  <TableRow key={line.change.id}>
+                    <TableCell className="pl-5 text-muted-foreground tabular-nums">{line.change.id}</TableCell>
+                    <TableCell>
+                      <code>{line.change.key}</code>
+                      {line.change.scope === "project" ? <span className="text-xs text-muted-foreground"> project</span> : null}
+                    </TableCell>
+                    <TableCell className="max-w-56 truncate">
+                      {shown(line.change.before)} → {shown(line.change.after)}
+                    </TableCell>
+                    <TableCell>{who(line)}</TableCell>
+                    <TableCell className="max-w-64 truncate text-muted-foreground">{line.change.reason}</TableCell>
+                    <TableCell className="pr-5 text-right">
+                      {line.canUndo ? (
+                        <Button variant="outline" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
+                          Undo
+                        </Button>
+                      ) : line.undoneBy !== null ? (
+                        <span className="text-xs text-muted-foreground">undone by {line.undoneBy}</span>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Card>
+      </section>
+      <section className="flex flex-col gap-3">
+        <SectionTitle>In use</SectionTitle>
+        <Card className="py-1">
+          <Table aria-label="Settings in use">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Key</TableHead>
+                <TableHead>Value</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {page.values.map((setting) => (
+                <TableRow key={setting.key}>
+                  <TableCell className="pl-5">
+                    <code>{setting.key}</code>
+                  </TableCell>
+                  <TableCell className="max-w-96 truncate font-mono text-xs">
+                    {shown(setting.value)}
+                    {setting.inFile ? null : <span className="font-sans text-muted-foreground"> default</span>}
+                  </TableCell>
+                  <TableCell className="pr-5 text-right">
+                    {setting.locked ? (
+                      <span className="text-xs text-muted-foreground">locked</span>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        aria-label={`Edit ${setting.key}`}
+                        onClick={() => {
+                          setKey(setting.key);
+                          setValue(setting.value.startsWith('"') ? shown(setting.value) : setting.value);
+                        }}
                       >
-                        Undo
-                      </button>
-                    ) : line.undoneBy !== null ? (
-                      <span className={styles.note}>undone by {line.undoneBy}</span>
-                    ) : null}
-                  </td>
-                </tr>
+                        Edit
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-      <h3 className={styles.heading}>In use</h3>
-      <div className={`${tables.card} ${styles.keep}`}>
-        <table className={tables.table} aria-label="Settings in use">
-          <thead>
-            <tr>
-              <th>Key</th>
-              <th>Value</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {page.values.map((setting) => (
-              <tr key={setting.key}>
-                <td>
-                  <code>{setting.key}</code>
-                </td>
-                <td className={styles.value}>
-                  {shown(setting.value)}
-                  {setting.inFile ? null : <span className={styles.note}> default</span>}
-                </td>
-                <td className={styles.action}>
-                  {setting.locked ? (
-                    <span className={styles.note}>locked</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className={forms.button}
-                      aria-label={`Edit ${setting.key}`}
-                      onClick={() => {
-                        setKey(setting.key);
-                        setValue(setting.value.startsWith('"') ? shown(setting.value) : setting.value);
-                      }}
-                    >
-                      Edit
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </>
+            </TableBody>
+          </Table>
+        </Card>
+      </section>
+    </Page>
   );
 }

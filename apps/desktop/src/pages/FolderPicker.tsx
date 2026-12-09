@@ -2,8 +2,12 @@ import { useEffect, useState } from "react";
 
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
-import styles from "./FolderPicker.module.css";
-import forms from "./ThreadPage.module.css";
+import { IconArrowUp, IconFolder, IconGitBranch } from "@tabler/icons-react";
+
+import { ErrorText } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 interface Props {
   /** The chosen folder; none runs the thread in a scratch folder. */
@@ -14,9 +18,14 @@ interface Props {
   listFolders(path: string | null): Promise<FolderListing>;
 }
 
-function Badge({ folder }: { folder: FolderEntry }) {
+function GitBadge({ folder }: { folder: FolderEntry }) {
   if (!folder.repo) return null;
-  return <span className={styles.badge}>{folder.branch ? `git · ${folder.branch}` : "git"}</span>;
+  return (
+    <Badge variant="secondary" className="font-normal">
+      <IconGitBranch data-icon="inline-start" />
+      {folder.branch ? `git · ${folder.branch}` : "git"}
+    </Badge>
+  );
 }
 
 /** Spec 13, rev 6: pick the project from recent ones or by browsing, without typing a path. */
@@ -70,103 +79,103 @@ export function FolderPicker({ value, onChange, recent, listFolders }: Props) {
   const shown = (listing?.folders ?? []).filter((folder) => folder.name.toLowerCase().includes(filter.trim().toLowerCase()));
 
   return (
-    <div className={styles.picker} role="group" aria-label="Project folder">
-      <span className={styles.label}>Project</span>
-      <div className={styles.current}>
+    <div className="flex flex-col gap-2" role="group" aria-label="Project folder">
+      <span className="text-sm font-medium">Project</span>
+      <div className="flex items-center gap-3 rounded-2xl border bg-card px-3 py-2.5">
+        <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         {value ? (
-          <div className={styles.chosen}>
-            <span className={styles.name}>{value.name}</span>
-            <Badge folder={value} />
-            <span className={styles.path}>{value.path}</span>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="text-sm font-medium">{value.name}</span>
+            <GitBadge folder={value} />
+            <span className="basis-full truncate font-mono text-xs text-muted-foreground">{value.path}</span>
           </div>
         ) : (
-          <div className={styles.chosen}>
-            <span className={styles.name}>No project</span>
-            <span className={styles.path}>The thread works in a scratch folder and cannot start a builder.</span>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-medium">No project</span>
+            <span className="text-xs text-muted-foreground">The thread works in a scratch folder and cannot start a builder.</span>
           </div>
         )}
-        <button type="button" className={forms.button} onClick={() => (open ? setOpen(false) : browse())} aria-expanded={open}>
+        <Button variant="outline" size="sm" onClick={() => (open ? setOpen(false) : browse())} aria-expanded={open}>
           {open ? "Close" : value ? "Change" : "Choose folder"}
-        </button>
+        </Button>
         {value && (
-          <button type="button" className={forms.button} onClick={() => choose(null)}>
+          <Button variant="ghost" size="sm" onClick={() => choose(null)}>
             No project
-          </button>
+          </Button>
         )}
       </div>
 
       {recentFolders.length > 0 && (
-        <div className={styles.recent} aria-label="Recent projects">
+        <div className="flex flex-wrap gap-1.5" aria-label="Recent projects">
           {recentFolders.map((folder) => (
             <button
               key={folder.path}
               type="button"
-              className={styles.recentItem}
+              className="inline-flex items-center gap-1.5 rounded-2xl border bg-card px-2.5 py-1 text-xs transition-colors hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/5"
               aria-pressed={value?.path === folder.path}
               title={folder.path}
               onClick={() => choose(folder)}
             >
-              <span className={styles.name}>{folder.name}</span>
-              <Badge folder={folder} />
+              <span className="font-medium">{folder.name}</span>
+              <GitBadge folder={folder} />
             </button>
           ))}
         </div>
       )}
 
       {open && (
-        <div className={styles.browser} role="region" aria-label="Browse folders">
+        <div className="flex flex-col gap-2 rounded-2xl border bg-card p-3" role="region" aria-label="Browse folders">
           <form
-            className={styles.bar}
+            className="flex gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               go(typed.trim() || null);
             }}
           >
-            <button type="button" className={forms.button} disabled={!listing?.folder} onClick={() => go(listing?.parent ?? null)} aria-label="Up one folder">
-              ↑
-            </button>
-            <input
-              className={forms.textInput}
+            <Button variant="outline" size="icon" disabled={!listing?.folder} onClick={() => go(listing?.parent ?? null)} aria-label="Up one folder">
+              <IconArrowUp />
+            </Button>
+            <Input
+              className="flex-1 font-mono text-xs"
               aria-label="Folder path"
               value={typed}
               placeholder="Start places"
               onChange={(event) => setTyped(event.target.value)}
             />
-            <input
-              className={`${forms.textInput} ${styles.filter}`}
+            <Input
+              className="w-40"
               aria-label="Filter folders"
               value={filter}
               placeholder="Filter"
               onChange={(event) => setFilter(event.target.value)}
             />
           </form>
-          {error && (
-            <p className={forms.error} role="alert">
-              {error}
-            </p>
-          )}
-          <ul className={styles.list}>
+          {error && <ErrorText>{error}</ErrorText>}
+          <ul className="flex max-h-64 flex-col overflow-y-auto">
             {shown.map((folder) => (
-              <li key={folder.path} className={styles.row}>
-                <button type="button" className={styles.open} onClick={() => go(folder.path)}>
-                  <span className={styles.name}>{folder.name}</span>
-                  <Badge folder={folder} />
+              <li key={folder.path} className="flex items-center gap-2 rounded-xl pr-1 hover:bg-muted/60">
+                <button type="button" className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm" onClick={() => go(folder.path)}>
+                  <IconFolder className="size-4 text-muted-foreground" aria-hidden />
+                  <span>{folder.name}</span>
+                  <GitBadge folder={folder} />
                 </button>
                 {folder.repo && (
-                  <button type="button" className={`${forms.button} ${styles.small}`} aria-label={`Use ${folder.name}`} onClick={() => choose(folder)}>
+                  <Button variant="outline" size="xs" aria-label={`Use ${folder.name}`} onClick={() => choose(folder)}>
                     Use
-                  </button>
+                  </Button>
                 )}
               </li>
             ))}
-            {listing && shown.length === 0 && <li className={styles.empty}>{filter ? "No folder matches." : "No folders here."}</li>}
+            {listing && shown.length === 0 && (
+              <li className="px-2 py-1.5 text-sm text-muted-foreground">{filter ? "No folder matches." : "No folders here."}</li>
+            )}
           </ul>
           {listing?.folder && (
-            <div className={styles.footer}>
-              <span className={styles.path}>{listing.folder.path}</span>
-              <button type="button" className={`${forms.button} ${forms.primary}`} onClick={() => choose(listing.folder)}>
+            <div className="flex items-center gap-3 border-t pt-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{listing.folder.path}</span>
+              <Button size="sm" onClick={() => choose(listing.folder)}>
                 Use this folder
-              </button>
+              </Button>
             </div>
           )}
         </div>

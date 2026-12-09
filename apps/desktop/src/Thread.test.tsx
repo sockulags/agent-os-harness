@@ -20,6 +20,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     listFolders: sampleListFolders,
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
+    changeChoice: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
@@ -51,17 +52,21 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
-  it("shows the run's journey and stage, folded tool calls and gate refusals", async () => {
+  it("says in plain words what kind of work runs, folded tool calls and gate refusals", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const run = await screen.findByLabelText("Run");
-    expect(run.textContent).toBe("Run lost-postcode: it-is-broken · runtime-forensics · begun");
+    // The header is only the title; where the work stands, in plain words and in the beta's own names, is a hover away.
+    const title = await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(title.getAttribute("title")).toContain("Bug fix · working (run lost-postcode, it-is-broken, runtime-forensics)");
     const tools = document.querySelectorAll('[data-kind="tool"]');
     expect(tools).toHaveLength(2);
     expect(tools[0]?.textContent).toBe("readRead src/forms/address.tscompleted");
     const refusal = screen.getByRole("note", { name: "Gate refused" });
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
-    expect(screen.getByLabelText("Task list").querySelectorAll("li")).toHaveLength(4);
+    // The task list sits folded at the foot of the work card.
+    const tasks = screen.getByRole("group", { name: "Task list" });
+    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · 4 steps" }));
+    expect(tasks.querySelectorAll("li")).toHaveLength(4);
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
   });
 
@@ -82,29 +87,34 @@ describe("thread view", () => {
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
-    expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
-    expect(screen.getByText(/claude · default · asks before risky commands/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
+    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
+    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
+    // The thread sits under its project in the sidebar.
+    const project = screen.getByRole("group", { name: "e-forms" });
+    expect(within(project).getByRole("button", { name: SAMPLE_META.title })).toBeTruthy();
   });
 
-  it("shows each worker as a row that opens its own transcript", async () => {
+  it("shows each worker as a quiet step beside the chat that opens its own transcript", async () => {
     render(<App api={api()} initial={thread} />);
 
     const workers = await screen.findByRole("region", { name: "Workers" });
+    expect(workers.textContent).toContain("1 of 2 steps done");
     const rows = within(workers).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
-    expect(rows[0]?.textContent).toContain("builder");
-    expect(rows[0]?.textContent).toContain("codex · gpt-5.5-codex");
-    expect(rows[0]?.textContent).toContain("done");
-    expect(rows[0]?.textContent).toContain("2 files changed");
-    expect(rows[1]?.textContent).toContain("reviewer");
-    expect(rows[1]?.textContent).toContain("running");
+    expect(rows[0]?.textContent).toContain("Fix the form and add a test");
+    expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
+    expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
+    expect(rows[1]?.textContent).toContain("Review the fix");
+    expect(within(rows[1] as HTMLElement).getByRole("img", { name: "working" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show the change · 2 files" }));
     const transcript = screen.getByRole("region", { name: "Transcript of builder w1 on codex" });
     expect(within(transcript).getByText("pnpm test serialize")).toBeTruthy();
     expect(within(transcript).getByText("src/forms/serialize.test.ts")).toBeTruthy();
-    expect(within(transcript).getByText("9,400 in / 610 out")).toBeTruthy();
+    expect(within(transcript).getByText("codex · 9,400 in / 610 out")).toBeTruthy();
     // The worker's tool calls stay out of the main agent's transcript.
     expect(document.querySelectorAll('[data-kind="tool"]')).toHaveLength(4);
 
@@ -112,14 +122,51 @@ describe("thread view", () => {
     expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
   });
 
-  it("stops a running worker from its row, and offers no stop for a finished one", async () => {
+  it("stops a running worker from its step, and offers no stop for a finished one", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
 
     await screen.findByRole("region", { name: "Workers" });
+    fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
     expect(screen.queryByRole("button", { name: "Stop builder w1 on codex" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show reviewer w2 on claude" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop reviewer w2 on claude" }));
     expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+  });
+
+  it("puts the steps of one issue under it, with a check once every step is done", async () => {
+    const [builder, reviewer] = SAMPLE_THREAD.workers;
+    if (!builder || !reviewer) throw new Error("two workers");
+    const workers = [
+      { ...builder, id: "w1", group: "#12 Save the draft" },
+      { ...reviewer, id: "w2", state: "done" as const, group: "#12 Save the draft" },
+      { ...builder, id: "w3", state: "queued" as const, title: "Add the export", group: "#13 Export" },
+    ];
+    render(<App api={api({ ...SAMPLE_THREAD, workers })} initial={thread} />);
+
+    const card = await screen.findByRole("region", { name: "Workers" });
+    expect(card.textContent).toContain("1 of 2 parts done");
+    const issue = within(card).getByRole("button", { name: /#12 Save the draft/ });
+    expect(within(issue).getByRole("img", { name: "done" })).toBeTruthy();
+    // A finished issue starts folded; its steps open under it.
+    expect(issue.getAttribute("aria-expanded")).toBe("false");
+    expect(within(card).queryByRole("button", { name: "Show builder w1 on codex" })).toBeNull();
+    fireEvent.click(issue);
+    expect(within(card).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Show reviewer w2 on claude" })).toBeTruthy();
+    const next = within(card).getByRole("button", { name: /#13 Export/ });
+    expect(within(next).getByRole("img", { name: "not started" })).toBeTruthy();
+  });
+
+  it("folds the card into a chip that drops it down over the chat", async () => {
+    render(<App api={api()} initial={thread} />);
+
+    await screen.findAllByRole("region", { name: "Workers" });
+    expect(screen.getAllByRole("region", { name: "Workers" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Workers, 1 of 2 steps done" }));
+    const dropped = await screen.findByRole("dialog");
+    expect(within(dropped).getByRole("region", { name: "Workers" })).toBeTruthy();
+    expect(within(dropped).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
   });
 
   it("shows a setting the agent changed, with its reason, and undoes it", async () => {
@@ -153,11 +200,18 @@ describe("thread view", () => {
     expect(within(second).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("shows no workers section in a thread without workers", async () => {
+  it("shows no work card in a thread without workers or a task list", async () => {
+    render(<App api={api({ ...SAMPLE_THREAD, workers: [], plan: [] })} initial={thread} />);
+
+    await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
+  });
+
+  it("shows the task list open in the card before any worker starts", async () => {
     render(<App api={api({ ...SAMPLE_THREAD, workers: [] })} initial={thread} />);
 
-    await screen.findByLabelText("Run");
-    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
+    const card = await screen.findByRole("region", { name: "Workers" });
+    expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(4);
   });
 
   it("answers a waiting card and stops a running turn", async () => {
@@ -186,6 +240,42 @@ describe("thread view", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix it then" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Fix it then");
+  });
+
+  it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing while a turn runs", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    render(<App api={calls} initial={thread} />);
+    const box = await screen.findByLabelText("Message");
+    fireEvent.change(box, { target: { value: "First line" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "First line");
+    cleanup();
+
+    const busy = api();
+    render(<App api={busy} initial={thread} />);
+    const running = await screen.findByLabelText("Message");
+    fireEvent.change(running, { target: { value: "Wait" } });
+    fireEvent.keyDown(running, { key: "Enter" });
+    expect(busy.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("changes the model and the trust level from the composer, for the next reply", async () => {
+    const calls = api();
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Trust" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
+    expect(calls.changeChoice).toHaveBeenCalledWith(SAMPLE_META.id, expect.objectContaining({ trust: "ask" }));
+  });
+
+  it("shows an agent reply as Markdown with a code block named by its file", async () => {
+    render(<App api={api()} initial={thread} />);
+    const block = (await screen.findAllByRole("button", { name: "Copy" }))[0]?.closest('[data-kind="code"]') as HTMLElement;
+    expect(within(block).getByText("src/forms/serialize.ts")).toBeTruthy();
+    expect(within(block).getByText("diff")).toBeTruthy();
+    expect(within(block).getByText(/name !== "promoCode"/).className).toContain("emerald");
+    expect(screen.getByText("one").tagName).toBe("STRONG");
   });
 });
 

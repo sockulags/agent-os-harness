@@ -19,6 +19,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     listFolders: async () => ({ folder: null, parent: null, folders: [] }),
     startThread: async () => "",
     sendMessage: async () => undefined,
+    changeChoice: async () => undefined,
     stopTurn: async () => undefined,
     stopWorker: async () => undefined,
     undoSetting: async () => undefined,

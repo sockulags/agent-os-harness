@@ -3,9 +3,8 @@ import { createRoot } from "react-dom/client";
 
 import { type Api, inTauri, tauriApi } from "./api";
 import { App } from "./App";
-import { applyTheme, mergeDesign, type Design } from "./theme/tokens";
-import defaultDesign from "./theme/design-system.json";
-import "./global.css";
+import { applyTheme, followColorScheme } from "./theme/tokens";
+import "./index.css";
 
 /** `?page=providers`, `settings`, `resources` or `?thread=<id>` opens that page first, for previews and screenshots. */
 function initialPage() {
@@ -24,10 +23,8 @@ async function start() {
     // Browser preview during development only: sample data instead of the Rust core.
     api = (await import("./preview")).previewApi;
   }
-  const override = await api.themeOverride().catch(() => null);
-  applyTheme(mergeDesign(defaultDesign as Design, override));
-  const theme = new URLSearchParams(window.location.search).get("theme");
-  if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+  applyTheme(await api.themeOverride().catch(() => null));
+  followColorScheme(new URLSearchParams(window.location.search).get("theme"));
 
   const root = document.getElementById("root");
   if (root) {

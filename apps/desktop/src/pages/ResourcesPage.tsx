@@ -1,8 +1,9 @@
 import type { ResourceRow } from "../contracts/ResourceRow";
 import type { Resources } from "../contracts/Resources";
-import tables from "./MatrixPage.module.css";
-import styles from "./SettingsPage.module.css";
-import forms from "./ThreadPage.module.css";
+import { ErrorText, Page } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Props {
   resources: Resources | null;
@@ -28,57 +29,55 @@ function memory(bytes: number): string {
 /** Spec 56 and 57: every running agent process and Harness's own, with a stop for agents. */
 export function ResourcesPage({ resources, error, onStop }: Props) {
   return (
-    <>
-      <h2 className={tables.title}>Resources</h2>
-      <p className={tables.meta}>
-        Running agent processes and Harness itself
-        {resources ? `, sampled every ${resources.sampleSeconds} s while this page is open` : ""}. CPU is the share of
-        one core.
-      </p>
-      {error && (
-        <p className={forms.error} role="alert">
-          {error}
-        </p>
-      )}
-      <div className={`${tables.card} ${styles.keep}`}>
+    <Page
+      title="Resources"
+      description={
+        <>
+          Running agent processes and Harness itself
+          {resources ? `, sampled every ${resources.sampleSeconds} s while this page is open` : ""}. CPU is the share of one core.
+        </>
+      }
+    >
+      {error && <ErrorText>{error}</ErrorText>}
+      <Card className="py-1">
         {!resources ? (
-          <p className={styles.empty}>Sampling…</p>
+          <p className="px-5 py-3 text-sm text-muted-foreground">Sampling…</p>
         ) : (
-          <table className={tables.table} aria-label="Processes">
-            <thead>
-              <tr>
-                <th>Process</th>
-                <th>Provider</th>
-                <th>Thread</th>
-                <th>Memory</th>
-                <th>CPU</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+          <Table aria-label="Processes">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-5">Process</TableHead>
+                <TableHead>Provider</TableHead>
+                <TableHead>Thread</TableHead>
+                <TableHead className="text-right">Memory</TableHead>
+                <TableHead className="text-right">CPU</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {resources.rows.map((row) => (
-                <tr key={row.pid}>
-                  <td>
-                    {what(row)} <span className={styles.note}>pid {row.pid}</span>
-                  </td>
-                  <td>{row.provider ?? ""}</td>
-                  <td>{row.threadTitle ?? row.thread ?? ""}</td>
-                  <td>{memory(row.memoryBytes)}</td>
-                  <td>{row.cpuPercent === null ? "…" : `${row.cpuPercent.toFixed(0)} %`}</td>
-                  <td className={styles.action}>
+                <TableRow key={row.pid}>
+                  <TableCell className="pl-5">
+                    {what(row)} <span className="text-xs text-muted-foreground">pid {row.pid}</span>
+                  </TableCell>
+                  <TableCell>{row.provider ?? ""}</TableCell>
+                  <TableCell className="max-w-72 truncate">{row.threadTitle ?? row.thread ?? ""}</TableCell>
+                  <TableCell className="text-right tabular-nums">{memory(row.memoryBytes)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{row.cpuPercent === null ? "…" : `${row.cpuPercent.toFixed(0)} %`}</TableCell>
+                  <TableCell className="pr-5 text-right">
                     {row.kind === "harness" ? null : (
-                      <button type="button" className={forms.button} aria-label={`Stop ${what(row)}`} onClick={() => onStop(row)}>
+                      <Button variant="outline" size="xs" aria-label={`Stop ${what(row)}`} onClick={() => onStop(row)}>
                         Stop
-                      </button>
+                      </Button>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
-      {resources && resources.rows.length === 1 && <p className={styles.note}>No agent is running.</p>}
-    </>
+      </Card>
+      {resources && resources.rows.length === 1 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
+    </Page>
   );
 }

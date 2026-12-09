@@ -31,7 +31,7 @@ the reasoning.
 | Away from the desk | Beta's `autonomous-run`; no scheduled threads |
 | Settings | Files: global under `~/.harness`, one per repo that overrides; the main agent edits them with a log and Undo; it never touches provider connections |
 | agent-os | Read as is, from a chosen version (tag, branch or local folder); never changed by Harness |
-| Look | Same engine as basis-design: tokens to CSS variables, components that read only tokens; a simple theme first; no dependency on Basis being developed further |
+| Look | shadcn/ui with Lucas's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
 | First version | One thread, one playbook, workers |
 | First test repo | e-forms, where the beta ran |
 | Updates | Signed auto update from the first release; installs when the window closes, never mid-turn |
@@ -346,6 +346,24 @@ settings page, and every change can be undone.
     `resources.sampleSeconds` while the page is open.
 57. Lucas can stop an agent process from that page; its thread or worker then reads stopped,
     as with the stop buttons in the thread.
+58. In an open thread, Lucas can pick another model, thought level or trust level from the
+    composer. It holds from the next turn: a running turn keeps what it started with, a new model
+    or thought level restarts the agent with `session/load`, and the thread's file keeps the pick.
+59. A thread's workers sit in one quiet card beside the chat. Each step is one row: a dot, what
+    it does in plain words (the `title` the main agent gives `delegate`, else its role), and the
+    model at the end. Grey is not started, teal pulsing is working, green is done, amber waits for
+    Lucas, red is stuck. Steps the main agent gives the same `group` (an issue or unit) sit under
+    one row that carries the most urgent dot, or a check once every step is done, and opens to
+    show its steps. A review round and its fixes are steps like any other. A step opens to its
+    summary, and from there to its change and transcript. When the card appears, the chat column
+    narrows smoothly to make room. In a thread narrower than about 56rem the card folds into a chip
+    in the header (a dot per row and a count) that drops the card down over the chat, leaving the
+    chat's width alone, until Lucas clicks outside it.
+60. A thread's header holds only its title, and the work chip in a narrow thread. Where the work
+    stands, in plain words ("Bug fix · working") and in the beta's own names (run, journey,
+    stage), the project path and the token count are a hover on the title. The main agent's task
+    list sits in the work card: open while no worker has started, then folded at its foot.
+    Threads sit under their project in the sidebar.
 
 ## Ground truth: phase 3
 
