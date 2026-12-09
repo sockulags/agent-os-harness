@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
-import { IconArrowUp, IconFolder, IconGitBranch } from "@tabler/icons-react";
+import { IconArrowUp, IconFolder, IconFolderSearch, IconGitBranch } from "@tabler/icons-react";
 
 import { ErrorText } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PANEL, PICKABLE, SELECTED } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 
 interface Props {
   /** The chosen folder; none runs the thread in a scratch folder. */
@@ -78,53 +80,50 @@ export function FolderPicker({ value, onChange, recent, listFolders }: Props) {
   };
   const shown = (listing?.folders ?? []).filter((folder) => folder.name.toLowerCase().includes(filter.trim().toLowerCase()));
 
-  return (
-    <div className="flex flex-col gap-2" role="group" aria-label="Project folder">
-      <span className="text-sm font-medium">Project</span>
-      <div className="flex items-center gap-3 rounded-2xl border bg-card px-3 py-2.5">
-        <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        {value ? (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-sm font-medium">{value.name}</span>
-            <GitBadge folder={value} />
-            <span className="basis-full truncate font-mono text-xs text-muted-foreground">{value.path}</span>
-          </div>
-        ) : (
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-medium">No project</span>
-            <span className="text-xs text-muted-foreground">The thread works in a scratch folder and cannot start a builder.</span>
-          </div>
-        )}
-        <Button variant="outline" size="sm" onClick={() => (open ? setOpen(false) : browse())} aria-expanded={open}>
-          {open ? "Close" : value ? "Change" : "Choose folder"}
-        </Button>
-        {value && (
-          <Button variant="ghost" size="sm" onClick={() => choose(null)}>
-            No project
-          </Button>
-        )}
-      </div>
+  // The picked folder shows among the recent ones even when it was browsed to.
+  const cards = value && !recentFolders.some((folder) => folder.path === value.path) ? [value, ...recentFolders] : recentFolders;
+  const card = "flex min-w-0 flex-col items-start gap-1 rounded-2xl px-3.5 py-2.5 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/30";
 
-      {recentFolders.length > 0 && (
-        <div className="flex flex-wrap gap-1.5" aria-label="Recent projects">
-          {recentFolders.map((folder) => (
+  return (
+    <div className="flex flex-col gap-2.5" role="group" aria-label="Project folder">
+      <span className="text-xs font-medium text-muted-foreground">Project</span>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2" aria-label="Recent projects">
+        {cards.map((folder) => {
+          const picked = value?.path === folder.path;
+          return (
             <button
               key={folder.path}
               type="button"
-              className="inline-flex items-center gap-1.5 rounded-2xl border bg-card px-2.5 py-1 text-xs transition-colors hover:bg-muted aria-pressed:border-primary/50 aria-pressed:bg-primary/5"
-              aria-pressed={value?.path === folder.path}
+              className={cn(card, picked ? SELECTED : PICKABLE)}
+              aria-pressed={picked}
               title={folder.path}
               onClick={() => choose(folder)}
             >
-              <span className="font-medium">{folder.name}</span>
-              <GitBadge folder={folder} />
+              <span className="flex w-full min-w-0 items-center gap-2">
+                <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate font-medium">{folder.name}</span>
+              </span>
+              <span className="flex w-full min-w-0 items-center gap-1.5">
+                <GitBadge folder={folder} />
+                <span className="min-w-0 truncate font-mono text-[0.7rem] text-muted-foreground">{folder.path}</span>
+              </span>
             </button>
-          ))}
-        </div>
-      )}
+          );
+        })}
+        <button type="button" className={cn(card, value === null ? SELECTED : PICKABLE)} aria-pressed={value === null} onClick={() => choose(null)}>
+          <span className="font-medium">No project</span>
+          <span className="text-[0.7rem] leading-4 text-muted-foreground">A scratch folder; no builders</span>
+        </button>
+        <button type="button" className={cn(card, PICKABLE, "justify-center text-muted-foreground")} onClick={() => (open ? setOpen(false) : browse())} aria-expanded={open}>
+          <span className="flex items-center gap-2 font-medium">
+            <IconFolderSearch className="size-4" aria-hidden />
+            {open ? "Close" : "Choose folder"}
+          </span>
+        </button>
+      </div>
 
       {open && (
-        <div className="flex flex-col gap-2 rounded-2xl border bg-card p-3" role="region" aria-label="Browse folders">
+        <div className={cn("flex flex-col gap-2 rounded-2xl p-3", PANEL)} role="region" aria-label="Browse folders">
           <form
             className="flex gap-2"
             onSubmit={(event) => {
@@ -153,7 +152,7 @@ export function FolderPicker({ value, onChange, recent, listFolders }: Props) {
           {error && <ErrorText>{error}</ErrorText>}
           <ul className="flex max-h-64 flex-col overflow-y-auto">
             {shown.map((folder) => (
-              <li key={folder.path} className="flex items-center gap-2 rounded-xl pr-1 hover:bg-muted/60">
+              <li key={folder.path} className="flex items-center gap-2 rounded-xl pr-1 hover:bg-foreground/5">
                 <button type="button" className="flex flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm" onClick={() => go(folder.path)}>
                   <IconFolder className="size-4 text-muted-foreground" aria-hidden />
                   <span>{folder.name}</span>

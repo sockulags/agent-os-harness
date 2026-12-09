@@ -291,15 +291,18 @@ describe("new thread", () => {
     const calls = api();
     render(<App api={calls} />);
 
-    const gemini = await screen.findByRole("radio", { name: /gemini/ });
-    expect((gemini as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/cannot be main agent: the probe found it not ready/)).toBeTruthy();
-    expect((screen.getByRole("radio", { name: /claude/ }) as HTMLInputElement).checked).toBe(true);
-
-    fireEvent.click(screen.getByRole("radio", { name: /codex/ }));
     const recent = await screen.findByRole("button", { name: /e-forms/ });
     expect(within(recent).getByText("git · main")).toBeTruthy();
     fireEvent.click(recent);
+    expect(recent.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Main agent" }));
+    const gemini = await screen.findByRole("menuitemradio", { name: /gemini/ });
+    expect(gemini.getAttribute("aria-disabled")).toBe("true");
+    expect(within(gemini).getByText(/cannot be main agent: the probe found it not ready/)).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: /claude/ }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /codex/ }));
+
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
@@ -309,21 +312,21 @@ describe("new thread", () => {
     });
   });
 
-  it("starts with the model, thinking and trust level picked", async () => {
+  it("starts with the model, thinking and trust level picked, and Enter starts it", async () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    const model = (await screen.findByLabelText("Model")) as HTMLSelectElement;
-    expect(model.value).toBe("");
-    expect(within(model).getByText("Provider default (Opus 5.5)")).toBeTruthy();
-    await screen.findByRole("radio", { name: /Full/, checked: true });
-    fireEvent.change(model, { target: { value: "sonnet" } });
-    const thinking = screen.getByLabelText("Thinking") as HTMLSelectElement;
-    expect(within(thinking).getByText("Provider default (Medium)")).toBeTruthy();
-    fireEvent.change(thinking, { target: { value: "high" } });
-    fireEvent.click(screen.getByRole("radio", { name: /Ask me/ }));
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix the postcode" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect((await screen.findByRole("button", { name: "Trust" })).textContent).toBe("Full");
+    fireEvent.click(screen.getByRole("button", { name: "Main agent" }));
+    expect((await screen.findByRole("menuitemradio", { name: "Provider default (Opus 5.5)" })).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
+    expect(screen.getByRole("menuitemradio", { name: "Provider default (Medium)" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "High" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "Fix the postcode" } });
+    fireEvent.keyDown(box, { key: "Enter" });
     expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", {
       model: "sonnet",
       thoughtLevel: "high",

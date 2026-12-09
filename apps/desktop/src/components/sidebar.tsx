@@ -18,6 +18,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
+import { SELECTED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/agent-os.svg";
 
@@ -53,10 +54,6 @@ const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
 export function folderName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
-
-/** The raised glass the open thread sits on: a faint top-down tone, a light top edge, a hairline and a soft shadow. */
-const SELECTED =
-  "bg-gradient-to-b from-white/90 to-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_4px_10px_-4px_rgb(0_0_0/0.12)] dark:from-white/[0.11] dark:to-white/[0.05] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(255_255_255/0.06),0_4px_12px_-4px_rgb(0_0_0/0.6)]";
 
 const MENU_POPUP =
   "z-50 min-w-44 origin-(--transform-origin) rounded-2xl bg-popover/80 p-1 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none backdrop-blur-2xl backdrop-saturate-150 dark:ring-foreground/10";

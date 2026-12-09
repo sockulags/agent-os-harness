@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
@@ -42,9 +43,6 @@ interface Props {
   headerInset?: boolean;
 }
 
-/** The composer is raised off the window's glass: a light top edge, a hairline and a soft shadow. */
-const RAISED =
-  "bg-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_0_0_1px_rgb(255_255_255/0.06)]";
 
 /** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
 const WORK_KIND: Record<string, string> = {

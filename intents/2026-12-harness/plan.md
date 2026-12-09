@@ -65,6 +65,7 @@ Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
 - [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
 - [U33] The whole app on the shadcn preset — depends on U4, U31
 - [U34] Glass window and the status sidebar — depends on U33
+- [U35] Glass pages and the new-thread start page — depends on U34
 
 ### U1 Rust workspace and repository checks
 
@@ -428,3 +429,16 @@ Ground truth: `cargo test` (status, questions, fold time and sort order from led
 rename kept when the open session writes its meta); `pnpm --dir apps/desktop test` (sections,
 marks, fold, menu, rename, Ctrl+N); screenshots light and dark, glass and solid.
 Dependencies: U33.
+
+### U35 Glass pages and the new-thread start page
+
+Outcome: Providers, Resources and Settings sit on the window's glass, with their tables and forms
+on raised glass panels instead of white cards. A new thread starts from a page that asks "What
+should we work on?": recent projects as cards (plus No project and Choose folder) and one large
+composer in the thread's style, with the main agent, model, thinking and trust as chips in it.
+Enter starts the thread.
+Boundaries: no change to what a page shows or does (spec 46, 47, 13 rev 6 hold); no release.
+Acceptance: the same picks reach `start_thread` as before; the shared glass looks live in one file.
+Ground truth: `pnpm --dir apps/desktop test` (new-thread picks through the chips, Enter starts,
+recent project cards); screenshots of the four pages, light and dark.
+Dependencies: U34.

@@ -4,10 +4,9 @@ import type { ProviderReport } from "../contracts/ProviderReport";
 import type { ProviderStatus } from "../contracts/ProviderStatus";
 import { IconPlayerPlay } from "@tabler/icons-react";
 
-import { ErrorText, Page, SectionTitle } from "@/components/page";
+import { ErrorText, Page, Panel, SectionTitle } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Loaded =
@@ -61,7 +60,7 @@ function Provider({ report }: { report: ProviderReport }) {
           <li>Peak memory: {Math.round(report.peakMemoryBytes / 1_048_576)} MB</li>
         )}
       </ul>
-      <Card className="py-1">
+      <Panel className="py-1">
         <Table>
           <TableHeader>
             <TableRow>
@@ -82,7 +81,7 @@ function Provider({ report }: { report: ProviderReport }) {
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
     </section>
   );
 }
@@ -127,9 +126,9 @@ export function MatrixPage({ loaded, probe, onRunProbe }: { loaded: Loaded; prob
   if (!matrix || matrix.providers.length === 0) {
     return (
       <Page title="Providers">
-        <Card className="px-5">
+        <Panel className="px-5">
           <p className="text-sm text-muted-foreground">No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
-        </Card>
+        </Panel>
         {controls}
       </Page>
     );
@@ -138,7 +137,7 @@ export function MatrixPage({ loaded, probe, onRunProbe }: { loaded: Loaded; prob
   return (
     <Page title="Providers" description={`Probe from ${matrix.date} on ${matrix.os}, Harness ${matrix.harnessVersion}`}>
       {controls}
-      <Card className="py-1">
+      <Panel className="py-1">
         <Table aria-label="Capability matrix">
           <TableHeader>
             <TableRow>
@@ -166,7 +165,7 @@ export function MatrixPage({ loaded, probe, onRunProbe }: { loaded: Loaded; prob
             ))}
           </TableBody>
         </Table>
-      </Card>
+      </Panel>
       {matrix.providers.map((report) => (
         <Provider key={report.provider} report={report} />
       ))}

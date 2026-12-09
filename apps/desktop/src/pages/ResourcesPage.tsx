@@ -1,8 +1,7 @@
 import type { ResourceRow } from "../contracts/ResourceRow";
 import type { Resources } from "../contracts/Resources";
-import { ErrorText, Page } from "@/components/page";
+import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Props {
@@ -39,7 +38,7 @@ export function ResourcesPage({ resources, error, onStop }: Props) {
       }
     >
       {error && <ErrorText>{error}</ErrorText>}
-      <Card className="py-1">
+      <Panel className="py-1">
         {!resources ? (
           <p className="px-5 py-3 text-sm text-muted-foreground">Sampling…</p>
         ) : (
@@ -76,7 +75,7 @@ export function ResourcesPage({ resources, error, onStop }: Props) {
             </TableBody>
           </Table>
         )}
-      </Card>
+      </Panel>
       {resources && resources.rows.length === 1 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
     </Page>
   );
