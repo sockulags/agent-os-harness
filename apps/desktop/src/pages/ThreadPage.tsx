@@ -5,6 +5,7 @@ import type { ThreadView } from "../contracts/ThreadView";
 import type { WorkerRow } from "../contracts/WorkerRow";
 import { IconArrowUp, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
 
+import { Markdown } from "@/components/markdown";
 import { ErrorText } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,24 @@ function argumentsLine(text: string): string {
   return short(text, 80);
 }
 
+const PHASE_CLASS: Record<ThreadView["run"]["phase"], string> = {
+  open: "bg-muted font-normal text-muted-foreground",
+  begun: "bg-emerald-500/10 font-normal text-emerald-700 dark:text-emerald-300",
+  ended: "bg-muted font-normal text-muted-foreground",
+};
+
+/** 18200 reads as 18.2k. */
+function compact(count: number): string {
+  return count < 1000 ? String(count) : `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+}
+
+/** The last part of a Windows or POSIX path. */
+function folderName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Standard", full: "Full" };
+
 const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   ask: "asks before every change",
   standard: "asks before risky commands",
@@ -83,9 +102,13 @@ const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-for
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
-      return <div className="max-w-[80%] self-end rounded-3xl bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">{item.text}</div>;
+      return <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-sm whitespace-pre-wrap text-primary-foreground">{item.text}</div>;
     case "agent":
-      return <div className="max-w-3xl text-sm leading-relaxed whitespace-pre-wrap" data-kind="agent">{item.text}</div>;
+      return (
+        <div className="max-w-3xl text-sm" data-kind="agent">
+          <Markdown text={item.text} />
+        </div>
+      );
     case "thought":
       return <div className="text-xs text-muted-foreground italic">{item.text}</div>;
     case "tool":
@@ -325,28 +348,28 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-1 border-b px-8 py-4">
-        <h2 className="truncate font-heading text-base font-semibold tracking-tight">{view.meta.title}</h2>
-        <p className="truncate text-xs text-muted-foreground">
-          {view.meta.provider}
-          {view.meta.model ? ` · ${view.meta.model}` : ""}
-          {view.meta.thoughtLevel ? ` · thinking ${view.meta.thoughtLevel}` : ""}
-          {` · ${TRUST[view.meta.trust]}`}
-          {view.meta.project ? ` · ${view.meta.project}` : " · no project"}
-          {` · ${view.inputTokens.toLocaleString("en")} in / ${view.outputTokens.toLocaleString("en")} out`}
-        </p>
-        <p className="text-xs" aria-label="Run">
+      <header className="flex flex-col gap-1 border-b px-8 py-3">
+        <div className="flex items-center gap-3">
+          <h2 className="min-w-0 truncate font-heading text-sm font-semibold">{view.meta.title}</h2>
           {run.run ? (
             <>
-              Run <code>{run.run}</code>: {run.journey ?? "no journey"} · {run.stage ?? "no stage"} · {PHASE[run.phase]}
-              {run.paused ? " · paused" : ""}
+              <Badge variant="secondary" className="font-normal" aria-label="Run" title={`Run ${run.run}`}>
+                {run.journey ?? "no journey"} · {run.stage ?? "no stage"}
+              </Badge>
+              <Badge className={PHASE_CLASS[run.phase]}>{run.paused ? `${PHASE[run.phase]} · paused` : PHASE[run.phase]}</Badge>
             </>
           ) : (
-            "No run has begun"
+            <Badge variant="outline" className="font-normal text-muted-foreground" aria-label="Run">
+              No run has begun
+            </Badge>
           )}
-        </p>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground" aria-label="Thread details">
+            {view.meta.project ? folderName(view.meta.project) : "no project"} ·{" "}
+            {`${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`}
+          </span>
+        </div>
         {view.plan.length > 0 && (
-          <details className="group mt-1 text-xs" aria-label="Task list">
+          <details className="group text-xs" aria-label="Task list">
             <summary className={cn(foldSummary, "-ml-1.5")}>
               <Chevron />
               <span>task list · {view.plan.length} steps</span>
@@ -407,20 +430,22 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
               placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !view.turnRunning) send();
+                // Enter sends; Shift+Enter is a new line, and nothing sends while a turn runs.
+                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  if (!view.turnRunning) send();
+                }
               }}
             />
             <div className="flex items-center gap-2 px-2.5 pb-2.5">
-              <Badge variant="secondary" className="font-normal">
-                {view.meta.provider}
-                {view.meta.model ? ` · ${view.meta.model}` : ""}
+              <Badge variant="secondary" className="font-normal" title={TRUST[view.meta.trust]}>
+                {view.meta.provider} · {view.meta.model ?? "default"}
+                {view.meta.thoughtLevel ? ` · thinking ${view.meta.thoughtLevel}` : ""}
               </Badge>
-              <Badge variant="outline" className="font-normal text-muted-foreground">
-                {view.meta.trust}
+              <Badge variant="outline" className="font-normal text-muted-foreground" title={TRUST[view.meta.trust]}>
+                {TRUST_LABEL[view.meta.trust]}
               </Badge>
-              <span className="ml-auto text-[0.7rem] text-muted-foreground/70">
-                <kbd className="font-sans">Ctrl</kbd> + <kbd className="font-sans">Enter</kbd>
-              </span>
+              <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
               {view.turnRunning ? (
                 <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>
                   <IconPlayerStopFilled />

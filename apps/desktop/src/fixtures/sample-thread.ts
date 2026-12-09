@@ -68,7 +68,21 @@ export const SAMPLE_THREAD: ThreadView = {
     },
     {
       type: "agent",
-      text: "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
+      text: [
+        "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
+        "",
+        "```diff src/forms/serialize.ts",
+        " export function serialize(form: FormData) {",
+        "   return [...form.entries()]",
+        '-    .filter(([name]) => !name.endsWith("code"))',
+        '+    .filter(([name]) => name !== "promoCode")',
+        "     .map(([name, value]) => [name, String(value)]);",
+        " }",
+        "```",
+        "",
+        "- Rename the check to the **one** field it is for.",
+        "- Add a test that sends a postcode through.",
+      ].join("\n"),
     },
     {
       type: "setting",

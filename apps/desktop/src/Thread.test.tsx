@@ -55,7 +55,9 @@ describe("thread view", () => {
     render(<App api={api()} initial={thread} />);
 
     const run = await screen.findByLabelText("Run");
-    expect(run.textContent).toBe("Run lost-postcode: it-is-broken · runtime-forensics · begun");
+    expect(run.textContent).toBe("it-is-broken · runtime-forensics");
+    expect(run.getAttribute("title")).toBe("Run lost-postcode");
+    expect(run.nextElementSibling?.textContent).toBe("begun");
     const tools = document.querySelectorAll('[data-kind="tool"]');
     expect(tools).toHaveLength(2);
     expect(tools[0]?.textContent).toBe("readRead src/forms/address.tscompleted");
@@ -83,7 +85,9 @@ describe("thread view", () => {
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
-    expect(screen.getByText(/claude · default · asks before risky commands/)).toBeTruthy();
+    expect(screen.getByText(/claude · default/).textContent).toBe("claude · default");
+    expect(screen.getByText("Standard").getAttribute("title")).toBe("asks before risky commands");
+    expect(screen.getByLabelText("Thread details").textContent).toBe("e-forms · 18.2k in / 940 out");
   });
 
   it("shows each worker as a row that opens its own transcript", async () => {
@@ -186,6 +190,34 @@ describe("thread view", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix it then" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Fix it then");
+  });
+
+  it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing while a turn runs", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    render(<App api={calls} initial={thread} />);
+    const box = await screen.findByLabelText("Message");
+    fireEvent.change(box, { target: { value: "First line" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "First line");
+    cleanup();
+
+    const busy = api();
+    render(<App api={busy} initial={thread} />);
+    const running = await screen.findByLabelText("Message");
+    fireEvent.change(running, { target: { value: "Wait" } });
+    fireEvent.keyDown(running, { key: "Enter" });
+    expect(busy.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("shows an agent reply as Markdown with a code block named by its file", async () => {
+    render(<App api={api()} initial={thread} />);
+    const block = (await screen.findAllByRole("button", { name: "Copy" }))[0]?.closest('[data-kind="code"]') as HTMLElement;
+    expect(within(block).getByText("src/forms/serialize.ts")).toBeTruthy();
+    expect(within(block).getByText("diff")).toBeTruthy();
+    expect(within(block).getByText(/name !== "promoCode"/).className).toContain("emerald");
+    expect(screen.getByText("one").tagName).toBe("STRONG");
   });
 });
 
