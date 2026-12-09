@@ -61,6 +61,7 @@ the reasoning.
    (rev 7) Stopping an agent stops every process it started too (the `npx` wrapper, Node, the
    provider's own server), so nothing keeps running or keeps a session locked. A failed
    `session/load` in the probe fails the resume check only; the agent stays ready.
+   No process Harness starts (agents, checks, Git) opens a window of its own on Windows.
 6. The probe reports CPU and memory per agent process while it runs.
 
 ### App and updates

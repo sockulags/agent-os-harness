@@ -16,3 +16,4 @@ pub use error::AcpError;
 pub use gate::{Gate, GateDecision, GateFuture, GateRequest};
 pub use sampler::Sampler;
 pub use supervisor::Supervisor;
+pub use tree::{no_window, no_window_async};

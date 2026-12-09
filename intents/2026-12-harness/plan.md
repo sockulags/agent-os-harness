@@ -62,7 +62,7 @@ Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 20
 
 Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
 
-- [U32] Stop an agent's whole process tree — depends on U2, U3
+- [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
 
 ### U1 Rust workspace and repository checks
 
@@ -391,7 +391,7 @@ Dependencies: U20.
 Outcome: stopping an agent, or dropping its connection, ends every process it started, on
 Windows through `taskkill /T` and on Unix through the agent's own process group. The probe
 records a failed `session/load` as a failed resume check instead of marking the provider not
-ready.
+ready. Every process Harness starts runs without a console window on Windows.
 Boundaries: no change to when agents start or stop.
 Acceptance: spec 5 as of rev 7.
 Ground truth: `cargo test -p harness-acp --test client stopping` with a fake agent that

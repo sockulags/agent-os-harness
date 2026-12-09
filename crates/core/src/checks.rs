@@ -37,6 +37,7 @@ fn shell(command: &str) -> tokio::process::Command {
     if cfg!(windows) {
         let mut shell = tokio::process::Command::new("cmd");
         shell.args(["/C", command]);
+        harness_acp::no_window_async(&mut shell);
         shell
     } else {
         let mut shell = tokio::process::Command::new("sh");

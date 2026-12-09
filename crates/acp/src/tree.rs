@@ -9,6 +9,28 @@ use std::process::{Command as StdCommand, Stdio};
 
 use tokio::process::Command;
 
+/// Windows' `CREATE_NO_WINDOW`: a console program started from the app gets no window of its own.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Starts a console program without a window: Harness is a windowed app, and on Windows every
+/// console child (`npx.cmd`, `cmd`, `git`, `taskkill`) would otherwise open one and leave it.
+pub fn no_window(command: &mut StdCommand) -> &mut StdCommand {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// [`no_window`] for a Tokio command.
+pub fn no_window_async(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
 /// Puts the agent in a process group of its own, so the whole group can be stopped (Unix).
 /// On Windows `taskkill /T` follows the parent links instead.
 pub(crate) fn own_group(command: &mut Command) {
@@ -32,7 +54,7 @@ pub(crate) fn kill(pid: u32) {
         command.args(["-KILL", "--", &format!("-{pid}")]);
         command
     };
-    let _ = command
+    let _ = no_window(&mut command)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

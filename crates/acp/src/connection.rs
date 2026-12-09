@@ -103,6 +103,7 @@ impl AgentConnection {
     ) -> Result<Self, AcpError> {
         let mut command = Command::new(&definition.command);
         crate::tree::own_group(&mut command);
+        crate::tree::no_window_async(&mut command);
         let mut child = command
             .args(&definition.args)
             .envs(&definition.env)
