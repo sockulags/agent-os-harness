@@ -409,7 +409,7 @@ Boundaries: no change to what a page shows or does; tool calls stay one quiet li
 turn stays folded under one row (U31).
 Acceptance: a theme file value changes the look without code; spec 58 (model, thinking and trust
 from the composer, from the next turn); spec 59 (workers in one card beside the chat, grouped by
-issue).
+issue); spec 60 (a quiet header, threads under their project).
 Ground truth: `pnpm --dir apps/desktop test`; `cargo test` (spec 58 with the fake agent, spec 59's
 title and group in the ledger); screenshots of every page, light and dark, in the
 pull request.

@@ -52,13 +52,13 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
-  it("shows the run's journey and stage, folded tool calls and gate refusals", async () => {
+  it("says in plain words what kind of work runs, folded tool calls and gate refusals", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const run = await screen.findByLabelText("Run");
-    expect(run.textContent).toBe("it-is-broken · runtime-forensics");
-    expect(run.getAttribute("title")).toBe("Run lost-postcode");
-    expect(run.nextElementSibling?.textContent).toBe("begun");
+    const status = await screen.findByLabelText("Status");
+    expect(status.textContent).toBe("Bug fix · working");
+    // The beta's own names stay a hover away.
+    expect(status.getAttribute("title")).toBe("Run lost-postcode · it-is-broken · runtime-forensics");
     const tools = document.querySelectorAll('[data-kind="tool"]');
     expect(tools).toHaveLength(2);
     expect(tools[0]?.textContent).toBe("readRead src/forms/address.tscompleted");
@@ -88,7 +88,10 @@ describe("thread view", () => {
     expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
     expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
-    expect(screen.getByLabelText("Thread details").textContent).toBe("e-forms · 18.2k in / 940 out");
+    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toBe("C:\\code\\e-forms · 18.2k in / 940 out");
+    // The thread sits under its project in the sidebar.
+    const project = screen.getByRole("group", { name: "e-forms" });
+    expect(within(project).getByRole("button", { name: SAMPLE_META.title })).toBeTruthy();
   });
 
   it("shows each worker as a quiet step beside the chat that opens its own transcript", async () => {
@@ -199,7 +202,7 @@ describe("thread view", () => {
   it("shows no workers section in a thread without workers", async () => {
     render(<App api={api({ ...SAMPLE_THREAD, workers: [] })} initial={thread} />);
 
-    await screen.findByLabelText("Run");
+    await screen.findByLabelText("Status");
     expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
   });
 

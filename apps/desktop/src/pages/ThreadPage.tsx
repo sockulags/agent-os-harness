@@ -9,7 +9,6 @@ import { IconArrowUp, IconChevronDown, IconChevronRight, IconPlayerStopFilled } 
 
 import { Markdown } from "@/components/markdown";
 import { ErrorText } from "@/components/page";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -41,11 +40,28 @@ interface Props {
   onChoice(choice: ThreadChoice): void;
 }
 
-const PHASE: Record<ThreadView["run"]["phase"], string> = {
-  open: "not begun",
-  begun: "begun",
-  ended: "ended",
+/** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
+const WORK_KIND: Record<string, string> = {
+  "it-is-slow": "Speed",
+  "it-is-broken": "Bug fix",
+  "something-new": "New feature",
+  "the-work-is-large": "Large work",
+  "cleaner-code": "Cleanup",
+  "the-work-is-interrupted": "Picking up",
+  "the-beta-changes": "Beta change",
 };
+
+const PHASE: Record<ThreadView["run"]["phase"], string> = {
+  open: "planning",
+  begun: "working",
+  ended: "done",
+};
+
+function status(run: ThreadView["run"]): string {
+  const phase = run.paused ? "paused" : PHASE[run.phase];
+  const kind = run.journey ? WORK_KIND[run.journey] : undefined;
+  return kind ? `${kind} · ${phase}` : phase.charAt(0).toUpperCase() + phase.slice(1);
+}
 
 function short(text: string, length = 140): string {
   const line = text.replace(/\s+/g, " ").trim();
@@ -70,20 +86,9 @@ function argumentsLine(text: string): string {
   return short(text, 80);
 }
 
-const PHASE_CLASS: Record<ThreadView["run"]["phase"], string> = {
-  open: "bg-muted font-normal text-muted-foreground",
-  begun: "bg-emerald-500/10 font-normal text-emerald-700 dark:text-emerald-300",
-  ended: "bg-muted font-normal text-muted-foreground",
-};
-
 /** 18200 reads as 18.2k. */
 function compact(count: number): string {
   return count < 1000 ? String(count) : `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-}
-
-/** The last part of a Windows or POSIX path. */
-function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Standard", full: "Full" };
@@ -360,25 +365,24 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
     <div className="@container flex h-full min-h-0 flex-col">
       <header className="flex flex-col gap-1 border-b px-8 py-3">
         <div className="flex items-center gap-3">
-          <h2 className="min-w-0 truncate font-heading text-sm font-semibold">{view.meta.title}</h2>
-          {run.run ? (
-            <>
-              <Badge variant="secondary" className="font-normal" aria-label="Run" title={`Run ${run.run}`}>
-                {run.journey ?? "no journey"} · {run.stage ?? "no stage"}
-              </Badge>
-              <Badge className={PHASE_CLASS[run.phase]}>{run.paused ? `${PHASE[run.phase]} · paused` : PHASE[run.phase]}</Badge>
-            </>
-          ) : (
-            <Badge variant="outline" className="font-normal text-muted-foreground" aria-label="Run">
-              No run has begun
-            </Badge>
+          {/* The project lives in the sidebar; its path and the token count are a hover away. */}
+          <h2
+            className="min-w-0 truncate font-heading text-sm font-semibold"
+            title={`${view.meta.project ?? "no project"} · ${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`}
+          >
+            {view.meta.title}
+          </h2>
+          {run.run && (
+            <span
+              className="shrink-0 text-xs text-muted-foreground"
+              aria-label="Status"
+              title={`Run ${run.run} · ${run.journey ?? "no journey"} · ${run.stage ?? "no stage"}`}
+            >
+              {status(run)}
+            </span>
           )}
-          <span className="ml-auto shrink-0 text-xs text-muted-foreground" aria-label="Thread details">
-            {view.meta.project ? folderName(view.meta.project) : "no project"} ·{" "}
-            {`${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`}
-          </span>
           {view.workers.length > 0 && (
-            <WorkChip workers={view.workers} Item={WorkerItem} onStop={onStopWorker} className="@min-[56rem]:hidden" />
+            <WorkChip workers={view.workers} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
           )}
         </div>
         {view.plan.length > 0 && (

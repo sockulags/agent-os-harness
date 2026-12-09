@@ -24,6 +24,22 @@ type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { k
 const navItem =
   "flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=true]:bg-sidebar-accent aria-[current=true]:font-medium aria-[current=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
+/** The last part of a Windows or POSIX path. */
+function folderName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+/** Threads by project, in the order each project was last used; threads without one come last. */
+function projects(threads: ThreadMeta[]): { project: string | null; threads: ThreadMeta[] }[] {
+  const groups: { project: string | null; threads: ThreadMeta[] }[] = [];
+  for (const thread of threads) {
+    const known = groups.find((group) => group.project === thread.project);
+    if (known) known.threads.push(thread);
+    else groups.push({ project: thread.project, threads: [thread] });
+  }
+  return [...groups.filter((group) => group.project !== null), ...groups.filter((group) => group.project === null)];
+}
+
 function NavButton({ current, icon, onClick, children }: { current: boolean; icon: ReactNode; onClick(): void; children: ReactNode }) {
   return (
     <button type="button" className={navItem} aria-current={current} onClick={onClick}>
@@ -178,24 +194,31 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         <NavButton current={page.kind === "new"} icon={<IconPlus />} onClick={() => open({ kind: "new" })}>
           New thread
         </NavButton>
-        <p className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">Threads</p>
-        <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
-          {threads.map((thread) => (
-            <li key={thread.id}>
-              <button
-                type="button"
-                className={navItem}
-                aria-current={openId === thread.id}
-                onClick={() => open({ kind: "thread", id: thread.id })}
-              >
-                <span className="flex min-w-0 flex-col items-start">
-                  <span className="w-full truncate text-left">{thread.title}</span>
-                  <span className="text-xs text-muted-foreground">{thread.provider}</span>
-                </span>
-              </button>
-            </li>
+        {/* Threads sit under their project, so no thread has to say where it works. */}
+        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-3">
+          {projects(threads).map(({ project, threads: inProject }) => (
+            <div key={project ?? ""} role="group" aria-label={project ? folderName(project) : "No project"}>
+              <p className="truncate px-2 pb-1 text-xs font-medium text-muted-foreground" title={project ?? undefined}>
+                {project ? folderName(project) : "No project"}
+              </p>
+              <ul className="flex flex-col gap-0.5">
+                {inProject.map((thread) => (
+                  <li key={thread.id}>
+                    <button
+                      type="button"
+                      className={navItem}
+                      aria-current={openId === thread.id}
+                      title={thread.provider}
+                      onClick={() => open({ kind: "thread", id: thread.id })}
+                    >
+                      <span className="w-full truncate text-left">{thread.title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
         <Separator className="my-2" />
         <NavButton current={page.kind === "providers"} icon={<IconPlugConnected />} onClick={() => open({ kind: "providers" })}>
           Providers
