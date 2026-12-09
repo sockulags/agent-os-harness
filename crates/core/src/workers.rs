@@ -57,6 +57,9 @@ struct Entry {
     /// The worker's agent process from its start to its end, for the resources page.
     process: Option<Arc<AgentConnection>>,
     stop_asked: bool,
+    /// Wakes the worker's turn to cancel it. A stop asked before the prompt is sent waits here
+    /// as a stored permit: a cancel sent then would reach the agent with no turn to cancel.
+    stop_signal: Arc<Notify>,
     worktree: Option<Worktree>,
     accepted: bool,
 }
@@ -228,6 +231,7 @@ impl Workers {
                 live: None,
                 process: None,
                 stop_asked: false,
+                stop_signal: Arc::new(Notify::new()),
                 worktree,
                 accepted: false,
             },
@@ -409,6 +413,11 @@ impl Workers {
                 model_set,
             });
             let mut transcript = Transcript::new(Arc::clone(&tagged));
+            let stop_signal = self
+                .table()
+                .get(id)
+                .map(|entry| Arc::clone(&entry.stop_signal))
+                .unwrap_or_default();
             let prompt_call = agent.prompt(&session, prompt);
             tokio::pin!(prompt_call);
             let response = loop {
@@ -420,6 +429,10 @@ impl Workers {
                             transcript.take(event.notification.update);
                         }
                         break response;
+                    }
+                    // Polled after the prompt, so its request is already on the wire.
+                    () = stop_signal.notified() => {
+                        let _ = agent.cancel(&session);
                     }
                 }
             };
@@ -555,9 +568,7 @@ impl Workers {
             return Ok(());
         }
         entry.stop_asked = true;
-        if let Some((agent, session)) = &entry.live {
-            let _ = agent.cancel(session);
-        }
+        entry.stop_signal.notify_one();
         Ok(())
     }
 
@@ -1056,6 +1067,7 @@ mod tests {
                 live: None,
                 process: None,
                 stop_asked: false,
+                stop_signal: Arc::new(Notify::new()),
                 worktree: None,
                 accepted: false,
             },
