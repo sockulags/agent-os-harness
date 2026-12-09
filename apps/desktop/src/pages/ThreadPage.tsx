@@ -1,15 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { MainAgentChoice } from "../contracts/MainAgentChoice";
+import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { ThreadItem } from "../contracts/ThreadItem";
+import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import type { WorkerRow } from "../contracts/WorkerRow";
-import { IconArrowUp, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
+import { IconArrowUp, IconChevronDown, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
 
 import { Markdown } from "@/components/markdown";
 import { ErrorText } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +34,10 @@ interface Props {
   onStopWorker(worker: string): void;
   onUndoSetting(change: number): void;
   error: string | null;
+  /** What the thread's provider offers, from the probe; none when the probe has not seen it. */
+  choice: MainAgentChoice | null;
+  /** Spec 58: a new model, thought level or trust level, from the next turn on. */
+  onChoice(choice: ThreadChoice): void;
 }
 
 const PHASE: Record<ThreadView["run"]["phase"], string> = {
@@ -69,6 +86,81 @@ function folderName(path: string): string {
 }
 
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Standard", full: "Full" };
+
+const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
+
+const chip = "font-normal data-popup-open:bg-muted";
+
+/** The composer's two chips: the agent's model and thinking, and the trust level. Each opens a menu. */
+function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; choice: MainAgentChoice | null; onChoice(choice: ThreadChoice): void }) {
+  const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
+  const models = choice?.models ?? [];
+  const levels = choice?.thoughtLevels ?? [];
+  const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
+  const levelName = levels.find((option) => option.id === meta.thoughtLevel)?.name ?? meta.thoughtLevel;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model and thinking" />}>
+          {meta.provider} · {modelName}
+          {levelName ? ` · ${levelName}` : ""}
+          <IconChevronDown data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" className="w-auto min-w-56">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Model, from the next reply</DropdownMenuLabel>
+            {models.length === 0 && <DropdownMenuLabel className="font-normal">The probe saw no model choice.</DropdownMenuLabel>}
+            <DropdownMenuRadioGroup value={meta.model ?? ""} onValueChange={(value: string) => onChoice({ ...current, model: value })}>
+              {models.map((option) => (
+                <DropdownMenuRadioItem key={option.id} value={option.id}>
+                  {option.name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          {levels.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Thinking</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={meta.thoughtLevel ?? ""} onValueChange={(value: string) => onChoice({ ...current, thoughtLevel: value })}>
+                  {levels.map((option) => (
+                    <DropdownMenuRadioItem key={option.id} value={option.id}>
+                      {option.name}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
+        >
+          {TRUST_LABEL[meta.trust]}
+          <IconChevronDown data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="top" className="w-auto min-w-72">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Trust, from the next reply</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={meta.trust} onValueChange={(value: Trust) => onChoice({ ...current, trust: value })}>
+              {TRUST_ORDER.map((level) => (
+                <DropdownMenuRadioItem key={level} value={level} className="items-start">
+                  <span className="flex flex-col">
+                    <span>{TRUST_LABEL[level]}</span>
+                    <span className="text-xs text-muted-foreground">{TRUST[level]}</span>
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
 
 const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   ask: "asks before every change",
@@ -330,7 +422,7 @@ function Worker({
   );
 }
 
-export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error }: Props) {
+export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice }: Props) {
   const [draft, setDraft] = useState("");
   const [openWorker, setOpenWorker] = useState<string | null>(null);
   const { run } = view;
@@ -438,13 +530,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
               }}
             />
             <div className="flex items-center gap-2 px-2.5 pb-2.5">
-              <Badge variant="secondary" className="font-normal" title={TRUST[view.meta.trust]}>
-                {view.meta.provider} · {view.meta.model ?? "default"}
-                {view.meta.thoughtLevel ? ` · thinking ${view.meta.thoughtLevel}` : ""}
-              </Badge>
-              <Badge variant="outline" className="font-normal text-muted-foreground" title={TRUST[view.meta.trust]}>
-                {TRUST_LABEL[view.meta.trust]}
-              </Badge>
+              <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
               <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
               {view.turnRunning ? (
                 <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>

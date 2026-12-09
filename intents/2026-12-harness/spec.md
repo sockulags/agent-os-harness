@@ -346,6 +346,9 @@ settings page, and every change can be undone.
     `resources.sampleSeconds` while the page is open.
 57. Lucas can stop an agent process from that page; its thread or worker then reads stopped,
     as with the stop buttons in the thread.
+58. In an open thread, Lucas can pick another model, thought level or trust level from the
+    composer. It holds from the next turn: a running turn keeps what it started with, a new model
+    or thought level restarts the agent with `session/load`, and the thread's file keeps the pick.
 
 ## Ground truth: phase 3
 

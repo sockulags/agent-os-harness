@@ -20,6 +20,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     listFolders: sampleListFolders,
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
+    changeChoice: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
@@ -85,8 +86,8 @@ describe("thread view", () => {
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
-    expect(screen.getByText(/claude · default/).textContent).toBe("claude · default");
-    expect(screen.getByText("Standard").getAttribute("title")).toBe("asks before risky commands");
+    expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
+    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
     expect(screen.getByLabelText("Thread details").textContent).toBe("e-forms · 18.2k in / 940 out");
   });
 
@@ -209,6 +210,14 @@ describe("thread view", () => {
     fireEvent.change(running, { target: { value: "Wait" } });
     fireEvent.keyDown(running, { key: "Enter" });
     expect(busy.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("changes the model and the trust level from the composer, for the next reply", async () => {
+    const calls = api();
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Trust" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
+    expect(calls.changeChoice).toHaveBeenCalledWith(SAMPLE_META.id, expect.objectContaining({ trust: "ask" }));
   });
 
   it("shows an agent reply as Markdown with a code block named by its file", async () => {

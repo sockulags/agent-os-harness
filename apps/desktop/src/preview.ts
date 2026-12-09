@@ -17,6 +17,9 @@ export const previewApi: Api = {
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
+  changeChoice: async (_id, choice) => {
+    SAMPLE_THREAD.meta = { ...SAMPLE_THREAD.meta, ...choice };
+  },
   stopTurn: async () => undefined,
   stopWorker: async () => undefined,
   undoSetting: async () => undefined,

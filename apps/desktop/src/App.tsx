@@ -273,6 +273,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           <ThreadPage
             view={view}
             error={error}
+            choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
+            onChoice={(picked) => {
+              setError(null);
+              api.changeChoice(page.id, picked).then(
+                () => api.threadView(page.id).then(setView),
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
             onSend={(text) => {
               setError(null);
               api.sendMessage(page.id, text).catch((failure: unknown) => setError(message(failure)));

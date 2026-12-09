@@ -407,7 +407,8 @@ the system. The Basis token engine and its default theme are removed; `~/.harnes
 overrides preset variables.
 Boundaries: no change to what a page shows or does; tool calls stay one quiet line and a finished
 turn stays folded under one row (U31).
-Acceptance: the existing UI tests pass unchanged; a theme file value changes the look without code.
-Ground truth: `pnpm --dir apps/desktop test`; screenshots of every page, light and dark, in the
+Acceptance: a theme file value changes the look without code; spec 58 (model, thinking and trust
+from the composer, from the next turn).
+Ground truth: `pnpm --dir apps/desktop test`; `cargo test` (spec 58 with the fake agent); screenshots of every page, light and dark, in the
 pull request.
 Dependencies: U4, U31.

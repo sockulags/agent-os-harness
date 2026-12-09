@@ -409,11 +409,16 @@ impl RunGate {
         decide(true, "the run has begun".into())
     }
 
-    /// Spec 23: the pattern a shell command matches, if it must wait for Lucas's yes.
     pub fn trust(&self) -> Trust {
         self.config.trust
     }
 
+    /// Spec 47: Lucas changed the thread's trust level; it holds from the next decision on.
+    pub fn set_trust(&mut self, trust: Trust) {
+        self.config.trust = trust;
+    }
+
+    /// Spec 23: the pattern a shell command matches, if it must wait for Lucas's yes.
     pub fn confirmation_for(&self, command: &str) -> Option<String> {
         self.patterns
             .iter()
@@ -847,6 +852,14 @@ impl RunHub {
     /// Spec 52: the gate's settings after a change.
     pub fn set_settings(&self, settings: GateSettings) -> Result<(), String> {
         self.0.lock().set_settings(settings)
+    }
+
+    pub fn set_trust(&self, trust: Trust) {
+        self.0.lock().set_trust(trust);
+    }
+
+    pub fn trust(&self) -> Trust {
+        self.0.lock().trust()
     }
 
     /// A reviewer worker started; the code rule counts it.

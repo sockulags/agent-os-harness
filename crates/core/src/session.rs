@@ -524,6 +524,42 @@ pub struct ThreadSession {
     settings_access: SettingsAccess,
     /// The settings log's stamp when the settings were last read (spec 52).
     settings_stamp: u64,
+    choice: ChoiceSlot,
+}
+
+/// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
+/// the session to be free. It holds from the next turn; a running turn keeps what it started with.
+#[derive(Clone, Default)]
+pub struct ChoiceSlot(Arc<Mutex<Option<ThreadChoice>>>);
+
+impl ChoiceSlot {
+    pub fn set(&self, choice: ThreadChoice) {
+        *self.lock() = Some(choice);
+    }
+
+    pub fn peek(&self) -> Option<ThreadChoice> {
+        self.lock().clone()
+    }
+
+    fn take(&self) -> Option<ThreadChoice> {
+        self.lock().take()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<ThreadChoice>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Spec 58 for a thread that is not open: its next session starts with the choice.
+pub fn change_stored_choice(
+    deps: &SessionDeps,
+    id: &str,
+    choice: ThreadChoice,
+) -> Result<(), SessionError> {
+    deps.store().open(id)?.set_choice(choice)?;
+    Ok(())
 }
 
 fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
@@ -752,6 +788,7 @@ impl ThreadSession {
             running: Arc::default(),
             settings_access,
             settings_stamp,
+            choice: ChoiceSlot::default(),
         })
     }
 
@@ -761,6 +798,26 @@ impl ThreadSession {
 
     pub fn hub(&self) -> &RunHub {
         &self.hub
+    }
+
+    pub fn choice_slot(&self) -> &ChoiceSlot {
+        &self.choice
+    }
+
+    /// Spec 58: takes the choice waiting in the slot. The trust level goes to the gate; a new
+    /// model or thought level stops the agent, so the next turn loads the session with it.
+    pub async fn apply_choice(&mut self) -> Result<(), SessionError> {
+        let Some(choice) = self.choice.take() else {
+            return Ok(());
+        };
+        let before = lock(&self.thread).meta().clone();
+        let restart = before.model != choice.model || before.thought_level != choice.thought_level;
+        self.hub.set_trust(choice.trust);
+        lock(&self.thread).set_choice(choice)?;
+        if restart && self.agent_running() {
+            self.stop_agent().await;
+        }
+        Ok(())
     }
 
     pub fn workers(&self) -> &Workers {
@@ -786,6 +843,7 @@ impl ThreadSession {
     /// Lucas's next message in the thread.
     pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
         self.reload_settings();
+        self.apply_choice().await?;
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
             self.workers.new_run();
@@ -845,8 +903,14 @@ impl ThreadSession {
     /// What the thread view shows now.
     pub fn view(&self) -> Result<ThreadView, SessionError> {
         let thread = lock(&self.thread);
+        let mut meta = thread.meta().clone();
+        if let Some(choice) = self.choice.peek() {
+            meta.model = choice.model;
+            meta.thought_level = choice.thought_level;
+            meta.trust = choice.trust;
+        }
         Ok(crate::view::thread_view(
-            thread.meta().clone(),
+            meta,
             &thread.replay()?,
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
