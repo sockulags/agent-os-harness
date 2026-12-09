@@ -401,6 +401,9 @@ settings page, and every change can be undone.
     when all is well), then the models it keeps and its reasoning level. Every check
     is one click away under All checks. Probing one provider replaces only its report in the
     last probe; Probe all still probes them all. One probe runs at a time.
+66. The Resources section shows what the app uses in total (memory, CPU, agents), then one group
+    per thread with its agents: role, provider, memory, CPU and Stop. Process ids and the app's
+    own row are not shown; the app is counted in the total.
 
 ## Ground truth: phase 3
 

@@ -27,33 +27,31 @@ const page = { kind: "resources" } as const;
 afterEach(cleanup);
 
 describe("resources page", () => {
-  it("lists Harness and each agent with provider, thread, memory and CPU", async () => {
+  it("shows the total, then each thread's agents in one group (spec 66)", async () => {
     render(<App api={api()} initial={page} />);
 
-    const table = await screen.findByRole("table", { name: "Processes" });
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((row) => row.firstChild?.textContent)).toEqual([
-      "Harness pid 4120",
-      "main agent pid 5230",
-      "builder w1 pid 5388",
-      "reviewer w2 pid 5402",
-    ]);
-    expect(rows[2]?.textContent).toContain("codex");
-    expect(rows[2]?.textContent).toContain("94 MB");
-    expect(rows[2]?.textContent).toContain("38 %");
-    expect(rows[3]?.textContent).toContain("…");
-    expect(rows[1]?.textContent).toContain("Why does the address form lose the postcode?");
-    expect(within(rows[0] as HTMLElement).queryByRole("button")).toBeNull();
-    expect(screen.getByText(/sampled every 2 s/)).toBeTruthy();
+    const total = await screen.findByLabelText("In total");
+    expect(total.textContent).toContain("537 MB");
+    expect(total.textContent).toContain("52 %");
+    expect(total.textContent).toContain("3");
+    const thread = screen.getByRole("region", { name: "Why does the address form lose the postcode?" });
+    const rows = within(thread).getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Main agent", "Builder w1", "Reviewer w2"]);
+    expect(rows[1]?.textContent).toContain("Codex");
+    expect(rows[1]?.textContent).toContain("94 MB");
+    expect(rows[1]?.textContent).toContain("38 %");
+    expect(rows[2]?.textContent).toContain("…");
+    // No process ids and no row for Agent OS itself.
+    expect(screen.queryByText(/pid/)).toBeNull();
   });
 
   it("stops a worker or a main agent and samples again", async () => {
     const calls = api();
     render(<App api={calls} initial={page} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Stop builder w1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Stop Builder w1" }));
     expect(calls.stopProcess).toHaveBeenCalledWith("t-20261208-0001", "w1");
-    fireEvent.click(screen.getByRole("button", { name: "Stop main agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop Main agent" }));
     expect(calls.stopProcess).toHaveBeenCalledWith("t-20261208-0001", null);
     await waitFor(() => expect(calls.resources).toHaveBeenCalledTimes(3));
   });
@@ -62,7 +60,7 @@ describe("resources page", () => {
     const calls = api();
     render(<App api={calls} initial={page} />);
 
-    await screen.findByRole("table", { name: "Processes" });
+    await screen.findByLabelText("In total");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const before = vi.mocked(calls.resources).mock.calls.length;
     await screen.findByRole("heading", { name: "Settings" });

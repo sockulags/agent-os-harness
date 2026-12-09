@@ -475,3 +475,12 @@ Ground truth: `cargo test` (`spec_65_one_providers_probe_replaces_only_its_repor
 `pnpm --dir apps/desktop test` (groups, problems only, probe one, probe all); screenshots light
 and dark.
 Dependencies: U37.
+
+### U39 Resources per thread
+
+Outcome: spec 66. Totals first, then each thread's agents as one group.
+Boundaries: sampling and stopping do not change; no release.
+Acceptance: totals add up the sampled rows; Stop still reaches the right process.
+Ground truth: `pnpm --dir apps/desktop test` (totals, groups, stop, sampling only while open);
+screenshots light and dark.
+Dependencies: U38.

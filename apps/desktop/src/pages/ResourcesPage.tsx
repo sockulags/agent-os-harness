@@ -2,7 +2,7 @@ import type { ResourceRow } from "../contracts/ResourceRow";
 import type { Resources } from "../contracts/Resources";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { providerName } from "@/lib/utils";
 
 interface Props {
   resources: Resources | null;
@@ -10,14 +10,17 @@ interface Props {
   onStop(row: ResourceRow): void;
 }
 
+/** What a process is, as Lucas reads it; the worker id stays out of sight. */
 function what(row: ResourceRow): string {
   switch (row.kind) {
     case "harness":
-      return "Harness";
+      return "Agent OS";
     case "mainAgent":
-      return "main agent";
-    case "worker":
-      return `${row.role ?? "worker"} ${row.worker ?? ""}`.trim();
+      return "Main agent";
+    case "worker": {
+      const role = row.role ?? "worker";
+      return role.charAt(0).toUpperCase() + role.slice(1);
+    }
   }
 }
 
@@ -25,58 +28,72 @@ function memory(bytes: number): string {
   return `${Math.round(bytes / (1024 * 1024)).toLocaleString("en-US")} MB`;
 }
 
-/** Spec 56 and 57: every running agent process and Harness's own, with a stop for agents. */
-export function ResourcesPage({ resources, error, onStop }: Props) {
+function cpu(percent: number | null): string {
+  return percent === null ? "…" : `${percent.toFixed(0)} %`;
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <Page
-      title="Resources"
-      description={
-        <>
-          Running agent processes and Harness itself
-          {resources ? `, sampled every ${resources.sampleSeconds} s while this page is open` : ""}. CPU is the share of one core.
-        </>
-      }
-    >
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="font-heading text-2xl font-semibold tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function Process({ row, onStop }: { row: ResourceRow; onStop(row: ResourceRow): void }) {
+  const label = row.kind === "worker" && row.worker ? `${what(row)} ${row.worker}` : what(row);
+  return (
+    <li className="flex items-center gap-3 py-2 text-sm" aria-label={label}>
+      <span className="min-w-28">{what(row)}</span>
+      <span className="text-muted-foreground">{row.provider ? providerName(row.provider) : ""}</span>
+      <span className="ml-auto w-20 text-right tabular-nums">{memory(row.memoryBytes)}</span>
+      <span className="w-12 text-right text-muted-foreground tabular-nums">{cpu(row.cpuPercent)}</span>
+      <Button variant="ghost" size="xs" aria-label={`Stop ${label}`} onClick={() => onStop(row)}>
+        Stop
+      </Button>
+    </li>
+  );
+}
+
+/** Spec 56, 57 and 66: what the app uses in total, then each thread's agents in one group. */
+export function ResourcesPage({ resources, error, onStop }: Props) {
+  if (!resources) {
+    return (
+      <Page title="Resources">
+        {error ? <ErrorText>{error}</ErrorText> : <p className="text-sm text-muted-foreground">Sampling…</p>}
+      </Page>
+    );
+  }
+  const agents = resources.rows.filter((row) => row.kind !== "harness");
+  const total = resources.rows.reduce((sum, row) => sum + row.memoryBytes, 0);
+  const cpuTotal = resources.rows.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0);
+  const threads = [...new Set(agents.map((row) => row.thread ?? ""))];
+  return (
+    <Page title="Resources">
       {error && <ErrorText>{error}</ErrorText>}
-      <Panel className="py-1">
-        {!resources ? (
-          <p className="px-5 py-3 text-sm text-muted-foreground">Sampling…</p>
-        ) : (
-          <Table aria-label="Processes">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">Process</TableHead>
-                <TableHead>Provider</TableHead>
-                <TableHead>Thread</TableHead>
-                <TableHead className="text-right">Memory</TableHead>
-                <TableHead className="text-right">CPU</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {resources.rows.map((row) => (
-                <TableRow key={row.pid}>
-                  <TableCell className="pl-5">
-                    {what(row)} <span className="text-xs text-muted-foreground">pid {row.pid}</span>
-                  </TableCell>
-                  <TableCell>{row.provider ?? ""}</TableCell>
-                  <TableCell className="max-w-72 truncate">{row.threadTitle ?? row.thread ?? ""}</TableCell>
-                  <TableCell className="text-right tabular-nums">{memory(row.memoryBytes)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{row.cpuPercent === null ? "…" : `${row.cpuPercent.toFixed(0)} %`}</TableCell>
-                  <TableCell className="pr-5 text-right">
-                    {row.kind === "harness" ? null : (
-                      <Button variant="outline" size="xs" aria-label={`Stop ${what(row)}`} onClick={() => onStop(row)}>
-                        Stop
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+      <Panel className="flex-row gap-10 px-5" aria-label="In total">
+        <Figure label="Memory" value={memory(total)} />
+        <Figure label="CPU" value={cpu(cpuTotal)} />
+        <Figure label="Agents" value={String(agents.length)} />
       </Panel>
-      {resources && resources.rows.length === 1 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
+      {agents.length === 0 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
+      {threads.map((thread) => {
+        const rows = agents.filter((row) => (row.thread ?? "") === thread);
+        const title = rows[0]?.threadTitle ?? thread;
+        return (
+          <section key={thread} aria-label={title}>
+            <Panel className="gap-1 px-5">
+              <h3 className="truncate font-heading text-sm font-semibold">{title}</h3>
+              <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
+                {rows.map((row) => (
+                  <Process key={row.pid} row={row} onStop={onStop} />
+                ))}
+              </ul>
+            </Panel>
+          </section>
+        );
+      })}
     </Page>
   );
 }
