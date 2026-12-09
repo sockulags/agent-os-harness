@@ -15,14 +15,13 @@ import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn } from "./lib/utils";
-import { MatrixPage } from "./pages/MatrixPage";
+import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
-type ProbeRun = { running: boolean; lines: string[]; error: string | null };
 type Main = { kind: "new" } | { kind: "thread"; id: string };
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
@@ -51,7 +50,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [dialog, setDialog] = useState<SettingsSection | null>(isSection(initial) ? initial.kind : null);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [probe, setProbe] = useState<ProbeRun>({ running: false, lines: [], error: null });
+  const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
@@ -159,14 +158,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     };
   }, [onResources, sampleResources]);
 
-  const runProbe = () => {
-    setProbe({ running: true, lines: [], error: null });
+  const runProbe = (provider: string | null) => {
+    setProbe({ running: true, provider, lines: [], error: null });
     const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [...run.lines, line] })));
-    api.runProbe().then(
+    api.runProbe(provider).then(
       (loaded) => {
         stop();
         setMatrix({ state: "ready", matrix: loaded });
-        setProbe({ running: false, lines: [], error: null });
+        setProbe({ running: false, provider: null, lines: [], error: null });
         api.mainAgents().then(setChoices, () => setChoices([]));
       },
       (failure: unknown) => {

@@ -55,7 +55,8 @@ export interface Api {
   /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
   stopProcess(thread: string, worker: string | null): Promise<void>;
   /** Probes every provider again; the result also becomes the latest probe. */
-  runProbe(): Promise<CapabilityMatrix>;
+  /** Probes one provider, or every one with null (spec 65). */
+  runProbe(provider: string | null): Promise<CapabilityMatrix>;
   /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
   onProbeProgress(callback: (line: string) => void): () => void;
   /** Calls back with a thread's id whenever its ledger grows. Returns the unsubscribe. */
@@ -101,7 +102,7 @@ export const tauriApi: Api = {
   fetchAgentOs: () => call<AgentOsSource>("fetch_agent_os"),
   resources: () => call<Resources>("resources"),
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
-  runProbe: () => call<CapabilityMatrix>("run_probe"),
+  runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
 };

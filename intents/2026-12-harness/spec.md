@@ -396,6 +396,11 @@ settings page, and every change can be undone.
     its own on the left. The sidebar's foot has one gear that opens it (Ctrl+, does too); Esc or
     the close button returns to the thread or start page as it was. Resources samples only while
     its section is open.
+65. The Providers section shows one group per provider: its status, how many checks work, its
+    own Probe button, then only what went wrong (failed checks with their detail, and how many
+    were not reached after that), then the models it keeps and its reasoning level. Every check
+    is one click away under All checks. Probing one provider replaces only its report in the
+    last probe; Probe all still probes them all. One probe runs at a time.
 
 ## Ground truth: phase 3
 

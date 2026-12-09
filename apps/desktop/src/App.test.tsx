@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
@@ -56,30 +56,26 @@ const providers = { kind: "providers" } as const;
 
 afterEach(cleanup);
 
-describe("matrix page", () => {
-  it("shows the version and every check for every provider", async () => {
+describe("providers (spec 65)", () => {
+  it("puts each provider in its own group with only its problems", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
     expect(await screen.findByTitle("Agent OS v1.2.3")).toBeTruthy();
-    const table = await screen.findByRole("table", { name: "Capability matrix" });
-    const headers = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
-    expect(headers).toEqual(["Check", "claude", "codex", "gemini"]);
-    const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(8);
-    const gateRow = rows[7];
-    expect(gateRow).toBeDefined();
-    const cells = within(gateRow as HTMLElement).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(cells).toEqual(["Gate-refused write never reaches disk", "works", "broken", "not reached"]);
-  });
+    const claude = await screen.findByRole("region", { name: "claude" });
+    expect(within(claude).getByText("8 of 8 checks work")).toBeTruthy();
+    expect(within(claude).getByText("Every check works.")).toBeTruthy();
+    expect(within(claude).getByText(/write turns in default/)).toBeTruthy();
 
-  it("explains each provider's status and the mode Harness must use", async () => {
-    render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
+    const codex = screen.getByRole("region", { name: "codex" });
+    const problems = within(codex).getByRole("list", { name: "Problems for codex" });
+    expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(problems).getByText("Gate-refused write never reaches disk")).toBeTruthy();
 
-    const gemini = await screen.findByRole("region", { name: "gemini" });
-    expect(within(gemini).getByText("Status: not installed: `agy` was not found on PATH")).toBeTruthy();
-    const claude = screen.getByRole("region", { name: "claude" });
-    expect(within(claude).getByText("default").tagName).toBe("CODE");
-    expect(screen.getByText("Probe from 2026-12-07 on windows, Harness 0.0.1")).toBeTruthy();
+    const gemini = screen.getByRole("region", { name: "gemini" });
+    const geminiProblems = within(gemini).getByRole("list", { name: "Problems for gemini" });
+    expect(within(geminiProblems).getByText("Starts and initializes")).toBeTruthy();
+    expect(within(geminiProblems).getByText("7 checks were not reached after that.")).toBeTruthy();
+    expect(screen.getByText("Last probe 2026-12-07 on windows, Harness 0.0.1")).toBeTruthy();
   });
 
   it("says how to run a probe when there is none", async () => {
@@ -89,13 +85,14 @@ describe("matrix page", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
-  it("runs the probe from the app, shows its progress and then the new matrix", async () => {
+  it("probes one provider from its group, shows its progress and then the new result", async () => {
     let finish: (matrix: typeof SAMPLE_MATRIX) => void = () => undefined;
     let progress: (line: string) => void = () => undefined;
+    const runProbe = vi.fn(() => new Promise<typeof SAMPLE_MATRIX>((resolve) => (finish = resolve)));
     render(
       <App
-        api={api(null, {
-          runProbe: () => new Promise((resolve) => (finish = resolve)),
+        api={api(SAMPLE_MATRIX, {
+          runProbe,
           onProbeProgress: (callback) => {
             progress = callback;
             return () => undefined;
@@ -105,20 +102,32 @@ describe("matrix page", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Run probe" }));
-    expect(screen.getByRole("button", { name: "Probing…" })).toHaveProperty("disabled", true);
-    progress("claude: starting the agent");
-    expect(await screen.findByText("claude: starting the agent")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Probe codex" }));
+    expect(runProbe).toHaveBeenCalledWith("codex");
+    const codex = screen.getByRole("region", { name: "codex" });
+    expect(within(codex).getByRole("button", { name: "Probe codex" }).textContent).toBe("Probing…");
+    // One probe at a time.
+    expect(screen.getByRole("button", { name: "Probe claude" })).toHaveProperty("disabled", true);
+    progress("codex: starting the agent");
+    expect(await within(codex).findByText("codex: starting the agent")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
-    expect(await screen.findByRole("table", { name: "Capability matrix" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Run probe" })).toHaveProperty("disabled", false);
+    expect(await within(codex).findByRole("list", { name: "Problems for codex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Probe claude" })).toHaveProperty("disabled", false);
   });
 
-  it("shows why a probe failed", async () => {
+  it("shows why a probe failed in the provider's group", async () => {
+    render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Probe claude" }));
+    const claude = screen.getByRole("region", { name: "claude" });
+    expect((await within(claude).findByRole("alert")).textContent).toBe("no probe in this test");
+  });
+
+  it("can still probe every provider at once", async () => {
     render(<App api={api(null)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Run probe" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Probe all" }));
     expect((await screen.findByRole("alert")).textContent).toBe("no probe in this test");
   });
 });

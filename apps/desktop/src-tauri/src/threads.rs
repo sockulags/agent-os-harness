@@ -533,10 +533,14 @@ pub fn answer_card(threads: Shared<'_>, card: String, answer: String) -> bool {
         .is_some_and(|controls| controls.cards.answer(&card, &answer))
 }
 
-/// Probes every provider again and keeps the result for the main agent picker. Each line of
-/// progress reaches the UI as `probe-progress`.
+/// Probes every provider again, or only `provider` (spec 65), and keeps the result for the main
+/// agent picker. Each line of progress reaches the UI as `probe-progress`.
 #[tauri::command]
-pub async fn run_probe(app: AppHandle, threads: Shared<'_>) -> Result<CapabilityMatrix, String> {
+pub async fn run_probe(
+    app: AppHandle,
+    threads: Shared<'_>,
+    provider: Option<String>,
+) -> Result<CapabilityMatrix, String> {
     if threads.probing.swap(true, Ordering::SeqCst) {
         return Err("a probe is already running".into());
     }
@@ -544,7 +548,20 @@ pub async fn run_probe(app: AppHandle, threads: Shared<'_>) -> Result<Capability
     let log = move |line: &str| {
         let _ = app.emit(PROBE_PROGRESS, line.to_owned());
     };
-    let capability = probe::probe_all(&deps.providers, &deps.settings.probe, &deps.mcp, &log).await;
+    let capability = match provider {
+        None => probe::probe_all(&deps.providers, &deps.settings.probe, &deps.mcp, &log).await,
+        Some(id) => match deps.providers.iter().find(|definition| definition.id == id) {
+            Some(definition) => {
+                let report =
+                    probe::probe_provider(definition, &deps.settings.probe, &deps.mcp, &log).await;
+                probe::with_report(deps.probe.clone(), report, &deps.providers)
+            }
+            None => {
+                threads.probing.store(false, Ordering::SeqCst);
+                return Err(format!("Harness knows no provider named {id}"));
+            }
+        },
+    };
     threads.probing.store(false, Ordering::SeqCst);
     probe::save_latest(&capability)?;
     threads
