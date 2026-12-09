@@ -212,7 +212,7 @@ pub(crate) fn fnv(parts: &[String]) -> String {
 }
 
 fn git(project: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
+    let output = harness_acp::no_window(&mut Command::new("git"))
         .arg("-C")
         .arg(project)
         .args(args)

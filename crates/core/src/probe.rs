@@ -651,9 +651,19 @@ impl Probe<'_> {
             return Ok(());
         }
         self.drain();
-        agent
+        // A failed resume costs only resuming after a restart; the agent can still run threads.
+        if let Err(error) = agent
             .load_session(&session, &self.workspace, self.mcp_servers())
-            .await?;
+            .await
+        {
+            self.set(
+                CheckId::Resume,
+                CheckStatus::Fail,
+                format!("session/load failed: {}", first_line(&error.to_string())),
+                None,
+            );
+            return Ok(());
+        }
         let replayed = self.drain().len();
         let recall = self
             .turn(

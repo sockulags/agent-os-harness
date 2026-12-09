@@ -8,6 +8,7 @@ mod error;
 mod gate;
 mod sampler;
 mod supervisor;
+mod tree;
 
 pub use agent_client_protocol_schema::v1 as schema;
 pub use connection::{AgentConnection, AgentEvent};
@@ -15,3 +16,4 @@ pub use error::AcpError;
 pub use gate::{Gate, GateDecision, GateFuture, GateRequest};
 pub use sampler::Sampler;
 pub use supervisor::Supervisor;
+pub use tree::{no_window, no_window_async};
