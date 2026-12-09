@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "./api";
 import grain from "./assets/grain.svg";
+import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -22,7 +23,10 @@ import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
 type ProbeRun = { running: boolean; lines: string[]; error: string | null };
-type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "resources" } | { kind: "thread"; id: string };
+type Main = { kind: "new" } | { kind: "thread"; id: string };
+/** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
+type Page = Main | { kind: SettingsSection };
+const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -43,7 +47,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
-  const [page, setPage] = useState<Page>(initial);
+  const [page, setPage] = useState<Main>(isSection(initial) ? { kind: "new" } : initial);
+  const [dialog, setDialog] = useState<SettingsSection | null>(isSection(initial) ? initial.kind : null);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, lines: [], error: null });
@@ -97,7 +102,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
 
   const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
 
-  const onSettings = page.kind === "settings";
+  const onSettings = dialog === "settings";
   const loadSettings = useCallback(() => {
     api.agentOsSource().then(setSource, (failure: unknown) => setError(message(failure)));
     return api.settingsPage().then(
@@ -124,7 +129,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   }, [onSettings, loadSettings]);
 
   // Spec 56: samples only while the resources page is open.
-  const onResources = page.kind === "resources";
+  const onResources = dialog === "resources";
   const sampleResources = useCallback(
     () =>
       api.resources().then(
@@ -173,16 +178,25 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
 
   const open = (next: Page) => {
     setError(null);
+    if (isSection(next)) {
+      setDialog(next.kind);
+      return;
+    }
+    setDialog(null);
     setView(null);
     setPage(next);
   };
 
-  // Ctrl+N starts a new thread from anywhere.
+  // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() === "n") {
         event.preventDefault();
         open({ kind: "new" });
+      } else if (event.key === ",") {
+        event.preventDefault();
+        open({ kind: "settings" });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -210,7 +224,6 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     stop: (id) => void act(api.stopThread(id)),
     openFolder: (id) => void act(api.openThreadFolder(id)),
   };
-  const sidebarPage = page.kind === "thread" ? null : page.kind;
 
   return (
     <div
@@ -227,10 +240,11 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           <Sidebar
             rows={threads}
             current={openId}
-            page={sidebarPage}
+            page={page.kind === "new" ? "new" : null}
+            settingsOpen={dialog !== null}
             version={version}
             onNew={() => open({ kind: "new" })}
-            onPage={(kind) => open({ kind })}
+            onSettings={() => open({ kind: "settings" })}
             actions={actions}
           />
         </div>
@@ -239,47 +253,6 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
-        {page.kind === "resources" && (
-          <ResourcesPage
-            resources={resources}
-            error={error}
-            onStop={(row) => {
-              if (!row.thread) return;
-              setError(null);
-              api.stopProcess(row.thread, row.worker).then(
-                () => void sampleResources(),
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-          />
-        )}
-        {page.kind === "settings" && (
-          <SettingsPage
-            page={settings}
-            error={error}
-            source={source}
-            fetching={fetching}
-            onFetch={fetchAgentOs}
-            onChange={(key, value, reason) => {
-              setError(null);
-              return api.changeSetting(key, value, reason).then(
-                () => loadSettings(),
-                (failure: unknown) => {
-                  setError(message(failure));
-                  throw failure;
-                },
-              );
-            }}
-            onUndo={(change) => {
-              setError(null);
-              api.undoSettingChange(change).then(
-                () => loadSettings(),
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-          />
-        )}
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
@@ -332,6 +305,63 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       </main>
         </div>
       </div>
+      <SettingsDialog section={dialog} onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)}>
+          {dialog === "providers" && (
+            <MatrixPage
+              loaded={matrix}
+              probe={probe}
+              onRunProbe={runProbe}
+              choices={choices}
+              onPicker={(key, value) => {
+                setError(null);
+                api.changeSetting(key, value, "Picked on the Providers page").then(
+                  () => api.mainAgents().then(setChoices),
+                  (failure: unknown) => setError(message(failure)),
+                );
+              }}
+            />
+          )}
+          {dialog === "resources" && (
+            <ResourcesPage
+              resources={resources}
+              error={error}
+              onStop={(row) => {
+                if (!row.thread) return;
+                setError(null);
+                api.stopProcess(row.thread, row.worker).then(
+                  () => void sampleResources(),
+                  (failure: unknown) => setError(message(failure)),
+                );
+              }}
+            />
+          )}
+          {dialog === "settings" && (
+            <SettingsPage
+              page={settings}
+              error={error}
+              source={source}
+              fetching={fetching}
+              onFetch={fetchAgentOs}
+              onChange={(key, value, reason) => {
+                setError(null);
+                return api.changeSetting(key, value, reason).then(
+                  () => loadSettings(),
+                  (failure: unknown) => {
+                    setError(message(failure));
+                    throw failure;
+                  },
+                );
+              }}
+              onUndo={(change) => {
+                setError(null);
+                api.undoSettingChange(change).then(
+                  () => loadSettings(),
+                  (failure: unknown) => setError(message(failure)),
+                );
+              }}
+            />
+          )}
+      </SettingsDialog>
     </div>
   );
 }

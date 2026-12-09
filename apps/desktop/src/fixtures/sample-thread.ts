@@ -192,6 +192,11 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "default", name: "Opus 5.5" },
       { id: "sonnet", name: "Sonnet 5.5" },
     ],
+    allModels: [
+      { id: "default", name: "Opus 5.5" },
+      { id: "sonnet", name: "Sonnet 5.5" },
+      { id: "haiku", name: "Haiku 5.5" },
+    ],
     defaultModel: "default",
     thoughtLevels: [
       { id: "low", name: "Low" },
@@ -199,6 +204,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "high", name: "High" },
     ],
     defaultThoughtLevel: "medium",
+    reasoning: null,
   },
   {
     provider: "codex",
@@ -209,6 +215,10 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "gpt-5.5-codex", name: "gpt-5.5-codex" },
       { id: "gpt-5.5", name: "gpt-5.5" },
     ],
+    allModels: [
+      { id: "gpt-5.5-codex", name: "gpt-5.5-codex" },
+      { id: "gpt-5.5", name: "gpt-5.5" },
+    ],
     defaultModel: "gpt-5.5-codex",
     thoughtLevels: [
       { id: "low", name: "Low" },
@@ -216,6 +226,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
       { id: "high", name: "High" },
     ],
     defaultThoughtLevel: "medium",
+    reasoning: "high",
   },
   {
     provider: "gemini",
@@ -223,8 +234,10 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
     reason: "the probe found it not ready: `agy` was not found on PATH",
     mode: null,
     models: [],
+    allModels: [],
     defaultModel: null,
     thoughtLevels: [],
     defaultThoughtLevel: null,
+    reasoning: null,
   },
 ];

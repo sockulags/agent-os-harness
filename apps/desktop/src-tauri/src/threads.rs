@@ -178,7 +178,10 @@ type Shared<'a> = State<'a, Arc<Threads>>;
 #[tauri::command]
 pub fn main_agents(threads: Shared<'_>) -> Vec<MainAgentChoice> {
     let deps = threads.deps();
-    main_agent_choices(deps.probe.as_ref(), &deps.providers)
+    session::with_pickers(
+        main_agent_choices(deps.probe.as_ref(), &deps.providers),
+        &deps.settings.pickers,
+    )
 }
 
 /// The trust level the new-thread page preselects (setting `threads.defaultTrust`).

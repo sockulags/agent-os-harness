@@ -1,0 +1,64 @@
+import { IconCpu, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { type ReactNode, useRef } from "react";
+
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+export type SettingsSection = "providers" | "resources" | "settings";
+
+const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
+  { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
+  { id: "resources", label: "Resources", icon: <IconCpu /> },
+  { id: "settings", label: "Settings", icon: <IconSettings /> },
+];
+
+interface Props {
+  section: SettingsSection | null;
+  onSection(section: SettingsSection): void;
+  onClose(): void;
+  children: ReactNode;
+}
+
+/** Spec 64: Providers, Resources and Settings in one dialog over the open thread, with a small menu of its own. */
+export function SettingsDialog({ section, onSection, onClose, children }: Props) {
+  // Focus starts on the section itself, so no menu item wears a focus ring when the dialog opens.
+  const body = useRef<HTMLDivElement>(null);
+  return (
+    <Dialog open={section !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        initialFocus={body}
+        className={cn(
+          "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[12rem_1fr] overflow-hidden rounded-2xl text-foreground",
+          "bg-stone-50/92 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl",
+          "dark:bg-stone-900/92 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
+        )}
+      >
+        <nav aria-label="Settings sections" className="flex flex-col gap-0.5 border-r border-black/[0.06] p-2 dark:border-white/[0.06]">
+          <DialogTitle className="px-2.5 pt-2 pb-3 text-sm">Settings</DialogTitle>
+          {SECTIONS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={section === item.id}
+              onClick={() => onSection(item.id)}
+              className="flex items-center gap-2.5 rounded-lg px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:bg-foreground/[0.04] hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4"
+            >
+              {item.icon}
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="relative flex min-h-0 flex-col">
+          <DialogClose
+            aria-label="Close settings"
+            title="Close (Esc)"
+            className="absolute top-3 right-3 z-10 flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          >
+            <IconX className="size-4" />
+          </DialogClose>
+          <div ref={body} tabIndex={-1} className="thin-scrollbar min-h-0 flex-1 overflow-y-auto pt-6 outline-none">{children}</div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,11 +1,18 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
+import { Card } from "@/components/ui/card";
+import { PANEL } from "@/lib/glass";
 import { cn } from "@/lib/utils";
+
+/** A card raised off the window's glass, for the tables and forms on the app's own pages. */
+export function Panel({ className, ...props }: ComponentProps<typeof Card>) {
+  return <Card className={cn(PANEL, className)} {...props} />;
+}
 
 /** The column every page sits in, with its title and a muted line under it. */
 export function Page({ title, description, children, className }: { title?: ReactNode; description?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 py-8", className)}>
+    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 pt-2 pb-8", className)}>
       {(title || description) && (
         <header className="flex flex-col gap-1">
           {title && <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>}

@@ -65,6 +65,7 @@ Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
 - [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
 - [U33] The whole app on the shadcn preset — depends on U4, U31
 - [U34] Glass window and the status sidebar — depends on U33
+- [U35] Glass pages and the new-thread start page — depends on U34
 
 ### U1 Rust workspace and repository checks
 
@@ -428,3 +429,38 @@ Ground truth: `cargo test` (status, questions, fold time and sort order from led
 rename kept when the open session writes its meta); `pnpm --dir apps/desktop test` (sections,
 marks, fold, menu, rename, Ctrl+N); screenshots light and dark, glass and solid.
 Dependencies: U33.
+
+### U35 Glass pages and the new-thread start page
+
+Outcome: Providers, Resources and Settings sit on the window's glass, with their tables and forms
+on raised glass panels instead of white cards. A new thread starts from a page that asks "What
+should we work on?": recent projects as cards (plus No project and Choose folder) and one large
+composer in the thread's style, with the main agent, model and trust as chips in it.
+Enter starts the thread.
+Boundaries: no change to what a page shows or does (spec 46, 47, 13 rev 6 hold); no release.
+Acceptance: the same picks reach `start_thread` as before; the shared glass looks live in one file.
+Ground truth: `pnpm --dir apps/desktop test` (new-thread picks through the chips, Enter starts,
+recent project cards); screenshots of the four pages, light and dark.
+Dependencies: U34.
+
+### U36 Pickers per provider
+
+Outcome: spec 63. The new-thread page picks provider then model; the Providers page keeps the
+models per provider and one reasoning level that the main agent and its workers use.
+Boundaries: settings stay generic files (`pickers` section); no release.
+Acceptance: an unkept model is not offered and is refused in `delegate`; a set reasoning level
+reaches the main agent's and the workers' ACP sessions.
+Ground truth: `cargo test` (spec_63 tests in `crates/cli/tests/workers.rs` and the picker test in
+`session.rs`); `pnpm --dir apps/desktop test` (provider group, model chip, Providers page
+picks); screenshots light and dark.
+Dependencies: U35.
+
+### U37 Settings in one dialog
+
+Outcome: spec 64. The three pages become sections of one dialog with its own menu; the sidebar
+keeps a single gear.
+Boundaries: no change to what each section shows or does; no release.
+Acceptance: the gear and Ctrl+, open the dialog; the menu switches sections; closing leaves the
+open thread or start page untouched.
+Ground truth: `pnpm --dir apps/desktop test` (gear, Ctrl+, menu, close); screenshots light and dark.
+Dependencies: U36.

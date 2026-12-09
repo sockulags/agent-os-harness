@@ -6,7 +6,7 @@
 //! agent process stops when idle and comes back with `session/load` on the next message, also
 //! after Harness itself restarted.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
-    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ProviderDefinition,
-    ProviderStatus, RunPhase, RunRecord, RunState, SettingScope, Settings, ThreadChoice,
-    ThreadEvent, ThreadView, WorkerState,
+    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ModelOption,
+    ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase, RunRecord, RunState,
+    SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -205,9 +205,53 @@ pub fn main_agent_choices(
                     .unwrap_or_default(),
                 default_thought_level: report
                     .and_then(|report| report.default_thought_level.clone()),
+                all_models: report
+                    .map(|report| report.models.clone())
+                    .unwrap_or_default(),
+                reasoning: None,
             }
         })
         .collect()
+}
+
+/// Spec 63: the choices as the pickers offer them: only the models Lucas keeps, and the
+/// reasoning level he set for the provider, when the provider offers it.
+pub fn with_pickers(
+    mut choices: Vec<MainAgentChoice>,
+    pickers: &BTreeMap<String, ProviderPicker>,
+) -> Vec<MainAgentChoice> {
+    for choice in &mut choices {
+        let Some(picker) = pickers.get(&choice.provider) else {
+            continue;
+        };
+        if !picker.models.is_empty() {
+            let kept: Vec<ModelOption> = choice
+                .all_models
+                .iter()
+                .filter(|model| picker.models.contains(&model.id))
+                .cloned()
+                .collect();
+            // A list that matches nothing the probe saw would leave no model to pick.
+            if !kept.is_empty() {
+                choice.models = kept;
+            }
+        }
+        choice.reasoning = picker.reasoning.clone().filter(|level| {
+            choice
+                .thought_levels
+                .iter()
+                .any(|offered| &offered.id == level)
+        });
+    }
+    choices
+}
+
+/// Spec 63: the reasoning level Lucas set for a provider, if any.
+pub fn reasoning_for(settings: &Settings, provider: &str) -> Option<String> {
+    settings
+        .pickers
+        .get(provider)
+        .and_then(|picker| picker.reasoning.clone())
 }
 
 /// Spec 15: what comes before the beta's work skill in a thread's first prompt.
@@ -1039,7 +1083,12 @@ impl ThreadSession {
         let (model, thought_level) = {
             let thread = lock(&self.thread);
             let meta = thread.meta();
-            (meta.model.clone(), meta.thought_level.clone())
+            // Spec 63: with no level of its own the main agent runs on the provider's reasoning.
+            let level = meta
+                .thought_level
+                .clone()
+                .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
+            (meta.model.clone(), level)
         };
         let mut options = options.unwrap_or_default();
         if model.is_some() {
@@ -1210,5 +1259,59 @@ impl ThreadSession {
         lock(&self.thread).save_run_state(&self.hub.state())?;
         self.last_turn = Instant::now();
         Ok(outcome)
+    }
+}
+
+#[cfg(test)]
+mod picker_tests {
+    use super::*;
+
+    fn options(ids: &[&str]) -> Vec<ModelOption> {
+        ids.iter()
+            .map(|id| ModelOption {
+                id: (*id).into(),
+                name: id.to_uppercase(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn pickers_keep_the_chosen_models_and_an_offered_reasoning_level() {
+        let choice = MainAgentChoice {
+            provider: "claude".into(),
+            available: true,
+            reason: None,
+            mode: None,
+            models: options(&["opus", "sonnet", "haiku"]),
+            default_model: None,
+            thought_levels: options(&["low", "high"]),
+            default_thought_level: None,
+            all_models: options(&["opus", "sonnet", "haiku"]),
+            reasoning: None,
+        };
+        let mut pickers = BTreeMap::new();
+        pickers.insert(
+            "claude".to_owned(),
+            ProviderPicker {
+                models: vec!["opus".into(), "haiku".into()],
+                reasoning: Some("high".into()),
+            },
+        );
+        let picked = with_pickers(vec![choice.clone()], &pickers);
+        let ids: Vec<&str> = picked[0]
+            .models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect();
+        assert_eq!(ids, ["opus", "haiku"]);
+        assert_eq!(picked[0].all_models.len(), 3);
+        assert_eq!(picked[0].reasoning.as_deref(), Some("high"));
+
+        let picker = pickers.get_mut("claude").unwrap();
+        picker.models = vec!["gone".into()];
+        picker.reasoning = Some("xhigh".into());
+        let picked = with_pickers(vec![choice], &pickers);
+        assert_eq!(picked[0].models.len(), 3);
+        assert_eq!(picked[0].reasoning, None);
     }
 }

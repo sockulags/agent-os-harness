@@ -20,4 +20,14 @@ models: Array<ModelOption>, defaultModel: string | null,
 /**
  * The thought levels the probe saw it offer, and its default.
  */
-thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null, };
+thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null, 
+/**
+ * Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
+ * Lucas keeps in the pickers.
+ */
+allModels: Array<ModelOption>, 
+/**
+ * Spec 63: the provider's own thought level Lucas set for it, used by every thread and
+ * worker on it; none keeps the provider's default.
+ */
+reasoning: string | null, };

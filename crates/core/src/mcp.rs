@@ -365,6 +365,7 @@ pub fn thread_tools() -> Value {
                     "brief": {"type": "string", "description": "The whole task: files, target shape, the check that decides done."},
                     "title": {"type": "string", "description": "What the worker does, in a few plain words Lucas understands without the code, such as \"Fix the form and add a test\" or \"Review the fix\". Shown in the thread."},
                     "group": {"type": "string", "description": "The issue or plan unit this task belongs to, such as \"#43 Address picker in checkout\". Tasks with the same group show together; leave it out for a single task."},
+                    "model": {"type": "string", "description": "A model for this worker, over the role's setting. Only the models Lucas keeps for the role's provider are allowed; leave it out to use the role's."},
                 },
                 "required": ["role", "brief"],
             },

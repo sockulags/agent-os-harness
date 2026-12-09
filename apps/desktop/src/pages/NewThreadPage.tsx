@@ -1,3 +1,4 @@
+import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useState } from "react";
 
 import type { FolderEntry } from "../contracts/FolderEntry";
@@ -7,9 +8,19 @@ import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
 import { FolderPicker } from "./FolderPicker";
-import { ErrorText, fieldClass, Page, selectClass } from "@/components/page";
+import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -29,46 +40,32 @@ const TRUST: { value: Trust; label: string; note: string }[] = [
   { value: "full", label: "Full", note: "nothing waits; the run rules still hold" },
 ];
 
-// Each choice is a small card; the native radio inside keeps keyboard and screen reader behaviour.
-const choiceClass =
-  "flex cursor-pointer flex-col gap-1 rounded-2xl border bg-card p-3 text-sm transition-colors hover:bg-muted/50 has-[:checked]:border-primary/50 has-[:checked]:bg-primary/5 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/30";
-const radioClass = "size-3.5 accent-primary";
+const chip = "font-normal data-popup-open:bg-muted";
 
-/** A select of the provider's own values; "" keeps its default. */
-function ProviderSelect({
-  label,
-  options,
-  fallback,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ModelOption[];
-  fallback: string | null;
-  value: string;
-  onChange(value: string): void;
-}) {
+/** The provider's own values; "" keeps its default, named when the probe saw it. */
+function OptionGroup({ label, options, fallback, value, onChange }: { label: string; options: ModelOption[]; fallback: string | null; value: string; onChange(value: string): void }) {
+  if (options.length === 0) return null;
   const named = options.find((option) => option.id === fallback)?.name ?? fallback;
   return (
-    <label className={fieldClass}>
-      <span>{label}</span>
-      <select className={selectClass} value={value} disabled={options.length === 0} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{options.length === 0 ? "The provider's default (the probe saw no choice)" : `Provider default (${named ?? "unnamed"})`}</option>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={value} onValueChange={(picked: string) => onChange(picked)}>
+        <DropdownMenuRadioItem value="">{`Provider default (${named ?? "unnamed"})`}</DropdownMenuRadioItem>
         {options.map((option) => (
-          <option key={option.id} value={option.id}>
+          <DropdownMenuRadioItem key={option.id} value={option.id}>
             {option.name}
-          </option>
+          </DropdownMenuRadioItem>
         ))}
-      </select>
-    </label>
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
   );
 }
 
+/** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
 export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
   const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [models, setModels] = useState<Record<string, string>>({});
-  const [levels, setLevels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
   const [project, setProject] = useState<FolderEntry | null>(null);
   const [message, setMessage] = useState("");
@@ -76,109 +73,124 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
   const choice = choices.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
-  const thoughtLevel = chosen ? (levels[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
   const ready = chosen !== null && message.trim() !== "";
+  const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
+  const trustLabel = TRUST.find((option) => option.value === level);
+  const start = () => {
+    if (ready)
+      onStart(chosen, project?.path ?? null, message.trim(), {
+        model: model || null,
+        // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
+        thoughtLevel: null,
+        trust: level,
+      });
+  };
   return (
-    <Page title="New thread" className="max-w-2xl">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-8 pt-4 pb-[14vh]">
+      <header className="flex flex-col gap-1.5">
+        <h2 className="font-heading text-2xl font-semibold tracking-tight">What should we work on?</h2>
+        <p className="text-sm text-muted-foreground">Pick a project, then say what you need. The main agent plans it and hands parts to workers.</p>
+      </header>
+
+      <FolderPicker value={project} onChange={setProject} recent={recentFolders} listFolders={listFolders} />
+
       <form
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-2"
+        aria-label="New thread"
         onSubmit={(event) => {
           event.preventDefault();
-          if (ready)
-            onStart(chosen, project?.path ?? null, message.trim(), {
-              model: model || null,
-              thoughtLevel: thoughtLevel || null,
-              trust: level,
-            });
+          start();
         }}
       >
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Main agent</legend>
-          {choices.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No providers yet.{" "}
-              <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
-                Check your providers
-              </Button>{" "}
-              first.
-            </p>
-          )}
-          <div className="grid grid-cols-3 gap-2">
-            {choices.map((known) => (
-              <label
-                key={known.provider}
-                className={cn(choiceClass, !known.available && "cursor-not-allowed opacity-60")}
-                data-available={known.available}
-              >
-                <span className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    className={radioClass}
-                    name="provider"
-                    value={known.provider}
-                    disabled={!known.available}
-                    checked={chosen === known.provider}
-                    onChange={() => setProvider(known.provider)}
-                  />
-                  <span className="font-medium">{known.provider}</span>
-                </span>
-                <span className="text-xs text-muted-foreground">{known.available ? "" : `cannot be main agent: ${known.reason ?? ""}`}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {choice && choice.available && (
-          <div className="grid grid-cols-2 gap-4">
-            <ProviderSelect
-              label="Model"
-              options={choice.models}
-              fallback={choice.defaultModel}
-              value={model}
-              onChange={(value) => setModels({ ...models, [choice.provider]: value })}
-            />
-            <ProviderSelect
-              label="Thinking"
-              options={choice.thoughtLevels}
-              fallback={choice.defaultThoughtLevel}
-              value={thoughtLevel}
-              onChange={(value) => setLevels({ ...levels, [choice.provider]: value })}
-            />
-          </div>
+        {choices.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No providers yet.{" "}
+            <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
+              Check your providers
+            </Button>{" "}
+            first.
+          </p>
         )}
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Trust</legend>
-          <div className="grid grid-cols-3 gap-2">
-            {TRUST.map((option) => (
-              <label key={option.value} className={choiceClass}>
-                <span className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    className={radioClass}
-                    name="trust"
-                    value={option.value}
-                    checked={level === option.value}
-                    onChange={() => setTrust(option.value)}
+        <div className={cn("flex flex-col rounded-3xl", RAISED)}>
+          <Textarea
+            className="max-h-72 min-h-28 rounded-3xl border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+            aria-label="Message"
+            placeholder="Describe the bug, the feature or the question"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              // As in a thread: Enter starts, Shift+Enter is a new line.
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                start();
+              }
+            }}
+          />
+          <div className="flex items-center gap-2 px-3 pb-3">
+            {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
+            <div role="radiogroup" aria-label="Main agent" className="flex rounded-full bg-foreground/5 p-0.5">
+              {choices.map((known) => (
+                <button
+                  key={known.provider}
+                  type="button"
+                  role="radio"
+                  aria-checked={chosen === known.provider}
+                  disabled={!known.available}
+                  title={known.available ? undefined : `cannot be main agent: ${known.reason ?? ""}`}
+                  onClick={() => setProvider(known.provider)}
+                  className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
+                >
+                  {known.provider}
+                </button>
+              ))}
+            </div>
+            {choice && choice.available && choice.models.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={chip} aria-label="Model" />}>
+                  {modelName}
+                  <IconChevronDown data-icon="inline-end" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" className="w-auto min-w-48">
+                  <OptionGroup
+                    label="Model"
+                    options={choice.models}
+                    fallback={choice.defaultModel}
+                    value={model}
+                    onChange={(value) => setModels({ ...models, [choice.provider]: value })}
                   />
-                  <span className="font-medium">{option.label}</span>
-                </span>
-                <span className="text-xs text-muted-foreground">{option.note}</span>
-              </label>
-            ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
+                {trustLabel?.label}
+                <IconChevronDown data-icon="inline-end" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" className="w-auto min-w-72">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Trust</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup value={level} onValueChange={(picked: Trust) => setTrust(picked)}>
+                    {TRUST.map((option) => (
+                      <DropdownMenuRadioItem key={option.value} value={option.value} className="items-start">
+                        <span className="flex flex-col">
+                          <span>{option.label}</span>
+                          <span className="text-xs text-muted-foreground">{option.note}</span>
+                        </span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter starts · Shift+Enter new line</span>
+            <Button type="submit" size="icon-sm" className="rounded-full" aria-label="Start thread" disabled={!ready}>
+              <IconArrowUp />
+            </Button>
           </div>
-        </fieldset>
-        <FolderPicker value={project} onChange={setProject} recent={recentFolders} listFolders={listFolders} />
-        <label className={fieldClass}>
-          <span>Message</span>
-          <Textarea className="min-h-28" value={message} onChange={(event) => setMessage(event.target.value)} />
-        </label>
-        {error && <ErrorText>{error}</ErrorText>}
-        <div>
-          <Button type="submit" disabled={!ready}>
-            Start thread
-          </Button>
         </div>
+        {error && <ErrorText>{error}</ErrorText>}
       </form>
-    </Page>
+    </div>
   );
 }

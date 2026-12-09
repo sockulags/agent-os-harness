@@ -93,7 +93,7 @@ describe("thread view", () => {
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
+    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The running thread sits under In progress in the sidebar, with its project below the title.
@@ -291,15 +291,19 @@ describe("new thread", () => {
     const calls = api();
     render(<App api={calls} />);
 
-    const gemini = await screen.findByRole("radio", { name: /gemini/ });
-    expect((gemini as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText(/cannot be main agent: the probe found it not ready/)).toBeTruthy();
-    expect((screen.getByRole("radio", { name: /claude/ }) as HTMLInputElement).checked).toBe(true);
-
-    fireEvent.click(screen.getByRole("radio", { name: /codex/ }));
     const recent = await screen.findByRole("button", { name: /e-forms/ });
     expect(within(recent).getByText("git · main")).toBeTruthy();
     fireEvent.click(recent);
+    expect(recent.getAttribute("aria-pressed")).toBe("true");
+
+    // Spec 63: the providers sit side by side; the unfit one is greyed with its reason.
+    const group = screen.getByRole("radiogroup", { name: "Main agent" });
+    const gemini = within(group).getByRole("radio", { name: "gemini" }) as HTMLButtonElement;
+    expect(gemini.disabled).toBe(true);
+    expect(gemini.title).toMatch(/cannot be main agent: the probe found it not ready/);
+    expect(within(group).getByRole("radio", { name: "claude" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(group).getByRole("radio", { name: "codex" }));
+
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
@@ -309,24 +313,26 @@ describe("new thread", () => {
     });
   });
 
-  it("starts with the model, thinking and trust level picked", async () => {
+  it("starts with the model and trust level picked, and Enter starts it", async () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    const model = (await screen.findByLabelText("Model")) as HTMLSelectElement;
-    expect(model.value).toBe("");
-    expect(within(model).getByText("Provider default (Opus 5.5)")).toBeTruthy();
-    await screen.findByRole("radio", { name: /Full/, checked: true });
-    fireEvent.change(model, { target: { value: "sonnet" } });
-    const thinking = screen.getByLabelText("Thinking") as HTMLSelectElement;
-    expect(within(thinking).getByText("Provider default (Medium)")).toBeTruthy();
-    fireEvent.change(thinking, { target: { value: "high" } });
-    fireEvent.click(screen.getByRole("radio", { name: /Ask me/ }));
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix the postcode" } });
-    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect((await screen.findByRole("button", { name: "Trust" })).textContent).toBe("Full");
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect((await screen.findByRole("menuitemradio", { name: "Provider default (Opus 5.5)" })).getAttribute("aria-checked")).toBe("true");
+    // Only the models kept on the Providers page are offered.
+    expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
+    // Reasoning is the provider's, set on the Providers page, so there is no level to pick here.
+    expect(screen.queryByRole("menuitemradio", { name: "High" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "Fix the postcode" } });
+    fireEvent.keyDown(box, { key: "Enter" });
     expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", {
       model: "sonnet",
-      thoughtLevel: "high",
+      thoughtLevel: null,
       trust: "ask",
     });
   });

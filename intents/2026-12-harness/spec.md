@@ -383,6 +383,19 @@ settings page, and every change can be undone.
     and chat sit on the same sheet, divided by hairlines; only the open thread's row, the work
     card, code blocks and the composer are raised. The background is a faint teal light in the
     top-left corner and a light grain.
+63. Pickers offer fewer, better choices. With at most three providers, the new-thread page shows
+    them side by side as one group (an unfit one greyed, its reason on hover), then a model
+    chip. On the Providers page Lucas picks, per provider, which of the probed models the
+    pickers and `delegate` offer (`pickers.<provider>.models`; empty means all) and one
+    reasoning level (`pickers.<provider>.reasoning`; unset keeps the provider's default). There
+    is no reasoning choice in a thread (this replaces the thought-level pick in 46 and 58): the main agent and every worker on a provider run at
+    that provider's level, and a thread's own thought level, where an older thread has one,
+    still wins. A `delegate` naming a model the provider does not keep is refused with the ones
+    it keeps.
+64. Providers, Resources and Settings live in one dialog over the open page, with a small menu of
+    its own on the left. The sidebar's foot has one gear that opens it (Ctrl+, does too); Esc or
+    the close button returns to the thread or start page as it was. Resources samples only while
+    its section is open.
 
 ## Ground truth: phase 3
 

@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
@@ -42,9 +43,6 @@ interface Props {
   headerInset?: boolean;
 }
 
-/** The composer is raised off the window's glass: a light top edge, a hairline and a soft shadow. */
-const RAISED =
-  "bg-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_0_0_1px_rgb(255_255_255/0.06)]";
 
 /** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
 const WORK_KIND: Record<string, string> = {
@@ -103,19 +101,16 @@ const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 const chip = "font-normal data-popup-open:bg-muted";
 
-/** The composer's two chips: the agent's model and thinking, and the trust level. Each opens a menu. */
+/** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
 function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; choice: MainAgentChoice | null; onChoice(choice: ThreadChoice): void }) {
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
   const models = choice?.models ?? [];
-  const levels = choice?.thoughtLevels ?? [];
   const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
-  const levelName = levels.find((option) => option.id === meta.thoughtLevel)?.name ?? meta.thoughtLevel;
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model and thinking" />}>
+        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model" />}>
           {meta.provider} · {modelName}
-          {levelName ? ` · ${levelName}` : ""}
           <IconChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-56">
@@ -130,21 +125,6 @@ function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; cho
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
-          {levels.length > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Thinking</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value={meta.thoughtLevel ?? ""} onValueChange={(value: string) => onChoice({ ...current, thoughtLevel: value })}>
-                  {levels.map((option) => (
-                    <DropdownMenuRadioItem key={option.id} value={option.id}>
-                      {option.name}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </>
-          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>

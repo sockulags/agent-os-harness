@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, Decision, ExtraMcpServer,
-    LedgerEntry, McpTarget, ProviderDefinition, ProviderReport, ProviderStatus, Role, RoleSetting,
-    Settings, ThreadEvent, WorkerState,
+    LedgerEntry, McpTarget, ModelOption, ProviderDefinition, ProviderPicker, ProviderReport,
+    ProviderStatus, Role, RoleSetting, Settings, ThreadEvent, WorkerState,
 };
 use harness_core::ledger::ThreadStore;
 use harness_core::mcp::McpServer;
@@ -37,10 +37,23 @@ fn ready(provider: &str) -> ProviderReport {
         load_session: true,
         modes: vec!["default".into()],
         gate_mode: Some("default".into()),
-        models: Vec::new(),
-        default_model: None,
-        thought_levels: Vec::new(),
-        default_thought_level: None,
+        models: ["standard", "strong"]
+            .into_iter()
+            .map(|model| ModelOption {
+                id: model.into(),
+                name: model.into(),
+            })
+            .collect(),
+        default_model: Some("standard".into()),
+        // As the fake agent offers them, so reasoning has levels to pick from.
+        thought_levels: ["low", "medium", "high"]
+            .into_iter()
+            .map(|level| ModelOption {
+                id: level.into(),
+                name: level.into(),
+            })
+            .collect(),
+        default_thought_level: Some("medium".into()),
         checks: vec![CheckResult {
             id: CheckId::McpTool,
             title: CheckId::McpTool.title().into(),
@@ -174,6 +187,73 @@ fn agent_text(entries: &[LedgerEntry], worker: Option<&str>) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+#[tokio::test]
+async fn spec_63_workers_run_on_the_providers_reasoning_and_kept_models() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.pickers.insert(
+                "other".into(),
+                ProviderPicker {
+                    models: vec!["strong".into()],
+                    reasoning: Some("high".into()),
+                },
+            );
+            settings.roles.reader = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: None,
+            });
+        })
+        .await;
+    let script = [
+        call(
+            "delegate",
+            json!({"role": "reader", "brief": "which effort"}),
+        ),
+        call(
+            "delegate",
+            json!({"role": "reader", "brief": "which effort", "model": "standard"}),
+        ),
+        call("wait_workers", json!({"ids": ["w1"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+
+    let entries = world.entries(&session);
+    // Reasoning is set to high for the provider on the Providers page, so the worker runs on high.
+    assert_eq!(agent_text(&entries, Some("w1")), ["effort: high"]);
+    // A model Lucas does not keep for the provider is refused with the ones he keeps.
+    let main = agent_text(&entries, None).join("\n");
+    assert!(
+        main.contains("standard is not a model Lucas keeps for other; use one of strong"),
+        "{main}"
+    );
+}
+
+#[tokio::test]
+async fn spec_63_the_main_agent_runs_on_its_providers_reasoning() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.pickers.insert(
+                "fake".into(),
+                ProviderPicker {
+                    models: Vec::new(),
+                    reasoning: Some("low".into()),
+                },
+            );
+        })
+        .await;
+    let (session, _) =
+        ThreadSession::start(deps, "fake", Some(world.project.clone()), "which effort")
+            .await
+            .unwrap();
+
+    assert_eq!(agent_text(&world.entries(&session), None), ["effort: low"]);
 }
 
 #[tokio::test]

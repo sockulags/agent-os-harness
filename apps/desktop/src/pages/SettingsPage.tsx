@@ -3,9 +3,8 @@ import { useState } from "react";
 import type { AgentOsSource } from "../contracts/AgentOsSource";
 import type { LoggedChange } from "../contracts/LoggedChange";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
-import { ErrorText, fieldClass, Page, SectionTitle, selectClass } from "@/components/page";
+import { ErrorText, Page, Panel, SectionTitle, fieldClass, selectClass } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
@@ -123,6 +122,7 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
         </>
       }
     >
+      <Panel className="px-5">
       <form
         className="grid grid-cols-[1fr_1fr_1.5fr_auto] items-end gap-2"
         aria-label="Change a setting"
@@ -147,10 +147,11 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
           Change
         </Button>
       </form>
+      </Panel>
       {error && <ErrorText>{error}</ErrorText>}
       <section className="flex flex-col gap-3">
         <SectionTitle>agent-os</SectionTitle>
-        <Card className="px-5" role="region" aria-label="agent-os source">
+        <Panel className="px-5" role="region" aria-label="agent-os source">
           {source ? (
             <Source
               key={`${source.ref ?? ""}-${source.commit ?? ""}`}
@@ -167,11 +168,11 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
           ) : (
             <p className="text-sm text-muted-foreground">Reading the agent-os source…</p>
           )}
-        </Card>
+        </Panel>
       </section>
       <section className="flex flex-col gap-3">
         <SectionTitle>Changes</SectionTitle>
-        <Card className="py-1">
+        <Panel className="py-1">
           {page.log.length === 0 ? (
             <p className="px-5 py-3 text-sm text-muted-foreground">No changes yet.</p>
           ) : (
@@ -213,11 +214,11 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
               </TableBody>
             </Table>
           )}
-        </Card>
+        </Panel>
       </section>
       <section className="flex flex-col gap-3">
         <SectionTitle>In use</SectionTitle>
-        <Card className="py-1">
+        <Panel className="py-1">
           <Table aria-label="Settings in use">
             <TableHeader>
               <TableRow>
@@ -257,7 +258,7 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
               ))}
             </TableBody>
           </Table>
-        </Card>
+        </Panel>
       </section>
     </Page>
   );
