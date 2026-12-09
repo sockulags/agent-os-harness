@@ -454,3 +454,13 @@ Ground truth: `cargo test` (spec_63 tests in `crates/cli/tests/workers.rs` and t
 `session.rs`); `pnpm --dir apps/desktop test` (provider group, model chip, Providers page
 picks); screenshots light and dark.
 Dependencies: U35.
+
+### U37 Settings in one dialog
+
+Outcome: spec 64. The three pages become sections of one dialog with its own menu; the sidebar
+keeps a single gear.
+Boundaries: no change to what each section shows or does; no release.
+Acceptance: the gear and Ctrl+, open the dialog; the menu switches sections; closing leaves the
+open thread or start page untouched.
+Ground truth: `pnpm --dir apps/desktop test` (gear, Ctrl+, menu, close); screenshots light and dark.
+Dependencies: U36.

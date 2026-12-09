@@ -3,14 +3,12 @@ import { Menu } from "@base-ui/react/menu";
 import {
   IconArchive,
   IconChevronRight,
-  IconCpu,
   IconDots,
   IconFolderOpen,
   IconPencil,
   IconPin,
   IconPinnedOff,
   IconPlayerStop,
-  IconPlugConnected,
   IconPlus,
   IconSettings,
 } from "@tabler/icons-react";
@@ -22,7 +20,7 @@ import { SELECTED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/agent-os.svg";
 
-export type SidebarPage = "new" | "providers" | "settings" | "resources" | null;
+export type SidebarPage = "new" | null;
 
 export interface ThreadActions {
   open(id: string): void;
@@ -40,7 +38,9 @@ interface Props {
   page: SidebarPage;
   version: string | null;
   onNew(): void;
-  onPage(page: Exclude<SidebarPage, "new" | null>): void;
+  /** Whether the settings dialog is open. */
+  settingsOpen: boolean;
+  onSettings(): void;
   actions: ThreadActions;
 }
 
@@ -257,12 +257,12 @@ function Section({ label, rows, current, actions }: { label: string; rows: Threa
   );
 }
 
-function FootButton({ label, current, onClick, children, className }: { label: string; current: boolean; onClick(): void; children: ReactNode; className?: string }) {
+function FootButton({ label, title, current, onClick, children, className }: { label: string; title?: string; current: boolean; onClick(): void; children: ReactNode; className?: string }) {
   return (
     <button
       type="button"
       aria-label={label}
-      title={label}
+      title={title ?? label}
       aria-current={current}
       onClick={onClick}
       className={cn(
@@ -275,8 +275,8 @@ function FootButton({ label, current, onClick, children, className }: { label: s
   );
 }
 
-/** Spec 61: threads by where they stand, the app's own pages as icons at the foot. */
-export function Sidebar({ rows, current, page, version, onNew, onPage, actions }: Props) {
+/** Spec 61: threads by where they stand, and the settings dialog at the foot. */
+export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onSettings, actions }: Props) {
   return (
     <nav className="flex min-h-0 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
@@ -309,13 +309,8 @@ export function Sidebar({ rows, current, page, version, onNew, onPage, actions }
         {rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Press + to start one.</p>}
       </div>
       <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
-        <FootButton label="Providers" current={page === "providers"} onClick={() => onPage("providers")}>
-          <IconPlugConnected />
-        </FootButton>
-        <FootButton label="Resources" current={page === "resources"} onClick={() => onPage("resources")}>
-          <IconCpu />
-        </FootButton>
-        <FootButton label="Settings" current={page === "settings"} onClick={() => onPage("settings")} className="ml-auto">
+        {/* Spec 64: Providers, Resources and Settings live in one dialog. */}
+        <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings />
         </FootButton>
       </div>

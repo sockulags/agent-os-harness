@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -116,16 +116,30 @@ describe("sidebar (spec 61)", () => {
     expect(renameThread).toHaveBeenCalledWith("t10", "Fix the flaky checkout test");
   });
 
-  it("starts a new thread from + and from Ctrl+N, and the pages from the icons", async () => {
-    render(<App api={api()} initial={{ kind: "resources" }} />);
+  it("starts a new thread from + and from Ctrl+N, and opens the settings dialog from the gear and Ctrl+,", async () => {
+    render(<App api={api()} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     await screen.findByRole("region", { name: "Done" });
 
     act(() => {
       fireEvent.keyDown(window, { key: "n", ctrlKey: true });
     });
     expect(screen.getByRole("button", { name: "New thread" }).getAttribute("aria-current")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Providers" }));
-    expect(screen.getByRole("button", { name: "Providers" }).getAttribute("aria-current")).toBe("true");
+
     expect(screen.getByRole("group", { name: "Window" })).toBeTruthy();
+    // Spec 64: one dialog over the page, with its own menu.
+    fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
+    const dialog = await screen.findByRole("dialog", { name: "Settings" });
+    expect(within(dialog).getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Providers" }));
+    expect(within(dialog).getByRole("button", { name: "Providers" }).getAttribute("aria-current")).toBe("true");
+    expect(await within(dialog).findByRole("heading", { name: "Providers" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close settings" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "New thread" }).getAttribute("aria-current")).toBe("true");
+
+    act(() => {
+      fireEvent.keyDown(window, { key: ",", ctrlKey: true });
+    });
+    expect(await screen.findByRole("dialog", { name: "Settings" })).toBeTruthy();
   });
 });

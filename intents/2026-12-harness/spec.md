@@ -392,6 +392,10 @@ settings page, and every change can be undone.
     that provider's level, and a thread's own thought level, where an older thread has one,
     still wins. A `delegate` naming a model the provider does not keep is refused with the ones
     it keeps.
+64. Providers, Resources and Settings live in one dialog over the open page, with a small menu of
+    its own on the left. The sidebar's foot has one gear that opens it (Ctrl+, does too); Esc or
+    the close button returns to the thread or start page as it was. Resources samples only while
+    its section is open.
 
 ## Ground truth: phase 3
 
