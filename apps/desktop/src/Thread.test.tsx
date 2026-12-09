@@ -15,7 +15,13 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     themeOverride: async () => null,
     defaultTrust: async () => "standard",
     mainAgents: async () => SAMPLE_CHOICES,
-    listThreads: async () => [SAMPLE_META],
+    windowShell: async () => ({ glass: false, customFrame: false }),
+    renameThread: async () => undefined,
+    pinThread: async () => undefined,
+    archiveThread: async () => undefined,
+    stopThread: async () => undefined,
+    openThreadFolder: async () => undefined,
+    listThreads: async () => [{ meta: SAMPLE_META, status: "running", questions: 0, lastActivity: SAMPLE_META.createdAt, older: false }],
     threadView: async () => view,
     listFolders: sampleListFolders,
     startThread: vi.fn(async () => SAMPLE_META.id),
@@ -90,9 +96,10 @@ describe("thread view", () => {
     expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
-    // The thread sits under its project in the sidebar.
-    const project = screen.getByRole("group", { name: "e-forms" });
-    expect(within(project).getByRole("button", { name: SAMPLE_META.title })).toBeTruthy();
+    // The running thread sits under In progress in the sidebar, with its project below the title.
+    const section = screen.getByRole("region", { name: "In progress" });
+    expect(within(section).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
+    expect(within(section).getByText("e-forms")).toBeTruthy();
   });
 
   it("shows each worker as a quiet step beside the chat that opens its own transcript", async () => {

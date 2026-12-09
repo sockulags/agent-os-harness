@@ -12,6 +12,12 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     themeOverride: async () => null,
     defaultTrust: async () => "standard",
     mainAgents: async () => [],
+    windowShell: async () => ({ glass: false, customFrame: false }),
+    renameThread: async () => undefined,
+    pinThread: async () => undefined,
+    archiveThread: async () => undefined,
+    stopThread: async () => undefined,
+    openThreadFolder: async () => undefined,
     listThreads: async () => [],
     threadView: async () => {
       throw new Error("no threads");
@@ -54,7 +60,7 @@ describe("matrix page", () => {
   it("shows the version and every check for every provider", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    expect(await screen.findByText("v1.2.3")).toBeTruthy();
+    expect(await screen.findByTitle("Agent OS v1.2.3")).toBeTruthy();
     const table = await screen.findByRole("table", { name: "Capability matrix" });
     const headers = within(table).getAllByRole("columnheader").map((cell) => cell.textContent);
     expect(headers).toEqual(["Check", "claude", "codex", "gemini"]);

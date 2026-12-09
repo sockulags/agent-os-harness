@@ -8,4 +8,8 @@ export type ThreadsSettings = {
 /**
  * The trust level the new-thread page preselects.
  */
-defaultTrust: Trust, };
+defaultTrust: Trust, 
+/**
+ * Spec 61: hours a done thread stays in view before the sidebar folds it away.
+ */
+foldDoneAfterHours: number, };

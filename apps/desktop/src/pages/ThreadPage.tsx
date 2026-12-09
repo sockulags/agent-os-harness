@@ -38,7 +38,13 @@ interface Props {
   choice: MainAgentChoice | null;
   /** Spec 58: a new model, thought level or trust level, from the next turn on. */
   onChoice(choice: ThreadChoice): void;
+  /** The window buttons sit at the header's right end, so the header leaves them room. */
+  headerInset?: boolean;
 }
+
+/** The composer is raised off the window's glass: a light top edge, a hairline and a soft shadow. */
+const RAISED =
+  "bg-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_0_0_1px_rgb(255_255_255/0.06)]";
 
 /** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
 const WORK_KIND: Record<string, string> = {
@@ -343,7 +349,7 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
   }
 }
 
-export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice }: Props) {
+export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice, headerInset = false }: Props) {
   const [draft, setDraft] = useState("");
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
@@ -363,9 +369,10 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b px-8">
+      <header className={cn("flex h-12 shrink-0 items-center gap-3 border-b border-black/[0.06] px-8 dark:border-white/[0.06]", headerInset && "pr-40")} data-tauri-drag-region>
         {/* The project lives in the sidebar; its path and the token count are a hover away. */}
         <h2
+          data-tauri-drag-region
           className="min-w-0 truncate font-heading text-sm font-semibold"
           title={[
             view.meta.project ?? "no project",
@@ -383,7 +390,8 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
       </header>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
+          {/* The conversation fades out under the composer instead of ending at a hard line. */}
+          <div className="fade-bottom min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10">
               {view.items.map((item, index) => (
                 <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
@@ -400,11 +408,9 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
             </div>
           </div>
           <footer className="relative px-8 pb-5">
-            {/* The conversation fades under the composer instead of ending at a hard line. */}
-            <div className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-background to-transparent" />
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {error && <ErrorText>{error}</ErrorText>}
-              <div className="flex flex-col rounded-3xl border bg-card shadow-sm transition-shadow focus-within:border-ring/60 focus-within:shadow-md">
+              <div className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)}>
                 <Textarea
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"

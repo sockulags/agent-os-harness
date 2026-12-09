@@ -64,6 +64,7 @@ Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
 
 - [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
 - [U33] The whole app on the shadcn preset — depends on U4, U31
+- [U34] Glass window and the status sidebar — depends on U33
 
 ### U1 Rust workspace and repository checks
 
@@ -414,3 +415,16 @@ Ground truth: `pnpm --dir apps/desktop test`; `cargo test` (spec 58 with the fak
 title and group in the ledger); screenshots of every page, light and dark, in the
 pull request.
 Dependencies: U4, U31.
+
+### U34 Glass window and the status sidebar
+
+Outcome: spec 61 and 62. The app is called Agent OS where users see it (window title, sidebar);
+the repository, crates and installer stay Harness until a release that moves existing installs.
+Boundaries: no change to what the thread view, work card or pages do; no release.
+Acceptance: threads move between sections as their ledger changes; rename, pin, archive, stop and
+open folder work from the menu and right-click; the window has no native frame on Windows and
+glass only on Windows 11 with `window.glass` on.
+Ground truth: `cargo test` (status, questions, fold time and sort order from ledgers; a sidebar
+rename kept when the open session writes its meta); `pnpm --dir apps/desktop test` (sections,
+marks, fold, menu, rename, Ctrl+N); screenshots light and dark, glass and solid.
+Dependencies: U33.

@@ -153,6 +153,53 @@ pub struct ThreadMeta {
     pub thought_level: Option<String>,
     #[serde(default)]
     pub trust: Trust,
+    /// Spec 61: pinned threads come first in their section.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Spec 61: an archived thread leaves the sidebar; its folder stays.
+    #[serde(default)]
+    pub archived: bool,
+}
+
+/// Where a thread stands in the sidebar (spec 61). The core works it out; the UI only shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum ThreadStatus {
+    /// Questions wait for Lucas's answer.
+    Waiting,
+    /// The last turn ended in an error, so nothing moves until Lucas steps in.
+    Stuck,
+    /// A turn or a worker runs.
+    Running,
+    /// Nothing runs and nothing waits.
+    Done,
+}
+
+/// One row of the sidebar (spec 61).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadRow {
+    pub meta: ThreadMeta,
+    pub status: ThreadStatus,
+    /// Questions without an answer, for the waiting count.
+    pub questions: u32,
+    /// The time of the thread's last ledger line, or when it was made.
+    pub last_activity: String,
+    /// A done thread idle longer than `threads.foldDoneAfterHours`, folded away in the sidebar.
+    pub older: bool,
+}
+
+/// How the window is drawn (spec 62), so the UI paints the background the window lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowShell {
+    /// The desktop shows through the window, blurred (Acrylic on Windows 11).
+    pub glass: bool,
+    /// The window has no native frame, so the UI draws the window buttons.
+    pub custom_frame: bool,
 }
 
 /// What Lucas picks when he starts a thread (spec 46, 47).
@@ -285,13 +332,50 @@ pub struct SettingsPage {
 }
 
 /// The `threads` settings section.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadsSettings {
     /// The trust level the new-thread page preselects.
     #[serde(default)]
     pub default_trust: Trust,
+    /// Spec 61: hours a done thread stays in view before the sidebar folds it away.
+    #[serde(default = "default_fold_done_after_hours")]
+    #[ts(type = "number")]
+    pub fold_done_after_hours: u64,
+}
+
+fn default_fold_done_after_hours() -> u64 {
+    24
+}
+
+impl Default for ThreadsSettings {
+    fn default() -> Self {
+        Self {
+            default_trust: Trust::default(),
+            fold_done_after_hours: default_fold_done_after_hours(),
+        }
+    }
+}
+
+/// The `window` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowSettings {
+    /// Spec 62: the see-through glass window on Windows 11. Off, the window is solid.
+    #[serde(default = "default_true")]
+    pub glass: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self { glass: true }
+    }
 }
 
 /// A value an agent offers for a model or a thought level, from its `session/new` config
@@ -557,6 +641,8 @@ pub struct Settings {
     pub settings: SettingsSettings,
     #[serde(default)]
     pub resources: ResourcesSettings,
+    #[serde(default)]
+    pub window: WindowSettings,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
     #[serde(default)]
     pub mcp_servers: Vec<ExtraMcpServer>,

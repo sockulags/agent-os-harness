@@ -13,6 +13,8 @@ export const SAMPLE_META: ThreadMeta = {
   model: "default",
   thoughtLevel: null,
   trust: "standard",
+  pinned: false,
+  archived: false,
 };
 
 export const SAMPLE_THREAD: ThreadView = {

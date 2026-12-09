@@ -363,7 +363,26 @@ settings page, and every change can be undone.
     stands, in plain words ("Bug fix · working") and in the beta's own names (run, journey,
     stage), the project path and the token count are a hover on the title. The main agent's task
     list sits in the work card: open while no worker has started, then folded at its foot.
-    Threads sit under their project in the sidebar.
+    Threads sit in the sidebar by where they stand (spec 61).
+61. The sidebar groups threads as Waiting for you, In progress and Done. The core works out each
+    thread's status from its ledger and from whether its turn or a worker runs now: open questions
+    (cards with no answer in a turn that has not ended) make it waiting, an error after Lucas's
+    last message makes it stuck, a running turn or worker makes it in progress, anything else is
+    done. A row is the title on one line and the project below it; a running thread shows a small
+    meter at the project line's end, a waiting one the number of questions, a stuck one "!". On
+    hover the mark gives way to ⋯, the same menu as right-click: Pin, Rename, Stop (running only),
+    Open folder, Archive; threads that do not run also get a quick Archive. Pinned threads come
+    first in their section, then the latest activity. Done threads idle longer than
+    `threads.foldDoneAfterHours` fold under "N older than a day". Archived threads leave the
+    sidebar and keep their folder. New thread is the + in the sidebar's first row and Ctrl+N;
+    Providers, Resources and Settings are icons at its foot.
+62. The window is named Agent OS and draws its own frame: no native title bar, the window buttons
+    in the chat header's row, the header draggable, and Windows 11's snap layouts on the maximize
+    button. On Windows 11 the whole window is one sheet of glass (Acrylic) when `window.glass` is
+    on; on Windows 10, where Acrylic lags while dragging, it paints the same tone solid. Sidebar
+    and chat sit on the same sheet, divided by hairlines; only the open thread's row, the work
+    card, code blocks and the composer are raised. The background is a faint teal light in the
+    top-left corner and a light grain.
 
 ## Ground truth: phase 3
 

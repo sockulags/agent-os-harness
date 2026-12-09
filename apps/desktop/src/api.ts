@@ -4,10 +4,11 @@ import type { FolderListing } from "./contracts/FolderListing";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
-import type { ThreadMeta } from "./contracts/ThreadMeta";
+import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
+import type { WindowShell } from "./contracts/WindowShell";
 
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
@@ -15,7 +16,16 @@ export interface Api {
   probeMatrix(): Promise<CapabilityMatrix | null>;
   themeOverride(): Promise<unknown>;
   mainAgents(): Promise<MainAgentChoice[]>;
-  listThreads(): Promise<ThreadMeta[]>;
+  /** Spec 62: whether the window is glass and whether the UI draws its buttons. */
+  windowShell(): Promise<WindowShell>;
+  /** Spec 61: the sidebar's rows, in order, with each thread's status. */
+  listThreads(): Promise<ThreadRow[]>;
+  renameThread(id: string, title: string): Promise<void>;
+  pinThread(id: string, pinned: boolean): Promise<void>;
+  archiveThread(id: string): Promise<void>;
+  /** Stops a thread's turn, its workers and its agent. */
+  stopThread(id: string): Promise<void>;
+  openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
@@ -66,7 +76,13 @@ export const tauriApi: Api = {
   probeMatrix: () => call<CapabilityMatrix | null>("probe_matrix"),
   themeOverride: () => call<unknown>("theme_override"),
   mainAgents: () => call<MainAgentChoice[]>("main_agents"),
-  listThreads: () => call<ThreadMeta[]>("list_threads"),
+  windowShell: () => call<WindowShell>("window_shell"),
+  listThreads: () => call<ThreadRow[]>("list_threads"),
+  renameThread: (id, title) => call<void>("rename_thread", { id, title }),
+  pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
+  archiveThread: (id) => call<void>("archive_thread", { id }),
+  stopThread: (id) => call<void>("stop_thread", { id }),
+  openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
   defaultTrust: () => call<Trust>("default_trust"),
   listFolders: (path) => call<FolderListing>("list_folders", { path }),

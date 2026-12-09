@@ -22,8 +22,12 @@ harness-core = { path = "../../../crates/core" }
 harness-acp = { path = "../../../crates/acp" }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+tauri-plugin-snap-layout = "1.0.9"
 tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["time", "sync"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-version = "0.1"
 
 [dev-dependencies]
 tempfile = "3"
