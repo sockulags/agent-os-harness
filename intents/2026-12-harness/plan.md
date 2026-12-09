@@ -475,4 +475,3 @@ Ground truth: `cargo test` (`spec_65_one_providers_probe_replaces_only_its_repor
 `pnpm --dir apps/desktop test` (groups, problems only, probe one, probe all); screenshots light
 and dark.
 Dependencies: U37.
-
