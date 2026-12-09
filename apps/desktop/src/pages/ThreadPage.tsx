@@ -379,18 +379,29 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
         </section>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
-        <div className="mx-auto flex max-w-3xl flex-col gap-3 py-6">
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10">
           {view.items.map((item, index) => (
             <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
           ))}
+          {view.turnRunning && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
+              <span className="relative flex size-2">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+                <span className="relative inline-flex size-2 rounded-full bg-primary" />
+              </span>
+              Working…
+            </div>
+          )}
         </div>
       </div>
-      <footer className="px-8 pb-6">
+      <footer className="relative px-8 pb-5">
+        {/* The conversation fades under the composer instead of ending at a hard line. */}
+        <div className="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-t from-background to-transparent" />
         <div className="mx-auto flex max-w-3xl flex-col gap-2">
           {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex flex-col gap-2 rounded-3xl border bg-card p-2 shadow-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+          <div className="flex flex-col rounded-3xl border bg-card shadow-sm transition-shadow focus-within:border-ring/60 focus-within:shadow-md">
             <Textarea
-              className="max-h-60 min-h-12 bg-transparent shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+              className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
               aria-label="Message"
               value={draft}
               placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
@@ -399,17 +410,24 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                 if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !view.turnRunning) send();
               }}
             />
-            <div className="flex items-center justify-between gap-2 pl-2">
-              <span className="text-xs text-muted-foreground">Ctrl+Enter sends</span>
+            <div className="flex items-center gap-2 px-2.5 pb-2.5">
+              <Badge variant="secondary" className="font-normal">
+                {view.meta.provider}
+                {view.meta.model ? ` · ${view.meta.model}` : ""}
+              </Badge>
+              <Badge variant="outline" className="font-normal text-muted-foreground">
+                {view.meta.trust}
+              </Badge>
+              <span className="ml-auto text-[0.7rem] text-muted-foreground/70">
+                <kbd className="font-sans">Ctrl</kbd> + <kbd className="font-sans">Enter</kbd>
+              </span>
               {view.turnRunning ? (
-                <Button variant="destructive" size="sm" onClick={onStop}>
-                  <IconPlayerStopFilled data-icon="inline-start" />
-                  Stop
+                <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>
+                  <IconPlayerStopFilled />
                 </Button>
               ) : (
-                <Button size="sm" onClick={send} disabled={!draft.trim()}>
-                  Send
-                  <IconArrowUp data-icon="inline-end" />
+                <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!draft.trim()}>
+                  <IconArrowUp />
                 </Button>
               )}
             </div>
