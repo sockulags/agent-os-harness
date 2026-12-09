@@ -359,10 +359,11 @@ settings page, and every change can be undone.
     narrows smoothly to make room. In a thread narrower than about 56rem the card folds into a chip
     in the header (a dot per row and a count) that drops the card down over the chat, leaving the
     chat's width alone, until Lucas clicks outside it.
-60. A thread's header holds only its title, one muted line in plain words on what kind of work
-    runs and where it stands ("Bug fix · working"), and the worker chip. The beta's own names
-    (run, journey, stage), the project path and the token count are a hover away. Threads sit under
-    their project in the sidebar.
+60. A thread's header holds only its title, and the work chip in a narrow thread. Where the work
+    stands, in plain words ("Bug fix · working") and in the beta's own names (run, journey,
+    stage), the project path and the token count are a hover on the title. The main agent's task
+    list sits in the work card: open while no worker has started, then folded at its foot.
+    Threads sit under their project in the sidebar.
 
 ## Ground truth: phase 3
 

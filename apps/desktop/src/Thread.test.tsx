@@ -55,16 +55,18 @@ describe("thread view", () => {
   it("says in plain words what kind of work runs, folded tool calls and gate refusals", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const status = await screen.findByLabelText("Status");
-    expect(status.textContent).toBe("Bug fix · working");
-    // The beta's own names stay a hover away.
-    expect(status.getAttribute("title")).toBe("Run lost-postcode · it-is-broken · runtime-forensics");
+    // The header is only the title; where the work stands, in plain words and in the beta's own names, is a hover away.
+    const title = await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(title.getAttribute("title")).toContain("Bug fix · working (run lost-postcode, it-is-broken, runtime-forensics)");
     const tools = document.querySelectorAll('[data-kind="tool"]');
     expect(tools).toHaveLength(2);
     expect(tools[0]?.textContent).toBe("readRead src/forms/address.tscompleted");
     const refusal = screen.getByRole("note", { name: "Gate refused" });
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
-    expect(screen.getByLabelText("Task list").querySelectorAll("li")).toHaveLength(4);
+    // The task list sits folded at the foot of the work card.
+    const tasks = screen.getByRole("group", { name: "Task list" });
+    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · 4 steps" }));
+    expect(tasks.querySelectorAll("li")).toHaveLength(4);
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
   });
 
@@ -85,10 +87,9 @@ describe("thread view", () => {
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
-    expect(screen.getByLabelText("Task list").textContent).toContain("task list · 4 steps");
     expect(screen.getByRole("button", { name: "Model and thinking" }).textContent).toBe("claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
-    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toBe("C:\\code\\e-forms · 18.2k in / 940 out");
+    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The thread sits under its project in the sidebar.
     const project = screen.getByRole("group", { name: "e-forms" });
     expect(within(project).getByRole("button", { name: SAMPLE_META.title })).toBeTruthy();
@@ -199,11 +200,18 @@ describe("thread view", () => {
     expect(within(second).queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("shows no workers section in a thread without workers", async () => {
+  it("shows no work card in a thread without workers or a task list", async () => {
+    render(<App api={api({ ...SAMPLE_THREAD, workers: [], plan: [] })} initial={thread} />);
+
+    await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
+  });
+
+  it("shows the task list open in the card before any worker starts", async () => {
     render(<App api={api({ ...SAMPLE_THREAD, workers: [] })} initial={thread} />);
 
-    await screen.findByLabelText("Status");
-    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
+    const card = await screen.findByRole("region", { name: "Workers" });
+    expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(4);
   });
 
   it("answers a waiting card and stops a running turn", async () => {

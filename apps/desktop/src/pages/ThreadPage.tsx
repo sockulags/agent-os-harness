@@ -347,7 +347,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
   const [draft, setDraft] = useState("");
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
-  const { run } = view;
+  const hasWork = view.workers.length > 0 || view.plan.length > 0;
   const itemsRef = useRef<HTMLDivElement>(null);
   // New entries arrive at the bottom; keep them in sight.
   useEffect(() => {
@@ -363,40 +363,22 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-1 border-b px-8 py-3">
-        <div className="flex items-center gap-3">
-          {/* The project lives in the sidebar; its path and the token count are a hover away. */}
-          <h2
-            className="min-w-0 truncate font-heading text-sm font-semibold"
-            title={`${view.meta.project ?? "no project"} · ${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`}
-          >
-            {view.meta.title}
-          </h2>
-          {run.run && (
-            <span
-              className="shrink-0 text-xs text-muted-foreground"
-              aria-label="Status"
-              title={`Run ${run.run} · ${run.journey ?? "no journey"} · ${run.stage ?? "no stage"}`}
-            >
-              {status(run)}
-            </span>
-          )}
-          {view.workers.length > 0 && (
-            <WorkChip workers={view.workers} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
-          )}
-        </div>
-        {view.plan.length > 0 && (
-          <details className="group text-xs" aria-label="Task list">
-            <summary className={cn(foldSummary, "-ml-1.5")}>
-              <Chevron />
-              <span>task list · {view.plan.length} steps</span>
-            </summary>
-            <ol className="mt-1 ml-5 list-decimal space-y-0.5 text-muted-foreground">
-              {view.plan.map((entry, index) => (
-                <li key={index}>{entry}</li>
-              ))}
-            </ol>
-          </details>
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b px-8">
+        {/* The project lives in the sidebar; its path and the token count are a hover away. */}
+        <h2
+          className="min-w-0 truncate font-heading text-sm font-semibold"
+          title={[
+            view.meta.project ?? "no project",
+            `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
+            view.run.run ? `${status(view.run)} (run ${view.run.run}, ${view.run.journey ?? "no journey"}, ${view.run.stage ?? "no stage"})` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {view.meta.title}
+        </h2>
+        {hasWork && (
+          <WorkChip workers={view.workers} plan={view.plan} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
         )}
       </header>
       <div className="flex min-h-0 flex-1">
@@ -458,12 +440,12 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
         <aside
           className={cn(
             "hidden shrink-0 overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none @min-[56rem]:block",
-            view.workers.length > 0 ? "w-78 opacity-100" : "w-0 opacity-0",
+            hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >
-          {view.workers.length > 0 && (
+          {hasWork && (
             <div className="py-6 pr-6">
-              <WorkCard workers={view.workers} Item={WorkerItem} onStop={onStopWorker} />
+              <WorkCard workers={view.workers} plan={view.plan} Item={WorkerItem} onStop={onStopWorker} />
             </div>
           )}
         </aside>

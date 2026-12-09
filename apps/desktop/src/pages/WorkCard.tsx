@@ -192,26 +192,52 @@ function progress(rows: WorkRow[]): string {
 
 interface CardProps {
   workers: WorkerRow[];
+  /** The main agent's task list, which belongs with the work rather than in the header. */
+  plan: string[];
   Item: StepProps["Item"];
   onStop(worker: string): void;
 }
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
-export function WorkCard({ workers, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkCard({ workers, plan, Item, onStop, className }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   return (
     <section className={cn("w-72 shrink-0 self-start rounded-2xl border bg-card p-1.5 text-xs shadow-sm", className)} aria-label="Workers">
-      <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{progress(rows)}</p>
-      <ul className="flex flex-col gap-0.5">
-        {rows.map((row) =>
-          row.name === null ? (
-            row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} />)
-          ) : (
-            <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} />
-          ),
-        )}
-      </ul>
+      <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{rows.length > 0 ? progress(rows) : "Task list"}</p>
+      {rows.length > 0 && (
+        <ul className="flex flex-col gap-0.5">
+          {rows.map((row) =>
+            row.name === null ? (
+              row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} />)
+            ) : (
+              <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} />
+            ),
+          )}
+        </ul>
+      )}
+      {plan.length > 0 && <TaskList plan={plan} open={rows.length === 0} />}
     </section>
+  );
+}
+
+function TaskList({ plan, open: startOpen }: { plan: string[]; open: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <div aria-label="Task list" role="group" className={cn(startOpen || "mt-1 border-t pt-1")}>
+      {!startOpen && (
+        <button type="button" className="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+          Task list · {plan.length} steps
+        </button>
+      )}
+      {open && (
+        <ol className="flex list-decimal flex-col gap-1 pr-2.5 pb-1.5 pl-[1.75rem] leading-5 text-muted-foreground marker:text-muted-foreground/60">
+          {plan.map((entry, index) => (
+            <li key={index}>{entry}</li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -219,7 +245,7 @@ export function WorkCard({ workers, Item, onStop, className }: CardProps & { cla
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export function WorkChip({ workers, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkChip({ workers, plan, Item, onStop, className }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   return (
     <Popover>
@@ -229,7 +255,7 @@ export function WorkChip({ workers, Item, onStop, className }: CardProps & { cla
             variant="ghost"
             size="xs"
             className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground animate-in fade-in zoom-in-95", className)}
-            aria-label={`Workers, ${progress(rows)}`}
+            aria-label={rows.length > 0 ? `Workers, ${progress(rows)}` : `Task list, ${plan.length} steps`}
           />
         }
       >
@@ -240,11 +266,11 @@ export function WorkChip({ workers, Item, onStop, className }: CardProps & { cla
           })}
         </span>
         <span>
-          {rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length}/{rows.length}
+          {rows.length > 0 ? `${rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length}/${rows.length}` : `${plan.length} steps`}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard workers={workers} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto border-0 shadow-none" />
+        <WorkCard workers={workers} plan={plan} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto border-0 shadow-none" />
       </PopoverContent>
     </Popover>
   );
