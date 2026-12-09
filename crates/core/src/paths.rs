@@ -15,7 +15,7 @@ pub fn latest_probe() -> Option<PathBuf> {
     harness_home().map(|home| home.join("probe").join("latest.json"))
 }
 
-/// A theme in Basis's `design-system.json` format; its values replace the default theme's.
+/// `{ "light": {..}, "dark": {..}, "radius": ".." }` of shadcn variable names; its values replace the preset's.
 pub fn theme_override() -> Option<PathBuf> {
-    harness_home().map(|home| home.join("design-system.json"))
+    harness_home().map(|home| home.join("theme.json"))
 }

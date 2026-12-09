@@ -2,7 +2,13 @@ import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
 import type { CheckStatus } from "../contracts/CheckStatus";
 import type { ProviderReport } from "../contracts/ProviderReport";
 import type { ProviderStatus } from "../contracts/ProviderStatus";
-import styles from "./MatrixPage.module.css";
+import { IconPlayerPlay } from "@tabler/icons-react";
+
+import { ErrorText, Page, SectionTitle } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Loaded =
   | { state: "loading" }
@@ -24,8 +30,16 @@ const PROVIDER_LABEL: Record<ProviderStatus, string> = {
   error: "error",
 };
 
+const STATUS_CLASS: Record<CheckStatus, string> = {
+  pass: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  fail: "bg-destructive/10 text-destructive",
+  unsupported: "bg-muted text-muted-foreground",
+  error: "bg-destructive/10 text-destructive",
+  notReached: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+};
+
 function Status({ status }: { status: CheckStatus }) {
-  return <span className={`${styles.badge} ${styles[status]}`}>{STATUS_LABEL[status]}</span>;
+  return <Badge className={STATUS_CLASS[status]}>{STATUS_LABEL[status]}</Badge>;
 }
 
 function Provider({ report }: { report: ProviderReport }) {
@@ -33,9 +47,9 @@ function Provider({ report }: { report: ProviderReport }) {
     ? `${PROVIDER_LABEL[report.status]}: ${report.statusDetail}`
     : PROVIDER_LABEL[report.status];
   return (
-    <section aria-label={report.provider}>
-      <h3 className={styles.section}>{report.provider}</h3>
-      <ul className={styles.facts}>
+    <section className="flex flex-col gap-3" aria-label={report.provider}>
+      <SectionTitle>{report.provider}</SectionTitle>
+      <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">
         <li>Status: {status}</li>
         {report.agent && <li>Adapter: {report.agent}</li>}
         {report.gateMode && (
@@ -47,28 +61,28 @@ function Provider({ report }: { report: ProviderReport }) {
           <li>Peak memory: {Math.round(report.peakMemoryBytes / 1_048_576)} MB</li>
         )}
       </ul>
-      <div className={styles.card}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Check</th>
-              <th>Result</th>
-              <th>Detail</th>
-            </tr>
-          </thead>
-          <tbody>
+      <Card className="py-1">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Check</TableHead>
+              <TableHead>Result</TableHead>
+              <TableHead>Detail</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {report.checks.map((check) => (
-              <tr key={check.id}>
-                <td>{check.title}</td>
-                <td>
+              <TableRow key={check.id}>
+                <TableCell className="pl-5">{check.title}</TableCell>
+                <TableCell>
                   <Status status={check.status} />
-                </td>
-                <td className={styles.detail}>{check.detail}</td>
-              </tr>
+                </TableCell>
+                <TableCell className="text-xs whitespace-normal text-muted-foreground">{check.detail}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </Card>
     </section>
   );
 }
@@ -81,20 +95,19 @@ interface ProbeRun {
 
 function ProbeControls({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(): void }) {
   return (
-    <div className={styles.probe}>
-      <button type="button" className={styles.button} disabled={probe.running} onClick={onRunProbe}>
-        {probe.running ? "Probing…" : "Run probe"}
-      </button>
+    <div className="flex flex-col gap-2">
+      <div>
+        <Button variant="outline" disabled={probe.running} onClick={onRunProbe}>
+          <IconPlayerPlay data-icon="inline-start" />
+          {probe.running ? "Probing…" : "Run probe"}
+        </Button>
+      </div>
       {probe.running && (
-        <p className={styles.progress} aria-live="polite">
+        <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
           {probe.lines.at(-1) ?? "Starting each provider's agent; this can take a few minutes."}
         </p>
       )}
-      {probe.error && (
-        <p className={styles.error} role="alert">
-          {probe.error}
-        </p>
-      )}
+      {probe.error && <ErrorText>{probe.error}</ErrorText>}
     </div>
   );
 }
@@ -104,64 +117,59 @@ export function MatrixPage({ loaded, probe, onRunProbe }: { loaded: Loaded; prob
   const controls = <ProbeControls probe={probe} onRunProbe={onRunProbe} />;
   if (loaded.state === "error") {
     return (
-      <>
-        <p className={styles.empty}>Could not read the probe matrix: {loaded.message}</p>
+      <Page title="Providers">
+        <p className="text-sm text-muted-foreground">Could not read the probe matrix: {loaded.message}</p>
         {controls}
-      </>
+      </Page>
     );
   }
   const { matrix } = loaded;
   if (!matrix || matrix.providers.length === 0) {
     return (
-      <>
-        <h2 className={styles.title}>Providers</h2>
-        <div className={styles.card}>
-          <p className={styles.empty}>No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
-        </div>
+      <Page title="Providers">
+        <Card className="px-5">
+          <p className="text-sm text-muted-foreground">No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
+        </Card>
         {controls}
-      </>
+      </Page>
     );
   }
   const titles = matrix.providers[0]?.checks.map((check) => ({ id: check.id, title: check.title })) ?? [];
   return (
-    <>
-      <h2 className={styles.title}>Providers</h2>
-      <p className={styles.meta}>
-        Probe from {matrix.date} on {matrix.os}, Harness {matrix.harnessVersion}
-      </p>
+    <Page title="Providers" description={`Probe from ${matrix.date} on ${matrix.os}, Harness ${matrix.harnessVersion}`}>
       {controls}
-      <div className={styles.card}>
-        <table className={styles.table} aria-label="Capability matrix">
-          <thead>
-            <tr>
-              <th>Check</th>
+      <Card className="py-1">
+        <Table aria-label="Capability matrix">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-5">Check</TableHead>
               {matrix.providers.map((report) => (
-                <th key={report.provider} className={styles.center}>
+                <TableHead key={report.provider} className="text-center">
                   {report.provider}
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {titles.map(({ id, title }) => (
-              <tr key={id}>
-                <td>{title}</td>
+              <TableRow key={id}>
+                <TableCell className="pl-5">{title}</TableCell>
                 {matrix.providers.map((report) => {
                   const check = report.checks.find((candidate) => candidate.id === id);
                   return (
-                    <td key={report.provider} className={styles.center}>
+                    <TableCell key={report.provider} className="text-center">
                       <Status status={check?.status ?? "notReached"} />
-                    </td>
+                    </TableCell>
                   );
                 })}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </Card>
       {matrix.providers.map((report) => (
         <Provider key={report.provider} report={report} />
       ))}
-    </>
+    </Page>
   );
 }

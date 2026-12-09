@@ -31,7 +31,7 @@ the reasoning.
 | Away from the desk | Beta's `autonomous-run`; no scheduled threads |
 | Settings | Files: global under `~/.harness`, one per repo that overrides; the main agent edits them with a log and Undo; it never touches provider connections |
 | agent-os | Read as is, from a chosen version (tag, branch or local folder); never changed by Harness |
-| Look | Same engine as basis-design: tokens to CSS variables, components that read only tokens; a simple theme first; no dependency on Basis being developed further |
+| Look | shadcn/ui with Lucas's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
 | First version | One thread, one playbook, workers |
 | First test repo | e-forms, where the beta ran |
 | Updates | Signed auto update from the first release; installs when the window closes, never mid-turn |

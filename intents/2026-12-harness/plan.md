@@ -63,6 +63,7 @@ Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 20
 Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
 
 - [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
+- [U33] The whole app on the shadcn preset — depends on U4, U31
 
 ### U1 Rust workspace and repository checks
 
@@ -397,3 +398,16 @@ Acceptance: spec 5 as of rev 7.
 Ground truth: `cargo test -p harness-acp --test client stopping` with a fake agent that
 starts a child; `cargo test -p harness-cli --test probe a_failed_resume`.
 Dependencies: U2, U3.
+
+### U33 The whole app on the shadcn preset
+
+Outcome: every page (threads, new thread, folder picker, providers, settings, resources) is built
+from shadcn/ui components installed with `shadcn init --preset b5eYdLr0c`, light and dark following
+the system. The Basis token engine and its default theme are removed; `~/.harness/theme.json`
+overrides preset variables.
+Boundaries: no change to what a page shows or does; tool calls stay one quiet line and a finished
+turn stays folded under one row (U31).
+Acceptance: the existing UI tests pass unchanged; a theme file value changes the look without code.
+Ground truth: `pnpm --dir apps/desktop test`; screenshots of every page, light and dark, in the
+pull request.
+Dependencies: U4, U31.

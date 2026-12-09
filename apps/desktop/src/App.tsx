@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { IconCpu, IconPlugConnected, IconPlus, IconSettings } from "@tabler/icons-react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Api } from "./api";
-import styles from "./App.module.css";
+import { Separator } from "./components/ui/separator";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
@@ -19,6 +20,18 @@ import { ThreadPage } from "./pages/ThreadPage";
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
 type ProbeRun = { running: boolean; lines: string[]; error: string | null };
 type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "resources" } | { kind: "thread"; id: string };
+
+const navItem =
+  "flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=true]:bg-sidebar-accent aria-[current=true]:font-medium aria-[current=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+
+function NavButton({ current, icon, onClick, children }: { current: boolean; icon: ReactNode; onClick(): void; children: ReactNode }) {
+  return (
+    <button type="button" className={navItem} aria-current={current} onClick={onClick}>
+      {icon}
+      {children}
+    </button>
+  );
+}
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -154,58 +167,47 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   };
 
   return (
-    <div className={styles.shell}>
-      <nav className={styles.sidebar} aria-label="Threads">
-        <div className={styles.brand}>
-          <h1 className={styles.name}>Harness</h1>
-          <span className={styles.version} data-testid="version">
+    <div className="grid h-screen grid-cols-[16rem_1fr] bg-background text-foreground">
+      <nav className="flex min-h-0 flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground" aria-label="Threads">
+        <div className="flex items-baseline gap-2 px-2 pt-1 pb-3">
+          <h1 className="font-heading text-base font-semibold tracking-tight">Harness</h1>
+          <span className="text-xs text-muted-foreground" data-testid="version">
             {version ? `v${version}` : ""}
           </span>
         </div>
-        <button type="button" className={styles.navButton} aria-current={page.kind === "new"} onClick={() => open({ kind: "new" })}>
+        <NavButton current={page.kind === "new"} icon={<IconPlus />} onClick={() => open({ kind: "new" })}>
           New thread
-        </button>
-        <ul className={styles.threadList}>
+        </NavButton>
+        <p className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">Threads</p>
+        <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1">
           {threads.map((thread) => (
             <li key={thread.id}>
               <button
                 type="button"
-                className={styles.threadButton}
+                className={navItem}
                 aria-current={openId === thread.id}
                 onClick={() => open({ kind: "thread", id: thread.id })}
               >
-                <span className={styles.threadTitle}>{thread.title}</span>
-                <span className={styles.threadMeta}>{thread.provider}</span>
+                <span className="flex min-w-0 flex-col items-start">
+                  <span className="w-full truncate text-left">{thread.title}</span>
+                  <span className="text-xs text-muted-foreground">{thread.provider}</span>
+                </span>
               </button>
             </li>
           ))}
         </ul>
-        <button
-          type="button"
-          className={styles.navButton}
-          aria-current={page.kind === "providers"}
-          onClick={() => open({ kind: "providers" })}
-        >
+        <Separator className="my-2" />
+        <NavButton current={page.kind === "providers"} icon={<IconPlugConnected />} onClick={() => open({ kind: "providers" })}>
           Providers
-        </button>
-        <button
-          type="button"
-          className={styles.navButton}
-          aria-current={page.kind === "settings"}
-          onClick={() => open({ kind: "settings" })}
-        >
+        </NavButton>
+        <NavButton current={page.kind === "settings"} icon={<IconSettings />} onClick={() => open({ kind: "settings" })}>
           Settings
-        </button>
-        <button
-          type="button"
-          className={styles.navButton}
-          aria-current={page.kind === "resources"}
-          onClick={() => open({ kind: "resources" })}
-        >
+        </NavButton>
+        <NavButton current={page.kind === "resources"} icon={<IconCpu />} onClick={() => open({ kind: "resources" })}>
           Resources
-        </button>
+        </NavButton>
       </nav>
-      <main className={styles.main}>
+      <main className="flex min-h-0 flex-col overflow-y-auto">
         {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
         {page.kind === "resources" && (
           <ResourcesPage

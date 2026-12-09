@@ -3,7 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import type { WorkerRow } from "../contracts/WorkerRow";
-import styles from "./ThreadPage.module.css";
+import { IconArrowUp, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
+
+import { ErrorText } from "@/components/page";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 interface Props {
   view: ThreadView;
@@ -62,39 +69,54 @@ interface ItemProps {
   onUndo?: Props["onUndoSetting"];
 }
 
+// A fold reads as one quiet line with a chevron that turns when it opens.
+const foldSummary =
+  "flex w-fit max-w-full cursor-pointer list-none items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden";
+const foldBody = "mt-1 mb-2 ml-3 flex flex-col gap-1.5 border-l pl-3";
+
+function Chevron() {
+  return <IconChevronRight className="size-3 shrink-0 transition-transform [[open]>summary>&]:rotate-90" aria-hidden />;
+}
+
+const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground/70 uppercase";
+
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
-      return <div className={`${styles.bubble} ${styles.user}`}>{item.text}</div>;
+      return <div className="max-w-[80%] self-end rounded-3xl bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap">{item.text}</div>;
     case "agent":
-      return <div className={`${styles.bubble} ${styles.agent}`}>{item.text}</div>;
+      return <div className="max-w-3xl text-sm leading-relaxed whitespace-pre-wrap" data-kind="agent">{item.text}</div>;
     case "thought":
-      return <div className={styles.thought}>{item.text}</div>;
+      return <div className="text-xs text-muted-foreground italic">{item.text}</div>;
     case "tool":
       return (
-        <div className={styles.line} data-kind="tool">
-          <span className={styles.lineKind}>{item.kind || "tool"}</span>
-          <span className={styles.lineText}>{short(item.title)}</span>
-          <span className={styles.lineStatus}>{item.status}</span>
+        <div className="flex items-baseline gap-2 text-xs text-muted-foreground" data-kind="tool">
+          <span className={kindClass}>{item.kind || "tool"}</span>
+          <span className="min-w-0 flex-1 truncate font-mono">{short(item.title)}</span>
+          <span className="shrink-0 text-muted-foreground/70">{item.status}</span>
         </div>
       );
     case "harnessTool":
       return (
-        <details className={styles.line} data-kind="harness">
-          <summary>
-            <span className={styles.lineKind}>harness</span>
-            <span className={styles.lineText}>
+        <details className="group text-xs" data-kind="harness">
+          <summary className={cn(foldSummary, "px-0 hover:bg-transparent")}>
+            <Chevron />
+            <span className={kindClass}>harness</span>
+            <span className="truncate font-mono">
               {item.tool} {argumentsLine(item.arguments)}
             </span>
           </summary>
-          <pre className={styles.result}>{item.result}</pre>
+          <pre className="mt-1 ml-4 max-h-64 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap">{item.result}</pre>
         </details>
       );
     case "activity":
       return (
-        <details className={styles.activity} data-kind="activity">
-          <summary className={styles.activitySummary}>{item.summary}</summary>
-          <div className={styles.steps}>
+        <details className="group" data-kind="activity">
+          <summary className={foldSummary}>
+            <Chevron />
+            <span className="truncate">{item.summary}</span>
+          </summary>
+          <div className={foldBody}>
             {item.steps.map((step, index) => (
               <Item key={index} item={step} onAnswer={onAnswer} onUndo={onUndo} />
             ))}
@@ -103,9 +125,12 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
       );
     case "turn":
       return (
-        <details className={styles.turn} data-kind="turn">
-          <summary className={styles.turnSummary}>{item.summary}</summary>
-          <div className={styles.turnItems}>
+        <details className="group" data-kind="turn">
+          <summary className={foldSummary}>
+            <Chevron />
+            <span className="truncate">{item.summary}</span>
+          </summary>
+          <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-xs [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
             {item.items.map((inner, index) => (
               <Item key={index} item={inner} onAnswer={onAnswer} onUndo={onUndo} />
             ))}
@@ -115,51 +140,64 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
     case "gate":
       if (item.decision === "allowed") return null;
       return (
-        <div className={`${styles.gate} ${styles[item.decision]}`} role="note" aria-label={`Gate ${item.decision}`}>
-          <strong>{item.decision === "refused" ? "Gate refused" : "Gate asked"}</strong> {item.subject}
-          <p>{item.reason}</p>
+        <div
+          className={cn(
+            "rounded-2xl border px-4 py-3 text-sm",
+            item.decision === "refused"
+              ? "border-destructive/30 bg-destructive/5 text-destructive"
+              : "border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400",
+          )}
+          role="note"
+          aria-label={`Gate ${item.decision}`}
+        >
+          <strong className="font-medium">{item.decision === "refused" ? "Gate refused" : "Gate asked"}</strong> {item.subject}
+          <p className="mt-1 text-xs opacity-80">{item.reason}</p>
         </div>
       );
     case "stage":
       return (
-        <div className={styles.marker}>
+        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
           Stage begun: {item.journey} · {item.stage}
         </div>
       );
     case "runEnded":
-      return <div className={styles.marker}>Run {item.run} ended</div>;
+      return <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Run {item.run} ended</div>;
     case "card":
       return (
-        <div className={styles.card} role="group" aria-label="Question for you">
-          <p>{item.question}</p>
-          {item.answer === null ? (
-            <div className={styles.actions}>
-              {(item.options.length ? item.options : ["OK"]).map((option) => (
-                <button key={option} type="button" className={styles.button} onClick={() => onAnswer(item.id, option)}>
-                  {option}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className={styles.answered}>You answered: {item.answer}</p>
-          )}
-        </div>
+        <Card size="sm" className="max-w-2xl ring-primary/30" role="group" aria-label="Question for you">
+          <CardContent className="flex flex-col gap-3">
+            <p>{item.question}</p>
+            {item.answer === null ? (
+              <div className="flex flex-wrap gap-2">
+                {(item.options.length ? item.options : ["OK"]).map((option, index) => (
+                  <Button key={option} variant={index === 0 ? "default" : "outline"} size="sm" onClick={() => onAnswer(item.id, option)}>
+                    {option}
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-muted-foreground">You answered: {item.answer}</p>
+            )}
+          </CardContent>
+        </Card>
       );
     case "turnEnded":
-      return item.stopReason === "end_turn" ? null : <div className={styles.marker}>Turn {item.stopReason}</div>;
+      return item.stopReason === "end_turn" ? null : (
+        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Turn {item.stopReason}</div>
+      );
     case "error":
       return (
-        <div className={`${styles.gate} ${styles.refused}`} role="alert">
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
           {item.message}
         </div>
       );
     case "setting": {
       const { change, undoneBy } = item;
       return (
-        <div className={styles.setting} role="note" aria-label={`Setting ${change.key} changed`}>
-          <div className={styles.settingHead}>
-            <span className={styles.lineKind}>setting</span>
-            <span className={styles.lineText}>
+        <div className="rounded-2xl bg-muted/60 px-3 py-2 text-xs" role="note" aria-label={`Setting ${change.key} changed`}>
+          <div className="flex items-center gap-2">
+            <span className={kindClass}>setting</span>
+            <span className="min-w-0 flex-1 truncate">
               {change.undoes === null ? (
                 <>
                   <code>{change.key}</code> {settingValue(change.before)} → {settingValue(change.after)}
@@ -171,13 +209,13 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
               )}
             </span>
             {change.undoes === null && undoneBy === null && onUndo ? (
-              <button type="button" className={styles.button} onClick={() => onUndo(change.id)}>
+              <Button variant="outline" size="xs" onClick={() => onUndo(change.id)}>
                 Undo
-              </button>
+              </Button>
             ) : null}
-            {undoneBy !== null ? <span className={styles.lineStatus}>undone</span> : null}
+            {undoneBy !== null ? <span className="text-muted-foreground">undone</span> : null}
           </div>
-          {change.undoes === null ? <p className={styles.settingReason}>{change.reason}</p> : null}
+          {change.undoes === null ? <p className="mt-1 text-muted-foreground">{change.reason}</p> : null}
         </div>
       );
     }
@@ -196,6 +234,14 @@ function files(count: number): string {
   return count === 1 ? "1 file changed" : `${count} files changed`;
 }
 
+const STATE_CLASS: Record<WorkerRow["state"], string> = {
+  queued: "bg-muted text-muted-foreground",
+  running: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  done: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  failed: "bg-destructive/10 text-destructive",
+  stopped: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+};
+
 function Worker({
   worker,
   open,
@@ -212,33 +258,38 @@ function Worker({
   const live = worker.state === "queued" || worker.state === "running";
   const label = `${worker.role} ${worker.id} on ${worker.provider}`;
   return (
-    <li className={styles.worker} data-state={worker.state}>
-      <div className={styles.workerRow}>
-        <button type="button" className={styles.workerOpen} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${label}`} onClick={onToggle}>
-          <span className={styles.workerRole}>{worker.role}</span>
-          <span className={styles.workerProvider}>
+    <li className="rounded-2xl border bg-card" data-state={worker.state}>
+      <div className="flex items-center gap-2 pr-2">
+        <button
+          type="button"
+          className="grid flex-1 grid-cols-[1rem_6rem_1fr_auto_8rem] items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm"
+          aria-expanded={open}
+          aria-label={`${open ? "Hide" : "Show"} ${label}`}
+          onClick={onToggle}
+        >
+          <IconChevronRight className={cn("size-3.5 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
+          <span className="font-medium">{worker.role}</span>
+          <span className="truncate text-muted-foreground">
             {worker.provider}
             {worker.model ? ` · ${worker.model}` : ""}
           </span>
-          <span className={styles.badge} data-state={worker.state}>
-            {STATE[worker.state]}
-          </span>
-          <span className={styles.workerFiles}>{worker.role === "builder" ? files(worker.files.length) : ""}</span>
+          <Badge className={STATE_CLASS[worker.state]}>{STATE[worker.state]}</Badge>
+          <span className="text-right text-xs text-muted-foreground">{worker.role === "builder" ? files(worker.files.length) : ""}</span>
         </button>
         {live && (
-          <button type="button" className={`${styles.button} ${styles.small}`} aria-label={`Stop ${label}`} onClick={onStop}>
+          <Button variant="outline" size="xs" aria-label={`Stop ${label}`} onClick={onStop}>
             Stop
-          </button>
+          </Button>
         )}
       </div>
       {open && (
-        <div className={styles.transcript} role="region" aria-label={`Transcript of ${label}`}>
-          {worker.items.length === 0 && <p className={styles.answered}>Nothing yet.</p>}
+        <div className="flex flex-col gap-2 border-t px-4 py-3" role="region" aria-label={`Transcript of ${label}`}>
+          {worker.items.length === 0 && <p className="text-sm text-muted-foreground">Nothing yet.</p>}
           {worker.items.map((item, index) => (
             <Item key={index} item={item} onAnswer={onAnswer} />
           ))}
           {worker.files.length > 0 && (
-            <ul className={styles.fileList} aria-label="Files changed">
+            <ul className="list-disc pl-5 text-xs" aria-label="Files changed">
               {worker.files.map((file) => (
                 <li key={file}>
                   <code>{file}</code>
@@ -246,8 +297,8 @@ function Worker({
               ))}
             </ul>
           )}
-          {worker.report !== null && worker.state !== "done" && <p className={styles.answered}>{worker.report}</p>}
-          <p className={styles.meta}>
+          {worker.report !== null && worker.state !== "done" && <p className="text-sm text-muted-foreground">{worker.report}</p>}
+          <p className="text-xs text-muted-foreground">
             {`${worker.inputTokens.toLocaleString("en")} in / ${worker.outputTokens.toLocaleString("en")} out`}
           </p>
         </div>
@@ -273,10 +324,10 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
     setDraft("");
   };
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h2 className={styles.title}>{view.meta.title}</h2>
-        <p className={styles.meta}>
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-col gap-1 border-b px-8 py-4">
+        <h2 className="truncate font-heading text-base font-semibold tracking-tight">{view.meta.title}</h2>
+        <p className="truncate text-xs text-muted-foreground">
           {view.meta.provider}
           {view.meta.model ? ` · ${view.meta.model}` : ""}
           {view.meta.thoughtLevel ? ` · thinking ${view.meta.thoughtLevel}` : ""}
@@ -284,7 +335,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
           {view.meta.project ? ` · ${view.meta.project}` : " · no project"}
           {` · ${view.inputTokens.toLocaleString("en")} in / ${view.outputTokens.toLocaleString("en")} out`}
         </p>
-        <p className={styles.run} aria-label="Run">
+        <p className="text-xs" aria-label="Run">
           {run.run ? (
             <>
               Run <code>{run.run}</code>: {run.journey ?? "no journey"} · {run.stage ?? "no stage"} · {PHASE[run.phase]}
@@ -294,20 +345,23 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
             "No run has begun"
           )}
         </p>
+        {view.plan.length > 0 && (
+          <details className="group mt-1 text-xs" aria-label="Task list">
+            <summary className={cn(foldSummary, "-ml-1.5")}>
+              <Chevron />
+              <span>task list · {view.plan.length} steps</span>
+            </summary>
+            <ol className="mt-1 ml-5 list-decimal space-y-0.5 text-muted-foreground">
+              {view.plan.map((entry, index) => (
+                <li key={index}>{entry}</li>
+              ))}
+            </ol>
+          </details>
+        )}
       </header>
-      {view.plan.length > 0 && (
-        <details className={styles.plan} aria-label="Task list">
-          <summary className={styles.lineKind}>task list · {view.plan.length} steps</summary>
-          <ol>
-            {view.plan.map((entry, index) => (
-              <li key={index}>{entry}</li>
-            ))}
-          </ol>
-        </details>
-      )}
       {view.workers.length > 0 && (
-        <section className={styles.workers} aria-label="Workers">
-          <ul className={styles.workerList}>
+        <section className="max-h-[45%] overflow-y-auto border-b px-8 py-3" aria-label="Workers">
+          <ul className="mx-auto flex max-w-3xl flex-col gap-2">
             {view.workers.map((worker, index) => {
               const key = `${index}-${worker.id}`;
               return (
@@ -324,36 +378,43 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
           </ul>
         </section>
       )}
-      <div className={styles.items} ref={itemsRef}>
-        {view.items.map((item, index) => (
-          <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
-        ))}
+      <div className="min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
+        <div className="mx-auto flex max-w-3xl flex-col gap-3 py-6">
+          {view.items.map((item, index) => (
+            <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
+          ))}
+        </div>
       </div>
-      <footer className={styles.composer}>
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        <textarea
-          className={styles.input}
-          aria-label="Message"
-          value={draft}
-          placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !view.turnRunning) send();
-          }}
-        />
-        {view.turnRunning ? (
-          <button type="button" className={`${styles.button} ${styles.stop}`} onClick={onStop}>
-            Stop
-          </button>
-        ) : (
-          <button type="button" className={`${styles.button} ${styles.primary}`} onClick={send} disabled={!draft.trim()}>
-            Send
-          </button>
-        )}
+      <footer className="px-8 pb-6">
+        <div className="mx-auto flex max-w-3xl flex-col gap-2">
+          {error && <ErrorText>{error}</ErrorText>}
+          <div className="flex flex-col gap-2 rounded-3xl border bg-card p-2 shadow-sm focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+            <Textarea
+              className="max-h-60 min-h-12 bg-transparent shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
+              aria-label="Message"
+              value={draft}
+              placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !view.turnRunning) send();
+              }}
+            />
+            <div className="flex items-center justify-between gap-2 pl-2">
+              <span className="text-xs text-muted-foreground">Ctrl+Enter sends</span>
+              {view.turnRunning ? (
+                <Button variant="destructive" size="sm" onClick={onStop}>
+                  <IconPlayerStopFilled data-icon="inline-start" />
+                  Stop
+                </Button>
+              ) : (
+                <Button size="sm" onClick={send} disabled={!draft.trim()}>
+                  Send
+                  <IconArrowUp data-icon="inline-end" />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
       </footer>
     </div>
   );
