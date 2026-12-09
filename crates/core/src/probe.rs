@@ -955,6 +955,36 @@ pub async fn probe_all(
     }
 }
 
+/// Spec 65: puts one provider's fresh report into the last matrix, in the order Harness knows the
+/// providers, and dates the matrix today. The other providers keep what they had.
+pub fn with_report(
+    previous: Option<CapabilityMatrix>,
+    report: ProviderReport,
+    order: &[ProviderDefinition],
+) -> CapabilityMatrix {
+    let mut reports = previous.map(|matrix| matrix.providers).unwrap_or_default();
+    match reports
+        .iter_mut()
+        .find(|known| known.provider == report.provider)
+    {
+        Some(known) => *known = report,
+        None => reports.push(report),
+    }
+    let rank = |id: &str| {
+        order
+            .iter()
+            .position(|definition| definition.id == id)
+            .unwrap_or(usize::MAX)
+    };
+    reports.sort_by_key(|known| rank(&known.provider));
+    CapabilityMatrix {
+        date: crate::matrix::today(),
+        os: std::env::consts::OS.into(),
+        harness_version: VERSION.into(),
+        providers: reports,
+    }
+}
+
 /// Writes the matrix to `path` as JSON, creating the folder.
 pub fn write_json(path: &Path, capability: &CapabilityMatrix) -> Result<(), String> {
     if let Some(parent) = path
@@ -980,6 +1010,62 @@ pub fn save_latest(capability: &CapabilityMatrix) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spec_65_one_providers_probe_replaces_only_its_report() {
+        let report = |provider: &str, detail: &str| ProviderReport {
+            provider: provider.into(),
+            command: String::new(),
+            status: ProviderStatus::Ready,
+            status_detail: detail.into(),
+            agent: None,
+            protocol_version: None,
+            load_session: false,
+            modes: Vec::new(),
+            gate_mode: None,
+            models: Vec::new(),
+            default_model: None,
+            thought_levels: Vec::new(),
+            default_thought_level: None,
+            checks: Vec::new(),
+            peak_memory_bytes: None,
+            cpu_time_ms: None,
+        };
+        let definition = |id: &str| ProviderDefinition {
+            id: id.into(),
+            command: String::new(),
+            args: Vec::new(),
+            env: Default::default(),
+            login_hint: None,
+        };
+        let order = [
+            definition("claude"),
+            definition("codex"),
+            definition("gemini"),
+        ];
+        let previous = CapabilityMatrix {
+            date: "2026-12-01".into(),
+            os: "windows".into(),
+            harness_version: "0.1.0".into(),
+            providers: vec![report("claude", "old"), report("gemini", "old")],
+        };
+
+        let matrix = with_report(Some(previous), report("codex", "new"), &order);
+        let seen: Vec<_> = matrix
+            .providers
+            .iter()
+            .map(|known| (known.provider.as_str(), known.status_detail.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [("claude", "old"), ("codex", "new"), ("gemini", "old")]
+        );
+        assert_ne!(matrix.date, "2026-12-01");
+
+        let matrix = with_report(Some(matrix), report("claude", "new"), &order);
+        assert_eq!(matrix.providers[0].status_detail, "new");
+        assert_eq!(matrix.providers.len(), 3);
+    }
 
     #[test]
     fn finds_read_only_and_prompt_skipping_modes() {

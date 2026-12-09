@@ -5,10 +5,10 @@ import type { ProviderReport } from "../contracts/ProviderReport";
 import type { ProviderStatus } from "../contracts/ProviderStatus";
 import { IconPlayerPlay } from "@tabler/icons-react";
 
-import { ErrorText, Page, Panel, SectionTitle } from "@/components/page";
+import { ErrorText, Page, Panel } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type Loaded =
@@ -17,18 +17,18 @@ type Loaded =
   | { state: "error"; message: string };
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
-  pass: "works",
-  fail: "broken",
-  unsupported: "not offered",
-  error: "error",
-  notReached: "not reached",
+  pass: "Works",
+  fail: "Broken",
+  unsupported: "Not offered",
+  error: "Error",
+  notReached: "Not reached",
 };
 
 const PROVIDER_LABEL: Record<ProviderStatus, string> = {
-  ready: "ready",
-  notInstalled: "not installed",
-  notSignedIn: "not signed in",
-  error: "error",
+  ready: "Ready",
+  notInstalled: "Not installed",
+  notSignedIn: "Not signed in",
+  error: "Error",
 };
 
 const STATUS_CLASS: Record<CheckStatus, string> = {
@@ -55,8 +55,8 @@ function PickerModels({ choice, onSave }: { choice: MainAgentChoice; onSave(key:
     onSave(`pickers.${choice.provider}.models`, JSON.stringify(value));
   };
   return (
-    <fieldset className="flex flex-col gap-2" aria-label={`Models in the pickers for ${choice.provider}`}>
-      <legend className="mb-1 text-sm font-medium">In the pickers</legend>
+    <fieldset className="flex flex-col gap-2" aria-label={`Models for ${providerName(choice.provider)}`}>
+      <legend className="mb-1 text-sm font-medium">Models</legend>
       <div className="flex flex-wrap gap-1.5">
         {choice.allModels.map((model) => {
           const on = kept.has(model.id);
@@ -108,105 +108,148 @@ function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(k
           </button>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">The main agent and every worker on {choice.provider} think at this level.</p>
     </div>
   );
 }
 
-function Provider({ report, choice, onSave }: { report: ProviderReport; choice: MainAgentChoice | undefined; onSave(key: string, value: string): void }) {
-  const status = report.statusDetail
-    ? `${PROVIDER_LABEL[report.status]}: ${report.statusDetail}`
-    : PROVIDER_LABEL[report.status];
+const PROVIDER_CLASS: Record<ProviderStatus, string> = {
+  ready: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  notInstalled: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  notSignedIn: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  error: "bg-destructive/10 text-destructive",
+};
+
+/** Spec 65: what went wrong, and nothing else. Checks a provider does not offer are not problems. */
+function Problems({ report }: { report: ProviderReport }) {
+  const problems = report.checks.filter((check) => check.status === "fail" || check.status === "error");
+  if (problems.length === 0 && report.status === "ready") {
+    return null;
+  }
   return (
-    <section className="flex flex-col gap-3" aria-label={report.provider}>
-      <SectionTitle>{report.provider}</SectionTitle>
-      <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">
-        <li>Status: {status}</li>
-        {report.agent && <li>Adapter: {report.agent}</li>}
-        {report.gateMode && (
-          <li>
-            Mode for write turns: <code>{report.gateMode}</code>
-          </li>
-        )}
-        {report.peakMemoryBytes !== null && (
-          <li>Peak memory: {Math.round(report.peakMemoryBytes / 1_048_576)} MB</li>
-        )}
-      </ul>
-      {choice?.available && (
-        <Panel className="px-5">
-          <PickerModels choice={choice} onSave={onSave} />
-          <PickerReasoning choice={choice} onSave={onSave} />
-        </Panel>
+    <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
+      {report.status !== "ready" && report.statusDetail && problems.length === 0 && (
+        <li className="text-sm">
+          <span className="text-destructive">{PROVIDER_LABEL[report.status]}</span>
+          <span className="block font-mono text-xs text-muted-foreground">{report.statusDetail}</span>
+        </li>
       )}
-      <Panel className="py-1">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Check</TableHead>
-              <TableHead>Result</TableHead>
-              <TableHead>Detail</TableHead>
+      {problems.map((check) => (
+        <li key={check.id} className="text-sm">
+          <span className="text-destructive">{check.title}</span>
+          <span className="block font-mono text-xs whitespace-pre-wrap text-muted-foreground">{check.detail}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AllChecks({ report }: { report: ProviderReport }) {
+  return (
+    <details className="group">
+      <summary className="cursor-pointer text-xs text-muted-foreground select-none hover:text-foreground">All checks ({report.checks.length})</summary>
+      <Table aria-label={`Checks for ${providerName(report.provider)}`} className="mt-2">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Check</TableHead>
+            <TableHead>Result</TableHead>
+            <TableHead>Detail</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {report.checks.map((check) => (
+            <TableRow key={check.id}>
+              <TableCell>{check.title}</TableCell>
+              <TableCell>
+                <Status status={check.status} />
+              </TableCell>
+              <TableCell className="text-xs whitespace-normal text-muted-foreground">{check.detail}</TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {report.checks.map((check) => (
-              <TableRow key={check.id}>
-                <TableCell className="pl-5">{check.title}</TableCell>
-                <TableCell>
-                  <Status status={check.status} />
-                </TableCell>
-                <TableCell className="text-xs whitespace-normal text-muted-foreground">{check.detail}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+          ))}
+        </TableBody>
+      </Table>
+    </details>
+  );
+}
+
+/** Spec 65: everything about one provider in one group, with its own probe. */
+function Provider({ report, choice, probe, onProbe, onSave }: { report: ProviderReport; choice: MainAgentChoice | undefined; probe: ProbeRun; onProbe(): void; onSave(key: string, value: string): void }) {
+  const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
+  return (
+    <section aria-label={providerName(report.provider)}>
+      <Panel className="gap-5 px-5">
+        <header className="flex items-center gap-3">
+          <h3 className="font-heading text-base font-semibold">{providerName(report.provider)}</h3>
+          <Badge className={PROVIDER_CLASS[report.status]}>{PROVIDER_LABEL[report.status]}</Badge>
+          <Button variant="outline" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} aria-label={`Probe ${providerName(report.provider)}`}>
+            <IconPlayerPlay data-icon="inline-start" />
+            {mine ? "Probing…" : "Probe"}
+          </Button>
+        </header>
+        {mine ? (
+          <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
+            {probe.lines.at(-1) ?? "Starting…"}
+          </p>
+        ) : (
+          <Problems report={report} />
+        )}
+        {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
+        {choice?.available && (
+          <div className="flex flex-col gap-5 border-t border-black/[0.06] pt-5 dark:border-white/[0.06]">
+            <PickerModels choice={choice} onSave={onSave} />
+            <PickerReasoning choice={choice} onSave={onSave} />
+          </div>
+        )}
+        {report.checks.length > 0 && <AllChecks report={report} />}
       </Panel>
     </section>
   );
 }
 
-interface ProbeRun {
+export interface ProbeRun {
   running: boolean;
+  /** The provider being probed, or null for all of them. */
+  provider: string | null;
   lines: string[];
   error: string | null;
-}
-
-function ProbeControls({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(): void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <div>
-        <Button variant="outline" disabled={probe.running} onClick={onRunProbe}>
-          <IconPlayerPlay data-icon="inline-start" />
-          {probe.running ? "Probing…" : "Run probe"}
-        </Button>
-      </div>
-      {probe.running && (
-        <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
-          {probe.lines.at(-1) ?? "Starting each provider's agent; this can take a few minutes."}
-        </p>
-      )}
-      {probe.error && <ErrorText>{probe.error}</ErrorText>}
-    </div>
-  );
 }
 
 interface Props {
   loaded: Loaded;
   probe: ProbeRun;
-  onRunProbe(): void;
+  /** Probes one provider, or all of them with null. */
+  onRunProbe(provider: string | null): void;
   /** What the pickers offer per provider (spec 63). */
   choices?: MainAgentChoice[];
   /** Saves a picker setting; `value` is JSON. */
   onPicker?(key: string, value: string): void;
 }
 
+function ProbeAll({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(provider: string | null): void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <Button variant="outline" disabled={probe.running} onClick={() => onRunProbe(null)}>
+          <IconPlayerPlay data-icon="inline-start" />
+          {probe.running && probe.provider === null ? "Probing…" : "Probe all"}
+        </Button>
+      </div>
+      {probe.running && probe.provider === null && (
+        <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
+          {probe.lines.at(-1) ?? "Starting…"}
+        </p>
+      )}
+      {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}
+    </div>
+  );
+}
+
 export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined }: Props) {
   if (loaded.state === "loading") return null;
-  const controls = <ProbeControls probe={probe} onRunProbe={onRunProbe} />;
   if (loaded.state === "error") {
     return (
       <Page title="Providers">
-        <p className="text-sm text-muted-foreground">Could not read the probe matrix: {loaded.message}</p>
-        {controls}
+        <p className="text-sm text-muted-foreground">Could not read the last probe: {loaded.message}</p>
+        <ProbeAll probe={probe} onRunProbe={onRunProbe} />
       </Page>
     );
   }
@@ -215,48 +258,25 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     return (
       <Page title="Providers">
         <Panel className="px-5">
-          <p className="text-sm text-muted-foreground">No probe yet. Run the probe to check Claude Code, Codex and Gemini on this computer.</p>
+          <p className="text-sm text-muted-foreground">No probe yet.</p>
         </Panel>
-        {controls}
+        <ProbeAll probe={probe} onRunProbe={onRunProbe} />
       </Page>
     );
   }
-  const titles = matrix.providers[0]?.checks.map((check) => ({ id: check.id, title: check.title })) ?? [];
   return (
-    <Page title="Providers" description={`Probe from ${matrix.date} on ${matrix.os}, Harness ${matrix.harnessVersion}`}>
-      {controls}
-      <Panel className="py-1">
-        <Table aria-label="Capability matrix">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-5">Check</TableHead>
-              {matrix.providers.map((report) => (
-                <TableHead key={report.provider} className="text-center">
-                  {report.provider}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {titles.map(({ id, title }) => (
-              <TableRow key={id}>
-                <TableCell className="pl-5">{title}</TableCell>
-                {matrix.providers.map((report) => {
-                  const check = report.checks.find((candidate) => candidate.id === id);
-                  return (
-                    <TableCell key={report.provider} className="text-center">
-                      <Status status={check?.status ?? "notReached"} />
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Panel>
+    <Page title="Providers" description={`Last probe ${matrix.date}`}>
       {matrix.providers.map((report) => (
-        <Provider key={report.provider} report={report} choice={choices.find((choice) => choice.provider === report.provider)} onSave={onPicker} />
+        <Provider
+          key={report.provider}
+          report={report}
+          choice={choices.find((choice) => choice.provider === report.provider)}
+          probe={probe}
+          onProbe={() => onRunProbe(report.provider)}
+          onSave={onPicker}
+        />
       ))}
+      <ProbeAll probe={probe} onRunProbe={onRunProbe} />
     </Page>
   );
 }

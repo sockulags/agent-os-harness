@@ -126,7 +126,7 @@ describe("providers page", () => {
     const calls = api();
     render(<App api={calls} initial={{ kind: "providers" }} />);
 
-    const claude = await screen.findByRole("group", { name: "Models in the pickers for claude" });
+    const claude = await screen.findByRole("group", { name: "Models for Claude" });
     expect(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }).getAttribute("aria-checked")).toBe("true");
     expect(within(claude).getByRole("checkbox", { name: "Haiku 5.5" }).getAttribute("aria-checked")).toBe("false");
     fireEvent.click(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }));

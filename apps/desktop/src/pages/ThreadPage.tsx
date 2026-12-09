@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { RAISED } from "@/lib/glass";
-import { cn } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
 
@@ -110,7 +110,7 @@ function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; cho
     <>
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model" />}>
-          {meta.provider} · {modelName}
+          {providerName(meta.provider)} · {modelName}
           <IconChevronDown data-icon="inline-end" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-56">

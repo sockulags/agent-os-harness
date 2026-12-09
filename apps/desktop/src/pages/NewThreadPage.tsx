@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { RAISED } from "@/lib/glass";
-import { cn } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 
 interface Props {
   choices: MainAgentChoice[];
@@ -141,7 +141,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
                   onClick={() => setProvider(known.provider)}
                   className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
                 >
-                  {known.provider}
+                  {providerName(known.provider)}
                 </button>
               ))}
             </div>

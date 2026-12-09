@@ -464,3 +464,14 @@ Acceptance: the gear and Ctrl+, open the dialog; the menu switches sections; clo
 open thread or start page untouched.
 Ground truth: `pnpm --dir apps/desktop test` (gear, Ctrl+, menu, close); screenshots light and dark.
 Dependencies: U36.
+
+### U38 One group per provider
+
+Outcome: spec 65. Providers are grouped one per panel, each with its own probe and a log of
+only its problems.
+Boundaries: the probe's checks do not change; no release.
+Acceptance: probing one provider keeps the others' results; a failed probe shows in its group.
+Ground truth: `cargo test` (`spec_65_one_providers_probe_replaces_only_its_report`);
+`pnpm --dir apps/desktop test` (groups, problems only, probe one, probe all); screenshots light
+and dark.
+Dependencies: U37.
