@@ -343,13 +343,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               onFetch={fetchAgentOs}
               onChange={(key, value, reason) => {
                 setError(null);
-                return api.changeSetting(key, value, reason).then(
-                  () => loadSettings(),
-                  (failure: unknown) => {
-                    setError(message(failure));
-                    throw failure;
-                  },
-                );
+                // The row that made the change shows why it was refused.
+                return api.changeSetting(key, value, reason).then(() => loadSettings());
               }}
               onUndo={(change) => {
                 setError(null);

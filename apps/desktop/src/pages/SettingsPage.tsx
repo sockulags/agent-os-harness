@@ -2,11 +2,11 @@ import { useState } from "react";
 
 import type { AgentOsSource } from "../contracts/AgentOsSource";
 import type { LoggedChange } from "../contracts/LoggedChange";
+import type { SettingValue } from "../contracts/SettingValue";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
-import { ErrorText, Page, Panel, SectionTitle, fieldClass, selectClass } from "@/components/page";
+import { ErrorText, Page, Panel, selectClass } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface Props {
   page: SettingsData | null;
@@ -18,66 +18,21 @@ interface Props {
   onFetch(): void;
 }
 
-/** Spec 55: where the agent-os content comes from, its commit, the refs, and a fetch. */
-function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; fetching: boolean; onFetch(): void; onUse(ref: string): void }) {
-  const [picked, setPicked] = useState(source.ref ?? "");
-  if (source.kind === "unset") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        No agent-os source yet. Set <code>agentOs.repo</code> (with <code>agentOs.ref</code> and <code>agentOs.folder</code>) or{" "}
-        <code>agentOs.path</code> below.
-      </p>
-    );
-  }
-  if (source.kind === "path") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Local folder <code>{source.folder}</code>, read as it is (<code>agentOs.path</code>). Remove it to use a version from{" "}
-        <code>agentOs.repo</code>.
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm [&_dt]:text-muted-foreground">
-        <dt>Repository</dt>
-        <dd>
-          <code>{source.repo}</code>
-        </dd>
-        <dt>Ref</dt>
-        <dd>{source.ref ?? "default branch"}</dd>
-        <dt>Commit</dt>
-        <dd>
-          <code>{source.commit ? source.commit.slice(0, 12) : "none yet"}</code>
-        </dd>
-        <dt>Folder</dt>
-        <dd>
-          <code>{source.folder ?? "none"}</code>
-        </dd>
-      </dl>
-      {source.problem && <ErrorText>{source.problem}</ErrorText>}
-      <div className="flex flex-wrap items-end gap-2">
-        <label className={`${fieldClass} w-56`}>
-          <span>Version</span>
-          <select className={selectClass} value={picked} onChange={(event) => setPicked(event.target.value)}>
-            {source.ref === null && <option value="">default branch</option>}
-            {source.refs.map((ref) => (
-              <option key={ref} value={ref}>
-                {ref}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button variant="outline" disabled={picked === (source.ref ?? "")} onClick={() => onUse(picked)}>
-          Use this version
-        </Button>
-        <Button disabled={fetching} onClick={onFetch}>
-          {fetching ? "Fetching…" : "Fetch newest"}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">New threads use this commit. Threads already open keep the files they started with.</p>
-    </div>
-  );
+/** Keys other sections own: the pickers live on Providers, the content source has its own group. */
+const ELSEWHERE = ["pickers.", "agentOs."];
+
+/** Section names that do not read well spelled out from the key. */
+const SECTION_NAMES: Record<string, string> = { mcp: "MCP" };
+
+/** `maxParallel` reads as Max parallel. */
+function words(part: string): string {
+  if (SECTION_NAMES[part]) return SECTION_NAMES[part];
+  const spaced = part.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function label(key: string): string {
+  return key.split(".").slice(1).map(words).join(" · ");
 }
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -86,15 +41,120 @@ function shown(json: string | null): string {
   return json.startsWith('"') ? (JSON.parse(json) as string) : json;
 }
 
-function who(line: LoggedChange): string {
-  return line.change.thread === null ? "you" : `thread ${line.change.thread}`;
+/** Spec 55: which version of the Agent OS content new threads use, and a fetch. */
+function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; fetching: boolean; onFetch(): void; onUse(ref: string): void }) {
+  const [picked, setPicked] = useState(source.ref ?? "");
+  if (source.kind === "unset") {
+    return <p className="text-sm text-muted-foreground">No source set yet.</p>;
+  }
+  if (source.kind === "path") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Local folder <code>{source.folder}</code>, read as it is.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Version" className={`${selectClass} w-auto max-w-72`} value={picked} onChange={(event) => setPicked(event.target.value)}>
+          {source.ref === null && <option value="">default branch</option>}
+          {source.refs.map((ref) => (
+            <option key={ref} value={ref}>
+              {ref}
+            </option>
+          ))}
+        </select>
+        {picked !== (source.ref ?? "") && (
+          <Button variant="outline" onClick={() => onUse(picked)}>
+            Use this version
+          </Button>
+        )}
+        <Button variant="ghost" className="ml-auto" disabled={fetching} onClick={onFetch}>
+          {fetching ? "Fetching…" : "Fetch newest"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Commit <code>{source.commit ? source.commit.slice(0, 12) : "none yet"}</code>. Open threads keep the version they started with.
+      </p>
+      {source.problem && <ErrorText>{source.problem}</ErrorText>}
+    </div>
+  );
 }
 
-/** Spec 53: the effective global settings, a change form, the log with Undo, and the files. */
+/** One setting: its value, and an inline edit that saves on Enter. */
+function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: string, value: string): Promise<void> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = () => {
+    if (draft === null) return;
+    setProblem(null);
+    // A refused change keeps what Lucas typed, with the reason under it.
+    onChange(setting.key, draft).then(
+      () => setDraft(null),
+      (failure: unknown) => setProblem(failure instanceof Error ? failure.message : String(failure)),
+    );
+  };
+  return (
+    <li className="flex flex-col gap-1 py-2" aria-label={setting.key}>
+      <div className="flex min-h-8 items-center gap-3 text-sm">
+        <span className="min-w-48" title={setting.key}>
+          {label(setting.key)}
+        </span>
+        {draft === null ? (
+          <>
+            <span className={`ml-auto max-w-96 truncate font-mono text-xs ${setting.inFile ? "" : "text-muted-foreground"}`} title={setting.inFile ? undefined : "Default"}>
+              {shown(setting.value)}
+            </span>
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-label={`Edit ${setting.key}`}
+              onClick={() => setDraft(setting.value.startsWith('"') ? shown(setting.value) : setting.value)}
+            >
+              Edit
+            </Button>
+          </>
+        ) : (
+          <form
+            className="ml-auto flex items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+          >
+            <Input
+              autoFocus
+              aria-label={`Value of ${setting.key}`}
+              className="h-7 w-64 font-mono text-xs"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setDraft(null);
+                  setProblem(null);
+                }
+              }}
+            />
+            <Button type="submit" size="xs">
+              Save
+            </Button>
+          </form>
+        )}
+      </div>
+      {problem && <ErrorText className="text-xs">{problem}</ErrorText>}
+    </li>
+  );
+}
+
+function who(line: LoggedChange): string {
+  return line.change.thread === null ? "you" : "a thread";
+}
+
+/** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
 export function SettingsPage({ page, error, onChange, onUndo, source, fetching, onFetch }: Props) {
-  const [key, setKey] = useState("");
-  const [value, setValue] = useState("");
-  const [reason, setReason] = useState("");
+  const [sourceProblem, setSourceProblem] = useState<string | null>(null);
   if (!page) {
     return error ? (
       <Page>
@@ -102,56 +162,15 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
       </Page>
     ) : null;
   }
-  const submit = () => {
-    // A refused change keeps what Lucas typed; the error shows above the log.
-    onChange(key.trim(), value, reason.trim()).then(
-      () => {
-        setValue("");
-        setReason("");
-      },
-      () => undefined,
-    );
-  };
+  const change = (key: string, value: string) => onChange(key, value, "Changed in settings");
+  // Locked keys cannot be changed here, so they are left out rather than shown greyed.
+  const shownValues = page.values.filter((setting) => !setting.locked && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
+  const sections = [...new Set(shownValues.map((setting) => setting.key.split(".")[0] ?? ""))];
   return (
-    <Page
-      title="Settings"
-      description={
-        <>
-          Global file <code>{page.globalFile}</code> · log <code>{page.logFile}</code>. A project's own
-          <code> .harness/settings.json</code> overrides these for its threads.
-        </>
-      }
-    >
-      <Panel className="px-5">
-      <form
-        className="grid grid-cols-[1fr_1fr_1.5fr_auto] items-end gap-2"
-        aria-label="Change a setting"
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <label className={fieldClass}>
-          <span>Key</span>
-          <Input value={key} onChange={(event) => setKey(event.target.value)} placeholder="workers.maxParallel" />
-        </label>
-        <label className={fieldClass}>
-          <span>Value</span>
-          <Input value={value} onChange={(event) => setValue(event.target.value)} placeholder="JSON, or text" />
-        </label>
-        <label className={fieldClass}>
-          <span>Reason</span>
-          <Input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why, for the log" />
-        </label>
-        <Button type="submit" disabled={!key.trim() || !reason.trim()}>
-          Change
-        </Button>
-      </form>
-      </Panel>
-      {error && <ErrorText>{error}</ErrorText>}
-      <section className="flex flex-col gap-3">
-        <SectionTitle>agent-os</SectionTitle>
-        <Panel className="px-5" role="region" aria-label="agent-os source">
+    <Page title="Settings">
+      <section aria-label="Agent OS version">
+        <Panel className="gap-3 px-5">
+          <h3 className="font-heading text-base font-semibold">Agent OS version</h3>
           {source ? (
             <Source
               key={`${source.ref ?? ""}-${source.commit ?? ""}`}
@@ -159,107 +178,65 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
               fetching={fetching}
               onFetch={onFetch}
               onUse={(ref) => {
+                setSourceProblem(null);
                 onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page").then(
                   () => undefined,
-                  () => undefined,
+                  (failure: unknown) => setSourceProblem(failure instanceof Error ? failure.message : String(failure)),
                 );
               }}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Reading the agent-os source…</p>
+            <p className="text-sm text-muted-foreground">Reading…</p>
           )}
+          {sourceProblem && <ErrorText>{sourceProblem}</ErrorText>}
         </Panel>
       </section>
-      <section className="flex flex-col gap-3">
-        <SectionTitle>Changes</SectionTitle>
-        <Panel className="py-1">
-          {page.log.length === 0 ? (
-            <p className="px-5 py-3 text-sm text-muted-foreground">No changes yet.</p>
-          ) : (
-            <Table aria-label="Settings log">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="pl-5">#</TableHead>
-                  <TableHead>Key</TableHead>
-                  <TableHead>Change</TableHead>
-                  <TableHead>By</TableHead>
-                  <TableHead>Reason</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {page.log.map((line) => (
-                  <TableRow key={line.change.id}>
-                    <TableCell className="pl-5 text-muted-foreground tabular-nums">{line.change.id}</TableCell>
-                    <TableCell>
-                      <code>{line.change.key}</code>
-                      {line.change.scope === "project" ? <span className="text-xs text-muted-foreground"> project</span> : null}
-                    </TableCell>
-                    <TableCell className="max-w-56 truncate">
-                      {shown(line.change.before)} → {shown(line.change.after)}
-                    </TableCell>
-                    <TableCell>{who(line)}</TableCell>
-                    <TableCell className="max-w-64 truncate text-muted-foreground">{line.change.reason}</TableCell>
-                    <TableCell className="pr-5 text-right">
-                      {line.canUndo ? (
-                        <Button variant="outline" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
-                          Undo
-                        </Button>
-                      ) : line.undoneBy !== null ? (
-                        <span className="text-xs text-muted-foreground">undone by {line.undoneBy}</span>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
+      {error && <ErrorText>{error}</ErrorText>}
+      {sections.map((section) => (
+        <section key={section} aria-label={words(section)}>
+          <Panel className="gap-1 px-5">
+            <h3 className="font-heading text-base font-semibold">{words(section)}</h3>
+            <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
+              {shownValues
+                .filter((setting) => setting.key.split(".")[0] === section)
+                .map((setting) => (
+                  <Setting key={setting.key} setting={setting} onChange={change} />
                 ))}
-              </TableBody>
-            </Table>
-          )}
-        </Panel>
-      </section>
-      <section className="flex flex-col gap-3">
-        <SectionTitle>In use</SectionTitle>
-        <Panel className="py-1">
-          <Table aria-label="Settings in use">
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">Key</TableHead>
-                <TableHead>Value</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {page.values.map((setting) => (
-                <TableRow key={setting.key}>
-                  <TableCell className="pl-5">
-                    <code>{setting.key}</code>
-                  </TableCell>
-                  <TableCell className="max-w-96 truncate font-mono text-xs">
-                    {shown(setting.value)}
-                    {setting.inFile ? null : <span className="font-sans text-muted-foreground"> default</span>}
-                  </TableCell>
-                  <TableCell className="pr-5 text-right">
-                    {setting.locked ? (
-                      <span className="text-xs text-muted-foreground">locked</span>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        aria-label={`Edit ${setting.key}`}
-                        onClick={() => {
-                          setKey(setting.key);
-                          setValue(setting.value.startsWith('"') ? shown(setting.value) : setting.value);
-                        }}
-                      >
-                        Edit
+            </ul>
+          </Panel>
+        </section>
+      ))}
+      {page.log.length > 0 && (
+        <Panel className="px-5">
+          <details>
+            <summary className="cursor-pointer text-sm font-medium select-none">History ({page.log.length})</summary>
+            <ul className="mt-3 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Settings log">
+              {page.log.map((line) => (
+                <li key={line.change.id} className="flex items-center gap-3 py-2 text-sm">
+                  <span className="min-w-48" title={line.change.key}>
+                    {label(line.change.key) || line.change.key}
+                  </span>
+                  <span className="truncate font-mono text-xs">
+                    {shown(line.change.before)} → {shown(line.change.after)}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground" title={line.change.reason}>
+                    {who(line)} · {line.change.reason}
+                  </span>
+                  <span className="ml-auto shrink-0">
+                    {line.canUndo ? (
+                      <Button variant="ghost" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
+                        Undo
                       </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
+                    ) : line.undoneBy !== null ? (
+                      <span className="text-xs text-muted-foreground">Undone</span>
+                    ) : null}
+                  </span>
+                </li>
               ))}
-            </TableBody>
-          </Table>
+            </ul>
+          </details>
         </Panel>
-      </section>
+      )}
     </Page>
   );
 }

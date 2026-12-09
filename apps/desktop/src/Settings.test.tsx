@@ -30,49 +30,49 @@ const settings = { kind: "settings" } as const;
 afterEach(cleanup);
 
 describe("settings page", () => {
-  it("lists the settings in use, marks defaults and locked keys, and names the files", async () => {
+  it("groups the settings by section, marks defaults, and leaves out locked keys and the pickers (spec 67)", async () => {
     render(<App api={api()} initial={settings} />);
 
-    const values = await screen.findByRole("table", { name: "Settings in use" });
-    const row = (key: string) => within(values).getByText(key).closest("tr") as HTMLElement;
+    const workers = await screen.findByRole("region", { name: "Workers" });
+    const row = (key: string) => screen.getByRole("listitem", { name: key });
+    expect(within(workers).getByText("Max parallel")).toBeTruthy();
     expect(row("workers.maxParallel").textContent).toContain("3");
-    expect(row("workers.waitSeconds").textContent).toContain("default");
-    expect(within(row("mcp.port")).getByText("locked")).toBeTruthy();
-    expect(within(row("mcp.port")).queryByRole("button")).toBeNull();
-    expect(screen.getByText(SAMPLE_SETTINGS.globalFile)).toBeTruthy();
+    expect(within(row("workers.waitSeconds")).getByTitle("Default")).toBeTruthy();
+    // Locked keys cannot be changed, so they are not listed.
+    expect(screen.queryByRole("listitem", { name: "mcp.port" })).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "agentOs.path" })).toBeNull();
+    expect(screen.queryByText(SAMPLE_SETTINGS.globalFile)).toBeNull();
   });
 
-  it("shows the log newest first, with Undo only where it still applies", async () => {
+  it("keeps the history folded away, newest first, with Undo only where it still applies", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
 
-    const log = await screen.findByRole("table", { name: "Settings log" });
-    const rows = within(log).getAllByRole("row").slice(1);
-    expect(rows.map((row) => row.firstChild?.textContent)).toEqual(["3", "2", "1"]);
-    expect(rows[2]?.textContent).toContain("thread t-20261208-0001");
-    expect(rows[2]?.textContent).toContain("undone by 2");
+    fireEvent.click(await screen.findByText("History (3)"));
+    const log = screen.getByRole("list", { name: "Settings log" });
+    const rows = within(log).getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    expect(rows[2]?.textContent).toContain("a thread");
+    expect(rows[2]?.textContent).toContain("Undone");
     expect(within(log).getAllByRole("button")).toHaveLength(1);
     fireEvent.click(within(log).getByRole("button", { name: "Undo change 3" }));
     expect(calls.undoSettingChange).toHaveBeenCalledWith(3);
     await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
   });
 
-  it("changes a setting with a reason, starting from Edit on its row", async () => {
+  it("edits a setting in place and saves on Enter", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit roles.builder.provider" }));
-    const form = screen.getByRole("form", { name: "Change a setting" });
-    expect((within(form).getByLabelText("Value") as HTMLInputElement).value).toBe("codex");
-    const change = within(form).getByRole("button", { name: "Change" }) as HTMLButtonElement;
-    expect(change.disabled).toBe(true);
-    fireEvent.change(within(form).getByLabelText("Value"), { target: { value: "claude" } });
-    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "trying Claude as builder" } });
-    fireEvent.click(change);
-    expect(calls.changeSetting).toHaveBeenCalledWith("roles.builder.provider", "claude", "trying Claude as builder");
+    const input = screen.getByLabelText("Value of roles.builder.provider") as HTMLInputElement;
+    expect(input.value).toBe("codex");
+    fireEvent.change(input, { target: { value: "claude" } });
+    fireEvent.submit(input);
+    expect(calls.changeSetting).toHaveBeenCalledWith("roles.builder.provider", "claude", "Changed in settings");
   });
 
-  it("shows why a change was refused and keeps what was typed", async () => {
+  it("shows why a change was refused in its row and keeps what was typed", async () => {
     const calls = api({
       changeSetting: vi.fn(async () => {
         throw new Error("`workers.maxParallel` cannot be \"many\"");
@@ -81,25 +81,23 @@ describe("settings page", () => {
     render(<App api={calls} initial={settings} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit workers.maxParallel" }));
-    const form = screen.getByRole("form", { name: "Change a setting" });
-    fireEvent.change(within(form).getByLabelText("Value"), { target: { value: "many" } });
-    fireEvent.change(within(form).getByLabelText("Reason"), { target: { value: "more" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Change" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("cannot be");
-    expect((within(form).getByLabelText("Value") as HTMLInputElement).value).toBe("many");
+    const input = screen.getByLabelText("Value of workers.maxParallel");
+    fireEvent.change(input, { target: { value: "many" } });
+    fireEvent.submit(input);
+    const row = screen.getByRole("listitem", { name: "workers.maxParallel" });
+    expect((await within(row).findByRole("alert")).textContent).toContain("cannot be");
+    expect((screen.getByLabelText("Value of workers.maxParallel") as HTMLInputElement).value).toBe("many");
   });
 
-  it("shows the agent-os source with its commit, switches the version and fetches the newest", async () => {
+  it("shows the Agent OS version with its commit, switches it and fetches the newest", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
 
-    const panel = await screen.findByRole("region", { name: "agent-os source" });
+    const panel = await screen.findByRole("region", { name: "Agent OS version" });
     await within(panel).findByText("8d1e5b7a90c4");
-    expect(within(panel).getByText("agent/beta-skeleton", { selector: "dd" })).toBeTruthy();
-    const use = within(panel).getByRole("button", { name: "Use this version" }) as HTMLButtonElement;
-    expect(use.disabled).toBe(true);
+    expect(within(panel).queryByRole("button", { name: "Use this version" })).toBeNull();
     fireEvent.change(within(panel).getByLabelText("Version"), { target: { value: "v0.19.1" } });
-    fireEvent.click(use);
+    fireEvent.click(within(panel).getByRole("button", { name: "Use this version" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("agentOs.ref", '"v0.19.1"', "Chosen on the settings page");
     await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
 
@@ -115,7 +113,7 @@ describe("settings page", () => {
       />,
     );
 
-    const panel = await screen.findByRole("region", { name: "agent-os source" });
+    const panel = await screen.findByRole("region", { name: "Agent OS version" });
     expect((await within(panel).findByText("C:/code/beta")).closest("p")?.textContent).toContain("read as it is");
     expect(within(panel).queryByRole("button")).toBeNull();
   });

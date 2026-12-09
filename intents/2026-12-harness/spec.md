@@ -404,6 +404,11 @@ settings page, and every change can be undone.
 66. The Resources section shows what the app uses in total (memory, CPU, agents), then one group
     per thread with its agents: role, provider, memory, CPU and Stop. Process ids and the app's
     own row are not shown; the app is counted in the total.
+67. The Settings section starts with the Agent OS version (a version list, Fetch newest and the
+    commit). Then the settings come in one group per section, each row a readable name and its
+    value, edited in place and saved on Enter with the reason "Changed in settings"; a refused
+    value stays in the row with why. Defaults are muted. Locked keys, the pickers (on Providers)
+    and file paths are not shown. The history of changes, with Undo, is folded away at the end.
 
 ## Ground truth: phase 3
 

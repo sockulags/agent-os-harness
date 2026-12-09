@@ -484,3 +484,12 @@ Acceptance: totals add up the sampled rows; Stop still reaches the right process
 Ground truth: `pnpm --dir apps/desktop test` (totals, groups, stop, sampling only while open);
 screenshots light and dark.
 Dependencies: U38.
+
+### U40 Settings in groups
+
+Outcome: spec 67. Settings grouped by section and edited in place; history folded away.
+Boundaries: the settings files, log and undo do not change; no release.
+Acceptance: an edit reaches `change_setting` with its key; a refusal shows in its row.
+Ground truth: `pnpm --dir apps/desktop test` (groups, defaults, in-place edit, refusal, history,
+version); screenshots light and dark.
+Dependencies: U39.
