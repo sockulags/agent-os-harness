@@ -285,7 +285,7 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
       return <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Run {item.run} ended</div>;
     case "card":
       return (
-        <Card size="sm" className="max-w-2xl ring-primary/30" role="group" aria-label="Question for you">
+        <Card size="sm" className="ring-primary/30" role="group" aria-label="Question for you">
           <CardContent className="flex flex-col gap-3">
             <p>{item.question}</p>
             {item.answer === null ? (
@@ -439,12 +439,13 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
         {/* The card slides in by growing its column, so the chat moves over instead of jumping. */}
         <aside
           className={cn(
-            "hidden shrink-0 overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none @min-[56rem]:block",
+            // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
+            "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none @min-[56rem]:flex",
             hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >
           {hasWork && (
-            <div className="py-6 pr-6">
+            <div className="shrink-0 py-6 pr-6">
               <WorkCard workers={view.workers} plan={view.plan} Item={WorkerItem} onStop={onStopWorker} />
             </div>
           )}
