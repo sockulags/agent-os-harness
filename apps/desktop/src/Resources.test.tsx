@@ -9,6 +9,12 @@ import { previewApi } from "./preview";
 function api(overrides: Partial<Api> = {}): Api {
   return {
     ...previewApi,
+    windowShell: async () => ({ glass: false, customFrame: false }),
+    renameThread: async () => undefined,
+    pinThread: async () => undefined,
+    archiveThread: async () => undefined,
+    stopThread: async () => undefined,
+    openThreadFolder: async () => undefined,
     listThreads: async () => [],
     resources: vi.fn(async () => SAMPLE_RESOURCES),
     stopProcess: vi.fn(async () => undefined),

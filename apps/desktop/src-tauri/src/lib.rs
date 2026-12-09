@@ -7,7 +7,7 @@ mod updates;
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CapabilityMatrix, FolderListing, VERSION};
+use harness_contracts::{CapabilityMatrix, FolderListing, VERSION, WindowShell};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -21,6 +21,50 @@ fn app_version() -> &'static str {
 fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
     let home = std::env::home_dir();
     harness_core::folders::list(path.as_deref().map(Path::new), home.as_deref())
+}
+
+/// Spec 62: how the window was drawn, so the UI paints what the window lacks.
+#[tauri::command]
+fn window_shell(shell: tauri::State<'_, WindowShell>) -> WindowShell {
+    *shell
+}
+
+/// The window this machine can draw. Acrylic lags while a window is dragged on Windows 10, so
+/// glass is for Windows 11 only; the frame is ours on every Windows.
+fn window_shell_for(glass_setting: bool) -> WindowShell {
+    WindowShell {
+        glass: glass_setting && windows_11(),
+        custom_frame: cfg!(windows),
+    }
+}
+
+#[cfg(windows)]
+fn windows_11() -> bool {
+    windows_version::OsVersion::current().build >= 22_000
+}
+
+#[cfg(not(windows))]
+fn windows_11() -> bool {
+    false
+}
+
+/// Opens a folder in the system's file manager.
+pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
+    if !folder.is_dir() {
+        return Err(format!("{} is not a folder", folder.display()));
+    }
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("could not open {}: {error}", folder.display()))
 }
 
 #[tauri::command]
@@ -50,6 +94,29 @@ fn read_matrix(path: &Path) -> Result<Option<CapabilityMatrix>, String> {
                 .map_err(|error| format!("{} is not a probe matrix: {error}", path.display()))
         })
         .transpose()
+}
+
+/// The id the UI gives its maximize button, where Windows 11 shows the snap layouts.
+const MAXIMIZE_BUTTON: &str = "window-maximize";
+
+/// Spec 62: one window, titled with the name users know. Without a native frame, the shadow
+/// keeps Windows 11's rounded corners and the border Windows draws around it.
+fn main_window(app: &tauri::App, shell: WindowShell) -> tauri::Result<()> {
+    let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+        .title("Agent OS")
+        .inner_size(1100.0, 760.0)
+        .min_inner_size(640.0, 480.0);
+    if shell.custom_frame {
+        builder = builder.decorations(false).shadow(true);
+    }
+    if shell.glass {
+        builder = builder.transparent(true).effects(
+            tauri::window::EffectsBuilder::new()
+                .effect(tauri::window::Effect::Acrylic)
+                .build(),
+        );
+    }
+    builder.build().map(|_| ())
 }
 
 #[derive(Debug, PartialEq)]
@@ -83,16 +150,30 @@ pub fn run() {
             Default::default()
         }
     };
+    let shell = window_shell_for(settings.window.glass);
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        // Windows 11 shows its snap layouts over our own maximize button.
+        .plugin(
+            tauri_plugin_snap_layout::init()
+                .button_id(MAXIMIZE_BUTTON)
+                .build(),
+        )
         .manage(updates::Pending::default())
+        .manage(shell)
         .invoke_handler(tauri::generate_handler![
             app_version,
+            window_shell,
             list_folders,
             probe_matrix,
             theme_override,
             threads::main_agents,
             threads::list_threads,
+            threads::rename_thread,
+            threads::pin_thread,
+            threads::archive_thread,
+            threads::stop_thread,
+            threads::open_thread_folder,
             threads::thread_view,
             threads::start_thread,
             threads::send_message,
@@ -116,11 +197,7 @@ pub fn run() {
             match &mode {
                 Mode::Window => {
                     threads::install(app, settings.clone());
-                    WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                        .title("Harness")
-                        .inner_size(1100.0, 760.0)
-                        .min_inner_size(640.0, 480.0)
-                        .build()?;
+                    main_window(app, shell)?;
                     updates::start_background(handle, settings.updates.clone());
                 }
                 Mode::SelfCheck(file) => {

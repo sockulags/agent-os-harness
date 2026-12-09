@@ -1,16 +1,19 @@
-import { IconCpu, IconPlugConnected, IconPlus, IconSettings } from "@tabler/icons-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "./api";
-import { Separator } from "./components/ui/separator";
+import grain from "./assets/grain.svg";
+import { Sidebar, type ThreadActions } from "./components/sidebar";
+import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
-import type { ThreadMeta } from "./contracts/ThreadMeta";
+import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
+import type { WindowShell } from "./contracts/WindowShell";
+import { cn } from "./lib/utils";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
@@ -21,40 +24,23 @@ type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix 
 type ProbeRun = { running: boolean; lines: string[]; error: string | null };
 type Page = { kind: "new" } | { kind: "providers" } | { kind: "settings" } | { kind: "resources" } | { kind: "thread"; id: string };
 
-const navItem =
-  "flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=true]:bg-sidebar-accent aria-[current=true]:font-medium aria-[current=true]:text-sidebar-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** The last part of a Windows or POSIX path. */
-function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
-}
-
-/** Threads by project, in the order each project was last used; threads without one come last. */
-function projects(threads: ThreadMeta[]): { project: string | null; threads: ThreadMeta[] }[] {
-  const groups: { project: string | null; threads: ThreadMeta[] }[] = [];
-  for (const thread of threads) {
-    const known = groups.find((group) => group.project === thread.project);
-    if (known) known.threads.push(thread);
-    else groups.push({ project: thread.project, threads: [thread] });
-  }
-  return [...groups.filter((group) => group.project !== null), ...groups.filter((group) => group.project === null)];
-}
-
-function NavButton({ current, icon, onClick, children }: { current: boolean; icon: ReactNode; onClick(): void; children: ReactNode }) {
+/** Spec 62, "soft light": a faint teal glow from the top-left corner and a light grain, no lines. */
+function SoftLight() {
   return (
-    <button type="button" className={navItem} aria-current={current} onClick={onClick}>
-      {icon}
-      {children}
-    </button>
+    <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.07),transparent_70%),radial-gradient(50rem_40rem_at_100%_100%,rgb(120_113_108/0.06),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.06),transparent_70%),radial-gradient(50rem_40rem_at_100%_100%,rgb(255_255_255/0.025),transparent_70%)]" />
+      <div className="absolute inset-0 opacity-[0.05] dark:opacity-[0.03]" style={{ backgroundImage: `url(${grain})` }} />
+    </div>
   );
 }
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
-  const [threads, setThreads] = useState<ThreadMeta[]>([]);
+  const [threads, setThreads] = useState<ThreadRow[]>([]);
+  const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [page, setPage] = useState<Page>(initial);
@@ -72,6 +58,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
 
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
+    api.windowShell().then(setShell, () => undefined);
     api.probeMatrix().then(
       (loaded) => setMatrix({ state: "ready", matrix: loaded }),
       (failure: unknown) => setMatrix({ state: "error", message: String(failure) }),
@@ -80,6 +67,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
     refreshList();
   }, [api, refreshList]);
+
+  // Any thread's ledger can move it to another section, so the list follows every change.
+  useEffect(() => api.onThreadChanged(() => refreshList()), [api, refreshList]);
+
+  // The see-through window needs the page behind the app to be see-through too.
+  useEffect(() => {
+    document.documentElement.classList.toggle("glass", shell.glass);
+  }, [shell.glass]);
 
   const openId = page.kind === "thread" ? page.id : null;
   useEffect(() => {
@@ -100,7 +95,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     };
   }, [api, openId]);
 
-  const recentFolders = [...new Set(threads.flatMap((thread) => (thread.project ? [thread.project] : [])))];
+  const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
 
   const onSettings = page.kind === "settings";
   const loadSettings = useCallback(() => {
@@ -182,55 +177,68 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     setPage(next);
   };
 
+  // Ctrl+N starts a new thread from anywhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        open({ kind: "new" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const act = (run: Promise<void>) =>
+    run.then(
+      () => refreshList(),
+      (failure: unknown) => setError(message(failure)),
+    );
+  const actions: ThreadActions = {
+    open: (id) => open({ kind: "thread", id }),
+    rename: (id, title) => {
+      void act(api.renameThread(id, title)).then(() => {
+        if (openId === id) void api.threadView(id).then(setView);
+      });
+    },
+    pin: (id, pinned) => void act(api.pinThread(id, pinned)),
+    archive: (id) => {
+      void act(api.archiveThread(id)).then(() => {
+        if (openId === id) open({ kind: "new" });
+      });
+    },
+    stop: (id) => void act(api.stopThread(id)),
+    openFolder: (id) => void act(api.openThreadFolder(id)),
+  };
+  const sidebarPage = page.kind === "thread" ? null : page.kind;
+
   return (
-    <div className="grid h-screen grid-cols-[16rem_1fr] bg-background text-foreground">
-      <nav className="flex min-h-0 flex-col gap-1 border-r bg-sidebar p-3 text-sidebar-foreground" aria-label="Threads">
-        <div className="flex items-baseline gap-2 px-2 pt-1 pb-3">
-          <h1 className="font-heading text-base font-semibold tracking-tight">Harness</h1>
-          <span className="text-xs text-muted-foreground" data-testid="version">
-            {version ? `v${version}` : ""}
-          </span>
+    <div
+      className={cn(
+        "relative h-screen overflow-hidden text-foreground",
+        // Glass: a tint over the blurred desktop. Without it, the same tone, solid.
+        shell.glass ? "bg-stone-50/78 dark:bg-stone-950/80" : "bg-stone-50 dark:bg-stone-950",
+      )}
+      data-glass={shell.glass}
+    >
+      <SoftLight />
+      <div className="relative grid h-full grid-cols-[16rem_1fr]">
+        <div className="flex min-h-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]">
+          <Sidebar
+            rows={threads}
+            current={openId}
+            page={sidebarPage}
+            version={version}
+            onNew={() => open({ kind: "new" })}
+            onPage={(kind) => open({ kind })}
+            actions={actions}
+          />
         </div>
-        <NavButton current={page.kind === "new"} icon={<IconPlus />} onClick={() => open({ kind: "new" })}>
-          New thread
-        </NavButton>
-        {/* Threads sit under their project, so no thread has to say where it works. */}
-        <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-1 pt-3">
-          {projects(threads).map(({ project, threads: inProject }) => (
-            <div key={project ?? ""} role="group" aria-label={project ? folderName(project) : "No project"}>
-              <p className="truncate px-2 pb-1 text-xs font-medium text-muted-foreground" title={project ?? undefined}>
-                {project ? folderName(project) : "No project"}
-              </p>
-              <ul className="flex flex-col gap-0.5">
-                {inProject.map((thread) => (
-                  <li key={thread.id}>
-                    <button
-                      type="button"
-                      className={navItem}
-                      aria-current={openId === thread.id}
-                      title={thread.provider}
-                      onClick={() => open({ kind: "thread", id: thread.id })}
-                    >
-                      <span className="w-full truncate text-left">{thread.title}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <Separator className="my-2" />
-        <NavButton current={page.kind === "providers"} icon={<IconPlugConnected />} onClick={() => open({ kind: "providers" })}>
-          Providers
-        </NavButton>
-        <NavButton current={page.kind === "settings"} icon={<IconSettings />} onClick={() => open({ kind: "settings" })}>
-          Settings
-        </NavButton>
-        <NavButton current={page.kind === "resources"} icon={<IconCpu />} onClick={() => open({ kind: "resources" })}>
-          Resources
-        </NavButton>
-      </nav>
-      <main className="flex min-h-0 flex-col overflow-y-auto">
+        <div className="relative flex min-h-0 flex-col">
+          {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
+          {/* Pages without a header of their own still get a strip to drag the window by. */}
+          {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
+      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {page.kind === "providers" && <MatrixPage loaded={matrix} probe={probe} onRunProbe={runProbe} />}
         {page.kind === "resources" && (
           <ResourcesPage
@@ -295,6 +303,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         {page.kind === "thread" && view && (
           <ThreadPage
             view={view}
+            headerInset={shell.customFrame}
             error={error}
             choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
             onChoice={(picked) => {
@@ -321,6 +330,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           />
         )}
       </main>
+        </div>
+      </div>
     </div>
   );
 }

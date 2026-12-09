@@ -860,6 +860,9 @@ impl ThreadSession {
             let _ = self.record(ThreadEvent::Error {
                 message: error.to_string(),
             });
+        } else if let Some(notify) = &self.deps.notify {
+            // The sidebar shows the turn running until it hears it stopped.
+            notify(&self.id());
         }
         outcome
     }

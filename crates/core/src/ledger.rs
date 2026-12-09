@@ -71,6 +71,8 @@ impl ThreadStore {
             model: None,
             thought_level: None,
             trust: Trust::default(),
+            pinned: false,
+            archived: false,
         };
         write_meta(&dir, &meta)?;
         Thread::open_dir(dir, meta)
@@ -89,6 +91,52 @@ impl ThreadStore {
             other => other,
         })?;
         Thread::open_dir(dir, meta)
+    }
+
+    /// Spec 61: renames, pins or archives a thread. The file is read again first, so a
+    /// session that holds the thread open keeps its own changes and this one.
+    pub fn update_meta(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut ThreadMeta),
+    ) -> Result<ThreadMeta, LedgerError> {
+        let dir = self.thread_dir(id)?;
+        let mut meta = read_meta(&dir)?;
+        change(&mut meta);
+        write_meta(&dir, &meta)?;
+        Ok(meta)
+    }
+
+    /// One thread's metadata as the file says now.
+    pub fn meta(&self, id: &str) -> Result<ThreadMeta, LedgerError> {
+        read_meta(&self.thread_dir(id)?)
+    }
+
+    /// The ledger's lines of one thread, for its sidebar row.
+    pub fn entries(&self, id: &str) -> Result<Vec<LedgerEntry>, LedgerError> {
+        read_entries(&self.thread_dir(id)?.join(LEDGER))
+    }
+
+    /// The ledger's size in bytes; it only grows, so a cached row is current while it holds.
+    pub fn ledger_len(&self, id: &str) -> Result<u64, LedgerError> {
+        let path = self.thread_dir(id)?.join(LEDGER);
+        match std::fs::metadata(&path) {
+            Ok(metadata) => Ok(metadata.len()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(io(&path)(error)),
+        }
+    }
+
+    fn thread_dir(&self, id: &str) -> Result<PathBuf, LedgerError> {
+        // Ids are generated here; anything with a separator is not one of ours.
+        if id.is_empty() || id.contains(['/', '\\', '.']) {
+            return Err(LedgerError::NoThread(id.to_owned()));
+        }
+        let dir = self.root.join(id);
+        if !dir.join(META).is_file() {
+            return Err(LedgerError::NoThread(id.to_owned()));
+        }
+        Ok(dir)
     }
 
     /// Every thread, newest first. A folder without readable metadata is skipped.
@@ -210,15 +258,24 @@ impl Thread {
 
     /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
     pub fn set_choice(&mut self, choice: ThreadChoice) -> Result<(), LedgerError> {
-        self.meta.model = choice.model;
-        self.meta.thought_level = choice.thought_level;
-        self.meta.trust = choice.trust;
-        write_meta(&self.dir, &self.meta)
+        self.change_meta(|meta| {
+            meta.model = choice.model;
+            meta.thought_level = choice.thought_level;
+            meta.trust = choice.trust;
+        })
     }
 
     pub fn set_session(&mut self, session_id: &str) -> Result<(), LedgerError> {
-        self.meta.session_id = Some(session_id.to_owned());
-        write_meta(&self.dir, &self.meta)
+        self.change_meta(|meta| meta.session_id = Some(session_id.to_owned()))
+    }
+
+    /// Reads the file again before writing, so a rename or pin from the sidebar is kept.
+    fn change_meta(&mut self, change: impl FnOnce(&mut ThreadMeta)) -> Result<(), LedgerError> {
+        let mut meta = read_meta(&self.dir).unwrap_or_else(|_| self.meta.clone());
+        change(&mut meta);
+        write_meta(&self.dir, &meta)?;
+        self.meta = meta;
+        Ok(())
     }
 
     /// Writes the event as the next line and flushes it to disk before returning.
@@ -312,6 +369,35 @@ fn read_entries(path: &Path) -> Result<Vec<LedgerEntry>, LedgerError> {
 mod tests {
     use super::*;
     use harness_contracts::Decision;
+
+    #[test]
+    fn a_sidebar_change_survives_the_open_sessions_own_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ThreadStore::new(dir.path());
+        let mut thread = store.create("Old title", "fake", None).unwrap();
+        let id = thread.meta().id.clone();
+        store
+            .update_meta(&id, |meta| {
+                meta.title = "New title".into();
+                meta.pinned = true;
+            })
+            .unwrap();
+        thread.set_session("s1").unwrap();
+        let meta = store.meta(&id).unwrap();
+        assert_eq!(
+            (meta.title.as_str(), meta.pinned, meta.session_id.as_deref()),
+            ("New title", true, Some("s1"))
+        );
+        thread
+            .append(ThreadEvent::UserMessage { text: "hi".into() })
+            .unwrap();
+        assert_eq!(store.entries(&id).unwrap().len(), 1);
+        assert!(store.ledger_len(&id).unwrap() > 0);
+        assert!(matches!(
+            store.update_meta("../x", |_| {}),
+            Err(LedgerError::NoThread(_))
+        ));
+    }
 
     fn events() -> Vec<ThreadEvent> {
         vec![

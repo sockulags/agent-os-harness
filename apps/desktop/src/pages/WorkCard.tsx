@@ -202,7 +202,7 @@ interface CardProps {
 export function WorkCard({ workers, plan, Item, onStop, className }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   return (
-    <section className={cn("w-72 shrink-0 self-start rounded-2xl border bg-card p-1.5 text-xs shadow-sm", className)} aria-label="Workers">
+    <section className={cn("w-72 shrink-0 self-start rounded-2xl bg-white/60 p-1.5 text-xs shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.06),0_6px_20px_-10px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-white/[0.05] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06)]", className)} aria-label="Workers">
       <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{rows.length > 0 ? progress(rows) : "Task list"}</p>
       {rows.length > 0 && (
         <ul className="flex flex-col gap-0.5">
@@ -270,7 +270,7 @@ export function WorkChip({ workers, plan, Item, onStop, className }: CardProps &
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard workers={workers} plan={plan} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto border-0 shadow-none" />
+        <WorkCard workers={workers} plan={plan} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
       </PopoverContent>
     </Popover>
   );

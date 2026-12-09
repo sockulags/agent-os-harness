@@ -1,5 +1,6 @@
 import type { Api } from "./api";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
@@ -12,7 +13,14 @@ export const previewApi: Api = {
   themeOverride: async () => null,
   defaultTrust: async () => "standard",
   mainAgents: async () => SAMPLE_CHOICES,
-  listThreads: async () => [SAMPLE_META],
+  // `?glass` previews the see-through window; the screenshot script paints a desktop behind it.
+  windowShell: async () => ({ glass: new URLSearchParams(window.location.search).has("glass"), customFrame: true }),
+  listThreads: async () => SAMPLE_ROWS,
+  renameThread: async () => undefined,
+  pinThread: async () => undefined,
+  archiveThread: async () => undefined,
+  stopThread: async () => undefined,
+  openThreadFolder: async () => undefined,
   threadView: async () => SAMPLE_THREAD,
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,

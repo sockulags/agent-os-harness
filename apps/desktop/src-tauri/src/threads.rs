@@ -1,6 +1,7 @@
 //! Commands for the thread view. One thread is open at a time; its turns run in the
 //! background and the UI hears `thread-changed` with the thread's id whenever the ledger grows.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use harness_contracts::{
     CapabilityMatrix, MainAgentChoice, ProviderDefinition, ResourceKind, Resources, Settings,
-    ThreadChoice, ThreadMeta, ThreadView, Trust,
+    ThreadChoice, ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
@@ -17,7 +18,7 @@ use harness_core::session::{
     self, Canceller, CardAnswerer, ChoiceSlot, SessionDeps, ThreadSession, main_agent_choices,
 };
 use harness_core::workers::Workers;
-use harness_core::{paths, probe, providers};
+use harness_core::{paths, probe, providers, sidebar};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CHANGED: &str = "thread-changed";
@@ -42,6 +43,9 @@ pub struct Threads {
     controls: Mutex<Option<Controls>>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
+    /// Sidebar rows by thread, with the ledger size and running flag they were built from. A
+    /// ledger only grows, so only threads that changed are read again.
+    rows: Mutex<HashMap<String, (u64, bool, ThreadRow)>>,
 }
 
 fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
@@ -83,6 +87,7 @@ impl Threads {
             session: Arc::default(),
             controls: Mutex::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
+            rows: Mutex::default(),
         })
     }
 
@@ -103,6 +108,15 @@ impl Threads {
         self.controls
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The open thread's id while its turn or one of its workers runs.
+    fn running_thread(&self) -> Option<String> {
+        let controls = self.controls();
+        let controls = controls.as_ref()?;
+        let running =
+            controls.running.load(Ordering::SeqCst) || !controls.workers.processes().is_empty();
+        running.then(|| controls.id.clone())
     }
 
     fn busy(&self) -> bool {
@@ -173,17 +187,137 @@ pub fn default_trust(threads: Shared<'_>) -> Trust {
     threads.deps().settings.threads.default_trust
 }
 
+/// Spec 61: the sidebar's rows, pinned first, then the latest activity first.
 #[tauri::command]
-pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadMeta>, String> {
-    threads
+pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
+    let deps = threads.deps();
+    let store = deps.store();
+    let fold_before = sidebar::fold_before(
+        std::time::SystemTime::now(),
+        deps.settings.threads.fold_done_after_hours,
+    );
+    let running = threads.running_thread();
+    let metas = store.list().map_err(|error| error.to_string())?;
+    let mut cache = threads
+        .rows
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut rows = Vec::with_capacity(metas.len());
+    for meta in metas {
+        let is_running = running.as_deref() == Some(meta.id.as_str());
+        let length = store.ledger_len(&meta.id).unwrap_or(0);
+        let row = match cache.get(&meta.id) {
+            Some((cached_length, cached_running, row))
+                if *cached_length == length && *cached_running == is_running =>
+            {
+                ThreadRow {
+                    older: row.status == ThreadStatus::Done
+                        && row.last_activity.as_str() < fold_before.as_str(),
+                    meta,
+                    ..row.clone()
+                }
+            }
+            _ => {
+                let entries = store.entries(&meta.id).unwrap_or_default();
+                let row = sidebar::row(meta, &entries, is_running, &fold_before);
+                cache.insert(row.meta.id.clone(), (length, is_running, row.clone()));
+                row
+            }
+        };
+        rows.push(row);
+    }
+    Ok(sidebar::sorted(rows))
+}
+
+fn change_meta(
+    threads: &Threads,
+    id: &str,
+    change: impl FnOnce(&mut ThreadMeta),
+) -> Result<(), String> {
+    let deps = threads.deps();
+    deps.store()
+        .update_meta(id, change)
+        .map_err(|error| error.to_string())?;
+    if let Some(notify) = &deps.notify {
+        notify(id);
+    }
+    Ok(())
+}
+
+/// Spec 61: a new title from the sidebar.
+#[tauri::command]
+pub fn rename_thread(threads: Shared<'_>, id: String, title: String) -> Result<(), String> {
+    let title = title.trim().to_owned();
+    if title.is_empty() {
+        return Err("a thread needs a title".into());
+    }
+    change_meta(&threads, &id, |meta| meta.title = title)
+}
+
+#[tauri::command]
+pub fn pin_thread(threads: Shared<'_>, id: String, pinned: bool) -> Result<(), String> {
+    change_meta(&threads, &id, |meta| meta.pinned = pinned)
+}
+
+/// Spec 61: takes a thread out of the sidebar. A running thread is stopped first.
+#[tauri::command]
+pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
+    if threads.running_thread().as_deref() == Some(id.as_str()) {
+        return Err("stop the thread before you archive it".into());
+    }
+    change_meta(&threads, &id, |meta| meta.archived = true)
+}
+
+/// Spec 61: Stop from the sidebar: the turn, every worker and the agent's process.
+#[tauri::command]
+pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
+    let (canceller, workers) = match threads.controls().as_ref() {
+        Some(controls) if controls.id == id => {
+            (controls.canceller.clone(), controls.workers.clone())
+        }
+        _ => return Ok(()),
+    };
+    for (worker, ..) in workers.processes() {
+        let _ = workers.stop(&worker);
+    }
+    canceller.stop_process().await;
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
+}
+
+/// Spec 61: opens the thread's project folder in the system's file manager.
+#[tauri::command]
+pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String> {
+    let meta = threads
         .deps()
         .store()
-        .list()
-        .map_err(|error| error.to_string())
+        .meta(&id)
+        .map_err(|error| error.to_string())?;
+    let folder = meta.project.ok_or("this thread has no project folder")?;
+    crate::open_folder(std::path::Path::new(&folder))
+}
+
+/// A rename from the sidebar reaches the open session's view without reopening it.
+fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
+    let current = threads.deps().store().meta(&view.meta.id).ok();
+    if let Some(current) = current {
+        view.meta.title = current.title;
+        view.meta.pinned = current.pinned;
+        view.meta.archived = current.archived;
+    }
+    view
 }
 
 #[tauri::command]
 pub async fn thread_view(threads: Shared<'_>, id: String) -> Result<ThreadView, String> {
+    open_view(&threads, id)
+        .await
+        .map(|view| with_current_title(&threads, view))
+}
+
+async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     let open = threads
         .controls()
         .as_ref()

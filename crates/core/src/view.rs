@@ -501,6 +501,8 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            pinned: false,
+            archived: false,
         };
         let entries = vec![
             entry(1, ThreadEvent::UserMessage { text: "hi".into() }),
@@ -583,6 +585,8 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            pinned: false,
+            archived: false,
         };
         let tagged = |seq, worker: &str, event| LedgerEntry {
             worker: Some(worker.into()),
@@ -695,6 +699,8 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            pinned: false,
+            archived: false,
         };
         let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
             id: id.into(),
@@ -777,6 +783,8 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            pinned: false,
+            archived: false,
         };
         let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
             id: id.into(),

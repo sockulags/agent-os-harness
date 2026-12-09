@@ -24,4 +24,12 @@ model: string | null,
 /**
  * The thought level Lucas picked; none keeps the provider's default.
  */
-thoughtLevel: string | null, trust: Trust, };
+thoughtLevel: string | null, trust: Trust, 
+/**
+ * Spec 61: pinned threads come first in their section.
+ */
+pinned: boolean, 
+/**
+ * Spec 61: an archived thread leaves the sidebar; its folder stays.
+ */
+archived: boolean, };
