@@ -7,7 +7,12 @@ import type { WorkerState } from "./WorkerState";
 /**
  * One thing that happened in a thread. The thread view is built from these and nothing else.
  */
-export type ThreadEvent = { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, } | { "type": "agentMessage", text: string, } | { "type": "agentThought", text: string, } | { "type": "toolCall", id: string, title: string, kind: string, status: string, } | { "type": "toolCallUpdate", id: string, status: string | null, title: string | null, } | { "type": "plan", entries: Array<string>, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, } | { "type": "cardAnswer", id: string, answer: string, } | { "type": "turnEnded", stopReason: string, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
+export type ThreadEvent = { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, } | { "type": "agentMessage", text: string, } | { "type": "agentThought", text: string, } | { "type": "toolCall", id: string, title: string, kind: string, status: string, } | { "type": "toolCallUpdate", id: string, status: string | null, title: string | null, } | { "type": "plan", entries: Array<string>, 
+/**
+ * Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
+ * empty in ledgers from before 0.4.2.
+ */
+statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, } | { "type": "cardAnswer", id: string, answer: string, } | { "type": "turnEnded", stopReason: string, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
 /**
  * Spec 59: what the worker does, in plain words, as the main agent named it.
  */

@@ -882,6 +882,11 @@ impl Transcript {
             acp::SessionUpdate::Plan(plan) => {
                 self.flush();
                 (self.record)(ThreadEvent::Plan {
+                    statuses: plan
+                        .entries
+                        .iter()
+                        .map(|entry| plain(&entry.status))
+                        .collect(),
                     entries: plan
                         .entries
                         .into_iter()

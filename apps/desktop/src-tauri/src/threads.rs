@@ -41,6 +41,8 @@ pub struct Threads {
     probing: AtomicBool,
     session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
     controls: Mutex<Option<Controls>>,
+    /// Lucas's messages for the open thread sent while its turn runs; they go as one next turn.
+    queued: Arc<Mutex<Vec<String>>>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
     /// Sidebar rows by thread, with the ledger size and running flag they were built from. A
@@ -86,6 +88,7 @@ impl Threads {
             }),
             session: Arc::default(),
             controls: Mutex::default(),
+            queued: Arc::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
             rows: Mutex::default(),
         })
@@ -135,6 +138,7 @@ impl Threads {
             running: session.running_flag(),
             choice: session.choice_slot().clone(),
         });
+        self.queue().clear();
         let old = self.session.lock().await.replace(session);
         if let Some(old) = old {
             old.close().await;
@@ -144,15 +148,36 @@ impl Threads {
     /// Runs a turn in the background; the UI follows it through `thread-changed`.
     fn run_turn(&self, message: String) {
         let session = Arc::clone(&self.session);
+        let queued = Arc::clone(&self.queued);
         if let Some(controls) = self.controls().as_ref() {
             controls.running.store(true, Ordering::SeqCst);
         }
         tauri::async_runtime::spawn(async move {
-            if let Some(session) = session.lock().await.as_mut() {
+            let mut session = session.lock().await;
+            let Some(session) = session.as_mut() else {
+                return;
+            };
+            let mut message = message;
+            loop {
                 // A failed turn is in the ledger as an error; nothing else to do here.
                 let _ = session.send(&message).await;
+                let waiting: Vec<String> = std::mem::take(
+                    &mut *queued
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                );
+                if waiting.is_empty() {
+                    break;
+                }
+                message = waiting.join("\n\n");
             }
         });
+    }
+
+    fn queue(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.queued
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Spec 28: stops the open thread's agent once it has been idle long enough.
@@ -327,15 +352,23 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
         .map(|controls| controls.id.clone());
     if open.as_deref() == Some(id.as_str()) {
         let running = threads.busy();
+        let queued = threads.queue().clone();
         // While a turn holds the session, the saved state is what the last turn left.
         if let Ok(session) = threads.session.try_lock()
             && let Some(session) = session.as_ref()
         {
-            return session.view().map_err(|error| error.to_string());
+            return session
+                .view()
+                .map(|mut view| {
+                    view.queued = queued;
+                    view
+                })
+                .map_err(|error| error.to_string());
         }
         let mut view =
             session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
         view.turn_running = running;
+        view.queued = queued;
         let waiting = threads
             .controls()
             .as_ref()
@@ -379,8 +412,20 @@ pub async fn start_thread(
 
 #[tauri::command]
 pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> Result<(), String> {
+    let open_id = threads
+        .controls()
+        .as_ref()
+        .map(|controls| controls.id.clone());
     if threads.busy() {
-        return Err("a turn is still running; stop it or wait".into());
+        if open_id.as_deref() != Some(id.as_str()) {
+            return Err("another thread's turn is still running; stop it or wait".into());
+        }
+        // Lucas writes while the agent works: the message waits and goes as the next turn.
+        threads.queue().push(message);
+        if let Some(notify) = &threads.deps().notify {
+            notify(&id);
+        }
+        return Ok(());
     }
     let open = threads
         .controls()
@@ -554,12 +599,10 @@ pub async fn answer_card(
     };
     if let session::Answered::AsMessage(message) = answered {
         if threads.busy() {
-            return Err(
-                "the agent is still finishing its turn; send your answer again when it stops"
-                    .into(),
-            );
+            threads.queue().push(message);
+        } else {
+            threads.run_turn(message);
         }
-        threads.run_turn(message);
     }
     Ok(())
 }

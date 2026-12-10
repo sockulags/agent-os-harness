@@ -360,7 +360,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
   const [draft, setDraft] = useState("");
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
-  const hasWork = view.workers.length > 0 || view.plan.length > 0;
+  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0;
   const itemsRef = useRef<HTMLDivElement>(null);
   // New entries arrive at the bottom; keep them in sight.
   useEffect(() => {
@@ -392,7 +392,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
           {view.meta.title}
         </h2>
         {hasWork && (
-          <WorkChip workers={view.workers} plan={view.plan} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
+          <WorkChip workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
         )}
       </header>
       <div className="flex min-h-0 flex-1">
@@ -412,6 +412,12 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                   Working…
                 </div>
               )}
+              {view.queued.map((text, index) => (
+                <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
+                  <div className="rounded-3xl rounded-br-md bg-primary/40 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{text}</div>
+                  <span className="text-[0.7rem] text-muted-foreground">Sends when this turn ends</span>
+                </div>
+              ))}
             </div>
           </div>
           <footer className="relative px-8 pb-5">
@@ -422,24 +428,25 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
-                  placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}
+                  placeholder={view.turnRunning ? "Add a message; it goes when this turn ends" : "Message the main agent"}
                   onChange={(event) => setDraft(event.target.value)}
                   onKeyDown={(event) => {
-                    // Enter sends; Shift+Enter is a new line, and nothing sends while a turn runs.
+                    // Enter sends, also while a turn runs (the message waits for it); Shift+Enter is a new line.
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      if (!view.turnRunning) send();
+                      send();
                     }
                   }}
                 />
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
                   <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
-                  {view.turnRunning ? (
-                    <Button variant="destructive" size="icon-sm" className="rounded-full" aria-label="Stop" onClick={onStop}>
+                  {view.turnRunning && (
+                    <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={onStop}>
                       <IconPlayerStopFilled />
                     </Button>
-                  ) : (
+                  )}
+                  {(!view.turnRunning || draft.trim()) && (
                     <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!draft.trim()}>
                       <IconArrowUp />
                     </Button>
@@ -459,7 +466,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
         >
           {hasWork && (
             <div className="shrink-0 py-6 pr-6">
-              <WorkCard workers={view.workers} plan={view.plan} Item={WorkerItem} onStop={onStopWorker} />
+              <WorkCard workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} />
             </div>
           )}
         </aside>

@@ -339,10 +339,17 @@ pub fn tools() -> Value {
         },
         {
             "name": "write_task_list",
-            "description": "Write or replace your task list (your plan), one item per step, and show it in the thread. Use it when you have no task tool of your own; begin_stage needs the playbook steps here first.",
+            "description": "Write or replace your task list (your plan) and show it beside the thread. Use it when you have no task tool of your own; begin_stage needs the playbook steps here first. Make each item a short step in plain words (under 80 characters), not the playbook's text. Call it again with the statuses as steps start and finish.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"items": {"type": "array", "items": {"type": "string"}}},
+                "properties": {"items": {"type": "array", "items": {
+                    "type": "object",
+                    "properties": {
+                        "text": {"type": "string"},
+                        "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
+                    },
+                    "required": ["text"],
+                }}},
                 "required": ["items"],
             },
         },

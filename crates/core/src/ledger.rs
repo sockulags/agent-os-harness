@@ -406,6 +406,7 @@ mod tests {
             },
             ThreadEvent::Plan {
                 entries: vec!["playbooks/investigation.md".into(), "Read the code".into()],
+                statuses: vec!["completed".into(), "in_progress".into()],
             },
             ThreadEvent::Gate {
                 rule: "begin-before-edit".into(),

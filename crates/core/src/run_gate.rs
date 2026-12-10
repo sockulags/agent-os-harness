@@ -1053,18 +1053,28 @@ impl ToolHandler for RunHub {
                 }
                 "gate_status" => ToolOutcome::ok(hub.lock().status()),
                 "write_task_list" => {
-                    let entries: Vec<String> = arguments["items"]
+                    // Each item is a string, or {text, status} once steps get done.
+                    let (entries, statuses): (Vec<String>, Vec<String>) = arguments["items"]
                         .as_array()
                         .into_iter()
                         .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect();
+                        .filter_map(|item| match item {
+                            Value::String(text) => Some((text.clone(), "pending".to_owned())),
+                            Value::Object(step) => Some((
+                                step.get("text")?.as_str()?.to_owned(),
+                                step.get("status")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("pending")
+                                    .to_owned(),
+                            )),
+                            _ => None,
+                        })
+                        .unzip();
                     if entries.is_empty() {
                         ToolOutcome::refused("the task list has no items")
                     } else {
                         hub.lock().task_list_written();
-                        (hub.record)(ThreadEvent::Plan { entries });
+                        (hub.record)(ThreadEvent::Plan { entries, statuses });
                         ToolOutcome::ok("task list written. Keep it current.")
                     }
                 }
@@ -1134,7 +1144,7 @@ mod tests {
         assert!(!begun.is_error, "{}", begun.text);
         assert!(events.lock().unwrap().iter().any(|event| matches!(
             event,
-            ThreadEvent::Plan { entries } if entries.len() == 2
+            ThreadEvent::Plan { entries, .. } if entries.len() == 2
         )));
     }
 
