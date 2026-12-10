@@ -10,6 +10,14 @@ pub fn now_utc() -> String {
     format_utc(since.as_secs(), since.subsec_millis())
 }
 
+/// Milliseconds since 1970, now.
+pub fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or_default()
+}
+
 pub fn format_utc(seconds: u64, millis: u32) -> String {
     let (year, month, day) = civil_from_days(i64::try_from(seconds / 86_400).unwrap_or(0));
     let rest = seconds % 86_400;

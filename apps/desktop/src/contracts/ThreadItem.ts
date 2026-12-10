@@ -33,4 +33,20 @@ seconds: number | null, inputTokens: number, outputTokens: number, } | { "type":
 /**
  * Spec 69: Lucas closed it without answering.
  */
-dismissed: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };
+dismissed: boolean, 
+/**
+ * Spec 71: when it was asked.
+ */
+at: string, 
+/**
+ * Spec 71: the option the agent recommends.
+ */
+recommended: string | null, 
+/**
+ * Spec 71: a proposed plan's steps; empty for a plain question.
+ */
+steps: Array<string>, 
+/**
+ * Spec 71: Harness answered with the recommendation after Lucas's time ran out.
+ */
+auto: boolean, } | { "type": "compacted", provider: string, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };

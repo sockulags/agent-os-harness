@@ -30,4 +30,14 @@ notifyButtons: number,
 /**
  * Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
  */
-handoverMessages: number, };
+handoverMessages: number, 
+/**
+ * Spec 71: with trust Auto or Full, a question with a recommended answer gets that answer
+ * after this many minutes without Lucas's. 0 waits for him.
+ */
+autoAnswerMinutes: number, 
+/**
+ * Spec 71: a running thread with no new step for this many minutes shows that it seems
+ * stuck, with Nudge and Stop. 0 turns it off.
+ */
+stallMinutes: number, };

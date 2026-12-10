@@ -70,6 +70,21 @@ struct Entry {
     stop_signal: Arc<Notify>,
     worktree: Option<Worktree>,
     accepted: bool,
+    /// Spec 71: what it was asked, so Lucas can run it again on another model.
+    task: Task,
+    /// Spec 71: Lucas's words for the worker, and what wakes its turn to take them.
+    messages: Vec<String>,
+    message_signal: Arc<Notify>,
+    /// Spec 71: the report when Lucas stopped it to run the task again.
+    stop_note: Option<String>,
+}
+
+#[derive(Clone)]
+struct Task {
+    role: Role,
+    brief: String,
+    title: Option<String>,
+    group: Option<String>,
 }
 
 struct Inner {
@@ -284,6 +299,15 @@ impl Workers {
                 stop_signal: Arc::new(Notify::new()),
                 worktree,
                 accepted: false,
+                task: Task {
+                    role,
+                    brief: brief.to_owned(),
+                    title: title.clone(),
+                    group: group.clone(),
+                },
+                messages: Vec::new(),
+                message_signal: Arc::new(Notify::new()),
+                stop_note: None,
             },
         );
         (context.record)(
@@ -359,11 +383,11 @@ impl Workers {
     }
 
     async fn finish(&self, id: &str, result: Result<String, String>) {
-        let (live, stop_asked) = {
+        let (live, stop_asked, note) = {
             let mut table = self.table();
             match table.get_mut(id) {
-                Some(entry) => (entry.live.take(), entry.stop_asked),
-                None => (None, false),
+                Some(entry) => (entry.live.take(), entry.stop_asked, entry.stop_note.take()),
+                None => (None, false, None),
             }
         };
         if let Some((agent, _)) = live {
@@ -372,7 +396,7 @@ impl Workers {
         let (state, report) = match result {
             _ if stop_asked => (
                 WorkerState::Stopped,
-                "stopped by the main agent or Lucas".into(),
+                note.unwrap_or_else(|| "stopped by the main agent or Lucas".into()),
             ),
             Ok(report) => (WorkerState::Done, report),
             Err(reason) => (WorkerState::Failed, reason),
@@ -486,41 +510,72 @@ impl Workers {
                 model_set,
             });
             let mut transcript = Transcript::new(Arc::clone(&tagged));
-            let stop_signal = self
+            let (stop_signal, message_signal) = self
                 .table()
                 .get(id)
-                .map(|entry| Arc::clone(&entry.stop_signal))
+                .map(|entry| {
+                    (
+                        Arc::clone(&entry.stop_signal),
+                        Arc::clone(&entry.message_signal),
+                    )
+                })
                 .unwrap_or_default();
-            let prompt_call = agent.prompt(&session, prompt);
-            tokio::pin!(prompt_call);
+            let mut text = prompt.to_owned();
             let response = loop {
-                tokio::select! {
-                    biased;
-                    Some(event) = events.recv() => transcript.take(event.notification.update),
-                    response = &mut prompt_call => {
-                        while let Ok(event) = events.try_recv() {
-                            transcript.take(event.notification.update);
+                let response = {
+                let prompt_call = agent.prompt(&session, &text);
+                tokio::pin!(prompt_call);
+                loop {
+                    tokio::select! {
+                        biased;
+                        Some(event) = events.recv() => transcript.take(event.notification.update),
+                        response = &mut prompt_call => {
+                            while let Ok(event) = events.try_recv() {
+                                transcript.take(event.notification.update);
+                            }
+                            break response;
                         }
-                        break response;
-                    }
-                    // Polled after the prompt, so its request is already on the wire.
-                    () = stop_signal.notified() => {
-                        let _ = agent.cancel(&session);
+                        // Polled after the prompt, so its request is already on the wire.
+                        () = stop_signal.notified() => {
+                            let _ = agent.cancel(&session);
+                        }
+                        // Spec 71: Lucas wrote to the worker: its turn stops and takes his words.
+                        () = message_signal.notified() => {
+                            let _ = agent.cancel(&session);
+                        }
                     }
                 }
+                };
+                transcript.flush();
+                let response = response.map_err(|error| error.to_string())?;
+                if let Some(usage) = &response.usage {
+                    tagged(ThreadEvent::Usage {
+                        input_tokens: usage.input_tokens,
+                        output_tokens: usage.output_tokens,
+                    });
+                    if let Some(entry) = self.table().get_mut(id) {
+                        entry.status.input_tokens += usage.input_tokens;
+                        entry.status.output_tokens += usage.output_tokens;
+                    }
+                }
+                let words = match self.table().get_mut(id) {
+                    Some(entry) if !entry.stop_asked => std::mem::take(&mut entry.messages),
+                    _ => Vec::new(),
+                };
+                if words.is_empty() {
+                    break response;
+                }
+                for words in &words {
+                    tagged(ThreadEvent::UserMessage {
+                        text: words.clone(),
+                        attachments: Vec::new(),
+                    });
+                }
+                text = format!(
+                    "Lucas, who follows this thread, writes to you:\n\n{}\n\nTake it into account and go on with your task. Your report still goes to your parent.",
+                    words.join("\n\n")
+                );
             };
-            transcript.flush();
-            let response = response.map_err(|error| error.to_string())?;
-            if let Some(usage) = &response.usage {
-                tagged(ThreadEvent::Usage {
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                });
-                if let Some(entry) = self.table().get_mut(id) {
-                    entry.status.input_tokens = usage.input_tokens;
-                    entry.status.output_tokens = usage.output_tokens;
-                }
-            }
             let stop_reason = serde_json::to_value(response.stop_reason)
                 .ok()
                 .and_then(|value| value.as_str().map(str::to_owned))
@@ -630,6 +685,68 @@ impl Workers {
                 ))
             })
             .collect()
+    }
+
+    /// Spec 71: Lucas's words for a worker. A running worker's turn stops and goes on with
+    /// them; a queued one reads them after its brief.
+    pub fn message(&self, id: &str, text: &str) -> Result<(), String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err("the message is empty".into());
+        }
+        let mut table = self.table();
+        let entry = table
+            .get_mut(id)
+            .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+        if entry.status.state.finished() {
+            return Err(format!(
+                "{id} has finished; run its task again to give it new words"
+            ));
+        }
+        entry.messages.push(text.to_owned());
+        if entry.status.state == WorkerState::Running {
+            entry.message_signal.notify_one();
+        }
+        Ok(())
+    }
+
+    /// Spec 71: Lucas runs a worker's task again, on `model` or the role's. A worker still
+    /// running stops; its report names the new one, so the main agent follows it.
+    pub fn restart(&self, id: &str, model: Option<String>) -> Result<WorkerStatus, String> {
+        let task = self
+            .table()
+            .get(id)
+            .map(|entry| entry.task.clone())
+            .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+        let again = self.delegate_task(
+            task.role.name(),
+            &task.brief,
+            task.title,
+            task.group,
+            Pick {
+                model: model.clone(),
+            },
+        )?;
+        let on = model
+            .or_else(|| again.model.clone())
+            .unwrap_or_else(|| again.provider.clone());
+        let note = format!(
+            "Lucas ran this task again as {} on {on}; wait for that worker instead.",
+            again.id
+        );
+        {
+            let mut table = self.table();
+            if let Some(entry) = table.get_mut(id) {
+                if entry.status.state.finished() {
+                    let report = entry.status.report.take().unwrap_or_default();
+                    entry.status.report = Some(format!("{report}\n\n{note}").trim().to_owned());
+                } else {
+                    entry.stop_note = Some(note);
+                }
+            }
+        }
+        self.stop(id)?;
+        Ok(again)
     }
 
     pub fn stop(&self, id: &str) -> Result<(), String> {
@@ -1192,6 +1309,15 @@ mod tests {
                 stop_signal: Arc::new(Notify::new()),
                 worktree: None,
                 accepted: false,
+                task: Task {
+                    role: Role::Builder,
+                    brief: "b".into(),
+                    title: None,
+                    group: None,
+                },
+                messages: Vec::new(),
+                message_signal: Arc::new(Notify::new()),
+                stop_note: None,
             },
         );
         (dir, workers)

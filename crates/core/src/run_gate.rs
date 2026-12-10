@@ -354,6 +354,11 @@ impl RunGate {
         self.state.reviewer_started = true;
     }
 
+    /// Spec 71: Lucas approved the plan, or it was approved for him.
+    pub fn plan_approved(&mut self) {
+        self.state.plan_approved = true;
+    }
+
     /// Spec 40, the beta's code rule, for a run that changed code.
     fn code_rule(&self, changed: bool) -> Option<String> {
         let missing = self.code_steps_missing();
@@ -813,7 +818,26 @@ impl RunGate {
 /// Shows Lucas a question on a card and waits for his answer.
 pub trait Asker: Send + Sync {
     fn ask(&self, question: String, options: Vec<String>) -> AskFuture;
+
+    /// Spec 71: a card with the agent's recommendation, or a plan's steps.
+    fn ask_card(&self, card: CardRequest) -> AskFuture {
+        self.ask(card.question, card.options)
+    }
 }
+
+/// Spec 71: what a card shows besides its question and options.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CardRequest {
+    pub question: String,
+    pub options: Vec<String>,
+    pub recommended: Option<String>,
+    pub steps: Vec<String>,
+}
+
+/// Spec 71: the answer on a plan card that approves it.
+pub const PLAN_RUN: &str = "Run it";
+const PLAN_LATE: &str = "Lucas has not answered yet; the plan card stays open in the thread. End your turn now: his answer arrives as his next message, and \"Run it\" there approves the plan.";
+const PLAN_FIRST: &str = "Propose your plan with propose_plan first: no worker other than a reader starts until Lucas approved it (gate.planFirst).";
 
 pub type AskFuture = Pin<Box<dyn Future<Output = String> + Send>>;
 
@@ -872,6 +896,24 @@ impl RunHub {
     /// A reviewer worker started; the code rule counts it.
     pub fn reviewer_started(&self) {
         self.0.lock().reviewer_started();
+    }
+
+    /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.
+    pub fn plan_refusal(&self, role: &str) -> Option<&'static str> {
+        let gate = self.0.lock();
+        (gate.config.settings.plan_first && !gate.state().plan_approved && role != "reader")
+            .then_some(PLAN_FIRST)
+    }
+
+    /// Spec 71: marks the plan approved, for a card answered after its tool call returned.
+    /// Holds the gate weakly, since the cards it is handed to belong to the gate.
+    pub fn plan_approver(&self) -> Arc<dyn Fn() + Send + Sync> {
+        let hub = Arc::downgrade(&self.0);
+        Arc::new(move || {
+            if let Some(hub) = hub.upgrade() {
+                hub.lock().plan_approved();
+            }
+        })
     }
 
     /// Writes an event to the thread's ledger.
@@ -1089,19 +1131,85 @@ impl ToolHandler for RunHub {
                         .as_str()
                         .unwrap_or_default()
                         .to_owned();
-                    let options = arguments["options"]
+                    let options: Vec<String> = arguments["options"]
                         .as_array()
                         .into_iter()
                         .flatten()
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect();
+                    // Only one of the options can be recommended.
+                    let recommended = arguments["recommended"]
+                        .as_str()
+                        .filter(|choice| options.iter().any(|option| option == choice))
+                        .map(str::to_owned);
                     let wait =
                         Duration::from_secs(hub.lock().config.settings.question_wait_seconds);
-                    match tokio::time::timeout(wait, hub.asker.ask(question, options)).await {
+                    let card = CardRequest {
+                        question,
+                        options,
+                        recommended,
+                        steps: Vec::new(),
+                    };
+                    match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                         Ok(answer) => ToolOutcome::ok(answer),
                         // The card stays open; Cards sends the late answer as Lucas's next message.
                         Err(_) => ToolOutcome::ok(LATE_ANSWER),
+                    }
+                }
+                "propose_plan" => {
+                    let summary = arguments["summary"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .trim()
+                        .to_owned();
+                    let steps: Vec<String> = arguments["steps"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|step| !step.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    if steps.is_empty() {
+                        ToolOutcome::refused("the plan has no steps")
+                    } else {
+                        // The plan is the task list too, so Lucas sees it beside the thread.
+                        hub.lock().task_list_written();
+                        (hub.record)(ThreadEvent::Plan {
+                            entries: steps.clone(),
+                            statuses: vec!["pending".to_owned(); steps.len()],
+                        });
+                        let wait =
+                            Duration::from_secs(hub.lock().config.settings.question_wait_seconds);
+                        let card = CardRequest {
+                            question: if summary.is_empty() {
+                                "Plan".to_owned()
+                            } else {
+                                summary
+                            },
+                            options: vec![PLAN_RUN.to_owned()],
+                            recommended: Some(PLAN_RUN.to_owned()),
+                            steps,
+                        };
+                        match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
+                            Ok(answer)
+                                if answer == PLAN_RUN || answer == crate::session::DISMISSED =>
+                            {
+                                hub.lock().plan_approved();
+                                ToolOutcome::ok(
+                                    "Lucas approved the plan. Go ahead with it, and keep the task list current.",
+                                )
+                            }
+                            Ok(answer) if answer.is_empty() => {
+                                ToolOutcome::ok("The plan was not approved.")
+                            }
+                            Ok(answer) => ToolOutcome::ok(format!(
+                                "Lucas wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
+                            )),
+                            Err(_) => ToolOutcome::ok(PLAN_LATE),
+                        }
                     }
                 }
                 other => ToolOutcome::refused(format!("no tool named `{other}`")),

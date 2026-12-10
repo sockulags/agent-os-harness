@@ -23,7 +23,20 @@ diffs: Array<FileDiff>, } | { "type": "toolCallUpdate", id: string, status: stri
  * Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
  * empty in ledgers from before 0.4.2.
  */
-statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, } | { "type": "cardAnswer", id: string, answer: string, } | { "type": "turnEnded", stopReason: string, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
+statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, 
+/**
+ * Spec 71: the option the agent recommends; with trust Auto or Full it is the answer
+ * after `threads.autoAnswerMinutes`.
+ */
+recommended?: string | null, 
+/**
+ * Spec 71: a plan the agent proposes, one step per line, before any worker starts.
+ */
+steps?: Array<string>, } | { "type": "cardAnswer", id: string, answer: string, 
+/**
+ * Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
+ */
+auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "context", used: number, size: number, } | { "type": "compacted", provider: string, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
 /**
  * Spec 59: what the worker does, in plain words, as the main agent named it.
  */

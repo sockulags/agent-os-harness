@@ -37,6 +37,9 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     unqueueMessage: vi.fn(async () => "Also check the tests"),
     dismissCard: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
+    messageWorker: vi.fn(async () => undefined),
+    restartWorker: vi.fn(async () => undefined),
+    compactThread: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
     preferences: async () => "",
     savePreferences: async () => undefined,
@@ -245,7 +248,7 @@ describe("thread view", () => {
   });
 
   it("takes a typed answer on a question without options", async () => {
-    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null, dismissed: false };
+    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false };
     const calls = api({ ...SAMPLE_THREAD, items: [card] });
     render(<App api={calls} initial={thread} />);
 
@@ -499,7 +502,7 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("spec 69: a question lists its options one per row, takes a typed answer, and closes", async () => {
-    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false }] });
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.change(within(card).getByLabelText("Your answer"), { target: { value: "Both" } });
@@ -511,8 +514,87 @@ describe("spec 68: media in the thread", () => {
     expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
     cleanup();
 
-    render(<App api={api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: [], answer: "x", dismissed: true }] })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: [], answer: "x", dismissed: true, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] })} initial={thread} />);
     expect(await screen.findByText("Closed without an answer")).toBeTruthy();
+  });
+
+  it("spec 71: a plan card shows its steps, runs on a click, takes a change, and says when it runs on its own", async () => {
+    const plan: ThreadItem = {
+      type: "card",
+      id: "card-p",
+      question: "Fix the postcode",
+      options: ["Run it"],
+      answer: null,
+      dismissed: false,
+      at: new Date(Date.now() - 4 * 60_000).toISOString(),
+      recommended: "Run it",
+      steps: ["Builder: move the check", "Reviewer: review it"],
+      auto: false,
+    };
+    const calls = api({ ...SAMPLE_THREAD, items: [plan] });
+    render(<App api={calls} initial={thread} />);
+    const card = await screen.findByRole("group", { name: "Plan for you" });
+    expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["1.Builder: move the check", "2.Reviewer: review it"]);
+    expect(within(card).getByLabelText("Answers itself").textContent).toBe("Runs on its own in 6 min if you don't answer.");
+    fireEvent.click(within(card).getByRole("button", { name: "Run it" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Run it");
+    fireEvent.change(within(card).getByLabelText("Your answer"), { target: { value: "Skip the reviewer" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Skip the reviewer");
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, items: [{ ...plan, answer: "Run it", auto: true }] })} initial={thread} />);
+    const answered = await screen.findByRole("group", { name: "Answered plan" });
+    expect(answered.textContent).toContain("Answered for you with the recommendation: Run it");
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, autoAnswerMinutes: 0, items: [{ ...plan, steps: [], options: ["A", "B"], recommended: "B" }] })} initial={thread} />);
+    const question = await screen.findByRole("group", { name: "Question for you" });
+    expect(within(question).getByRole("button", { name: /B/ }).textContent).toContain("Recommended");
+    expect(within(question).queryByLabelText("Answers itself")).toBeNull();
+  });
+
+  it("spec 71: Continue after Harness closed mid-turn, Nudge or Stop a thread that seems stuck", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, interrupted: true });
+    render(<App api={calls} initial={thread} />);
+    const interrupted = await screen.findByRole("status", { name: "Interrupted" });
+    fireEvent.click(within(interrupted).getByRole("button", { name: "Continue" }));
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("Continue where you stopped"), []);
+    cleanup();
+
+    const stuck = api({ ...SAMPLE_THREAD, stalled: true, lastActivityAt: new Date(Date.now() - 12 * 60_000).toISOString() });
+    render(<App api={stuck} initial={thread} />);
+    const line = await screen.findByRole("status", { name: "Seems stuck" });
+    expect(line.textContent).toContain("Nothing new for 12 min");
+    fireEvent.click(within(line).getByRole("button", { name: "Nudge" }));
+    expect(stuck.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("If you are stuck"), []);
+    expect(stuck.steerTurn).toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole("button", { name: "Stop" }));
+    expect(stuck.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+    expect(stuck.stopTurn).toHaveBeenCalled();
+  });
+
+  it("spec 71: the context ring opens its numbers and Compact once no turn runs", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Context 42% full" }));
+    expect(await screen.findByText(/84k of 200k tokens/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compact" }));
+    expect(calls.compactThread).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+
+  it("spec 71: Lucas writes to a running worker and runs a task again on another model", async () => {
+    const calls = api();
+    render(<App api={calls} initial={thread} />);
+    await screen.findByRole("region", { name: "Workers" });
+    fireEvent.click(screen.getByRole("button", { name: "Show reviewer w2 on claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Message reviewer w2 on claude" }));
+    fireEvent.change(screen.getByLabelText("Message to w2"), { target: { value: "Look at the tests too" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send to the worker" }));
+    expect(calls.messageWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", "Look at the tests too");
+    fireEvent.click(screen.getByRole("button", { name: "Run w2 again" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Same model" }));
+    expect(calls.restartWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", null);
   });
 
   it("spec 69: shows the words on their way and what the turn is doing", async () => {
@@ -542,7 +624,7 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("spec 70: 1–9 answer the open question and Esc closes it", async () => {
-    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false }] });
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     await screen.findByRole("group", { name: "Question for you" });
     fireEvent.keyDown(document.body, { key: "2" });

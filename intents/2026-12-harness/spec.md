@@ -453,6 +453,21 @@ settings page, and every change can be undone.
     tokens. Lucas can hand the thread to another main agent: a new session that first reads
     the latest `threads.handoverMessages` (30) messages; the run and its workers stay. Pasted
     text of `media.pasteAsFileLines` (40) lines or more goes as a text file.
+71. Plan, context and steering (Lucas, 2026-12-10, round three). Before it delegates any
+    worker but a reader, the main agent shows its plan with `propose_plan`: a card with the
+    steps, which also become the task list. "Run it" approves it; any other answer is the
+    change Lucas wants. With `gate.planFirst` (on) the gate refuses `delegate` of other roles
+    until the run's plan is approved. A question can name the option the agent recommends;
+    with trust Auto or Full, an open question with a recommendation is answered with it after
+    `threads.autoAnswerMinutes` (10), and the card says it was answered for him. A small ring
+    in the composer fills with the main agent's context, as its `usage_update` reports it; a
+    click shows the numbers and, when no turn or worker runs, Compact: the main agent goes on
+    in a fresh session of the same provider that reads the latest messages and the task list
+    first. In the work card Lucas can write to a running worker (its turn stops and goes on
+    with his words) and run a worker's task again, on the same or another model; the earlier
+    worker stops and its report names the new one. A turn or workers that Harness closed show
+    Continue. A running thread with no new line in the ledger for `threads.stallMinutes` (10)
+    shows that it may be stuck, with Nudge and Stop, and notifies once.
 
 ## Ground truth: phase 3
 

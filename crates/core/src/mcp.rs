@@ -361,6 +361,7 @@ pub fn tools() -> Value {
                 "properties": {
                     "question": {"type": "string", "description": "The question alone, without the choices."},
                     "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, each a short label."},
+                    "recommended": {"type": "string", "description": "The option you recommend, exactly as in options. When Lucas lets the thread run on its own, it becomes the answer if he does not answer in time."},
                 },
                 "required": ["question"],
             },
@@ -372,6 +373,18 @@ pub fn tools() -> Value {
 pub fn thread_tools() -> Value {
     let mut all = tools();
     let more = json!([
+        {
+            "name": "propose_plan",
+            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. Unless gate.planFirst is off, only readers can be delegated before he approves. \"Run it\" approves; any other answer is the change he wants, so revise the plan and propose it again.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string", "description": "One sentence on what you will do, in plain words."},
+                    "steps": {"type": "array", "items": {"type": "string"}, "description": "The steps in order, each short and plain, naming who does it when a worker does (such as \"Builder (Codex): fix the form and add a test\")."},
+                },
+                "required": ["summary", "steps"],
+            },
+        },
         {
             "name": "delegate",
             "description": "Start a worker for one task and get its id at once. The worker gets the beta's worker.md and its role's file before your brief. Roles: reader, builder, verifier, reviewer, judge.",

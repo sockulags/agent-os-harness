@@ -374,6 +374,18 @@ impl Agent {
             }));
             return;
         }
+        if let Some(rest) = text.strip_prefix("context ") {
+            let mut numbers = rest
+                .split_whitespace()
+                .filter_map(|word| word.parse::<u64>().ok());
+            let (used, size) = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+            self.send(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {"sessionId": session, "update": {"sessionUpdate": "usage_update", "used": used, "size": size}},
+            }));
+            return;
+        }
         if text == "which images" {
             let answer = format!("images: {}", self.images);
             self.update(&session, "agent_message_chunk", &answer);

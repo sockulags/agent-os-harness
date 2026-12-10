@@ -35,4 +35,9 @@ workerQuestions: boolean,
  * so the work goes to builders and its context stays short. Evidence and plans it may
  * still write.
  */
-orchestrateOnly: boolean, };
+orchestrateOnly: boolean, 
+/**
+ * Spec 71: the main agent proposes its plan with `propose_plan`, and no worker starts
+ * until Lucas approved it (or, with trust Auto or Full, until it was approved for him).
+ */
+planFirst: boolean, };

@@ -34,6 +34,10 @@ read: Array<string>,
  */
 reviewerStarted: boolean, 
 /**
+ * Spec 71: Lucas approved the plan the agent proposed in this run.
+ */
+planApproved: boolean, 
+/**
  * Follow-up prompts sent in a row for unmet rules.
  */
 followUps: number, };
