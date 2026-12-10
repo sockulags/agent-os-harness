@@ -881,6 +881,7 @@ impl Transcript {
                 self.flush();
                 (self.record)(ThreadEvent::ToolCall {
                     id: call.tool_call_id.0.to_string(),
+                    diffs: crate::media::diffs_of(&call.content, None),
                     title: call.title,
                     kind: plain(&call.kind),
                     status: plain(&call.status),
@@ -891,6 +892,12 @@ impl Transcript {
                 (self.record)(ThreadEvent::ToolCallUpdate {
                     id: update.tool_call_id.0.to_string(),
                     status: update.fields.status.as_ref().map(plain),
+                    diffs: update
+                        .fields
+                        .content
+                        .as_deref()
+                        .map(|content| crate::media::diffs_of(content, None))
+                        .unwrap_or_default(),
                     title: update.fields.title,
                 });
             }

@@ -1,8 +1,8 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    Decision, LedgerEntry, PlanStep, Role, RunState, StepStatus, SubagentRow, ThreadEvent,
-    ThreadItem, ThreadMeta, ThreadView, WorkerRow, WorkerState,
+    Decision, FileDiff, LedgerEntry, MediaSettings, PlanStep, Role, RunState, StepStatus,
+    SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow, WorkerState,
 };
 
 /// A transcript being folded: the items, the latest task list and the tokens spent.
@@ -126,8 +126,40 @@ fn fold_turn(turn: Vec<ThreadItem>) -> Vec<ThreadItem> {
         });
     }
     items.extend(kept);
+    if let Some(ThreadItem::Agent { diffs, .. }) = &mut reply {
+        *diffs = turn_diffs(&items);
+    }
     items.extend(reply);
     items
+}
+
+/// Spec 68: the files a turn changed, one entry per file in first-change order.
+fn turn_diffs(items: &[ThreadItem]) -> Vec<FileDiff> {
+    let mut merged: Vec<FileDiff> = Vec::new();
+    let steps = items.iter().flat_map(|item| match item {
+        ThreadItem::Turn { items, .. } => items.iter().collect::<Vec<_>>(),
+        other => vec![other],
+    });
+    let tools = steps.flat_map(|item| match item {
+        ThreadItem::Activity { steps, .. } => steps.iter().collect::<Vec<_>>(),
+        other => vec![other],
+    });
+    for tool in tools {
+        let ThreadItem::Tool { diffs, .. } = tool else {
+            continue;
+        };
+        for change in diffs {
+            match merged.iter_mut().find(|known| known.path == change.path) {
+                Some(known) => {
+                    known.added += change.added;
+                    known.removed += change.removed;
+                    known.patch = format!("{}\n{}", known.patch, change.patch);
+                }
+                None => merged.push(change.clone()),
+            }
+        }
+    }
+    merged
 }
 
 /// What a folded turn's line says: its steps counted as an activity line does, plus refusals.
@@ -215,14 +247,31 @@ impl Fold {
 
     fn take(&mut self, event: ThreadEvent) {
         let item = match event {
-            ThreadEvent::UserMessage { text } => ThreadItem::User { text },
-            ThreadEvent::AgentMessage { text } => ThreadItem::Agent { text },
+            ThreadEvent::UserMessage { text, attachments } => {
+                ThreadItem::User { text, attachments }
+            }
+            ThreadEvent::AgentMessage { text } => ThreadItem::Agent {
+                text,
+                media: Vec::new(),
+                diffs: Vec::new(),
+            },
+            ThreadEvent::Media { groups } => {
+                let last = self.items.iter_mut().rev().find_map(|item| match item {
+                    ThreadItem::Agent { media, .. } => Some(media),
+                    _ => None,
+                });
+                if let Some(media) = last {
+                    media.extend(groups);
+                }
+                return;
+            }
             ThreadEvent::AgentThought { text } => ThreadItem::Thought { text },
             ThreadEvent::ToolCall {
                 id,
                 title,
                 kind,
                 status,
+                diffs,
             } => {
                 if let Some(helper) = self.subagents.iter_mut().find(|helper| helper.id == id) {
                     helper.status = StepStatus::from_acp(&status);
@@ -232,6 +281,7 @@ impl Fold {
                     title,
                     kind,
                     status,
+                    diffs,
                 }
             }
             ThreadEvent::Subagent { id, title } => {
@@ -242,7 +292,12 @@ impl Fold {
                 });
                 return;
             }
-            ThreadEvent::ToolCallUpdate { id, status, title } => {
+            ThreadEvent::ToolCallUpdate {
+                id,
+                status,
+                title,
+                diffs,
+            } => {
                 if let (Some(helper), Some(status)) = (
                     self.subagents.iter_mut().find(|helper| helper.id == id),
                     &status,
@@ -262,17 +317,22 @@ impl Fold {
                             id: known,
                             title: known_title,
                             status: known_status,
+                            diffs: known_diffs,
                             ..
-                        } if *known == id => Some((known_title, known_status)),
+                        } if *known == id => Some((known_title, known_status, known_diffs)),
                         _ => None,
                     });
                 match earlier {
-                    Some((known_title, known_status)) => {
+                    Some((known_title, known_status, known_diffs)) => {
                         if let Some(title) = title {
                             *known_title = title;
                         }
                         if let Some(status) = status {
                             *known_status = status;
+                        }
+                        // An update with content replaces the call's content (ACP).
+                        if !diffs.is_empty() {
+                            *known_diffs = diffs;
                         }
                         return;
                     }
@@ -281,6 +341,7 @@ impl Fold {
                         title: title.unwrap_or_default(),
                         kind: String::new(),
                         status: status.unwrap_or_default(),
+                        diffs,
                     },
                 }
             }
@@ -502,6 +563,7 @@ pub fn thread_view(
         run,
         turn_running,
         queued: Vec::new(),
+        thumbnails: MediaSettings::default().thumbnails,
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,
     }
@@ -536,7 +598,13 @@ mod tests {
             archived: false,
         };
         let entries = vec![
-            entry(1, ThreadEvent::UserMessage { text: "hi".into() }),
+            entry(
+                1,
+                ThreadEvent::UserMessage {
+                    text: "hi".into(),
+                    attachments: Vec::new(),
+                },
+            ),
             entry(
                 2,
                 ThreadEvent::ToolCall {
@@ -544,6 +612,7 @@ mod tests {
                     title: "Read file".into(),
                     kind: "read".into(),
                     status: "pending".into(),
+                    diffs: Vec::new(),
                 },
             ),
             entry(
@@ -552,6 +621,7 @@ mod tests {
                     id: "c1".into(),
                     status: Some("completed".into()),
                     title: None,
+                    diffs: Vec::new(),
                 },
             ),
             entry(
@@ -595,6 +665,7 @@ mod tests {
                     title: "Read file".into(),
                     kind: "read".into(),
                     status: "completed".into(),
+                    diffs: Vec::new()
                 }],
             }
         );
@@ -628,6 +699,7 @@ mod tests {
                 1,
                 ThreadEvent::UserMessage {
                     text: "build it".into(),
+                    attachments: Vec::new(),
                 },
             ),
             entry(
@@ -690,7 +762,8 @@ mod tests {
         assert_eq!(
             view.items,
             vec![ThreadItem::User {
-                text: "build it".into()
+                text: "build it".into(),
+                attachments: Vec::new()
             }]
         );
         assert_eq!(view.workers.len(), 2);
@@ -702,7 +775,9 @@ mod tests {
         assert_eq!(
             builder.items,
             vec![ThreadItem::Agent {
-                text: "done".into()
+                text: "done".into(),
+                media: Vec::new(),
+                diffs: Vec::new()
             }]
         );
         assert_eq!((builder.input_tokens, builder.output_tokens), (7, 3));
@@ -738,6 +813,7 @@ mod tests {
             title: format!("{kind} {id}"),
             kind: kind.into(),
             status: "completed".into(),
+            diffs: Vec::new(),
         };
         let gate = |decision| ThreadEvent::Gate {
             rule: "edit".into(),
@@ -746,7 +822,10 @@ mod tests {
             reason: "because".into(),
         };
         let events = vec![
-            ThreadEvent::UserMessage { text: "go".into() },
+            ThreadEvent::UserMessage {
+                text: "go".into(),
+                attachments: Vec::new(),
+            },
             ThreadEvent::Plan {
                 entries: vec!["one".into()],
                 statuses: Vec::new(),
@@ -772,6 +851,7 @@ mod tests {
                 id: "a1".into(),
                 status: Some("completed".into()),
                 title: None,
+                diffs: Vec::new(),
             },
             ThreadEvent::Plan {
                 entries: vec!["one".into(), "two".into()],
@@ -843,6 +923,7 @@ mod tests {
             title: format!("{kind} {id}"),
             kind: kind.into(),
             status: "completed".into(),
+            diffs: Vec::new(),
         };
         let harness = |name: &str| ThreadEvent::ToolUse {
             tool: name.into(),
@@ -850,7 +931,10 @@ mod tests {
             result: "ok".into(),
         };
         let events = vec![
-            ThreadEvent::UserMessage { text: "go".into() },
+            ThreadEvent::UserMessage {
+                text: "go".into(),
+                attachments: Vec::new(),
+            },
             ThreadEvent::AgentThought { text: "hm".into() },
             harness("delegate"),
             harness("delegate"),
@@ -876,6 +960,7 @@ mod tests {
             },
             ThreadEvent::UserMessage {
                 text: "more".into(),
+                attachments: Vec::new(),
             },
             tool("x1", "execute"),
         ];
@@ -889,8 +974,8 @@ mod tests {
             .items
             .iter()
             .map(|item| match item {
-                ThreadItem::User { text } => format!("user {text}"),
-                ThreadItem::Agent { text } => format!("agent {text}"),
+                ThreadItem::User { text, .. } => format!("user {text}"),
+                ThreadItem::Agent { text, .. } => format!("agent {text}"),
                 ThreadItem::Turn { summary, items } => format!("turn {summary} ({})", items.len()),
                 ThreadItem::Activity { summary, .. } => format!("activity {summary}"),
                 ThreadItem::Error { .. } => "error".to_owned(),
@@ -908,6 +993,106 @@ mod tests {
                 "user more",
                 "activity ran 1 command",
             ]
+        );
+    }
+
+    #[test]
+    fn spec_68_media_joins_its_message_and_a_turns_diffs_join_its_last_message() {
+        use harness_contracts::{MediaFile, MediaGroup, MediaKind};
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            thought_level: None,
+            trust: Default::default(),
+            pinned: false,
+            archived: false,
+        };
+        let shot = MediaFile {
+            path: "C:/shots/a.png".into(),
+            kind: MediaKind::Image,
+            bytes: 3,
+        };
+        let change = |added, patch: &str| FileDiff {
+            path: "src/a.ts".into(),
+            added,
+            removed: 1,
+            patch: patch.into(),
+        };
+        let events = vec![
+            ThreadEvent::UserMessage {
+                text: "look".into(),
+                attachments: vec![shot.clone()],
+            },
+            ThreadEvent::ToolCall {
+                id: "e1".into(),
+                title: "Edit src/a.ts".into(),
+                kind: "edit".into(),
+                status: "pending".into(),
+                diffs: Vec::new(),
+            },
+            ThreadEvent::ToolCallUpdate {
+                id: "e1".into(),
+                status: Some("completed".into()),
+                title: None,
+                diffs: vec![change(2, "+one")],
+            },
+            ThreadEvent::AgentMessage {
+                text: "first".into(),
+            },
+            ThreadEvent::ToolCall {
+                id: "e2".into(),
+                title: "Edit src/a.ts".into(),
+                kind: "edit".into(),
+                status: "completed".into(),
+                diffs: vec![change(1, "+two")],
+            },
+            ThreadEvent::AgentMessage {
+                text: "see shots".into(),
+            },
+            ThreadEvent::Media {
+                groups: vec![MediaGroup {
+                    folder: Some("C:/shots".into()),
+                    files: vec![shot.clone()],
+                    total: 1,
+                }],
+            },
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        ];
+        let entries: Vec<LedgerEntry> = events
+            .into_iter()
+            .enumerate()
+            .map(|(index, event)| entry(index as u64 + 1, event))
+            .collect();
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        let ThreadItem::User { attachments, .. } = &view.items[0] else {
+            panic!("a user message first");
+        };
+        assert_eq!(attachments, &[shot]);
+        let reply = view
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ThreadItem::Agent { text, media, diffs } => Some((text, media, diffs)),
+                _ => None,
+            })
+            .expect("the turn's last message stays in view");
+        assert_eq!(reply.0, "see shots");
+        assert_eq!(reply.1.len(), 1);
+        assert_eq!(
+            reply.2,
+            &[FileDiff {
+                path: "src/a.ts".into(),
+                added: 3,
+                removed: 2,
+                patch: "+one\n+two".into(),
+            }]
         );
     }
 }

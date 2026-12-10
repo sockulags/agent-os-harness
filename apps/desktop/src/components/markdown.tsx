@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 
 /** A fenced block: dark, with its file or language as a tab, a copy button, and diff lines tinted. */
-function CodeBlock({ language, file, code }: { language: string; file: string | null; code: string }) {
+export function CodeBlock({ language, file, code }: { language: string; file: string | null; code: string }) {
   const [copied, setCopied] = useState(false);
   const diff = language === "diff";
   const copy = () => {

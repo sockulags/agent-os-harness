@@ -7,6 +7,7 @@ pub mod folders;
 pub mod ledger;
 pub mod matrix;
 pub mod mcp;
+pub mod media;
 pub mod paths;
 pub mod preferences;
 pub mod probe;

@@ -409,6 +409,21 @@ settings page, and every change can be undone.
     value, edited in place and saved on Enter with the reason "Changed in settings"; a refused
     value stays in the row with why. Defaults are muted. Locked keys, the pickers (on Providers)
     and file paths are not shown. The history of changes, with Undo, is folded away at the end.
+68. Media in the thread. When the agent's message names an existing image, video or folder of
+    images (an absolute path, or one relative to the project), the images show under the
+    message: one image on its own, larger (never above its own size); several as a row of
+    thumbnails (`media.thumbnails`, 4) and "+N" for the rest. A folder lists at most
+    `media.folderLimit` (200) of its images. Other named files with an extension in
+    `media.fileExtensions` show as a row with name and size that opens the file in Windows'
+    own app. Image blocks the agent sends are saved under `~/.harness/media` and shown the same
+    way. A click opens a viewer over the window: the path, "n / total", arrows and the arrow
+    keys, Show in folder, Copy path, Esc. Edits the agent made in a turn (ACP diffs) show
+    under its last message, one folded line per file with its added and removed line counts,
+    that opens to the diff. Lucas adds images and files to a message by pasting, dropping or
+    the paperclip (at most `media.attachmentMaxMb`, 20 MB each); they are saved under
+    `~/.harness/media`, show above his bubble, and reach the agent as image blocks when it
+    accepts them and as paths otherwise. The app serves only files the thread view names, and
+    links stay plain links with no web preview.
 
 ## Ground truth: phase 3
 

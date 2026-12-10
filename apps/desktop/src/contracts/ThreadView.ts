@@ -29,4 +29,8 @@ turnRunning: boolean,
 /**
  * Lucas's messages sent during the running turn; the next turn takes them together.
  */
-queued: Array<string>, inputTokens: number, outputTokens: number, };
+queued: Array<string>, 
+/**
+ * Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
+ */
+thumbnails: number, inputTokens: number, outputTokens: number, };

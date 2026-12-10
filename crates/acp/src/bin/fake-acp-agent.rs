@@ -19,11 +19,15 @@
 //!   values `standard` (the default) and `strong`.
 //! - `which effort`: answers `effort: <value>`; sessions also offer an `effort` option in the
 //!   `thought_level` category: `low`, `medium` (the default), `high`.
+//! - `diff <path>`: reports an edit of the file as a completed tool call with a diff (one line
+//!   becomes two lines), without writing it.
+//! - `image`: sends a small PNG as an image block.
+//! - `which images`: answers `images: <n>`, the image blocks in the prompt.
 //! - `which servers`: answers `servers: <name> (<type>), ...` for the MCP servers of
 //!   `session/new`.
 //! - anything else: answers "echo: <prompt>".
 //!
-//! A prompt with a blank line runs only its last block, line by line, in one turn: that is the
+//! A prompt with a blank line runs only its last block (before an "Attached by Lucas:" list), line by line, in one turn: that is the
 //! message after the preamble Harness puts first. A line `wait` there ends the steps and leaves
 //! the turn open until it is cancelled.
 //!
@@ -152,6 +156,8 @@ struct Agent {
     sessions_started: u64,
     sessions: HashMap<String, Session>,
     waiting: Option<Value>,
+    /// Image blocks in the prompt being answered.
+    images: usize,
 }
 
 impl Agent {
@@ -308,7 +314,17 @@ impl Agent {
         }
         // A prompt Harness built ends with Lucas's message after a blank line; each of its lines
         // is one step of the turn.
-        let message = text.rsplit("\n\n").next().unwrap_or_default().to_owned();
+        self.images = params["prompt"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|block| block["type"] == "image")
+            .count();
+        let message = text
+            .rsplit("\n\n")
+            .find(|block| !block.starts_with("Attached by Lucas:"))
+            .unwrap_or_default()
+            .to_owned();
         let lines: Vec<&str> = message
             .lines()
             .map(str::trim)
@@ -329,6 +345,38 @@ impl Agent {
         let session = session.to_owned();
         if let Some(said) = text.strip_prefix("say ") {
             self.update(&session, "agent_message_chunk", said);
+            return;
+        }
+        if let Some(path) = text.strip_prefix("diff ") {
+            self.send(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {"sessionId": session, "update": {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": format!("diff-{path}"),
+                    "title": format!("Edit {path}"),
+                    "kind": "edit",
+                    "status": "completed",
+                    "content": [{"type": "diff", "path": path, "oldText": "one\n", "newText": "uno\ndos\n"}],
+                }},
+            }));
+            return;
+        }
+        if text == "image" {
+            self.send(&json!({
+                "jsonrpc": "2.0",
+                "method": "session/update",
+                "params": {"sessionId": session, "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    // The PNG signature: enough for a file the thread shows.
+                    "content": {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="},
+                }},
+            }));
+            return;
+        }
+        if text == "which images" {
+            let answer = format!("images: {}", self.images);
+            self.update(&session, "agent_message_chunk", &answer);
             return;
         }
         if let Some(path) = text.strip_prefix("write ") {
@@ -519,7 +567,7 @@ impl Agent {
                     id,
                     json!({
                         "protocolVersion": 1,
-                        "agentCapabilities": {"loadSession": true, "mcpCapabilities": {"http": true}},
+                        "agentCapabilities": {"loadSession": true, "mcpCapabilities": {"http": true}, "promptCapabilities": {"image": true}},
                         "authMethods": [],
                         "agentInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
                     }),
@@ -671,6 +719,7 @@ fn main() {
         sessions_started: 0,
         sessions: HashMap::new(),
         waiting: None,
+        images: 0,
     };
     agent.run();
 }

@@ -176,7 +176,7 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
         .into_iter()
         .map(|entry| entry.event)
         .collect();
-    assert!(matches!(&events[0], ThreadEvent::UserMessage { text } if text == INVESTIGATION));
+    assert!(matches!(&events[0], ThreadEvent::UserMessage { text, .. } if text == INVESTIGATION));
     assert!(
         matches!(&events[1], ThreadEvent::SessionStarted { mode: Some(mode), .. } if mode == "default")
     );
@@ -484,4 +484,101 @@ async fn spec_58_a_choice_made_in_the_thread_holds_from_the_next_turn() {
         .filter(|text| text.starts_with("model:"))
         .collect();
     assert_eq!(replies, ["model: standard", "model: strongeffort: high"]);
+}
+
+#[tokio::test]
+async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_view() {
+    use harness_contracts::{MediaKind, ThreadItem};
+    let world = World::new();
+    let deps = world.harness().await;
+    std::fs::write(world.project.join("shot.png"), b"png").unwrap();
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say hello",
+    )
+    .await
+    .unwrap();
+    let attached = harness_core::media::save(&deps.home, "mine.png", b"png", 1).unwrap();
+    session
+        .send_with(
+            "say look\nimage\nwhich images\ndiff README.md\nsay see shot.png and README.md",
+            vec![attached.clone()],
+        )
+        .await
+        .unwrap();
+    let events: Vec<ThreadEvent> = deps
+        .store()
+        .open(&session.id())
+        .unwrap()
+        .replay()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect();
+    assert!(events.iter().any(|event| matches!(
+        event,
+        ThreadEvent::UserMessage { attachments, .. } if attachments == std::slice::from_ref(&attached)
+    )));
+    assert!(
+        events.iter().any(
+            |event| matches!(event, ThreadEvent::AgentMessage { text } if text == "images: 1")
+        )
+    );
+
+    let view = session.view().unwrap();
+    let agent = |wanted: &str| {
+        view.items
+            .iter()
+            .find_map(|item| match item {
+                ThreadItem::Agent { text, media, diffs } if text == wanted => {
+                    Some((media.clone(), diffs.clone()))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{wanted} is in view: {:#?}", view.items))
+    };
+    let (media, diffs) = agent("see shot.png and README.md");
+    let names: Vec<String> = media[0]
+        .files
+        .iter()
+        .map(|file| {
+            Path::new(&file.path)
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(names, ["shot.png", "README.md"]);
+    assert_eq!(
+        (diffs.len(), diffs[0].added, diffs[0].removed),
+        (1, 2, 1),
+        "{diffs:?}"
+    );
+    // The agent's own image is saved under ~/.harness/media and joins the message before it.
+    let all_media: Vec<_> = view
+        .items
+        .iter()
+        .flat_map(|item| match item {
+            ThreadItem::Turn { items, .. } => items.clone(),
+            other => vec![other.clone()],
+        })
+        .flat_map(|item| match item {
+            ThreadItem::Agent { media, .. } => media,
+            _ => Vec::new(),
+        })
+        .flat_map(|group| group.files)
+        .collect();
+    assert!(all_media.iter().any(|file| file.kind == MediaKind::Image
+        && Path::new(&file.path).starts_with(deps.home.join("media"))));
+
+    let stranger = harness_contracts::MediaFile {
+        path: world.project.join("shot.png").display().to_string(),
+        kind: MediaKind::Image,
+        bytes: 3,
+    };
+    assert!(session.send_with("say hi", vec![stranger]).await.is_err());
+    session.close().await;
 }

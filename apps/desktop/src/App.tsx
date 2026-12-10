@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Api } from "./api";
 import grain from "./assets/grain.svg";
@@ -58,6 +58,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
   const [resources, setResources] = useState<Resources | null>(null);
+  const media = useMemo(
+    () => ({
+      src: (path: string) => api.mediaSrc(path),
+      open: (path: string) => void api.openMedia(path).catch((failure: unknown) => setError(message(failure))),
+      reveal: (path: string) => void api.revealMedia(path).catch((failure: unknown) => setError(message(failure))),
+    }),
+    [api],
+  );
 
   const refreshList = useCallback(() => {
     api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
@@ -288,10 +296,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
                 (failure: unknown) => setError(message(failure)),
               );
             }}
-            onSend={(text) => {
+            onSend={(text, attachments) => {
               setError(null);
-              api.sendMessage(page.id, text).catch((failure: unknown) => setError(message(failure)));
+              api.sendMessage(page.id, text, attachments).catch((failure: unknown) => setError(message(failure)));
             }}
+            onAttach={(file) => api.saveAttachment(file)}
+            media={media}
             onStop={() => void api.stopTurn()}
             onAnswer={(card, answer) => {
               setError(null);

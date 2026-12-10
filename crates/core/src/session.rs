@@ -12,11 +12,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
-    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, ModelOption,
-    ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase, RunRecord, RunState,
+    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, MediaFile, MediaGroup,
+    ModelOption, ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase, RunRecord, RunState,
     SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -76,12 +78,14 @@ fn close_orphan_workers(thread: &mut Thread) -> Result<u64, SessionError> {
 
 pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
     let thread = deps.store().open(id)?;
-    Ok(crate::view::thread_view(
+    let mut view = crate::view::thread_view(
         thread.meta().clone(),
         &thread.replay()?,
         thread.run_state()?.unwrap_or_default(),
         false,
-    ))
+    );
+    view.thumbnails = deps.settings.media.thumbnails;
+    Ok(view)
 }
 
 /// What every thread session shares.
@@ -615,6 +619,8 @@ pub struct ThreadSession {
     /// The preferences text the agent last got, so a change goes out once.
     preferences_sent: Option<String>,
     choice: ChoiceSlot,
+    /// The agent takes image blocks in a prompt (ACP prompt capabilities).
+    images: bool,
 }
 
 /// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
@@ -656,6 +662,38 @@ fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
     thread
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The prompt's blocks: the text with every attachment's path listed, then the images as image
+/// blocks when the agent takes them, so it can both see them and refer to the files.
+fn prompt_blocks(text: &str, attachments: &[MediaFile], images: bool) -> Vec<acp::ContentBlock> {
+    let mut text = text.to_owned();
+    if !attachments.is_empty() {
+        text.push_str("\n\nAttached by Lucas:");
+        for file in attachments {
+            text.push_str(&format!("\n- {}", file.path));
+        }
+    }
+    let mut blocks = vec![acp::ContentBlock::Text(acp::TextContent::new(text))];
+    if images {
+        for file in attachments {
+            let mime = crate::media::mime_of(Path::new(&file.path));
+            // The image types every provider's model reads; others go as their path only.
+            if !matches!(
+                mime,
+                "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+            ) {
+                continue;
+            }
+            if let Ok(bytes) = std::fs::read(&file.path) {
+                blocks.push(acp::ContentBlock::Image(acp::ImageContent::new(
+                    STANDARD.encode(bytes),
+                    mime,
+                )));
+            }
+        }
+    }
+    blocks
 }
 
 fn text_of(block: &acp::ContentBlock) -> Option<&str> {
@@ -893,6 +931,7 @@ impl ThreadSession {
             settings_stamp,
             preferences_sent: None,
             choice: ChoiceSlot::default(),
+            images: false,
         })
     }
 
@@ -946,6 +985,24 @@ impl ThreadSession {
 
     /// Lucas's next message in the thread.
     pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
+        self.send_with(message, Vec::new()).await
+    }
+
+    /// Spec 68: a message with the files Lucas attached. Each must be one `media::save` wrote.
+    pub async fn send_with(
+        &mut self,
+        message: &str,
+        attachments: Vec<MediaFile>,
+    ) -> Result<TurnOutcome, SessionError> {
+        if let Some(stranger) = attachments
+            .iter()
+            .find(|file| !crate::media::is_saved(&self.deps.home, file))
+        {
+            return Err(SessionError::Settings(format!(
+                "{} was not attached through Harness, so it is not sent",
+                stranger.path
+            )));
+        }
         self.reload_settings();
         self.apply_choice().await?;
         if self.hub.state().phase == RunPhase::Ended {
@@ -965,7 +1022,7 @@ impl ThreadSession {
             self.preferences_sent = Some(preferences);
         }
         self.running.store(true, Ordering::SeqCst);
-        let outcome = self.turn(message, prompt).await;
+        let outcome = self.turn(message, prompt, attachments).await;
         self.running.store(false, Ordering::SeqCst);
         if let Err(error) = &outcome {
             let _ = self.record(ThreadEvent::Error {
@@ -1023,12 +1080,14 @@ impl ThreadSession {
             meta.thought_level = choice.thought_level;
             meta.trust = choice.trust;
         }
-        Ok(crate::view::thread_view(
+        let mut view = crate::view::thread_view(
             meta,
             &thread.replay()?,
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
-        ))
+        );
+        view.thumbnails = self.deps.settings.media.thumbnails;
+        Ok(view)
     }
 
     /// Spec 28: stops the agent after `agents.idleStopSeconds` without a turn. `now` is passed
@@ -1117,7 +1176,8 @@ impl ThreadSession {
             Arc::new(self.hub.clone()),
             sender,
         )?);
-        agent.initialize().await?;
+        let initialized = agent.initialize().await?;
+        self.images = initialized.agent_capabilities.prompt_capabilities.image;
         let known = lock(&self.thread).meta().session_id.clone();
         let (session, current, options) = match known {
             Some(id) => {
@@ -1195,13 +1255,47 @@ impl ThreadSession {
 
     fn flush(&mut self) -> Result<(), SessionError> {
         if let Some(pending) = self.pending.take() {
-            self.record(if pending.thought {
-                ThreadEvent::AgentThought { text: pending.text }
-            } else {
-                ThreadEvent::AgentMessage { text: pending.text }
-            })?;
+            if pending.thought {
+                return self.record(ThreadEvent::AgentThought { text: pending.text });
+            }
+            // Spec 68: what the message names is looked up once, as it was when written.
+            let groups = crate::media::find(&pending.text, &self.cwd, &self.deps.settings.media);
+            self.record(ThreadEvent::AgentMessage { text: pending.text })?;
+            if !groups.is_empty() {
+                self.record(ThreadEvent::Media { groups })?;
+            }
         }
         Ok(())
+    }
+
+    /// Spec 68: an image block the agent sent is saved and shown under its message.
+    fn agent_image(&mut self, image: &acp::ImageContent) -> Result<(), SessionError> {
+        self.flush()?;
+        let saved = STANDARD
+            .decode(&image.data)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| {
+                let name = format!("image.{}", crate::media::extension_for(&image.mime_type));
+                crate::media::save(
+                    &self.deps.home,
+                    &name,
+                    &bytes,
+                    self.deps.settings.media.attachment_max_mb,
+                )
+                .map_err(|error| error.to_string())
+            });
+        match saved {
+            Ok(file) => self.record(ThreadEvent::Media {
+                groups: vec![MediaGroup {
+                    folder: None,
+                    files: vec![file],
+                    total: 1,
+                }],
+            }),
+            Err(message) => self.record(ThreadEvent::Error {
+                message: format!("the agent's image could not be shown: {message}"),
+            }),
+        }
     }
 
     fn chunk(&mut self, thought: bool, text: &str) -> Result<(), SessionError> {
@@ -1222,6 +1316,9 @@ impl ThreadSession {
     fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
         let entry = match event.notification.update {
             acp::SessionUpdate::AgentMessageChunk(chunk) => {
+                if let acp::ContentBlock::Image(image) = &chunk.content {
+                    return self.agent_image(image);
+                }
                 return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(false, text));
             }
             acp::SessionUpdate::AgentThoughtChunk(chunk) => {
@@ -1237,6 +1334,7 @@ impl ThreadSession {
                 }
                 ThreadEvent::ToolCall {
                     id: call.tool_call_id.0.to_string(),
+                    diffs: crate::media::diffs_of(&call.content, Some(&self.cwd)),
                     title: call.title,
                     kind: plain(&call.kind),
                     status: plain(&call.status),
@@ -1245,6 +1343,12 @@ impl ThreadSession {
             acp::SessionUpdate::ToolCallUpdate(update) => ThreadEvent::ToolCallUpdate {
                 id: update.tool_call_id.0.to_string(),
                 status: update.fields.status.as_ref().map(plain),
+                diffs: update
+                    .fields
+                    .content
+                    .as_deref()
+                    .map(|content| crate::media::diffs_of(content, Some(&self.cwd)))
+                    .unwrap_or_default(),
                 title: update.fields.title,
             },
             acp::SessionUpdate::Plan(plan) => {
@@ -1268,10 +1372,15 @@ impl ThreadSession {
         self.record(entry)
     }
 
-    async fn prompt_once(&mut self, text: &str) -> Result<acp::PromptResponse, SessionError> {
+    async fn prompt_once(
+        &mut self,
+        text: &str,
+        attachments: &[MediaFile],
+    ) -> Result<acp::PromptResponse, SessionError> {
         let (agent, session) = self.agent().await?;
+        let blocks = prompt_blocks(text, attachments, self.images);
         let mut events = self.events.take().expect("a running agent has its events");
-        let prompt = agent.prompt(&session, text);
+        let prompt = agent.prompt_blocks(&session, blocks);
         tokio::pin!(prompt);
         let result = loop {
             tokio::select! {
@@ -1294,13 +1403,19 @@ impl ThreadSession {
         &mut self,
         message: &str,
         first_prompt: String,
+        attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
         self.record(ThreadEvent::UserMessage {
             text: message.to_owned(),
+            attachments: attachments.clone(),
         })?;
         let mut prompt = first_prompt;
+        // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
+        let mut attached = attachments;
         let outcome = loop {
-            let response = self.prompt_once(&prompt).await?;
+            let response = self
+                .prompt_once(&prompt, &std::mem::take(&mut attached))
+                .await?;
             if let Some(usage) = &response.usage {
                 self.record(ThreadEvent::Usage {
                     input_tokens: usage.input_tokens,

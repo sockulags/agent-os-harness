@@ -6,6 +6,7 @@ import { App } from "./App";
 import type { ThreadItem } from "./contracts/ThreadItem";
 import type { ThreadView } from "./contracts/ThreadView";
 import { sampleListFolders } from "./fixtures/sample-folders";
+import { SAMPLE_MEDIA_THREAD, SAMPLE_SHOTS } from "./fixtures/sample-media";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
 function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Api {
@@ -26,6 +27,10 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     listFolders: sampleListFolders,
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
+    saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
+    mediaSrc: (path: string) => `media://${path}`,
+    openMedia: vi.fn(async () => undefined),
+    revealMedia: vi.fn(async () => undefined),
     changeChoice: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
@@ -264,7 +269,7 @@ describe("thread view", () => {
     expect(await screen.findByText("You answered: Refuse")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Fix it then" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Fix it then");
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Fix it then", []);
   });
 
   it("sends on Enter, keeps Shift+Enter for a new line, and lets a message wait while a turn runs", async () => {
@@ -275,7 +280,7 @@ describe("thread view", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
     expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "First line");
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "First line", []);
     cleanup();
 
     const busy = api();
@@ -283,7 +288,7 @@ describe("thread view", () => {
     const running = await screen.findByLabelText("Message");
     fireEvent.change(running, { target: { value: "Also check the tests" } });
     fireEvent.keyDown(running, { key: "Enter" });
-    expect(busy.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Also check the tests");
+    expect(busy.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Also check the tests", []);
     cleanup();
 
     render(<App api={api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] })} initial={thread} />);
@@ -398,5 +403,87 @@ describe("new thread", () => {
     render(<App api={api()} />);
     const nav = screen.getByRole("navigation", { name: "Threads" });
     expect(await within(nav).findByText(SAMPLE_META.title)).toBeTruthy();
+  });
+});
+
+describe("spec 68: media in the thread", () => {
+  it("shows a folder as thumbnails and +N, and opens the viewer that pages, reveals and closes", async () => {
+    const calls = api(SAMPLE_MEDIA_THREAD);
+    render(<App api={calls} initial={thread} />);
+    const group = (await screen.findAllByText("· 32 images"))[0]!.closest("[data-kind=media]") as HTMLElement;
+    const thumbs = within(group).getAllByRole("button").filter((button) => button.getAttribute("title")?.endsWith(".png"));
+    expect(thumbs).toHaveLength(4);
+    expect(within(group).getByRole("button", { name: "+28" })).toBeTruthy();
+
+    fireEvent.click(thumbs[0]!);
+    const viewer = screen.getByRole("dialog", { name: "Image viewer" });
+    expect(within(viewer).getByText("1 / 32")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(within(viewer).getByText("2 / 32")).toBeTruthy();
+    expect(within(viewer).getByText(SAMPLE_SHOTS[1]!.path)).toBeTruthy();
+    fireEvent.click(within(viewer).getByRole("button", { name: /Show in folder/ }));
+    expect(calls.revealMedia).toHaveBeenCalledWith(SAMPLE_SHOTS[1]!.path);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Image viewer" })).toBeNull();
+  });
+
+  it("shows one image on its own, files as rows that open, and the turn's diffs folded", async () => {
+    const calls = api(SAMPLE_MEDIA_THREAD);
+    render(<App api={calls} initial={thread} />);
+    const single = await screen.findByRole("img", { name: "skisser-b-kontakt-dator.png" });
+    expect(single.getAttribute("src")).toBe(`media://${SAMPLE_SHOTS[4]!.path}`);
+    expect(single.closest("[data-kind=media]")?.textContent).not.toContain("+");
+
+    fireEvent.click(screen.getByRole("button", { name: /resume\.md/ }));
+    expect(calls.openMedia).toHaveBeenCalledWith(expect.stringContaining("resume.md"));
+
+    const diff = screen.getAllByText("src/steps/AddressStep.tsx")[0]!.closest("details") as HTMLDetailsElement;
+    expect(diff.textContent).toContain("+2");
+    expect(diff.textContent).toContain("−2");
+    expect(diff.querySelector("[data-kind=code]")?.textContent).toContain('+    <Stepper steps={steps} current="address" />');
+  });
+
+  it("shows Lucas's attachment above his bubble", async () => {
+    render(<App api={api(SAMPLE_MEDIA_THREAD)} initial={thread} />);
+    const bubble = await screen.findByText("Kan rubriken ligga så här i stället, ovanför stegen?");
+    expect(within(bubble.parentElement!).getByRole("img", { name: "skisser-c-kontakt-mobil.png" })).toBeTruthy();
+  });
+
+  it("attaches a pasted or picked file and sends it with the message, or alone", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:preview", revokeObjectURL: () => undefined }));
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    render(<App api={calls} initial={thread} />);
+    const box = await screen.findByLabelText("Message");
+    const shot = new File(["png"], "shot.png", { type: "image/png" });
+    fireEvent.paste(box, { clipboardData: { files: [shot] } });
+    const attached = await screen.findByRole("img", { name: "shot.png" });
+    expect(attached.getAttribute("src")).toBe("blob:preview");
+    expect(calls.saveAttachment).toHaveBeenCalledWith(shot);
+
+    fireEvent.change(box, { target: { value: "Like this" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const saved = { path: "C:\\media\\shot.png", kind: "image", bytes: 3 };
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Like this", [saved]);
+    expect(screen.queryByRole("img", { name: "shot.png" })).toBeNull();
+
+    const notes = new File(["notes"], "notes.png", { type: "image/png" });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [notes] } });
+    await screen.findByRole("img", { name: "notes.png" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove notes.png" }));
+    expect(screen.queryByRole("img", { name: "notes.png" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [notes] } });
+    await screen.findByRole("img", { name: "notes.png" });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(calls.sendMessage).toHaveBeenLastCalledWith(SAMPLE_META.id, "", [{ path: "C:\\media\\notes.png", kind: "image", bytes: 5 }]);
+    vi.unstubAllGlobals();
+  });
+
+  it("says why a file could not be attached", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false }, { saveAttachment: vi.fn(async () => Promise.reject(new Error("big.png is 30 MB; files up to 20 MB can be attached (media.attachmentMaxMb)"))) });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.change(await screen.findByTestId("attach-input"), { target: { files: [new File(["x"], "big.png")] } });
+    expect(await screen.findByText(/files up to 20 MB/)).toBeTruthy();
   });
 });

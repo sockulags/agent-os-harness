@@ -1,7 +1,10 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { FolderListing } from "./contracts/FolderListing";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
+import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
@@ -32,7 +35,16 @@ export interface Api {
   /** The folder picker: the folders in `path`, or the places to start from. */
   listFolders(path: string | null): Promise<FolderListing>;
   startThread(provider: string, project: string | null, message: string, choice: ThreadChoice): Promise<string>;
-  sendMessage(id: string, message: string): Promise<void>;
+  /** Spec 68: `attachments` are files `saveAttachment` saved. */
+  sendMessage(id: string, message: string, attachments: MediaFile[]): Promise<void>;
+  /** Spec 68: saves a pasted, dropped or picked file under `~/.harness/media`. */
+  saveAttachment(file: File): Promise<MediaFile>;
+  /** The URL the webview loads a file the thread shows from. */
+  mediaSrc(path: string): string;
+  /** Opens a file the thread shows in the system's own app. */
+  openMedia(path: string): Promise<void>;
+  /** Shows a file the thread shows in its folder. */
+  revealMedia(path: string): Promise<void>;
   /** Spec 58: the model, thought level and trust level from the next turn on. */
   changeChoice(id: string, choice: ThreadChoice): Promise<void>;
   stopTurn(): Promise<void>;
@@ -93,7 +105,17 @@ export const tauriApi: Api = {
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
   startThread: (provider, project, message, choice) =>
     call<string>("start_thread", { provider, project, message, choice }),
-  sendMessage: (id, message) => call<void>("send_message", { id, message }),
+  sendMessage: (id, message, attachments) => call<void>("send_message", { id, message, attachments }),
+  saveAttachment: async (file) => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    // The bytes go as the raw body; the name rides in a header, URI-encoded.
+    return invoke<MediaFile>("save_attachment", new Uint8Array(await file.arrayBuffer()), {
+      headers: { name: encodeURIComponent(file.name || "pasted.png") },
+    });
+  },
+  mediaSrc: (path) => convertFileSrc(path, "media"),
+  openMedia: (path) => call<void>("open_media", { path }),
+  revealMedia: (path) => call<void>("reveal_media", { path }),
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
   stopTurn: () => call<void>("stop_turn"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),

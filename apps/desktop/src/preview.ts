@@ -1,6 +1,9 @@
 import type { Api } from "./api";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
+import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
+
+const SKETCHES: Record<string, string> = import.meta.glob("./fixtures/media/*.png", { eager: true, query: "?url", import: "default" });
 import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
@@ -21,10 +24,15 @@ export const previewApi: Api = {
   archiveThread: async () => undefined,
   stopThread: async () => undefined,
   openThreadFolder: async () => undefined,
-  threadView: async () => SAMPLE_THREAD,
+  threadView: async () => (new URLSearchParams(window.location.search).has("media") ? SAMPLE_MEDIA_THREAD : SAMPLE_THREAD),
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
+  saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
+  // The sample sketches by file name; any other path shows as missing.
+  mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,
+  openMedia: async () => undefined,
+  revealMedia: async () => undefined,
   changeChoice: async (_id, choice) => {
     SAMPLE_THREAD.meta = { ...SAMPLE_THREAD.meta, ...choice };
   },

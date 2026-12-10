@@ -135,7 +135,14 @@ mod tests {
     #[test]
     fn open_cards_are_questions_and_win_over_running() {
         let entries = vec![
-            at(1, T, ThreadEvent::UserMessage { text: "go".into() }),
+            at(
+                1,
+                T,
+                ThreadEvent::UserMessage {
+                    text: "go".into(),
+                    attachments: Vec::new(),
+                },
+            ),
             at(2, T, card("a")),
             at(3, T, card("b")),
             at(
@@ -172,7 +179,14 @@ mod tests {
     #[test]
     fn an_error_after_the_last_message_is_stuck_until_lucas_writes() {
         let mut entries = vec![
-            at(1, T, ThreadEvent::UserMessage { text: "go".into() }),
+            at(
+                1,
+                T,
+                ThreadEvent::UserMessage {
+                    text: "go".into(),
+                    attachments: Vec::new(),
+                },
+            ),
             at(
                 2,
                 T,
@@ -194,6 +208,7 @@ mod tests {
             T,
             ThreadEvent::UserMessage {
                 text: "again".into(),
+                attachments: Vec::new(),
             },
         ));
         assert_eq!(
@@ -212,7 +227,10 @@ mod tests {
             &[at(
                 1,
                 "2026-12-08T11:59:00.000Z",
-                ThreadEvent::UserMessage { text: "x".into() },
+                ThreadEvent::UserMessage {
+                    text: "x".into(),
+                    attachments: Vec::new(),
+                },
             )],
             false,
             &before,
@@ -222,7 +240,10 @@ mod tests {
             &[at(
                 1,
                 "2026-12-08T12:01:00.000Z",
-                ThreadEvent::UserMessage { text: "x".into() },
+                ThreadEvent::UserMessage {
+                    text: "x".into(),
+                    attachments: Vec::new(),
+                },
             )],
             false,
             &before,
@@ -248,7 +269,14 @@ mod tests {
         archived.meta.archived = true;
         let recent = row(
             meta("r"),
-            &[at(1, T, ThreadEvent::UserMessage { text: "x".into() })],
+            &[at(
+                1,
+                T,
+                ThreadEvent::UserMessage {
+                    text: "x".into(),
+                    attachments: Vec::new(),
+                },
+            )],
             false,
             "",
         );

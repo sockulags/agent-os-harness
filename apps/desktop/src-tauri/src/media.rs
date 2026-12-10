@@ -1,0 +1,300 @@
+//! Spec 68: the files a thread shows. The webview loads them through the `media` protocol, which
+//! serves only files the thread view named or Lucas attached, never any other path.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use harness_contracts::{MediaFile, ThreadItem, ThreadView};
+use tauri::http::{Request, Response, StatusCode, header};
+use tauri::{Manager, State};
+
+use crate::threads::Threads;
+
+pub const SCHEME: &str = "media";
+
+/// The paths the webview may load or open.
+#[derive(Default)]
+pub struct Allowed(Mutex<HashSet<PathBuf>>);
+
+impl Allowed {
+    fn paths(&self) -> std::sync::MutexGuard<'_, HashSet<PathBuf>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn allow_view(&self, view: &ThreadView) {
+        let mut paths = self.paths();
+        let mut stack: Vec<&ThreadItem> = view.items.iter().collect();
+        for worker in &view.workers {
+            stack.extend(worker.items.iter());
+        }
+        while let Some(item) = stack.pop() {
+            match item {
+                ThreadItem::User { attachments, .. } => {
+                    paths.extend(attachments.iter().map(|file| PathBuf::from(&file.path)));
+                }
+                ThreadItem::Agent { media, .. } => {
+                    for group in media {
+                        paths.extend(group.files.iter().map(|file| PathBuf::from(&file.path)));
+                    }
+                }
+                ThreadItem::Turn { items, .. } => stack.extend(items.iter()),
+                ThreadItem::Activity { steps, .. } => stack.extend(steps.iter()),
+                _ => {}
+            }
+        }
+    }
+
+    fn allow(&self, file: &MediaFile) {
+        self.paths().insert(PathBuf::from(&file.path));
+    }
+
+    fn check(&self, path: &str) -> Result<PathBuf, String> {
+        let path = PathBuf::from(path);
+        if self.paths().contains(&path) {
+            Ok(path)
+        } else {
+            Err(format!("{} is not shown in the thread", path.display()))
+        }
+    }
+}
+
+/// `%43%3A%5Ca.png` reads as `C:\a.png`.
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// `bytes=10-` or `bytes=10-19` as a start and an inclusive end within `length`.
+fn range(header: &str, length: u64) -> Option<(u64, u64)> {
+    let (start, end) = header.strip_prefix("bytes=")?.split_once('-')?;
+    let start: u64 = start.trim().parse().ok()?;
+    let end = match end.trim() {
+        "" => length.checked_sub(1)?,
+        end => end.parse::<u64>().ok()?.min(length.checked_sub(1)?),
+    };
+    (start <= end).then_some((start, end))
+}
+
+fn status(code: StatusCode, text: &str) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(code)
+        .body(text.as_bytes().to_vec())
+        .unwrap_or_default()
+}
+
+/// Answers one `media` request. Videos are served in ranges, so the player can seek.
+pub fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let Some(path) = percent_decode(request.uri().path().trim_start_matches('/')) else {
+        return status(StatusCode::BAD_REQUEST, "not a path");
+    };
+    let path = match allowed.check(&path) {
+        Ok(path) => path,
+        Err(reason) => return status(StatusCode::FORBIDDEN, &reason),
+    };
+    let Ok(bytes) = std::fs::read(&path) else {
+        return status(StatusCode::NOT_FOUND, "the file is gone");
+    };
+    let length = bytes.len() as u64;
+    let builder = Response::builder()
+        .header(header::CONTENT_TYPE, harness_core::media::mime_of(&path))
+        .header(header::ACCEPT_RANGES, "bytes");
+    let wanted = request
+        .headers()
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| range(value, length));
+    let response = match wanted {
+        Some((start, end)) => {
+            let (from, to) = (start as usize, end as usize + 1);
+            builder
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(
+                    header::CONTENT_RANGE,
+                    format!("bytes {start}-{end}/{length}"),
+                )
+                .body(bytes[from..to].to_vec())
+        }
+        None => builder.status(StatusCode::OK).body(bytes),
+    };
+    response.unwrap_or_default()
+}
+
+/// Registers the protocol on the app.
+pub fn protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    builder
+        .manage(Allowed::default())
+        .register_uri_scheme_protocol(SCHEME, |context, request| {
+            serve(&context.app_handle().state::<Allowed>(), &request)
+        })
+}
+
+/// Saves a file Lucas pasted, dropped or picked. The body is the file; the `name` header its
+/// name, URI-encoded.
+#[tauri::command]
+pub fn save_attachment(
+    request: tauri::ipc::Request<'_>,
+    threads: State<'_, std::sync::Arc<Threads>>,
+    allowed: State<'_, Allowed>,
+) -> Result<MediaFile, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("the attachment came without its bytes".into());
+    };
+    let name = request
+        .headers()
+        .get("name")
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decode)
+        .unwrap_or_else(|| "file".into());
+    let deps = threads.deps();
+    let file = harness_core::media::save(
+        &deps.home,
+        &name,
+        bytes,
+        deps.settings.media.attachment_max_mb,
+    )
+    .map_err(|error| error.to_string())?;
+    allowed.allow(&file);
+    Ok(file)
+}
+
+fn launch(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
+    std::process::Command::new(program)
+        .args(args)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("could not run {program}: {error}"))
+}
+
+/// Opens a file the thread shows in the system's own app for it.
+#[tauri::command]
+pub fn open_media(allowed: State<'_, Allowed>, path: String) -> Result<(), String> {
+    let path = allowed.check(&path)?;
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    launch(program, &[path.as_os_str()])
+}
+
+/// Shows a file the thread shows in its folder, selected where the system can.
+#[tauri::command]
+pub fn reveal_media(allowed: State<'_, Allowed>, path: String) -> Result<(), String> {
+    let path = allowed.check(&path)?;
+    if cfg!(windows) {
+        let mut select = std::ffi::OsString::from("/select,");
+        select.push(path.as_os_str());
+        return launch("explorer", &[select.as_os_str()]);
+    }
+    if cfg!(target_os = "macos") {
+        return launch("open", &[std::ffi::OsStr::new("-R"), path.as_os_str()]);
+    }
+    crate::open_folder(path.parent().unwrap_or(Path::new(".")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use harness_contracts::{MediaGroup, MediaKind};
+
+    fn request(path: &str, range: Option<&str>) -> Request<Vec<u8>> {
+        let mut builder = Request::builder().uri(format!("http://media.localhost/{path}"));
+        if let Some(range) = range {
+            builder = builder.header(header::RANGE, range);
+        }
+        builder.body(Vec::new()).unwrap()
+    }
+
+    fn encode(path: &Path) -> String {
+        path.display()
+            .to_string()
+            .bytes()
+            .map(|byte| match byte {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'-' | b'_' => {
+                    (byte as char).to_string()
+                }
+                other => format!("%{other:02X}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn spec_68_serves_only_files_the_view_names_and_in_ranges() {
+        let dir = tempfile::tempdir().unwrap();
+        let shown = dir.path().join("shot.png");
+        let hidden = dir.path().join("secret.txt");
+        std::fs::write(&shown, b"0123456789").unwrap();
+        std::fs::write(&hidden, b"no").unwrap();
+        let allowed = Allowed::default();
+        let file = MediaFile {
+            path: shown.display().to_string(),
+            kind: MediaKind::Image,
+            bytes: 10,
+        };
+        let view_item = ThreadItem::Turn {
+            summary: String::new(),
+            items: vec![ThreadItem::Agent {
+                text: String::new(),
+                media: vec![MediaGroup {
+                    folder: None,
+                    files: vec![file],
+                    total: 1,
+                }],
+                diffs: Vec::new(),
+            }],
+        };
+        let meta: harness_contracts::ThreadMeta = serde_json::from_value(serde_json::json!({
+            "id": "t", "title": "t", "provider": "fake", "project": null, "createdAt": "",
+            "sessionId": null, "model": null, "thoughtLevel": null, "trust": "standard",
+            "pinned": false, "archived": false
+        }))
+        .unwrap();
+        let mut view = harness_core::view::thread_view(meta, &[], Default::default(), false);
+        // The image sits inside a folded turn.
+        view.items = vec![view_item];
+        allowed.allow_view(&view);
+        assert!(allowed.paths().contains(&shown));
+
+        let whole = serve(&allowed, &request(&encode(&shown), None));
+        assert_eq!(whole.status(), StatusCode::OK);
+        assert_eq!(whole.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(whole.body(), b"0123456789");
+
+        let part = serve(&allowed, &request(&encode(&shown), Some("bytes=2-4")));
+        assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(part.body(), b"234");
+        assert_eq!(part.headers()[header::CONTENT_RANGE], "bytes 2-4/10");
+
+        let refused = serve(&allowed, &request(&encode(&hidden), None));
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn decodes_paths_and_ranges() {
+        assert_eq!(
+            percent_decode("C%3A%5Cshots%5Ca%20b.png").as_deref(),
+            Some("C:\\shots\\a b.png")
+        );
+        assert_eq!(percent_decode("%zz"), None);
+        assert_eq!(range("bytes=5-", 10), Some((5, 9)));
+        assert_eq!(range("bytes=5-99", 10), Some((5, 9)));
+        assert_eq!(range("bytes=9-2", 10), None);
+    }
+}
