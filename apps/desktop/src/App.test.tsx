@@ -29,6 +29,8 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     stopTurn: async () => undefined,
     stopWorker: async () => undefined,
     undoSetting: async () => undefined,
+    preferences: async () => "",
+    savePreferences: async () => undefined,
     settingsPage: async () => {
       throw new Error("no settings in this test");
     },

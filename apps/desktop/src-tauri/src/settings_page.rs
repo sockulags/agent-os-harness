@@ -11,6 +11,19 @@ fn files() -> Result<SettingsFiles, String> {
         .ok_or_else(|| "no home folder for Harness".to_owned())
 }
 
+/// Lucas's preferences in his own words; the main agent gets them on its next turn.
+#[tauri::command]
+pub fn preferences() -> Result<String, String> {
+    let home = paths::harness_home().ok_or("no home folder for Harness")?;
+    Ok(harness_core::preferences::read(&home))
+}
+
+#[tauri::command]
+pub fn save_preferences(text: String) -> Result<(), String> {
+    let home = paths::harness_home().ok_or("no home folder for Harness")?;
+    harness_core::preferences::write(&home, &text)
+}
+
 #[tauri::command]
 pub fn settings_page() -> Result<SettingsPage, String> {
     files()?.page()

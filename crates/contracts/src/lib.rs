@@ -927,6 +927,15 @@ pub struct GateSettings {
     /// they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
     #[serde(default = "default_question_wait_seconds")]
     pub question_wait_seconds: u64,
+    /// Workers may ask Lucas through `ask_user`; the card names the worker. Off, a worker
+    /// makes the choice it can undo and reports instead, as the beta's `worker.md` says.
+    #[serde(default = "yes")]
+    pub worker_questions: bool,
+    /// The main agent only orchestrates: the gate refuses its own edits to the project's code,
+    /// so the work goes to builders and its context stays short. Evidence and plans it may
+    /// still write.
+    #[serde(default = "yes")]
+    pub orchestrate_only: bool,
 }
 
 /// Where a command starts: the start of the line, after a separator or `$(`, or after the
@@ -993,6 +1002,8 @@ impl Default for GateSettings {
             follow_up_limit: default_follow_up_limit(),
             worker_refuse_patterns: default_worker_refuse_patterns(),
             question_wait_seconds: default_question_wait_seconds(),
+            worker_questions: true,
+            orchestrate_only: true,
         }
     }
 }

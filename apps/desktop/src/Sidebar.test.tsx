@@ -32,6 +32,8 @@ function api(overrides: Partial<Api> = {}): Api {
     stopWorker: async () => undefined,
     undoSetting: async () => undefined,
     answerCard: async () => undefined,
+    preferences: async () => "",
+    savePreferences: async () => undefined,
     settingsPage: fail,
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,

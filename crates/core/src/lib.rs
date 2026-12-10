@@ -8,6 +8,7 @@ pub mod ledger;
 pub mod matrix;
 pub mod mcp;
 pub mod paths;
+pub mod preferences;
 pub mod probe;
 pub mod providers;
 pub mod release;

@@ -264,7 +264,7 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Unless Lucas turned gate.orchestrateOnly off, you orchestrate: builders make the code changes, readers do the long reading, and you keep your own context short. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -582,6 +582,8 @@ pub struct ThreadSession {
     settings_access: SettingsAccess,
     /// The settings log's stamp when the settings were last read (spec 52).
     settings_stamp: u64,
+    /// The preferences text the agent last got, so a change goes out once.
+    preferences_sent: Option<String>,
     choice: ChoiceSlot,
 }
 
@@ -819,6 +821,7 @@ impl ThreadSession {
                     notify(&worker_id);
                 }
             }),
+            asker: Some(Arc::new(Arc::clone(&cards))),
         });
         let checks = Checks::new(
             deps.settings.checks.clone(),
@@ -858,6 +861,7 @@ impl ThreadSession {
             running: Arc::default(),
             settings_access,
             settings_stamp,
+            preferences_sent: None,
             choice: ChoiceSlot::default(),
         })
     }
@@ -919,10 +923,17 @@ impl ThreadSession {
             self.workers.new_run();
             self.checks.new_run();
         }
-        let prompt = match self.first_prompt.take() {
+        let mut prompt = match self.first_prompt.take() {
             Some(first) => format!("{first}\n\n{message}"),
             None => message.to_owned(),
         };
+        let preferences = crate::preferences::read(&self.deps.home);
+        if self.preferences_sent.as_ref() != Some(&preferences) {
+            if let Some(text) = crate::preferences::for_prompt(&preferences) {
+                prompt = format!("{text}\n\n{prompt}");
+            }
+            self.preferences_sent = Some(preferences);
+        }
         self.running.store(true, Ordering::SeqCst);
         let outcome = self.turn(message, prompt).await;
         self.running.store(false, Ordering::SeqCst);

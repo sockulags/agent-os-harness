@@ -1,13 +1,14 @@
-import { IconCpu, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconCpu, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "providers" | "resources" | "settings";
+export type SettingsSection = "providers" | "preferences" | "resources" | "settings";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
+  { id: "preferences", label: "Preferences", icon: <IconMessageCircleUser /> },
   { id: "resources", label: "Resources", icon: <IconCpu /> },
   { id: "settings", label: "Settings", icon: <IconSettings /> },
 ];
