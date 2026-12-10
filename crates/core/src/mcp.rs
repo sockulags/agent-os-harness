@@ -424,6 +424,20 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "read_preferences",
+            "description": "Lucas's preferences in his own words (preferences.md): how he wants work split between roles, providers and models.",
+            "inputSchema": {"type": "object", "properties": {}},
+        },
+        {
+            "name": "write_preferences",
+            "description": "Replace Lucas's preferences with a new text, only when he asks you to help write or change them. Show him the text in your reply; he can edit it under Settings → Preferences.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"text": {"type": "string", "description": "The whole new text, in Lucas's words and plain language."}},
+                "required": ["text"],
+            },
+        },
+        {
             "name": "read_settings",
             "description": "The thread's settings as Harness uses them, which keys come from the project's .harness/settings.json, and where both files are.",
             "inputSchema": {"type": "object", "properties": {}},

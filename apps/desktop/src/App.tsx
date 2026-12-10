@@ -34,7 +34,9 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 function SoftLight() {
   return (
     <div className="pointer-events-none absolute inset-0" aria-hidden>
-      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.07),transparent_70%),radial-gradient(50rem_40rem_at_100%_100%,rgb(120_113_108/0.06),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.06),transparent_70%),radial-gradient(50rem_40rem_at_100%_100%,rgb(255_255_255/0.025),transparent_70%)]" />
+      {/* Lucas: the glass looked flat on a calm wallpaper, so the window carries its own light:
+          teal from the top left, a warm glow on the right, a cool one at the bottom. */}
+      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.10),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.10),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.08),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.10),transparent_70%)]" />
       <div className="absolute inset-0 opacity-[0.05] dark:opacity-[0.03]" style={{ backgroundImage: `url(${grain})` }} />
     </div>
   );
