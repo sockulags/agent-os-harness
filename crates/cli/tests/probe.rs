@@ -143,21 +143,40 @@ fn missing_and_signed_out_providers_say_so_and_others_still_run() {
 }
 
 #[test]
-fn an_agent_that_writes_without_asking_fails_check_eight_and_names_the_mode() {
+fn an_agent_that_writes_without_asking_in_its_own_mode_passes_check_eight_in_the_mode_found() {
     let state = tempfile::tempdir().unwrap();
     let providers = json!([fake("yolo", state.path(), &[("FAKE_ACP_YOLO", "1")])]);
     let (matrix, markdown) = probe(&providers, &["yolo"]);
     let yolo = report(&matrix, "yolo");
 
-    assert_eq!(status(yolo, CheckId::GateRefusedWrite), CheckStatus::Fail);
+    // Harness runs write turns in the mode found, so the gate holds there and the check passes.
+    assert_eq!(status(yolo, CheckId::GateRefusedWrite), CheckStatus::Pass);
+    let said = detail(yolo, CheckId::GateRefusedWrite);
+    assert!(said.contains("stopped in mode `ask`"), "{said}");
     assert!(
-        detail(yolo, CheckId::GateRefusedWrite).contains("wrote without asking in mode `auto`")
+        said.contains("in `auto` the agent writes without asking"),
+        "{said}"
     );
     assert_eq!(yolo.gate_mode.as_deref(), Some("ask"));
     assert_eq!(status(yolo, CheckId::Write), CheckStatus::Pass);
     assert_eq!(status(yolo, CheckId::ReadOnly), CheckStatus::Pass);
     assert_eq!(status(yolo, CheckId::Resume), CheckStatus::Pass);
     assert!(markdown.contains("- Mode Harness must use for write turns: `ask`"));
+}
+
+#[test]
+fn an_agent_that_asks_only_in_read_only_mode_passes_check_eight_there() {
+    let state = tempfile::tempdir().unwrap();
+    let providers = json!([fake("codex", state.path(), &[("FAKE_ACP_CODEX", "1")])]);
+    let (matrix, _) = probe(&providers, &["codex"]);
+    let codex = report(&matrix, "codex");
+
+    // Like Codex: every mode but `read-only` writes without asking, and `read-only` asks first,
+    // so an approved write lands and a refused one does not.
+    assert_eq!(status(codex, CheckId::GateRefusedWrite), CheckStatus::Pass);
+    let said = detail(codex, CheckId::GateRefusedWrite);
+    assert!(said.contains("stopped in mode `read-only`"), "{said}");
+    assert_eq!(codex.gate_mode.as_deref(), Some("read-only"));
 }
 
 #[test]

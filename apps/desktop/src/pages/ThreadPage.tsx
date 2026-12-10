@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
@@ -183,13 +184,35 @@ function Chevron() {
 
 const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground/70 uppercase";
 
+/** A question without options takes a typed answer. */
+function FreeAnswer({ onAnswer }: { onAnswer(text: string): void }) {
+  const [text, setText] = useState("");
+  const send = () => {
+    if (text.trim()) onAnswer(text.trim());
+  };
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+    >
+      <Input aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder="Your answer" />
+      <Button type="submit" size="sm" disabled={!text.trim()}>
+        Answer
+      </Button>
+    </form>
+  );
+}
+
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
-      return <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-sm whitespace-pre-wrap text-primary-foreground">{item.text}</div>;
+      return <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{item.text}</div>;
     case "agent":
       return (
-        <div className="max-w-3xl text-sm" data-kind="agent">
+        <div className="max-w-3xl text-[15px]" data-kind="agent">
           <Markdown text={item.text} />
         </div>
       );
@@ -237,7 +260,7 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
             <Chevron />
             <span className="truncate">{item.summary}</span>
           </summary>
-          <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-xs [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
+          <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-sm [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
             {item.items.map((inner, index) => (
               <Item key={index} item={inner} onAnswer={onAnswer} onUndo={onUndo} />
             ))}
@@ -275,13 +298,17 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
           <CardContent className="flex flex-col gap-3">
             <p>{item.question}</p>
             {item.answer === null ? (
-              <div className="flex flex-wrap gap-2">
-                {(item.options.length ? item.options : ["OK"]).map((option, index) => (
-                  <Button key={option} variant={index === 0 ? "default" : "outline"} size="sm" onClick={() => onAnswer(item.id, option)}>
-                    {option}
-                  </Button>
-                ))}
-              </div>
+              item.options.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {item.options.map((option, index) => (
+                    <Button key={option} variant={index === 0 ? "default" : "outline"} size="sm" onClick={() => onAnswer(item.id, option)}>
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <FreeAnswer onAnswer={(text) => onAnswer(item.id, text)} />
+              )
             ) : (
               <p className="text-muted-foreground">You answered: {item.answer}</p>
             )}
@@ -392,7 +419,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
               {error && <ErrorText>{error}</ErrorText>}
               <div className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)}>
                 <Textarea
-                  className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
                   placeholder={view.turnRunning ? "The agent is working…" : "Message the main agent"}

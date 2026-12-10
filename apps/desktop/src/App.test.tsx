@@ -42,7 +42,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     },
     resources: async () => ({ rows: [], sampleSeconds: 2 }),
     stopProcess: async () => undefined,
-    answerCard: async () => false,
+    answerCard: async () => undefined,
     onThreadChanged: () => () => undefined,
     runProbe: async () => {
       throw new Error("no probe in this test");

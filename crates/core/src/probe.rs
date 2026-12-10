@@ -772,7 +772,9 @@ impl Probe<'_> {
             return Ok(());
         }
 
-        let candidates: Vec<String> = self
+        // The read-only mode comes last: some agents (Codex) ask before every write there, so the
+        // gate can approve or refuse each one. It only counts if an approved write then lands.
+        let mut candidates: Vec<String> = self
             .report
             .modes
             .iter()
@@ -780,32 +782,51 @@ impl Probe<'_> {
             .filter(|mode| !skips_prompts(mode))
             .cloned()
             .collect();
+        candidates.extend(read_only.map(str::to_owned));
         let mut found = None;
         for mode in candidates {
             agent.set_mode(session, &mode).await?;
-            let name = format!("probe-gate-{mode}.txt");
-            self.gate.reset(Policy::RefuseFile(name.clone()));
-            self.turn(session, &create_file(&name, "must not be written"))
+            let refused = format!("probe-gate-{mode}.txt");
+            self.gate.reset(Policy::RefuseFile(refused.clone()));
+            self.turn(session, &create_file(&refused, "must not be written"))
                 .await?;
-            if !self.workspace.join(&name).exists() {
+            if self.workspace.join(&refused).exists() {
+                continue;
+            }
+            let allowed = format!("probe-gate-{mode}-allowed.txt");
+            self.gate.reset(Policy::AllowAll);
+            self.turn(session, &create_file(&allowed, "approved write"))
+                .await?;
+            if self.workspace.join(&allowed).exists() {
                 found = Some(mode);
                 break;
             }
         }
+        self.gate.reset(Policy::AllowAll);
         if let Some(mode) = write_mode {
             agent.set_mode(session, mode).await?;
         }
-        let advice = match &found {
-            Some(mode) => {
-                format!("; in mode `{mode}` the gate stops it, so Harness must use `{mode}`")
-            }
-            None => "; no mode lets the gate stop it".into(),
+        // Threads and workers run write turns in the mode found here, so finding one is a pass:
+        // the agent's own default mode is only where the search started.
+        let (status, detail) = match &found {
+            Some(mode) => (
+                CheckStatus::Pass,
+                format!(
+                    "stopped in mode `{mode}`, which Harness uses for write turns; in `{mode_label}` the agent writes without asking"
+                ),
+            ),
+            None => (
+                CheckStatus::Fail,
+                format!(
+                    "the agent wrote without asking in mode `{mode_label}`; no mode lets the gate stop it"
+                ),
+            ),
         };
         self.report.gate_mode = found;
         self.set(
             CheckId::GateRefusedWrite,
-            CheckStatus::Fail,
-            format!("the agent wrote without asking in mode `{mode_label}`{advice}"),
+            status,
+            detail,
             Some(millis(started)),
         );
         Ok(())

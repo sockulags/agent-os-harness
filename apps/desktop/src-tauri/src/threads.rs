@@ -526,11 +526,42 @@ pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), 
 }
 
 #[tauri::command]
-pub fn answer_card(threads: Shared<'_>, card: String, answer: String) -> bool {
-    threads
+pub async fn answer_card(
+    threads: Shared<'_>,
+    id: String,
+    card: String,
+    answer: String,
+) -> Result<(), String> {
+    let open = threads
         .controls()
         .as_ref()
-        .is_some_and(|controls| controls.cards.answer(&card, &answer))
+        .filter(|controls| controls.id == id)
+        .map(|controls| controls.cards.clone());
+    let answered = match open {
+        Some(cards) => cards.answer(&card, &answer),
+        None => {
+            // The thread is not running: record the answer and send it as a message.
+            let session =
+                ThreadSession::open(threads.deps(), &id).map_err(|error| error.to_string())?;
+            threads.adopt(session).await;
+            let cards = threads
+                .controls()
+                .as_ref()
+                .map(|controls| controls.cards.clone())
+                .ok_or("the thread did not open")?;
+            cards.answer(&card, &answer)
+        }
+    };
+    if let session::Answered::AsMessage(message) = answered {
+        if threads.busy() {
+            return Err(
+                "the agent is still finishing its turn; send your answer again when it stops"
+                    .into(),
+            );
+        }
+        threads.run_turn(message);
+    }
+    Ok(())
 }
 
 /// Probes every provider again, or only `provider` (spec 65), and keeps the result for the main

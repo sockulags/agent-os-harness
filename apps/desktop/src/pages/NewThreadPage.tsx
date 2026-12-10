@@ -63,18 +63,20 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
 export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
-  const firstAvailable = choices.find((choice) => choice.available)?.provider ?? null;
+  // Lucas: a provider that is not installed is left out here; it is set up under Providers.
+  const offered = choices.filter((choice) => choice.installed);
+  const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(firstAvailable);
   const [models, setModels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
   const [project, setProject] = useState<FolderEntry | null>(null);
   const [message, setMessage] = useState("");
   const chosen = provider ?? firstAvailable;
-  const choice = choices.find((known) => known.provider === chosen) ?? null;
+  const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
-  const ready = chosen !== null && message.trim() !== "";
+  const ready = chosen !== null && choice?.available === true && message.trim() !== "";
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const start = () => {
@@ -103,7 +105,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
           start();
         }}
       >
-        {choices.length === 0 && (
+        {offered.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No providers yet.{" "}
             <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
@@ -130,16 +132,15 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
           <div className="flex items-center gap-2 px-3 pb-3">
             {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
             <div role="radiogroup" aria-label="Main agent" className="flex rounded-full bg-foreground/5 p-0.5">
-              {choices.map((known) => (
+              {offered.map((known) => (
                 <button
                   key={known.provider}
                   type="button"
                   role="radio"
                   aria-checked={chosen === known.provider}
-                  disabled={!known.available}
-                  title={known.available ? undefined : `cannot be main agent: ${known.reason ?? ""}`}
+                  aria-disabled={!known.available}
                   onClick={() => setProvider(known.provider)}
-                  className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
+                  className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground aria-disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
                 >
                   {providerName(known.provider)}
                 </button>
@@ -189,6 +190,14 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
             </Button>
           </div>
         </div>
+        {choice && !choice.available && (
+          <p className="px-3 text-sm text-muted-foreground">
+            {providerName(choice.provider)} cannot lead a thread yet: {choice.reason}.{" "}
+            <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
+              Check providers
+            </Button>
+          </p>
+        )}
         {error && <ErrorText>{error}</ErrorText>}
       </form>
     </div>

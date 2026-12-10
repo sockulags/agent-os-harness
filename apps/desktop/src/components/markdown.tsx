@@ -22,7 +22,7 @@ function CodeBlock({ language, file, code }: { language: string; file: string | 
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto px-4 py-3 font-mono text-xs leading-5">
+      <pre className="overflow-x-auto px-4 py-3 font-mono text-[0.87em] leading-6">
         {code.split("\n").map((line, index) => (
           <div
             key={index}
@@ -63,7 +63,7 @@ const components: Components = {
   h2: ({ children }) => <h4 className="font-heading font-semibold">{children}</h4>,
   h3: ({ children }) => <h4 className="font-heading font-semibold">{children}</h4>,
   blockquote: ({ children }) => <blockquote className="border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
-  table: ({ children }) => <table className="w-full border-collapse text-xs [&_td]:border-b [&_td]:py-1 [&_th]:border-b [&_th]:py-1 [&_th]:text-left">{children}</table>,
+  table: ({ children }) => <table className="w-full border-collapse text-[0.93em] [&_td]:border-b [&_td]:py-1 [&_th]:border-b [&_th]:py-1 [&_th]:text-left">{children}</table>,
 };
 
 /** An agent's reply: Markdown with GitHub tables and lists; raw HTML stays text. */

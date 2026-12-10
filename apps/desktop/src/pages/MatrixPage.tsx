@@ -87,8 +87,10 @@ function PickerModels({ choice, onSave }: { choice: MainAgentChoice; onSave(key:
 function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(key: string, value: string): void }) {
   if (choice.thoughtLevels.length === 0) return null;
   const fallback = choice.thoughtLevels.find((level) => level.id === choice.defaultThoughtLevel)?.name ?? choice.defaultThoughtLevel;
-  const options = [{ id: "", name: fallback ? `Default (${fallback})` : "Default" }, ...choice.thoughtLevels];
-  const current = choice.reasoning ?? "";
+  // Some agents offer a level called Default themselves; then that one stands for no choice.
+  const own = choice.thoughtLevels.find((level) => level.id.toLowerCase() === "default" || level.name.toLowerCase() === "default");
+  const options = own ? choice.thoughtLevels : [{ id: "", name: fallback ? `Default (${fallback})` : "Default" }, ...choice.thoughtLevels];
+  const current = choice.reasoning ?? (own ? own.id : "");
   return (
     <div className="flex flex-col gap-2">
       <span className="text-sm font-medium" id={`reasoning-${choice.provider}`}>
@@ -101,7 +103,7 @@ function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(k
             type="button"
             role="radio"
             aria-checked={current === level.id}
-            onClick={() => onSave(`pickers.${choice.provider}.reasoning`, level.id === "" ? "null" : JSON.stringify(level.id))}
+            onClick={() => onSave(`pickers.${choice.provider}.reasoning`, level.id === "" || level === own ? "null" : JSON.stringify(level.id))}
             className="rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
           >
             {level.name}
@@ -193,7 +195,8 @@ function Provider({ report, choice, probe, onProbe, onSave }: { report: Provider
           <Problems report={report} />
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
-        {choice?.available && (
+        {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
+        {choice && (choice.allModels.length > 0 || choice.thoughtLevels.length > 0) && (
           <div className="flex flex-col gap-5 border-t border-black/[0.06] pt-5 dark:border-white/[0.06]">
             <PickerModels choice={choice} onSave={onSave} />
             <PickerReasoning choice={choice} onSave={onSave} />

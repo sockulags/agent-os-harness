@@ -290,7 +290,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               api.sendMessage(page.id, text).catch((failure: unknown) => setError(message(failure)));
             }}
             onStop={() => void api.stopTurn()}
-            onAnswer={(card, answer) => void api.answerCard(card, answer)}
+            onAnswer={(card, answer) => {
+              setError(null);
+              api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
+            }}
             onStopWorker={(worker) => {
               setError(null);
               api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));

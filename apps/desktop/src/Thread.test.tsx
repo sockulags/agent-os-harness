@@ -43,7 +43,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     },
     resources: async () => ({ rows: [], sampleSeconds: 2 }),
     stopProcess: async () => undefined,
-    answerCard: vi.fn(async () => true),
+    answerCard: vi.fn(async () => undefined),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {
       throw new Error("no probe in this test");
@@ -221,13 +221,24 @@ describe("thread view", () => {
     expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(4);
   });
 
+  it("takes a typed answer on a question without options", async () => {
+    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null };
+    const calls = api({ ...SAMPLE_THREAD, items: [card] });
+    render(<App api={calls} initial={thread} />);
+
+    const group = await screen.findByRole("group", { name: "Question for you" });
+    fireEvent.change(within(group).getByLabelText("Your answer"), { target: { value: "#14" } });
+    fireEvent.click(within(group).getByRole("button", { name: "Answer" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
+  });
+
   it("answers a waiting card and stops a running turn", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
 
     const card = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
-    expect(calls.answerCard).toHaveBeenCalledWith("card-1", "Refuse");
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-1", "Refuse");
 
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
@@ -296,11 +307,9 @@ describe("new thread", () => {
     fireEvent.click(recent);
     expect(recent.getAttribute("aria-pressed")).toBe("true");
 
-    // Spec 63: the providers sit side by side; the unfit one is greyed with its reason.
+    // Spec 63: the providers sit side by side; one that is not installed is left out.
     const group = screen.getByRole("radiogroup", { name: "Main agent" });
-    const gemini = within(group).getByRole("radio", { name: "Gemini" }) as HTMLButtonElement;
-    expect(gemini.disabled).toBe(true);
-    expect(gemini.title).toMatch(/cannot be main agent: the probe found it not ready/);
+    expect(within(group).queryByRole("radio", { name: "Gemini" })).toBeNull();
     expect(within(group).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
 
@@ -311,6 +320,18 @@ describe("new thread", () => {
       thoughtLevel: null,
       trust: "standard",
     });
+  });
+
+  it("says why an installed provider cannot lead a thread when it is picked", async () => {
+    const codex = { ...SAMPLE_CHOICES[1]!, available: false, reason: "the probe found no mode in which Harness sees its writes before they happen" };
+    const calls = api(SAMPLE_THREAD, { mainAgents: async () => [SAMPLE_CHOICES[0]!, codex, SAMPLE_CHOICES[2]!] });
+    render(<App api={calls} />);
+
+    const group = await screen.findByRole("radiogroup", { name: "Main agent" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
+    expect(screen.getByText(/Codex cannot lead a thread yet: the probe found no mode/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hi" } });
+    expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("starts with the model and trust level picked, and Enter starts it", async () => {

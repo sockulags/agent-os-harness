@@ -912,6 +912,11 @@ pub struct GateSettings {
     /// the beta's `worker.md` says a worker never does.
     #[serde(default = "default_worker_refuse_patterns")]
     pub worker_refuse_patterns: Vec<String>,
+    /// How long `ask_user` holds the agent's tool call before it tells the agent to end its
+    /// turn; Lucas's later answer then arrives as his next message. Agents drop a tool call
+    /// they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
+    #[serde(default = "default_question_wait_seconds")]
+    pub question_wait_seconds: u64,
 }
 
 /// Where a command starts: the start of the line, after a separator or `$(`, or after the
@@ -967,12 +972,17 @@ fn default_follow_up_limit() -> u32 {
     2
 }
 
+fn default_question_wait_seconds() -> u64 {
+    45
+}
+
 impl Default for GateSettings {
     fn default() -> Self {
         Self {
             confirm_patterns: default_confirm_patterns(),
             follow_up_limit: default_follow_up_limit(),
             worker_refuse_patterns: default_worker_refuse_patterns(),
+            question_wait_seconds: default_question_wait_seconds(),
         }
     }
 }
@@ -1104,6 +1114,8 @@ pub struct ThreadView {
 #[serde(rename_all = "camelCase")]
 pub struct MainAgentChoice {
     pub provider: String,
+    /// False when the probe found its command missing: the new-thread picker leaves it out.
+    pub installed: bool,
     pub available: bool,
     /// Why it cannot be picked, when it cannot.
     pub reason: Option<String>,
