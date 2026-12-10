@@ -4,6 +4,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cn } from "@/lib/utils";
+import { MockBlock } from "../mock/media";
 
 /** A fenced block: dark, with its file or language as a tab, a copy button, and diff lines tinted. */
 function CodeBlock({ language, file, code }: { language: string; file: string | null; code: string }) {
@@ -46,6 +47,7 @@ const components: Components = {
     const text = String(children).replace(/\n$/, "");
     const language = /language-(\S+)/.exec(className ?? "")?.[1];
     // A fenced block, with or without a language; inline code has no newline and no language.
+    if (language === "mock") return <MockBlock name={text.trim()} />;
     if (language || text.includes("\n")) {
       const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;
       return <CodeBlock language={language ?? ""} file={meta} code={text} />;

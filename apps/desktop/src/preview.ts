@@ -21,7 +21,7 @@ export const previewApi: Api = {
   archiveThread: async () => undefined,
   stopThread: async () => undefined,
   openThreadFolder: async () => undefined,
-  threadView: async () => SAMPLE_THREAD,
+  threadView: async () => (new URLSearchParams(window.location.search).has("media") ? (await import("./mock/media")).MEDIA_THREAD : SAMPLE_THREAD),
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,

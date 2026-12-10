@@ -27,6 +27,10 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
+import { AttachButton, ComposerAttachments } from "@/components/media";
+import { MockUserImage, SHOTS } from "../mock/media";
+
+const MOCK_COMPOSER = new URLSearchParams(window.location.search).has("composer");
 
 interface Props {
   view: ThreadView;
@@ -209,6 +213,13 @@ function FreeAnswer({ onAnswer }: { onAnswer(text: string): void }) {
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
+      if (item.text.startsWith("@image\n"))
+        return (
+          <div className="flex flex-col items-end gap-1.5 self-end">
+            <MockUserImage />
+            <Item item={{ type: "user", text: item.text.slice(7) }} onAnswer={onAnswer} />
+          </div>
+        );
       return <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{item.text}</div>;
     case "agent":
       return (
@@ -357,7 +368,7 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
 }
 
 export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice, headerInset = false }: Props) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(MOCK_COMPOSER ? "Och samma för kontaktsteget, med de här två som förebild" : "");
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const hasWork = view.workers.length > 0 || view.plan.length > 0;
@@ -418,6 +429,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {error && <ErrorText>{error}</ErrorText>}
               <div className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)}>
+                {MOCK_COMPOSER && <ComposerAttachments images={[SHOTS[3], SHOTS[10]]} />}
                 <Textarea
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
@@ -433,6 +445,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                   }}
                 />
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
+                  <AttachButton />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
                   <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
                   {view.turnRunning ? (
