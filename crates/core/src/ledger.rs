@@ -389,7 +389,10 @@ mod tests {
             ("New title", true, Some("s1"))
         );
         thread
-            .append(ThreadEvent::UserMessage { text: "hi".into() })
+            .append(ThreadEvent::UserMessage {
+                text: "hi".into(),
+                attachments: Vec::new(),
+            })
             .unwrap();
         assert_eq!(store.entries(&id).unwrap().len(), 1);
         assert!(store.ledger_len(&id).unwrap() > 0);
@@ -403,6 +406,7 @@ mod tests {
         vec![
             ThreadEvent::UserMessage {
                 text: "How does the probe work?".into(),
+                attachments: Vec::new(),
             },
             ThreadEvent::Plan {
                 entries: vec!["playbooks/investigation.md".into(), "Read the code".into()],
@@ -457,6 +461,7 @@ mod tests {
         let next = thread
             .append(ThreadEvent::UserMessage {
                 text: "And cancel?".into(),
+                attachments: Vec::new(),
             })
             .unwrap();
         assert_eq!(next.seq, 6);
@@ -469,7 +474,10 @@ mod tests {
         let mut thread = store.create("t", "codex", None).unwrap();
         let id = thread.meta().id.clone();
         thread
-            .append(ThreadEvent::UserMessage { text: "one".into() })
+            .append(ThreadEvent::UserMessage {
+                text: "one".into(),
+                attachments: Vec::new(),
+            })
             .unwrap();
         drop(thread);
         let ledger = home.path().join(&id).join(LEDGER);
@@ -481,7 +489,10 @@ mod tests {
         let mut thread = store.open(&id).unwrap();
         assert_eq!(thread.replay().unwrap().len(), 1);
         let entry = thread
-            .append(ThreadEvent::UserMessage { text: "two".into() })
+            .append(ThreadEvent::UserMessage {
+                text: "two".into(),
+                attachments: Vec::new(),
+            })
             .unwrap();
         assert_eq!(entry.seq, 2);
         assert_eq!(thread.replay().unwrap().len(), 2);
@@ -494,7 +505,10 @@ mod tests {
         let mut thread = store.create("t", "codex", None).unwrap();
         let id = thread.meta().id.clone();
         thread
-            .append(ThreadEvent::UserMessage { text: "one".into() })
+            .append(ThreadEvent::UserMessage {
+                text: "one".into(),
+                attachments: Vec::new(),
+            })
             .unwrap();
         drop(thread);
         let ledger = home.path().join(&id).join(LEDGER);
@@ -505,6 +519,7 @@ mod tests {
         thread
             .append(ThreadEvent::UserMessage {
                 text: "three".into(),
+                attachments: Vec::new(),
             })
             .unwrap();
 

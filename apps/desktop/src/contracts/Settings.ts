@@ -5,6 +5,7 @@ import type { ChecksSettings } from "./ChecksSettings";
 import type { ExtraMcpServer } from "./ExtraMcpServer";
 import type { GateSettings } from "./GateSettings";
 import type { McpSettings } from "./McpSettings";
+import type { MediaSettings } from "./MediaSettings";
 import type { ProbeSettings } from "./ProbeSettings";
 import type { ProviderPicker } from "./ProviderPicker";
 import type { ResourcesSettings } from "./ResourcesSettings";
@@ -19,7 +20,7 @@ import type { WorkersSettings } from "./WorkersSettings";
  * Harness's settings file, `settings.json` in the Harness home folder. Every section and value
  * is optional; missing ones take their defaults.
  */
-export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, 
+export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, media: MediaSettings, 
 /**
  * Spec 63: the models the pickers offer and the reasoning level, by provider.
  */

@@ -331,6 +331,103 @@ pub struct SettingsPage {
     pub log: Vec<LoggedChange>,
 }
 
+/// What a piece of media is, which decides how the thread shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaKind {
+    Image,
+    Video,
+    File,
+}
+
+/// Spec 68: one file on disk the thread shows: an image, a video or another file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaFile {
+    /// Absolute.
+    pub path: String,
+    pub kind: MediaKind,
+    #[ts(type = "number")]
+    pub bytes: u64,
+}
+
+/// Spec 68: media shown together under a message: a folder's images, or the files one message
+/// named.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaGroup {
+    /// The folder, when the message named one.
+    pub folder: Option<String>,
+    pub files: Vec<MediaFile>,
+    /// How many images the folder holds; `files` lists at most `media.folderLimit` of them.
+    pub total: u32,
+}
+
+/// Spec 68: one file's change, as a unified diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDiff {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+    /// Lines starting with `+`, `-` or a space, with `@@` lines between hunks.
+    pub patch: String,
+}
+
+/// The `media` settings section (spec 68).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaSettings {
+    /// Thumbnails in a row before "+N".
+    #[serde(default = "default_thumbnails")]
+    pub thumbnails: u32,
+    /// The most images of one folder the thread lists.
+    #[serde(default = "default_folder_limit")]
+    pub folder_limit: u32,
+    /// The largest file Lucas can attach to a message.
+    #[serde(default = "default_attachment_max_mb")]
+    pub attachment_max_mb: u32,
+    /// Files other than images and videos that show as a row when a message names them.
+    #[serde(default = "default_file_extensions")]
+    pub file_extensions: Vec<String>,
+}
+
+fn default_thumbnails() -> u32 {
+    4
+}
+
+fn default_folder_limit() -> u32 {
+    200
+}
+
+fn default_attachment_max_mb() -> u32 {
+    20
+}
+
+fn default_file_extensions() -> Vec<String> {
+    [
+        "pdf", "md", "html", "csv", "xlsx", "docx", "pptx", "zip", "txt", "log",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+impl Default for MediaSettings {
+    fn default() -> Self {
+        Self {
+            thumbnails: default_thumbnails(),
+            folder_limit: default_folder_limit(),
+            attachment_max_mb: default_attachment_max_mb(),
+            file_extensions: default_file_extensions(),
+        }
+    }
+}
+
 /// The `threads` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -413,6 +510,9 @@ pub enum ThreadEvent {
     },
     UserMessage {
         text: String,
+        /// Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
+        #[serde(default)]
+        attachments: Vec<MediaFile>,
     },
     AgentMessage {
         text: String,
@@ -425,11 +525,20 @@ pub enum ThreadEvent {
         title: String,
         kind: String,
         status: String,
+        /// Spec 68: the files the call changed, as the agent reported them.
+        #[serde(default)]
+        diffs: Vec<FileDiff>,
     },
     ToolCallUpdate {
         id: String,
         status: Option<String>,
         title: Option<String>,
+        #[serde(default)]
+        diffs: Vec<FileDiff>,
+    },
+    /// Spec 68: images, videos and files the agent's last message named or sent.
+    Media {
+        groups: Vec<MediaGroup>,
     },
     /// The agent's task list, as ACP plan entries.
     Plan {
@@ -653,6 +762,8 @@ pub struct Settings {
     pub resources: ResourcesSettings,
     #[serde(default)]
     pub window: WindowSettings,
+    #[serde(default)]
+    pub media: MediaSettings,
     /// Spec 63: the models the pickers offer and the reasoning level, by provider.
     #[serde(default)]
     pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
@@ -1020,9 +1131,14 @@ impl Default for GateSettings {
 pub enum ThreadItem {
     User {
         text: String,
+        attachments: Vec<MediaFile>,
     },
     Agent {
         text: String,
+        /// Spec 68: what the message named or sent, shown under it.
+        media: Vec<MediaGroup>,
+        /// Spec 68: on a turn's last message, the files the turn changed.
+        diffs: Vec<FileDiff>,
     },
     Thought {
         text: String,
@@ -1032,6 +1148,8 @@ pub enum ThreadItem {
         title: String,
         kind: String,
         status: String,
+        /// Spec 68: files the call changed; the turn's last message shows them all.
+        diffs: Vec<FileDiff>,
     },
     HarnessTool {
         tool: String,
@@ -1166,6 +1284,8 @@ pub struct ThreadView {
     pub turn_running: bool,
     /// Lucas's messages sent during the running turn; the next turn takes them together.
     pub queued: Vec<String>,
+    /// Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
+    pub thumbnails: u32,
     #[ts(type = "number")]
     pub input_tokens: u64,
     #[ts(type = "number")]

@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, MainAgentChoice, ProviderDefinition, ResourceKind, Resources, Settings,
+    CapabilityMatrix, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind, Resources, Settings,
     ThreadChoice, ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
@@ -35,6 +35,13 @@ struct Controls {
     choice: ChoiceSlot,
 }
 
+/// A message waiting for the running turn to end, with the files attached to it.
+#[derive(Clone)]
+struct Queued {
+    text: String,
+    attachments: Vec<MediaFile>,
+}
+
 pub struct Threads {
     /// Shared by every session; the probe in it changes when Lucas runs the probe again.
     deps: Mutex<SessionDeps>,
@@ -42,7 +49,7 @@ pub struct Threads {
     session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
     controls: Mutex<Option<Controls>>,
     /// Lucas's messages for the open thread sent while its turn runs; they go as one next turn.
-    queued: Arc<Mutex<Vec<String>>>,
+    queued: Arc<Mutex<Vec<Queued>>>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
     /// Sidebar rows by thread, with the ledger size and running flag they were built from. A
@@ -96,7 +103,7 @@ impl Threads {
 
     /// The shared deps with the settings as the file says now, since a thread or Lucas may
     /// have changed them (spec 52). A file that does not load leaves the last good settings.
-    fn deps(&self) -> SessionDeps {
+    pub(crate) fn deps(&self) -> SessionDeps {
         let mut deps = self
             .deps
             .lock()
@@ -147,6 +154,10 @@ impl Threads {
 
     /// Runs a turn in the background; the UI follows it through `thread-changed`.
     fn run_turn(&self, message: String) {
+        self.run_turn_with(message, Vec::new());
+    }
+
+    fn run_turn_with(&self, message: String, attachments: Vec<MediaFile>) {
         let session = Arc::clone(&self.session);
         let queued = Arc::clone(&self.queued);
         if let Some(controls) = self.controls().as_ref() {
@@ -158,10 +169,13 @@ impl Threads {
                 return;
             };
             let mut message = message;
+            let mut attachments = attachments;
             loop {
                 // A failed turn is in the ledger as an error; nothing else to do here.
-                let _ = session.send(&message).await;
-                let waiting: Vec<String> = std::mem::take(
+                let _ = session
+                    .send_with(&message, std::mem::take(&mut attachments))
+                    .await;
+                let waiting: Vec<Queued> = std::mem::take(
                     &mut *queued
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner),
@@ -169,12 +183,20 @@ impl Threads {
                 if waiting.is_empty() {
                     break;
                 }
-                message = waiting.join("\n\n");
+                message = waiting
+                    .iter()
+                    .map(|queued| queued.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n\n");
+                attachments = waiting
+                    .into_iter()
+                    .flat_map(|queued| queued.attachments)
+                    .collect();
             }
         });
     }
 
-    fn queue(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+    fn queue(&self) -> std::sync::MutexGuard<'_, Vec<Queued>> {
         self.queued
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -339,10 +361,17 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 }
 
 #[tauri::command]
-pub async fn thread_view(threads: Shared<'_>, id: String) -> Result<ThreadView, String> {
-    open_view(&threads, id)
+pub async fn thread_view(
+    threads: Shared<'_>,
+    allowed: State<'_, crate::media::Allowed>,
+    id: String,
+) -> Result<ThreadView, String> {
+    let view = open_view(&threads, id)
         .await
-        .map(|view| with_current_title(&threads, view))
+        .map(|view| with_current_title(&threads, view))?;
+    // Spec 68: the app serves exactly the files the view names.
+    allowed.allow_view(&view);
+    Ok(view)
 }
 
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
@@ -352,7 +381,11 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
         .map(|controls| controls.id.clone());
     if open.as_deref() == Some(id.as_str()) {
         let running = threads.busy();
-        let queued = threads.queue().clone();
+        let queued: Vec<String> = threads
+            .queue()
+            .iter()
+            .map(|queued| queued.text.clone())
+            .collect();
         // While a turn holds the session, the saved state is what the last turn left.
         if let Ok(session) = threads.session.try_lock()
             && let Some(session) = session.as_ref()
@@ -411,7 +444,13 @@ pub async fn start_thread(
 }
 
 #[tauri::command]
-pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> Result<(), String> {
+pub async fn send_message(
+    threads: Shared<'_>,
+    id: String,
+    message: String,
+    attachments: Option<Vec<MediaFile>>,
+) -> Result<(), String> {
+    let attachments = attachments.unwrap_or_default();
     let open_id = threads
         .controls()
         .as_ref()
@@ -421,7 +460,10 @@ pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> R
             return Err("another thread's turn is still running; stop it or wait".into());
         }
         // Lucas writes while the agent works: the message waits and goes as the next turn.
-        threads.queue().push(message);
+        threads.queue().push(Queued {
+            text: message,
+            attachments,
+        });
         if let Some(notify) = &threads.deps().notify {
             notify(&id);
         }
@@ -436,7 +478,7 @@ pub async fn send_message(threads: Shared<'_>, id: String, message: String) -> R
             ThreadSession::open(threads.deps(), &id).map_err(|error| error.to_string())?;
         threads.adopt(session).await;
     }
-    threads.run_turn(message);
+    threads.run_turn_with(message, attachments);
     Ok(())
 }
 
@@ -599,7 +641,10 @@ pub async fn answer_card(
     };
     if let session::Answered::AsMessage(message) = answered {
         if threads.busy() {
-            threads.queue().push(message);
+            threads.queue().push(Queued {
+                text: message,
+                attachments: Vec::new(),
+            });
         } else {
             threads.run_turn(message);
         }

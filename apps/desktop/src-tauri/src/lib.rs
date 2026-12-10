@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod media;
 mod settings_page;
 mod threads;
 mod updates;
@@ -105,7 +106,9 @@ fn main_window(app: &tauri::App, shell: WindowShell) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Agent OS")
         .inner_size(1100.0, 760.0)
-        .min_inner_size(640.0, 480.0);
+        .min_inner_size(640.0, 480.0)
+        // Spec 68: files dropped on the composer reach the page as a drop, not as a window event.
+        .disable_drag_drop_handler();
     if shell.custom_frame {
         builder = builder.decorations(false).shadow(true);
     }
@@ -151,7 +154,7 @@ pub fn run() {
         }
     };
     let shell = window_shell_for(settings.window.glass);
-    let app = tauri::Builder::default()
+    let app = media::protocol(tauri::Builder::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Windows 11 shows its snap layouts over our own maximize button.
         .plugin(
@@ -186,6 +189,9 @@ pub fn run() {
             threads::run_probe,
             threads::resources,
             threads::stop_process,
+            media::save_attachment,
+            media::open_media,
+            media::reveal_media,
             settings_page::settings_page,
             settings_page::preferences,
             settings_page::save_preferences,

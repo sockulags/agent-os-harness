@@ -493,3 +493,17 @@ Acceptance: an edit reaches `change_setting` with its key; a refusal shows in it
 Ground truth: `pnpm --dir apps/desktop test` (groups, defaults, in-place edit, refusal, history,
 version); screenshots light and dark.
 Dependencies: U39.
+
+### U44 Media in the thread
+
+Outcome: spec 68. Images, videos, files and diffs the agent produces show in the thread, and
+Lucas can attach images and files to his messages.
+Boundaries: no web previews of links; no change to how turns fold (spec 45 rev 6 holds); no
+release.
+Acceptance: a named image, folder or file reaches the view as media under its message; a turn's
+ACP diffs reach its last message; an attachment is saved, shown in the bubble and sent as an
+image block or a path; the media protocol refuses a path the view does not name.
+Ground truth: `cargo test` (media lookup, diffs and attachments in `crates/core`, view folding);
+`pnpm --dir apps/desktop test` (strip, single image, viewer, file row, diff fold, paste and
+send); screenshots light and dark.
+Dependencies: U11.

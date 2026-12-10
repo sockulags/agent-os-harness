@@ -234,10 +234,20 @@ impl AgentConnection {
         session_id: &acp::SessionId,
         text: &str,
     ) -> Result<acp::PromptResponse, AcpError> {
-        let request = acp::PromptRequest::new(
-            session_id.clone(),
+        self.prompt_blocks(
+            session_id,
             vec![acp::ContentBlock::Text(acp::TextContent::new(text))],
-        );
+        )
+        .await
+    }
+
+    /// A prompt with more than text, such as the images Lucas attached.
+    pub async fn prompt_blocks(
+        &self,
+        session_id: &acp::SessionId,
+        blocks: Vec<acp::ContentBlock>,
+    ) -> Result<acp::PromptResponse, AcpError> {
+        let request = acp::PromptRequest::new(session_id.clone(), blocks);
         self.request("session/prompt", &request).await
     }
 
