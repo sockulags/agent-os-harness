@@ -278,7 +278,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
 export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onSettings, actions }: Props) {
   return (
-    <nav className="flex min-h-0 flex-col p-2 text-foreground" aria-label="Threads">
+    <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
         {/* The logo is the sidebar's first row, so the window needs no title strip. */}
         <span className="flex items-center gap-2 text-xs" data-tauri-drag-region title={version ? `Agent OS v${version}` : "Agent OS"}>

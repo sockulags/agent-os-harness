@@ -19,6 +19,7 @@ interface Props {
   children: ReactNode;
 }
 
+// Spec 62: the dialog is a raised sheet of the same glass, a shade lighter than the window, not a dark slab.
 /** Spec 64: Providers, Resources and Settings in one dialog over the open thread, with a small menu of its own. */
 export function SettingsDialog({ section, onSection, onClose, children }: Props) {
   // Focus starts on the section itself, so no menu item wears a focus ring when the dialog opens.
@@ -29,8 +30,8 @@ export function SettingsDialog({ section, onSection, onClose, children }: Props)
         initialFocus={body}
         className={cn(
           "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[12rem_1fr] overflow-hidden rounded-2xl text-foreground",
-          "bg-stone-50/92 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl",
-          "dark:bg-stone-900/92 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
+          "bg-stone-50/85 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl",
+          "dark:bg-stone-800/75 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
         )}
       >
         <nav aria-label="Settings sections" className="flex flex-col gap-0.5 border-r border-black/[0.06] p-2 dark:border-white/[0.06]">

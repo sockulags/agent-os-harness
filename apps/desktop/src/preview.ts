@@ -15,7 +15,7 @@ export const previewApi: Api = {
   mainAgents: async () => SAMPLE_CHOICES,
   // `?glass` previews the see-through window; the screenshot script paints a desktop behind it.
   windowShell: async () => ({ glass: new URLSearchParams(window.location.search).has("glass"), customFrame: true }),
-  listThreads: async () => SAMPLE_ROWS,
+  listThreads: async () => (new URLSearchParams(window.location.search).has("empty") ? [] : SAMPLE_ROWS),
   renameThread: async () => undefined,
   pinThread: async () => undefined,
   archiveThread: async () => undefined,
