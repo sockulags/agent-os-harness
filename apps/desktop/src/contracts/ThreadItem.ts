@@ -25,7 +25,11 @@ diffs: Array<FileDiff>, } | { "type": "thought", text: string, } | { "type": "to
 /**
  * Spec 68: files the call changed; the turn's last message shows them all.
  */
-diffs: Array<FileDiff>, } | { "type": "harnessTool", tool: string, arguments: string, result: string, } | { "type": "activity", summary: string, steps: Array<ThreadItem>, } | { "type": "turn", summary: string, items: Array<ThreadItem>, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "stage", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, answer: string | null, 
+diffs: Array<FileDiff>, } | { "type": "harnessTool", tool: string, arguments: string, result: string, } | { "type": "activity", summary: string, steps: Array<ThreadItem>, } | { "type": "turn", summary: string, items: Array<ThreadItem>, 
+/**
+ * Spec 70: how long the turn ran and what it spent, when the ledger knows.
+ */
+seconds: number | null, inputTokens: number, outputTokens: number, } | { "type": "agentChanged", from: string, to: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "stage", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, answer: string | null, 
 /**
  * Spec 69: Lucas closed it without answering.
  */

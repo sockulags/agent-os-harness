@@ -52,6 +52,13 @@ function api(overrides: Partial<Api> = {}): Api {
     onProbeProgress: () => () => undefined,
     onThreadChanged: () => () => undefined,
     onThreadLive: () => () => undefined,
+    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
+    rerunThread: vi.fn(async () => "t-new"),
+    switchMainAgent: async () => undefined,
+    updateReady: async () => null,
+    restartToUpdate: async () => undefined,
+    onUpdateReady: () => () => undefined,
+    onOpenThread: () => () => undefined,
     ...overrides,
   };
 }
@@ -100,14 +107,14 @@ describe("sidebar (spec 61)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "More for Speed up the search page" }));
     const menu = await screen.findByRole("menu");
-    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pin", "Rename", "Stop", "Open folder"]);
+    expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Pin", "Rename", "Stop", "Run again", "Open folder"]);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Stop" }));
     expect(stopThread).toHaveBeenCalledWith("t5");
 
     const done = within(section("Done")).getByRole("button", { name: "Rename the promo code field" });
     fireEvent.contextMenu(done);
     const context = await screen.findByRole("menu");
-    expect(within(context).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Unpin", "Rename", "Open folder", "Archive"]);
+    expect(within(context).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Unpin", "Rename", "Run again", "Open folder", "Archive"]);
     fireEvent.click(within(context).getByRole("menuitem", { name: "Unpin" }));
     expect(pinThread).toHaveBeenCalledWith("t8", false);
   });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Api } from "./api";
 import grain from "./assets/grain.svg";
@@ -12,6 +12,7 @@ import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -58,6 +59,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
   const [resources, setResources] = useState<Resources | null>(null);
+  const [update, setUpdate] = useState<string | null>(null);
+  const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useMemo(
     () => ({
       src: (path: string) => api.mediaSrc(path),
@@ -80,8 +83,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     );
     api.mainAgents().then(setChoices, () => setChoices([]));
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
+    api.updateReady().then(setUpdate, () => setUpdate(null));
+    api.playbookCommands().then(setPlaybooks, () => setPlaybooks([]));
     refreshList();
   }, [api, refreshList]);
+
+  // Spec 70: a downloaded update says so at the sidebar's foot.
+  useEffect(() => api.onUpdateReady(setUpdate), [api]);
 
   // Any thread's ledger can move it to another section, so the list follows every change.
   useEffect(() => api.onThreadChanged(() => refreshList()), [api, refreshList]);
@@ -200,7 +208,11 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     setDialog(null);
     setView(null);
     setPage(next);
-  };
+  };  // Spec 70: a click on a notification opens its thread.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
+
 
   // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
   useEffect(() => {
@@ -237,6 +249,16 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       });
     },
     stop: (id) => void act(api.stopThread(id)),
+    rerun: (id) => {
+      setError(null);
+      api.rerunThread(id).then(
+        (started) => {
+          refreshList();
+          open({ kind: "thread", id: started });
+        },
+        (failure: unknown) => setError(message(failure)),
+      );
+    },
     openFolder: (id) => void act(api.openThreadFolder(id)),
   };
 
@@ -261,6 +283,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             onNew={() => open({ kind: "new" })}
             onSettings={() => open({ kind: "settings" })}
             actions={actions}
+            update={update}
+            onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
           />
         </div>
         <div className="relative flex min-h-0 flex-col">
@@ -314,6 +338,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             onAnswer={(card, answer) => {
               setError(null);
               api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
+            }}
+            agents={choices}
+            playbooks={playbooks}
+            onRerun={() => actions.rerun(page.id)}
+            onSwitchAgent={(provider) => {
+              setError(null);
+              api.switchMainAgent(page.id, provider).catch((failure: unknown) => setError(message(failure)));
             }}
             onDismiss={(card) => {
               setError(null);

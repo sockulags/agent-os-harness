@@ -395,6 +395,13 @@ pub struct MediaSettings {
     /// Files other than images and videos that show as a row when a message names them.
     #[serde(default = "default_file_extensions")]
     pub file_extensions: Vec<String>,
+    /// Spec 70: pasted text with at least this many lines goes as a text file instead.
+    #[serde(default = "default_paste_as_file_lines")]
+    pub paste_as_file_lines: u32,
+}
+
+fn default_paste_as_file_lines() -> u32 {
+    40
 }
 
 fn default_thumbnails() -> u32 {
@@ -424,6 +431,7 @@ impl Default for MediaSettings {
             folder_limit: default_folder_limit(),
             attachment_max_mb: default_attachment_max_mb(),
             file_extensions: default_file_extensions(),
+            paste_as_file_lines: default_paste_as_file_lines(),
         }
     }
 }
@@ -448,10 +456,25 @@ pub struct ThreadsSettings {
     /// window is not in front.
     #[serde(default = "default_true")]
     pub notify: bool,
+    /// Spec 70: a question with at most this many options can be answered from its
+    /// notification, one button per option.
+    #[serde(default = "default_notify_buttons")]
+    pub notify_buttons: u32,
+    /// Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
+    #[serde(default = "default_handover_messages")]
+    pub handover_messages: u32,
 }
 
 fn default_live_refresh_ms() -> u64 {
     120
+}
+
+fn default_notify_buttons() -> u32 {
+    3
+}
+
+fn default_handover_messages() -> u32 {
+    30
 }
 
 fn default_fold_done_after_hours() -> u64 {
@@ -465,6 +488,8 @@ impl Default for ThreadsSettings {
             fold_done_after_hours: default_fold_done_after_hours(),
             live_refresh_ms: default_live_refresh_ms(),
             notify: true,
+            notify_buttons: default_notify_buttons(),
+            handover_messages: default_handover_messages(),
         }
     }
 }
@@ -642,6 +667,11 @@ pub enum ThreadEvent {
     /// Spec 51: a setting changed from this thread, by its main agent or by Lucas's Undo.
     SettingChanged {
         change: SettingChange,
+    },
+    /// Spec 70: Lucas gave the thread another main agent; it starts a new session.
+    MainAgentChanged {
+        from: String,
+        to: String,
     },
 }
 
@@ -1182,6 +1212,18 @@ pub enum ThreadItem {
     Turn {
         summary: String,
         items: Vec<ThreadItem>,
+        /// Spec 70: how long the turn ran and what it spent, when the ledger knows.
+        #[ts(type = "number | null")]
+        seconds: Option<u64>,
+        #[ts(type = "number")]
+        input_tokens: u64,
+        #[ts(type = "number")]
+        output_tokens: u64,
+    },
+    /// Spec 70: from here on the thread has another main agent.
+    AgentChanged {
+        from: String,
+        to: String,
     },
     Gate {
         rule: String,
@@ -1240,6 +1282,8 @@ pub struct WorkerRow {
     /// Files a builder changed, relative to the project.
     pub files: Vec<String>,
     pub items: Vec<ThreadItem>,
+    /// Spec 70: the step a running worker is on, or its latest words.
+    pub now: Option<String>,
     #[ts(type = "number")]
     pub input_tokens: u64,
     #[ts(type = "number")]
@@ -1315,6 +1359,8 @@ pub struct ThreadView {
     pub now: Option<String>,
     /// Spec 69: when the unfinished turn began (Lucas's message), for its running time.
     pub turn_started_at: Option<String>,
+    /// Spec 70: pasted text this many lines long goes as a file (`media.pasteAsFileLines`).
+    pub paste_as_file_lines: u32,
 }
 
 /// Spec 69: words on their way, joined from the agent's chunks.
@@ -1325,6 +1371,16 @@ pub struct LiveText {
     /// Thinking rather than the reply.
     pub thought: bool,
     pub text: String,
+}
+
+/// Spec 70: a playbook the composer offers as `/name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybookCommand {
+    pub name: String,
+    /// The playbook's first heading.
+    pub description: String,
 }
 
 /// Spec 69: the `thread-live` event: a thread's words on their way.

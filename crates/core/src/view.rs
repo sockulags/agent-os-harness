@@ -13,6 +13,18 @@ struct Fold {
     subagents: Vec<SubagentRow>,
     input_tokens: u64,
     output_tokens: u64,
+    /// Spec 70: the open turn's start and spend, and each ended turn's in order.
+    turn_start: Option<String>,
+    turn_tokens: (u64, u64),
+    turn_stats: std::collections::VecDeque<TurnStats>,
+}
+
+/// Spec 70: how long a turn ran and what it spent.
+#[derive(Default, Clone, Copy)]
+struct TurnStats {
+    seconds: Option<u64>,
+    input_tokens: u64,
+    output_tokens: u64,
 }
 
 /// Spec 45: steps that go into an activity line rather than standing alone.
@@ -102,7 +114,7 @@ fn summary(steps: &[ThreadItem]) -> String {
 
 /// Spec 45 rev 6: a finished turn keeps its last message, open cards, errors and settings in
 /// view; the rest goes under one line.
-fn fold_turn(turn: Vec<ThreadItem>) -> Vec<ThreadItem> {
+fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
     let last = turn
         .iter()
         .rposition(|item| matches!(item, ThreadItem::Agent { .. }));
@@ -123,6 +135,9 @@ fn fold_turn(turn: Vec<ThreadItem>) -> Vec<ThreadItem> {
         items.push(ThreadItem::Turn {
             summary: turn_summary(&folded),
             items: folded,
+            seconds: stats.seconds,
+            input_tokens: stats.input_tokens,
+            output_tokens: stats.output_tokens,
         });
     }
     items.extend(kept);
@@ -234,7 +249,8 @@ impl Fold {
                     items.push(item);
                 }
                 ThreadItem::TurnEnded { .. } => {
-                    items.extend(fold_turn(std::mem::take(&mut turn)));
+                    let stats = self.turn_stats.pop_front().unwrap_or_default();
+                    items.extend(fold_turn(std::mem::take(&mut turn), stats));
                     items.push(item);
                 }
                 other => turn.push(other),
@@ -248,11 +264,15 @@ impl Fold {
     fn take(&mut self, event: ThreadEvent, at: &str) {
         let at = at.to_owned();
         let item = match event {
-            ThreadEvent::UserMessage { text, attachments } => ThreadItem::User {
-                text,
-                attachments,
-                at,
-            },
+            ThreadEvent::UserMessage { text, attachments } => {
+                self.turn_start = Some(at.clone());
+                self.turn_tokens = (0, 0);
+                ThreadItem::User {
+                    text,
+                    attachments,
+                    at,
+                }
+            }
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent {
                 text,
                 at,
@@ -419,13 +439,28 @@ impl Fold {
                 }
                 return;
             }
-            ThreadEvent::TurnEnded { stop_reason } => ThreadItem::TurnEnded { stop_reason },
+            ThreadEvent::TurnEnded { stop_reason } => {
+                let millis = |time: &str| crate::clock::parse_utc_millis(time);
+                let seconds = self
+                    .turn_start
+                    .take()
+                    .and_then(|start| Some(millis(&at)?.saturating_sub(millis(&start)?) / 1000));
+                let (input_tokens, output_tokens) = std::mem::take(&mut self.turn_tokens);
+                self.turn_stats.push_back(TurnStats {
+                    seconds,
+                    input_tokens,
+                    output_tokens,
+                });
+                ThreadItem::TurnEnded { stop_reason }
+            }
             ThreadEvent::Usage {
                 input_tokens,
                 output_tokens,
             } => {
                 self.input_tokens += input_tokens;
                 self.output_tokens += output_tokens;
+                self.turn_tokens.0 += input_tokens;
+                self.turn_tokens.1 += output_tokens;
                 return;
             }
             ThreadEvent::Error { message } => ThreadItem::Error { message },
@@ -447,6 +482,7 @@ impl Fold {
                     undone_by: None,
                 }
             }
+            ThreadEvent::MainAgentChanged { from, to } => ThreadItem::AgentChanged { from, to },
             ThreadEvent::SessionStarted { .. }
             | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }
@@ -477,6 +513,7 @@ impl Worker {
                 report: None,
                 files: Vec::new(),
                 items: Vec::new(),
+                now: None,
                 input_tokens: 0,
                 output_tokens: 0,
             },
@@ -563,6 +600,9 @@ pub fn thread_view(
         .into_iter()
         .map(|Worker { mut row, fold }| {
             let fold = fold.finish();
+            if row.state == WorkerState::Running {
+                row.now = current_step(&fold.items).or_else(|| latest_words(&fold.items));
+            }
             row.items = fold.items;
             row.input_tokens = fold.input_tokens;
             row.output_tokens = fold.output_tokens;
@@ -588,7 +628,20 @@ pub fn thread_view(
         live: None,
         now,
         turn_started_at,
+        paste_as_file_lines: MediaSettings::default().paste_as_file_lines,
     }
+}
+
+/// Spec 70: the first line of a worker's latest message, when it is between steps.
+fn latest_words(items: &[ThreadItem]) -> Option<String> {
+    items.iter().rev().find_map(|item| match item {
+        ThreadItem::Agent { text, .. } => text
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(|line| line.chars().take(120).collect()),
+        _ => None,
+    })
 }
 
 /// Spec 69: the step an unfinished turn is on, as the "working" line names it.
@@ -1014,7 +1067,9 @@ mod tests {
             .map(|item| match item {
                 ThreadItem::User { text, .. } => format!("user {text}"),
                 ThreadItem::Agent { text, .. } => format!("agent {text}"),
-                ThreadItem::Turn { summary, items } => format!("turn {summary} ({})", items.len()),
+                ThreadItem::Turn { summary, items, .. } => {
+                    format!("turn {summary} ({})", items.len())
+                }
                 ThreadItem::Activity { summary, .. } => format!("activity {summary}"),
                 ThreadItem::Error { .. } => "error".to_owned(),
                 other => format!("{other:?}"),
@@ -1206,5 +1261,78 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn spec_70_a_folded_turn_says_how_long_it_ran_and_what_it_spent() {
+        let at = |seq: u64, time: &str, event: ThreadEvent| LedgerEntry {
+            at: time.into(),
+            ..entry(seq, event)
+        };
+        let entries = vec![
+            at(
+                1,
+                "2026-12-10T10:00:00.000Z",
+                ThreadEvent::UserMessage {
+                    text: "go".into(),
+                    attachments: Vec::new(),
+                },
+            ),
+            at(
+                2,
+                "2026-12-10T10:00:30.000Z",
+                ThreadEvent::AgentThought { text: "hm".into() },
+            ),
+            at(
+                3,
+                "2026-12-10T10:01:00.000Z",
+                ThreadEvent::Usage {
+                    input_tokens: 100,
+                    output_tokens: 20,
+                },
+            ),
+            at(
+                4,
+                "2026-12-10T10:02:14.000Z",
+                ThreadEvent::AgentMessage {
+                    text: "done".into(),
+                },
+            ),
+            at(
+                5,
+                "2026-12-10T10:02:14.500Z",
+                ThreadEvent::TurnEnded {
+                    stop_reason: "end_turn".into(),
+                },
+            ),
+        ];
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            thought_level: None,
+            trust: Default::default(),
+            pinned: false,
+            archived: false,
+        };
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        let turn = view
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ThreadItem::Turn {
+                    seconds,
+                    input_tokens,
+                    output_tokens,
+                    ..
+                } => Some((*seconds, *input_tokens, *output_tokens)),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(turn, (Some(134), 100, 20));
     }
 }

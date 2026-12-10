@@ -39,4 +39,4 @@ modelSet: boolean, } | { "type": "workerFinished", worker: string, state: Worker
 /**
  * Files a builder changed in its worktree, relative to the project.
  */
-files: Array<string>, } | { "type": "settingChanged", change: SettingChange, };
+files: Array<string>, } | { "type": "settingChanged", change: SettingChange, } | { "type": "mainAgentChanged", from: string, to: string, };

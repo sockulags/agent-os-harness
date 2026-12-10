@@ -519,3 +519,13 @@ waiting message goes on Send now; `set_title` renames the thread.
 Ground truth: `cargo test` (spec_69 tests in `crates/cli/tests/session.rs`, `workers.rs` and
 `view.rs`); `pnpm --dir apps/desktop test` (spec 69 cases); screenshots light and dark.
 Dependencies: U44.
+
+### U46 More from one thread
+
+Outcome: spec 70.
+Boundaries: no change to the gate's rules; a handover starts a new session and keeps the run.
+Acceptance: a question answers from keys and from a notification; `/name` reaches the agent as
+the playbook; a handed-over thread replies on the new provider; a turn line carries its time.
+Ground truth: `cargo test` (spec_70 tests in `crates/cli/tests/session.rs` and `view.rs`);
+`pnpm --dir apps/desktop test` (spec 70 cases); screenshots light and dark.
+Dependencies: U45.

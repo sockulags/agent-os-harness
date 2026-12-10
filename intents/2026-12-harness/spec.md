@@ -439,6 +439,21 @@ settings page, and every change can be undone.
     Windows shows a notification (`threads.notify`). The main agent names the thread with
     `set_title` once it understands the work.
 
+70. More from one thread (Lucas, 2026-12-10, round two). The trust level `standard` reads as
+    Auto. Keys 1–9 answer the open question and Esc closes it, unless Lucas is typing. A
+    downloaded update shows as "Restart for <version>" at the sidebar's foot. "Run again"
+    (sidebar menu, and under a finished turn) starts a new thread with the same project, main
+    agent, picks and first message. `/` in the composer offers the agent-os playbooks;
+    `/name rest` asks the main agent to read and follow `playbooks/name.md`. Lucas can change
+    an earlier message and send it again; the agent hears which message it replaces. A
+    notification says what happened in the thread's words (the question, the error, the
+    reply's first line); on Windows a question with at most `threads.notifyButtons` (3)
+    options offers them as buttons, and a click on the notification opens the thread. The
+    work card shows what a running worker is on. A folded turn says how long it ran and its
+    tokens. Lucas can hand the thread to another main agent: a new session that first reads
+    the latest `threads.handoverMessages` (30) messages; the run and its workers stay. Pasted
+    text of `media.pasteAsFileLines` (40) lines or more goes as a text file.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and

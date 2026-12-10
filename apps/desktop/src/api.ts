@@ -8,6 +8,7 @@ import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
@@ -56,6 +57,15 @@ export interface Api {
   unqueueMessage(id: string, index: number): Promise<string | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
+  /** Spec 70: the playbooks `/` offers in the composer. */
+  playbookCommands(): Promise<PlaybookCommand[]>;
+  /** Spec 70: a new thread with the same project, agent, picks and first message; its id. */
+  rerunThread(id: string): Promise<string>;
+  /** Spec 70: the thread goes on with another main agent. */
+  switchMainAgent(id: string, provider: string): Promise<void>;
+  /** Spec 70: the version of a downloaded update waiting for a restart. */
+  updateReady(): Promise<string | null>;
+  restartToUpdate(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
@@ -87,6 +97,10 @@ export interface Api {
   onThreadChanged(callback: (id: string) => void): () => void;
   /** Spec 69: calls back with the words a turn is writing, between two ledger changes. */
   onThreadLive(callback: (live: ThreadLive) => void): () => void;
+  /** Spec 70: an update finished downloading. */
+  onUpdateReady(callback: (version: string) => void): () => void;
+  /** Spec 70: a notification asks to open a thread. */
+  onOpenThread(callback: (id: string) => void): () => void;
 }
 
 export function inTauri(): boolean {
@@ -131,6 +145,11 @@ export const tauriApi: Api = {
   steerTurn: () => call<void>("steer_turn"),
   unqueueMessage: (id, index) => call<string | null>("unqueue_message", { id, index }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
+  playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
+  rerunThread: (id) => call<string>("rerun_thread", { id }),
+  switchMainAgent: (id, provider) => call<void>("switch_main_agent", { id, provider }),
+  updateReady: () => call<string | null>("update_ready"),
+  restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
@@ -146,6 +165,8 @@ export const tauriApi: Api = {
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
   onThreadLive: (callback) => listenTo<ThreadLive>("thread-live", callback),
+  onUpdateReady: (callback) => listenTo("update-ready", callback),
+  onOpenThread: (callback) => listenTo("open-thread", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
 };
 

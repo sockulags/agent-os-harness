@@ -46,4 +46,8 @@ now: string | null,
 /**
  * Spec 69: when the unfinished turn began (Lucas's message), for its running time.
  */
-turnStartedAt: string | null, };
+turnStartedAt: string | null, 
+/**
+ * Spec 70: pasted text this many lines long goes as a file (`media.pasteAsFileLines`).
+ */
+pasteAsFileLines: number, };

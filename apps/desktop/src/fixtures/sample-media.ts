@@ -28,7 +28,7 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
   turnRunning: false,
   items: [
     { type: "user", at: "2026-12-10T10:11:00.000Z", text: "Gör layoutskisser för adress- och kontaktsteget. Tre varianter, mobil och dator.", attachments: [] },
-    { type: "turn", summary: "4 edits · ran 3 commands · read_playbook · begin_stage", items: [] },
+    { type: "turn", seconds: 71, inputTokens: 18000, outputTokens: 900,  summary: "4 edits · ran 3 commands · read_playbook · begin_stage", items: [] },
     {
       type: "agent", at: "2026-12-10T10:13:00.000Z",
       text: [
@@ -55,7 +55,7 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
     },
     { type: "turnEnded", stopReason: "end_turn" },
     { type: "user", at: "2026-12-10T10:12:00.000Z", text: "Kan rubriken ligga så här i stället, ovanför stegen?", attachments: [{ ...shot("c-kontakt-mobil"), path: "C:\\Users\\lucas\\.harness\\media\\1765360000-0\\skisser-c-kontakt-mobil.png" }] },
-    { type: "turn", summary: "1 edit · ran 1 command", items: [] },
+    { type: "turn", seconds: 71, inputTokens: 18000, outputTokens: 900,  summary: "1 edit · ran 1 command", items: [] },
     {
       type: "agent", at: "2026-12-10T10:14:00.000Z",
       text: `Ja. Jag har flyttat rubriken ovanför stegen i variant B. Så här ser kontaktsteget ut nu: \`${SHOTS}\\skisser-b-kontakt-dator.png\``,

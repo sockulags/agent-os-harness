@@ -1583,6 +1583,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-snap-layout",
  "tauri-plugin-updater",
+ "tauri-winrt-notification",
  "tempfile",
  "tokio",
  "windows-version",

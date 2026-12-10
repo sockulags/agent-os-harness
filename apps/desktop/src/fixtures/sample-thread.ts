@@ -22,7 +22,7 @@ export const SAMPLE_THREAD: ThreadView = {
   items: [
     { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [] },
     {
-      type: "turn",
+      type: "turn", seconds: 134, inputTokens: 42100, outputTokens: 1830,
       summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
       items: [
       {
@@ -129,7 +129,7 @@ export const SAMPLE_THREAD: ThreadView = {
       title: "Fix the form and add a test",
       group: null,
       model: "gpt-5.5-codex",
-      modelSet: true,
+      modelSet: true, now: null,
       state: "done",
       report: "Renamed the check to promoCode and added a test for the postcode.",
       files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
@@ -155,6 +155,7 @@ export const SAMPLE_THREAD: ThreadView = {
       group: null,
       model: null,
       modelSet: false,
+      now: "Read src/forms/serialize.test.ts",
       state: "running",
       report: null,
       files: [],
@@ -192,6 +193,7 @@ export const SAMPLE_THREAD: ThreadView = {
   now: "pnpm vitest run src/forms",
   turnStartedAt: "2026-12-10T14:01:00.000Z",
   thumbnails: 4,
+  pasteAsFileLines: 40,
   inputTokens: 18200,
   outputTokens: 940,
 };

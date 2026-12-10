@@ -36,7 +36,7 @@ interface Props {
 
 const TRUST: { value: Trust; label: string; note: string }[] = [
   { value: "ask", label: "Ask me", note: "every change and every command waits for your yes" },
-  { value: "standard", label: "Standard", note: "risky commands (gate.confirmPatterns) wait for your yes" },
+  { value: "standard", label: "Auto", note: "runs on its own; only merge, deploy, force-push, deleting data or messages wait for your yes" },
   { value: "full", label: "Full", note: "nothing waits; the run rules still hold" },
 ];
 

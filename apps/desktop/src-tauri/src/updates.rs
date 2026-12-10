@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use harness_contracts::UpdateSettings;
-use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// The release key is built in at compile time; a build without one never updates.
@@ -13,6 +13,28 @@ pub const PUBLIC_KEY: Option<&str> = option_env!("HARNESS_UPDATER_PUBKEY");
 
 #[derive(Default)]
 pub struct Pending(Mutex<Option<(Update, Vec<u8>)>>);
+
+/// Spec 70: carries the version of an update that is downloaded and waits for a restart.
+pub const READY: &str = "update-ready";
+
+/// Spec 70: the downloaded update's version, if one waits.
+#[tauri::command]
+pub fn update_ready(pending: tauri::State<'_, Pending>) -> Option<String> {
+    pending
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .map(|(update, _)| update.version.clone())
+}
+
+/// Spec 70: installs the waiting update now; on Windows the installer takes over and starts
+/// the new version.
+#[tauri::command]
+pub fn restart_to_update(app: AppHandle) {
+    install_pending(&app);
+    app.restart();
+}
 
 fn updater<R: Runtime>(
     app: &AppHandle<R>,
@@ -62,12 +84,14 @@ pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings
                     "update {} downloaded; it installs when Harness closes",
                     found.0.version
                 );
+                let version = found.0.version.clone();
                 if let Some(pending) = app.try_state::<Pending>() {
                     *pending
                         .0
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
                 }
+                let _ = app.emit(READY, version);
             }
             Ok(None) => {}
             Err(error) => eprintln!("update check failed: {error}"),

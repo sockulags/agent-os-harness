@@ -639,3 +639,65 @@ async fn spec_69_the_words_on_their_way_reach_the_view_before_the_ledger() {
     );
     session.close().await;
 }
+
+#[tokio::test]
+async fn spec_70_another_main_agent_takes_over_and_slash_names_a_playbook() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    let mut other = fake(&world.agent_state);
+    other.id = "other".into();
+    deps.providers.push(other);
+    deps.probe = Some(matrix(vec![
+        report("fake", Some("default"), CheckStatus::Pass),
+        report("other", Some("default"), CheckStatus::Pass),
+    ]));
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say first",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    session.close().await;
+
+    let mut session = ThreadSession::switch_main_agent(deps.clone(), &id, "other").unwrap();
+    let meta = deps.store().meta(&id).unwrap();
+    assert_eq!((meta.provider.as_str(), meta.session_id), ("other", None));
+    session.send("say second").await.unwrap();
+    let events: Vec<ThreadEvent> = deps
+        .store()
+        .entries(&id)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect();
+    assert!(events.contains(&ThreadEvent::MainAgentChanged {
+        from: "fake".into(),
+        to: "other".into(),
+    }));
+    assert!(events.contains(&ThreadEvent::AgentMessage {
+        text: "second".into()
+    }));
+    let view = session.view().unwrap();
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::AgentChanged { to, .. } if to == "other"))
+    );
+    session.close().await;
+
+    let work = world.beta.join("skills").join("work");
+    assert_eq!(
+        session::expand_command("/investigation look at the form", &work),
+        "Run the agent-os playbook `playbooks/investigation.md`: read it with read_playbook and follow it.\n\nlook at the form"
+    );
+    assert_eq!(
+        session::expand_command("/nothing here", &work),
+        "/nothing here"
+    );
+    assert_eq!(session::expand_command("/../x", &work), "/../x");
+    let commands = session::playbook_commands(&deps);
+    assert_eq!(commands[0].name, "investigation");
+}
