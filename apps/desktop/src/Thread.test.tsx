@@ -56,6 +56,13 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     answerCard: vi.fn(async () => undefined),
     onThreadChanged: () => () => undefined,
     onThreadLive: () => () => undefined,
+    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
+    rerunThread: vi.fn(async () => "t-new"),
+    switchMainAgent: vi.fn(async () => undefined),
+    updateReady: async () => null,
+    restartToUpdate: async () => undefined,
+    onUpdateReady: () => () => undefined,
+    onOpenThread: () => () => undefined,
     runProbe: vi.fn(async () => {
       throw new Error("no probe in this test");
     }),
@@ -107,7 +114,7 @@ describe("thread view", () => {
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
-    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toBe("asks before risky commands");
+    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("asks only before merge");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The running thread sits under In progress in the sidebar, with its project below the title.
     const section = screen.getByRole("region", { name: "In progress" });
@@ -532,5 +539,53 @@ describe("spec 68: media in the thread", () => {
     fireEvent.change(box, { target: { value: "" } });
     fireEvent.keyDown(box, { key: "ArrowUp" });
     expect(box.value).toBe("Why does the address form lose the postcode?");
+  });
+
+  it("spec 70: 1–9 answer the open question and Esc closes it", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false }] });
+    render(<App api={calls} initial={thread} />);
+    await screen.findByRole("group", { name: "Question for you" });
+    fireEvent.keyDown(document.body, { key: "2" });
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-3", "Contact");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-3");
+  });
+
+  it("spec 70: / offers the playbooks, Enter completes one", async () => {
+    render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false })} initial={thread} />);
+    const box = (await screen.findByLabelText("Message")) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "/inv" } });
+    const list = screen.getByRole("listbox", { name: "Playbooks" });
+    expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual(["/investigationInvestigation"]);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box.value).toBe("/investigation ");
+  });
+
+  it("spec 70: an earlier message can be changed and sent again, and a turn shows its time", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    render(<App api={calls} initial={thread} />);
+    expect((await screen.findAllByText(/· 2:14 · 42.1k in \/ 1.8k out/)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit and send again" })[0] as HTMLElement);
+    const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+    expect(box.value).toBe("Why does the address form lose the postcode?");
+    fireEvent.change(box, { target: { value: "Why does it lose the city?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("I mean:\n\nWhy does it lose the city?"), []);
+  });
+
+  it("spec 70: a long paste goes as a text file, and the thread can run again", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, pasteAsFileLines: 3 });
+    render(<App api={calls} initial={thread} />);
+    const box = await screen.findByLabelText("Message");
+    fireEvent.paste(box, { clipboardData: { files: [], getData: () => "a\nb\nc\nd" } });
+    expect(calls.saveAttachment).toHaveBeenCalledWith(expect.objectContaining({ name: "pasted.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run again in a new thread" }));
+    expect(calls.rerunThread).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+
+  it("spec 70: the work card shows what a running worker is doing", async () => {
+    render(<App api={api()} initial={thread} />);
+    const card = await screen.findByRole("region", { name: "Workers" });
+    expect(within(card).getByLabelText("Doing now").textContent).toBe("Read src/forms/serialize.test.ts");
   });
 });

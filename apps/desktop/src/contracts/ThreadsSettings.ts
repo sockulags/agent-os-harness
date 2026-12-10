@@ -21,4 +21,13 @@ liveRefreshMs: number,
  * Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
  * window is not in front.
  */
-notify: boolean, };
+notify: boolean, 
+/**
+ * Spec 70: a question with at most this many options can be answered from its
+ * notification, one button per option.
+ */
+notifyButtons: number, 
+/**
+ * Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
+ */
+handoverMessages: number, };

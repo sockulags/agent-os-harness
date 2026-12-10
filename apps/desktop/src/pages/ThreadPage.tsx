@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
+import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
-import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPlayerStopFilled, IconX } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
 import { Markdown } from "@/components/markdown";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
@@ -54,6 +55,13 @@ interface Props {
   choice: MainAgentChoice | null;
   /** Spec 58: a new model, thought level or trust level, from the next turn on. */
   onChoice(choice: ThreadChoice): void;
+  /** Spec 70: the providers that can be the main agent, to switch to mid-thread. */
+  agents?: MainAgentChoice[];
+  onSwitchAgent?(provider: string): void;
+  /** Spec 70: the playbooks `/` offers. */
+  playbooks?: PlaybookCommand[];
+  /** Spec 70: a new thread with the same project and first message. */
+  onRerun?(): void;
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
@@ -110,14 +118,27 @@ function compact(count: number): string {
   return count < 1000 ? String(count) : `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
 }
 
-const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Standard", full: "Full" };
+const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
 
 const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 const chip = "font-normal data-popup-open:bg-muted";
 
 /** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
-function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; choice: MainAgentChoice | null; onChoice(choice: ThreadChoice): void }) {
+function ChoiceMenus({
+  meta,
+  choice,
+  onChoice,
+  agents = [],
+  onSwitchAgent,
+}: {
+  meta: ThreadView["meta"];
+  choice: MainAgentChoice | null;
+  onChoice(choice: ThreadChoice): void;
+  agents?: MainAgentChoice[];
+  onSwitchAgent?(provider: string): void;
+}) {
+  const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
   const models = choice?.models ?? [];
   const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
@@ -140,6 +161,22 @@ function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; cho
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
+          {onSwitchAgent && others.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                {/* Spec 70: another provider takes over and reads the latest messages first. */}
+                <DropdownMenuLabel>Hand the thread to</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value="" onValueChange={(provider: string) => onSwitchAgent(provider)}>
+                  {others.map((agent) => (
+                    <DropdownMenuRadioItem key={agent.provider} value={agent.provider} disabled={!agent.available} title={agent.reason ?? undefined}>
+                      {providerName(agent.provider)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
@@ -171,7 +208,7 @@ function ChoiceMenus({ meta, choice, onChoice }: { meta: ThreadView["meta"]; cho
 
 const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   ask: "asks before every change",
-  standard: "asks before risky commands",
+  standard: "runs on its own; asks only before merge, deploy, force-push, deleting data or sending messages",
   full: "asks nothing",
 };
 
@@ -183,6 +220,8 @@ function settingValue(json: string | null): string {
 
 interface ItemProps {
   item: ThreadItem;
+  /** Spec 70: puts one of Lucas's messages back in the composer to change and send again. */
+  onEdit?(text: string): void;
   onAnswer: Props["onAnswer"];
   onDismiss?: Props["onDismiss"];
   onUndo?: Props["onUndoSetting"];
@@ -197,12 +236,17 @@ function clockTime(at: string): string | null {
 }
 
 /** Spec 69: a message's time and a copy button, shown while the pointer is on the message. */
-function MessageTools({ text, at, className }: { text: string; at: string; className?: string }) {
+function MessageTools({ text, at, className, onEdit }: { text: string; at: string; className?: string; onEdit?(): void }) {
   const [copied, setCopied] = useState(false);
   const time = clockTime(at);
   return (
     <div className={cn("flex h-6 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100", className)}>
       {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
+      {onEdit && (
+        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>
+          <IconPencil />
+        </Button>
+      )}
       {text && (
         <Button
           variant="ghost"
@@ -296,7 +340,7 @@ function FreeAnswer({ onAnswer, placeholder }: { onAnswer(text: string): void; p
   );
 }
 
-function Item({ item, onAnswer, onDismiss, onUndo }: ItemProps) {
+function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   switch (item.type) {
     case "user": {
       const bubble = item.text && (
@@ -309,7 +353,7 @@ function Item({ item, onAnswer, onDismiss, onUndo }: ItemProps) {
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
           {bubble}
-          <MessageTools text={item.text} at={item.at} className="-mt-1" />
+          <MessageTools text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
         </div>
       );
     }
@@ -365,6 +409,13 @@ function Item({ item, onAnswer, onDismiss, onUndo }: ItemProps) {
           <summary className={foldSummary}>
             <Chevron />
             <span className="truncate">{item.summary}</span>
+            {/* Spec 70: how long the turn ran and what it spent. */}
+            {item.seconds !== null && (
+              <span className="shrink-0 text-muted-foreground/70 tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
+                · {elapsed(item.seconds)}
+                {item.inputTokens + item.outputTokens > 0 && ` · ${compact(item.inputTokens)} in / ${compact(item.outputTokens)} out`}
+              </span>
+            )}
           </summary>
           <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-sm [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
             {item.items.map((inner, index) => (
@@ -394,6 +445,12 @@ function Item({ item, onAnswer, onDismiss, onUndo }: ItemProps) {
       return (
         <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
           Stage begun: {item.journey} · {item.stage}
+        </div>
+      );
+    case "agentChanged":
+      return (
+        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
+          {providerName(item.to)} takes over from {providerName(item.from)}
         </div>
       );
     case "runEnded":
@@ -487,7 +544,27 @@ function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
   );
 }
 
-export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onUnqueue, onAnswer, onDismiss, onStopWorker, onUndoSetting, error, choice, onChoice, headerInset = false }: Props) {
+export function ThreadPage({
+  view,
+  onSend,
+  onAttach,
+  media,
+  onStop,
+  onSteer,
+  onUnqueue,
+  onAnswer,
+  onDismiss,
+  onStopWorker,
+  onUndoSetting,
+  error,
+  choice,
+  onChoice,
+  agents,
+  onSwitchAgent,
+  playbooks = [],
+  onRerun,
+  headerInset = false,
+}: Props) {
   const threadId = view.meta.id;
   const [draft, setDraftState] = useState(() => drafts.get(threadId) ?? "");
   const setDraft = (text: string) => {
@@ -495,6 +572,16 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
     setDraftState(text);
   };
   const [showJump, setShowJump] = useState(false);
+  // Spec 70: the earlier message being changed, and the highlighted `/` command.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [pick, setPick] = useState(0);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const slash = /^\/[\w-]*$/.test(draft) ? draft.slice(1).toLowerCase() : null;
+  const commands = slash === null ? [] : playbooks.filter((command) => command.name.toLowerCase().startsWith(slash));
+  const complete = (command: PlaybookCommand) => {
+    setDraft(`/${command.name} `);
+    setPick(0);
+  };
   const [pending, setPending] = useState<Pending[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails }), [media, view.thumbnails]);
@@ -543,18 +630,51 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
     return () => observer.disconnect();
   }, []);
   const send = () => {
-    const message = draft.trim();
-    if (!message && pending.length === 0) return;
+    const typed = draft.trim();
+    if (!typed && pending.length === 0) return;
+    // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
+    const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     onSend(message, pending.map((entry) => entry.file));
     setDraft("");
     setPending([]);
+    setEditing(null);
     toBottom();
+  };
+  const edit = (text: string) => {
+    setEditing(text);
+    setDraft(text);
+    composerRef.current?.focus();
   };
   // Text taken back from the queue or a stopped turn goes before what Lucas has typed.
   const takeBack = (texts: string[]) => {
     const back = texts.filter(Boolean);
     if (back.length) setDraft([...back, draft].filter(Boolean).join("\n\n"));
   };
+  // Spec 70: 1–9 pick an option of the open question and Esc closes it, unless Lucas is typing.
+  const openCard = [...view.items].reverse().find((item): item is Extract<ThreadItem, { type: "card" }> => item.type === "card" && item.answer === null);
+  useEffect(() => {
+    if (!openCard) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      const target = event.target as HTMLElement | null;
+      const typing = target?.closest("input, textarea, [contenteditable=true]");
+      if (typing && !(target === composerRef.current && !composerRef.current?.value)) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onDismiss(openCard.id);
+        return;
+      }
+      const number = Number(event.key);
+      const option = Number.isInteger(number) && number >= 1 ? openCard.options[number - 1] : undefined;
+      if (option !== undefined) {
+        event.preventDefault();
+        onAnswer(openCard.id, option);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openCard, onAnswer, onDismiss]);
   const lastSent = [...view.items].reverse().find((item): item is Extract<ThreadItem, { type: "user" }> => item.type === "user");
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   const ready = Boolean(draft.trim()) || pending.length > 0;
@@ -595,11 +715,18 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10" ref={contentRef}>
               {view.items.map((item, index) => (
-                <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} />
+                <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
               ))}
               {failed && (
                 <Button variant="outline" size="sm" className="w-fit" onClick={() => onSend(lastSent.text, [])}>
                   Try again
+                </Button>
+              )}
+              {!view.turnRunning && onRerun && view.items.some((item) => item.type === "turn") && (
+                // Spec 70: the same work again in a fresh thread, for runs Lucas repeats.
+                <Button variant="ghost" size="xs" className="-mt-1 w-fit text-muted-foreground" onClick={onRerun} title="A new thread with the same project and first message">
+                  <IconRepeat data-icon="inline-start" />
+                  Run again in a new thread
                 </Button>
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
@@ -643,10 +770,49 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
             )}
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {error && <ErrorText>{error}</ErrorText>}
+              {editing !== null && (
+                <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
+                  <IconPencil className="size-3.5" />
+                  <span className="min-w-0 flex-1 truncate">Changing an earlier message; the agent redoes from it</span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="h-5 px-1.5"
+                    onClick={() => {
+                      setEditing(null);
+                      setDraft("");
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
               {attachError && <ErrorText>{attachError}</ErrorText>}
-              <DropZone className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
+              <DropZone className={cn("relative flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
+                {commands.length > 0 && (
+                  // Spec 70: `/` offers the agent-os playbooks.
+                  <div className={cn("absolute bottom-full left-0 z-20 mb-2 w-80 overflow-hidden rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Playbooks">
+                    {commands.map((command, index) => (
+                      <button
+                        key={command.name}
+                        type="button"
+                        role="option"
+                        aria-selected={index === pick % commands.length}
+                        className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left aria-selected:bg-foreground/10"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          complete(command);
+                        }}
+                      >
+                        <span className="font-mono text-xs">/{command.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{command.description}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
+                  ref={composerRef}
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
@@ -658,9 +824,29 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
                     if (files.length) {
                       event.preventDefault();
                       attach(files);
+                      return;
+                    }
+                    // Spec 70: a long paste, such as a log, goes as a text file instead.
+                    const text = event.clipboardData?.getData("text/plain") ?? "";
+                    if (view.pasteAsFileLines > 0 && text.split("\n").length >= view.pasteAsFileLines) {
+                      event.preventDefault();
+                      attach([new File([text], "pasted.txt", { type: "text/plain" })]);
                     }
                   }}
                   onKeyDown={(event) => {
+                    if (commands.length > 0) {
+                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                        event.preventDefault();
+                        setPick((at) => (at + (event.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+                        return;
+                      }
+                      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
+                        event.preventDefault();
+                        const chosen = commands[pick % commands.length];
+                        if (chosen) complete(chosen);
+                        return;
+                      }
+                    }
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
                     if (event.key === "ArrowUp" && !draft && lastSent?.text) {
                       event.preventDefault();
@@ -676,7 +862,7 @@ export function ThreadPage({ view, onSend, onAttach, media, onStop, onSteer, onU
                 />
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} />
                   <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
                   {view.turnRunning && (
                     <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>

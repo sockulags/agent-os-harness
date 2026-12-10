@@ -2,6 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import {
   IconArchive,
+  IconRepeat,
   IconChevronRight,
   IconDots,
   IconFolderOpen,
@@ -29,6 +30,8 @@ export interface ThreadActions {
   archive(id: string): void;
   stop(id: string): void;
   openFolder(id: string): void;
+  /** Spec 70: a new thread with the same project and first message. */
+  rerun(id: string): void;
 }
 
 interface Props {
@@ -42,6 +45,9 @@ interface Props {
   settingsOpen: boolean;
   onSettings(): void;
   actions: ThreadActions;
+  /** Spec 70: the version of a downloaded update, waiting for a restart. */
+  update?: string | null;
+  onRestart?(): void;
 }
 
 const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
@@ -101,6 +107,7 @@ function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => vo
     { label: "Rename", icon: <IconPencil />, run: startRename },
   ];
   if (row.status === "running") items.push({ label: "Stop", icon: <IconPlayerStop />, run: () => actions.stop(id) });
+  items.push({ label: "Run again", icon: <IconRepeat />, run: () => actions.rerun(id) });
   if (row.meta.project) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
   if (row.status !== "running") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
   return items;
@@ -276,7 +283,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 }
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onSettings, actions }: Props) {
+export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
@@ -313,6 +320,17 @@ export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onS
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings />
         </FootButton>
+        {update && (
+          <button
+            type="button"
+            onClick={onRestart}
+            title={`Version ${update} is downloaded. Restart to use it; it also installs when you close the app.`}
+            className="ml-auto flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+          >
+            <span className="size-1.5 rounded-full bg-primary" aria-hidden />
+            Restart for {update}
+          </button>
+        )}
       </div>
     </nav>
   );

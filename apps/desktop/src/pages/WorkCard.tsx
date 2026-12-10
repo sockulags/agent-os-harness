@@ -109,7 +109,15 @@ function Step({ worker, Item, onStop }: StepProps) {
         onClick={() => setOpen(!open)}
       >
         <DotMark dot={dot} />
-        <span className={cn("min-w-0 flex-1 leading-5", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className={cn("leading-5", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+          {/* Spec 70: what a running worker is on now, in one quiet line. */}
+          {worker.now && (
+            <span className="truncate font-mono text-[0.7rem] leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
+              {worker.now}
+            </span>
+          )}
+        </span>
         <span className="max-w-24 shrink-0 truncate leading-5 text-muted-foreground">{worker.model ?? worker.provider}</span>
       </button>
       {open && (

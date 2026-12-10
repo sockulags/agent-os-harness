@@ -25,6 +25,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 pub const CHANGED: &str = "thread-changed";
 /// Spec 69: carries a `ThreadLive`, the words a turn is writing, between two `thread-changed`.
 pub const LIVE: &str = "thread-live";
+/// Spec 70: carries a thread id the window should open, from a click on a notification.
+pub const OPEN: &str = "open-thread";
 pub const PROBE_PROGRESS: &str = "probe-progress";
 
 /// The open thread's controls that work while its turn holds the session.
@@ -663,6 +665,69 @@ pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), 
         .map_err(|error| error.to_string())
 }
 
+/// Spec 70: the playbooks the composer offers after `/`.
+#[tauri::command]
+pub fn playbook_commands(threads: Shared<'_>) -> Vec<harness_contracts::PlaybookCommand> {
+    session::playbook_commands(&threads.deps())
+}
+
+/// Spec 70: a new thread with the same project, main agent, picks and first message.
+#[tauri::command]
+pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, String> {
+    if threads.busy() {
+        return Err("a turn is still running; stop it or wait".into());
+    }
+    let store = threads.deps().store();
+    let meta = store.meta(&id).map_err(|error| error.to_string())?;
+    let entries = store.entries(&id).map_err(|error| error.to_string())?;
+    let (message, attachments) = entries
+        .iter()
+        .find_map(|entry| match &entry.event {
+            harness_contracts::ThreadEvent::UserMessage { text, attachments }
+                if entry.worker.is_none() =>
+            {
+                Some((text.clone(), attachments.clone()))
+            }
+            _ => None,
+        })
+        .ok_or("the thread has no first message to run again")?;
+    let choice = ThreadChoice {
+        model: meta.model,
+        thought_level: meta.thought_level,
+        trust: meta.trust,
+    };
+    let project = meta.project.map(PathBuf::from);
+    let session = ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
+        .map_err(|error| error.to_string())?;
+    let new_id = session.id();
+    threads.adopt(session).await;
+    threads.run_turn_with(message, attachments);
+    Ok(new_id)
+}
+
+/// Spec 70: the thread goes on with another main agent, which reads the latest messages first.
+#[tauri::command]
+pub async fn switch_main_agent(
+    threads: Shared<'_>,
+    id: String,
+    provider: String,
+) -> Result<(), String> {
+    let open = threads
+        .controls()
+        .as_ref()
+        .map(|controls| controls.id.clone());
+    if threads.busy() && open.as_deref() == Some(id.as_str()) {
+        return Err("the turn is still running; stop it or wait".into());
+    }
+    let session = ThreadSession::switch_main_agent(threads.deps(), &id, &provider)
+        .map_err(|error| error.to_string())?;
+    threads.adopt(session).await;
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
+}
+
 /// Spec 69: Lucas closes a question without answering it.
 #[tauri::command]
 pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(), String> {
@@ -697,6 +762,15 @@ pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(),
 #[tauri::command]
 pub async fn answer_card(
     threads: Shared<'_>,
+    id: String,
+    card: String,
+    answer: String,
+) -> Result<(), String> {
+    answer_card_in(&threads, id, card, answer).await
+}
+
+async fn answer_card_in(
+    threads: &Threads,
     id: String,
     card: String,
     answer: String,
@@ -773,19 +847,23 @@ pub async fn run_probe(
     Ok(capability)
 }
 
-/// Spec 69: a Windows notification when a thread stops running and waits for Lucas, is
-/// stuck, or is done, while the window is not in front.
+/// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
+/// stuck, or is done, while the window is not in front. It says what happened in the thread's
+/// own words, and a question with few options can be answered from it.
 fn notice(app: &AppHandle, id: &str) {
-    use tauri_plugin_notification::NotificationExt;
     let Some(threads) = app.try_state::<Arc<Threads>>() else {
         return;
     };
-    let (store, enabled) = {
+    let (store, enabled, buttons) = {
         let deps = threads
             .deps
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        (deps.store(), deps.settings.threads.notify)
+        (
+            deps.store(),
+            deps.settings.threads.notify,
+            deps.settings.threads.notify_buttons as usize,
+        )
     };
     let in_front = app
         .get_webview_window("main")
@@ -811,20 +889,168 @@ fn notice(app: &AppHandle, id: &str) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(id.to_owned(), status);
-    let body = match status {
-        ThreadStatus::Waiting => "Has a question for you",
-        ThreadStatus::Stuck => "Stopped on an error",
-        ThreadStatus::Done => "Done",
-        ThreadStatus::Running => return,
-    };
-    if before.is_some_and(|before| before != status) {
+    if status == ThreadStatus::Running || before.is_none_or(|before| before == status) {
+        return;
+    }
+    let shown = Notice::of(id, &meta.title, status, &entries, buttons);
+    shown.show(app);
+}
+
+/// What a notification says, and the answers it offers as buttons.
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Notice {
+    thread: String,
+    title: String,
+    body: String,
+    /// The open question's id and its options, when it has few enough to be buttons.
+    card: Option<(String, Vec<String>)>,
+}
+
+impl Notice {
+    fn of(
+        thread: &str,
+        title: &str,
+        status: ThreadStatus,
+        entries: &[harness_contracts::LedgerEntry],
+        buttons: usize,
+    ) -> Self {
+        use harness_contracts::ThreadEvent;
+        let main = || entries.iter().rev().filter(|entry| entry.worker.is_none());
+        let short = |text: &str| -> String {
+            let line = text
+                .lines()
+                .map(|line| line.trim().trim_start_matches(['#', '*', '-', '>', ' ']))
+                .find(|line| !line.is_empty())
+                .unwrap_or_default()
+                .replace(['*', '`'], "");
+            if line.chars().count() > 160 {
+                format!("{}…", line.chars().take(159).collect::<String>())
+            } else {
+                line
+            }
+        };
+        let answered: Vec<&str> = entries
+            .iter()
+            .filter_map(|entry| match &entry.event {
+                ThreadEvent::CardAnswer { id, .. } => Some(id.as_str()),
+                _ => None,
+            })
+            .collect();
+        let open = entries.iter().rev().find_map(|entry| match &entry.event {
+            ThreadEvent::Card {
+                id,
+                question,
+                options,
+            } if !answered.contains(&id.as_str()) => Some((id, question, options)),
+            _ => None,
+        });
+        let (body, card) = match status {
+            ThreadStatus::Waiting => match open {
+                Some((card, question, options)) => (
+                    short(question),
+                    (!options.is_empty() && options.len() <= buttons)
+                        .then(|| (card.clone(), options.clone())),
+                ),
+                None => ("Has a question for you".to_owned(), None),
+            },
+            ThreadStatus::Stuck => (
+                main()
+                    .find_map(|entry| match &entry.event {
+                        ThreadEvent::Error { message } => {
+                            Some(format!("Stopped: {}", short(message)))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Stopped on an error".to_owned()),
+                None,
+            ),
+            _ => (
+                main()
+                    .find_map(|entry| match &entry.event {
+                        ThreadEvent::AgentMessage { text } if !text.trim().is_empty() => {
+                            Some(short(text))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Done".to_owned()),
+                None,
+            ),
+        };
+        Self {
+            thread: thread.to_owned(),
+            title: title.to_owned(),
+            body,
+            card,
+        }
+    }
+
+    /// On Windows a toast with the answers as buttons; a click on the toast itself opens the
+    /// thread.
+    #[cfg(windows)]
+    fn show(self, app: &AppHandle) {
+        use tauri_winrt_notification::Toast;
+        let mut toast = Toast::new(&app.config().identifier)
+            .title(&self.title)
+            .text1(&self.body);
+        if let Some((card, options)) = &self.card {
+            for option in options {
+                toast = toast.add_button(option, &format!("{card}\u{1f}{option}"));
+            }
+        }
+        let app = app.clone();
+        let thread = self.thread.clone();
+        let toast = toast.on_activated(move |action| {
+            match action.and_then(|action| {
+                action
+                    .split_once('\u{1f}')
+                    .map(|(card, option)| (card.to_owned(), option.to_owned()))
+            }) {
+                Some((card, option)) => answer_from_notice(&app, thread.clone(), card, option),
+                None => open_from_notice(&app, &thread),
+            }
+            Ok(())
+        });
+        if let Err(error) = toast.show() {
+            eprintln!("notification failed: {error}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn show(self, app: &AppHandle) {
+        use tauri_plugin_notification::NotificationExt;
         let _ = app
             .notification()
             .builder()
-            .title(meta.title)
-            .body(body)
+            .title(self.title)
+            .body(self.body)
             .show();
     }
+}
+
+/// Spec 70: a click on a notification brings the window forward on that thread.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn open_from_notice(app: &AppHandle, thread: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit(OPEN, thread.to_owned());
+}
+
+/// Spec 70: an answer picked on a notification, as if picked on the card.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn answer_from_notice(app: &AppHandle, thread: String, card: String, answer: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(threads) = app.try_state::<Arc<Threads>>() else {
+            return;
+        };
+        let threads = Arc::clone(&threads);
+        if let Err(error) = answer_card_in(&threads, thread, card, answer).await {
+            eprintln!("answer from the notification failed: {error}");
+        }
+    });
 }
 
 /// Starts the thread service; the app runs without threads if it cannot.

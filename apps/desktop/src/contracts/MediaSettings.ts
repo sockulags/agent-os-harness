@@ -19,4 +19,8 @@ attachmentMaxMb: number,
 /**
  * Files other than images and videos that show as a row when a message names them.
  */
-fileExtensions: Array<string>, };
+fileExtensions: Array<string>, 
+/**
+ * Spec 70: pasted text with at least this many lines goes as a text file instead.
+ */
+pasteAsFileLines: number, };

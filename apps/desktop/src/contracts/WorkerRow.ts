@@ -26,4 +26,8 @@ report: string | null,
 /**
  * Files a builder changed, relative to the project.
  */
-files: Array<string>, items: Array<ThreadItem>, inputTokens: number, outputTokens: number, };
+files: Array<string>, items: Array<ThreadItem>, 
+/**
+ * Spec 70: the step a running worker is on, or its latest words.
+ */
+now: string | null, inputTokens: number, outputTokens: number, };

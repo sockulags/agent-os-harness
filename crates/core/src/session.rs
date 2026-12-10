@@ -17,10 +17,10 @@ use base64::engine::general_purpose::STANDARD;
 use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
-    CapabilityMatrix, CheckId, CheckStatus, LiveText, MainAgentChoice, McpTarget, MediaFile,
-    MediaGroup, ModelOption, ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase,
-    RunRecord, RunState, SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView,
-    WorkerState,
+    CapabilityMatrix, CheckId, CheckStatus, LedgerEntry, LiveText, MainAgentChoice, McpTarget,
+    MediaFile, MediaGroup, ModelOption, PlaybookCommand, ProviderDefinition, ProviderPicker,
+    ProviderStatus, RunPhase, RunRecord, RunState, SettingScope, Settings, ThreadChoice,
+    ThreadEvent, ThreadView, WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -57,6 +57,86 @@ pub enum SessionError {
 }
 
 /// The view of a thread that is not open, from its saved ledger and run state.
+/// Spec 70: what a new main agent reads first: the latest messages of the thread it takes over.
+fn handover(entries: &[LedgerEntry], from: &str, limit: usize) -> String {
+    let clip = |text: &str| -> String {
+        let text = text.trim();
+        if text.chars().count() > 2000 {
+            format!("{}…", text.chars().take(2000).collect::<String>())
+        } else {
+            text.to_owned()
+        }
+    };
+    let lines: Vec<String> = entries
+        .iter()
+        .filter(|entry| entry.worker.is_none())
+        .filter_map(|entry| match &entry.event {
+            ThreadEvent::UserMessage { text, .. } => Some(format!("Lucas: {}", clip(text))),
+            ThreadEvent::AgentMessage { text } => {
+                Some(format!("Main agent ({from}): {}", clip(text)))
+            }
+            _ => None,
+        })
+        .collect();
+    let start = lines.len().saturating_sub(limit);
+    format!(
+        "You take over this thread as its main agent from {from}. The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The latest messages, oldest first:\n\n{}\n\nGo on from Lucas's next message below.",
+        lines[start..].join("\n\n")
+    )
+}
+
+/// Spec 70: `/name rest` asks the main agent to run the playbook `playbooks/name.md`.
+pub fn expand_command(message: &str, work_skill: &Path) -> String {
+    let Some(rest) = message.strip_prefix('/') else {
+        return message.to_owned();
+    };
+    let (name, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+    let path = format!("playbooks/{name}.md");
+    let plain = name
+        .chars()
+        .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
+    if name.is_empty() || !plain || !work_skill.join(&path).is_file() {
+        return message.to_owned();
+    }
+    let after = after.trim();
+    let tail = if after.is_empty() {
+        String::new()
+    } else {
+        format!("\n\n{after}")
+    };
+    format!("Run the agent-os playbook `{path}`: read it with read_playbook and follow it.{tail}")
+}
+
+/// Spec 70: the playbooks a `/` in the composer offers, by name, with their first heading.
+pub fn playbook_commands(deps: &SessionDeps) -> Vec<PlaybookCommand> {
+    let Ok(work_skill) = deps.work_skill() else {
+        return Vec::new();
+    };
+    let Ok(entries) = std::fs::read_dir(work_skill.join("playbooks")) else {
+        return Vec::new();
+    };
+    let mut commands: Vec<PlaybookCommand> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("md") {
+                return None;
+            }
+            let name = path.file_stem()?.to_str()?.to_owned();
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            let description = text
+                .lines()
+                .map(str::trim)
+                .find(|line| line.starts_with('#'))
+                .map(|line| line.trim_start_matches('#').trim().to_owned())
+                .unwrap_or_default();
+            Some(PlaybookCommand { name, description })
+        })
+        .collect();
+    commands.sort_by(|a, b| a.name.cmp(&b.name));
+    commands
+}
+
 /// Workers whose session ended with Harness never finished in the ledger: they are stopped now,
 /// so the thread view does not show them running. Returns the count of workers so far, so new
 /// ids do not repeat old ones.
@@ -86,6 +166,7 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
         false,
     );
     view.thumbnails = deps.settings.media.thumbnails;
+    view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
     Ok(view)
 }
 
@@ -882,6 +963,50 @@ impl ThreadSession {
         Ok(session)
     }
 
+    /// Spec 70: the thread goes on with another provider as its main agent. It starts a new
+    /// session that first reads the preamble, the work skill and the latest messages.
+    pub fn switch_main_agent(
+        deps: SessionDeps,
+        id: &str,
+        provider: &str,
+    ) -> Result<Self, SessionError> {
+        let definition = deps.provider(provider)?;
+        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
+            .pop()
+            .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(SessionError::NotPickable {
+                provider: provider.to_owned(),
+                reason,
+            });
+        }
+        let store = deps.store();
+        let from = store.meta(id)?.provider;
+        if from == provider {
+            return Self::open(deps, id);
+        }
+        store.update_meta(id, |meta| {
+            meta.provider = provider.to_owned();
+            meta.session_id = None;
+            meta.model = None;
+            meta.thought_level = None;
+        })?;
+        let limit = deps.settings.threads.handover_messages as usize;
+        let mut session = Self::open(deps, id)?;
+        let entries = lock(&session.thread).replay()?;
+        session.record(ThreadEvent::MainAgentChanged {
+            from: from.clone(),
+            to: provider.to_owned(),
+        })?;
+        let skill = std::fs::read_to_string(session.deps.work_skill()?.join("SKILL.md"))?;
+        session.first_prompt = Some(format!(
+            "{}\n\n{skill}\n\n{}",
+            preamble(),
+            handover(&entries, &from, limit)
+        ));
+        Ok(session)
+    }
+
     /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
     /// with `session/load`, and the run continues where it was.
     pub fn open(mut deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
@@ -1084,9 +1209,13 @@ impl ThreadSession {
             self.workers.new_run();
             self.checks.new_run();
         }
+        let asked = match self.deps.work_skill() {
+            Ok(work_skill) => expand_command(message, &work_skill),
+            Err(_) => message.to_owned(),
+        };
         let mut prompt = match self.first_prompt.take() {
-            Some(first) => format!("{first}\n\n{message}"),
-            None => message.to_owned(),
+            Some(first) => format!("{first}\n\n{asked}"),
+            None => asked,
         };
         let preferences = crate::preferences::read(&self.deps.home);
         if self.preferences_sent.as_ref() != Some(&preferences) {
@@ -1166,6 +1295,7 @@ impl ThreadSession {
             self.running.load(Ordering::SeqCst),
         );
         view.thumbnails = self.deps.settings.media.thumbnails;
+        view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.live = lock_words(&self.words).clone();
         Ok(view)
     }

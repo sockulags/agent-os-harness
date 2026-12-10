@@ -63,6 +63,15 @@ export const previewApi: Api = {
   steerTurn: async () => undefined,
   unqueueMessage: async () => null,
   dismissCard: async () => undefined,
+  playbookCommands: async () => [
+    { name: "bug-fix", description: "Bug fix" },
+    { name: "investigation", description: "Investigation" },
+    { name: "review", description: "Review a change" },
+  ],
+  rerunThread: async () => SAMPLE_META.id,
+  switchMainAgent: async () => undefined,
+  updateReady: async () => (new URLSearchParams(window.location.search).has("update") ? "0.4.5" : null),
+  restartToUpdate: async () => undefined,
   stopWorker: async () => undefined,
   undoSetting: async () => undefined,
   answerCard: async () => undefined,
@@ -79,4 +88,6 @@ export const previewApi: Api = {
   onProbeProgress: () => () => undefined,
   onThreadChanged: () => () => undefined,
   onThreadLive: () => () => undefined,
+  onUpdateReady: () => () => undefined,
+  onOpenThread: () => () => undefined,
 };

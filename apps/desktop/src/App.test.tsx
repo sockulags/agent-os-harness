@@ -54,6 +54,13 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     answerCard: async () => undefined,
     onThreadChanged: () => () => undefined,
     onThreadLive: () => () => undefined,
+    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
+    rerunThread: async () => "t-new",
+    switchMainAgent: async () => undefined,
+    updateReady: async () => null,
+    restartToUpdate: async () => undefined,
+    onUpdateReady: () => () => undefined,
+    onOpenThread: () => () => undefined,
     runProbe: async () => {
       throw new Error("no probe in this test");
     },

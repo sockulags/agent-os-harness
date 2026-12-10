@@ -250,6 +250,9 @@ mod tests {
         };
         let view_item = ThreadItem::Turn {
             summary: String::new(),
+            seconds: None,
+            input_tokens: 0,
+            output_tokens: 0,
             items: vec![ThreadItem::Agent {
                 text: String::new(),
                 at: String::new(),

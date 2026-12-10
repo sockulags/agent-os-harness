@@ -21,6 +21,30 @@ pub fn format_utc(seconds: u64, millis: u32) -> String {
     )
 }
 
+/// Milliseconds since 1970 of a time `format_utc` wrote, such as `2026-12-08T07:40:01.123Z`.
+pub fn parse_utc_millis(text: &str) -> Option<u64> {
+    let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<u64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
+    let millis = number(20..23).unwrap_or(0);
+    let days = days_from_civil(i64::try_from(year).ok()?, month, day);
+    let seconds = u64::try_from(days).ok()? * 86_400 + hour * 3600 + minute * 60 + second;
+    Some(seconds * 1000 + millis)
+}
+
+/// Howard Hinnant's civil-to-days algorithm, the inverse of `civil_from_days`.
+fn days_from_civil(year: i64, month: u64, day: u64) -> i64 {
+    let month = i64::try_from(month).unwrap_or(1);
+    let day = i64::try_from(day).unwrap_or(1);
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let yoe = year - era * 400;
+    let mp = if month > 2 { month - 3 } else { month + 9 };
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
 /// Howard Hinnant's days-to-civil algorithm.
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
@@ -38,6 +62,12 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_what_it_formats() {
+        let text = format_utc(1_765_400_401, 123);
+        assert_eq!(parse_utc_millis(&text), Some(1_765_400_401_123));
+    }
 
     #[test]
     fn formats_utc_times() {
