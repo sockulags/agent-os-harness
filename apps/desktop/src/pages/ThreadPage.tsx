@@ -22,6 +22,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
@@ -183,6 +184,28 @@ function Chevron() {
 
 const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground/70 uppercase";
 
+/** A question without options takes a typed answer. */
+function FreeAnswer({ onAnswer }: { onAnswer(text: string): void }) {
+  const [text, setText] = useState("");
+  const send = () => {
+    if (text.trim()) onAnswer(text.trim());
+  };
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+    >
+      <Input aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder="Your answer" />
+      <Button type="submit" size="sm" disabled={!text.trim()}>
+        Answer
+      </Button>
+    </form>
+  );
+}
+
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
     case "user":
@@ -275,13 +298,17 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
           <CardContent className="flex flex-col gap-3">
             <p>{item.question}</p>
             {item.answer === null ? (
-              <div className="flex flex-wrap gap-2">
-                {(item.options.length ? item.options : ["OK"]).map((option, index) => (
-                  <Button key={option} variant={index === 0 ? "default" : "outline"} size="sm" onClick={() => onAnswer(item.id, option)}>
-                    {option}
-                  </Button>
-                ))}
-              </div>
+              item.options.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {item.options.map((option, index) => (
+                    <Button key={option} variant={index === 0 ? "default" : "outline"} size="sm" onClick={() => onAnswer(item.id, option)}>
+                      {option}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <FreeAnswer onAnswer={(text) => onAnswer(item.id, text)} />
+              )
             ) : (
               <p className="text-muted-foreground">You answered: {item.answer}</p>
             )}

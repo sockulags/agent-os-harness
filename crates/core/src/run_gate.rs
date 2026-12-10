@@ -10,7 +10,7 @@ use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
@@ -76,7 +76,8 @@ const CODE_TOOLS: [&str; 2] = ["tools/deslop.md", "tools/no-comments.md"];
 const INTERRUPTS: [&str; 2] = ["pause-safely", "session-pickup"];
 
 const HOW_TO_BEGIN: &str = "Read the playbook file for the stage with read_playbook, then call begin_stage with journey, stage and run (a short name). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
-const TASK_LIST_FIRST: &str = "The playbook steps are not in the task list yet. Copy them into your task list (your plan), with the playbook path as the first item, then call begin_stage again.";
+const LATE_ANSWER: &str = "Lucas has not answered yet; the card stays open in the thread. End your turn now without guessing: his answer arrives as his next message.";
+const TASK_LIST_FIRST: &str = "The playbook steps are not in the task list yet. Copy them into your task list (your plan), with the playbook path as the first item, then call begin_stage again. Without a task tool of your own, use write_task_list.";
 
 /// Where the gate's rules live and how they are tuned.
 #[derive(Debug, Clone)]
@@ -1051,6 +1052,22 @@ impl ToolHandler for RunHub {
                     }
                 }
                 "gate_status" => ToolOutcome::ok(hub.lock().status()),
+                "write_task_list" => {
+                    let entries: Vec<String> = arguments["items"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    if entries.is_empty() {
+                        ToolOutcome::refused("the task list has no items")
+                    } else {
+                        hub.lock().task_list_written();
+                        (hub.record)(ThreadEvent::Plan { entries });
+                        ToolOutcome::ok("task list written. Keep it current.")
+                    }
+                }
                 "ask_user" => {
                     let question = arguments["question"]
                         .as_str()
@@ -1063,7 +1080,13 @@ impl ToolHandler for RunHub {
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect();
-                    ToolOutcome::ok(hub.asker.ask(question, options).await)
+                    let wait =
+                        Duration::from_secs(hub.lock().config.settings.question_wait_seconds);
+                    match tokio::time::timeout(wait, hub.asker.ask(question, options)).await {
+                        Ok(answer) => ToolOutcome::ok(answer),
+                        // The card stays open; Cards sends the late answer as Lucas's next message.
+                        Err(_) => ToolOutcome::ok(LATE_ANSWER),
+                    }
                 }
                 other => ToolOutcome::refused(format!("no tool named `{other}`")),
             };
@@ -1080,6 +1103,58 @@ impl ToolHandler for RunHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// Lucas never answers.
+    struct Silent;
+
+    impl Asker for Silent {
+        fn ask(&self, _question: String, _options: Vec<String>) -> AskFuture {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    fn hub(project: &Path) -> (RunHub, Arc<Mutex<Vec<ThreadEvent>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let ledger = Arc::clone(&events);
+        let record: Recorder = Arc::new(move |event| ledger.lock().unwrap().push(event));
+        (RunHub::new(gate(project), record, Arc::new(Silent)), events)
+    }
+
+    #[tokio::test]
+    async fn harness_own_task_list_lets_a_run_begin_and_shows_in_the_thread() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, events) = hub(dir.path());
+        let begin = json!({"journey": "something-new", "stage": "feature", "run": "add-thing"});
+        assert!(hub.call("begin_stage", begin.clone()).await.is_error);
+
+        let items = json!({"items": ["playbooks/feature.md", "build it"]});
+        assert!(!hub.call("write_task_list", items).await.is_error);
+        let begun = hub.call("begin_stage", begin).await;
+        assert!(!begun.is_error, "{}", begun.text);
+        assert!(events.lock().unwrap().iter().any(|event| matches!(
+            event,
+            ThreadEvent::Plan { entries } if entries.len() == 2
+        )));
+    }
+
+    #[tokio::test]
+    async fn an_unanswered_question_tells_the_agent_to_end_its_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, _) = hub(dir.path());
+        hub.set_settings(GateSettings {
+            question_wait_seconds: 0,
+            ..GateSettings::default()
+        })
+        .unwrap();
+        let reply = hub
+            .call(
+                "ask_user",
+                json!({"question": "a or b?", "options": ["a", "b"]}),
+            )
+            .await;
+        assert_eq!(reply.text, LATE_ANSWER);
+    }
 
     fn gate(project: &Path) -> RunGate {
         let work = project.join("beta-work");

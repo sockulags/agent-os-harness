@@ -264,7 +264,7 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current. To ask Lucas something, call ask_user and wait for the answer. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -435,26 +435,39 @@ impl ToolHandler for ThreadTools {
 /// Cards for `ask_user` and for commands that wait for Lucas. The answer comes from the UI.
 struct Cards {
     record: Recorder,
-    pending: Mutex<HashMap<String, oneshot::Sender<String>>>,
+    pending: Mutex<HashMap<String, (String, oneshot::Sender<String>)>>,
     next: AtomicU64,
 }
 
+/// Where Lucas's answer on a card went.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answered {
+    /// The agent was still waiting and has it.
+    Delivered,
+    /// Nothing waits for it any more (the question timed out, or the app restarted): the
+    /// answer goes to the agent as Lucas's next message, which is this text.
+    AsMessage(String),
+}
+
 impl Cards {
-    fn answer(&self, id: &str, answer: &str) -> bool {
+    fn answer(&self, id: &str, answer: &str) -> Answered {
         let waiting = self
             .pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(id);
+        (self.record)(ThreadEvent::CardAnswer {
+            id: id.to_owned(),
+            answer: answer.to_owned(),
+        });
         match waiting {
-            Some(sender) => {
-                (self.record)(ThreadEvent::CardAnswer {
-                    id: id.to_owned(),
-                    answer: answer.to_owned(),
-                });
-                sender.send(answer.to_owned()).is_ok()
-            }
-            None => false,
+            Some((question, sender)) => match sender.send(answer.to_owned()) {
+                Ok(()) => Answered::Delivered,
+                Err(_) => Answered::AsMessage(format!(
+                    "My answer to your question \"{question}\": {answer}"
+                )),
+            },
+            None => Answered::AsMessage(format!("My answer to your earlier question: {answer}")),
         }
     }
 }
@@ -470,7 +483,7 @@ impl Asker for Arc<Cards> {
         self.pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.clone(), sender);
+            .insert(id.clone(), (question.clone(), sender));
         (self.record)(ThreadEvent::Card {
             id,
             question,
@@ -486,8 +499,7 @@ impl Asker for Arc<Cards> {
 pub struct CardAnswerer(Arc<Cards>);
 
 impl CardAnswerer {
-    /// False when no card with this id is waiting.
-    pub fn answer(&self, id: &str, answer: &str) -> bool {
+    pub fn answer(&self, id: &str, answer: &str) -> Answered {
         self.0.answer(id, answer)
     }
 }

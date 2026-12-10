@@ -40,7 +40,8 @@ export interface Api {
   stopWorker(id: string, worker: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
   undoSetting(id: string, change: number): Promise<void>;
-  answerCard(card: string, answer: string): Promise<boolean>;
+  /** An answer that nothing waits for any more goes to the agent as Lucas's next message. */
+  answerCard(thread: string, card: string, answer: string): Promise<void>;
   /** Spec 53: the global settings, the log and the files. */
   settingsPage(): Promise<SettingsPage>;
   /** Lucas's own change; `value` is JSON, or text for a string. */
@@ -94,7 +95,7 @@ export const tauriApi: Api = {
   stopTurn: () => call<void>("stop_turn"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
-  answerCard: (card, answer) => call<boolean>("answer_card", { card, answer }),
+  answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
   settingsPage: () => call<SettingsPage>("settings_page"),
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),

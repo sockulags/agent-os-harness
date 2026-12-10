@@ -292,11 +292,12 @@ async fn handle(State(sessions): State<Sessions>, headers: HeaderMap, body: Byte
 }
 
 #[cfg(test)]
-const TOOL_NAMES: [&str; 5] = [
+const TOOL_NAMES: [&str; 6] = [
     "read_playbook",
     "begin_stage",
     "end_run",
     "gate_status",
+    "write_task_list",
     "ask_user",
 ];
 
@@ -314,7 +315,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "begin_stage",
-            "description": "Begin a run, or move it to the next stage. Same as `gate.mjs begin`. Write your task list first.",
+            "description": "Begin a run, or move it to the next stage. Same as `gate.mjs begin`. Write your task list first, with write_task_list or your own task tool.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -337,13 +338,22 @@ pub fn tools() -> Value {
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
+            "name": "write_task_list",
+            "description": "Write or replace your task list (your plan), one item per step, and show it in the thread. Use it when you have no task tool of your own; begin_stage needs the playbook steps here first.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"items": {"type": "array", "items": {"type": "string"}}},
+                "required": ["items"],
+            },
+        },
+        {
             "name": "ask_user",
-            "description": "Ask Lucas a question on a card in the thread and wait for the answer.",
+            "description": "Ask Lucas a question on a card in the thread. Put each choice in `options` as a short label, not in the question text: the card shows them as buttons. Without options he types an answer. If he has not answered within a short while you are told so: end your turn then, and his answer arrives as his next message.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "question": {"type": "string"},
-                    "options": {"type": "array", "items": {"type": "string"}},
+                    "question": {"type": "string", "description": "The question alone, without the choices."},
+                    "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, each a short label."},
                 },
                 "required": ["question"],
             },

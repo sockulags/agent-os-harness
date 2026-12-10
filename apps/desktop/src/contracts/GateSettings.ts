@@ -18,4 +18,10 @@ followUpLimit: number,
  * Shell commands matching one of these are refused to every worker, without a card: what
  * the beta's `worker.md` says a worker never does.
  */
-workerRefusePatterns: Array<string>, };
+workerRefusePatterns: Array<string>, 
+/**
+ * How long `ask_user` holds the agent's tool call before it tells the agent to end its
+ * turn; Lucas's later answer then arrives as his next message. Agents drop a tool call
+ * they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
+ */
+questionWaitSeconds: bigint, };

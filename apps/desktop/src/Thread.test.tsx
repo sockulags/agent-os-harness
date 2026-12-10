@@ -43,7 +43,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     },
     resources: async () => ({ rows: [], sampleSeconds: 2 }),
     stopProcess: async () => undefined,
-    answerCard: vi.fn(async () => true),
+    answerCard: vi.fn(async () => undefined),
     onThreadChanged: () => () => undefined,
     runProbe: vi.fn(async () => {
       throw new Error("no probe in this test");
@@ -221,13 +221,24 @@ describe("thread view", () => {
     expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(4);
   });
 
+  it("takes a typed answer on a question without options", async () => {
+    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null };
+    const calls = api({ ...SAMPLE_THREAD, items: [card] });
+    render(<App api={calls} initial={thread} />);
+
+    const group = await screen.findByRole("group", { name: "Question for you" });
+    fireEvent.change(within(group).getByLabelText("Your answer"), { target: { value: "#14" } });
+    fireEvent.click(within(group).getByRole("button", { name: "Answer" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
+  });
+
   it("answers a waiting card and stops a running turn", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
 
     const card = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
-    expect(calls.answerCard).toHaveBeenCalledWith("card-1", "Refuse");
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-1", "Refuse");
 
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
