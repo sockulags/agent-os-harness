@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind, Resources, Settings,
-    ThreadChoice, ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
+    CapabilityMatrix, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind, Resources,
+    Settings, ThreadChoice, ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};

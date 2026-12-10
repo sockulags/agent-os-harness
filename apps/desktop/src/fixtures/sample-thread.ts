@@ -20,7 +20,7 @@ export const SAMPLE_META: ThreadMeta = {
 export const SAMPLE_THREAD: ThreadView = {
   meta: SAMPLE_META,
   items: [
-    { type: "user", text: "Why does the address form lose the postcode?" },
+    { type: "user", text: "Why does the address form lose the postcode?", attachments: [] },
     {
       type: "turn",
       summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
@@ -61,8 +61,8 @@ export const SAMPLE_THREAD: ThreadView = {
         type: "activity",
         summary: "read 1 file · 1 search · thought",
         steps: [
-          { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed" },
-          { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed" },
+          { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed", diffs: [] },
+          { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed", diffs: [] },
           { type: "thought", text: "The serializer skips fields whose names end in 'code'." },
         ],
       },
@@ -85,6 +85,8 @@ export const SAMPLE_THREAD: ThreadView = {
         "- Rename the check to the **one** field it is for.",
         "- Add a test that sends a postcode through.",
       ].join("\n"),
+      media: [],
+      diffs: [],
     },
     {
       type: "setting",
@@ -135,11 +137,11 @@ export const SAMPLE_THREAD: ThreadView = {
           type: "activity",
           summary: "1 edit · ran 1 command",
           steps: [
-            { type: "tool", id: "b1", title: "Edit src/forms/serialize.ts", kind: "edit", status: "completed" },
-            { type: "tool", id: "b2", title: "pnpm test serialize", kind: "execute", status: "completed" },
+            { type: "tool", id: "b1", title: "Edit src/forms/serialize.ts", kind: "edit", status: "completed", diffs: [] },
+            { type: "tool", id: "b2", title: "pnpm test serialize", kind: "execute", status: "completed", diffs: [] },
           ],
         },
-        { type: "agent", text: "Renamed the check to promoCode and added a test for the postcode." },
+        { type: "agent", text: "Renamed the check to promoCode and added a test for the postcode.", media: [], diffs: [] },
       ],
       inputTokens: 9400,
       outputTokens: 610,
@@ -159,7 +161,7 @@ export const SAMPLE_THREAD: ThreadView = {
         {
           type: "activity",
           summary: "read 1 file",
-          steps: [{ type: "tool", id: "r1", title: "Read src/forms/serialize.ts", kind: "read", status: "completed" }],
+          steps: [{ type: "tool", id: "r1", title: "Read src/forms/serialize.ts", kind: "read", status: "completed", diffs: [] }],
         },
       ],
       inputTokens: 2100,
@@ -185,6 +187,7 @@ export const SAMPLE_THREAD: ThreadView = {
     reviewerStarted: false,
   },
   turnRunning: true,
+  thumbnails: 4,
   inputTokens: 18200,
   outputTokens: 940,
 };

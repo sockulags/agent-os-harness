@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
+import type { MediaFile } from "../contracts/MediaFile";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { IconArrowUp, IconChevronDown, IconChevronRight, IconPlayerStopFilled } from "@tabler/icons-react";
 
 import { Markdown } from "@/components/markdown";
+import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,7 +32,12 @@ import { WorkCard, WorkChip } from "./WorkCard";
 
 interface Props {
   view: ThreadView;
-  onSend(message: string): void;
+  /** Lucas's message with the files attached to it (spec 68). */
+  onSend(message: string, attachments: MediaFile[]): void;
+  /** Saves a pasted, dropped or picked file so it can go with the next message. */
+  onAttach(file: File): Promise<MediaFile>;
+  /** URLs and the system's apps for the media the thread shows. */
+  media: Omit<MediaActions, "thumbnails">;
   onStop(): void;
   onAnswer(card: string, answer: string): void;
   onStopWorker(worker: string): void;
@@ -208,12 +215,25 @@ function FreeAnswer({ onAnswer }: { onAnswer(text: string): void }) {
 
 function Item({ item, onAnswer, onUndo }: ItemProps) {
   switch (item.type) {
-    case "user":
-      return <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{item.text}</div>;
+    case "user": {
+      const bubble = item.text && (
+        <div className="max-w-[80%] self-end rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{item.text}</div>
+      );
+      if (item.attachments.length === 0) return bubble;
+      // Spec 68: what Lucas attached sits above his bubble, on the same side.
+      return (
+        <div className="flex max-w-[80%] flex-col items-end gap-1.5 self-end">
+          <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
+          {bubble}
+        </div>
+      );
+    }
     case "agent":
       return (
-        <div className="max-w-3xl text-[15px]" data-kind="agent">
+        <div className="flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent">
           <Markdown text={item.text} />
+          <MediaGroups groups={item.media} />
+          <DiffRows diffs={item.diffs} />
         </div>
       );
     case "thought":
@@ -356,25 +376,62 @@ function Item({ item, onAnswer, onUndo }: ItemProps) {
   }
 }
 
-export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice, headerInset = false }: Props) {
+export function ThreadPage({ view, onSend, onAttach, media, onStop, onAnswer, onStopWorker, onUndoSetting, error, choice, onChoice, headerInset = false }: Props) {
   const [draft, setDraft] = useState("");
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails }), [media, view.thumbnails]);
+  // Spec 68: each file is saved as it is added, so sending only names files already on disk.
+  const attach = (files: File[]) => {
+    setAttachError(null);
+    for (const file of files) {
+      onAttach(file).then(
+        (saved) => setPending((known) => [...known, { file: saved, preview: URL.createObjectURL(file) }]),
+        (failure: unknown) => setAttachError(failure instanceof Error ? failure.message : String(failure)),
+      );
+    }
+  };
+  const remove = (path: string) =>
+    setPending((known) => {
+      const gone = known.find((entry) => entry.file.path === path);
+      if (gone) URL.revokeObjectURL(gone.preview);
+      return known.filter((entry) => entry.file.path !== path);
+    });
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0;
   const itemsRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Follows the bottom while Lucas is there; scrolling up to read leaves him where he is.
+  const atBottom = useRef(true);
   // New entries arrive at the bottom; keep them in sight.
   useEffect(() => {
     const items = itemsRef.current;
     if (items) items.scrollTop = items.scrollHeight;
+    atBottom.current = true;
   }, [view.items.length]);
+  // Images load after their message is in place and make it taller.
+  useEffect(() => {
+    const items = itemsRef.current;
+    const content = contentRef.current;
+    if (!items || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) items.scrollTop = items.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
   const send = () => {
     const message = draft.trim();
-    if (!message) return;
-    onSend(message);
+    if (!message && pending.length === 0) return;
+    onSend(message, pending.map((entry) => entry.file));
     setDraft("");
+    setPending([]);
   };
+  const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
+    <MediaContext.Provider value={actions}>
     <div className="@container flex h-full min-h-0 flex-col">
       <header className={cn("flex h-12 shrink-0 items-center gap-3 border-b border-black/[0.06] px-8 dark:border-white/[0.06]", headerInset && "pr-40")} data-tauri-drag-region>
         {/* The project lives in the sidebar; its path and the token count are a hover away. */}
@@ -398,8 +455,15 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* The conversation fades out under the composer instead of ending at a hard line. */}
-          <div className="fade-bottom min-h-0 flex-1 overflow-y-auto px-8" ref={itemsRef}>
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10">
+          <div
+            className="fade-bottom min-h-0 flex-1 overflow-y-auto px-8"
+            ref={itemsRef}
+            onScroll={(event) => {
+              const items = event.currentTarget;
+              atBottom.current = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
+            }}
+          >
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10" ref={contentRef}>
               {view.items.map((item, index) => (
                 <Item key={index} item={item} onAnswer={onAnswer} onUndo={onUndoSetting} />
               ))}
@@ -423,13 +487,23 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
           <footer className="relative px-8 pb-5">
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {error && <ErrorText>{error}</ErrorText>}
-              <div className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)}>
+              {attachError && <ErrorText>{attachError}</ErrorText>}
+              <DropZone className={cn("flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
+                <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
                   placeholder={view.turnRunning ? "Add a message; it goes when this turn ends" : "Message the main agent"}
                   onChange={(event) => setDraft(event.target.value)}
+                  onPaste={(event) => {
+                    // A pasted screenshot arrives as a file; pasted text stays text.
+                    const files = Array.from(event.clipboardData?.files ?? []);
+                    if (files.length) {
+                      event.preventDefault();
+                      attach(files);
+                    }
+                  }}
                   onKeyDown={(event) => {
                     // Enter sends, also while a turn runs (the message waits for it); Shift+Enter is a new line.
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -439,6 +513,7 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                   }}
                 />
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
+                  <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} />
                   <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
                   {view.turnRunning && (
@@ -446,13 +521,13 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
                       <IconPlayerStopFilled />
                     </Button>
                   )}
-                  {(!view.turnRunning || draft.trim()) && (
-                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!draft.trim()}>
+                  {(!view.turnRunning || ready) && (
+                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!ready}>
                       <IconArrowUp />
                     </Button>
                   )}
                 </div>
-              </div>
+              </DropZone>
             </div>
           </footer>
         </div>
@@ -472,5 +547,6 @@ export function ThreadPage({ view, onSend, onStop, onAnswer, onStopWorker, onUnd
         </aside>
       </div>
     </div>
+    </MediaContext.Provider>
   );
 }
