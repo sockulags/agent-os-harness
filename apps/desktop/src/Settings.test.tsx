@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { App } from "./App";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
+import { SAMPLE_CHOICES } from "./fixtures/sample-thread";
 import { previewApi } from "./preview";
 
 function api(overrides: Partial<Api> = {}): Api {
@@ -132,6 +133,18 @@ describe("providers page", () => {
 
     const reasoning = screen.getAllByRole("radiogroup", { name: "Reasoning" })[0] as HTMLElement;
     expect(within(reasoning).getByRole("radio", { name: "Default (Medium)" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
+    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+  });
+
+  it("shows one Default when the agent offers a level called Default itself", async () => {
+    const claude = { ...SAMPLE_CHOICES[0]!, thoughtLevels: [{ id: "default", name: "Default" }, { id: "high", name: "High" }], defaultThoughtLevel: "default" };
+    const calls = api({ mainAgents: async () => [claude] });
+    render(<App api={calls} initial={{ kind: "providers" }} />);
+
+    const reasoning = (await screen.findAllByRole("radiogroup", { name: "Reasoning" }))[0] as HTMLElement;
+    expect(within(reasoning).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Default", "High"]);
+    expect(within(reasoning).getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
   });

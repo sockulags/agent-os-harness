@@ -30,6 +30,8 @@
 //! Environment:
 //! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
 //! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
+//! - `FAKE_ACP_CODEX`: like Codex, modes `read-only`, `agent` (default) and `full-access`; it
+//!   writes without asking except in `read-only`, where it asks before every write.
 //! - `FAKE_ACP_SIGNED_OUT`: `session/new` fails with an authentication error.
 //! - `FAKE_ACP_NO_MCP`: offers MCP over HTTP but ignores the servers it is given.
 //! - `FAKE_ACP_LOAD_IN_USE`: `session/load` fails the way Codex does when another process
@@ -142,6 +144,7 @@ struct Agent {
     out: StdoutLock<'static>,
     state: Option<PathBuf>,
     yolo: bool,
+    codex: bool,
     signed_out: bool,
     load_in_use: bool,
     ignore_mcp: bool,
@@ -206,6 +209,8 @@ impl Agent {
     fn modes(&self) -> (Vec<&'static str>, &'static str) {
         if self.yolo {
             (vec!["read-only", "auto", "ask"], "auto")
+        } else if self.codex {
+            (vec!["read-only", "agent", "full-access"], "agent")
         } else {
             (vec!["default", "read-only"], "default")
         }
@@ -237,7 +242,7 @@ impl Agent {
             .get(session)
             .map(|entry| entry.mode.clone())
             .unwrap_or_default();
-        if self.yolo && mode == "auto" {
+        if (self.yolo && mode == "auto") || (self.codex && mode != "read-only") {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -658,6 +663,7 @@ fn main() {
         out: io::stdout().lock(),
         state: std::env::var_os("FAKE_ACP_STATE").map(PathBuf::from),
         yolo: std::env::var_os("FAKE_ACP_YOLO").is_some(),
+        codex: std::env::var_os("FAKE_ACP_CODEX").is_some(),
         signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
         load_in_use: std::env::var_os("FAKE_ACP_LOAD_IN_USE").is_some(),
         ignore_mcp: std::env::var_os("FAKE_ACP_NO_MCP").is_some(),

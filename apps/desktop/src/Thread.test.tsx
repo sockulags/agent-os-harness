@@ -296,11 +296,9 @@ describe("new thread", () => {
     fireEvent.click(recent);
     expect(recent.getAttribute("aria-pressed")).toBe("true");
 
-    // Spec 63: the providers sit side by side; the unfit one is greyed with its reason.
+    // Spec 63: the providers sit side by side; one that is not installed is left out.
     const group = screen.getByRole("radiogroup", { name: "Main agent" });
-    const gemini = within(group).getByRole("radio", { name: "Gemini" }) as HTMLButtonElement;
-    expect(gemini.disabled).toBe(true);
-    expect(gemini.title).toMatch(/cannot be main agent: the probe found it not ready/);
+    expect(within(group).queryByRole("radio", { name: "Gemini" })).toBeNull();
     expect(within(group).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
 
@@ -311,6 +309,18 @@ describe("new thread", () => {
       thoughtLevel: null,
       trust: "standard",
     });
+  });
+
+  it("says why an installed provider cannot lead a thread when it is picked", async () => {
+    const codex = { ...SAMPLE_CHOICES[1]!, available: false, reason: "the probe found no mode in which Harness sees its writes before they happen" };
+    const calls = api(SAMPLE_THREAD, { mainAgents: async () => [SAMPLE_CHOICES[0]!, codex, SAMPLE_CHOICES[2]!] });
+    render(<App api={calls} />);
+
+    const group = await screen.findByRole("radiogroup", { name: "Main agent" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
+    expect(screen.getByText(/Codex cannot lead a thread yet: the probe found no mode/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hi" } });
+    expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("starts with the model and trust level picked, and Enter starts it", async () => {

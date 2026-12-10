@@ -1104,6 +1104,8 @@ pub struct ThreadView {
 #[serde(rename_all = "camelCase")]
 pub struct MainAgentChoice {
     pub provider: String,
+    /// False when the probe found its command missing: the new-thread picker leaves it out.
+    pub installed: bool,
     pub available: bool,
     /// Why it cannot be picked, when it cannot.
     pub reason: Option<String>,

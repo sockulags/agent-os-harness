@@ -185,6 +185,7 @@ export const SAMPLE_THREAD: ThreadView = {
 export const SAMPLE_CHOICES: MainAgentChoice[] = [
   {
     provider: "claude",
+    installed: true,
     available: true,
     reason: null,
     mode: "default",
@@ -208,6 +209,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
   },
   {
     provider: "codex",
+    installed: true,
     available: true,
     reason: null,
     mode: "ask",
@@ -230,6 +232,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
   },
   {
     provider: "gemini",
+    installed: false,
     available: false,
     reason: "the probe found it not ready: `agy` was not found on PATH",
     mode: null,

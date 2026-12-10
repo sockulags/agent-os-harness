@@ -4,7 +4,11 @@ import type { ModelOption } from "./ModelOption";
 /**
  * A provider as the new-thread picker offers it for main agent.
  */
-export type MainAgentChoice = { provider: string, available: boolean, 
+export type MainAgentChoice = { provider: string, 
+/**
+ * False when the probe found its command missing: the new-thread picker leaves it out.
+ */
+installed: boolean, available: boolean, 
 /**
  * Why it cannot be picked, when it cannot.
  */

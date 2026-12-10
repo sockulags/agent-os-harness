@@ -193,6 +193,8 @@ pub fn main_agent_choices(
             };
             MainAgentChoice {
                 provider: provider.id.clone(),
+                installed: report
+                    .is_none_or(|report| report.status != ProviderStatus::NotInstalled),
                 available: reason.is_none(),
                 reason,
                 mode: report.and_then(|report| report.gate_mode.clone()),
@@ -1279,6 +1281,7 @@ mod picker_tests {
     fn pickers_keep_the_chosen_models_and_an_offered_reasoning_level() {
         let choice = MainAgentChoice {
             provider: "claude".into(),
+            installed: true,
             available: true,
             reason: None,
             mode: None,
