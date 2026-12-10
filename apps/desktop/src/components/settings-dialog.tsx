@@ -31,8 +31,10 @@ export function SettingsDialog({ section, onSection, onClose, children }: Props)
         initialFocus={body}
         className={cn(
           "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[12rem_1fr] overflow-hidden rounded-2xl text-foreground",
-          "bg-stone-50/85 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl",
-          "dark:bg-stone-800/75 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
+          // Lucas: exactly the window's tone and soft light, with no lift of its own; only the edge
+          // and the shadow set it apart.
+          "bg-stone-50/78 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.10),transparent_70%)] shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl backdrop-saturate-150",
+          "dark:bg-stone-950/80 dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.08),transparent_70%)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
         )}
       >
         <nav aria-label="Settings sections" className="flex flex-col gap-0.5 border-r border-black/[0.06] p-2 dark:border-white/[0.06]">
