@@ -32,7 +32,10 @@ function api(overrides: Partial<Api> = {}): Api {
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
     changeChoice: async () => undefined,
-    stopTurn: async () => undefined,
+    stopTurn: async () => [],
+    steerTurn: async () => undefined,
+    unqueueMessage: async () => null,
+    dismissCard: async () => undefined,
     stopWorker: async () => undefined,
     undoSetting: async () => undefined,
     answerCard: async () => undefined,
@@ -48,6 +51,7 @@ function api(overrides: Partial<Api> = {}): Api {
     runProbe: fail,
     onProbeProgress: () => () => undefined,
     onThreadChanged: () => () => undefined,
+    onThreadLive: () => () => undefined,
     ...overrides,
   };
 }

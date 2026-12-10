@@ -24,7 +24,30 @@ export const previewApi: Api = {
   archiveThread: async () => undefined,
   stopThread: async () => undefined,
   openThreadFolder: async () => undefined,
-  threadView: async () => (new URLSearchParams(window.location.search).has("media") ? SAMPLE_MEDIA_THREAD : SAMPLE_THREAD),
+  threadView: async () => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.has("media")) return SAMPLE_MEDIA_THREAD;
+    // `?live` previews spec 69: words on their way, a question with options, a waiting message.
+    if (query.has("live"))
+      return {
+        ...SAMPLE_THREAD,
+        turnStartedAt: new Date(Date.now() - 83_000).toISOString(),
+        items: [
+          ...SAMPLE_THREAD.items.filter((item) => item.type !== "card"),
+          {
+            type: "card" as const,
+            id: "card-7",
+            question: "The postcode check runs before the country is set. Which fix should the builder take?",
+            options: ["Move the check after the country step", "Keep the order and default the country to Sweden", "Ask the form team first"],
+            answer: null,
+            dismissed: false,
+          },
+        ],
+        live: { thought: false, text: "While you decide: the same order bug is in `contact-step.tsx`, where the phone number is checked before" },
+        queued: ["Also run the e2e tests for the address step"],
+      };
+    return SAMPLE_THREAD;
+  },
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
@@ -36,7 +59,10 @@ export const previewApi: Api = {
   changeChoice: async (_id, choice) => {
     SAMPLE_THREAD.meta = { ...SAMPLE_THREAD.meta, ...choice };
   },
-  stopTurn: async () => undefined,
+  stopTurn: async () => [],
+  steerTurn: async () => undefined,
+  unqueueMessage: async () => null,
+  dismissCard: async () => undefined,
   stopWorker: async () => undefined,
   undoSetting: async () => undefined,
   answerCard: async () => undefined,
@@ -52,4 +78,5 @@ export const previewApi: Api = {
   runProbe: async () => SAMPLE_MATRIX,
   onProbeProgress: () => () => undefined,
   onThreadChanged: () => () => undefined,
+  onThreadLive: () => () => undefined,
 };

@@ -12,4 +12,13 @@ defaultTrust: Trust,
 /**
  * Spec 61: hours a done thread stays in view before the sidebar folds it away.
  */
-foldDoneAfterHours: number, };
+foldDoneAfterHours: number, 
+/**
+ * Spec 69: the fewest milliseconds between two refreshes of the words the agent is writing.
+ */
+liveRefreshMs: number, 
+/**
+ * Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
+ * window is not in front.
+ */
+notify: boolean, };

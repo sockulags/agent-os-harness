@@ -20,7 +20,7 @@ export const SAMPLE_META: ThreadMeta = {
 export const SAMPLE_THREAD: ThreadView = {
   meta: SAMPLE_META,
   items: [
-    { type: "user", text: "Why does the address form lose the postcode?", attachments: [] },
+    { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [] },
     {
       type: "turn",
       summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
@@ -69,7 +69,7 @@ export const SAMPLE_THREAD: ThreadView = {
       ],
     },
     {
-      type: "agent",
+      type: "agent", at: "2026-12-10T14:02:00.000Z",
       text: [
         "The postcode is dropped in serialize(): it skips every field whose name ends in \"code\", meant for promo codes. Renaming the check fixes it.",
         "",
@@ -110,6 +110,7 @@ export const SAMPLE_THREAD: ThreadView = {
       question: "The agent wants to run `git push --force origin main`. Allow it?",
       options: ["Allow", "Refuse"],
       answer: null,
+      dismissed: false,
     },
   ],
   plan: [
@@ -141,7 +142,7 @@ export const SAMPLE_THREAD: ThreadView = {
             { type: "tool", id: "b2", title: "pnpm test serialize", kind: "execute", status: "completed", diffs: [] },
           ],
         },
-        { type: "agent", text: "Renamed the check to promoCode and added a test for the postcode.", media: [], diffs: [] },
+        { type: "agent", at: "2026-12-10T14:03:00.000Z", text: "Renamed the check to promoCode and added a test for the postcode.", media: [], diffs: [] },
       ],
       inputTokens: 9400,
       outputTokens: 610,
@@ -187,6 +188,9 @@ export const SAMPLE_THREAD: ThreadView = {
     reviewerStarted: false,
   },
   turnRunning: true,
+  live: null,
+  now: "pnpm vitest run src/forms",
+  turnStartedAt: "2026-12-10T14:01:00.000Z",
   thumbnails: 4,
   inputTokens: 18200,
   outputTokens: 940,

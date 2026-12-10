@@ -104,9 +104,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     const stop = api.onThreadChanged((id) => {
       if (id === openId) void load();
     });
+    // Spec 69: the words a turn is writing arrive between two ledger changes.
+    const stopLive = api.onThreadLive(({ id, live }) => {
+      if (id === openId && current) setView((known) => (known && known.meta.id === id ? { ...known, live } : known));
+    });
     return () => {
       current = false;
       stop();
+      stopLive();
     };
   }, [api, openId]);
 
@@ -285,6 +290,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         )}
         {page.kind === "thread" && view && (
           <ThreadPage
+            key={page.id}
             view={view}
             headerInset={shell.customFrame}
             error={error}
@@ -302,10 +308,16 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             }}
             onAttach={(file) => api.saveAttachment(file)}
             media={media}
-            onStop={() => void api.stopTurn()}
+            onStop={() => api.stopTurn()}
+            onSteer={() => void api.steerTurn()}
+            onUnqueue={(index) => api.unqueueMessage(page.id, index)}
             onAnswer={(card, answer) => {
               setError(null);
               api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
+            }}
+            onDismiss={(card) => {
+              setError(null);
+              api.dismissCard(page.id, card).catch((failure: unknown) => setError(message(failure)));
             }}
             onStopWorker={(worker) => {
               setError(null);

@@ -440,6 +440,18 @@ pub struct ThreadsSettings {
     #[serde(default = "default_fold_done_after_hours")]
     #[ts(type = "number")]
     pub fold_done_after_hours: u64,
+    /// Spec 69: the fewest milliseconds between two refreshes of the words the agent is writing.
+    #[serde(default = "default_live_refresh_ms")]
+    #[ts(type = "number")]
+    pub live_refresh_ms: u64,
+    /// Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
+    /// window is not in front.
+    #[serde(default = "default_true")]
+    pub notify: bool,
+}
+
+fn default_live_refresh_ms() -> u64 {
+    120
 }
 
 fn default_fold_done_after_hours() -> u64 {
@@ -451,6 +463,8 @@ impl Default for ThreadsSettings {
         Self {
             default_trust: Trust::default(),
             fold_done_after_hours: default_fold_done_after_hours(),
+            live_refresh_ms: default_live_refresh_ms(),
+            notify: true,
         }
     }
 }
@@ -1132,9 +1146,12 @@ pub enum ThreadItem {
     User {
         text: String,
         attachments: Vec<MediaFile>,
+        /// When it was sent (the ledger's time), shown on hover.
+        at: String,
     },
     Agent {
         text: String,
+        at: String,
         /// Spec 68: what the message named or sent, shown under it.
         media: Vec<MediaGroup>,
         /// Spec 68: on a turn's last message, the files the turn changed.
@@ -1185,6 +1202,8 @@ pub enum ThreadItem {
         question: String,
         options: Vec<String>,
         answer: Option<String>,
+        /// Spec 69: Lucas closed it without answering.
+        dismissed: bool,
     },
     TurnEnded {
         stop_reason: String,
@@ -1290,6 +1309,31 @@ pub struct ThreadView {
     pub input_tokens: u64,
     #[ts(type = "number")]
     pub output_tokens: u64,
+    /// Spec 69: what the main agent is writing or thinking now, before it reaches the ledger.
+    pub live: Option<LiveText>,
+    /// Spec 69: the step the unfinished turn is on, in a few words.
+    pub now: Option<String>,
+    /// Spec 69: when the unfinished turn began (Lucas's message), for its running time.
+    pub turn_started_at: Option<String>,
+}
+
+/// Spec 69: words on their way, joined from the agent's chunks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveText {
+    /// Thinking rather than the reply.
+    pub thought: bool,
+    pub text: String,
+}
+
+/// Spec 69: the `thread-live` event: a thread's words on their way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadLive {
+    pub id: String,
+    pub live: LiveText,
 }
 
 /// A provider as the new-thread picker offers it for main agent.

@@ -10,8 +10,9 @@ use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProviderDefinition,
     ProviderReport, ProviderStatus, RunPhase, Settings, ThreadChoice, ThreadEvent, Trust,
 };
+use harness_contracts::{LiveText, ThreadItem};
 use harness_core::mcp::McpServer;
-use harness_core::session::{SessionDeps, SessionError, ThreadSession, main_agent_choices};
+use harness_core::session::{self, SessionDeps, SessionError, ThreadSession, main_agent_choices};
 
 fn fake(state: &Path) -> ProviderDefinition {
     ProviderDefinition {
@@ -137,6 +138,7 @@ impl World {
                 CheckStatus::Pass,
             )])),
             notify: None,
+            live: None,
         }
     }
 }
@@ -532,9 +534,9 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
         view.items
             .iter()
             .find_map(|item| match item {
-                ThreadItem::Agent { text, media, diffs } if text == wanted => {
-                    Some((media.clone(), diffs.clone()))
-                }
+                ThreadItem::Agent {
+                    text, media, diffs, ..
+                } if text == wanted => Some((media.clone(), diffs.clone())),
                 _ => None,
             })
             .unwrap_or_else(|| panic!("{wanted} is in view: {:#?}", view.items))
@@ -580,5 +582,60 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
         bytes: 3,
     };
     assert!(session.send_with("say hi", vec![stranger]).await.is_err());
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_69_the_words_on_their_way_reach_the_view_before_the_ledger() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
+    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
+        let _ = sent.send(words.clone());
+    }));
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    while heard.try_recv().is_ok() {}
+    let id = session.id();
+    let words = session.live_slot();
+    let canceller = session.canceller();
+    let watch = async {
+        let first = heard.recv().await.unwrap();
+        let shared = session::live_words(&words);
+        // The ledger does not hold the words yet, but it knows a turn is under way.
+        let stored = session::stored_view(&deps, &id).unwrap();
+        canceller.cancel();
+        (first, shared, stored)
+    };
+    let (outcome, (first, shared, stored)) = tokio::join!(session.send("wait"), watch);
+    outcome.unwrap();
+    let waiting = LiveText {
+        thought: false,
+        text: "waiting".into(),
+    };
+    assert_eq!(first, waiting);
+    assert_eq!(shared, Some(waiting));
+    assert!(stored.turn_started_at.is_some());
+    assert!(
+        !stored
+            .items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Agent { text, .. } if text == "waiting"))
+    );
+
+    let view = session.view().unwrap();
+    assert_eq!(view.live, None);
+    assert_eq!(view.turn_started_at, None);
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Agent { text, .. } if text == "waiting"))
+    );
     session.close().await;
 }
