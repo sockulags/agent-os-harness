@@ -10,7 +10,7 @@ use harness_contracts::{
     AgentOsSettings, CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProviderDefinition,
     ProviderReport, ProviderStatus, RunPhase, Settings, ThreadChoice, ThreadEvent, Trust,
 };
-use harness_contracts::{LiveText, ThreadItem};
+use harness_contracts::{ContextUse, LiveText, ThreadItem};
 use harness_core::mcp::McpServer;
 use harness_core::session::{self, SessionDeps, SessionError, ThreadSession, main_agent_choices};
 
@@ -636,6 +636,56 @@ async fn spec_69_the_words_on_their_way_reach_the_view_before_the_ledger() {
         view.items
             .iter()
             .any(|item| matches!(item, ThreadItem::Agent { text, .. } if text == "waiting"))
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_71_the_context_meter_and_compact_start_a_fresh_session() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "context 1000 200000\ncontext 1500 200000\ncontext 90000 200000\nplan: read; fix\nsay first",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    let view = session.view().unwrap();
+    assert_eq!(
+        view.context,
+        Some(ContextUse {
+            used: 90_000,
+            size: 200_000
+        })
+    );
+    // A step under a hundredth of the window does not reach the ledger.
+    let steps = deps
+        .store()
+        .entries(&id)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| matches!(entry.event, ThreadEvent::Context { .. }))
+        .count();
+    assert_eq!(steps, 2);
+    session.close().await;
+
+    let mut session = ThreadSession::compact(deps.clone(), &id).unwrap();
+    assert_eq!(deps.store().meta(&id).unwrap().session_id, None);
+    session.send("say second").await.unwrap();
+    let view = session.view().unwrap();
+    assert_eq!(view.context, None);
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Compacted { provider } if provider == "fake"))
+    );
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Agent { text, .. } if text == "second"))
     );
     session.close().await;
 }

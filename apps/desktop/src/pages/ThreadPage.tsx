@@ -7,7 +7,7 @@ import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
-import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
 import { Markdown } from "@/components/markdown";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
@@ -49,6 +50,12 @@ interface Props {
   /** Spec 69: closes a question without answering it. */
   onDismiss(card: string): void;
   onStopWorker(worker: string): void;
+  /** Spec 71: Lucas's words for one worker. */
+  onMessageWorker?(worker: string, text: string): void;
+  /** Spec 71: a worker's task again, on `model` or the role's. */
+  onRestartWorker?(worker: string, model: string | null): void;
+  /** Spec 71: the main agent goes on in a fresh session. */
+  onCompact?(): void;
   onUndoSetting(change: number): void;
   error: string | null;
   /** What the thread's provider offers, from the probe; none when the probe has not seen it. */
@@ -225,6 +232,8 @@ interface ItemProps {
   onAnswer: Props["onAnswer"];
   onDismiss?: Props["onDismiss"];
   onUndo?: Props["onUndoSetting"];
+  /** Spec 71: minutes until a question's recommendation answers it; 0 waits for Lucas. */
+  autoMinutes?: number;
 }
 
 /** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in Lucas's own zone. */
@@ -263,45 +272,126 @@ function MessageTools({ text, at, className, onEdit }: { text: string; at: strin
   );
 }
 
-/** Spec 69: a question from the agent, its options one per row, a typed answer, and a close button. */
-function Question({ item, onAnswer, onDismiss }: { item: Extract<ThreadItem, { type: "card" }>; onAnswer: Props["onAnswer"]; onDismiss?: Props["onDismiss"] }) {
+type CardItem = Extract<ThreadItem, { type: "card" }>;
+
+/** Spec 71: when an unanswered question gets its recommendation, as "in 4 min". */
+function autoIn(item: CardItem, minutes: number, now: number): string | null {
+  if (minutes <= 0 || item.recommended === null) return null;
+  const asked = new Date(item.at).getTime();
+  if (Number.isNaN(asked)) return null;
+  const left = Math.ceil((asked + minutes * 60_000 - now) / 60_000);
+  return left <= 1 ? "in a minute" : `in ${left} min`;
+}
+
+/** Spec 71: a proposed plan's steps, numbered. */
+function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
+  return (
+    <ol className={cn("flex flex-col gap-1 text-sm", muted && "text-muted-foreground")} aria-label="Plan steps">
+      {steps.map((step, index) => (
+        <li key={index} className="flex gap-2.5">
+          <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums">{index + 1}.</span>
+          <span className="min-w-0 flex-1 leading-5">{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
+ * Spec 71: a plan is a question too: its steps, Run it, or the change Lucas wants.
+ */
+function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardItem; onAnswer: Props["onAnswer"]; onDismiss?: Props["onDismiss"]; autoMinutes?: number }) {
+  const plan = item.steps.length > 0;
+  const [now, setNow] = useState(() => Date.now());
+  const waiting = item.answer === null && autoMinutes > 0 && item.recommended !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
   if (item.answer !== null) {
+    const approved = plan && (item.answer === item.recommended || item.dismissed);
     return (
-      <div className="flex flex-col gap-0.5 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label="Answered question">
-        <p className="text-muted-foreground">{item.question}</p>
-        <p>{item.dismissed ? <span className="text-muted-foreground">Closed without an answer</span> : <>You answered: {item.answer}</>}</p>
+      <div className="flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label={plan ? "Answered plan" : "Answered question"}>
+        <p className="text-muted-foreground">{plan ? `Plan: ${item.question}` : item.question}</p>
+        {plan && (
+          <details className="group">
+            <summary className={foldSummary}>
+              <Chevron />
+              {item.steps.length === 1 ? "1 step" : `${item.steps.length} steps`}
+            </summary>
+            <div className="mt-1.5">
+              <PlanSteps steps={item.steps} muted />
+            </div>
+          </details>
+        )}
+        <p>
+          {item.auto ? (
+            <>
+              <span className="text-muted-foreground">Answered for you with the recommendation:</span> {item.answer}
+            </>
+          ) : item.dismissed ? (
+            <span className="text-muted-foreground">{plan ? "Closed; the agent goes on with its plan" : "Closed without an answer"}</span>
+          ) : approved ? (
+            <>You approved the plan</>
+          ) : plan ? (
+            <>You asked for changes: {item.answer}</>
+          ) : (
+            <>You answered: {item.answer}</>
+          )}
+        </p>
       </div>
     );
   }
+  const auto = autoIn(item, autoMinutes, now);
   return (
-    <Card size="sm" className="ring-primary/30" role="group" aria-label="Question for you">
+    <Card size="sm" className="ring-primary/30" role="group" aria-label={plan ? "Plan for you" : "Question for you"}>
       <CardContent className="flex flex-col gap-3">
         <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 pt-0.5 font-medium">{item.question}</p>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+            {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
+            <p className="font-medium">{item.question}</p>
+          </div>
           {onDismiss && (
             <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title="Close without answering" onClick={() => onDismiss(item.id)}>
               <IconX />
             </Button>
           )}
         </div>
+        {plan && <PlanSteps steps={item.steps} />}
         {item.options.length > 0 && (
-          <div className="flex flex-col gap-1.5">
+          <div className={cn("flex flex-col gap-1.5", plan && "flex-row")}>
             {item.options.map((option, index) => (
               <Button
                 key={option}
-                variant="outline"
-                className="h-auto w-full justify-start gap-3 py-2 text-left font-normal whitespace-normal"
+                variant={plan ? "default" : "outline"}
+                className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "w-fit" : "w-full")}
                 onClick={() => onAnswer(item.id, option)}
               >
-                <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
-                  {index + 1}
-                </span>
+                {plan ? (
+                  <IconPlayerPlay data-icon="inline-start" />
+                ) : (
+                  <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
+                    {index + 1}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">{option}</span>
+                {!plan && option === item.recommended && <span className="shrink-0 text-[0.7rem] text-muted-foreground">Recommended</span>}
               </Button>
             ))}
           </div>
         )}
-        <FreeAnswer placeholder={item.options.length ? "Or write your own answer" : "Your answer"} onAnswer={(text) => onAnswer(item.id, text)} />
+        <FreeAnswer
+          placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
+          button={plan ? "Change" : "Answer"}
+          onAnswer={(text) => onAnswer(item.id, text)}
+        />
+        {auto && (
+          <p className="text-xs text-muted-foreground" aria-label="Answers itself">
+            {plan ? `Runs on its own ${auto} if you don't answer.` : `If you don't answer, "${item.recommended}" goes ${auto}.`}
+          </p>
+        )}
       </CardContent>
     </Card>
   );
@@ -319,7 +409,7 @@ function Chevron() {
 const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground/70 uppercase";
 
 /** A question without options takes a typed answer. */
-function FreeAnswer({ onAnswer, placeholder }: { onAnswer(text: string): void; placeholder: string }) {
+function FreeAnswer({ onAnswer, placeholder, button = "Answer" }: { onAnswer(text: string): void; placeholder: string; button?: string }) {
   const [text, setText] = useState("");
   const send = () => {
     if (text.trim()) onAnswer(text.trim());
@@ -334,13 +424,13 @@ function FreeAnswer({ onAnswer, placeholder }: { onAnswer(text: string): void; p
     >
       <Input aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
       <Button type="submit" size="sm" variant={text.trim() ? "default" : "outline"} disabled={!text.trim()}>
-        Answer
+        {button}
       </Button>
     </form>
   );
 }
 
-function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
+function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: ItemProps) {
   switch (item.type) {
     case "user": {
       const bubble = item.text && (
@@ -398,7 +488,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           </summary>
           <div className={foldBody}>
             {item.steps.map((step, index) => (
-              <Item key={index} item={step} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
+              <Item key={index} item={step} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} autoMinutes={autoMinutes} />
             ))}
           </div>
         </details>
@@ -419,7 +509,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           </summary>
           <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-sm [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
             {item.items.map((inner, index) => (
-              <Item key={index} item={inner} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
+              <Item key={index} item={inner} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} autoMinutes={autoMinutes} />
             ))}
           </div>
         </details>
@@ -456,7 +546,13 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "runEnded":
       return <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Run {item.run} ended</div>;
     case "card":
-      return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} />;
+      return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} autoMinutes={autoMinutes} />;
+    case "compacted":
+      return (
+        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
+          Compacted · {providerName(item.provider)} goes on in a fresh session
+        </div>
+      );
     case "turnEnded":
       return item.stopReason === "end_turn" ? null : (
         <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Turn {item.stopReason}</div>
@@ -544,6 +640,64 @@ function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
   );
 }
 
+/** Spec 71: 12k, 1.2M. */
+function tokens(count: number): string {
+  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (count >= 1000) return `${Math.round(count / 1000)}k`;
+  return String(count);
+}
+
+/**
+ * Spec 71: a small ring that fills as the main agent's context does. A click shows the numbers,
+ * and Compact when no turn runs.
+ */
+function ContextMeter({ view, onCompact }: { view: ThreadView; onCompact?: () => void }) {
+  const share = view.context && view.context.size > 0 ? Math.min(1, view.context.used / view.context.size) : null;
+  const radius = 6;
+  const around = 2 * Math.PI * radius;
+  const tone = share === null ? "text-muted-foreground/40" : share >= 0.85 ? "text-red-500" : share >= 0.6 ? "text-amber-500" : "text-primary";
+  const busy = view.turnRunning || view.workers.some((worker) => worker.state === "running" || worker.state === "queued");
+  const label = share === null ? "Context: not reported yet" : `Context ${Math.round(share * 100)}% full`;
+  return (
+    <Popover>
+      <PopoverTrigger render={<Button variant="ghost" size="icon-xs" className="rounded-full" aria-label={label} title={label} />}>
+        <svg viewBox="0 0 16 16" className={cn("size-4 -rotate-90", tone)} aria-hidden>
+          <circle cx="8" cy="8" r={radius} fill="none" stroke="currentColor" strokeOpacity={0.2} strokeWidth="2" strokeDasharray={share === null ? "2 2" : undefined} />
+          {share !== null && (
+            <circle cx="8" cy="8" r={radius} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray={`${share * around} ${around}`} />
+          )}
+        </svg>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="end" className="w-72 gap-2 rounded-2xl p-3 text-xs">
+        <p className="font-medium">{share === null ? "Context" : `Context ${Math.round(share * 100)}% full`}</p>
+        <p className="text-muted-foreground">
+          {view.context
+            ? `${tokens(view.context.used)} of ${tokens(view.context.size)} tokens in ${providerName(view.meta.provider)}'s session.`
+            : `${providerName(view.meta.provider)} has not reported its context in this session yet.`}
+        </p>
+        <p className="text-muted-foreground">{`This thread so far: ${tokens(view.inputTokens)} in / ${tokens(view.outputTokens)} out.`}</p>
+        {onCompact && (
+          <div className="flex flex-col gap-1.5 border-t pt-2">
+            <p className="text-muted-foreground">Compact starts a fresh session that reads the latest messages and the task list first. The run and its workers stay.</p>
+            <Button size="xs" variant="outline" className="w-fit" disabled={busy} onClick={onCompact} title={busy ? "Wait until the turn and the workers are done" : undefined}>
+              Compact
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Spec 71: minutes since a time, for "nothing new for 12 min". */
+function minutesSince(at: string | null): number | null {
+  const then = at ? new Date(at).getTime() : NaN;
+  return Number.isNaN(then) ? null : Math.max(0, Math.floor((Date.now() - then) / 60_000));
+}
+
+export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed before your last turn finished. Check the task list and your workers with gate_status and wait_workers, then go on.";
+export const NUDGE_MESSAGE = "Nothing has happened in this thread for a while. If you are stuck, say what blocks you; otherwise go on, and check your workers with wait_workers.";
+
 export function ThreadPage({
   view,
   onSend,
@@ -555,6 +709,9 @@ export function ThreadPage({
   onAnswer,
   onDismiss,
   onStopWorker,
+  onMessageWorker,
+  onRestartWorker,
+  onCompact,
   onUndoSetting,
   error,
   choice,
@@ -602,7 +759,7 @@ export function ThreadPage({
       return known.filter((entry) => entry.file.path !== path);
     });
   // A stable component, so an open transcript keeps its state while the view updates.
-  const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
+  const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} autoMinutes={view.autoAnswerMinutes} />, [onAnswer, view.autoAnswerMinutes]);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0;
   const itemsRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -698,7 +855,7 @@ export function ThreadPage({
           {view.meta.title}
         </h2>
         {hasWork && (
-          <WorkChip workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} className="ml-auto @min-[56rem]:hidden" />
+          <WorkChip workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden" />
         )}
       </header>
       <div className="flex min-h-0 flex-1">
@@ -715,12 +872,22 @@ export function ThreadPage({
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10" ref={contentRef}>
               {view.items.map((item, index) => (
-                <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+                <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} autoMinutes={view.autoAnswerMinutes} />
               ))}
               {failed && (
                 <Button variant="outline" size="sm" className="w-fit" onClick={() => onSend(lastSent.text, [])}>
                   Try again
                 </Button>
+              )}
+              {view.interrupted && !view.turnRunning && (
+                // Spec 71: Harness closed mid-turn; Continue picks the work up.
+                <div className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="status" aria-label="Interrupted">
+                  <span className="min-w-0 flex-1 text-muted-foreground">Harness closed before this turn finished.</span>
+                  <Button size="sm" variant="outline" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
+                    <IconPlayerPlay data-icon="inline-start" />
+                    Continue
+                  </Button>
+                </div>
               )}
               {!view.turnRunning && onRerun && view.items.some((item) => item.type === "turn") && (
                 // Spec 70: the same work again in a fresh thread, for runs Lucas repeats.
@@ -731,6 +898,36 @@ export function ThreadPage({
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
               {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
+              {view.stalled && (
+                // Spec 71: running, but nothing new for a while.
+                <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm" role="status" aria-label="Seems stuck">
+                  <span className="min-w-0 flex-1 text-amber-700 dark:text-amber-400">
+                    {`Nothing new for ${minutesSince(view.lastActivityAt) ?? "a few"} min. It may be stuck.`}
+                  </span>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      onSend(NUDGE_MESSAGE, []);
+                      // A message sent during a turn waits; the nudge should go now.
+                      if (view.turnRunning) onSteer();
+                    }}
+                  >
+                    Nudge
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() => {
+                      for (const worker of view.workers) if (worker.state === "running" || worker.state === "queued") onStopWorker(worker.id);
+                      if (view.turnRunning) void onStop().then(takeBack);
+                    }}
+                  >
+                    Stop
+                  </Button>
+                </div>
+              )}
               {view.queued.map((text, index) => (
                 <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
                   <div className="rounded-3xl rounded-br-md bg-primary/40 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{text}</div>
@@ -863,6 +1060,7 @@ export function ThreadPage({
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} />
+                  <ContextMeter view={view} onCompact={onCompact} />
                   <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
                   {view.turnRunning && (
                     <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
@@ -889,7 +1087,7 @@ export function ThreadPage({
         >
           {hasWork && (
             <div className="shrink-0 py-6 pr-6">
-              <WorkCard workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} />
+              <WorkCard workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} />
             </div>
           )}
         </aside>

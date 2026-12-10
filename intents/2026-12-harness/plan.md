@@ -529,3 +529,16 @@ the playbook; a handed-over thread replies on the new provider; a turn line carr
 Ground truth: `cargo test` (spec_70 tests in `crates/cli/tests/session.rs` and `view.rs`);
 `pnpm --dir apps/desktop test` (spec 70 cases); screenshots light and dark.
 Dependencies: U45.
+
+### U47 Plan, context and steering
+
+Outcome: spec 71.
+Boundaries: the plan rule is a gate setting, so the agent cannot turn it off; auto answers only
+at trust Auto or Full; Compact keeps the run, its workers and worktrees.
+Acceptance: a verifier waits for an approved plan while a reader does not; an approved late
+answer lets the next delegate through; Compact starts a new session; a restarted worker's
+report names the new one; a thread Harness closed mid-turn offers Continue.
+Ground truth: `cargo test` (spec_71 tests in `crates/cli/tests/workers.rs`,
+`crates/cli/tests/session.rs` and `view.rs`); `pnpm --dir apps/desktop test` (spec 71 cases);
+screenshots light and dark.
+Dependencies: U46.

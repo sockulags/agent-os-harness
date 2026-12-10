@@ -145,6 +145,8 @@ impl World {
             },
             ..Settings::default()
         };
+        // Spec 71 has its own test; the rest delegate without a plan.
+        settings.gate.plan_first = false;
         tune(&mut settings);
         SessionDeps {
             home: self.root.path().join("home"),
@@ -446,6 +448,124 @@ async fn a_workers_question_reaches_lucas_on_a_card_that_names_the_worker() {
     )));
     let reader = agent_text(&entries, Some("w1")).join("");
     assert!(reader.contains("Lucas has not answered yet"), "{reader}");
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_71_no_worker_but_a_reader_starts_before_lucas_approves_the_plan() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.gate.plan_first = true;
+            settings.gate.question_wait_seconds = 0;
+        })
+        .await;
+    let script = [
+        call("delegate", json!({"role": "verifier", "brief": "check it"})),
+        call(
+            "propose_plan",
+            json!({"summary": "Fix the form", "steps": ["Builder: fix it", "Verifier: check it"]}),
+        ),
+        call("delegate", json!({"role": "reader", "brief": "read it"})),
+        call("wait_workers", json!({"ids": ["w1"]})),
+    ]
+    .join("\n");
+    let (mut session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+    let entries = world.entries(&session);
+    let main = agent_text(&entries, None).join("\n");
+    assert!(
+        main.contains("Propose your plan with propose_plan first"),
+        "{main}"
+    );
+    assert!(main.contains("the plan card stays open"), "{main}");
+    let card = entries
+        .iter()
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::Card {
+                id,
+                steps,
+                recommended,
+                ..
+            } => {
+                assert_eq!(steps.len(), 2);
+                assert_eq!(recommended.as_deref(), Some("Run it"));
+                Some(id.clone())
+            }
+            _ => None,
+        })
+        .expect("the plan is a card");
+    assert!(
+        entries.iter().any(
+            |entry| matches!(&entry.event, ThreadEvent::Plan { entries, .. } if entries.len() == 2)
+        ),
+        "the plan is the task list too"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| matches!(&entry.event, ThreadEvent::WorkerQueued { worker, .. } if worker == "w1")),
+        "a reader may read before the plan"
+    );
+
+    // Lucas approves after the tool call gave up waiting.
+    let _ = session.card_answerer().answer(&card, "Run it");
+    let script = [
+        call("delegate", json!({"role": "verifier", "brief": "check it"})),
+        call("wait_workers", json!({"ids": ["w2"]})),
+    ]
+    .join("\n");
+    session.send(&script).await.unwrap();
+    let entries = world.entries(&session);
+    assert!(
+        entries
+            .iter()
+            .any(|entry| matches!(&entry.event, ThreadEvent::WorkerQueued { worker, .. } if worker == "w2")),
+        "the verifier starts once the plan is approved"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_71_lucas_runs_a_workers_task_again_and_writes_to_workers() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let script = [
+        call(
+            "delegate",
+            json!({"role": "reader", "brief": "say read it", "title": "Read the form"}),
+        ),
+        call("wait_workers", json!({"ids": ["w1"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+    let workers = session.workers().clone();
+    assert!(
+        workers.message("w1", "also the footer").is_err(),
+        "a finished worker takes no new words"
+    );
+    assert!(workers.message("w9", "hi").is_err());
+    let again = workers.restart("w1", None).unwrap();
+    assert_eq!(again.id, "w2");
+    let first = workers.statuses(&["w1".into()]).remove(0).unwrap();
+    assert!(
+        first
+            .report
+            .unwrap_or_default()
+            .contains("ran this task again as w2"),
+        "the main agent learns which worker to follow"
+    );
+    let done = workers.wait(&["w2".into()]).await.remove(0).unwrap();
+    assert_eq!(done.state, WorkerState::Done);
+    let entries = world.entries(&session);
+    assert!(entries.iter().any(|entry| matches!(
+        &entry.event,
+        ThreadEvent::WorkerQueued { worker, title, .. }
+            if worker == "w2" && title.as_deref() == Some("Read the form")
+    )));
     session.close().await;
 }
 

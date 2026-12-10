@@ -6,7 +6,7 @@
 //! agent process stops when idle and comes back with `session/load` on the next message, also
 //! after Harness itself restarted.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -27,7 +27,9 @@ use tokio::sync::{mpsc, oneshot};
 use crate::checks::Checks;
 use crate::ledger::{LedgerError, Thread, ThreadStore};
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
-use crate::run_gate::{AskFuture, Asker, Recorder, RunConfig, RunGate, RunHub, TurnCheck};
+use crate::run_gate::{
+    AskFuture, Asker, CardRequest, PLAN_RUN, Recorder, RunConfig, RunGate, RunHub, TurnCheck,
+};
 use crate::settings_change::{ChangeRequest, SettingsFiles};
 use crate::workers::{WorkerContext, Workers};
 use serde_json::Value;
@@ -58,7 +60,7 @@ pub enum SessionError {
 
 /// The view of a thread that is not open, from its saved ledger and run state.
 /// Spec 70: what a new main agent reads first: the latest messages of the thread it takes over.
-fn handover(entries: &[LedgerEntry], from: &str, limit: usize) -> String {
+fn handover(entries: &[LedgerEntry], from: &str, limit: usize, intro: &str) -> String {
     let clip = |text: &str| -> String {
         let text = text.trim();
         if text.chars().count() > 2000 {
@@ -79,8 +81,28 @@ fn handover(entries: &[LedgerEntry], from: &str, limit: usize) -> String {
         })
         .collect();
     let start = lines.len().saturating_sub(limit);
+    let plan = entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.worker.is_none())
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::Plan { entries, statuses } => Some(
+                entries
+                    .iter()
+                    .enumerate()
+                    .map(|(index, step)| {
+                        let status = statuses.get(index).map_or("pending", String::as_str);
+                        format!("- [{status}] {step}")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            _ => None,
+        })
+        .map(|plan| format!("\n\nThe task list as it stands:\n{plan}"))
+        .unwrap_or_default();
     format!(
-        "You take over this thread as its main agent from {from}. The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The latest messages, oldest first:\n\n{}\n\nGo on from Lucas's next message below.",
+        "{intro} The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The latest messages, oldest first:\n\n{}{plan}\n\nGo on from Lucas's next message below.",
         lines[start..].join("\n\n")
     )
 }
@@ -137,6 +159,9 @@ pub fn playbook_commands(deps: &SessionDeps) -> Vec<PlaybookCommand> {
     commands
 }
 
+/// Spec 71: the report of a worker that was running when Harness closed.
+pub const ORPHAN_REPORT: &str = "Harness closed before it finished";
+
 /// Workers whose session ended with Harness never finished in the ledger: they are stopped now,
 /// so the thread view does not show them running. Returns the count of workers so far, so new
 /// ids do not repeat old ones.
@@ -149,12 +174,21 @@ fn close_orphan_workers(thread: &mut Thread) -> Result<u64, SessionError> {
             thread.append(ThreadEvent::WorkerFinished {
                 worker: row.id.clone(),
                 state: WorkerState::Stopped,
-                report: "Harness closed before it finished".into(),
+                report: ORPHAN_REPORT.into(),
                 files: Vec::new(),
             })?;
         }
     }
     Ok(view.workers.len() as u64)
+}
+
+/// Spec 71: at trust Ask every question waits for Lucas.
+pub fn auto_answer_minutes(settings: &Settings, trust: harness_contracts::Trust) -> u64 {
+    if trust == harness_contracts::Trust::Ask {
+        0
+    } else {
+        settings.threads.auto_answer_minutes
+    }
 }
 
 pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
@@ -167,6 +201,12 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
     );
     view.thumbnails = deps.settings.media.thumbnails;
     view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
+    crate::view::mark_stalled(
+        &mut view,
+        crate::clock::now_millis(),
+        deps.settings.threads.stall_minutes,
+    );
+    view.auto_answer_minutes = auto_answer_minutes(&deps.settings, view.meta.trust);
     Ok(view)
 }
 
@@ -356,7 +396,7 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Unless Lucas turned gate.orchestrateOnly off, you orchestrate: builders make the code changes, readers do the long reading, and you keep your own context short. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. Before you delegate any worker other than a reader, show Lucas your plan with propose_plan and wait for his approval (unless gate.planFirst is off). To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Unless Lucas turned gate.orchestrateOnly off, you orchestrate: builders make the code changes, readers do the long reading, and you keep your own context short. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -547,6 +587,18 @@ impl ToolHandler for ThreadTools {
                 });
                 return outcome;
             }
+            // Spec 71: no worker but a reader before Lucas approved the plan.
+            if tool == "delegate"
+                && let Some(reason) =
+                    hub.plan_refusal(arguments["role"].as_str().unwrap_or_default())
+            {
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: reason.to_owned(),
+                });
+                return ToolOutcome::refused(reason);
+            }
             // Accepting a builder's work changes the project, which the run must allow first.
             if tool == "accept_worker" && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
@@ -584,6 +636,9 @@ struct Cards {
     record: Recorder,
     pending: Mutex<HashMap<String, (String, oneshot::Sender<String>)>>,
     next: AtomicU64,
+    /// Spec 71: plan cards asked in this session, and what marks a plan approved.
+    plans: Mutex<HashSet<String>>,
+    approve_plan: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
 /// Where Lucas's answer on a card went.
@@ -602,6 +657,21 @@ pub const DISMISSED: &str =
     "Lucas closed this question without answering. Go on with your own best judgment.";
 
 impl Cards {
+    /// Spec 71: an answer that approves a plan card tells the gate.
+    fn approves_plan(&self, id: &str, answer: &str) {
+        let plan = self
+            .plans
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(id);
+        if plan
+            && (answer == PLAN_RUN || answer == DISMISSED)
+            && let Some(approve) = self.approve_plan.get()
+        {
+            approve();
+        }
+    }
+
     /// Spec 69: Lucas closed the card. Whoever waits hears it; a card nobody waits for any
     /// more is only marked closed, with no new message.
     fn dismiss(&self, id: &str) {
@@ -613,13 +683,15 @@ impl Cards {
         (self.record)(ThreadEvent::CardAnswer {
             id: id.to_owned(),
             answer: DISMISSED.to_owned(),
+            auto: false,
         });
+        self.approves_plan(id, DISMISSED);
         if let Some((_, sender)) = waiting {
             let _ = sender.send(DISMISSED.to_owned());
         }
     }
 
-    fn answer(&self, id: &str, answer: &str) -> Answered {
+    fn answer(&self, id: &str, answer: &str, auto: bool) -> Answered {
         let waiting = self
             .pending
             .lock()
@@ -628,7 +700,17 @@ impl Cards {
         (self.record)(ThreadEvent::CardAnswer {
             id: id.to_owned(),
             answer: answer.to_owned(),
+            auto,
         });
+        self.approves_plan(id, answer);
+        let answer = if auto {
+            format!(
+                "{answer} (Lucas did not answer in time, so Harness picked your recommendation)"
+            )
+        } else {
+            answer.to_owned()
+        };
+        let answer = answer.as_str();
         match waiting {
             Some((question, sender)) => match sender.send(answer.to_owned()) {
                 Ok(()) => Answered::Delivered,
@@ -643,6 +725,20 @@ impl Cards {
 
 impl Asker for Arc<Cards> {
     fn ask(&self, question: String, options: Vec<String>) -> AskFuture {
+        self.ask_card(CardRequest {
+            question,
+            options,
+            ..CardRequest::default()
+        })
+    }
+
+    fn ask_card(&self, card: CardRequest) -> AskFuture {
+        let CardRequest {
+            question,
+            options,
+            recommended,
+            steps,
+        } = card;
         let id = format!(
             "card-{}-{}",
             crate::clock::now_utc(),
@@ -653,10 +749,18 @@ impl Asker for Arc<Cards> {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(id.clone(), (question.clone(), sender));
+        if !steps.is_empty() {
+            self.plans
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(id.clone());
+        }
         (self.record)(ThreadEvent::Card {
             id,
             question,
             options,
+            recommended,
+            steps,
         });
         // A card left unanswered when the thread closes reads as no.
         Box::pin(async move { receiver.await.unwrap_or_default() })
@@ -669,7 +773,12 @@ pub struct CardAnswerer(Arc<Cards>);
 
 impl CardAnswerer {
     pub fn answer(&self, id: &str, answer: &str) -> Answered {
-        self.0.answer(id, answer)
+        self.0.answer(id, answer, false)
+    }
+
+    /// Spec 71: the recommendation, given because Lucas did not answer in time.
+    pub fn answer_auto(&self, id: &str, answer: &str) -> Answered {
+        self.0.answer(id, answer, true)
     }
 
     pub fn dismiss(&self, id: &str) {
@@ -763,6 +872,8 @@ pub struct ThreadSession {
     choice: ChoiceSlot,
     /// The agent takes image blocks in a prompt (ACP prompt capabilities).
     images: bool,
+    /// Spec 71: the context use last written to the ledger.
+    context_sent: Option<(u64, u64)>,
 }
 
 /// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
@@ -991,18 +1102,52 @@ impl ThreadSession {
             meta.model = None;
             meta.thought_level = None;
         })?;
+        let intro = format!("You take over this thread as its main agent from {from}.");
+        Self::fresh(
+            deps,
+            id,
+            &from,
+            ThreadEvent::MainAgentChanged {
+                from: from.clone(),
+                to: provider.to_owned(),
+            },
+            &intro,
+        )
+    }
+
+    /// Spec 71: the main agent goes on in a fresh session of the same provider, so its context
+    /// starts small. It reads the latest messages and the task list first.
+    pub fn compact(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
+        let store = deps.store();
+        let provider = store.meta(id)?.provider;
+        store.update_meta(id, |meta| meta.session_id = None)?;
+        Self::fresh(
+            deps,
+            id,
+            &provider,
+            ThreadEvent::Compacted {
+                provider: provider.clone(),
+            },
+            "You continue this thread in a fresh session: Lucas compacted it because the earlier session's context was getting full.",
+        )
+    }
+
+    fn fresh(
+        deps: SessionDeps,
+        id: &str,
+        from: &str,
+        event: ThreadEvent,
+        intro: &str,
+    ) -> Result<Self, SessionError> {
         let limit = deps.settings.threads.handover_messages as usize;
         let mut session = Self::open(deps, id)?;
         let entries = lock(&session.thread).replay()?;
-        session.record(ThreadEvent::MainAgentChanged {
-            from: from.clone(),
-            to: provider.to_owned(),
-        })?;
+        session.record(event)?;
         let skill = std::fs::read_to_string(session.deps.work_skill()?.join("SKILL.md"))?;
         session.first_prompt = Some(format!(
             "{}\n\n{skill}\n\n{}",
             preamble(),
-            handover(&entries, &from, limit)
+            handover(&entries, from, limit, intro)
         ));
         Ok(session)
     }
@@ -1066,8 +1211,11 @@ impl ThreadSession {
             record: Arc::clone(&record),
             pending: Mutex::default(),
             next: AtomicU64::new(1),
+            plans: Mutex::default(),
+            approve_plan: std::sync::OnceLock::new(),
         });
         let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
+        let _ = cards.approve_plan.set(hub.plan_approver());
         let worker_ledger = Arc::clone(&thread);
         let worker_notify = deps.notify.clone();
         let worker_id = lock(&thread).meta().id.clone();
@@ -1131,6 +1279,7 @@ impl ThreadSession {
             preferences_sent: None,
             choice: ChoiceSlot::default(),
             images: false,
+            context_sent: None,
         })
     }
 
@@ -1297,6 +1446,12 @@ impl ThreadSession {
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.live = lock_words(&self.words).clone();
+        crate::view::mark_stalled(
+            &mut view,
+            crate::clock::now_millis(),
+            self.deps.settings.threads.stall_minutes,
+        );
+        view.auto_answer_minutes = auto_answer_minutes(&self.deps.settings, view.meta.trust);
         Ok(view)
     }
 
@@ -1596,6 +1751,20 @@ impl ThreadSession {
                         .into_iter()
                         .map(|entry| entry.content)
                         .collect(),
+                }
+            }
+            acp::SessionUpdate::UsageUpdate(usage) => {
+                // A step of a hundredth of the window is enough to move the meter.
+                let moved = self.context_sent.is_none_or(|(used, size)| {
+                    size != usage.size || used.abs_diff(usage.used) * 100 >= usage.size.max(1)
+                });
+                if !moved {
+                    return Ok(());
+                }
+                self.context_sent = Some((usage.used, usage.size));
+                ThreadEvent::Context {
+                    used: usage.used,
+                    size: usage.size,
                 }
             }
             _ => return Ok(()),

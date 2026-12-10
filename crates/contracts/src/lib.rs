@@ -245,7 +245,12 @@ fn default_locked_keys() -> Vec<String> {
 }
 
 fn default_agent_locked_keys() -> Vec<String> {
-    vec!["gate".into(), "roles.reviewerOtherProvider".into()]
+    vec![
+        "gate".into(),
+        "roles.reviewerOtherProvider".into(),
+        // Spec 71: the agent does not shorten Lucas's time to answer its own questions.
+        "threads.autoAnswerMinutes".into(),
+    ]
 }
 
 impl Default for SettingsSettings {
@@ -463,6 +468,24 @@ pub struct ThreadsSettings {
     /// Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
     #[serde(default = "default_handover_messages")]
     pub handover_messages: u32,
+    /// Spec 71: with trust Auto or Full, a question with a recommended answer gets that answer
+    /// after this many minutes without Lucas's. 0 waits for him.
+    #[serde(default = "default_auto_answer_minutes")]
+    #[ts(type = "number")]
+    pub auto_answer_minutes: u64,
+    /// Spec 71: a running thread with no new step for this many minutes shows that it seems
+    /// stuck, with Nudge and Stop. 0 turns it off.
+    #[serde(default = "default_stall_minutes")]
+    #[ts(type = "number")]
+    pub stall_minutes: u64,
+}
+
+fn default_auto_answer_minutes() -> u64 {
+    10
+}
+
+fn default_stall_minutes() -> u64 {
+    10
 }
 
 fn default_live_refresh_ms() -> u64 {
@@ -490,6 +513,8 @@ impl Default for ThreadsSettings {
             notify: true,
             notify_buttons: default_notify_buttons(),
             handover_messages: default_handover_messages(),
+            auto_answer_minutes: default_auto_answer_minutes(),
+            stall_minutes: default_stall_minutes(),
         }
     }
 }
@@ -618,13 +643,35 @@ pub enum ThreadEvent {
         id: String,
         question: String,
         options: Vec<String>,
+        /// Spec 71: the option the agent recommends; with trust Auto or Full it is the answer
+        /// after `threads.autoAnswerMinutes`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recommended: Option<String>,
+        /// Spec 71: a plan the agent proposes, one step per line, before any worker starts.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        steps: Vec<String>,
     },
     CardAnswer {
         id: String,
         answer: String,
+        /// Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        auto: bool,
     },
     TurnEnded {
         stop_reason: String,
+    },
+    /// Spec 71: how full the agent's context is, as its `usage_update` says.
+    Context {
+        #[ts(type = "number")]
+        used: u64,
+        #[ts(type = "number")]
+        size: u64,
+    },
+    /// Spec 71: Lucas compacted the thread: the main agent goes on in a fresh session that
+    /// reads the latest messages first.
+    Compacted {
+        provider: String,
     },
     Usage {
         #[ts(type = "number")]
@@ -1091,6 +1138,10 @@ pub struct GateSettings {
     /// still write.
     #[serde(default = "yes")]
     pub orchestrate_only: bool,
+    /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker starts
+    /// until Lucas approved it (or, with trust Auto or Full, until it was approved for him).
+    #[serde(default = "yes")]
+    pub plan_first: bool,
 }
 
 /// Where a command starts: the start of the line, after a separator or `$(`, or after the
@@ -1159,6 +1210,7 @@ impl Default for GateSettings {
             question_wait_seconds: default_question_wait_seconds(),
             worker_questions: true,
             orchestrate_only: true,
+            plan_first: true,
         }
     }
 }
@@ -1246,6 +1298,18 @@ pub enum ThreadItem {
         answer: Option<String>,
         /// Spec 69: Lucas closed it without answering.
         dismissed: bool,
+        /// Spec 71: when it was asked.
+        at: String,
+        /// Spec 71: the option the agent recommends.
+        recommended: Option<String>,
+        /// Spec 71: a proposed plan's steps; empty for a plain question.
+        steps: Vec<String>,
+        /// Spec 71: Harness answered with the recommendation after Lucas's time ran out.
+        auto: bool,
+    },
+    /// Spec 71: the main agent went on in a fresh session from here.
+    Compacted {
+        provider: String,
     },
     TurnEnded {
         stop_reason: String,
@@ -1361,6 +1425,30 @@ pub struct ThreadView {
     pub turn_started_at: Option<String>,
     /// Spec 70: pasted text this many lines long goes as a file (`media.pasteAsFileLines`).
     pub paste_as_file_lines: u32,
+    /// Spec 71: how full the main agent's context is, when its provider says.
+    pub context: Option<ContextUse>,
+    /// Spec 71: Harness closed in the middle of a turn or of running workers; Continue picks
+    /// the work up.
+    pub interrupted: bool,
+    /// Spec 71: the latest line in the ledger, of the main agent or a worker.
+    pub last_activity_at: Option<String>,
+    /// Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
+    pub stalled: bool,
+    /// Spec 71: minutes after which a question's recommendation is given for Lucas; 0 when the
+    /// trust level waits for him.
+    #[ts(type = "number")]
+    pub auto_answer_minutes: u64,
+}
+
+/// Spec 71: tokens in the main agent's context, of the window's size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUse {
+    #[ts(type = "number")]
+    pub used: u64,
+    #[ts(type = "number")]
+    pub size: u64,
 }
 
 /// Spec 69: words on their way, joined from the agent's chunks.
@@ -1474,6 +1562,9 @@ pub struct RunState {
     /// A reviewer worker was started in this run.
     #[serde(default)]
     pub reviewer_started: bool,
+    /// Spec 71: Lucas approved the plan the agent proposed in this run.
+    #[serde(default)]
+    pub plan_approved: bool,
     /// Follow-up prompts sent in a row for unmet rules.
     pub follow_ups: u32,
 }

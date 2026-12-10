@@ -1,11 +1,22 @@
-import { IconCheck, IconChevronRight } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconRepeat, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PANEL } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
+import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { PlanStep } from "../contracts/PlanStep";
 import type { StepStatus } from "../contracts/StepStatus";
 import type { SubagentRow } from "../contracts/SubagentRow";
@@ -87,15 +98,80 @@ function summary(worker: WorkerRow): string {
   return "No report.";
 }
 
-interface StepProps {
+/** Spec 71: what Lucas can do with one worker besides stopping it. */
+interface Steering {
+  onMessage?(worker: string, text: string): void;
+  onRestart?(worker: string, model: string | null): void;
+  /** The providers and the models Lucas keeps for each, for Run again. */
+  models?: MainAgentChoice[];
+}
+
+interface StepProps extends Steering {
   worker: WorkerRow;
   Item: (props: { item: ThreadItem }) => React.ReactNode;
   onStop(): void;
 }
 
-function Step({ worker, Item, onStop }: StepProps) {
+/** Spec 71: Run again, on the same model or another the provider offers. */
+function RunAgain({ worker, models, onRestart }: { worker: WorkerRow; models?: MainAgentChoice[]; onRestart(worker: string, model: string | null): void }) {
+  const offered = models?.find((choice) => choice.provider === worker.provider)?.models ?? [];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Run ${worker.id} again`} />}>
+        <IconRepeat data-icon="inline-start" />
+        Run again
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Run this task again{worker.state === "running" ? "; this one stops" : ""}</DropdownMenuLabel>
+          <DropdownMenuItem onClick={() => onRestart(worker.id, null)}>Same model</DropdownMenuItem>
+        </DropdownMenuGroup>
+        {offered.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>On another model</DropdownMenuLabel>
+              {offered
+                .filter((model) => model.id !== worker.model)
+                .map((model) => (
+                  <DropdownMenuItem key={model.id} onClick={() => onRestart(worker.id, model.id)}>
+                    {model.name}
+                  </DropdownMenuItem>
+                ))}
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Spec 71: a line to the worker; its turn stops and goes on with Lucas's words. */
+function WorkerMessage({ worker, onMessage, onDone }: { worker: WorkerRow; onMessage(worker: string, text: string): void; onDone(): void }) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!text.trim()) return;
+        onMessage(worker.id, text.trim());
+        setText("");
+        onDone();
+      }}
+    >
+      <Input autoFocus aria-label={`Message to ${worker.id}`} className="h-7 text-xs" value={text} placeholder="Tell this worker…" onChange={(event) => setText(event.target.value)} />
+      <Button type="submit" size="icon-xs" aria-label="Send to the worker" disabled={!text.trim()}>
+        <IconSend />
+      </Button>
+    </form>
+  );
+}
+
+function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState(false);
+  const [writing, setWriting] = useState(false);
   const dot = dotOf(worker);
   const label = `${worker.role} ${worker.id} on ${worker.provider}`;
   const live = worker.state === "queued" || worker.state === "running";
@@ -123,17 +199,26 @@ function Step({ worker, Item, onStop }: StepProps) {
       {open && (
         <div className="flex flex-col gap-1.5 pr-2.5 pb-2 pl-[1.75rem]">
           <p className="leading-relaxed text-muted-foreground">{summary(worker)}</p>
-          <div className="flex items-center gap-2">
-            <button type="button" className="flex items-center gap-1 text-primary" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <button type="button" className="flex items-center gap-1 whitespace-nowrap text-primary" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
               {worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
             </button>
-            {live && (
-              <Button variant="ghost" size="xs" className="ml-auto h-5 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
-                Stop
-              </Button>
-            )}
+            <span className="-mr-1.5 ml-auto flex items-center">
+              {worker.state === "running" && onMessage && (
+                <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Message ${label}`} aria-expanded={writing} onClick={() => setWriting(!writing)}>
+                  Message
+                </Button>
+              )}
+              {worker.state !== "queued" && onRestart && <RunAgain worker={worker} models={models} onRestart={onRestart} />}
+              {live && (
+                <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
+                  Stop
+                </Button>
+              )}
+            </span>
           </div>
+          {writing && onMessage && <WorkerMessage worker={worker} onMessage={onMessage} onDone={() => setWriting(false)} />}
           {detail && (
             <div className="flex flex-col gap-1.5 border-l pl-2.5" role="region" aria-label={`Transcript of ${label}`}>
               {worker.files.length > 0 && (
@@ -159,7 +244,7 @@ function Step({ worker, Item, onStop }: StepProps) {
   );
 }
 
-function Group({ name, workers, Item, onStop }: { name: string; workers: WorkerRow[]; Item: StepProps["Item"]; onStop(worker: string): void }) {
+function Group({ name, workers, Item, onStop, ...steering }: { name: string; workers: WorkerRow[]; Item: StepProps["Item"]; onStop(worker: string): void } & Steering) {
   const dot = rollUp(workers.map(dotOf));
   const [open, setOpen] = useState(dot !== "done" && dot !== "waiting");
   return (
@@ -172,7 +257,7 @@ function Group({ name, workers, Item, onStop }: { name: string; workers: WorkerR
       {open && (
         <ul className="flex flex-col pb-1 pl-3">
           {workers.map((worker) => (
-            <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} />
+            <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />
           ))}
         </ul>
       )}
@@ -222,7 +307,7 @@ function Subagent({ helper }: { helper: SubagentRow }) {
   );
 }
 
-interface CardProps {
+interface CardProps extends Steering {
   workers: WorkerRow[];
   /** The main agent's task list, which belongs with the work rather than in the header. */
   plan: PlanStep[];
@@ -232,7 +317,7 @@ interface CardProps {
 }
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
-export function WorkCard({ workers, plan, subagents, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkCard({ workers, plan, subagents, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   const working = rows.length > 0 || subagents.length > 0;
   return (
@@ -242,9 +327,9 @@ export function WorkCard({ workers, plan, subagents, Item, onStop, className }: 
         <ul className="flex flex-col gap-0.5">
           {rows.map((row) =>
             row.name === null ? (
-              row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} />)
+              row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)
             ) : (
-              <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} />
+              <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} {...steering} />
             ),
           )}
           {subagents.map((helper) => (
@@ -297,7 +382,7 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export function WorkChip({ workers, plan, subagents, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkChip({ workers, plan, subagents, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   return (
     <Popover>
@@ -322,7 +407,7 @@ export function WorkChip({ workers, plan, subagents, Item, onStop, className }: 
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard workers={workers} plan={plan} subagents={subagents} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
+        <WorkCard workers={workers} plan={plan} subagents={subagents} Item={Item} onStop={onStop} {...steering} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
       </PopoverContent>
     </Popover>
   );

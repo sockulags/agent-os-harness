@@ -354,6 +354,18 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               setError(null);
               api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
             }}
+            onMessageWorker={(worker, text) => {
+              setError(null);
+              api.messageWorker(page.id, worker, text).catch((failure: unknown) => setError(message(failure)));
+            }}
+            onRestartWorker={(worker, model) => {
+              setError(null);
+              api.restartWorker(page.id, worker, model).catch((failure: unknown) => setError(message(failure)));
+            }}
+            onCompact={() => {
+              setError(null);
+              api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
+            }}
             onUndoSetting={(change) => {
               setError(null);
               api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));

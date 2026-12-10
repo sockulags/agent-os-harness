@@ -27,6 +27,36 @@ export const previewApi: Api = {
   threadView: async () => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
+    // `?plan` previews spec 71: a plan to approve, the context meter, and a thread that seems stuck.
+    if (query.has("plan"))
+      return {
+        ...SAMPLE_THREAD,
+        turnRunning: false,
+        stalled: query.has("stuck"),
+        interrupted: query.has("interrupted"),
+        lastActivityAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+        items: [
+          ...SAMPLE_THREAD.items.filter((item) => item.type !== "card"),
+          {
+            type: "card" as const,
+            id: "card-plan",
+            question: "Move the postcode check after the country step and cover it with a test.",
+            options: ["Run it"],
+            answer: null,
+            dismissed: false,
+            at: new Date(Date.now() - 3 * 60_000).toISOString(),
+            recommended: "Run it",
+            steps: [
+              "Reader (Claude): find every step that checks the postcode",
+              "Builder (Codex): move the check after the country step",
+              "Builder (Codex): add a test for a Norwegian postcode",
+              "Reviewer (Claude): review the change",
+              "Run the forms tests",
+            ],
+            auto: false,
+          },
+        ],
+      };
     // `?live` previews spec 69: words on their way, a question with options, a waiting message.
     if (query.has("live"))
       return {
@@ -41,6 +71,10 @@ export const previewApi: Api = {
             options: ["Move the check after the country step", "Keep the order and default the country to Sweden", "Ask the form team first"],
             answer: null,
             dismissed: false,
+            at: new Date(Date.now() - 4 * 60_000).toISOString(),
+            recommended: "Move the check after the country step",
+            steps: [],
+            auto: false,
           },
         ],
         live: { thought: false, text: "While you decide: the same order bug is in `contact-step.tsx`, where the phone number is checked before" },
@@ -73,6 +107,9 @@ export const previewApi: Api = {
   updateReady: async () => (new URLSearchParams(window.location.search).has("update") ? "0.4.5" : null),
   restartToUpdate: async () => undefined,
   stopWorker: async () => undefined,
+  messageWorker: async () => undefined,
+  restartWorker: async () => undefined,
+  compactThread: async () => undefined,
   undoSetting: async () => undefined,
   answerCard: async () => undefined,
   settingsPage: async () => SAMPLE_SETTINGS,

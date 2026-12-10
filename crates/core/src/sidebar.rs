@@ -127,6 +127,8 @@ mod tests {
             id: id.into(),
             question: "?".into(),
             options: vec![],
+            recommended: None,
+            steps: Vec::new(),
         }
     }
 
@@ -151,6 +153,7 @@ mod tests {
                 ThreadEvent::CardAnswer {
                     id: "a".into(),
                     answer: "yes".into(),
+                    auto: false,
                 },
             ),
         ];

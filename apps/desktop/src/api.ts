@@ -68,6 +68,12 @@ export interface Api {
   restartToUpdate(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
+  /** Spec 71: Lucas's words for one worker. */
+  messageWorker(id: string, worker: string, text: string): Promise<void>;
+  /** Spec 71: runs a worker's task again, on another model or the role's. */
+  restartWorker(id: string, worker: string, model: string | null): Promise<void>;
+  /** Spec 71: the main agent goes on in a fresh session. */
+  compactThread(id: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
   undoSetting(id: string, change: number): Promise<void>;
   /** An answer that nothing waits for any more goes to the agent as Lucas's next message. */
@@ -151,6 +157,9 @@ export const tauriApi: Api = {
   updateReady: () => call<string | null>("update_ready"),
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
+  messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),
+  restartWorker: (id, worker, model) => call<void>("restart_worker", { id, worker, model }),
+  compactThread: (id) => call<void>("compact_thread", { id }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
   settingsPage: () => call<SettingsPage>("settings_page"),

@@ -225,6 +225,52 @@ impl Threads {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Spec 71: watches the open thread's clock: a question with a recommendation is answered
+    /// with it once `threads.autoAnswerMinutes` passed (trust Auto or Full), and a thread that
+    /// stalls is shown and notified once.
+    pub fn watch_clock(self: &Arc<Self>, app: AppHandle) {
+        let threads = Arc::clone(self);
+        let settings = threads.deps().settings.threads;
+        // Look a few times within the shorter of the two waits.
+        let shortest = [settings.auto_answer_minutes, settings.stall_minutes]
+            .into_iter()
+            .filter(|minutes| *minutes > 0)
+            .min()
+            .unwrap_or(1);
+        let every = Duration::from_secs((shortest * 60 / 6).max(5));
+        tauri::async_runtime::spawn(async move {
+            let mut tick = tokio::time::interval(every);
+            let mut stalled_seen: Option<String> = None;
+            loop {
+                tick.tick().await;
+                let Some(id) = threads
+                    .controls()
+                    .as_ref()
+                    .map(|controls| controls.id.clone())
+                else {
+                    continue;
+                };
+                let Ok(view) = open_view(&threads, id.clone()).await else {
+                    continue;
+                };
+                if let Some((card, answer)) = due_answer(&view) {
+                    let _ = answer_card_in(&threads, id.clone(), card, answer, true).await;
+                }
+                // A stall shows once per quiet stretch: the view refreshes and Lucas hears it.
+                let stall = view
+                    .stalled
+                    .then(|| format!("{id}@{}", view.last_activity_at.clone().unwrap_or_default()));
+                if stall.is_some() && stall != stalled_seen {
+                    let _ = app.emit(CHANGED, id.clone());
+                    stalled_notice(&app, &view);
+                } else if stall.is_none() && stalled_seen.is_some() {
+                    let _ = app.emit(CHANGED, id.clone());
+                }
+                stalled_seen = stall;
+            }
+        });
+    }
+
     /// Spec 28: stops the open thread's agent once it has been idle long enough.
     pub fn watch_idle(self: &Arc<Self>) {
         let threads = Arc::clone(self);
@@ -421,9 +467,14 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
                 })
                 .map_err(|error| error.to_string());
         }
-        let mut view =
-            session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
+        let deps = threads.deps();
+        let mut view = session::stored_view(&deps, &id).map_err(|error| error.to_string())?;
         view.turn_running = running;
+        harness_core::view::mark_stalled(
+            &mut view,
+            harness_core::clock::now_millis(),
+            deps.settings.threads.stall_minutes,
+        );
         view.live = threads
             .controls()
             .as_ref()
@@ -573,6 +624,62 @@ pub fn unqueue_message(threads: Shared<'_>, id: String, index: usize) -> Option<
         notify(&id);
     }
     taken
+}
+
+/// Spec 71: Lucas's words for one worker of the open thread.
+#[tauri::command]
+pub fn message_worker(
+    threads: Shared<'_>,
+    id: String,
+    worker: String,
+    text: String,
+) -> Result<(), String> {
+    match threads.controls().as_ref() {
+        Some(controls) if controls.id == id => controls.workers.message(&worker, &text),
+        _ => Err("the thread is not open, so it has no running workers".into()),
+    }
+}
+
+/// Spec 71: runs a worker's task again, on another model or the role's.
+#[tauri::command]
+pub fn restart_worker(
+    threads: Shared<'_>,
+    id: String,
+    worker: String,
+    model: Option<String>,
+) -> Result<(), String> {
+    let controls = threads.controls();
+    let Some(controls) = controls.as_ref().filter(|controls| controls.id == id) else {
+        return Err("open the thread first; its workers run only while it is open".into());
+    };
+    if controls.hub.state().phase == harness_contracts::RunPhase::Ended {
+        return Err("the run has ended; ask the main agent for new work instead".into());
+    }
+    controls
+        .workers
+        .restart(&worker, model.filter(|model| !model.is_empty()))
+        .map(|_| ())
+}
+
+/// Spec 71: the main agent goes on in a fresh session that reads the latest messages first.
+#[tauri::command]
+pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
+    let open = threads
+        .controls()
+        .as_ref()
+        .map(|controls| controls.id.clone());
+    if threads.busy() && open.as_deref() == Some(id.as_str()) {
+        return Err("the turn is still running; compact when it has ended".into());
+    }
+    if open.as_deref() == Some(id.as_str()) && threads.running_thread().is_some() {
+        return Err("workers are still running; compact when they have finished".into());
+    }
+    let session = ThreadSession::compact(threads.deps(), &id).map_err(|error| error.to_string())?;
+    threads.adopt(session).await;
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
 }
 
 /// Stops one worker of the open thread; its row then reads stopped.
@@ -747,6 +854,7 @@ pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(),
                     thread.append(harness_contracts::ThreadEvent::CardAnswer {
                         id: card,
                         answer: session::DISMISSED.to_owned(),
+                        auto: false,
                     })
                 })
                 .map(|_| ())
@@ -766,7 +874,7 @@ pub async fn answer_card(
     card: String,
     answer: String,
 ) -> Result<(), String> {
-    answer_card_in(&threads, id, card, answer).await
+    answer_card_in(&threads, id, card, answer, false).await
 }
 
 async fn answer_card_in(
@@ -774,14 +882,22 @@ async fn answer_card_in(
     id: String,
     card: String,
     answer: String,
+    auto: bool,
 ) -> Result<(), String> {
+    let give = |cards: &CardAnswerer| {
+        if auto {
+            cards.answer_auto(&card, &answer)
+        } else {
+            cards.answer(&card, &answer)
+        }
+    };
     let open = threads
         .controls()
         .as_ref()
         .filter(|controls| controls.id == id)
         .map(|controls| controls.cards.clone());
     let answered = match open {
-        Some(cards) => cards.answer(&card, &answer),
+        Some(cards) => give(&cards),
         None => {
             // The thread is not running: record the answer and send it as a message.
             let session =
@@ -792,7 +908,7 @@ async fn answer_card_in(
                 .as_ref()
                 .map(|controls| controls.cards.clone())
                 .ok_or("the thread did not open")?;
-            cards.answer(&card, &answer)
+            give(&cards)
         }
     };
     if let session::Answered::AsMessage(message) = answered {
@@ -941,6 +1057,7 @@ impl Notice {
                 id,
                 question,
                 options,
+                ..
             } if !answered.contains(&id.as_str()) => Some((id, question, options)),
             _ => None,
         });
@@ -1047,10 +1164,75 @@ fn answer_from_notice(app: &AppHandle, thread: String, card: String, answer: Str
             return;
         };
         let threads = Arc::clone(&threads);
-        if let Err(error) = answer_card_in(&threads, thread, card, answer).await {
+        if let Err(error) = answer_card_in(&threads, thread, card, answer, false).await {
             eprintln!("answer from the notification failed: {error}");
         }
     });
+}
+
+/// Spec 71: the open question whose time ran out, and its recommended answer. Only with trust
+/// Auto or Full; at Ask every question waits for Lucas.
+fn due_answer(view: &ThreadView) -> Option<(String, String)> {
+    use harness_contracts::ThreadItem;
+    let minutes = view.auto_answer_minutes;
+    if minutes == 0 {
+        return None;
+    }
+    let now = harness_core::clock::now_millis();
+    fn cards(items: &[ThreadItem]) -> Vec<&ThreadItem> {
+        items
+            .iter()
+            .flat_map(|item| match item {
+                ThreadItem::Turn { items, .. } => cards(items),
+                ThreadItem::Activity { steps, .. } => cards(steps),
+                ThreadItem::Card { .. } => vec![item],
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+    let mut all = cards(&view.items);
+    for worker in &view.workers {
+        all.extend(cards(&worker.items));
+    }
+    all.into_iter().find_map(|item| match item {
+        ThreadItem::Card {
+            id,
+            answer: None,
+            recommended: Some(recommended),
+            at,
+            ..
+        } => {
+            let asked = harness_core::clock::parse_utc_millis(at)?;
+            (now.saturating_sub(asked) >= minutes * 60_000)
+                .then(|| (id.clone(), recommended.clone()))
+        }
+        _ => None,
+    })
+}
+
+/// Spec 71: the notification for a thread that seems stuck.
+fn stalled_notice(app: &AppHandle, view: &ThreadView) {
+    let Some(threads) = app.try_state::<Arc<Threads>>() else {
+        return;
+    };
+    if !threads.deps().settings.threads.notify {
+        return;
+    }
+    let in_front = app
+        .get_webview_window("main")
+        .and_then(|window| window.is_focused().ok())
+        .unwrap_or(false);
+    if in_front {
+        return;
+    }
+    let minutes = threads.deps().settings.threads.stall_minutes;
+    Notice {
+        thread: view.meta.id.clone(),
+        title: view.meta.title.clone(),
+        body: format!("Nothing has happened for {minutes} minutes. It may be stuck."),
+        card: None,
+    }
+    .show(app);
 }
 
 /// Starts the thread service; the app runs without threads if it cannot.
@@ -1060,6 +1242,7 @@ pub fn install(app: &tauri::App, settings: Settings) {
         Ok(threads) => {
             let threads = Arc::new(threads);
             threads.watch_idle();
+            threads.watch_clock(app.handle().clone());
             app.manage(threads);
         }
         Err(error) => eprintln!("threads are unavailable: {error}"),

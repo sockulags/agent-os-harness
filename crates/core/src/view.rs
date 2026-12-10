@@ -1,8 +1,9 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    Decision, FileDiff, LedgerEntry, MediaSettings, PlanStep, Role, RunState, StepStatus,
-    SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow, WorkerState,
+    ContextUse, Decision, FileDiff, LedgerEntry, MediaSettings, PlanStep, Role, RunState,
+    StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow,
+    WorkerState,
 };
 
 /// A transcript being folded: the items, the latest task list and the tokens spent.
@@ -416,29 +417,42 @@ impl Fold {
                 id,
                 question,
                 options,
+                recommended,
+                steps,
             } => ThreadItem::Card {
                 id,
                 question,
                 options,
                 answer: None,
                 dismissed: false,
+                at: at.to_owned(),
+                recommended,
+                steps,
+                auto: false,
             },
-            ThreadEvent::CardAnswer { id, answer } => {
+            ThreadEvent::CardAnswer {
+                id,
+                answer,
+                auto: by_harness,
+            } => {
                 for item in self.items.iter_mut() {
                     if let ThreadItem::Card {
                         id: known,
                         answer: slot,
                         dismissed,
+                        auto,
                         ..
                     } = item
                         && *known == id
                     {
                         *dismissed = answer == crate::session::DISMISSED;
                         *slot = Some(answer.clone());
+                        *auto = by_harness;
                     }
                 }
                 return;
             }
+            ThreadEvent::Compacted { provider } => ThreadItem::Compacted { provider },
             ThreadEvent::TurnEnded { stop_reason } => {
                 let millis = |time: &str| crate::clock::parse_utc_millis(time);
                 let seconds = self
@@ -484,6 +498,7 @@ impl Fold {
             }
             ThreadEvent::MainAgentChanged { from, to } => ThreadItem::AgentChanged { from, to },
             ThreadEvent::SessionStarted { .. }
+            | ThreadEvent::Context { .. }
             | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }
             | ThreadEvent::WorkerFinished { .. } => return,
@@ -544,6 +559,11 @@ pub fn thread_view(
     let mut workers: Vec<Worker> = Vec::new();
     // Spec 69: set while the main agent's latest turn has not ended.
     let mut turn_started_at: Option<String> = None;
+    // Spec 71: the latest turn ended on an error, which Try again rather than Continue answers.
+    let mut turn_failed = false;
+    // Spec 71: workers Harness closed when it stopped, since Lucas's latest message.
+    let mut orphaned = false;
+    let mut context: Option<ContextUse> = None;
     for entry in entries {
         match entry.event.clone() {
             ThreadEvent::WorkerQueued {
@@ -578,6 +598,7 @@ pub fn thread_view(
                 report,
                 files,
             } => {
+                orphaned |= report == crate::session::ORPHAN_REPORT;
                 let known = worker(&mut workers, &id);
                 known.row.state = state;
                 known.row.report = Some(report);
@@ -587,8 +608,23 @@ pub fn thread_view(
                 Some(id) => worker(&mut workers, id).fold.take(event, &entry.at),
                 None => {
                     match &event {
-                        ThreadEvent::UserMessage { .. } => turn_started_at = Some(entry.at.clone()),
+                        ThreadEvent::UserMessage { .. } => {
+                            turn_started_at = Some(entry.at.clone());
+                            turn_failed = false;
+                            orphaned = false;
+                        }
                         ThreadEvent::TurnEnded { .. } => turn_started_at = None,
+                        ThreadEvent::Error { .. } => turn_failed = true,
+                        ThreadEvent::Context { used, size } => {
+                            context = Some(ContextUse {
+                                used: *used,
+                                size: *size,
+                            });
+                        }
+                        // A fresh session starts with an empty context.
+                        ThreadEvent::Compacted { .. } | ThreadEvent::MainAgentChanged { .. } => {
+                            context = None;
+                        }
                         _ => {}
                     }
                     main.take(event, &entry.at);
@@ -610,6 +646,7 @@ pub fn thread_view(
         })
         .collect();
     let main = main.finish();
+    let interrupted = !turn_running && ((turn_started_at.is_some() && !turn_failed) || orphaned);
     let now = turn_started_at
         .as_ref()
         .and_then(|_| current_step(&main.items));
@@ -629,7 +666,47 @@ pub fn thread_view(
         now,
         turn_started_at,
         paste_as_file_lines: MediaSettings::default().paste_as_file_lines,
+        context,
+        interrupted,
+        last_activity_at: entries.last().map(|entry| entry.at.clone()),
+        stalled: false,
+        auto_answer_minutes: 0,
     }
+}
+
+/// Spec 71: a thread that runs (its turn or a worker) and has had no new line in the ledger
+/// for `minutes` seems stuck. A question waiting for Lucas is his turn, not a stall.
+pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
+    let waits_for_lucas = |items: &[ThreadItem]| {
+        items.iter().any(|item| match item {
+            ThreadItem::Card { answer, .. } => answer.is_none(),
+            ThreadItem::Turn { items, .. } => items
+                .iter()
+                .any(|item| matches!(item, ThreadItem::Card { answer: None, .. })),
+            ThreadItem::Activity { steps, .. } => steps
+                .iter()
+                .any(|item| matches!(item, ThreadItem::Card { answer: None, .. })),
+            _ => false,
+        })
+    };
+    let running = view.turn_running
+        || view
+            .workers
+            .iter()
+            .any(|worker| worker.state == WorkerState::Running);
+    let asking = waits_for_lucas(&view.items)
+        || view
+            .workers
+            .iter()
+            .any(|worker| waits_for_lucas(&worker.items));
+    let quiet_since = view
+        .last_activity_at
+        .as_deref()
+        .and_then(crate::clock::parse_utc_millis);
+    view.stalled = minutes > 0
+        && running
+        && !asking
+        && quiet_since.is_some_and(|since| now_ms.saturating_sub(since) >= minutes * 60_000);
 }
 
 /// Spec 70: the first line of a worker's latest message, when it is between steps.
@@ -669,6 +746,134 @@ mod tests {
             worker: None,
             event,
         }
+    }
+
+    fn meta() -> ThreadMeta {
+        ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            thought_level: None,
+            trust: Default::default(),
+            pinned: false,
+            archived: false,
+        }
+    }
+
+    fn said(text: &str) -> ThreadEvent {
+        ThreadEvent::UserMessage {
+            text: text.into(),
+            attachments: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn spec_71_a_turn_harness_left_unfinished_is_interrupted() {
+        let view = |entries: &[LedgerEntry], running| {
+            thread_view(meta(), entries, RunState::default(), running).interrupted
+        };
+        let mut entries = vec![entry(1, said("fix it"))];
+        assert!(view(&entries, false));
+        assert!(!view(&entries, true), "a running turn is not interrupted");
+        entries.push(entry(
+            2,
+            ThreadEvent::Error {
+                message: "boom".into(),
+            },
+        ));
+        assert!(!view(&entries, false), "an error offers Try again instead");
+
+        let mut entries = vec![
+            entry(1, said("fix it")),
+            entry(
+                2,
+                ThreadEvent::TurnEnded {
+                    stop_reason: "end_turn".into(),
+                },
+            ),
+        ];
+        assert!(!view(&entries, false));
+        entries.push(entry(
+            3,
+            ThreadEvent::WorkerFinished {
+                worker: "w1".into(),
+                state: WorkerState::Stopped,
+                report: crate::session::ORPHAN_REPORT.into(),
+                files: Vec::new(),
+            },
+        ));
+        assert!(view(&entries, false), "workers Harness closed count too");
+        entries.push(entry(4, said("go on")));
+        entries.push(entry(
+            5,
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        ));
+        assert!(!view(&entries, false));
+    }
+
+    #[test]
+    fn spec_71_a_running_thread_with_nothing_new_for_a_while_seems_stuck() {
+        let at = |seq, time: &str, event| LedgerEntry {
+            seq,
+            at: time.into(),
+            worker: None,
+            event,
+        };
+        let entries = vec![at(1, "2026-12-08T10:00:00.000Z", said("fix it"))];
+        let ten = crate::clock::parse_utc_millis("2026-12-08T10:10:00.000Z").unwrap();
+        let mut view = thread_view(meta(), &entries, RunState::default(), true);
+        mark_stalled(&mut view, ten - 1, 10);
+        assert!(!view.stalled);
+        mark_stalled(&mut view, ten, 10);
+        assert!(view.stalled);
+        mark_stalled(&mut view, ten, 0);
+        assert!(!view.stalled, "0 turns it off");
+
+        let mut idle = thread_view(meta(), &entries, RunState::default(), false);
+        mark_stalled(&mut idle, ten, 10);
+        assert!(!idle.stalled, "a thread that does not run is not stuck");
+
+        let mut asking = entries.clone();
+        asking.push(at(
+            2,
+            "2026-12-08T10:00:01.000Z",
+            ThreadEvent::Card {
+                id: "c".into(),
+                question: "Which?".into(),
+                options: vec!["a".into(), "b".into()],
+                recommended: Some("a".into()),
+                steps: Vec::new(),
+            },
+        ));
+        let mut view = thread_view(meta(), &asking, RunState::default(), true);
+        mark_stalled(&mut view, ten + 60_000, 10);
+        assert!(!view.stalled, "a question waits for Lucas");
+        let card = view
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ThreadItem::Card {
+                    at, recommended, ..
+                } => Some((at.clone(), recommended.clone())),
+                ThreadItem::Activity { steps, .. } => steps.iter().find_map(|step| match step {
+                    ThreadItem::Card {
+                        at, recommended, ..
+                    } => Some((at.clone(), recommended.clone())),
+                    _ => None,
+                }),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(
+            card,
+            ("2026-12-08T10:00:01.000Z".to_owned(), Some("a".to_owned()))
+        );
     }
 
     #[test]
@@ -719,6 +924,8 @@ mod tests {
                     id: "k1".into(),
                     question: "Merge?".into(),
                     options: vec!["Allow".into(), "Refuse".into()],
+                    recommended: None,
+                    steps: Vec::new(),
                 },
             ),
             entry(
@@ -726,6 +933,7 @@ mod tests {
                 ThreadEvent::CardAnswer {
                     id: "k1".into(),
                     answer: "Refuse".into(),
+                    auto: false,
                 },
             ),
             entry(
@@ -1243,6 +1451,8 @@ mod tests {
                 id: "q".into(),
                 question: "Which form?".into(),
                 options: Vec::new(),
+                recommended: None,
+                steps: Vec::new(),
             },
         ));
         entries.push(entry(
@@ -1250,6 +1460,7 @@ mod tests {
             ThreadEvent::CardAnswer {
                 id: "q".into(),
                 answer: crate::session::DISMISSED.into(),
+                auto: false,
             },
         ));
         let view = thread_view(meta, &entries, RunState::default(), false);
