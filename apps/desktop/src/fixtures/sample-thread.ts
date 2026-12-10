@@ -110,7 +110,14 @@ export const SAMPLE_THREAD: ThreadView = {
       answer: null,
     },
   ],
-  plan: ["playbooks/investigation.md", "Reproduce the lost postcode", "Find where it is dropped", "Answer"],
+  plan: [
+    { text: "playbooks/investigation.md", status: "completed" },
+    { text: "Reproduce the lost postcode", status: "completed" },
+    { text: "Find where it is dropped", status: "inProgress" },
+    { text: "Answer", status: "pending" },
+  ],
+  subagents: [{ id: "a1", title: "Map the address form", status: "completed" }],
+  queued: [],
   workers: [
     {
       id: "w1",

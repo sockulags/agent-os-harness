@@ -17,6 +17,8 @@ function api(overrides: Partial<Api> = {}): Api {
     stopThread: async () => undefined,
     openThreadFolder: async () => undefined,
     listThreads: async () => [],
+    preferences: vi.fn(async () => "UI to Claude."),
+    savePreferences: vi.fn(async () => undefined),
     settingsPage: vi.fn(async () => SAMPLE_SETTINGS),
     changeSetting: vi.fn(async () => undefined),
     undoSettingChange: vi.fn(async () => undefined),
@@ -147,5 +149,17 @@ describe("providers page", () => {
     expect(within(reasoning).getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+  });
+});
+
+describe("preferences", () => {
+  it("loads Lucas's preferences and saves his edit", async () => {
+    const calls = api();
+    render(<App api={calls} initial={{ kind: "preferences" }} />);
+    const box = (await screen.findByRole("textbox", { name: "Preferences" })) as HTMLTextAreaElement;
+    await waitFor(() => expect(box.value).toBe("UI to Claude."));
+    fireEvent.change(box, { target: { value: "UI to Claude. Backend to Codex." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(calls.savePreferences).toHaveBeenCalledWith("UI to Claude. Backend to Codex.");
   });
 });

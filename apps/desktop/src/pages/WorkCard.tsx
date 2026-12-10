@@ -6,6 +6,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { PANEL } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
+import type { PlanStep } from "../contracts/PlanStep";
+import type { StepStatus } from "../contracts/StepStatus";
+import type { SubagentRow } from "../contracts/SubagentRow";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { WorkerRow } from "../contracts/WorkerRow";
 
@@ -191,21 +194,43 @@ function progress(rows: WorkRow[]): string {
   return `${done} of ${rows.length} ${grouped ? "parts" : "steps"} done`;
 }
 
+const STEP_DOT: Record<StepStatus, Dot> = { pending: "waiting", inProgress: "working", completed: "done" };
+
+/** A playbook the task list names, shown as its label rather than as a step. */
+function playbookOf(step: PlanStep): string | null {
+  const match = /^(?:skills\/work\/)?playbooks\/([\w-]+)\.md$/.exec(step.text.trim());
+  return match ? match[1]!.replaceAll("-", " ") : null;
+}
+
+/** Helpers the main agent started with its own tool: a dot and the title, like a worker. */
+function Subagent({ helper }: { helper: SubagentRow }) {
+  const dot = helper.status === "completed" ? "done" : "working";
+  return (
+    <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
+      <DotMark dot={dot} />
+      <span className="min-w-0 flex-1 leading-5">{helper.title}</span>
+      <span className="shrink-0 leading-5 text-muted-foreground">subagent</span>
+    </li>
+  );
+}
+
 interface CardProps {
   workers: WorkerRow[];
   /** The main agent's task list, which belongs with the work rather than in the header. */
-  plan: string[];
+  plan: PlanStep[];
+  subagents: SubagentRow[];
   Item: StepProps["Item"];
   onStop(worker: string): void;
 }
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
-export function WorkCard({ workers, plan, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkCard({ workers, plan, subagents, Item, onStop, className }: CardProps & { className?: string }) {
   const rows = workRows(workers);
+  const working = rows.length > 0 || subagents.length > 0;
   return (
     <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label="Workers">
-      <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{rows.length > 0 ? progress(rows) : "Task list"}</p>
-      {rows.length > 0 && (
+      {working && <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{rows.length > 0 ? progress(rows) : "Helpers"}</p>}
+      {working && (
         <ul className="flex flex-col gap-0.5">
           {rows.map((row) =>
             row.name === null ? (
@@ -214,28 +239,46 @@ export function WorkCard({ workers, plan, Item, onStop, className }: CardProps &
               <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} />
             ),
           )}
+          {subagents.map((helper) => (
+            <Subagent key={helper.id} helper={helper} />
+          ))}
         </ul>
       )}
-      {plan.length > 0 && <TaskList plan={plan} open={rows.length === 0} />}
+      {plan.length > 0 && <TaskList plan={plan} open={!working} />}
     </section>
   );
 }
 
-function TaskList({ plan, open: startOpen }: { plan: string[]; open: boolean }) {
+/** The main agent's plan as quiet rows: a dot per step, the playbook as a label above them. */
+function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }) {
   const [open, setOpen] = useState(startOpen);
+  const playbooks = plan.map(playbookOf).filter((name): name is string => name !== null);
+  const steps = plan.filter((step) => playbookOf(step) === null);
+  const done = steps.filter((step) => step.status === "completed").length;
+  const heading = `${playbooks.length > 0 ? `${playbooks.join(", ")} · ` : ""}${done} of ${steps.length} steps done`;
   return (
     <div aria-label="Task list" role="group" className={cn(startOpen || "mt-1 border-t pt-1")}>
-      {!startOpen && (
+      {startOpen ? (
+        <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground first-letter:uppercase">{heading}</p>
+      ) : (
         <button type="button" className="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
           <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-          Task list · {plan.length} steps
+          <span className="first-letter:uppercase">Task list · {heading}</span>
         </button>
       )}
       {open && (
-        <ol className="flex list-decimal flex-col gap-1 pr-2.5 pb-1.5 pl-[1.75rem] leading-5 text-muted-foreground marker:text-muted-foreground/60">
-          {plan.map((entry, index) => (
-            <li key={index}>{entry}</li>
-          ))}
+        <ol className="flex flex-col gap-0.5 pb-1">
+          {steps.map((step, index) => {
+            const dot = STEP_DOT[step.status];
+            return (
+              <li key={index} className="flex items-start gap-2.5 px-2.5 py-1" data-status={step.status}>
+                <DotMark dot={dot} />
+                <span className={cn("line-clamp-2 min-w-0 flex-1 leading-5", dot === "waiting" && "text-muted-foreground", dot === "done" && "text-muted-foreground line-through decoration-muted-foreground/40")} title={step.text}>
+                  {step.text}
+                </span>
+              </li>
+            );
+          })}
         </ol>
       )}
     </div>
@@ -246,7 +289,7 @@ function TaskList({ plan, open: startOpen }: { plan: string[]; open: boolean }) 
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export function WorkChip({ workers, plan, Item, onStop, className }: CardProps & { className?: string }) {
+export function WorkChip({ workers, plan, subagents, Item, onStop, className }: CardProps & { className?: string }) {
   const rows = workRows(workers);
   return (
     <Popover>
@@ -271,7 +314,7 @@ export function WorkChip({ workers, plan, Item, onStop, className }: CardProps &
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard workers={workers} plan={plan} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
+        <WorkCard workers={workers} plan={plan} subagents={subagents} Item={Item} onStop={onStop} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
       </PopoverContent>
     </Popover>
   );

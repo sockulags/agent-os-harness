@@ -24,4 +24,15 @@ workerRefusePatterns: Array<string>,
  * turn; Lucas's later answer then arrives as his next message. Agents drop a tool call
  * they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
  */
-questionWaitSeconds: bigint, };
+questionWaitSeconds: bigint, 
+/**
+ * Workers may ask Lucas through `ask_user`; the card names the worker. Off, a worker
+ * makes the choice it can undo and reports instead, as the beta's `worker.md` says.
+ */
+workerQuestions: boolean, 
+/**
+ * The main agent only orchestrates: the gate refuses its own edits to the project's code,
+ * so the work goes to builders and its context stays short. Evidence and plans it may
+ * still write.
+ */
+orchestrateOnly: boolean, };

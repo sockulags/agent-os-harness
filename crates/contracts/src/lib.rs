@@ -434,6 +434,16 @@ pub enum ThreadEvent {
     /// The agent's task list, as ACP plan entries.
     Plan {
         entries: Vec<String>,
+        /// Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
+        /// empty in ledgers from before 0.4.2.
+        #[serde(default)]
+        statuses: Vec<String>,
+    },
+    /// The agent started a helper of its own (Claude's Agent tool) rather than a Harness worker.
+    /// Its status follows the tool call with the same id.
+    Subagent {
+        id: String,
+        title: String,
     },
     /// A permission request, client file access or MCP call the gate decided.
     Gate {
@@ -917,6 +927,15 @@ pub struct GateSettings {
     /// they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
     #[serde(default = "default_question_wait_seconds")]
     pub question_wait_seconds: u64,
+    /// Workers may ask Lucas through `ask_user`; the card names the worker. Off, a worker
+    /// makes the choice it can undo and reports instead, as the beta's `worker.md` says.
+    #[serde(default = "yes")]
+    pub worker_questions: bool,
+    /// The main agent only orchestrates: the gate refuses its own edits to the project's code,
+    /// so the work goes to builders and its context stays short. Evidence and plans it may
+    /// still write.
+    #[serde(default = "yes")]
+    pub orchestrate_only: bool,
 }
 
 /// Where a command starts: the start of the line, after a separator or `$(`, or after the
@@ -983,6 +1002,8 @@ impl Default for GateSettings {
             follow_up_limit: default_follow_up_limit(),
             worker_refuse_patterns: default_worker_refuse_patterns(),
             question_wait_seconds: default_question_wait_seconds(),
+            worker_questions: true,
+            orchestrate_only: true,
         }
     }
 }
@@ -1088,6 +1109,45 @@ pub struct WorkerRow {
     pub output_tokens: u64,
 }
 
+/// One step of the main agent's task list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanStep {
+    pub text: String,
+    pub status: StepStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum StepStatus {
+    Pending,
+    InProgress,
+    Completed,
+}
+
+impl StepStatus {
+    /// From an ACP plan or tool call status; anything unknown is pending.
+    pub fn from_acp(status: &str) -> Self {
+        match status {
+            "in_progress" | "inProgress" => Self::InProgress,
+            "completed" => Self::Completed,
+            _ => Self::Pending,
+        }
+    }
+}
+
+/// A helper the main agent started with its own tool.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentRow {
+    pub id: String,
+    pub title: String,
+    pub status: StepStatus,
+}
+
 /// Everything the thread view shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -1096,12 +1156,16 @@ pub struct ThreadView {
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,
     /// The main agent's latest task list.
-    pub plan: Vec<String>,
+    pub plan: Vec<PlanStep>,
+    /// Helpers the main agent started with its own tool, outside Harness's workers.
+    pub subagents: Vec<SubagentRow>,
     /// The workers of every run in the thread, in the order they were delegated.
     pub workers: Vec<WorkerRow>,
     pub run: RunState,
-    /// A turn is running: Lucas can stop it but not send.
+    /// A turn is running: Lucas can stop it, or send messages that wait in `queued`.
     pub turn_running: bool,
+    /// Lucas's messages sent during the running turn; the next turn takes them together.
+    pub queued: Vec<String>,
     #[ts(type = "number")]
     pub input_tokens: u64,
     #[ts(type = "number")]

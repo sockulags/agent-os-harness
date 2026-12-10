@@ -1,15 +1,16 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    Decision, LedgerEntry, Role, RunState, ThreadEvent, ThreadItem, ThreadMeta, ThreadView,
-    WorkerRow, WorkerState,
+    Decision, LedgerEntry, PlanStep, Role, RunState, StepStatus, SubagentRow, ThreadEvent,
+    ThreadItem, ThreadMeta, ThreadView, WorkerRow, WorkerState,
 };
 
 /// A transcript being folded: the items, the latest task list and the tokens spent.
 #[derive(Default)]
 struct Fold {
     items: Vec<ThreadItem>,
-    plan: Vec<String>,
+    plan: Vec<PlanStep>,
+    subagents: Vec<SubagentRow>,
     input_tokens: u64,
     output_tokens: u64,
 }
@@ -222,13 +223,32 @@ impl Fold {
                 title,
                 kind,
                 status,
-            } => ThreadItem::Tool {
-                id,
-                title,
-                kind,
-                status,
-            },
+            } => {
+                if let Some(helper) = self.subagents.iter_mut().find(|helper| helper.id == id) {
+                    helper.status = StepStatus::from_acp(&status);
+                }
+                ThreadItem::Tool {
+                    id,
+                    title,
+                    kind,
+                    status,
+                }
+            }
+            ThreadEvent::Subagent { id, title } => {
+                self.subagents.push(SubagentRow {
+                    id,
+                    title,
+                    status: StepStatus::Pending,
+                });
+                return;
+            }
             ThreadEvent::ToolCallUpdate { id, status, title } => {
+                if let (Some(helper), Some(status)) = (
+                    self.subagents.iter_mut().find(|helper| helper.id == id),
+                    &status,
+                ) {
+                    helper.status = StepStatus::from_acp(status);
+                }
                 let earlier = self
                     .items
                     .iter_mut()
@@ -264,8 +284,17 @@ impl Fold {
                     },
                 }
             }
-            ThreadEvent::Plan { entries } => {
-                self.plan = entries;
+            ThreadEvent::Plan { entries, statuses } => {
+                self.plan = entries
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, text)| PlanStep {
+                        text,
+                        status: statuses
+                            .get(index)
+                            .map_or(StepStatus::Pending, |status| StepStatus::from_acp(status)),
+                    })
+                    .collect();
                 return;
             }
             ThreadEvent::Gate {
@@ -468,9 +497,11 @@ pub fn thread_view(
         meta,
         items: main.items,
         plan: main.plan,
+        subagents: main.subagents,
         workers,
         run,
         turn_running,
+        queued: Vec::new(),
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,
     }
@@ -718,6 +749,7 @@ mod tests {
             ThreadEvent::UserMessage { text: "go".into() },
             ThreadEvent::Plan {
                 entries: vec!["one".into()],
+                statuses: Vec::new(),
             },
             ThreadEvent::AgentThought { text: "hm".into() },
             tool("r1", "read"),
@@ -732,8 +764,18 @@ mod tests {
             tool("x1", "execute"),
             gate(Decision::Refused),
             tool("x2", "execute"),
+            ThreadEvent::Subagent {
+                id: "a1".into(),
+                title: "Map the layout".into(),
+            },
+            ThreadEvent::ToolCallUpdate {
+                id: "a1".into(),
+                status: Some("completed".into()),
+                title: None,
+            },
             ThreadEvent::Plan {
                 entries: vec!["one".into(), "two".into()],
+                statuses: vec!["completed".into()],
             },
             ThreadEvent::AgentMessage {
                 text: "done".into(),
@@ -764,11 +806,21 @@ mod tests {
                 "user",
                 "read 2 files · 1 edit · ran 1 command · begin_stage · thought (7 steps)",
                 "gate Refused",
-                "ran 1 command (1 steps)",
+                "ran 1 command · 1 other step (2 steps)",
                 "agent",
             ]
         );
-        assert_eq!(view.plan, vec!["one".to_string(), "two".to_string()]);
+        let plan: Vec<(&str, StepStatus)> = view
+            .plan
+            .iter()
+            .map(|step| (step.text.as_str(), step.status))
+            .collect();
+        assert_eq!(
+            plan,
+            [("one", StepStatus::Completed), ("two", StepStatus::Pending)]
+        );
+        assert_eq!(view.subagents.len(), 1);
+        assert_eq!(view.subagents[0].status, StepStatus::Completed);
     }
 
     #[test]

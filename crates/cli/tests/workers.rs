@@ -327,6 +327,8 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
     let world = World::new();
     let deps = world
         .harness(|settings| {
+            // As the beta's worker.md has it: a worker asks no one.
+            settings.gate.worker_questions = false;
             settings.roles.reader = Some(RoleSetting {
                 provider: None,
                 model: Some("no-such-model".into()),
@@ -411,6 +413,38 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
             .any(|entry| matches!(&entry.event, ThreadEvent::Card { .. })),
         "a worker never reaches Lucas"
     );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_workers_question_reaches_lucas_on_a_card_that_names_the_worker() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.gate.question_wait_seconds = 0;
+        })
+        .await;
+    let ask = call(
+        "ask_user",
+        json!({"question": "Which branch?", "options": ["main", "feat"]}),
+    );
+    let script = [
+        call("delegate", json!({"role": "reader", "brief": ask})),
+        call("wait_workers", json!({"ids": ["w1"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+
+    let entries = world.entries(&session);
+    assert!(entries.iter().any(|entry| matches!(
+        &entry.event,
+        ThreadEvent::Card { question, options, .. }
+            if question == "The reader (w1) asks: Which branch?" && options.len() == 2
+    )));
+    let reader = agent_text(&entries, Some("w1")).join("");
+    assert!(reader.contains("Lucas has not answered yet"), "{reader}");
     session.close().await;
 }
 

@@ -76,6 +76,7 @@ const CODE_TOOLS: [&str; 2] = ["tools/deslop.md", "tools/no-comments.md"];
 const INTERRUPTS: [&str; 2] = ["pause-safely", "session-pickup"];
 
 const HOW_TO_BEGIN: &str = "Read the playbook file for the stage with read_playbook, then call begin_stage with journey, stage and run (a short name). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
+const ORCHESTRATE_ONLY: &str = "You orchestrate in this thread (gate.orchestrateOnly): changes to the code go to a builder through delegate, with a brief that names the files and the check that decides done. Evidence and plans you may write yourself.";
 const LATE_ANSWER: &str = "Lucas has not answered yet; the card stays open in the thread. End your turn now without guessing: his answer arrives as his next message.";
 const TASK_LIST_FIRST: &str = "The playbook steps are not in the task list yet. Copy them into your task list (your plan), with the playbook path as the first item, then call begin_stage again. Without a task tool of your own, use write_task_list.";
 
@@ -404,6 +405,11 @@ impl RunGate {
         }
         if !places.is_empty() && places.iter().all(|place| *place != Place::Code) {
             return decide(true, "not a change to the code".into());
+        }
+        // A folder without Git has no builders (they work in worktrees), so the main agent
+        // does the work itself there.
+        if self.config.settings.orchestrate_only && self.project.join(".git").exists() {
+            return decide(false, ORCHESTRATE_ONLY.into());
         }
         self.state.edited = true;
         self.state.last_change_ms = Some(now_ms());
@@ -1053,18 +1059,28 @@ impl ToolHandler for RunHub {
                 }
                 "gate_status" => ToolOutcome::ok(hub.lock().status()),
                 "write_task_list" => {
-                    let entries: Vec<String> = arguments["items"]
+                    // Each item is a string, or {text, status} once steps get done.
+                    let (entries, statuses): (Vec<String>, Vec<String>) = arguments["items"]
                         .as_array()
                         .into_iter()
                         .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect();
+                        .filter_map(|item| match item {
+                            Value::String(text) => Some((text.clone(), "pending".to_owned())),
+                            Value::Object(step) => Some((
+                                step.get("text")?.as_str()?.to_owned(),
+                                step.get("status")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("pending")
+                                    .to_owned(),
+                            )),
+                            _ => None,
+                        })
+                        .unzip();
                     if entries.is_empty() {
                         ToolOutcome::refused("the task list has no items")
                     } else {
                         hub.lock().task_list_written();
-                        (hub.record)(ThreadEvent::Plan { entries });
+                        (hub.record)(ThreadEvent::Plan { entries, statuses });
                         ToolOutcome::ok("task list written. Keep it current.")
                     }
                 }
@@ -1134,7 +1150,7 @@ mod tests {
         assert!(!begun.is_error, "{}", begun.text);
         assert!(events.lock().unwrap().iter().any(|event| matches!(
             event,
-            ThreadEvent::Plan { entries } if entries.len() == 2
+            ThreadEvent::Plan { entries, .. } if entries.len() == 2
         )));
     }
 

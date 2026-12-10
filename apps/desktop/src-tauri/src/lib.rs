@@ -187,6 +187,8 @@ pub fn run() {
             threads::resources,
             threads::stop_process,
             settings_page::settings_page,
+            settings_page::preferences,
+            settings_page::save_preferences,
             settings_page::change_setting,
             settings_page::undo_setting_change,
             settings_page::agent_os_source,

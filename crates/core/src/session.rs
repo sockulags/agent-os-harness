@@ -264,7 +264,7 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. To ask Lucas something, call ask_user with the choices in options; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Unless Lucas turned gate.orchestrateOnly off, you orchestrate: builders make the code changes, readers do the long reading, and you keep your own context short. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -582,6 +582,8 @@ pub struct ThreadSession {
     settings_access: SettingsAccess,
     /// The settings log's stamp when the settings were last read (spec 52).
     settings_stamp: u64,
+    /// The preferences text the agent last got, so a change goes out once.
+    preferences_sent: Option<String>,
     choice: ChoiceSlot,
 }
 
@@ -631,6 +633,18 @@ fn text_of(block: &acp::ContentBlock) -> Option<&str> {
         acp::ContentBlock::Text(text) => Some(&text.text),
         _ => None,
     }
+}
+
+/// Claude's own Agent (formerly Task) tool, which the adapter names in the call or its `_meta`.
+fn starts_subagent(call: &acp::ToolCall) -> bool {
+    let name = call.name.as_deref().or_else(|| {
+        call.meta
+            .as_ref()?
+            .get("claudeCode")?
+            .get("toolName")?
+            .as_str()
+    });
+    matches!(name, Some("Agent" | "Task"))
 }
 
 fn plain<T: serde::Serialize>(value: &T) -> String {
@@ -807,6 +821,7 @@ impl ThreadSession {
                     notify(&worker_id);
                 }
             }),
+            asker: Some(Arc::new(Arc::clone(&cards))),
         });
         let checks = Checks::new(
             deps.settings.checks.clone(),
@@ -846,6 +861,7 @@ impl ThreadSession {
             running: Arc::default(),
             settings_access,
             settings_stamp,
+            preferences_sent: None,
             choice: ChoiceSlot::default(),
         })
     }
@@ -907,10 +923,17 @@ impl ThreadSession {
             self.workers.new_run();
             self.checks.new_run();
         }
-        let prompt = match self.first_prompt.take() {
+        let mut prompt = match self.first_prompt.take() {
             Some(first) => format!("{first}\n\n{message}"),
             None => message.to_owned(),
         };
+        let preferences = crate::preferences::read(&self.deps.home);
+        if self.preferences_sent.as_ref() != Some(&preferences) {
+            if let Some(text) = crate::preferences::for_prompt(&preferences) {
+                prompt = format!("{text}\n\n{prompt}");
+            }
+            self.preferences_sent = Some(preferences);
+        }
         self.running.store(true, Ordering::SeqCst);
         let outcome = self.turn(message, prompt).await;
         self.running.store(false, Ordering::SeqCst);
@@ -1174,12 +1197,21 @@ impl ThreadSession {
             acp::SessionUpdate::AgentThoughtChunk(chunk) => {
                 return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(true, text));
             }
-            acp::SessionUpdate::ToolCall(call) => ThreadEvent::ToolCall {
-                id: call.tool_call_id.0.to_string(),
-                title: call.title,
-                kind: plain(&call.kind),
-                status: plain(&call.status),
-            },
+            acp::SessionUpdate::ToolCall(call) => {
+                if starts_subagent(&call) {
+                    self.flush()?;
+                    self.record(ThreadEvent::Subagent {
+                        id: call.tool_call_id.0.to_string(),
+                        title: call.title.clone(),
+                    })?;
+                }
+                ThreadEvent::ToolCall {
+                    id: call.tool_call_id.0.to_string(),
+                    title: call.title,
+                    kind: plain(&call.kind),
+                    status: plain(&call.status),
+                }
+            }
             acp::SessionUpdate::ToolCallUpdate(update) => ThreadEvent::ToolCallUpdate {
                 id: update.tool_call_id.0.to_string(),
                 status: update.fields.status.as_ref().map(plain),
@@ -1188,6 +1220,11 @@ impl ThreadSession {
             acp::SessionUpdate::Plan(plan) => {
                 self.hub.plan_written();
                 ThreadEvent::Plan {
+                    statuses: plan
+                        .entries
+                        .iter()
+                        .map(|entry| plain(&entry.status))
+                        .collect(),
                     entries: plan
                         .entries
                         .into_iter()

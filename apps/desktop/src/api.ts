@@ -44,6 +44,9 @@ export interface Api {
   answerCard(thread: string, card: string, answer: string): Promise<void>;
   /** Spec 53: the global settings, the log and the files. */
   settingsPage(): Promise<SettingsPage>;
+  /** Lucas's preferences.md, which the main agent reads. */
+  preferences(): Promise<string>;
+  savePreferences(text: string): Promise<void>;
   /** Lucas's own change; `value` is JSON, or text for a string. */
   changeSetting(key: string, value: string, reason: string): Promise<void>;
   undoSettingChange(change: number): Promise<void>;
@@ -97,6 +100,8 @@ export const tauriApi: Api = {
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
   settingsPage: () => call<SettingsPage>("settings_page"),
+  preferences: () => call<string>("preferences"),
+  savePreferences: (text) => call<void>("save_preferences", { text }),
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
   agentOsSource: () => call<AgentOsSource>("agent_os_source"),

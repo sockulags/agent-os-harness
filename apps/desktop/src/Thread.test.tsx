@@ -30,6 +30,8 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     stopTurn: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
+    preferences: async () => "",
+    savePreferences: async () => undefined,
     settingsPage: async () => {
       throw new Error("no settings in this test");
     },
@@ -71,8 +73,10 @@ describe("thread view", () => {
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
     // The task list sits folded at the foot of the work card.
     const tasks = screen.getByRole("group", { name: "Task list" });
-    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · 4 steps" }));
-    expect(tasks.querySelectorAll("li")).toHaveLength(4);
+    // The playbook is a label, the steps are rows with a dot each.
+    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · investigation · 1 of 3 steps done" }));
+    expect(tasks.querySelectorAll("li")).toHaveLength(3);
+    expect(tasks.querySelector('[data-status="inProgress"]')?.textContent).toContain("Find where it is dropped");
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
   });
 
@@ -107,8 +111,10 @@ describe("thread view", () => {
 
     const workers = await screen.findByRole("region", { name: "Workers" });
     expect(workers.textContent).toContain("1 of 2 steps done");
-    const rows = within(workers).getAllByRole("listitem");
+    const rows = within(workers).getAllByRole("listitem").filter((row) => row.dataset.kind !== "subagent");
     expect(rows).toHaveLength(2);
+    // The main agent's own helper shows beside the workers.
+    expect(workers.querySelector('[data-kind="subagent"]')?.textContent).toContain("Map the address form");
     expect(rows[0]?.textContent).toContain("Fix the form and add a test");
     expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
@@ -208,17 +214,18 @@ describe("thread view", () => {
   });
 
   it("shows no work card in a thread without workers or a task list", async () => {
-    render(<App api={api({ ...SAMPLE_THREAD, workers: [], plan: [] })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [] })} initial={thread} />);
 
     await screen.findByRole("heading", { name: SAMPLE_META.title });
     expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
   });
 
   it("shows the task list open in the card before any worker starts", async () => {
-    render(<App api={api({ ...SAMPLE_THREAD, workers: [] })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, workers: [], subagents: [] })} initial={thread} />);
 
     const card = await screen.findByRole("region", { name: "Workers" });
-    expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(4);
+    expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(3);
+    expect(card.textContent).toContain("investigation · 1 of 3 steps done");
   });
 
   it("takes a typed answer on a question without options", async () => {
@@ -260,7 +267,7 @@ describe("thread view", () => {
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Fix it then");
   });
 
-  it("sends on Enter, keeps Shift+Enter for a new line, and sends nothing while a turn runs", async () => {
+  it("sends on Enter, keeps Shift+Enter for a new line, and lets a message wait while a turn runs", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
     render(<App api={calls} initial={thread} />);
     const box = await screen.findByLabelText("Message");
@@ -274,9 +281,14 @@ describe("thread view", () => {
     const busy = api();
     render(<App api={busy} initial={thread} />);
     const running = await screen.findByLabelText("Message");
-    fireEvent.change(running, { target: { value: "Wait" } });
+    fireEvent.change(running, { target: { value: "Also check the tests" } });
     fireEvent.keyDown(running, { key: "Enter" });
-    expect(busy.sendMessage).not.toHaveBeenCalled();
+    expect(busy.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Also check the tests");
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] })} initial={thread} />);
+    const waiting = await screen.findByLabelText("Waiting message");
+    expect(waiting.textContent).toContain("Sends when this turn ends");
   });
 
   it("changes the model and the trust level from the composer, for the next reply", async () => {

@@ -191,7 +191,7 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, ThreadEvent::Plan { entries } if entries.len() == 3))
+            .any(|event| matches!(event, ThreadEvent::Plan { entries, .. } if entries.len() == 3))
     );
     assert!(events.iter().any(
         |event| matches!(event, ThreadEvent::StageBegun { stage, .. } if stage == "investigation")

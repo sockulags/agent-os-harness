@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import grain from "./assets/grain.svg";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
+import { PreferencesPage } from "./pages/PreferencesPage";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -323,6 +324,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               }}
             />
           )}
+          {dialog === "preferences" && <PreferencesPage load={api.preferences} save={api.savePreferences} />}
           {dialog === "resources" && (
             <ResourcesPage
               resources={resources}

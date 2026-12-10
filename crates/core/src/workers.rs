@@ -29,7 +29,7 @@ pub struct Pick {
 }
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
-use crate::run_gate::{EVIDENCE, command_of, gate_event, real};
+use crate::run_gate::{Asker, EVIDENCE, command_of, gate_event, real};
 use crate::worktree::{self, Worktree};
 
 /// Writes one event to the thread's ledger, tagged with the worker when there is one.
@@ -55,6 +55,8 @@ pub struct WorkerContext {
     pub worktrees: PathBuf,
     pub mcp: Arc<McpServer>,
     pub record: WorkerRecorder,
+    /// Puts a worker's question to Lucas on a card in the thread; none in tests.
+    pub asker: Option<Arc<dyn Asker>>,
 }
 
 struct Entry {
@@ -244,7 +246,8 @@ impl Workers {
             ));
         }
         crate::mcp::extra_servers(&settings.mcp_servers, role.into())?;
-        let prompt = worker_prompt(&context.work_skill, role, brief)?;
+        let asks = context.asker.is_some() && settings.gate.worker_questions;
+        let prompt = worker_prompt(&context.work_skill, role, brief, asks)?;
 
         let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
         let worktree = if role == Role::Builder {
@@ -403,6 +406,12 @@ impl Workers {
             .register(Arc::new(WorkerTools {
                 work_skill: context.work_skill.clone(),
                 record: Arc::clone(&tagged),
+                asker: context
+                    .asker
+                    .clone()
+                    .filter(|_| settings.gate.worker_questions),
+                label: format!("The {} ({id})", assignment.role.name()),
+                wait: Duration::from_secs(settings.gate.question_wait_seconds),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
         let result = async {
@@ -718,15 +727,21 @@ type Tagged = Arc<dyn Fn(ThreadEvent) + Send + Sync>;
 
 /// The worker's first prompt: the beta's rules for every worker and for its role, then the
 /// brief, so the rules reach any provider.
-fn worker_prompt(work_skill: &Path, role: Role, brief: &str) -> Result<String, String> {
+fn worker_prompt(work_skill: &Path, role: Role, brief: &str, asks: bool) -> Result<String, String> {
     let read = |relative: &str| {
         mcp::read_playbook(work_skill, relative)
             .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))
     };
     let rules = read("worker.md")?;
     let role_rules = read(&format!("workers/{}.md", role.name()))?;
+    // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
+    let asking = if asks {
+        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), ask him with ask_user instead, the choices in options, and go on with his answer. Choices you can undo you still make yourself."
+    } else {
+        ""
+    };
     Ok(format!(
-        "You are a {} worker in a Harness thread. Files the rules name under skills/work/ are read with the read_playbook tool of the MCP server named {}.\n\n{rules}\n\n{role_rules}\n\nYour brief follows.\n\n{brief}",
+        "You are a {} worker in a Harness thread. Files the rules name under skills/work/ are read with the read_playbook tool of the MCP server named {}.{asking}\n\n{rules}\n\n{role_rules}\n\nYour brief follows.\n\n{brief}",
         role.name(),
         mcp::SERVER_NAME
     ))
@@ -882,6 +897,11 @@ impl Transcript {
             acp::SessionUpdate::Plan(plan) => {
                 self.flush();
                 (self.record)(ThreadEvent::Plan {
+                    statuses: plan
+                        .entries
+                        .iter()
+                        .map(|entry| plain(&entry.status))
+                        .collect(),
                     entries: plan
                         .entries
                         .into_iter()
@@ -1038,7 +1058,14 @@ impl Gate for WorkerGate {
 struct WorkerTools {
     work_skill: PathBuf,
     record: Tagged,
+    /// None when Lucas turned worker questions off.
+    asker: Option<Arc<dyn Asker>>,
+    /// Who asks, as the card says it.
+    label: String,
+    wait: Duration,
 }
+
+const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice you can undo, say in your report which you made and that Lucas has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. His answer goes to the main agent.";
 
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
@@ -1050,15 +1077,47 @@ impl ToolHandler for WorkerTools {
                     Err(reason) => ToolOutcome::refused(reason),
                 }
             }
-            "ask_user" => {
-                (self.record)(gate_event(
-                    "worker-question",
-                    arguments["question"].as_str().unwrap_or_default(),
-                    Decision::Refused,
-                    NO_QUESTIONS,
-                ));
-                ToolOutcome::refused(NO_QUESTIONS)
-            }
+            "ask_user" => match &self.asker {
+                Some(asker) => {
+                    let question = format!(
+                        "{} asks: {}",
+                        self.label,
+                        arguments["question"].as_str().unwrap_or_default()
+                    );
+                    let options = arguments["options"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
+                    let asked = asker.ask(question, options);
+                    let wait = self.wait;
+                    let record = Arc::clone(&self.record);
+                    let arguments = arguments.to_string();
+                    return Box::pin(async move {
+                        let outcome = match tokio::time::timeout(wait, asked).await {
+                            Ok(answer) => ToolOutcome::ok(answer),
+                            Err(_) => ToolOutcome::ok(WORKER_LATE_ANSWER),
+                        };
+                        record(ThreadEvent::ToolUse {
+                            tool: "ask_user".into(),
+                            arguments,
+                            result: outcome.text.clone(),
+                        });
+                        outcome
+                    });
+                }
+                None => {
+                    (self.record)(gate_event(
+                        "worker-question",
+                        arguments["question"].as_str().unwrap_or_default(),
+                        Decision::Refused,
+                        NO_QUESTIONS,
+                    ));
+                    ToolOutcome::refused(NO_QUESTIONS)
+                }
+            },
             other => ToolOutcome::refused(format!("no tool named `{other}`")),
         };
         (self.record)(ThreadEvent::ToolUse {
@@ -1102,6 +1161,7 @@ mod tests {
             worktrees: dir.path().join("worktrees"),
             mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
             record: Arc::new(|_, _| {}),
+            asker: None,
         });
         workers.table().insert(
             "w1".into(),

@@ -95,7 +95,11 @@ impl Scene {
         let gate = RunGate::open(RunConfig {
             project: project.clone(),
             work_skill: work,
-            settings: GateSettings::default(),
+            // These scenes test the rules for a main agent that does the work itself.
+            settings: GateSettings {
+                orchestrate_only: false,
+                ..GateSettings::default()
+            },
             trust,
         })
         .unwrap();
@@ -232,6 +236,34 @@ async fn begin_needs_the_task_list_first_then_code_may_change() {
     let state = scene.hub.state();
     assert_eq!(state.phase, RunPhase::Begun);
     assert!(state.edited);
+}
+
+#[tokio::test]
+async fn an_orchestrating_main_agent_hands_code_to_builders_but_writes_evidence() {
+    let mut scene = Scene::new().await;
+    scene.hub.set_settings(GateSettings::default()).unwrap();
+    scene.say("plan: playbooks/feature.md; build it").await;
+    let args =
+        serde_json::json!({"journey": "something-new", "stage": "feature", "run": "add-thing"});
+    let reply = scene.tool("begin_stage", args).await;
+    assert!(reply.starts_with("stage begun."), "{reply}");
+
+    let code = scene.file("src/new.txt");
+    let reply = scene.say(&format!("write {}", code.display())).await;
+    assert!(!code.exists(), "{reply}");
+    let log = scene.gate_log();
+    let (_, decision, reason) = log.last().unwrap();
+    assert_eq!(*decision, Decision::Refused);
+    assert!(
+        reason.contains("go to a builder through delegate"),
+        "{reason}"
+    );
+
+    let evidence = scene.file(".agent-os/evidence/add-thing/notes.md");
+    assert_eq!(
+        scene.say(&format!("write {}", evidence.display())).await,
+        "write done"
+    );
 }
 
 #[tokio::test]
