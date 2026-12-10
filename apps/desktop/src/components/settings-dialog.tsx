@@ -31,8 +31,10 @@ export function SettingsDialog({ section, onSection, onClose, children }: Props)
         initialFocus={body}
         className={cn(
           "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[12rem_1fr] overflow-hidden rounded-2xl text-foreground",
-          "bg-stone-50/85 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl",
-          "dark:bg-stone-800/75 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
+          // Lucas: the same tint as the window behind it, lifted by a faint white, so it reads as
+          // the same glass rather than a panel of another colour.
+          "bg-stone-50/80 bg-[linear-gradient(rgb(255_255_255/0.35),rgb(255_255_255/0.35))] shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl backdrop-saturate-150",
+          "dark:bg-stone-950/80 dark:bg-[linear-gradient(rgb(255_255_255/0.045),rgb(255_255_255/0.045))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
         )}
       >
         <nav aria-label="Settings sections" className="flex flex-col gap-0.5 border-r border-black/[0.06] p-2 dark:border-white/[0.06]">

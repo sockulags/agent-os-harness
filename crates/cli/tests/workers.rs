@@ -964,3 +964,43 @@ async fn resources_sample_the_running_agents_and_a_stopped_main_agent_comes_back
     assert!(text.contains("back again"), "{text}");
     session.close().await;
 }
+
+#[tokio::test]
+async fn the_main_agent_helps_lucas_write_his_preferences_and_gets_them_next_turn() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let script = [
+        call("read_preferences", json!({})),
+        call(
+            "write_preferences",
+            json!({"text": "UI to Claude, backend to Codex."}),
+        ),
+    ]
+    .join("\n");
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    let first = agent_text(&world.entries(&session), None).join("\n");
+    assert!(first.contains("no preferences written yet"), "{first}");
+    assert_eq!(
+        harness_core::preferences::read(&deps.home),
+        "UI to Claude, backend to Codex."
+    );
+
+    // The changed preferences go in front of the next message, once.
+    session.send("hello").await.unwrap();
+    session.send("again").await.unwrap();
+    let prompts: String = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap_or_default())
+        .collect();
+    assert_eq!(
+        prompts
+            .matches("Lucas's preferences, in his own words")
+            .count(),
+        1,
+        "{prompts}"
+    );
+    session.close().await;
+}

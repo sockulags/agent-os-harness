@@ -288,6 +288,27 @@ struct SettingsAccess {
 }
 
 impl SettingsAccess {
+    /// Lucas's preferences.md: the main agent reads it, and writes it when Lucas asks it to.
+    fn preferences(&self, tool: &str, arguments: &Value) -> ToolOutcome {
+        let current = crate::preferences::read(&self.home);
+        if tool == "read_preferences" {
+            return ToolOutcome::ok(if current.trim().is_empty() {
+                "Lucas has no preferences written yet.".to_owned()
+            } else {
+                current
+            });
+        }
+        let Some(text) = arguments["text"].as_str() else {
+            return ToolOutcome::refused("write_preferences needs the whole new text in `text`");
+        };
+        match crate::preferences::write(&self.home, text) {
+            Ok(()) => ToolOutcome::ok(format!(
+                "Saved. Lucas sees it under Settings → Preferences. The text before was:\n\n{current}"
+            )),
+            Err(error) => ToolOutcome::refused(format!("could not save the preferences: {error}")),
+        }
+    }
+
     /// The settings as the files say now: the global file with the project's laid over it.
     fn load(&self) -> Result<Settings, String> {
         crate::settings::load_for_project(&self.home.join("settings.json"), self.project.as_deref())
@@ -364,6 +385,15 @@ impl ToolHandler for ThreadTools {
         let settings = self.settings.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            if tool == "read_preferences" || tool == "write_preferences" {
+                let outcome = settings.preferences(&tool, &arguments);
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
             if tool == "read_settings" || tool == "change_setting" {
                 let outcome = if tool == "read_settings" {
                     settings.read(&workers)
