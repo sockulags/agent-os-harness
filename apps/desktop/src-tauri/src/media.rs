@@ -252,6 +252,7 @@ mod tests {
             summary: String::new(),
             items: vec![ThreadItem::Agent {
                 text: String::new(),
+                at: String::new(),
                 media: vec![MediaGroup {
                     folder: None,
                     files: vec![file],

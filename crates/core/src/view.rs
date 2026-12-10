@@ -245,13 +245,17 @@ impl Fold {
         self
     }
 
-    fn take(&mut self, event: ThreadEvent) {
+    fn take(&mut self, event: ThreadEvent, at: &str) {
+        let at = at.to_owned();
         let item = match event {
-            ThreadEvent::UserMessage { text, attachments } => {
-                ThreadItem::User { text, attachments }
-            }
+            ThreadEvent::UserMessage { text, attachments } => ThreadItem::User {
+                text,
+                attachments,
+                at,
+            },
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent {
                 text,
+                at,
                 media: Vec::new(),
                 diffs: Vec::new(),
             },
@@ -397,16 +401,19 @@ impl Fold {
                 question,
                 options,
                 answer: None,
+                dismissed: false,
             },
             ThreadEvent::CardAnswer { id, answer } => {
                 for item in self.items.iter_mut() {
                     if let ThreadItem::Card {
                         id: known,
                         answer: slot,
+                        dismissed,
                         ..
                     } = item
                         && *known == id
                     {
+                        *dismissed = answer == crate::session::DISMISSED;
                         *slot = Some(answer.clone());
                     }
                 }
@@ -498,6 +505,8 @@ pub fn thread_view(
 ) -> ThreadView {
     let mut main = Fold::default();
     let mut workers: Vec<Worker> = Vec::new();
+    // Spec 69: set while the main agent's latest turn has not ended.
+    let mut turn_started_at: Option<String> = None;
     for entry in entries {
         match entry.event.clone() {
             ThreadEvent::WorkerQueued {
@@ -538,8 +547,15 @@ pub fn thread_view(
                 known.row.files = files;
             }
             event => match &entry.worker {
-                Some(id) => worker(&mut workers, id).fold.take(event),
-                None => main.take(event),
+                Some(id) => worker(&mut workers, id).fold.take(event, &entry.at),
+                None => {
+                    match &event {
+                        ThreadEvent::UserMessage { .. } => turn_started_at = Some(entry.at.clone()),
+                        ThreadEvent::TurnEnded { .. } => turn_started_at = None,
+                        _ => {}
+                    }
+                    main.take(event, &entry.at);
+                }
             },
         }
     }
@@ -554,6 +570,9 @@ pub fn thread_view(
         })
         .collect();
     let main = main.finish();
+    let now = turn_started_at
+        .as_ref()
+        .and_then(|_| current_step(&main.items));
     ThreadView {
         meta,
         items: main.items,
@@ -566,6 +585,23 @@ pub fn thread_view(
         thumbnails: MediaSettings::default().thumbnails,
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,
+        live: None,
+        now,
+        turn_started_at,
+    }
+}
+
+/// Spec 69: the step an unfinished turn is on, as the "working" line names it.
+fn current_step(items: &[ThreadItem]) -> Option<String> {
+    let ThreadItem::Activity { steps, .. } = items.last()? else {
+        return None;
+    };
+    match steps.last()? {
+        ThreadItem::Tool { title, .. } if !title.is_empty() => Some(title.clone()),
+        ThreadItem::Tool { kind, .. } => Some(kind.clone()),
+        ThreadItem::HarnessTool { tool, .. } => Some(tool.clone()),
+        ThreadItem::Thought { .. } => Some("thinking".to_owned()),
+        _ => None,
     }
 }
 
@@ -763,7 +799,8 @@ mod tests {
             view.items,
             vec![ThreadItem::User {
                 text: "build it".into(),
-                attachments: Vec::new()
+                attachments: Vec::new(),
+                at: "2026-12-08T00:00:00.000Z".into(),
             }]
         );
         assert_eq!(view.workers.len(), 2);
@@ -776,6 +813,7 @@ mod tests {
             builder.items,
             vec![ThreadItem::Agent {
                 text: "done".into(),
+                at: "2026-12-08T00:00:00.000Z".into(),
                 media: Vec::new(),
                 diffs: Vec::new()
             }]
@@ -1079,7 +1117,9 @@ mod tests {
             .items
             .iter()
             .find_map(|item| match item {
-                ThreadItem::Agent { text, media, diffs } => Some((text, media, diffs)),
+                ThreadItem::Agent {
+                    text, media, diffs, ..
+                } => Some((text, media, diffs)),
                 _ => None,
             })
             .expect("the turn's last message stays in view");
@@ -1094,5 +1134,77 @@ mod tests {
                 patch: "+one\n+two".into(),
             }]
         );
+    }
+
+    #[test]
+    fn spec_69_an_unfinished_turn_names_its_step_and_start() {
+        let meta = ThreadMeta {
+            id: "t1".into(),
+            title: "t".into(),
+            provider: "fake".into(),
+            project: None,
+            created_at: "2026-12-08T00:00:00.000Z".into(),
+            session_id: None,
+            model: None,
+            thought_level: None,
+            trust: Default::default(),
+            pinned: false,
+            archived: false,
+        };
+        let mut entries = vec![
+            entry(
+                1,
+                ThreadEvent::UserMessage {
+                    text: "test it".into(),
+                    attachments: Vec::new(),
+                },
+            ),
+            entry(
+                2,
+                ThreadEvent::ToolCall {
+                    id: "c1".into(),
+                    title: "cargo test".into(),
+                    kind: "execute".into(),
+                    status: "in_progress".into(),
+                    diffs: Vec::new(),
+                },
+            ),
+        ];
+        let view = thread_view(meta.clone(), &entries, RunState::default(), true);
+        assert_eq!(view.now.as_deref(), Some("cargo test"));
+        assert_eq!(
+            view.turn_started_at.as_deref(),
+            Some("2026-12-08T00:00:00.000Z")
+        );
+        entries.push(entry(
+            3,
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        ));
+        entries.push(entry(
+            4,
+            ThreadEvent::Card {
+                id: "q".into(),
+                question: "Which form?".into(),
+                options: Vec::new(),
+            },
+        ));
+        entries.push(entry(
+            5,
+            ThreadEvent::CardAnswer {
+                id: "q".into(),
+                answer: crate::session::DISMISSED.into(),
+            },
+        ));
+        let view = thread_view(meta, &entries, RunState::default(), false);
+        assert_eq!((view.now, view.turn_started_at), (None, None));
+        assert!(view.items.iter().any(|item| matches!(
+            item,
+            ThreadItem::Card {
+                dismissed: true,
+                ..
+            }
+        )));
     }
 }

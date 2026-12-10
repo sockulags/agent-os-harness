@@ -27,10 +27,10 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
   subagents: [],
   turnRunning: false,
   items: [
-    { type: "user", text: "Gör layoutskisser för adress- och kontaktsteget. Tre varianter, mobil och dator.", attachments: [] },
+    { type: "user", at: "2026-12-10T10:11:00.000Z", text: "Gör layoutskisser för adress- och kontaktsteget. Tre varianter, mobil och dator.", attachments: [] },
     { type: "turn", summary: "4 edits · ran 3 commands · read_playbook · begin_stage", items: [] },
     {
-      type: "agent",
+      type: "agent", at: "2026-12-10T10:13:00.000Z",
       text: [
         "Skisserna är klara: tre varianter (A, B, C) för två skärmar, i mobil och dator.",
         "",
@@ -54,10 +54,10 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
       ],
     },
     { type: "turnEnded", stopReason: "end_turn" },
-    { type: "user", text: "Kan rubriken ligga så här i stället, ovanför stegen?", attachments: [{ ...shot("c-kontakt-mobil"), path: "C:\\Users\\lucas\\.harness\\media\\1765360000-0\\skisser-c-kontakt-mobil.png" }] },
+    { type: "user", at: "2026-12-10T10:12:00.000Z", text: "Kan rubriken ligga så här i stället, ovanför stegen?", attachments: [{ ...shot("c-kontakt-mobil"), path: "C:\\Users\\lucas\\.harness\\media\\1765360000-0\\skisser-c-kontakt-mobil.png" }] },
     { type: "turn", summary: "1 edit · ran 1 command", items: [] },
     {
-      type: "agent",
+      type: "agent", at: "2026-12-10T10:14:00.000Z",
       text: `Ja. Jag har flyttat rubriken ovanför stegen i variant B. Så här ser kontaktsteget ut nu: \`${SHOTS}\\skisser-b-kontakt-dator.png\``,
       media: [{ folder: null, files: [shot("b-kontakt-dator")], total: 1 }],
       diffs: [],

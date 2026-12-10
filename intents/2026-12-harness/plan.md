@@ -507,3 +507,15 @@ Ground truth: `cargo test` (media lookup, diffs and attachments in `crates/core`
 `pnpm --dir apps/desktop test` (strip, single image, viewer, file row, diff fold, paste and
 send); screenshots light and dark.
 Dependencies: U11.
+
+### U45 One thread, kept up with
+
+Outcome: spec 69. Live words and the running line, question cards with close and a typed
+answer, steering the queue, calm scrolling, per-thread drafts, Up to recall, Try again, copy and
+time on messages, notifications, and `set_title`.
+Boundaries: the ledger keeps its events (a closed card is a card answer); no change to folding.
+Acceptance: words reach the view before the ledger; a closed card reaches the waiting agent; a
+waiting message goes on Send now; `set_title` renames the thread.
+Ground truth: `cargo test` (spec_69 tests in `crates/cli/tests/session.rs`, `workers.rs` and
+`view.rs`); `pnpm --dir apps/desktop test` (spec 69 cases); screenshots light and dark.
+Dependencies: U44.

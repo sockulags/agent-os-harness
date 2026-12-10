@@ -156,6 +156,7 @@ pub fn run() {
     let shell = window_shell_for(settings.window.glass);
     let app = media::protocol(tauri::Builder::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         // Windows 11 shows its snap layouts over our own maximize button.
         .plugin(
             tauri_plugin_snap_layout::init()
@@ -186,6 +187,9 @@ pub fn run() {
             threads::stop_worker,
             threads::undo_setting,
             threads::answer_card,
+            threads::dismiss_card,
+            threads::steer_turn,
+            threads::unqueue_message,
             threads::run_probe,
             threads::resources,
             threads::stop_process,

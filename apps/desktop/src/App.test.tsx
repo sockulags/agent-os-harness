@@ -30,7 +30,10 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
     changeChoice: async () => undefined,
-    stopTurn: async () => undefined,
+    stopTurn: async () => [],
+    steerTurn: async () => undefined,
+    unqueueMessage: async () => null,
+    dismissCard: async () => undefined,
     stopWorker: async () => undefined,
     undoSetting: async () => undefined,
     preferences: async () => "",
@@ -50,6 +53,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     stopProcess: async () => undefined,
     answerCard: async () => undefined,
     onThreadChanged: () => () => undefined,
+    onThreadLive: () => () => undefined,
     runProbe: async () => {
       throw new Error("no probe in this test");
     },

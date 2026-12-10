@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind, Resources,
-    Settings, ThreadChoice, ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
+    CapabilityMatrix, LiveText, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind,
+    Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow, ThreadStatus, ThreadView,
+    Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
@@ -22,6 +23,8 @@ use harness_core::{paths, probe, providers, sidebar};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CHANGED: &str = "thread-changed";
+/// Spec 69: carries a `ThreadLive`, the words a turn is writing, between two `thread-changed`.
+pub const LIVE: &str = "thread-live";
 pub const PROBE_PROGRESS: &str = "probe-progress";
 
 /// The open thread's controls that work while its turn holds the session.
@@ -33,6 +36,8 @@ struct Controls {
     hub: RunHub,
     running: Arc<AtomicBool>,
     choice: ChoiceSlot,
+    /// Spec 69: the words the running turn is writing.
+    words: session::LiveSlot,
 }
 
 /// A message waiting for the running turn to end, with the files attached to it.
@@ -55,6 +60,8 @@ pub struct Threads {
     /// Sidebar rows by thread, with the ledger size and running flag they were built from. A
     /// ledger only grows, so only threads that changed are read again.
     rows: Mutex<HashMap<String, (u64, bool, ThreadRow)>>,
+    /// Spec 69: each thread's status as last seen, so a notification marks a change.
+    notices: Mutex<HashMap<String, ThreadStatus>>,
 }
 
 fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
@@ -80,8 +87,19 @@ impl Threads {
         let mcp = McpServer::start(&settings.mcp)
             .await
             .map_err(|error| format!("could not start the MCP server: {error}"))?;
+        let live_app = app.clone();
         let notify: session::Notify = Arc::new(move |id: &str| {
             let _ = app.emit(CHANGED, id.to_owned());
+            notice(&app, id);
+        });
+        let live: session::LiveNotify = Arc::new(move |id: &str, words: &LiveText| {
+            let _ = live_app.emit(
+                LIVE,
+                ThreadLive {
+                    id: id.to_owned(),
+                    live: words.clone(),
+                },
+            );
         });
         Ok(Self {
             probing: AtomicBool::new(false),
@@ -92,12 +110,14 @@ impl Threads {
                 probe: read_probe(),
                 mcp: Arc::new(mcp),
                 notify: Some(notify),
+                live: Some(live),
             }),
             session: Arc::default(),
             controls: Mutex::default(),
             queued: Arc::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
             rows: Mutex::default(),
+            notices: Mutex::default(),
         })
     }
 
@@ -144,6 +164,7 @@ impl Threads {
             hub: session.hub().clone(),
             running: session.running_flag(),
             choice: session.choice_slot().clone(),
+            words: session.live_slot(),
         });
         self.queue().clear();
         let old = self.session.lock().await.replace(session);
@@ -401,6 +422,10 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
         let mut view =
             session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
         view.turn_running = running;
+        view.live = threads
+            .controls()
+            .as_ref()
+            .and_then(|controls| session::live_words(&controls.words));
         view.queued = queued;
         let waiting = threads
             .controls()
@@ -516,10 +541,36 @@ pub async fn change_choice(
 }
 
 #[tauri::command]
-pub fn stop_turn(threads: Shared<'_>) {
+pub fn stop_turn(threads: Shared<'_>) -> Vec<String> {
+    // Stop means stop: waiting messages do not start a new turn but go back to the composer.
+    let waiting: Vec<String> = std::mem::take(&mut *threads.queue())
+        .into_iter()
+        .map(|queued| queued.text)
+        .collect();
     if let Some(controls) = threads.controls().as_ref() {
         controls.canceller.cancel();
     }
+    waiting
+}
+
+/// Spec 69: Lucas steers: the running turn stops and his waiting messages go at once.
+#[tauri::command]
+pub fn steer_turn(threads: Shared<'_>) {
+    if let Some(controls) = threads.controls().as_ref() {
+        controls.canceller.cancel();
+    }
+}
+
+/// Spec 69: a waiting message is taken back, to edit or drop; its text is returned.
+#[tauri::command]
+pub fn unqueue_message(threads: Shared<'_>, id: String, index: usize) -> Option<String> {
+    let mut queue = threads.queue();
+    let taken = (index < queue.len()).then(|| queue.remove(index).text);
+    drop(queue);
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    taken
 }
 
 /// Stops one worker of the open thread; its row then reads stopped.
@@ -612,6 +663,37 @@ pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), 
         .map_err(|error| error.to_string())
 }
 
+/// Spec 69: Lucas closes a question without answering it.
+#[tauri::command]
+pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(), String> {
+    let open = threads
+        .controls()
+        .as_ref()
+        .filter(|controls| controls.id == id)
+        .map(|controls| controls.cards.clone());
+    match open {
+        Some(cards) => cards.dismiss(&card),
+        // Nothing waits in a thread that is not open: the card is only marked closed.
+        None => {
+            let deps = threads.deps();
+            deps.store()
+                .open(&id)
+                .and_then(|mut thread| {
+                    thread.append(harness_contracts::ThreadEvent::CardAnswer {
+                        id: card,
+                        answer: session::DISMISSED.to_owned(),
+                    })
+                })
+                .map(|_| ())
+                .map_err(|error| error.to_string())?;
+            if let Some(notify) = &deps.notify {
+                notify(&id);
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn answer_card(
     threads: Shared<'_>,
@@ -689,6 +771,60 @@ pub async fn run_probe(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .probe = Some(capability.clone());
     Ok(capability)
+}
+
+/// Spec 69: a Windows notification when a thread stops running and waits for Lucas, is
+/// stuck, or is done, while the window is not in front.
+fn notice(app: &AppHandle, id: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let Some(threads) = app.try_state::<Arc<Threads>>() else {
+        return;
+    };
+    let (store, enabled) = {
+        let deps = threads
+            .deps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (deps.store(), deps.settings.threads.notify)
+    };
+    let in_front = app
+        .get_webview_window("main")
+        .and_then(|window| window.is_focused().ok())
+        .unwrap_or(false);
+    // While Lucas looks at the window nothing is read: he sees the change himself.
+    if in_front || !enabled {
+        threads
+            .notices
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+        return;
+    }
+    let Ok(meta) = store.meta(id) else {
+        return;
+    };
+    let running = threads.running_thread().as_deref() == Some(id);
+    let entries = store.entries(id).unwrap_or_default();
+    let status = sidebar::row(meta.clone(), &entries, running, "").status;
+    let before = threads
+        .notices
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(id.to_owned(), status);
+    let body = match status {
+        ThreadStatus::Waiting => "Has a question for you",
+        ThreadStatus::Stuck => "Stopped on an error",
+        ThreadStatus::Done => "Done",
+        ThreadStatus::Running => return,
+    };
+    if before.is_some_and(|before| before != status) {
+        let _ = app
+            .notification()
+            .builder()
+            .title(meta.title)
+            .body(body)
+            .show();
+    }
 }
 
 /// Starts the thread service; the app runs without threads if it cannot.

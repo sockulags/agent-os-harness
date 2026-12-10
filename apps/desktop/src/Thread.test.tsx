@@ -32,7 +32,10 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
     changeChoice: vi.fn(async () => undefined),
-    stopTurn: vi.fn(async () => undefined),
+    stopTurn: vi.fn(async () => []),
+    steerTurn: vi.fn(async () => undefined),
+    unqueueMessage: vi.fn(async () => "Also check the tests"),
+    dismissCard: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     undoSetting: vi.fn(async () => undefined),
     preferences: async () => "",
@@ -52,6 +55,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     stopProcess: async () => undefined,
     answerCard: vi.fn(async () => undefined),
     onThreadChanged: () => () => undefined,
+    onThreadLive: () => () => undefined,
     runProbe: vi.fn(async () => {
       throw new Error("no probe in this test");
     }),
@@ -234,7 +238,7 @@ describe("thread view", () => {
   });
 
   it("takes a typed answer on a question without options", async () => {
-    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null };
+    const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null, dismissed: false };
     const calls = api({ ...SAMPLE_THREAD, items: [card] });
     render(<App api={calls} initial={thread} />);
 
@@ -485,5 +489,48 @@ describe("spec 68: media in the thread", () => {
     render(<App api={calls} initial={thread} />);
     fireEvent.change(await screen.findByTestId("attach-input"), { target: { files: [new File(["x"], "big.png")] } });
     expect(await screen.findByText(/files up to 20 MB/)).toBeTruthy();
+  });
+
+  it("spec 69: a question lists its options one per row, takes a typed answer, and closes", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false }] });
+    render(<App api={calls} initial={thread} />);
+    const card = await screen.findByRole("group", { name: "Question for you" });
+    fireEvent.change(within(card).getByLabelText("Your answer"), { target: { value: "Both" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Answer" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Both");
+    fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
+    fireEvent.click(within(card).getByRole("button", { name: "Close question" }));
+    expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: [], answer: "x", dismissed: true }] })} initial={thread} />);
+    expect(await screen.findByText("Closed without an answer")).toBeTruthy();
+  });
+
+  it("spec 69: shows the words on their way and what the turn is doing", async () => {
+    render(<App api={api({ ...SAMPLE_THREAD, live: { thought: false, text: "The postcode is dropped in **serialize**" } })} initial={thread} />);
+    expect(await screen.findByText("serialize")).toBeTruthy();
+    const working = screen.getByLabelText("Working");
+    expect(working.textContent).toContain("Working");
+    cleanup();
+
+    render(<App api={api()} initial={thread} />);
+    expect((await screen.findByLabelText("Working")).textContent).toContain("pnpm vitest run src/forms");
+  });
+
+  it("spec 69: a waiting message can go now, be taken back, and Up brings back the last message", async () => {
+    const calls = api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] });
+    render(<App api={calls} initial={thread} />);
+    const waiting = await screen.findByLabelText("Waiting message");
+    fireEvent.click(within(waiting).getByRole("button", { name: "Send now" }));
+    expect(calls.steerTurn).toHaveBeenCalled();
+    fireEvent.click(within(waiting).getByRole("button", { name: "Edit" }));
+    expect(calls.unqueueMessage).toHaveBeenCalledWith(SAMPLE_META.id, 0);
+    const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+    await screen.findByDisplayValue("Also check the tests");
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    expect(box.value).toBe("Why does the address form lose the postcode?");
   });
 });

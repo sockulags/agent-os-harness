@@ -425,6 +425,20 @@ settings page, and every change can be undone.
     accepts them and as paths otherwise. The app serves only files the thread view names, and
     links stay plain links with no web preview.
 
+69. One thread, kept up with (Lucas, 2026-12-10). While a turn runs the agent's words and
+    thoughts show as they arrive (at most every `threads.liveRefreshMs`, 120), and a line says
+    how long the turn has run and the step it is on. A question card lists its options one per
+    row, always takes a typed answer, and has a close button: the agent hears that Lucas closed
+    it (a gate reads it as no), and a card nothing waits for is only marked closed. A waiting
+    message can go now (the turn stops and the waiting messages go), be taken back to edit, or
+    be removed; Stop brings waiting messages back to the composer. The view does not jump to
+    the bottom while Lucas reads further up; a "Latest" button takes him there. Each thread
+    keeps its unsent text; Up in an empty composer brings back his last message; a turn that
+    ended in an error offers Try again. Messages show their time and a copy button on hover.
+    When the window is not in front and a thread starts waiting, stops on an error or is done,
+    Windows shows a notification (`threads.notify`). The main agent names the thread with
+    `set_title` once it understands the work.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and

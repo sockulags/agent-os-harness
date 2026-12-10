@@ -438,6 +438,15 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "set_title",
+            "description": "Name this thread in Lucas's sidebar: a few plain words for the goal, verb first, such as \"Fix lost postcode in the address form\". Call it once you understand the work, and again only if the goal changes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"title": {"type": "string", "description": "Three to seven words, sentence case, no ids or paths."}},
+                "required": ["title"],
+            },
+        },
+        {
             "name": "read_settings",
             "description": "The thread's settings as Harness uses them, which keys come from the project's .harness/settings.json, and where both files are.",
             "inputSchema": {"type": "object", "properties": {}},

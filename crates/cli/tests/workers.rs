@@ -161,6 +161,7 @@ impl World {
                 providers: vec![ready("fake"), ready("other")],
             }),
             notify: None,
+            live: None,
         }
     }
 
@@ -1001,6 +1002,22 @@ async fn the_main_agent_helps_lucas_write_his_preferences_and_gets_them_next_tur
             .count(),
         1,
         "{prompts}"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_69_the_main_agent_names_its_thread() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let script = call("set_title", json!({"title": "Fix  lost postcode"}));
+    let (session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    assert_eq!(
+        deps.store().meta(&session.id()).unwrap().title,
+        "Fix lost postcode"
     );
     session.close().await;
 }

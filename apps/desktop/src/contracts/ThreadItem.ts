@@ -9,7 +9,11 @@ import type { SettingChange } from "./SettingChange";
  * One line of the thread view: the ledger with each tool call folded into one item and each
  * card joined with its answer. The core builds it; the UI only renders it.
  */
-export type ThreadItem = { "type": "user", text: string, attachments: Array<MediaFile>, } | { "type": "agent", text: string, 
+export type ThreadItem = { "type": "user", text: string, attachments: Array<MediaFile>, 
+/**
+ * When it was sent (the ledger's time), shown on hover.
+ */
+at: string, } | { "type": "agent", text: string, at: string, 
 /**
  * Spec 68: what the message named or sent, shown under it.
  */
@@ -21,4 +25,8 @@ diffs: Array<FileDiff>, } | { "type": "thought", text: string, } | { "type": "to
 /**
  * Spec 68: files the call changed; the turn's last message shows them all.
  */
-diffs: Array<FileDiff>, } | { "type": "harnessTool", tool: string, arguments: string, result: string, } | { "type": "activity", summary: string, steps: Array<ThreadItem>, } | { "type": "turn", summary: string, items: Array<ThreadItem>, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "stage", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, answer: string | null, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };
+diffs: Array<FileDiff>, } | { "type": "harnessTool", tool: string, arguments: string, result: string, } | { "type": "activity", summary: string, steps: Array<ThreadItem>, } | { "type": "turn", summary: string, items: Array<ThreadItem>, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "stage", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, answer: string | null, 
+/**
+ * Spec 69: Lucas closed it without answering.
+ */
+dismissed: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };

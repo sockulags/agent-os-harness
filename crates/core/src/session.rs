@@ -17,9 +17,10 @@ use base64::engine::general_purpose::STANDARD;
 use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
-    CapabilityMatrix, CheckId, CheckStatus, MainAgentChoice, McpTarget, MediaFile, MediaGroup,
-    ModelOption, ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase, RunRecord, RunState,
-    SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView, WorkerState,
+    CapabilityMatrix, CheckId, CheckStatus, LiveText, MainAgentChoice, McpTarget, MediaFile,
+    MediaGroup, ModelOption, ProviderDefinition, ProviderPicker, ProviderStatus, RunPhase,
+    RunRecord, RunState, SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView,
+    WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -100,9 +101,15 @@ pub struct SessionDeps {
     pub mcp: Arc<McpServer>,
     /// Told the thread's id whenever its ledger grows, so a view can refresh.
     pub notify: Option<Notify>,
+    /// Spec 69: told the words the main agent is writing, at most every
+    /// `threads.liveRefreshMs`, before they reach the ledger.
+    pub live: Option<LiveNotify>,
 }
 
 pub type Notify = Arc<dyn Fn(&str) + Send + Sync>;
+pub type LiveNotify = Arc<dyn Fn(&str, &LiveText) + Send + Sync>;
+/// Spec 69: the words on their way, readable while the turn holds the session.
+pub type LiveSlot = Arc<Mutex<Option<LiveText>>>;
 
 impl SessionDeps {
     pub fn store(&self) -> ThreadStore {
@@ -313,6 +320,22 @@ impl SettingsAccess {
         }
     }
 
+    /// Spec 69: the main agent names the thread, as Lucas would from the sidebar.
+    fn set_title(&self, arguments: &Value) -> ToolOutcome {
+        let title = arguments["title"]
+            .as_str()
+            .map(|title| title.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_default();
+        if title.is_empty() {
+            return ToolOutcome::refused("set_title needs a few words in `title`");
+        }
+        let store = crate::ledger::ThreadStore::new(self.home.join("threads"));
+        match store.update_meta(&self.thread, |meta| meta.title = title.clone()) {
+            Ok(_) => ToolOutcome::ok(format!("The thread is now called \"{title}\".")),
+            Err(error) => ToolOutcome::refused(format!("could not rename the thread: {error}")),
+        }
+    }
+
     /// The settings as the files say now: the global file with the project's laid over it.
     fn load(&self) -> Result<Settings, String> {
         crate::settings::load_for_project(&self.home.join("settings.json"), self.project.as_deref())
@@ -389,6 +412,15 @@ impl ToolHandler for ThreadTools {
         let settings = self.settings.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            if tool == "set_title" {
+                let outcome = settings.set_title(&arguments);
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
             if tool == "read_preferences" || tool == "write_preferences" {
                 let outcome = settings.preferences(&tool, &arguments);
                 hub.record(ThreadEvent::ToolUse {
@@ -483,7 +515,29 @@ pub enum Answered {
     AsMessage(String),
 }
 
+/// Spec 69: what the agent hears, and the card keeps, when Lucas closes a question unanswered.
+/// A gate asking for his yes reads it as no.
+pub const DISMISSED: &str =
+    "Lucas closed this question without answering. Go on with your own best judgment.";
+
 impl Cards {
+    /// Spec 69: Lucas closed the card. Whoever waits hears it; a card nobody waits for any
+    /// more is only marked closed, with no new message.
+    fn dismiss(&self, id: &str) {
+        let waiting = self
+            .pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+        (self.record)(ThreadEvent::CardAnswer {
+            id: id.to_owned(),
+            answer: DISMISSED.to_owned(),
+        });
+        if let Some((_, sender)) = waiting {
+            let _ = sender.send(DISMISSED.to_owned());
+        }
+    }
+
     fn answer(&self, id: &str, answer: &str) -> Answered {
         let waiting = self
             .pending
@@ -535,6 +589,10 @@ pub struct CardAnswerer(Arc<Cards>);
 impl CardAnswerer {
     pub fn answer(&self, id: &str, answer: &str) -> Answered {
         self.0.answer(id, answer)
+    }
+
+    pub fn dismiss(&self, id: &str) {
+        self.0.dismiss(id);
     }
 }
 
@@ -610,6 +668,9 @@ pub struct ThreadSession {
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
     last_turn: Instant,
     pending: Option<Pending>,
+    /// Spec 69: `pending` as the view sees it, and when it was last sent out.
+    words: LiveSlot,
+    words_sent: Option<Instant>,
     /// The preamble and work skill, until the first message goes out.
     first_prompt: Option<String>,
     running: Arc<AtomicBool>,
@@ -656,6 +717,17 @@ pub fn change_stored_choice(
 ) -> Result<(), SessionError> {
     deps.store().open(id)?.set_choice(choice)?;
     Ok(())
+}
+
+fn lock_words(words: &LiveSlot) -> std::sync::MutexGuard<'_, Option<LiveText>> {
+    words
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Spec 69: what a view built from the ledger misses while the turn holds the session.
+pub fn live_words(words: &LiveSlot) -> Option<LiveText> {
+    lock_words(words).clone()
 }
 
 fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
@@ -925,6 +997,8 @@ impl ThreadSession {
             events: None,
             last_turn: Instant::now(),
             pending: None,
+            words: LiveSlot::default(),
+            words_sent: None,
             first_prompt: None,
             running: Arc::default(),
             settings_access,
@@ -1067,6 +1141,11 @@ impl ThreadSession {
     }
 
     /// True while a message's turn runs, readable without the session.
+    /// Spec 69: what the main agent is writing now, for a view built while the turn runs.
+    pub fn live_slot(&self) -> LiveSlot {
+        Arc::clone(&self.words)
+    }
+
     pub fn running_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.running)
     }
@@ -1087,6 +1166,7 @@ impl ThreadSession {
             self.running.load(Ordering::SeqCst),
         );
         view.thumbnails = self.deps.settings.media.thumbnails;
+        view.live = lock_words(&self.words).clone();
         Ok(view)
     }
 
@@ -1254,6 +1334,9 @@ impl ThreadSession {
     }
 
     fn flush(&mut self) -> Result<(), SessionError> {
+        // Cleared before the ledger grows, so the refreshed view never shows the words twice.
+        *lock_words(&self.words) = None;
+        self.words_sent = None;
         if let Some(pending) = self.pending.take() {
             if pending.thought {
                 return self.record(ThreadEvent::AgentThought { text: pending.text });
@@ -1309,7 +1392,26 @@ impl ThreadSession {
                 });
             }
         }
+        self.share_words();
         Ok(())
+    }
+
+    /// Spec 69: the words so far go to the view, at most every `threads.liveRefreshMs`.
+    fn share_words(&mut self) {
+        let Some(pending) = &self.pending else {
+            return;
+        };
+        let words = LiveText {
+            thought: pending.thought,
+            text: pending.text.clone(),
+        };
+        *lock_words(&self.words) = Some(words.clone());
+        let every = Duration::from_millis(self.deps.settings.threads.live_refresh_ms);
+        let due = self.words_sent.is_none_or(|sent| sent.elapsed() >= every);
+        if let (true, Some(live)) = (due, &self.deps.live) {
+            self.words_sent = Some(Instant::now());
+            live(&self.id(), &words);
+        }
     }
 
     /// One streamed update into the ledger. A plan is also the task list the gate waits for.

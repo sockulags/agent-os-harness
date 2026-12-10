@@ -8,6 +8,7 @@ import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
@@ -47,7 +48,14 @@ export interface Api {
   revealMedia(path: string): Promise<void>;
   /** Spec 58: the model, thought level and trust level from the next turn on. */
   changeChoice(id: string, choice: ThreadChoice): Promise<void>;
-  stopTurn(): Promise<void>;
+  /** Stops the running turn; messages that waited for it come back to go in the composer. */
+  stopTurn(): Promise<string[]>;
+  /** Spec 69: stops the running turn so the waiting messages go at once. */
+  steerTurn(): Promise<void>;
+  /** Spec 69: takes a waiting message back; its text, or null when it already went. */
+  unqueueMessage(id: string, index: number): Promise<string | null>;
+  /** Spec 69: closes a question without answering it. */
+  dismissCard(thread: string, card: string): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
@@ -77,6 +85,8 @@ export interface Api {
   onProbeProgress(callback: (line: string) => void): () => void;
   /** Calls back with a thread's id whenever its ledger grows. Returns the unsubscribe. */
   onThreadChanged(callback: (id: string) => void): () => void;
+  /** Spec 69: calls back with the words a turn is writing, between two ledger changes. */
+  onThreadLive(callback: (live: ThreadLive) => void): () => void;
 }
 
 export function inTauri(): boolean {
@@ -117,7 +127,10 @@ export const tauriApi: Api = {
   openMedia: (path) => call<void>("open_media", { path }),
   revealMedia: (path) => call<void>("reveal_media", { path }),
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
-  stopTurn: () => call<void>("stop_turn"),
+  stopTurn: () => call<string[]>("stop_turn"),
+  steerTurn: () => call<void>("steer_turn"),
+  unqueueMessage: (id, index) => call<string | null>("unqueue_message", { id, index }),
+  dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
@@ -132,14 +145,15 @@ export const tauriApi: Api = {
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
+  onThreadLive: (callback) => listenTo<ThreadLive>("thread-live", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
 };
 
-function listenTo(event: string, callback: (payload: string) => void): () => void {
+function listenTo<T = string>(event: string, callback: (payload: T) => void): () => void {
   let stop: (() => void) | null = null;
   let stopped = false;
   void import("@tauri-apps/api/event").then(({ listen }) =>
-    listen<string>(event, (message) => callback(message.payload)).then((unlisten) => {
+    listen<T>(event, (message) => callback(message.payload)).then((unlisten) => {
       if (stopped) unlisten();
       else stop = unlisten;
     }),
