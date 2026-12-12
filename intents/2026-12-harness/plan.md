@@ -734,6 +734,15 @@ Ground truth: repository checks including the scripted blocked review, old threa
 documented obstacle and desktop action tests.
 Dependencies: U59.
 
+### U64 Preserve verified provider choices during sync
+
+Outcome: spec 80 and 81. A failed manual check leaves another verified version available.
+Boundaries: provider history, probe identity, npm version selection and desktop sync.
+Acceptance: require an exact three part npm version to pin or restore. Recheck reports without
+a matching launch identity. Explicit sync reads the current configuration without a restart.
+Ground truth: repository checks and the versions, adapters, sync_reloads and scripted ACP tests.
+Dependencies: U58.
+
 ### U71 Continue after independent review
 
 Outcome: spec 86 and 87. Resolve required findings and verify the current unit automatically.

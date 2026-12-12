@@ -115,11 +115,36 @@ impl Controls {
     }
 }
 
+#[derive(Clone)]
+struct ProviderCatalog {
+    targets: Vec<ProviderDefinition>,
+    versions: Versions,
+}
+
+impl ProviderCatalog {
+    fn reload(&mut self, home: &std::path::Path, provider: Option<&str>) -> Result<(), String> {
+        let fresh = read_providers(home)?;
+        if let Some(id) = provider {
+            let target = self
+                .targets
+                .iter_mut()
+                .find(|def| def.id == id)
+                .ok_or("Unknown provider")?;
+            *target = fresh
+                .into_iter()
+                .find(|def| def.id == id)
+                .ok_or("Provider removed. Sync all to refresh the list.")?;
+        } else {
+            self.targets = fresh;
+        }
+        Ok(())
+    }
+}
+
 pub struct Threads {
     deps: Mutex<SessionDeps>,
     probing: tokio::sync::Mutex<()>,
-    targets: Vec<ProviderDefinition>,
-    versions: Mutex<Versions>,
+    catalog: Mutex<ProviderCatalog>,
     sessions: Mutex<HashMap<String, Arc<Controls>>>,
     admission: tokio::sync::Mutex<()>,
     /// A paused thread keeps its own messages when another thread is opened.
@@ -206,8 +231,7 @@ impl Threads {
     fn new(deps: SessionDeps, targets: Vec<ProviderDefinition>, versions: Versions) -> Self {
         Self {
             probing: tokio::sync::Mutex::new(()),
-            targets,
-            versions: Mutex::new(versions),
+            catalog: Mutex::new(ProviderCatalog { targets, versions }),
             deps: Mutex::new(deps),
             sessions: Mutex::default(),
             admission: Default::default(),
@@ -1318,14 +1342,14 @@ async fn answer_card_in(
 
 #[tauri::command]
 pub fn provider_versions(threads: Shared<'_>) -> Vec<ProviderVersion> {
-    let versions = threads
-        .versions
+    let catalog = threads
+        .catalog
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    threads
+    catalog
         .targets
         .iter()
-        .map(|def| versions.view(def))
+        .map(|def| catalog.versions.view(def))
         .collect()
 }
 
@@ -1365,11 +1389,11 @@ impl Threads {
     fn publish(
         &self,
         app: &AppHandle,
-        versions: &Versions,
+        catalog: &ProviderCatalog,
         home: &std::path::Path,
     ) -> Result<(), String> {
-        versions.save(home)?;
-        let (providers, probe) = versions.snapshot(&self.targets);
+        catalog.versions.save(home)?;
+        let (providers, probe) = catalog.versions.snapshot(&catalog.targets);
         {
             let mut deps = self
                 .deps
@@ -1379,9 +1403,9 @@ impl Threads {
             deps.probe = probe;
         }
         *self
-            .versions
+            .catalog
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = versions.clone();
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = catalog.clone();
         let _ = app.emit("provider-versions-changed", ());
         Ok(())
     }
@@ -1397,12 +1421,16 @@ impl Threads {
             .try_lock()
             .map_err(|_| "a probe is already running")?;
         let deps = self.deps();
-        let mut versions = self
-            .versions
+        let mut catalog = self
+            .catalog
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        let selected = self
+        if action == Some(VersionAction::Sync) {
+            catalog.reload(&deps.home, provider.as_deref())?;
+            self.publish(app, &catalog, &deps.home)?;
+        }
+        let selected = catalog
             .targets
             .iter()
             .filter(|def| provider.as_ref().is_none_or(|id| id == &def.id));
@@ -1414,21 +1442,21 @@ impl Threads {
                 .next()
                 .filter(|_| provider.is_some())
                 .ok_or("Select one provider")?;
-            versions.change(def, action)?;
-            self.publish(app, &versions, &deps.home)?;
+            catalog.versions.change(def, action)?;
+            self.publish(app, &catalog, &deps.home)?;
         } else {
             if selected.clone().next().is_none() {
                 return Err("Unknown provider".into());
             }
             for def in selected {
-                if action.is_some_and(|a| !versions.needs_check(def, a)) {
+                if action.is_some_and(|a| !catalog.versions.needs_check(def, a)) {
                     continue;
                 }
                 let log = |line: &str| {
                     let _ = app.emit(PROBE_PROGRESS, line.to_owned());
                 };
                 let checked = if action.is_none() {
-                    versions.active_launch(def)
+                    catalog.versions.active_launch(def)
                 } else {
                     def.clone()
                 };
@@ -1437,8 +1465,10 @@ impl Threads {
                         .remove(0);
                 let report =
                     probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
-                versions.record(&checked, report, &harness_core::matrix::today());
-                self.publish(app, &versions, &deps.home)?;
+                catalog
+                    .versions
+                    .record(&checked, report, &harness_core::matrix::today());
+                self.publish(app, &catalog, &deps.home)?;
             }
         }
         Ok(self.deps().probe)
@@ -1699,6 +1729,29 @@ pub fn install(app: &tauri::App, settings: Settings) {
 mod queue_tests {
     use super::*;
     use harness_contracts::MediaKind;
+
+    #[test]
+    fn sync_reloads_one_or_all_targets_without_losing_the_last_valid_configuration() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("providers.json");
+        let initial = read_providers(home.path()).unwrap();
+        let mut catalog = ProviderCatalog {
+            targets: initial.clone(),
+            versions: Versions::default(),
+        };
+        let mut changed = initial.clone();
+        changed[0].args[1] = "@agentclientprotocol/claude-agent-acp@9.9.9".into();
+        changed[1].args[1] = "@agentclientprotocol/codex-acp@8.8.8".into();
+        std::fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        catalog.reload(home.path(), Some("codex")).unwrap();
+        assert_eq!(catalog.targets[0], initial[0]);
+        assert_eq!(catalog.targets[1], changed[1]);
+        catalog.reload(home.path(), None).unwrap();
+        assert_eq!(catalog.targets, changed);
+        std::fs::write(&file, "{").unwrap();
+        assert!(catalog.reload(home.path(), None).is_err());
+        assert_eq!(catalog.targets, changed);
+    }
 
     fn message(text: &str) -> Queued {
         Queued {

@@ -19,10 +19,14 @@ pub fn npm_package(provider: &ProviderDefinition) -> Option<(String, String)> {
     let spec = provider.args.iter().find(|arg| !arg.starts_with('-'))?;
     let at = spec.rfind('@').filter(|at| *at > 0)?;
     let (package, version) = (&spec[..at], &spec[at + 1..]);
-    let exact = !version.is_empty()
-        && version
-            .split('.')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    let mut parts = version.split('.');
+    let exact = (0..3).all(|_| {
+        parts.next().is_some_and(|part| {
+            !part.is_empty()
+                && (part == "0" || !part.starts_with('0'))
+                && part.bytes().all(|c| c.is_ascii_digit())
+        })
+    }) && parts.next().is_none();
     exact.then(|| (package.to_owned(), version.to_owned()))
 }
 
@@ -158,7 +162,9 @@ mod tests {
                 "0.115.1".into()
             ))
         );
-        assert_eq!(npm_package(&npx("@scope/thing@latest")), None);
+        for version in ["1", "1.2", "1.2.3.4", "1.2.03", "1.2.x", "^1.2.3", "latest"] {
+            assert_eq!(npm_package(&npx(&format!("@scope/thing@{version}"))), None);
+        }
         assert_eq!(npm_package(&npx("@scope/thing")), None);
         let agy = ProviderDefinition {
             command: "agy".into(),

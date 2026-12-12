@@ -6,7 +6,7 @@ import type { ProviderStatus } from "./ProviderStatus";
 /**
  * What the probe found for one provider.
  */
-export type ProviderReport = { provider: string, command: string, status: ProviderStatus, statusDetail: string, 
+export type ProviderReport = { provider: string, launchId?: string, command: string, status: ProviderStatus, statusDetail: string, 
 /**
  * Adapter name and version from `initialize`.
  */
