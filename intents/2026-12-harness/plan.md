@@ -602,6 +602,13 @@ frame and copies as tab-separated text and HTML; `$$E=mc^2$$` sets as math; `<de
 Ground truth: `pnpm --dir apps/desktop test` (spec 76a cases in `Markdown.test.tsx`); bundle
 size before and after in the pull request; screenshots light and dark.
 Dependencies: U51.
+Build notes: dependencies `shiki` (the `shiki/bundle/web` highlighter, created once and
+cached; themes `github-light` and `github-dark`, switched with the app theme), `katex`,
+`remark-math`, `rehype-katex`, `rehype-raw` with `rehype-sanitize` allowing only `details` and
+`summary`. New `components/code-block.tsx` (lifted out of `markdown.tsx`, plain text until the
+highlighter is ready) and `components/data-table.tsx` (scroll frame, sticky header, Copy that
+writes `text/plain` as TSV and `text/html` as a table through `ClipboardItem`). KaTeX's CSS is
+imported in the lazy chunk only. Keep U51's rules for local links and images.
 
 ### U53 Diagrams
 
@@ -611,6 +618,12 @@ Acceptance: a flowchart and a sequence diagram draw in both themes; a click open
 with zoom, Copy source and Save as SVG; a broken block shows its code and the reason.
 Ground truth: `pnpm --dir apps/desktop test` (spec 76b cases); screenshots light and dark.
 Dependencies: U52.
+Build notes: dependency `mermaid`, imported on the first `mermaid` block; `initialize` with
+`securityLevel: "strict"`, `theme: "base"` and `themeVariables` read from the app's CSS
+variables, again when the theme changes. New `components/diagram.tsx`: renders to an SVG
+string, shows it inline (max height as images), and on error falls back to `CodeBlock` with the
+message. The viewer (`components/media.tsx`) gets a kind for inline SVG with wheel zoom, drag
+to pan, Copy source and Save as SVG (through the existing save dialog command).
 
 ### U54 Visual replies
 
@@ -626,6 +639,29 @@ Ground truth: `cargo test` (spec_76 tests in `crates/core` for storing, inlining
 scheme's answers; `crates/cli/tests/session.rs` for the tool); `pnpm --dir apps/desktop test`
 (frame, height, theme, full window); screenshots light and dark of a chart and a collage.
 Dependencies: U51.
+Build notes:
+- Contracts: `ThreadEvent::Render { id, title, height }`, `ThreadItem::Render { id, title,
+  height, at }` placed above the turn's reply when the turn folds (as U51 does for media);
+  `MediaSettings` gains `render_max_height` (1200), `render_max_kb` (512) and `render_hosts`
+  (`cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com`); `ThreadView.render_max_height`.
+- Core: new `crates/core/src/renders.rs`: `store(home, thread, title, html | path) -> id`
+  writes `~/.harness/media/<thread>/renders/<id>.html`, inlines `<img src>` that name local
+  files as data URIs, refuses a page over `render_max_kb` and anything that is not a whole
+  document or fragment of HTML. `mcp.rs`: `show_html` in `thread_tools` only (title required,
+  `html` or `path`, `height` 80–`render_max_height`). `session.rs`: a `ThreadTools` branch that
+  stores the page and records `Render`; the preamble line on charts. `RenderLog { id, lines }`
+  events from the frame are added once to the start of the next prompt.
+- Desktop: a `render` URI scheme in `src-tauri` (next to `media.rs`) that serves only stored
+  pages of the open thread and `render://lib/chart.js` (Chart.js 4 UMD, bundled as a resource),
+  with `Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' render: <hosts>;
+  style-src 'unsafe-inline' <hosts>; img-src data: render:; font-src data: <hosts>;
+  connect-src 'none'`. `tauri.conf.json` CSP gains `frame-src render: http://render.localhost`.
+  A small bridge script injected into every served page posts its height, console errors and
+  Escape to the parent, and takes theme variables from it.
+- UI: `components/render-frame.tsx` (`<iframe sandbox="allow-scripts">`, no
+  `allow-same-origin`), height from the bridge up to the limit, Open full window in the viewer,
+  theme variables posted on load and on change; a `render_log` command records what the bridge
+  reports.
 
 ### U55 Files open in the app
 
@@ -636,6 +672,14 @@ Acceptance: a PDF, a 10 000-row CSV (5000 shown, sortable), a Markdown file, an 
 Ground truth: `pnpm --dir apps/desktop test` (spec 76d cases); `cargo test` (the scheme serves
 the new kinds only when named); screenshots light and dark.
 Dependencies: U53, U54.
+Build notes: `media.rs` serves PDFs as `application/pdf` so WebView2 shows its own viewer in an
+`<iframe>` (CSP `frame-src media:`); the viewer picks a view by extension: `pdf`, `csv`/`tsv`
+(own parser, first `media.tableRows` rows, `DataTable` from U52 with sorting), `md` (the
+`Markdown` component), `html` (stored through `renders.rs` and shown in `RenderFrame`), code by
+extension (Shiki from U52), `mp3`/`wav`/`m4a`/`ogg` (`<audio>`). `MediaSettings` gains
+`table_rows` (5000); `media.fileExtensions` gains the code and audio extensions. A file row's
+click opens the viewer for these kinds; `.xlsx`, `.docx`, `.pptx` and unknown kinds keep
+Open in Windows' app.
 
 ### U56 Pictures back to the agent
 
@@ -645,3 +689,7 @@ Acceptance: boxes, arrows and a note on an image become one PNG in the composer,
 `~/.harness/media` like any attachment, and reach the agent as an image block.
 Ground truth: `pnpm --dir apps/desktop test` (spec 76e cases); screenshots light and dark.
 Dependencies: U55.
+Build notes: a drawing layer over an image or diagram in the viewer (an SVG overlay with box,
+arrow and text tools, Undo, colour from the theme's primary), and Send, which draws image and
+layer onto a canvas, saves the PNG through the existing `save_attachment` command, and puts it
+with the note in the composer's pending attachments. No change to the core.

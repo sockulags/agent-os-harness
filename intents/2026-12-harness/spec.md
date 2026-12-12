@@ -35,6 +35,7 @@ the reasoning.
 | First version | One thread, one playbook, workers |
 | First test repo | e-forms, where the beta ran |
 | Updates | Signed auto update from the first release; installs when the window closes, never mid-turn |
+| Data in the thread (spec 76) | Rendered by the app: Shiki, KaTeX and mermaid loaded on first use; pages an agent draws go through `show_html` into a sandboxed frame on Harness's own `render` scheme, never into the app's own page; Chart.js is bundled for offline charts; MCP Apps wait until a provider sends them over ACP |
 
 ## Behavior: phase 0
 
@@ -557,7 +558,7 @@ settings page, and every change can be undone.
        images zoom and pan. Office files and anything else keep Open in Windows' app. A file row
        under a message opens the viewer for these kinds instead of Windows' app.
     e. Pictures back to the agent. In the viewer Lucas can draw boxes and arrows on an image or a
-       visual reply and add a note; Send puts the marked-up picture and the note in the composer
+       diagram and add a note (a visual reply is first saved as a picture by the agent); Send puts the marked-up picture and the note in the composer
        as an attachment.
     Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
     built-in browser, window captures.
