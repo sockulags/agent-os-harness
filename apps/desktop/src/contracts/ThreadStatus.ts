@@ -3,4 +3,4 @@
 /**
  * Where a thread stands in the sidebar (spec 61). The core works it out; the UI only shows it.
  */
-export type ThreadStatus = "waiting" | "stuck" | "running" | "done";
+export type ThreadStatus = "blocked" | "waiting" | "stuck" | "running" | "done";

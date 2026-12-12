@@ -192,6 +192,7 @@ pub fn run() {
             threads::default_trust,
             threads::stop_worker,
             threads::message_worker,
+            threads::start_review,
             threads::restart_worker,
             threads::compact_thread,
             threads::undo_setting,

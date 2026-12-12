@@ -91,6 +91,7 @@ export interface Api {
   /** Spec 71: Lucas's words for one worker. */
   messageWorker(id: string, worker: string, text: string): Promise<void>;
   /** Spec 71: runs a worker's task again, on another model or the role's. */
+  startReview?(id: string): Promise<void>;
   restartWorker(id: string, worker: string, model: string | null): Promise<void>;
   /** Spec 71: the main agent goes on in a fresh session. */
   compactThread(id: string): Promise<void>;
@@ -190,6 +191,7 @@ export const tauriApi: Api = {
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),
+  startReview: (id) => call<void>("start_review", { id }),
   restartWorker: (id, worker, model) => call<void>("restart_worker", { id, worker, model }),
   compactThread: (id) => call<void>("compact_thread", { id }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),

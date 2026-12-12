@@ -722,3 +722,14 @@ only affect their target. A new thread sharing a busy Git checkout gets its own 
 Ground truth: repository checks, including the parallel ACP, slot limit, Git isolation,
 provider policy and thread navigation tests.
 Dependencies: U57.
+
+### U60 Stop a blocked turn and request independent review
+
+Outcome: spec 84 and 85. Show why a run cannot finish and let Harness arrange the review.
+Boundaries: the existing run gate, desktop thread, ledger and ACP reviewer. No remote approval,
+merge or change to provider configuration.
+Acceptance: stop without a retry loop or completion. A review starts once, in its own session,
+and can be requested again after failure or restart. Only current verified evidence can finish.
+Ground truth: repository checks including the scripted blocked review, old thread recovery,
+documented obstacle and desktop action tests.
+Dependencies: U59.

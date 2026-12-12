@@ -166,6 +166,8 @@ pub struct ThreadMeta {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum ThreadStatus {
+    /// Verification has a documented obstacle. The run is still open.
+    Blocked,
     /// Questions wait for Lucas's answer.
     Waiting,
     /// The last turn ended in an error, so nothing moves until Lucas steps in.
@@ -625,6 +627,7 @@ pub struct ModelOption {
 #[serde(rename_all = "camelCase")]
 pub enum Decision {
     Allowed,
+    Blocked,
     Refused,
     /// Waiting for Lucas's answer on a card.
     Asked,
@@ -1676,11 +1679,29 @@ pub enum RunPhase {
     Ended,
 }
 
+/// A turn may stop without approving or ending its run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RunBlock {
+    pub reason: String,
+    pub needs_review: bool,
+    pub worker: Option<String>,
+    pub review_state: Option<WorkerState>,
+    pub pull_request: Option<String>,
+}
+
 /// The gate's state for one thread. It is saved with the thread so a restart continues it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blocked: Option<RunBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_stamp: Option<String>,
     /// A user hold survives process restarts and is separate from the pause playbook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

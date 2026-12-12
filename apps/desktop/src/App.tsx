@@ -397,6 +397,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           }}>
           <ThreadPage
             onReview={api.threadReview}
+            onStartReview={api.startReview && (() => {
+              setError(null);
+              return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
+            })}
             onPause={api.pauseThread}
             onResume={api.resumeThread}
             onUndoBuilder={api.undoBuilder}
