@@ -4,4 +4,8 @@ import type { WorkerState } from "./WorkerState";
 /**
  * A turn may stop without approving or ending its run.
  */
-export type RunBlock = { reason: string, needsReview: boolean, worker: string | null, reviewState: WorkerState | null, pullRequest: string | null, };
+export type RunBlock = { 
+/**
+ * A legacy review requested changes without recording the reviewed scope.
+ */
+refreshReview?: boolean, reason: string, needsReview: boolean, worker: string | null, reviewState: WorkerState | null, pullRequest: string | null, };

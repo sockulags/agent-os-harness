@@ -749,6 +749,22 @@ impl Workers {
         result
     }
 
+    pub(crate) async fn review_result(&self, id: &str) -> Option<WorkerStatus> {
+        loop {
+            let changed = self.0.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            let status = self.table().get(id)?.status.clone();
+            if status.role != Role::Reviewer {
+                return None;
+            }
+            if status.state.finished() {
+                return Some(status);
+            }
+            changed.await;
+        }
+    }
+
     /// Spec 32: the workers' states, once all have finished or `workers.waitSeconds` passed.
     pub async fn wait(&self, ids: &[String]) -> Vec<Result<WorkerStatus, String>> {
         let limit = Duration::from_secs(self.settings().workers.wait_seconds);
@@ -1068,7 +1084,10 @@ fn worker_prompt(work_skill: &Path, role: Role, brief: &str, asks: bool) -> Resu
             .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))
     };
     let rules = read("worker.md")?;
-    let role_rules = read(&format!("workers/{}.md", role.name()))?;
+    let mut role_rules = read(&format!("workers/{}.md", role.name()))?;
+    if role == Role::Reviewer {
+        role_rules.push_str("\nStart each finding on its own line with P1 for high priority, P2 for a required correction, or P3 for optional polish. End with CHANGES_REQUESTED for any P1 or P2, otherwise APPROVED. When a review cannot run, explain why and end with INCONCLUSIVE.");
+    }
     // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
     let asking = if asks {
         "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."

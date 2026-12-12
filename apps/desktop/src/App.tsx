@@ -335,6 +335,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         shell.glass ? "bg-stone-50/78 dark:bg-stone-950/80" : "bg-stone-50 dark:bg-stone-950",
       )}
       data-glass={shell.glass}
+      onClickCapture={(event) => {
+        if (!api.openWebLink || !(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>('a[target="_blank"][href]');
+        if (!link || !/^https?:\/\//i.test(link.getAttribute("href") ?? "")) return;
+        event.preventDefault();
+        void api.openWebLink(link.href).catch((failure: unknown) => setError(message(failure)));
+      }}
     >
       <SoftLight />
       <div className="relative flex h-full" onKeyDown={(e) => {

@@ -390,6 +390,106 @@ async fn explicit_worker_picks_do_not_fall_back_or_change_role_defaults() {
 }
 
 #[tokio::test]
+async fn review_cycle_fixes_required_findings_then_continues_without_a_user_message() {
+    for (finding, count) in [
+        ("P1. Broken save", 2),
+        ("P2. Wrong output", 2),
+        ("P3. Optional polish", 1),
+        ("CHANGES_REQUESTED", 2),
+        ("P2. Already fixed before delivery", 2),
+    ] {
+        let world = World::new();
+        let mut deps = world
+            .harness(|settings| {
+                settings.roles.reviewer = Some(RoleSetting {
+                    provider: Some("other".into()),
+                    model: None,
+                });
+            })
+            .await;
+        let verified = json!({
+            "claims":[{"claim":"Independent review of the save path","check":"save and reload","verdict":"VERIFIED","treatment":{"text":"result.txt"}}],
+            "review":{"mode":"independent","result":"reviewed the corrected save path"}
+        });
+        let finish = format!(
+            "Create a file named .agent-os/evidence/sync/result.txt containing exactly the text: passed\nCreate a file named .agent-os/evidence/sync/evidence.json containing exactly the text: {verified}\nCreate a file named .agent-os/evidence/sync/summary.md containing exactly the text: verified\n{}",
+            call("end_run", json!({}))
+        );
+        deps.providers[0].env.insert("FAKE_ACP_SCRIPTS".into(),json!([
+            {"contains":"Fix every P1 and P2 finding","reply":"Create a file named repaired.txt containing exactly the text: corrected"},
+            {"contains":"No required fixes remain","reply":finish}
+        ]).to_string());
+        deps.providers[1].env.insert("FAKE_ACP_SCRIPTS".into(),json!([
+            {"contains":"Independently review HEAD","exists":"repaired.txt","reply":"say P3. Polish after repair"},
+            {"contains":"Independently review HEAD","reply":format!("say {finding}")}
+        ]).to_string());
+        let script = call(
+            "begin_stage",
+            json!({"journey":"something-new","stage":"feature","run":"sync","check":"Save and reload"}),
+        );
+        let (mut session, _) =
+            ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+                .await
+                .unwrap();
+        std::fs::write(world.project.join("README.md"), "changed").unwrap();
+        let folder = world.project.join(".agent-os/evidence/sync");
+        let mut pending = verified.clone();
+        pending["claims"][0]["verdict"] = json!("INCONCLUSIVE");
+        pending["claims"][0]["missing"] = json!("Review pending");
+        std::fs::write(folder.join("result.txt"), "await review").unwrap();
+        std::fs::write(folder.join("evidence.json"), pending.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "pending").unwrap();
+        session.send(&call("end_run", json!({}))).await.unwrap();
+        let stale = finding.contains("Already fixed");
+        if stale {
+            session.workers().wait(&["w1".into()]).await;
+            std::fs::write(world.project.join("repaired.txt"), "already fixed").unwrap();
+        }
+        session
+            .follow_reviews(&std::sync::atomic::AtomicBool::new(false))
+            .await;
+        let view = session.view().unwrap();
+        assert_eq!(
+            view.run.phase,
+            harness_contracts::RunPhase::Ended,
+            "{finding}: {:?} {:?}",
+            view.run.quality_issue,
+            view.workers.iter().map(|w| &w.report).collect::<Vec<_>>()
+        );
+        assert_eq!(view.workers.len(), count);
+        if stale {
+            assert_eq!(
+                std::fs::read_to_string(world.project.join("repaired.txt")).unwrap(),
+                "already fixed"
+            );
+        }
+        assert!(
+            view.workers
+                .iter()
+                .all(|worker| worker.role == Role::Reviewer)
+        );
+        assert_eq!(world.project.join("repaired.txt").exists(), count == 2);
+        if count == 2 {
+            assert_ne!(view.workers[0].id, view.workers[1].id);
+            assert!(
+                view.workers[1]
+                    .report
+                    .as_deref()
+                    .unwrap()
+                    .contains("Polish after repair")
+            );
+        }
+        let user_messages = world
+            .entries(&session)
+            .iter()
+            .filter(|e| matches!(e.event, ThreadEvent::UserMessage { .. }) && e.worker.is_none())
+            .count();
+        assert_eq!(user_messages, 2);
+        session.close().await;
+    }
+}
+
+#[tokio::test]
 async fn blocked_review_starts_once_and_survives_restart_without_approval() {
     let world = World::new();
     let deps = world

@@ -311,6 +311,19 @@ describe("thread view", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
   });
 
+  it("opens the PR from Markdown and the review card in the system browser", async () => {
+    const url = "https://github.com/example/project/pull/110";
+    const blocked = { reason: "Pending", needsReview: true, worker: null, reviewState: null, pullRequest: url };
+    const openWebLink = vi.fn(async () => undefined);
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked },
+      items: [{ type: "agent", text: "[**PR #110**](" + url + ")", media: [], diffs: [], at: SAMPLE_META.createdAt }],
+    }, { openWebLink });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByText("PR #110"));
+    fireEvent.click(screen.getByRole("link", { name: "View PR" }));
+    expect(openWebLink.mock.calls).toEqual([[url], [url]]);
+  });
+
   it("offers a fresh review in the blocked thread and links to its PR", async () => {
     const blocked = {
       reason: "Independent review is missing.", needsReview: true, worker: null, reviewState: null,
@@ -328,6 +341,21 @@ describe("thread view", () => {
     expect(screen.queryByRole("button", { name: "Run again in a new thread" })).toBeNull();
   });
 
+  it("refreshes a legacy review once on opening without replaying the old prompt", async () => {
+    const blocked = {
+      reason: "Recheck the current unit", needsReview: true, worker: "w2", reviewState: "done" as const,
+      pullRequest: null, refreshReview: true,
+    };
+    const startReview = vi.fn(async () => undefined);
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } }, { startReview });
+    const result = render(<App api={calls} initial={thread} />);
+    await screen.findByRole("status", { name: "Run blocked" });
+    result.rerender(<App api={calls} initial={thread} />);
+    expect(startReview).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id);
+    expect(screen.queryByText("Continue with findings")).toBeNull();
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("keeps a blocked check separate from a returned review", async () => {
     const blocked = { reason: "Test server unavailable", needsReview: false, worker: null, reviewState: null, pullRequest: null };
     const view = { ...SAMPLE_THREAD, turnRunning: false };
@@ -338,7 +366,7 @@ describe("thread view", () => {
     const calls = api({ ...view, run: { ...view.run, blocked: { ...blocked, needsReview: true, worker: "w2", reviewState: "done", reason: "Check findings" } } });
     render(<App api={calls} initial={thread} />);
     fireEvent.click(await screen.findByRole("button", { name: "Continue with findings" }));
-    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("findings"), []);
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("report P3 only"), []);
   });
 
   it("keeps the message when all thread slots are occupied", async () => {

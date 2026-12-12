@@ -733,3 +733,13 @@ and can be requested again after failure or restart. Only current verified evide
 Ground truth: repository checks including the scripted blocked review, old thread recovery,
 documented obstacle and desktop action tests.
 Dependencies: U59.
+
+### U71 Continue after independent review
+
+Outcome: spec 86 and 87. Resolve required findings and verify the current unit automatically.
+Boundaries: Harness review routing, gate, thread controls, evidence scope and web links.
+Acceptance: P1 and P2 return to the lead for correction and fresh review. P3 is report only.
+Never replay a stale report. Open pull requests in the system browser from either thread link.
+Ground truth: repository checks including the scripted review cycle, legacy refresh, priority
+classification, system link validation and desktop link tests.
+Dependencies: U60.
