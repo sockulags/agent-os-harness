@@ -10,6 +10,12 @@ import { Input } from "@/components/ui/input";
 import { settingWords } from "@/lib/utils";
 
 interface Props {
+  version: string | null;
+  update: string | null;
+  updateCheck: "idle" | "checking" | "current";
+  updateError: string | null;
+  onCheck(): void;
+  onRestart(): void;
   page: SettingsData | null;
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
@@ -152,7 +158,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ page, error, onChange, onUndo, source, fetching, onFetch }: Props) {
+export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo, source, fetching, onFetch }: Props) {
   const [sourceProblem, setSourceProblem] = useState<string | null>(null);
   if (!page) {
     return error ? (
@@ -167,6 +173,26 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
   const sections = [...new Set(shownValues.map((setting) => setting.key.split(".")[0] ?? ""))];
   return (
     <Page title="Settings">
+      <section aria-label="Harness updates">
+        <Panel className="gap-2 px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-heading text-base font-semibold">
+              Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version ?? "Version unavailable"}</span>
+            </h3>
+            {update ? (
+              <Button onClick={onRestart}>Restart to update</Button>
+            ) : (
+              <Button variant="outline" disabled={updateCheck === "checking"} onClick={onCheck}>
+                {updateCheck === "checking" ? "Checking…" : "Check for updates"}
+              </Button>
+            )}
+          </div>
+          <div role="status" className="text-sm text-muted-foreground empty:hidden">
+            {update ? `Harness ${update} is ready to install.` : updateCheck === "current" ? "Harness is up to date." : null}
+          </div>
+          {updateError && <ErrorText>{updateError}</ErrorText>}
+        </Panel>
+      </section>
       <section aria-label="Agent OS version">
         <Panel className="gap-3 px-5">
           <h3 className="font-heading text-base font-semibold">Agent OS version</h3>

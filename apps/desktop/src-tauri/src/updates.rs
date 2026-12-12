@@ -12,7 +12,10 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 pub const PUBLIC_KEY: Option<&str> = option_env!("HARNESS_UPDATER_PUBKEY");
 
 #[derive(Default)]
-pub struct Pending(Mutex<Option<(Update, Vec<u8>)>>);
+pub struct Pending {
+    ready: Mutex<Option<(Update, Vec<u8>)>>,
+    checking: tokio::sync::Mutex<()>,
+}
 
 /// Spec 70: carries the version of an update that is downloaded and waits for a restart.
 pub const READY: &str = "update-ready";
@@ -21,7 +24,7 @@ pub const READY: &str = "update-ready";
 #[tauri::command]
 pub fn update_ready(pending: tauri::State<'_, Pending>) -> Option<String> {
     pending
-        .0
+        .ready
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_ref()
@@ -73,28 +76,46 @@ async fn fetch<R: Runtime>(
     Ok(Some((update, bytes)))
 }
 
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> Result<Option<String>, String> {
+    let settings = app.state::<UpdateSettings>();
+    if PUBLIC_KEY.is_none_or(|key| key.trim().is_empty())
+        || settings.endpoint.as_deref().is_none_or(str::is_empty)
+    {
+        return Err("Updates are unavailable for this build or configuration.".into());
+    }
+    check(&app, &settings).await
+}
+
+async fn check<R: Runtime>(
+    app: &AppHandle<R>,
+    settings: &UpdateSettings,
+) -> Result<Option<String>, String> {
+    let pending = app.state::<Pending>();
+    // A manual check and the startup timer may fire together.
+    let _guard = pending.checking.lock().await;
+    if let Some(version) = update_ready(app.state()) {
+        return Ok(Some(version));
+    }
+    let Some(found) = fetch(app, settings).await? else {
+        return Ok(None);
+    };
+    let version = found.0.version.clone();
+    *pending
+        .ready
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
+    let _ = app.emit(READY, version.clone());
+    Ok(Some(version))
+}
+
 /// Waits `checkDelaySeconds`, then downloads a newer release and keeps it for exit.
 pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(settings.check_delay_seconds)).await;
-        match fetch(&app, &settings).await {
-            Ok(Some(found)) => {
-                eprintln!(
-                    "update {} downloaded; it installs when Harness closes",
-                    found.0.version
-                );
-                let version = found.0.version.clone();
-                if let Some(pending) = app.try_state::<Pending>() {
-                    *pending
-                        .0
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(found);
-                }
-                let _ = app.emit(READY, version);
-            }
-            Ok(None) => {}
-            Err(error) => eprintln!("update check failed: {error}"),
+        if let Err(error) = check(&app, &settings).await {
+            eprintln!("update check failed: {error}");
         }
     });
 }
@@ -105,7 +126,7 @@ pub fn install_pending<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
     let found = pending
-        .0
+        .ready
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();

@@ -116,6 +116,7 @@ export const previewApi: Api = {
   ],
   rerunThread: async () => SAMPLE_META.id,
   switchMainAgent: async () => undefined,
+  checkForUpdates: async () => { throw new Error("Updates are unavailable in preview."); },
   updateReady: async () => (new URLSearchParams(window.location.search).has("update") ? "0.4.5" : null),
   restartToUpdate: async () => undefined,
   stopWorker: async () => undefined,

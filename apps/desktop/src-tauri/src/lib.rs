@@ -164,6 +164,7 @@ pub fn run() {
                 .button_id(MAXIMIZE_BUTTON)
                 .build(),
         )
+        .manage(settings.updates.clone())
         .manage(updates::Pending::default())
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
@@ -196,6 +197,7 @@ pub fn run() {
             threads::rerun_thread,
             threads::switch_main_agent,
             updates::update_ready,
+            updates::check_for_updates,
             updates::restart_to_update,
             threads::steer_turn,
             threads::unqueue_message,

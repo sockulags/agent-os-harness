@@ -65,6 +65,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
     rerunThread: vi.fn(async () => "t-new"),
     switchMainAgent: vi.fn(async () => undefined),
+    checkForUpdates: async () => null,
     updateReady: async () => null,
     restartToUpdate: async () => undefined,
     onUpdateReady: () => () => undefined,
