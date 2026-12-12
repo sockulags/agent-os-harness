@@ -63,6 +63,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
     rerunThread: async () => "t-new",
     switchMainAgent: async () => undefined,
+    checkForUpdates: async () => null,
     updateReady: async () => null,
     restartToUpdate: async () => undefined,
     onUpdateReady: () => () => undefined,

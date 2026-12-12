@@ -61,6 +61,7 @@ function api(overrides: Partial<Api> = {}): Api {
     playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
     rerunThread: vi.fn(async () => "t-new"),
     switchMainAgent: async () => undefined,
+    checkForUpdates: async () => null,
     updateReady: async () => null,
     restartToUpdate: async () => undefined,
     onUpdateReady: () => () => undefined,

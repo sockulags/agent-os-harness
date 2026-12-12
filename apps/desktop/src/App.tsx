@@ -60,6 +60,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
   const [resources, setResources] = useState<Resources | null>(null);
+  const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useMemo(
@@ -85,7 +87,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     );
     api.mainAgents().then(setChoices, () => setChoices([]));
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
-    api.updateReady().then(setUpdate, () => setUpdate(null));
+    api.updateReady().then((ready) => { if (ready) setUpdate(ready); }, () => {});
     api.playbookCommands().then(setPlaybooks, () => setPlaybooks([]));
     refreshList();
   }, [api, refreshList]);
@@ -422,6 +424,22 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           {dialog === "settings" && (
             <SettingsPage
               page={settings}
+              version={version}
+              update={update}
+              updateCheck={updateCheck}
+              updateError={updateError}
+              onCheck={() => {
+                setUpdateError(null);
+                setUpdateCheck("checking");
+                api.checkForUpdates().then((ready) => {
+                  if (ready) setUpdate(ready);
+                  setUpdateCheck(ready ? "idle" : "current");
+                }, (failure: unknown) => {
+                  setUpdateCheck("idle");
+                  setUpdateError(message(failure));
+                });
+              }}
+              onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setUpdateError(message(failure)))}
               error={error}
               source={source}
               fetching={fetching}
