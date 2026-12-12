@@ -1,5 +1,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { ProviderVersion } from "./contracts/ProviderVersion";
+import type { VersionAction } from "./contracts/VersionAction";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { FolderListing } from "./contracts/FolderListing";
@@ -21,6 +23,9 @@ import type { WindowShell } from "./contracts/WindowShell";
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
   appVersion(): Promise<string>;
+  providerVersions?(): Promise<ProviderVersion[]>;
+  syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
+  onVersionsChanged?(callback: () => void): () => void;
   probeMatrix(): Promise<CapabilityMatrix | null>;
   themeOverride(): Promise<unknown>;
   mainAgents(project?: string): Promise<MainAgentChoice[]>;
@@ -134,6 +139,9 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 
 export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
+  providerVersions: () => call<ProviderVersion[]>("provider_versions"),
+  syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),
+  onVersionsChanged: (callback) => listenTo("provider-versions-changed", callback),
   probeMatrix: () => call<CapabilityMatrix | null>("probe_matrix"),
   themeOverride: () => call<unknown>("theme_override"),
   mainAgents: (project) => call<MainAgentChoice[]>("main_agents", { project: project ?? null }),

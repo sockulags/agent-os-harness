@@ -71,11 +71,6 @@ pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn probe_matrix() -> Result<Option<CapabilityMatrix>, String> {
-    paths::latest_probe().map_or(Ok(None), |path| read_matrix(&path))
-}
-
-#[tauri::command]
 fn theme_override() -> Result<Option<serde_json::Value>, String> {
     paths::theme_override().map_or(Ok(None), |path| read_json(&path))
 }
@@ -172,7 +167,9 @@ pub fn run() {
             app_version,
             window_shell,
             list_folders,
-            probe_matrix,
+            threads::probe_matrix,
+            threads::provider_versions,
+            threads::sync_providers,
             theme_override,
             threads::main_agents,
             threads::list_threads,

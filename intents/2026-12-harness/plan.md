@@ -703,3 +703,12 @@ Ground truth: the repository checks, a scripted ACP turn, a disposable Codex inv
 and light and dark browser checks for narrow and wide layouts. Check that dismissal never
 approves a plan and that later edits invalidate the report.
 Dependencies: U56.
+
+### U58 Provider versions
+
+Outcome: spec 80 and 81. Use verified adapters while checking configured updates.
+Boundaries: desktop sessions, local version history and the Providers page. No registry discovery.
+Acceptance: switching requires a verified candidate. Failure leaves the previous launch usable.
+Ground truth: repository checks, versions tests for restart, pin, switch and rollback, and
+the Providers UI test for the active version during sync.
+Dependencies: U57.
