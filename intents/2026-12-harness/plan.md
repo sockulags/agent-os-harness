@@ -570,3 +570,14 @@ picked and reads earlier messages with `read_thread`.
 Ground truth: `cargo test` (spec_73 tests in `crates/cli/tests/session.rs` and
 `crates/core/src/session.rs`); `pnpm --dir apps/desktop test` (spec 73 cases).
 Dependencies: U47.
+
+### U50 A fresh task list for new work
+
+Outcome: spec 74.
+Boundaries: the ledger keeps every plan; only the view drops a finished one; the gate's run
+state is unchanged.
+Acceptance: a finished list shows until Lucas's next message and is gone after it; an
+unfinished list stays.
+Ground truth: `cargo test` (`a_finished_task_list_clears_when_lucas_starts_something_new` in
+`crates/core/src/view.rs`).
+Dependencies: U48.
