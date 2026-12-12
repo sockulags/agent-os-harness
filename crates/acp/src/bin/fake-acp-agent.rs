@@ -35,6 +35,7 @@
 //! the turn open until it is cancelled.
 //!
 //! Environment:
+//! - `FAKE_ACP_SCRIPTS`: ordered prompt matches with optional project file conditions and scripted replies.
 //! - `FAKE_ACP_STATE`: a folder; sessions survive a restart and `session/load` replays them.
 //! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
 //! - `FAKE_ACP_CODEX`: like Codex, modes `read-only`, `agent` (default) and `full-access`; it
@@ -330,6 +331,22 @@ impl Agent {
             .find(|block| !block.starts_with("Attached by Lucas:"))
             .unwrap_or_default()
             .to_owned();
+        let scripts = std::env::var("FAKE_ACP_SCRIPTS")
+            .ok()
+            .and_then(|json| serde_json::from_str::<Vec<Value>>(&json).ok())
+            .unwrap_or_default();
+        let message = scripts
+            .iter()
+            .find(|rule| {
+                rule["contains"]
+                    .as_str()
+                    .is_some_and(|pattern| text.contains(pattern))
+                    && rule["exists"]
+                        .as_str()
+                        .is_none_or(|path| self.sessions[&session].cwd.join(path).exists())
+            })
+            .and_then(|rule| rule["reply"].as_str())
+            .unwrap_or(&message);
         let lines: Vec<&str> = message
             .lines()
             .map(str::trim)

@@ -55,6 +55,14 @@ reviewerStarted: boolean,
  */
 reviewerCompleted?: boolean, 
 /**
+ * The latest reviewer owns the verdict until a fresh review replaces it.
+ */
+reviewWorker?: string, 
+/**
+ * A report is input to the lead once, even across a restart.
+ */
+deliveredReview?: string, reviewRequiresChanges?: boolean, 
+/**
  * Spec 71: Lucas approved the plan the agent proposed in this run.
  */
 planApproved: boolean, 

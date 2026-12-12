@@ -742,3 +742,13 @@ Acceptance: require an exact three part npm version to pin or restore. Recheck r
 a matching launch identity. Explicit sync reads the current configuration without a restart.
 Ground truth: repository checks and the versions, adapters, sync_reloads and scripted ACP tests.
 Dependencies: U58.
+
+### U71 Continue after independent review
+
+Outcome: spec 86 and 87. Resolve required findings and verify the current unit automatically.
+Boundaries: Harness review routing, gate, thread controls, evidence scope and web links.
+Acceptance: P1 and P2 return to the lead for correction and fresh review. P3 is report only.
+Never replay a stale report. Open pull requests in the system browser from either thread link.
+Ground truth: repository checks including the scripted review cycle, legacy refresh, priority
+classification, system link validation and desktop link tests.
+Dependencies: U60.

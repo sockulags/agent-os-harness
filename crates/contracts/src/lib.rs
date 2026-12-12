@@ -1684,6 +1684,10 @@ pub enum RunPhase {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunBlock {
+    /// A legacy review requested changes without recording the reviewed scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub refresh_review: Option<bool>,
     pub reason: String,
     pub needs_review: bool,
     pub worker: Option<String>,
@@ -1747,6 +1751,17 @@ pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reviewer_completed: Option<bool>,
+    /// The latest reviewer owns the verdict until a fresh review replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_worker: Option<String>,
+    /// A report is input to the lead once, even across a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub delivered_review: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_requires_changes: Option<bool>,
     /// Spec 71: Lucas approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
