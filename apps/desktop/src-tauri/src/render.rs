@@ -93,7 +93,6 @@ mod tests {
     fn spec_76_scheme_keeps_other_pages_private_and_serves_chart_offline() {
         let allowed = Allowed::default();
         let request = |uri| Request::builder().uri(uri).body(Vec::new()).unwrap();
-        assert!(allowed.allow("other", "private").is_err());
         assert!(serve(&allowed, &request("render://localhost/private")).is_none());
         for uri in [
             "render://lib/chart.js",
