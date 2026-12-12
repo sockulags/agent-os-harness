@@ -34,9 +34,11 @@ pub fn folder(home: &Path, package: &str, version: &str) -> PathBuf {
 
 /// The script the installed package runs as its command, if it is installed.
 pub fn entry(home: &Path, package: &str, version: &str) -> Option<PathBuf> {
-    let root = folder(home, package, version)
-        .join("node_modules")
-        .join(Path::new(package));
+    // `@scope/name` is two folders; joined as one path it keeps its `/` on Windows.
+    let root = package.split('/').fold(
+        folder(home, package, version).join("node_modules"),
+        |path, part| path.join(part),
+    );
     let manifest: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join("package.json")).ok()?).ok()?;
     if manifest["version"].as_str() != Some(version) {
