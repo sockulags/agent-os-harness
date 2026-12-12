@@ -4,7 +4,9 @@
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, ThreadEvent, ThreadMeta, ThreadRow, ThreadStatus};
+use harness_contracts::{
+    ActiveWorker, LedgerEntry, ThreadEvent, ThreadMeta, ThreadRow, ThreadStatus, WorkerState,
+};
 
 use crate::clock;
 
@@ -37,12 +39,61 @@ pub fn row(
         .map_or_else(|| meta.created_at.clone(), |entry| entry.at.clone());
     let older = status == ThreadStatus::Done && last_activity.as_str() < fold_before;
     ThreadRow {
+        active_workers: running.then(|| active_workers(entries)),
         meta,
         status,
         questions,
         last_activity,
         older,
     }
+}
+
+fn active_workers(entries: &[LedgerEntry]) -> Vec<ActiveWorker> {
+    let mut active = std::collections::BTreeMap::new();
+    for entry in entries {
+        match &entry.event {
+            ThreadEvent::WorkerQueued {
+                worker,
+                provider,
+                title,
+                ..
+            } => {
+                active.insert(
+                    worker,
+                    ActiveWorker {
+                        id: worker.clone(),
+                        title: title.clone(),
+                        provider: provider.clone(),
+                        model: None,
+                        state: WorkerState::Queued,
+                    },
+                );
+            }
+            ThreadEvent::WorkerStarted {
+                worker,
+                provider,
+                model,
+                ..
+            } => {
+                let title = active.remove(worker).and_then(|row| row.title);
+                active.insert(
+                    worker,
+                    ActiveWorker {
+                        id: worker.clone(),
+                        title,
+                        provider: provider.clone(),
+                        model: model.clone(),
+                        state: WorkerState::Running,
+                    },
+                );
+            }
+            ThreadEvent::WorkerFinished { worker, .. } => {
+                active.remove(worker);
+            }
+            _ => {}
+        }
+    }
+    active.into_values().collect()
 }
 
 /// Cards with no answer in a turn that has not ended. A turn that ended took its cards with it,
@@ -133,6 +184,62 @@ mod tests {
     }
 
     const T: &str = "2026-12-09T11:00:00.000Z";
+
+    #[test]
+    fn overview_tracks_workers_while_a_question_is_open() {
+        let mut entries = vec![
+            at(
+                1,
+                T,
+                ThreadEvent::WorkerQueued {
+                    worker: "a".into(),
+                    role: harness_contracts::Role::Builder,
+                    provider: "fake".into(),
+                    title: Some("Build".into()),
+                    group: None,
+                    routing_reason: None,
+                },
+            ),
+            at(2, T, card("q")),
+        ];
+        let waiting = row(meta("t"), &entries, true, "");
+        assert_eq!(waiting.status, ThreadStatus::Waiting);
+        assert_eq!(
+            waiting.active_workers.unwrap()[0].state,
+            WorkerState::Queued
+        );
+        entries.push(at(
+            3,
+            T,
+            ThreadEvent::WorkerStarted {
+                worker: "a".into(),
+                role: harness_contracts::Role::Builder,
+                provider: "fake".into(),
+                model: Some("model".into()),
+                model_set: true,
+            },
+        ));
+        let workers = row(meta("t"), &entries, true, "").active_workers.unwrap();
+        assert_eq!(workers[0].title.as_deref(), Some("Build"));
+        assert_eq!(workers[0].state, WorkerState::Running);
+        assert!(row(meta("t"), &entries, false, "").active_workers.is_none());
+        entries.push(at(
+            4,
+            T,
+            ThreadEvent::WorkerFinished {
+                worker: "a".into(),
+                state: WorkerState::Done,
+                report: String::new(),
+                files: vec![],
+            },
+        ));
+        assert!(
+            row(meta("t"), &entries, true, "")
+                .active_workers
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn open_cards_are_questions_and_win_over_running() {

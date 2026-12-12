@@ -176,11 +176,25 @@ pub enum ThreadStatus {
     Done,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveWorker {
+    pub id: String,
+    pub title: Option<String>,
+    pub provider: String,
+    pub model: Option<String>,
+    pub state: WorkerState,
+}
+
 /// One row of the sidebar (spec 61).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub active_workers: Option<Vec<ActiveWorker>>,
     pub meta: ThreadMeta,
     pub status: ThreadStatus,
     /// Questions without an answer, for the waiting count.
