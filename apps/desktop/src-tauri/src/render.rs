@@ -39,22 +39,6 @@ impl Allowed {
         }
     }
 
-    pub fn check_thread(&self, thread: &str) -> Result<(), String> {
-        if thread.is_empty() || self.current().thread != thread {
-            return Err("thread is not open".into());
-        }
-        Ok(())
-    }
-
-    pub fn allow(&self, thread: &str, id: &str) -> Result<(), String> {
-        let mut current = self.current();
-        if thread.is_empty() || current.thread != thread {
-            return Err("thread is not open".into());
-        }
-        current.ids.insert(id.to_owned());
-        Ok(())
-    }
-
     pub fn thread_for(&self, id: &str) -> Option<String> {
         let current = self.current();
         current.ids.contains(id).then(|| current.thread.clone())
