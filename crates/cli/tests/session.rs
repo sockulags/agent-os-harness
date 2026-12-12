@@ -677,11 +677,9 @@ async fn spec_71_the_context_meter_and_compact_start_a_fresh_session() {
     session.send("say second").await.unwrap();
     let view = session.view().unwrap();
     assert_eq!(view.context, None);
-    assert!(
-        view.items
-            .iter()
-            .any(|item| matches!(item, ThreadItem::Compacted { provider } if provider == "fake"))
-    );
+    assert!(view.items.iter().any(
+        |item| matches!(item, ThreadItem::Compacted { provider, auto: false } if provider == "fake")
+    ));
     assert!(
         view.items
             .iter()
@@ -712,7 +710,7 @@ async fn spec_70_another_main_agent_takes_over_and_slash_names_a_playbook() {
     let id = session.id();
     session.close().await;
 
-    let mut session = ThreadSession::switch_main_agent(deps.clone(), &id, "other").unwrap();
+    let mut session = ThreadSession::switch_main_agent(deps.clone(), &id, "other", None).unwrap();
     let meta = deps.store().meta(&id).unwrap();
     assert_eq!((meta.provider.as_str(), meta.session_id), ("other", None));
     session.send("say second").await.unwrap();
@@ -750,4 +748,222 @@ async fn spec_70_another_main_agent_takes_over_and_slash_names_a_playbook() {
     assert_eq!(session::expand_command("/../x", &work), "/../x");
     let commands = session::playbook_commands(&deps);
     assert_eq!(commands[0].name, "investigation");
+}
+
+fn events(deps: &SessionDeps, id: &str) -> Vec<ThreadEvent> {
+    deps.store()
+        .entries(id)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.event)
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_73_a_message_goes_into_the_running_turn() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
+    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
+        let _ = sent.send(words.clone());
+    }));
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    let steerer = session.steerer();
+    // With no turn running there is nothing to go into; the message waits for a turn.
+    assert!(!steerer.steer("say early".into(), Vec::new()).await);
+    while heard.try_recv().is_ok() {}
+    let watch = async {
+        heard.recv().await.unwrap();
+        steerer
+            .steer("look at the footer too".into(), Vec::new())
+            .await
+    };
+    let (outcome, injected) = tokio::join!(session.send("wait"), watch);
+    assert_eq!(outcome.unwrap().stop_reason, "end_turn");
+    assert!(injected);
+    let events = events(&deps, &id);
+    let steered = events
+        .iter()
+        .position(|event| {
+            event
+                == &ThreadEvent::Steered {
+                    text: "look at the footer too".into(),
+                    attachments: Vec::new(),
+                }
+        })
+        .expect("the steered message is in the ledger");
+    let waiting = events
+        .iter()
+        .position(|event| {
+            event
+                == &ThreadEvent::AgentMessage {
+                    text: "waiting".into(),
+                }
+        })
+        .unwrap();
+    let reply = events
+        .iter()
+        .position(|event| {
+            event
+                == &ThreadEvent::AgentMessage {
+                    text: "steered: look at the footer too".into(),
+                }
+        })
+        .unwrap();
+    // The words before Lucas's message stay before it.
+    assert!(waiting < steered && steered < reply);
+    let view = session.view().unwrap();
+    assert!(view.items.iter().any(|item| matches!(
+        item,
+        ThreadItem::User { text, steered: true, .. } if text == "look at the footer too"
+    )));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_73_an_agent_without_steering_leaves_the_message_waiting() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    deps.providers[0]
+        .env
+        .insert("FAKE_ACP_NO_STEER".into(), "1".into());
+    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
+    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
+        let _ = sent.send(words.clone());
+    }));
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    while heard.try_recv().is_ok() {}
+    let steerer = session.steerer();
+    let canceller = session.canceller();
+    let watch = async {
+        heard.recv().await.unwrap();
+        let injected = steerer.steer("say more".into(), Vec::new()).await;
+        canceller.cancel();
+        injected
+    };
+    let (outcome, injected) = tokio::join!(session.send("wait"), watch);
+    outcome.unwrap();
+    assert!(!injected);
+    assert!(
+        !events(&deps, &session.id())
+            .iter()
+            .any(|event| matches!(event, ThreadEvent::Steered { .. }))
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_73_a_full_context_goes_on_in_a_fresh_session() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "context 100000 200000\nsay first",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    session.send("say second").await.unwrap();
+    let compacted = |deps: &SessionDeps| {
+        events(deps, &id)
+            .into_iter()
+            .filter(|event| matches!(event, ThreadEvent::Compacted { .. }))
+            .collect::<Vec<_>>()
+    };
+    // Half full is not full.
+    assert!(compacted(&deps).is_empty());
+    session
+        .send("context 180000 200000\nsay third")
+        .await
+        .unwrap();
+    let before = deps.store().meta(&id).unwrap().session_id;
+    session.send("say fourth").await.unwrap();
+    assert_eq!(
+        compacted(&deps),
+        vec![ThreadEvent::Compacted {
+            provider: "fake".into(),
+            auto: true
+        }]
+    );
+    let after = deps.store().meta(&id).unwrap().session_id;
+    assert!(after.is_some() && after != before);
+    let view = session.view().unwrap();
+    assert_eq!(view.context, None);
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Compacted { auto: true, .. }))
+    );
+    assert!(
+        view.items
+            .iter()
+            .any(|item| matches!(item, ThreadItem::Agent { text, .. } if text == "fourth"))
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    let mut other = fake(&world.agent_state);
+    other.id = "other".into();
+    deps.providers.push(other);
+    deps.probe = Some(matrix(vec![
+        report("fake", Some("default"), CheckStatus::Pass),
+        report("other", Some("default"), CheckStatus::Pass),
+    ]));
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say first",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    session.send("say second").await.unwrap();
+    session.close().await;
+
+    let mut session =
+        ThreadSession::switch_main_agent(deps.clone(), &id, "other", Some("strong".into()))
+            .unwrap();
+    let meta = deps.store().meta(&id).unwrap();
+    assert_eq!(meta.provider, "other");
+    assert_eq!(meta.model.as_deref(), Some("strong"));
+    session.send("which model").await.unwrap();
+    session
+        .send(r#"Call the tool read_thread of the MCP server named harness with arguments {"from": 1, "to": 2}"#)
+        .await
+        .unwrap();
+    let said: Vec<String> = events(&deps, &id)
+        .into_iter()
+        .filter_map(|event| match event {
+            ThreadEvent::AgentMessage { text } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(said.contains(&"model: strong".to_owned()));
+    let read = said.last().unwrap();
+    assert!(read.contains("Messages #1 to #2 of"), "{read}");
+    assert!(read.contains("#1 Lucas: say first"), "{read}");
+    assert!(read.contains("#2 Main agent (fake): first"), "{read}");
+    session.close().await;
 }

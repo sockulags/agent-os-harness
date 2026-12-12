@@ -13,7 +13,11 @@ export type ThreadItem = { "type": "user", text: string, attachments: Array<Medi
 /**
  * When it was sent (the ledger's time), shown on hover.
  */
-at: string, } | { "type": "agent", text: string, at: string, 
+at: string, 
+/**
+ * Spec 73: it went into a running turn.
+ */
+steered: boolean, } | { "type": "agent", text: string, at: string, 
 /**
  * Spec 68: what the message named or sent, shown under it.
  */
@@ -49,4 +53,8 @@ steps: Array<string>,
 /**
  * Spec 71: Harness answered with the recommendation after Lucas's time ran out.
  */
-auto: boolean, } | { "type": "compacted", provider: string, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };
+auto: boolean, } | { "type": "compacted", provider: string, 
+/**
+ * Spec 73: Harness did it because the context was full.
+ */
+auto: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "error", message: string, } | { "type": "setting", change: SettingChange, undoneBy: number | null, };

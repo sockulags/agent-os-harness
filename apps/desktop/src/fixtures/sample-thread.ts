@@ -20,7 +20,7 @@ export const SAMPLE_META: ThreadMeta = {
 export const SAMPLE_THREAD: ThreadView = {
   meta: SAMPLE_META,
   items: [
-    { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [] },
+    { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [], steered: false },
     {
       type: "turn", seconds: 134, inputTokens: 42100, outputTokens: 1830,
       summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
@@ -204,6 +204,7 @@ export const SAMPLE_THREAD: ThreadView = {
   lastActivityAt: "2026-12-10T14:02:00.000Z",
   stalled: false,
   autoAnswerMinutes: 10,
+  followUp: "steer",
   inputTokens: 18200,
   outputTokens: 940,
 };

@@ -269,6 +269,11 @@ impl Thread {
         self.change_meta(|meta| meta.session_id = Some(session_id.to_owned()))
     }
 
+    /// Spec 73: the next turn starts a new session rather than loading this one.
+    pub fn forget_session(&mut self) -> Result<(), LedgerError> {
+        self.change_meta(|meta| meta.session_id = None)
+    }
+
     /// Reads the file again before writing, so a rename or pin from the sidebar is kept.
     fn change_meta(&mut self, change: impl FnOnce(&mut ThreadMeta)) -> Result<(), LedgerError> {
         let mut meta = read_meta(&self.dir).unwrap_or_else(|_| self.meta.clone());

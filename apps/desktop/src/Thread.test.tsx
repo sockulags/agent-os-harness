@@ -670,4 +670,42 @@ describe("spec 68: media in the thread", () => {
     const card = await screen.findByRole("region", { name: "Workers" });
     expect(within(card).getByLabelText("Doing now").textContent).toBe("Read src/forms/serialize.test.ts");
   });
+
+  it("spec 73: Enter goes into the running turn, Ctrl+Enter waits, and a message sent there shows it", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      items: [...SAMPLE_THREAD.items, { type: "user", at: "2026-12-10T14:03:00.000Z", text: "Also the footer", attachments: [], steered: true }],
+    });
+    render(<App api={calls} initial={thread} />);
+    expect(await screen.findByText("Enter adds to this turn · Ctrl+Enter after it")).toBeTruthy();
+    expect(screen.getByText("Added during the turn")).toBeTruthy();
+    const box = screen.getByLabelText("Message");
+    fireEvent.change(box, { target: { value: "Check the tests too" } });
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Check the tests too", [], true);
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, followUp: "queue" })} initial={thread} />);
+    expect(await screen.findByText("Enter sends after this turn · Ctrl+Enter adds to it")).toBeTruthy();
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, items: [...SAMPLE_THREAD.items, { type: "compacted", provider: "claude", auto: true }] })} initial={thread} />);
+    expect(await screen.findByText(/Context was full · Claude goes on in a fresh session/)).toBeTruthy();
+  });
+
+  it("spec 73: a model of another provider hands the thread over with that model", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Model" }));
+    const codex = await screen.findByRole("group", { name: "Codex" });
+    fireEvent.click(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }));
+    expect(calls.switchMainAgent).toHaveBeenCalledWith(SAMPLE_META.id, "codex", "gpt-5.5");
+    cleanup();
+
+    // While a turn runs, the other providers wait for it.
+    render(<App api={api()} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Model" }));
+    const waiting = await screen.findByRole("group", { name: "Codex" });
+    expect(within(waiting).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
+  });
 });

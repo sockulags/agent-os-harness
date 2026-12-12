@@ -469,6 +469,26 @@ settings page, and every change can be undone.
     Continue. A running thread with no new line in the ledger for `threads.stallMinutes` (10)
     shows that it may be stuck, with Nudge and Stop, and notifies once.
 
+73. Switching, steering and a fresh start (Lucas, 2026-12-12, after looking at T3 Code). The
+    model chip lists, under the thread's own models, the models of every other main agent
+    Lucas can pick, one group per provider; picking one hands the thread to that provider with
+    that model (spec 70), from the next message. While a turn runs those choices wait for it. A
+    new main agent, after a hand-over, Compact or a fresh session, reads the thread as numbered
+    messages (Lucas's, the main agent's naming its provider, and finished workers' reports):
+    Lucas's first message, then the latest, as many as fit in `threads.handoverChars` (24000)
+    characters and `threads.handoverMessages`. A message longer than a quarter of that is cut,
+    and the agent is told which numbers it did not get; the Harness tool `read_thread` gives
+    any of them in full by number. While a turn runs, Enter puts Lucas's message into that
+    turn when the agent takes steering (the ACP `_session/steering` request, which Claude's and
+    Codex's adapters offer); with `threads.followUp` set to `queue` it waits for the turn
+    instead, and Ctrl+Enter does the other. A message that goes in shows in the turn, marked
+    as added during it; one the agent cannot take, or that comes as the turn ends, waits as
+    before. Send now on a waiting message puts it into the turn the same way, and stops the
+    turn only for an agent without steering. When Lucas sends and the main agent's context is
+    at least `threads.freshAtPercent` (85, 0 turns it off) full, the main agent first goes on
+    in a fresh session of the same provider, as Compact does, and the thread says the context
+    was full.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and

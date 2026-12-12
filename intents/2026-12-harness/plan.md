@@ -542,3 +542,17 @@ Ground truth: `cargo test` (spec_71 tests in `crates/cli/tests/workers.rs`,
 `crates/cli/tests/session.rs` and `view.rs`); `pnpm --dir apps/desktop test` (spec 71 cases);
 screenshots light and dark.
 Dependencies: U46.
+
+### U49 Switching, steering and a fresh start
+
+Outcome: spec 73.
+Boundaries: steering goes through the ACP steering request only; an agent without it keeps
+the waiting queue. A hand-over, Compact and a fresh session keep the run, its workers and
+worktrees.
+Acceptance: a message sent during a `wait` turn reaches the fake agent in that turn and
+shows as added during it; without steering it waits; a context past `threads.freshAtPercent`
+starts a fresh session before the next message; another provider takes over with the model
+picked and reads earlier messages with `read_thread`.
+Ground truth: `cargo test` (spec_73 tests in `crates/cli/tests/session.rs` and
+`crates/core/src/session.rs`); `pnpm --dir apps/desktop test` (spec 73 cases).
+Dependencies: U47.

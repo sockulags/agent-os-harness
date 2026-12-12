@@ -58,29 +58,116 @@ pub enum SessionError {
     Io(#[from] std::io::Error),
 }
 
-/// The view of a thread that is not open, from its saved ledger and run state.
-/// Spec 70: what a new main agent reads first: the latest messages of the thread it takes over.
-fn handover(entries: &[LedgerEntry], from: &str, limit: usize, intro: &str) -> String {
-    let clip = |text: &str| -> String {
-        let text = text.trim();
-        if text.chars().count() > 2000 {
-            format!("{}…", text.chars().take(2000).collect::<String>())
-        } else {
-            text.to_owned()
-        }
-    };
-    let lines: Vec<String> = entries
+/// Spec 73: the thread's messages, numbered from 1 in order: Lucas's (also those sent into a
+/// running turn), the main agent's, and the reports of finished workers. `read_thread` and the
+/// hand-over use the same numbers.
+pub fn thread_messages(entries: &[LedgerEntry], agent: &str) -> Vec<(usize, String)> {
+    // Each message names the agent that wrote it; a hand-over changes who that is.
+    let mut agent = entries
         .iter()
-        .filter(|entry| entry.worker.is_none())
-        .filter_map(|entry| match &entry.event {
-            ThreadEvent::UserMessage { text, .. } => Some(format!("Lucas: {}", clip(text))),
-            ThreadEvent::AgentMessage { text } => {
-                Some(format!("Main agent ({from}): {}", clip(text)))
-            }
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::MainAgentChanged { from, .. } => Some(from.clone()),
             _ => None,
         })
-        .collect();
-    let start = lines.len().saturating_sub(limit);
+        .unwrap_or_else(|| agent.to_owned());
+    let mut messages = Vec::new();
+    for entry in entries {
+        if let ThreadEvent::MainAgentChanged { to, .. } = &entry.event {
+            agent = to.clone();
+            continue;
+        }
+        let text = match (&entry.worker, &entry.event) {
+            (None, ThreadEvent::UserMessage { text, .. }) => format!("Lucas: {}", text.trim()),
+            (None, ThreadEvent::Steered { text, .. }) => {
+                format!("Lucas (during the turn): {}", text.trim())
+            }
+            (None, ThreadEvent::AgentMessage { text }) => {
+                format!("Main agent ({agent}): {}", text.trim())
+            }
+            (
+                _,
+                ThreadEvent::WorkerFinished {
+                    worker,
+                    state,
+                    report,
+                    ..
+                },
+            ) => format!("Worker {worker} ({}): {}", plain(state), report.trim()),
+            _ => continue,
+        };
+        messages.push((messages.len() + 1, text));
+    }
+    messages
+}
+
+/// Spec 73: one message, cut at `limit` characters with a note on how to read the rest.
+fn clip_message(number: usize, text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return format!("#{number} {text}");
+    }
+    let kept: String = text.chars().take(limit).collect();
+    format!("#{number} {kept}… (cut; read_thread with from {number} gives all of it)")
+}
+
+/// Spec 73: what a new main agent reads first. Lucas's first message, then the latest
+/// messages back as far as `budget` characters and `limit` messages go. What is left out is
+/// named, so the agent can read it with `read_thread`.
+fn handover(
+    entries: &[LedgerEntry],
+    agent: &str,
+    limit: usize,
+    budget: usize,
+    intro: &str,
+) -> String {
+    let messages = thread_messages(entries, agent);
+    // A single message gets at most a quarter of the budget, so one long reply cannot crowd
+    // out the rest.
+    let each = (budget / 4).max(200);
+    let mut used = 0;
+    let mut kept: Vec<String> = Vec::new();
+    let first_lucas = messages
+        .iter()
+        .find(|(_, text)| text.starts_with("Lucas: "))
+        .map(|(number, _)| *number);
+    let mut first_line = None;
+    if let Some(number) = first_lucas {
+        let line = clip_message(number, &messages[number - 1].1, each);
+        used += line.chars().count();
+        first_line = Some((number, line));
+    }
+    let mut oldest_kept = messages.len() + 1;
+    for (number, text) in messages.iter().rev() {
+        if Some(*number) == first_lucas {
+            oldest_kept = *number;
+            continue;
+        }
+        if kept.len() >= limit {
+            break;
+        }
+        let line = clip_message(*number, text, each);
+        let size = line.chars().count();
+        if used + size > budget && !kept.is_empty() {
+            break;
+        }
+        used += size;
+        kept.push(line);
+        oldest_kept = *number;
+    }
+    kept.reverse();
+    let after_first = first_line.as_ref().map_or(0, |(number, _)| *number);
+    let left_out = oldest_kept.saturating_sub(after_first + 1);
+    let mut lines = Vec::new();
+    if let Some((number, line)) = first_line {
+        lines.push(line);
+        if left_out > 0 {
+            lines.push(format!(
+                "({left_out} messages, #{} to #{}, are left out here; read_thread gives them.)",
+                number + 1,
+                number + left_out
+            ));
+        }
+    }
+    lines.extend(kept);
     let plan = entries
         .iter()
         .rev()
@@ -102,9 +189,22 @@ fn handover(entries: &[LedgerEntry], from: &str, limit: usize, intro: &str) -> S
         .map(|plan| format!("\n\nThe task list as it stands:\n{plan}"))
         .unwrap_or_default();
     format!(
-        "{intro} The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The latest messages, oldest first:\n\n{}{plan}\n\nGo on from Lucas's next message below.",
-        lines[start..].join("\n\n")
+        "{intro} The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The thread so far, numbered, oldest first (Lucas's first message, then the latest):\n\n{}{plan}\n\nGo on from Lucas's next message below.",
+        lines.join("\n\n")
     )
+}
+
+/// Spec 73: how full the main agent's context is now, from the ledger: the latest report
+/// since its session last started afresh.
+pub fn context_now(entries: &[LedgerEntry]) -> Option<(u64, u64)> {
+    for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
+        match &entry.event {
+            ThreadEvent::Context { used, size } => return Some((*used, *size)),
+            ThreadEvent::Compacted { .. } | ThreadEvent::MainAgentChanged { .. } => return None,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Spec 70: `/name rest` asks the main agent to run the playbook `playbooks/name.md`.
@@ -207,6 +307,7 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
         deps.settings.threads.stall_minutes,
     );
     view.auto_answer_minutes = auto_answer_minutes(&deps.settings, view.meta.trust);
+    view.follow_up = deps.settings.threads.follow_up;
     Ok(view)
 }
 
@@ -457,6 +558,57 @@ impl SettingsAccess {
         }
     }
 
+    /// Spec 73: the thread's messages by number, in full, within `threads.handoverChars`.
+    fn read_thread(&self, arguments: &Value) -> ToolOutcome {
+        let store = crate::ledger::ThreadStore::new(self.home.join("threads"));
+        let (meta, entries) = match (store.meta(&self.thread), store.entries(&self.thread)) {
+            (Ok(meta), Ok(entries)) => (meta, entries),
+            (Err(error), _) | (_, Err(error)) => {
+                return ToolOutcome::refused(format!("could not read the thread: {error}"));
+            }
+        };
+        let messages = thread_messages(&entries, &meta.provider);
+        let total = messages.len();
+        let number = |key: &str| {
+            arguments[key]
+                .as_u64()
+                .and_then(|value| usize::try_from(value).ok())
+        };
+        let from = number("from").unwrap_or(1).max(1);
+        let to = number("to").unwrap_or(total).min(total);
+        if from > to {
+            return ToolOutcome::ok(format!(
+                "The thread has {total} messages; ask for numbers from 1 to {total}."
+            ));
+        }
+        let budget = self
+            .load()
+            .map_or(24_000, |settings| settings.threads.handover_chars as usize);
+        let mut lines = Vec::new();
+        let mut used = 0;
+        let mut last = from - 1;
+        for (number, text) in &messages[from - 1..to] {
+            let line = format!("#{number} {text}");
+            let size = line.chars().count();
+            if used + size > budget && !lines.is_empty() {
+                break;
+            }
+            used += size;
+            lines.push(line);
+            last = *number;
+        }
+        if last < to {
+            lines.push(format!(
+                "(Stopped at #{last} to stay within threads.handoverChars; call read_thread with from {} for more.)",
+                last + 1
+            ));
+        }
+        ToolOutcome::ok(format!(
+            "Messages #{from} to #{last} of {total}:\n\n{}",
+            lines.join("\n\n")
+        ))
+    }
+
     /// The settings as the files say now: the global file with the project's laid over it.
     fn load(&self) -> Result<Settings, String> {
         crate::settings::load_for_project(&self.home.join("settings.json"), self.project.as_deref())
@@ -539,6 +691,15 @@ impl ToolHandler for ThreadTools {
                     tool,
                     arguments: arguments.to_string(),
                     result: outcome.text.clone(),
+                });
+                return outcome;
+            }
+            if tool == "read_thread" {
+                let outcome = settings.read_thread(&arguments);
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: format!("{} characters", outcome.text.chars().count()),
                 });
                 return outcome;
             }
@@ -874,6 +1035,46 @@ pub struct ThreadSession {
     images: bool,
     /// Spec 71: the context use last written to the ledger.
     context_sent: Option<(u64, u64)>,
+    /// Spec 73: messages for the running turn; taken out while a prompt runs.
+    steering: Option<mpsc::UnboundedReceiver<SteerRequest>>,
+    steer_sender: mpsc::UnboundedSender<SteerRequest>,
+    /// Spec 73: the agent takes messages into a running turn.
+    steers: Arc<AtomicBool>,
+}
+
+/// Spec 73: a message for the running turn, and where to say whether it went in.
+struct SteerRequest {
+    text: String,
+    attachments: Vec<MediaFile>,
+    reply: oneshot::Sender<bool>,
+}
+
+/// Spec 73: sends Lucas's messages into the running turn, from outside the session's lock.
+#[derive(Clone)]
+pub struct Steerer {
+    sender: mpsc::UnboundedSender<SteerRequest>,
+    running: Arc<AtomicBool>,
+    steers: Arc<AtomicBool>,
+}
+
+impl Steerer {
+    /// True when the running turn took the message. False when no turn runs, the agent cannot
+    /// take it, or the turn ended first: the message then waits for the next turn.
+    pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> bool {
+        if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
+            return false;
+        }
+        let (reply, answer) = oneshot::channel();
+        let request = SteerRequest {
+            text,
+            attachments,
+            reply,
+        };
+        if self.sender.send(request).is_err() {
+            return false;
+        }
+        answer.await.unwrap_or(false)
+    }
 }
 
 /// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
@@ -1080,6 +1281,7 @@ impl ThreadSession {
         deps: SessionDeps,
         id: &str,
         provider: &str,
+        model: Option<String>,
     ) -> Result<Self, SessionError> {
         let definition = deps.provider(provider)?;
         let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
@@ -1094,12 +1296,16 @@ impl ThreadSession {
         let store = deps.store();
         let from = store.meta(id)?.provider;
         if from == provider {
+            // Spec 73: the same provider keeps its session; only the model changes.
+            if model.is_some() {
+                store.update_meta(id, |meta| meta.model = model)?;
+            }
             return Self::open(deps, id);
         }
         store.update_meta(id, |meta| {
             meta.provider = provider.to_owned();
             meta.session_id = None;
-            meta.model = None;
+            meta.model = model;
             meta.thought_level = None;
         })?;
         let intro = format!("You take over this thread as its main agent from {from}.");
@@ -1127,6 +1333,7 @@ impl ThreadSession {
             &provider,
             ThreadEvent::Compacted {
                 provider: provider.clone(),
+                auto: false,
             },
             "You continue this thread in a fresh session: Lucas compacted it because the earlier session's context was getting full.",
         )
@@ -1139,17 +1346,63 @@ impl ThreadSession {
         event: ThreadEvent,
         intro: &str,
     ) -> Result<Self, SessionError> {
-        let limit = deps.settings.threads.handover_messages as usize;
         let mut session = Self::open(deps, id)?;
         let entries = lock(&session.thread).replay()?;
         session.record(event)?;
-        let skill = std::fs::read_to_string(session.deps.work_skill()?.join("SKILL.md"))?;
-        session.first_prompt = Some(format!(
+        session.first_prompt = Some(session.fresh_prompt(&entries, from, intro)?);
+        Ok(session)
+    }
+
+    /// The first prompt of a fresh session: the preamble, the work skill and the thread so far.
+    fn fresh_prompt(
+        &self,
+        entries: &[LedgerEntry],
+        from: &str,
+        intro: &str,
+    ) -> Result<String, SessionError> {
+        let threads = &self.deps.settings.threads;
+        let skill = std::fs::read_to_string(self.deps.work_skill()?.join("SKILL.md"))?;
+        Ok(format!(
             "{}\n\n{skill}\n\n{}",
             preamble(),
-            handover(&entries, from, limit, intro)
-        ));
-        Ok(session)
+            handover(
+                entries,
+                from,
+                threads.handover_messages as usize,
+                threads.handover_chars as usize,
+                intro
+            )
+        ))
+    }
+
+    /// Spec 73: the main agent's context is at least `threads.freshAtPercent` full.
+    fn context_full(&self) -> Result<bool, SessionError> {
+        let percent = u64::from(self.deps.settings.threads.fresh_at_percent);
+        if percent == 0 {
+            return Ok(false);
+        }
+        let entries = lock(&self.thread).replay()?;
+        Ok(context_now(&entries)
+            .is_some_and(|(used, size)| size > 0 && used * 100 >= size * percent))
+    }
+
+    /// Spec 73: Compact without Lucas asking, because the context was full when he sent.
+    async fn start_afresh(&mut self) -> Result<(), SessionError> {
+        let entries = lock(&self.thread).replay()?;
+        self.stop_agent().await;
+        lock(&self.thread).forget_session()?;
+        self.context_sent = None;
+        let provider = self.provider.id.clone();
+        self.record(ThreadEvent::Compacted {
+            provider: provider.clone(),
+            auto: true,
+        })?;
+        self.first_prompt = Some(self.fresh_prompt(
+            &entries,
+            &provider,
+            "You continue this thread in a fresh session: the earlier session's context was nearly full.",
+        )?);
+        Ok(())
     }
 
     /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
@@ -1255,6 +1508,7 @@ impl ThreadSession {
             settings: settings_access.clone(),
         }))?;
         let settings_stamp = SettingsFiles::new(&deps.home).stamp();
+        let (steer_sender, steering) = mpsc::unbounded_channel();
         Ok(Self {
             deps,
             thread,
@@ -1280,6 +1534,9 @@ impl ThreadSession {
             choice: ChoiceSlot::default(),
             images: false,
             context_sent: None,
+            steering: Some(steering),
+            steer_sender,
+            steers: Arc::default(),
         })
     }
 
@@ -1324,6 +1581,15 @@ impl ThreadSession {
         CardAnswerer(Arc::clone(&self.cards))
     }
 
+    /// Spec 73: sends messages into the running turn.
+    pub fn steerer(&self) -> Steerer {
+        Steerer {
+            sender: self.steer_sender.clone(),
+            running: Arc::clone(&self.running),
+            steers: Arc::clone(&self.steers),
+        }
+    }
+
     pub fn agent_running(&self) -> bool {
         self.live
             .lock()
@@ -1353,6 +1619,9 @@ impl ThreadSession {
         }
         self.reload_settings();
         self.apply_choice().await?;
+        if self.first_prompt.is_none() && self.context_full()? {
+            self.start_afresh().await?;
+        }
         if self.hub.state().phase == RunPhase::Ended {
             self.hub.open_new_run().map_err(SessionError::Gate)?;
             self.workers.new_run();
@@ -1376,6 +1645,12 @@ impl ThreadSession {
         self.running.store(true, Ordering::SeqCst);
         let outcome = self.turn(message, prompt, attachments).await;
         self.running.store(false, Ordering::SeqCst);
+        // Spec 73: a message that came too late for the turn waits for the next one.
+        if let Some(steering) = self.steering.as_mut() {
+            while let Ok(request) = steering.try_recv() {
+                let _ = request.reply.send(false);
+            }
+        }
         if let Err(error) = &outcome {
             let _ = self.record(ThreadEvent::Error {
                 message: error.to_string(),
@@ -1452,6 +1727,7 @@ impl ThreadSession {
             self.deps.settings.threads.stall_minutes,
         );
         view.auto_answer_minutes = auto_answer_minutes(&self.deps.settings, view.meta.trust);
+        view.follow_up = self.deps.settings.threads.follow_up;
         Ok(view)
     }
 
@@ -1543,6 +1819,8 @@ impl ThreadSession {
         )?);
         let initialized = agent.initialize().await?;
         self.images = initialized.agent_capabilities.prompt_capabilities.image;
+        self.steers
+            .store(harness_acp::steers(&initialized), Ordering::SeqCst);
         let known = lock(&self.thread).meta().session_id.clone();
         let (session, current, options) = match known {
             Some(id) => {
@@ -1781,12 +2059,17 @@ impl ThreadSession {
         let (agent, session) = self.agent().await?;
         let blocks = prompt_blocks(text, attachments, self.images);
         let mut events = self.events.take().expect("a running agent has its events");
+        let mut steering = self
+            .steering
+            .take()
+            .expect("the session keeps its steering");
         let prompt = agent.prompt_blocks(&session, blocks);
         tokio::pin!(prompt);
         let result = loop {
             tokio::select! {
                 biased;
                 Some(event) = events.recv() => self.take(event)?,
+                Some(request) = steering.recv() => self.steer_in(&agent, &session, request).await?,
                 response = &mut prompt => {
                     while let Ok(event) = events.try_recv() {
                         self.take(event)?;
@@ -1796,8 +2079,42 @@ impl ThreadSession {
             }
         };
         self.events = Some(events);
+        self.steering = Some(steering);
         self.flush()?;
         Ok(result?)
+    }
+
+    /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
+    /// once the agent took it.
+    async fn steer_in(
+        &mut self,
+        agent: &AgentConnection,
+        session: &acp::SessionId,
+        request: SteerRequest,
+    ) -> Result<(), SessionError> {
+        let saved = request
+            .attachments
+            .iter()
+            .all(|file| crate::media::is_saved(&self.deps.home, file));
+        if !saved {
+            let _ = request.reply.send(false);
+            return Ok(());
+        }
+        // The words so far belong before Lucas's message.
+        self.flush()?;
+        let blocks = prompt_blocks(&request.text, &request.attachments, self.images);
+        let injected = matches!(
+            agent.steer(session, blocks).await,
+            Ok(harness_acp::Steered::Injected)
+        );
+        if injected {
+            self.record(ThreadEvent::Steered {
+                text: request.text,
+                attachments: request.attachments,
+            })?;
+        }
+        let _ = request.reply.send(injected);
+        Ok(())
     }
 
     async fn turn(
@@ -1856,6 +2173,124 @@ impl ThreadSession {
         lock(&self.thread).save_run_state(&self.hub.state())?;
         self.last_turn = Instant::now();
         Ok(outcome)
+    }
+}
+
+#[cfg(test)]
+mod handover_tests {
+    use super::*;
+
+    fn entry(seq: u64, event: ThreadEvent) -> LedgerEntry {
+        LedgerEntry {
+            seq,
+            at: String::new(),
+            worker: None,
+            event,
+        }
+    }
+
+    fn thread(messages: usize) -> Vec<LedgerEntry> {
+        (0..messages)
+            .map(|index| {
+                let text = format!("message {index} {}", "x".repeat(80));
+                let event = if index % 2 == 0 {
+                    ThreadEvent::UserMessage {
+                        text,
+                        attachments: Vec::new(),
+                    }
+                } else {
+                    ThreadEvent::AgentMessage { text }
+                };
+                entry(index as u64 + 1, event)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn spec_73_the_first_message_and_the_latest_fit_and_the_rest_is_named() {
+        let text = handover(&thread(40), "claude", 30, 1_000, "Take over.");
+        assert!(text.contains("#1 Lucas: message 0"));
+        assert!(text.contains("#40 Main agent (claude): message 39"));
+        assert!(text.contains("are left out here; read_thread gives them."));
+        assert!(!text.contains("#20 "));
+        // Everything fits in a large budget, and nothing is said to be left out.
+        let all = handover(&thread(6), "claude", 30, 100_000, "Take over.");
+        assert!(all.contains("#2 Main agent (claude)") && !all.contains("left out"));
+        // The message count still caps it.
+        let few = handover(&thread(10), "claude", 3, 100_000, "Take over.");
+        assert!(few.contains("#8 ") && !few.contains("#7 "));
+    }
+
+    #[test]
+    fn spec_73_a_long_message_is_cut_with_a_pointer() {
+        let long = vec![entry(
+            1,
+            ThreadEvent::UserMessage {
+                text: "y".repeat(5_000),
+                attachments: Vec::new(),
+            },
+        )];
+        let text = handover(&long, "codex", 30, 2_000, "Take over.");
+        assert!(text.contains("(cut; read_thread with from 1 gives all of it)"));
+    }
+
+    #[test]
+    fn spec_73_messages_name_who_wrote_them_across_a_hand_over() {
+        let entries = vec![
+            entry(
+                1,
+                ThreadEvent::AgentMessage {
+                    text: "from claude".into(),
+                },
+            ),
+            entry(
+                2,
+                ThreadEvent::MainAgentChanged {
+                    from: "claude".into(),
+                    to: "codex".into(),
+                },
+            ),
+            entry(
+                3,
+                ThreadEvent::AgentMessage {
+                    text: "from codex".into(),
+                },
+            ),
+            entry(
+                4,
+                ThreadEvent::Steered {
+                    text: "also this".into(),
+                    attachments: Vec::new(),
+                },
+            ),
+        ];
+        let messages: Vec<String> = thread_messages(&entries, "codex")
+            .into_iter()
+            .map(|(_, text)| text)
+            .collect();
+        assert_eq!(
+            messages,
+            vec![
+                "Main agent (claude): from claude",
+                "Main agent (codex): from codex",
+                "Lucas (during the turn): also this",
+            ]
+        );
+    }
+
+    #[test]
+    fn spec_73_the_context_counts_from_the_latest_fresh_session() {
+        let full = vec![entry(1, ThreadEvent::Context { used: 9, size: 10 })];
+        assert_eq!(context_now(&full), Some((9, 10)));
+        let mut fresh = full.clone();
+        fresh.push(entry(
+            2,
+            ThreadEvent::Compacted {
+                provider: "claude".into(),
+                auto: true,
+            },
+        ));
+        assert_eq!(context_now(&fresh), None);
     }
 }
 

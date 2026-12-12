@@ -326,9 +326,11 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
                 (failure: unknown) => setError(message(failure)),
               );
             }}
-            onSend={(text, attachments) => {
+            onSend={(text, attachments, other) => {
               setError(null);
-              api.sendMessage(page.id, text, attachments).catch((failure: unknown) => setError(message(failure)));
+              (other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments)).catch((failure: unknown) =>
+                setError(message(failure)),
+              );
             }}
             onAttach={(file) => api.saveAttachment(file)}
             media={media}
@@ -342,9 +344,11 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             agents={choices}
             playbooks={playbooks}
             onRerun={() => actions.rerun(page.id)}
-            onSwitchAgent={(provider) => {
+            onSwitchAgent={(provider, model) => {
               setError(null);
-              api.switchMainAgent(page.id, provider).catch((failure: unknown) => setError(message(failure)));
+              (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
+                setError(message(failure)),
+              );
             }}
             onDismiss={(card) => {
               setError(null);

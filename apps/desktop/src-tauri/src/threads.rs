@@ -8,15 +8,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, LiveText, MainAgentChoice, MediaFile, ProviderDefinition, ResourceKind,
-    Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow, ThreadStatus, ThreadView,
-    Trust,
+    CapabilityMatrix, FollowUp, LiveText, MainAgentChoice, MediaFile, ProviderDefinition,
+    ResourceKind, Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow,
+    ThreadStatus, ThreadView, Trust,
 };
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
 use harness_core::run_gate::RunHub;
 use harness_core::session::{
-    self, Canceller, CardAnswerer, ChoiceSlot, SessionDeps, ThreadSession, main_agent_choices,
+    self, Canceller, CardAnswerer, ChoiceSlot, SessionDeps, Steerer, ThreadSession,
+    main_agent_choices,
 };
 use harness_core::workers::Workers;
 use harness_core::{paths, probe, providers, sidebar};
@@ -40,6 +41,8 @@ struct Controls {
     choice: ChoiceSlot,
     /// Spec 69: the words the running turn is writing.
     words: session::LiveSlot,
+    /// Spec 73: puts Lucas's messages into the running turn.
+    steerer: Steerer,
 }
 
 /// A message waiting for the running turn to end, with the files attached to it.
@@ -167,6 +170,7 @@ impl Threads {
             running: session.running_flag(),
             choice: session.choice_slot().clone(),
             words: session.live_slot(),
+            steerer: session.steerer(),
         });
         self.queue().clear();
         let old = self.session.lock().await.replace(session);
@@ -217,6 +221,36 @@ impl Threads {
                     .collect();
             }
         });
+    }
+
+    /// Spec 73: messages that missed the turn they were meant for go now, unless a turn runs
+    /// that takes them when it ends.
+    fn send_waiting(&self) {
+        if self.busy() {
+            return;
+        }
+        let waiting = std::mem::take(&mut *self.queue());
+        if waiting.is_empty() {
+            return;
+        }
+        let message = waiting
+            .iter()
+            .map(|queued| queued.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let attachments = waiting
+            .into_iter()
+            .flat_map(|queued| queued.attachments)
+            .collect();
+        self.run_turn_with(message, attachments);
+    }
+
+    /// Spec 73: the open thread's steerer, when `id` is the open thread.
+    fn steerer(&self, id: &str) -> Option<Steerer> {
+        self.controls()
+            .as_ref()
+            .filter(|controls| controls.id == id)
+            .map(|controls| controls.steerer.clone())
     }
 
     fn queue(&self) -> std::sync::MutexGuard<'_, Vec<Queued>> {
@@ -527,6 +561,7 @@ pub async fn send_message(
     id: String,
     message: String,
     attachments: Option<Vec<MediaFile>>,
+    other: Option<bool>,
 ) -> Result<(), String> {
     let attachments = attachments.unwrap_or_default();
     let open_id = threads
@@ -537,11 +572,22 @@ pub async fn send_message(
         if open_id.as_deref() != Some(id.as_str()) {
             return Err("another thread's turn is still running; stop it or wait".into());
         }
-        // Lucas writes while the agent works: the message waits and goes as the next turn.
+        // Spec 73: Send goes into the running turn or waits, as `threads.followUp` says;
+        // Ctrl+Enter (`other`) does the other.
+        let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
+            != other.unwrap_or(false);
+        if steer
+            && let Some(steerer) = threads.steerer(&id)
+            && steerer.steer(message.clone(), attachments.clone()).await
+        {
+            return Ok(());
+        }
+        // The message waits and goes as the next turn.
         threads.queue().push(Queued {
             text: message,
             attachments,
         });
+        threads.send_waiting();
         if let Some(notify) = &threads.deps().notify {
             notify(&id);
         }
@@ -606,12 +652,50 @@ pub fn stop_turn(threads: Shared<'_>) -> Vec<String> {
     waiting
 }
 
-/// Spec 69: Lucas steers: the running turn stops and his waiting messages go at once.
+/// Spec 69, 73: Lucas sends his waiting messages now: into the running turn when the agent
+/// takes them there, otherwise the turn stops and they go at once.
 #[tauri::command]
-pub fn steer_turn(threads: Shared<'_>) {
-    if let Some(controls) = threads.controls().as_ref() {
-        controls.canceller.cancel();
+pub async fn steer_turn(threads: Shared<'_>) -> Result<(), String> {
+    let Some((id, steerer)) = threads
+        .controls()
+        .as_ref()
+        .map(|controls| (controls.id.clone(), controls.steerer.clone()))
+    else {
+        return Ok(());
+    };
+    let waiting = std::mem::take(&mut *threads.queue());
+    if waiting.is_empty() {
+        return Ok(());
     }
+    let message = waiting
+        .iter()
+        .map(|queued| queued.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let attachments: Vec<MediaFile> = waiting
+        .iter()
+        .flat_map(|queued| queued.attachments.clone())
+        .collect();
+    if steerer.steer(message, attachments).await {
+        return Ok(());
+    }
+    // Put back in front of anything sent meanwhile, in the order Lucas wrote them.
+    {
+        let mut queue = threads.queue();
+        let later = std::mem::take(&mut *queue);
+        *queue = waiting.into_iter().chain(later).collect();
+    }
+    if threads.busy() {
+        if let Some(controls) = threads.controls().as_ref() {
+            controls.canceller.cancel();
+        }
+    } else {
+        threads.send_waiting();
+    }
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
 }
 
 /// Spec 69: a waiting message is taken back, to edit or drop; its text is returned.
@@ -818,6 +902,7 @@ pub async fn switch_main_agent(
     threads: Shared<'_>,
     id: String,
     provider: String,
+    model: Option<String>,
 ) -> Result<(), String> {
     let open = threads
         .controls()
@@ -826,8 +911,13 @@ pub async fn switch_main_agent(
     if threads.busy() && open.as_deref() == Some(id.as_str()) {
         return Err("the turn is still running; stop it or wait".into());
     }
-    let session = ThreadSession::switch_main_agent(threads.deps(), &id, &provider)
-        .map_err(|error| error.to_string())?;
+    let session = ThreadSession::switch_main_agent(
+        threads.deps(),
+        &id,
+        &provider,
+        model.filter(|model| !model.is_empty()),
+    )
+    .map_err(|error| error.to_string())?;
     threads.adopt(session).await;
     if let Some(notify) = &threads.deps().notify {
         notify(&id);

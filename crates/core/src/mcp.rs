@@ -460,6 +460,17 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "read_thread",
+            "description": "Read this thread's earlier messages in full: Lucas's, the main agent's and finished workers' reports, numbered from 1 as in the thread you were handed. Use it when a message you need was left out or cut.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "from": {"type": "integer", "minimum": 1, "description": "The first message number; 1 when left out."},
+                    "to": {"type": "integer", "minimum": 1, "description": "The last message number; the latest when left out."},
+                },
+            },
+        },
+        {
             "name": "read_settings",
             "description": "The thread's settings as Harness uses them, which keys come from the project's .harness/settings.json, and where both files are.",
             "inputSchema": {"type": "object", "properties": {}},

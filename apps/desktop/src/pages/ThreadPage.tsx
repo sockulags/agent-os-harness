@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -35,7 +35,8 @@ import { WorkCard, WorkChip } from "./WorkCard";
 interface Props {
   view: ThreadView;
   /** Lucas's message with the files attached to it (spec 68). */
-  onSend(message: string, attachments: MediaFile[]): void;
+  /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
+  onSend(message: string, attachments: MediaFile[], other?: boolean): void;
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
@@ -64,7 +65,7 @@ interface Props {
   onChoice(choice: ThreadChoice): void;
   /** Spec 70: the providers that can be the main agent, to switch to mid-thread. */
   agents?: MainAgentChoice[];
-  onSwitchAgent?(provider: string): void;
+  onSwitchAgent?(provider: string, model?: string | null): void;
   /** Spec 70: the playbooks `/` offers. */
   playbooks?: PlaybookCommand[];
   /** Spec 70: a new thread with the same project and first message. */
@@ -129,6 +130,12 @@ const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me"
 
 const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
+/** Spec 73: what Enter and Ctrl+Enter do now. */
+function sendHint(view: ThreadView): string {
+  if (!view.turnRunning) return "Enter sends · Shift+Enter new line";
+  return view.followUp === "steer" ? "Enter adds to this turn · Ctrl+Enter after it" : "Enter sends after this turn · Ctrl+Enter adds to it";
+}
+
 const chip = "font-normal data-popup-open:bg-muted";
 
 /** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
@@ -138,12 +145,15 @@ function ChoiceMenus({
   onChoice,
   agents = [],
   onSwitchAgent,
+  busy = false,
 }: {
   meta: ThreadView["meta"];
   choice: MainAgentChoice | null;
   onChoice(choice: ThreadChoice): void;
   agents?: MainAgentChoice[];
-  onSwitchAgent?(provider: string): void;
+  onSwitchAgent?(provider: string, model?: string | null): void;
+  /** A turn runs, so another provider can take over only after it. */
+  busy?: boolean;
 }) {
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
@@ -168,22 +178,27 @@ function ChoiceMenus({
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
-          {onSwitchAgent && others.length > 0 && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                {/* Spec 70: another provider takes over and reads the latest messages first. */}
-                <DropdownMenuLabel>Hand the thread to</DropdownMenuLabel>
-                <DropdownMenuRadioGroup value="" onValueChange={(provider: string) => onSwitchAgent(provider)}>
-                  {others.map((agent) => (
-                    <DropdownMenuRadioItem key={agent.provider} value={agent.provider} disabled={!agent.available} title={agent.reason ?? undefined}>
-                      {providerName(agent.provider)}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-            </>
-          )}
+          {onSwitchAgent &&
+            others.map((agent) => {
+              // Spec 73: a model of another provider hands the thread over to it with that model.
+              const offered = agent.models.length > 0 ? agent.models : [{ id: "", name: "Default model" }];
+              const why = !agent.available ? (agent.reason ?? undefined) : busy ? "After this turn" : undefined;
+              return (
+                <Fragment key={agent.provider}>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup aria-label={providerName(agent.provider)}>
+                    <DropdownMenuLabel>{providerName(agent.provider)}</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup value="" onValueChange={(model: string) => onSwitchAgent(agent.provider, model || null)}>
+                      {offered.map((option) => (
+                        <DropdownMenuRadioItem key={option.id} value={option.id} disabled={!agent.available || busy} title={why}>
+                          {option.name}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
+                </Fragment>
+              );
+            })}
         </DropdownMenuContent>
       </DropdownMenu>
       <DropdownMenu>
@@ -443,6 +458,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
           {bubble}
+          {item.steered && <span className="text-[0.7rem] text-muted-foreground">Added during the turn</span>}
           <MessageTools text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
         </div>
       );
@@ -550,7 +566,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
     case "compacted":
       return (
         <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
-          Compacted · {providerName(item.provider)} goes on in a fresh session
+          {item.auto ? "Context was full" : "Compacted"} · {providerName(item.provider)} goes on in a fresh session
         </div>
       );
     case "turnEnded":
@@ -786,12 +802,14 @@ export function ThreadPage({
     observer.observe(content);
     return () => observer.disconnect();
   }, []);
-  const send = () => {
+  const send = (other = false) => {
     const typed = draft.trim();
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
-    onSend(message, pending.map((entry) => entry.file));
+    const files = pending.map((entry) => entry.file);
+    if (other && view.turnRunning) onSend(message, files, true);
+    else onSend(message, files);
     setDraft("");
     setPending([]);
     setEditing(null);
@@ -1013,7 +1031,7 @@ export function ThreadPage({
                   className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
-                  placeholder={view.turnRunning ? "Add a message; it goes when this turn ends" : "Message the main agent"}
+                  placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -1050,25 +1068,26 @@ export function ThreadPage({
                       setDraft(lastSent.text);
                       return;
                     }
-                    // Enter sends, also while a turn runs (the message waits for it); Shift+Enter is a new line.
+                    // Enter sends, also while a turn runs (spec 73: into the turn or after it, as
+                    // threads.followUp says; Ctrl+Enter does the other); Shift+Enter is a new line.
                     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                       event.preventDefault();
-                      send();
+                      send(event.ctrlKey || event.metaKey);
                     }
                   }}
                 />
                 <div className="flex items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
                   <ContextMeter view={view} onCompact={onCompact} />
-                  <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter sends · Shift+Enter new line</span>
+                  <span className="ml-auto text-[0.7rem] text-muted-foreground/70">{sendHint(view)}</span>
                   {view.turnRunning && (
                     <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
                       <IconPlayerStopFilled />
                     </Button>
                   )}
                   {(!view.turnRunning || ready) && (
-                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={send} disabled={!ready}>
+                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={() => send()} disabled={!ready}>
                       <IconArrowUp />
                     </Button>
                   )}

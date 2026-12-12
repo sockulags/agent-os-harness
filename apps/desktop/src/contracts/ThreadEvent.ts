@@ -36,7 +36,11 @@ steps?: Array<string>, } | { "type": "cardAnswer", id: string, answer: string,
 /**
  * Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
  */
-auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "context", used: number, size: number, } | { "type": "compacted", provider: string, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
+auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "context", used: number, size: number, } | { "type": "compacted", provider: string, 
+/**
+ * Spec 73: Harness did it because the context was full when Lucas sent.
+ */
+auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
 /**
  * Spec 59: what the worker does, in plain words, as the main agent named it.
  */
@@ -52,4 +56,4 @@ modelSet: boolean, } | { "type": "workerFinished", worker: string, state: Worker
 /**
  * Files a builder changed in its worktree, relative to the project.
  */
-files: Array<string>, } | { "type": "settingChanged", change: SettingChange, } | { "type": "mainAgentChanged", from: string, to: string, };
+files: Array<string>, } | { "type": "settingChanged", change: SettingChange, } | { "type": "mainAgentChanged", from: string, to: string, } | { "type": "steered", text: string, attachments: Array<MediaFile>, };
