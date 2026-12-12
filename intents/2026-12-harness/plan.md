@@ -556,3 +556,14 @@ Ground truth: `cargo test` (rule_72 tests in `crates/cli/tests/gate.rs`, `adapte
 `run_gate` tests in `crates/core`); `pnpm --dir apps/desktop test` (spec 72 cases);
 screenshots dark.
 Dependencies: U47.
+
+### U50 A fresh task list for new work
+
+Outcome: spec 74.
+Boundaries: the ledger keeps every plan; only the view drops a finished one; the gate's run
+state is unchanged.
+Acceptance: a finished list shows until Lucas's next message and is gone after it; an
+unfinished list stays.
+Ground truth: `cargo test` (`a_finished_task_list_clears_when_lucas_starts_something_new` in
+`crates/core/src/view.rs`).
+Dependencies: U48.

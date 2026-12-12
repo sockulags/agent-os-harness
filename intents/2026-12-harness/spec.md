@@ -490,6 +490,11 @@ settings page, and every change can be undone.
     rows as "Not allowed" and "Asked you", and no rows for a stage that began or a run that
     ended.
 
+74. A fresh task list for new work (Lucas, 2026-12-12). When Lucas writes after every step of
+    the main agent's task list is done, the work card drops that list, so the next piece of
+    work starts with an empty one; a list with steps left stays. The main agent is told to
+    begin a new task list for new work rather than add to a finished one.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and
