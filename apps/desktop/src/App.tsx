@@ -388,7 +388,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto" inert={pendingId !== null} aria-busy={pendingId !== null}>
+      {/* The transcript and work panel scroll independently. An outer scrollbar shifts both. */}
+      <main
+        className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
+        inert={pendingId !== null}
+        aria-busy={pendingId !== null}
+      >
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}

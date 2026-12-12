@@ -96,6 +96,7 @@ it("keeps the previous thread visible but inactive until the latest selection lo
   render(<App api={client} initial={{ kind: "thread", id: "first" }} />);
   await act(async () => loads.get("first")!());
   const main = screen.getByRole("main");
+  expect(main.classList.contains("overflow-hidden")).toBe(true);
   const title = within(main).getByRole("heading", { name: "first" });
   act(() => open("second"));
   expect(main.contains(title)).toBe(true);
