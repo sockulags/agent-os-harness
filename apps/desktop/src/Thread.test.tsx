@@ -31,6 +31,7 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     renderSrc: (id: string) => `render://localhost/${id}`,
     renderLog: async () => undefined,
     mediaSrc: (path: string) => `media://${path}`,
+    previewHtml: vi.fn(async () => "preview-id"),
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
     changeChoice: vi.fn(async () => undefined),
@@ -469,7 +470,9 @@ describe("spec 68: media in the thread", () => {
     expect(single.closest("[data-kind=media]")?.textContent).not.toContain("+");
 
     fireEvent.click(screen.getByRole("button", { name: /resume\.md/ }));
-    expect(calls.openMedia).toHaveBeenCalledWith(expect.stringContaining("resume.md"));
+    const preview = screen.getByRole("dialog", { name: "resume.md" });
+    expect(calls.openMedia).not.toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole("button", { name: "Close" }));
 
     const diff = screen.getAllByText("src/steps/AddressStep.tsx")[0]!.closest("details") as HTMLDetailsElement;
     expect(diff.textContent).toContain("+2");

@@ -21,6 +21,10 @@ attachmentMaxMb: number,
  */
 fileExtensions: Array<string>, 
 /**
+ * Maximum number of data rows shown in a CSV or TSV.
+ */
+tableRows: number, 
+/**
  * Spec 70: pasted text with at least this many lines goes as a text file instead.
  */
 pasteAsFileLines: number, };

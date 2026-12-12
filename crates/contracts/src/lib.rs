@@ -406,6 +406,9 @@ pub struct MediaSettings {
     /// Files other than images and videos that show as a row when a message names them.
     #[serde(default = "default_file_extensions")]
     pub file_extensions: Vec<String>,
+    /// Maximum number of data rows shown in a CSV or TSV.
+    #[serde(default = "default_table_rows")]
+    pub table_rows: u32,
     /// Spec 70: pasted text with at least this many lines goes as a text file instead.
     #[serde(default = "default_paste_as_file_lines")]
     pub paste_as_file_lines: u32,
@@ -450,9 +453,16 @@ fn default_attachment_max_mb() -> u32 {
     20
 }
 
+fn default_table_rows() -> u32 {
+    5000
+}
+
 fn default_file_extensions() -> Vec<String> {
     [
-        "pdf", "md", "html", "csv", "xlsx", "docx", "pptx", "zip", "txt", "log",
+        "pdf", "md", "html", "csv", "xlsx", "docx", "pptx", "zip", "txt", "log", "markdown", "htm",
+        "tsv", "mp3", "wav", "m4a", "ogg", "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "jsonc",
+        "yaml", "yml", "toml", "xml", "css", "scss", "rs", "py", "java", "c", "h", "cpp", "hpp",
+        "cs", "go", "rb", "php", "sql", "sh", "ps1",
     ]
     .map(str::to_owned)
     .to_vec()
@@ -468,6 +478,7 @@ impl Default for MediaSettings {
             folder_limit: default_folder_limit(),
             attachment_max_mb: default_attachment_max_mb(),
             file_extensions: default_file_extensions(),
+            table_rows: default_table_rows(),
             paste_as_file_lines: default_paste_as_file_lines(),
         }
     }
@@ -1520,6 +1531,8 @@ pub struct ThreadView {
     pub now: Option<String>,
     /// Spec 69: when the unfinished turn began (Lucas's message), for its running time.
     pub turn_started_at: Option<String>,
+    /// Number of data rows shown in file previews.
+    pub table_rows: u32,
     /// Spec 70: pasted text this many lines long goes as a file (`media.pasteAsFileLines`).
     pub paste_as_file_lines: u32,
     /// Spec 71: how full the main agent's context is, when its provider says.

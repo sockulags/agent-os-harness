@@ -12,12 +12,14 @@ import {
 } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ZoomPan } from "./zoom-pan";
 
 import type { FileDiff } from "../contracts/FileDiff";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
 import { cn } from "@/lib/utils";
+import { FileViewer, previewKind } from "./file-viewer";
 
 /** What media needs from the core: a URL the webview loads, and the system's own apps. */
 export interface MediaActions {
@@ -26,9 +28,11 @@ export interface MediaActions {
   reveal(path: string): void;
   /** Thumbnails in a row before "+N" (`media.thumbnails`). */
   thumbnails: number;
+  tableRows: number;
+  previewHtml(thread: string, path: string): Promise<string>;
 }
 
-const NONE: MediaActions = { src: (path) => path, open: () => undefined, reveal: () => undefined, thumbnails: 4 };
+const NONE: MediaActions = { src: (path) => path, open: () => undefined, reveal: () => undefined, thumbnails: 4, tableRows: 5000, previewHtml: async () => { throw new Error("No thread open"); } };
 
 export const MediaContext = createContext<MediaActions>(NONE);
 
@@ -101,21 +105,28 @@ function Strip({ files, total, shown, compact, onOpen }: { files: MediaFile[]; t
   );
 }
 
-/** A file that is not an image: icon, name and size. A click opens it in the system's app. */
+/** Preview supported files in place and pass the rest to the system. */
 export function FileRow({ file }: { file: MediaFile }) {
-  const { open } = useMedia();
+  const media = useMedia();
+  const kind = previewKind(file.path);
+  const [viewing, setViewing] = useState(false);
   const Icon = file.kind === "video" ? IconMovie : IconFileText;
   return (
-    <button
-      type="button"
-      title={file.path}
-      onClick={() => open(file.path)}
-      className="flex w-fit max-w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left ring-1 ring-black/[0.07] transition-colors hover:bg-muted dark:ring-white/[0.08]"
-    >
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="truncate text-sm">{fileName(file.path)}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        title={file.path}
+        onClick={() => kind ? setViewing(true) : media.open(file.path)}
+        className="flex w-fit max-w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left ring-1 ring-black/[0.07] transition-colors hover:bg-muted dark:ring-white/[0.08]"
+      >
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate text-sm">{fileName(file.path)}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>
+      </button>
+      {viewing && kind && (
+        <FileViewer path={file.path} name={fileName(file.path)} kind={kind} media={media} onClose={() => setViewing(false)} />
+      )}
+    </>
   );
 }
 
@@ -221,7 +232,9 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
           {file.kind === "video" ? (
             <video key={file.path} src={src(file.path)} controls autoPlay className="max-h-full max-w-full rounded-lg shadow-2xl" onClick={stop} />
           ) : (
-            <img src={src(file.path)} alt={fileName(file.path)} className="max-h-full max-w-full rounded-lg shadow-2xl ring-1 ring-white/10" onClick={stop} />
+            <ZoomPan key={file.path}>
+              <img src={src(file.path)} alt={fileName(file.path)} className="max-h-full max-w-full rounded-lg shadow-2xl ring-1 ring-white/10" />
+            </ZoomPan>
           )}
         </div>
         <button type="button" className={control} aria-label="Next" disabled={index === last} onClick={(event) => (stop(event), setIndex(index + 1))}>

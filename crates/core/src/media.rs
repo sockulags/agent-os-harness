@@ -42,6 +42,14 @@ pub fn mime_of(path: &Path) -> &'static str {
         Some("mp4" | "m4v") => "video/mp4",
         Some("webm") => "video/webm",
         Some("mov") => "video/quicktime",
+        Some("pdf") => "application/pdf",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("m4a") => "audio/mp4",
+        Some("ogg") => "audio/ogg",
+        Some("csv") => "text/csv",
+        Some("tsv") => "text/tab-separated-values",
+        Some("md" | "markdown" | "txt" | "log") => "text/plain",
         _ => "application/octet-stream",
     }
 }
@@ -424,13 +432,18 @@ mod tests {
     }
 
     #[test]
-    fn spec_68_loose_images_and_listed_files_share_a_group_and_code_is_left_out() {
+    fn spec_68_loose_images_and_listed_files_share_a_group_and_unlisted_code_is_left_out() {
         let project = tempfile::tempdir().unwrap();
         for name in ["shot.png", "resume.md", "main.rs", "clip.mp4"] {
             std::fs::write(project.path().join(name), b"abc").unwrap();
         }
         let text = "See shot.png, then (resume.md) and `main.rs`; also ./clip.mp4 and missing.png.";
-        let groups = find(text, project.path(), &settings());
+        let mut media = settings();
+        let defaults = find(text, project.path(), &media);
+        assert_eq!(defaults[0].files.len(), 4);
+        assert_eq!(defaults[0].files[2].kind, MediaKind::File);
+        media.file_extensions.retain(|ext| ext != "rs");
+        let groups = find(text, project.path(), &media);
         assert_eq!(groups.len(), 1);
         let kinds: Vec<_> = groups[0].files.iter().map(|file| file.kind).collect();
         assert_eq!(kinds, [MediaKind::Image, MediaKind::File, MediaKind::Video]);

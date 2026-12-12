@@ -46,6 +46,7 @@ export interface Api {
   renderSrc(id: string): string;
   renderLog(thread: string, id: string, lines: string[]): Promise<void>;
   mediaSrc(path: string): string;
+  previewHtml(thread: string, path: string): Promise<string>;
   /** Opens a file the thread shows in the system's own app. */
   openMedia(path: string): Promise<void>;
   /** Shows a file the thread shows in its folder. */
@@ -149,6 +150,7 @@ export const tauriApi: Api = {
   renderSrc: (id) => convertFileSrc(id, "render"),
   renderLog: (thread, id, lines) => call<void>("render_log", { thread, id, lines }),
   mediaSrc: (path) => convertFileSrc(path, "media"),
+  previewHtml: (thread, path) => call<string>("preview_html", { thread, path }),
   openMedia: (path) => call<void>("open_media", { path }),
   revealMedia: (path) => call<void>("reveal_media", { path }),
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),

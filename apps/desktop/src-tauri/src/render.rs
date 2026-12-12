@@ -39,6 +39,22 @@ impl Allowed {
         }
     }
 
+    pub fn check_thread(&self, thread: &str) -> Result<(), String> {
+        if thread.is_empty() || self.current().thread != thread {
+            return Err("thread is not open".into());
+        }
+        Ok(())
+    }
+
+    pub fn allow(&self, thread: &str, id: &str) -> Result<(), String> {
+        let mut current = self.current();
+        if thread.is_empty() || current.thread != thread {
+            return Err("thread is not open".into());
+        }
+        current.ids.insert(id.to_owned());
+        Ok(())
+    }
+
     pub fn thread_for(&self, id: &str) -> Option<String> {
         let current = self.current();
         current.ids.contains(id).then(|| current.thread.clone())
@@ -93,6 +109,7 @@ mod tests {
     fn spec_76_scheme_keeps_other_pages_private_and_serves_chart_offline() {
         let allowed = Allowed::default();
         let request = |uri| Request::builder().uri(uri).body(Vec::new()).unwrap();
+        assert!(allowed.allow("other", "private").is_err());
         assert!(serve(&allowed, &request("render://localhost/private")).is_none());
         for uri in [
             "render://lib/chart.js",

@@ -199,6 +199,7 @@ export const SAMPLE_THREAD: ThreadView = {
   turnStartedAt: "2026-12-10T14:01:00.000Z",
   thumbnails: 4,
   renderMaxHeight: 1200,
+  tableRows: 5000,
   pasteAsFileLines: 40,
   context: { used: 84000, size: 200000 },
   interrupted: false,

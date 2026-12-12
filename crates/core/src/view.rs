@@ -720,6 +720,7 @@ pub fn thread_view(
         live: None,
         now,
         turn_started_at,
+        table_rows: MediaSettings::default().table_rows,
         paste_as_file_lines: MediaSettings::default().paste_as_file_lines,
         context,
         interrupted,
