@@ -178,21 +178,26 @@ impl Versions {
         Ok(())
     }
 
-    pub fn check_target(
+    pub fn check_targets(
         &self,
         def: &ProviderDefinition,
         action: VersionAction,
-    ) -> Option<ProviderDefinition> {
+    ) -> Vec<ProviderDefinition> {
+        let mut targets = Vec::new();
         if let Some(active) = self.0.get(&key(def)).and_then(|h| h.active.as_ref())
             && active.launch.is_none()
         {
-            return Some(at(def, &active.version));
+            targets.push(at(def, &active.version));
         }
         let view = self.view(def);
-        (!view.pinned
+        if !view.pinned
+            && !targets.contains(def)
             && (view.state == VersionState::Pending
-                || (action == VersionAction::Sync && view.state == VersionState::Failed)))
-            .then(|| def.clone())
+                || (action == VersionAction::Sync && view.state == VersionState::Failed))
+        {
+            targets.push(def.clone());
+        }
+        targets
     }
 
     pub fn view(&self, def: &ProviderDefinition) -> ProviderVersion {
@@ -278,9 +283,9 @@ impl Versions {
         launch: &ProviderDefinition,
         report: ProviderReport,
         date: &str,
-    ) {
+    ) -> bool {
         if report.provider != def.id || report.launch_id.as_ref() != Some(&launch_id(launch)) {
-            return;
+            return false;
         }
         let checked = Checked {
             launch: Some(launch.clone()),
@@ -311,7 +316,7 @@ impl Versions {
                 h.pinned = false;
             }
             h.failed = Some(checked);
-            return;
+            return false;
         }
         if h.failed
             .as_ref()
@@ -324,6 +329,7 @@ impl Versions {
         } else {
             h.candidate = Some(checked);
         }
+        true
     }
 
     pub fn change(
@@ -394,12 +400,15 @@ mod tests {
         let new = at(&old, "9.9.9");
         let mut v = Versions::default();
         v.record(&old, &old, report(&old), "yesterday");
-        assert!(v.check_target(&old, Background).is_none());
-        assert!(v.check_target(&old, Sync).is_none());
-        assert!(v.check_target(&new, Background).is_some());
+        assert!(v.check_targets(&old, Background).is_empty());
+        assert!(v.check_targets(&old, Sync).is_empty());
+        assert_eq!(
+            v.check_targets(&new, Background),
+            std::slice::from_ref(&new)
+        );
         v.change(&new, Pin).unwrap();
-        assert!(v.check_target(&new, Background).is_none());
-        assert!(v.check_target(&new, Sync).is_none());
+        assert!(v.check_targets(&new, Background).is_empty());
+        assert!(v.check_targets(&new, Sync).is_empty());
         v.change(&new, Unpin).unwrap();
         v.save(home.path()).unwrap();
         let defs = std::slice::from_ref(&new);
@@ -411,8 +420,8 @@ mod tests {
         v.record(&new, &new, failed, "today");
         assert_eq!(v.view(&new).state, VersionState::Failed);
         assert!(v.change(&new, Activate).is_err());
-        assert!(v.check_target(&new, Background).is_none());
-        assert!(v.check_target(&new, Sync).is_some());
+        assert!(v.check_targets(&new, Background).is_empty());
+        assert_eq!(v.check_targets(&new, Sync), std::slice::from_ref(&new));
         assert_eq!(v.snapshot(defs).1.unwrap().providers, [report(&old)]);
         v.record(&new, &new, report(&new), "today");
         assert_eq!(v.view(&new).state, VersionState::Verified);
@@ -455,15 +464,45 @@ mod tests {
         let node = adapters::resolve(home.path(), defs).remove(0);
         assert_eq!(node.command, "node");
         let mut v = Versions::load(home.path(), defs, None).unwrap();
-        assert!(v.check_target(&def, Background).is_some());
+        assert_eq!(
+            v.check_targets(&def, Background),
+            std::slice::from_ref(&def)
+        );
         assert!(v.snapshot(defs).1.is_none());
         v.record(&def, &node, report(&node), "today");
         v.save(home.path()).unwrap();
         let v = Versions::load(home.path(), defs, None).unwrap();
-        assert!(v.check_target(&def, Background).is_none());
+        assert!(v.check_targets(&def, Background).is_empty());
         let (launches, matrix) = v.snapshot(defs);
         assert_eq!(launches, std::slice::from_ref(&node));
         assert_eq!(matrix.unwrap().providers, [report(&node)]);
+    }
+
+    #[test]
+    fn one_sync_rechecks_the_installed_active_launch_then_verifies_the_new_target() {
+        for action in [Sync, Background] {
+            let home = tempfile::tempdir().unwrap();
+            let old = crate::providers::builtin().remove(0);
+            let new = at(&old, "9.9.9");
+            let defs = std::slice::from_ref(&new);
+            let mut v = Versions::default();
+            v.record(&old, &old, report(&old), "yesterday");
+            install_adapter(home.path(), &old);
+            v.revalidate(home.path(), defs);
+
+            let mut checked = Vec::new();
+            for target in v.check_targets(&new, action) {
+                let launch =
+                    adapters::resolve(home.path(), std::slice::from_ref(&target)).remove(0);
+                assert!(v.record(&target, &launch, report(&launch), "today"));
+                checked.push(target);
+            }
+            assert_eq!(checked, [old.clone(), new.clone()]);
+            assert_eq!(v.view(&new).state, VersionState::Verified);
+            assert_eq!(v.active_launch(&new), old);
+            assert_eq!(v.snapshot(defs).0[0].command, "node");
+            assert!(v.check_targets(&new, action).is_empty());
+        }
     }
 
     #[test]
@@ -482,7 +521,7 @@ mod tests {
         assert_eq!(v.snapshot(defs).0, std::slice::from_ref(&old));
         v.revalidate(home.path(), defs);
         assert!(v.snapshot(defs).1.is_none());
-        assert_eq!(v.check_target(&new, Sync).as_ref(), Some(&old));
+        assert_eq!(v.check_targets(&new, Sync), std::slice::from_ref(&old));
         let node = adapters::resolve(home.path(), std::slice::from_ref(&old)).remove(0);
         v.record(&old, &node, report(&old), "today");
         assert!(v.snapshot(defs).1.is_none());
@@ -491,7 +530,7 @@ mod tests {
         assert_eq!(v.snapshot(defs).0, [node]);
         v.change(&new, Unpin).unwrap();
         assert!(v.change(&new, Activate).is_err());
-        assert_eq!(v.check_target(&new, Sync), Some(new));
+        assert_eq!(v.check_targets(&new, Sync), [new]);
     }
 
     #[test]
@@ -527,7 +566,10 @@ mod tests {
         let defs = std::slice::from_ref(&changed);
         let matrix = probe::with_report(None, report(&original), defs);
         let v = Versions::load(home.path(), defs, Some(matrix)).unwrap();
-        assert!(v.check_target(&changed, Background).is_some());
+        assert_eq!(
+            v.check_targets(&changed, Background),
+            std::slice::from_ref(&changed)
+        );
     }
 
     #[test]
@@ -552,7 +594,10 @@ mod tests {
             let defs = std::slice::from_ref(&def);
             let m = probe::with_report(None, r, defs);
             let v = Versions::load(home.path(), defs, Some(m)).unwrap();
-            assert!(v.check_target(&def, Background).is_some());
+            assert_eq!(
+                v.check_targets(&def, Background),
+                std::slice::from_ref(&def)
+            );
         }
     }
 
@@ -573,7 +618,10 @@ mod tests {
         assert_eq!(v.view(&old).state, VersionState::Current);
         let v = Versions::load(home.path(), std::slice::from_ref(&new), None).unwrap();
         assert_eq!(v.active_launch(&new), old);
-        assert!(v.check_target(&new, Background).is_some());
+        assert_eq!(
+            v.check_targets(&new, Background),
+            std::slice::from_ref(&new)
+        );
     }
 
     #[test]

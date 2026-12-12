@@ -1448,27 +1448,30 @@ impl Threads {
                 return Err("Unknown provider".into());
             }
             for def in selected {
-                let checked = match action {
-                    Some(action) => {
-                        let Some(target) = catalog.versions.check_target(def, action) else {
-                            continue;
-                        };
-                        target
-                    }
-                    None => catalog.versions.active_launch(def),
+                let targets = match action {
+                    Some(action) => catalog.versions.check_targets(def, action),
+                    None => vec![catalog.versions.active_launch(def)],
                 };
                 let log = |line: &str| {
                     let _ = app.emit(PROBE_PROGRESS, line.to_owned());
                 };
-                let launch =
-                    harness_core::adapters::resolve(&deps.home, std::slice::from_ref(&checked))
-                        .remove(0);
-                let report =
-                    probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
-                catalog
-                    .versions
-                    .record(&checked, &launch, report, &harness_core::matrix::today());
-                self.publish(app, &catalog, &deps.home)?;
+                for checked in targets {
+                    let launch =
+                        harness_core::adapters::resolve(&deps.home, std::slice::from_ref(&checked))
+                            .remove(0);
+                    let report =
+                        probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
+                    let passed = catalog.versions.record(
+                        &checked,
+                        &launch,
+                        report,
+                        &harness_core::matrix::today(),
+                    );
+                    self.publish(app, &catalog, &deps.home)?;
+                    if !passed {
+                        break;
+                    }
+                }
             }
         }
         Ok(self.deps().probe)
