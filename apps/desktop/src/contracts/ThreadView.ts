@@ -50,6 +50,10 @@ now: string | null,
  */
 turnStartedAt: string | null, 
 /**
+ * Number of data rows shown in file previews.
+ */
+tableRows: number, 
+/**
  * Spec 70: pasted text this many lines long goes as a file (`media.pasteAsFileLines`).
  */
 pasteAsFileLines: number, 

@@ -302,6 +302,7 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
     view.render_max_height = deps.settings.media.render_max_height;
     view.thumbnails = deps.settings.media.thumbnails;
     view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
+    view.table_rows = deps.settings.media.table_rows;
     crate::view::mark_stalled(
         &mut view,
         crate::clock::now_millis(),
@@ -1820,6 +1821,7 @@ impl ThreadSession {
         view.render_max_height = self.deps.settings.media.render_max_height;
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
+        view.table_rows = self.deps.settings.media.table_rows;
         view.live = lock_words(&self.words).clone();
         crate::view::mark_stalled(
             &mut view,

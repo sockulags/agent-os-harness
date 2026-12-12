@@ -99,6 +99,7 @@ export const previewApi: Api = {
   renderSrc: (id: string) => `render://localhost/${id}`,
   renderLog: async () => undefined,
   mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,
+  previewHtml: async () => "preview-id",
   openMedia: async () => undefined,
   revealMedia: async () => undefined,
   changeChoice: async (_id, choice) => {

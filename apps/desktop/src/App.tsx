@@ -65,6 +65,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const media = useMemo(
     () => ({
       src: (path: string) => api.mediaSrc(path),
+      previewHtml: (thread: string, path: string) => api.previewHtml(thread, path),
       open: (path: string) => void api.openMedia(path).catch((failure: unknown) => setError(message(failure))),
       reveal: (path: string) => void api.revealMedia(path).catch((failure: unknown) => setError(message(failure))),
     }),

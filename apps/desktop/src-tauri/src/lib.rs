@@ -205,6 +205,7 @@ pub fn run() {
             threads::render_log,
             media::save_attachment,
             media::open_media,
+            media::preview_html,
             media::reveal_media,
             settings_page::settings_page,
             settings_page::preferences,

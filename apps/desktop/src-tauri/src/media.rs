@@ -15,17 +15,21 @@ pub const SCHEME: &str = "media";
 
 /// The paths the webview may load or open.
 #[derive(Default)]
-pub struct Allowed(Mutex<HashSet<PathBuf>>);
+pub struct Allowed {
+    shown: Mutex<HashSet<PathBuf>>,
+    attached: Mutex<HashSet<PathBuf>>,
+}
 
 impl Allowed {
     fn paths(&self) -> std::sync::MutexGuard<'_, HashSet<PathBuf>> {
-        self.0
+        self.shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn allow_view(&self, view: &ThreadView) {
         let mut paths = self.paths();
+        paths.clear();
         let mut stack: Vec<&ThreadItem> = view.items.iter().collect();
         for worker in &view.workers {
             stack.extend(worker.items.iter());
@@ -48,12 +52,21 @@ impl Allowed {
     }
 
     fn allow(&self, file: &MediaFile) {
-        self.paths().insert(PathBuf::from(&file.path));
+        self.attached
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(PathBuf::from(&file.path));
     }
 
     fn check(&self, path: &str) -> Result<PathBuf, String> {
         let path = PathBuf::from(path);
-        if self.paths().contains(&path) {
+        if self.paths().contains(&path)
+            || self
+                .attached
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .contains(&path)
+        {
             Ok(path)
         } else {
             Err(format!("{} is not shown in the thread", path.display()))
@@ -110,9 +123,28 @@ pub fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>>
         return status(StatusCode::NOT_FOUND, "the file is gone");
     };
     let length = bytes.len() as u64;
-    let builder = Response::builder()
-        .header(header::CONTENT_TYPE, harness_core::media::mime_of(&path))
+    let mime = harness_core::media::mime_of(&path);
+    let mut builder = Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .header(header::ACCEPT_RANGES, "bytes");
+    if mime != "application/pdf" {
+        builder = builder.header(
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; frame-ancestors 'none'",
+        );
+    }
+    if let Some(origin) = request
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        && (matches!(origin, "http://tauri.localhost" | "tauri://localhost")
+            || cfg!(debug_assertions) && origin == "http://localhost:5173")
+    {
+        builder = builder
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin)
+            .header(header::VARY, "Origin");
+    }
     let wanted = request
         .headers()
         .get(header::RANGE)
@@ -170,6 +202,37 @@ pub fn save_attachment(
     .map_err(|error| error.to_string())?;
     allowed.allow(&file);
     Ok(file)
+}
+
+/// Only the isolated render protocol may execute an HTML attachment.
+#[tauri::command]
+pub async fn preview_html(
+    allowed: State<'_, Allowed>,
+    renders: State<'_, crate::render::Allowed>,
+    threads: State<'_, std::sync::Arc<Threads>>,
+    thread: String,
+    path: String,
+) -> Result<String, String> {
+    renders.check_thread(&thread)?;
+    let file = allowed.check(&path)?;
+    if !file
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+    {
+        return Err("Not an HTML file".into());
+    }
+    let deps = threads.deps();
+    let base = file.parent().ok_or("Missing parent folder")?;
+    let id = harness_core::renders::store(
+        &deps.home,
+        &thread,
+        base,
+        None,
+        Some(&path),
+        &deps.settings.media,
+    )?;
+    renders.allow(&thread, &id)?;
+    Ok(id)
 }
 
 fn launch(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
@@ -288,6 +351,47 @@ mod tests {
 
         let refused = serve(&allowed, &request(&encode(&hidden), None));
         assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn spec_76_files_require_a_named_path_and_only_the_app_can_read_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let allowed = Allowed::default();
+        for (name, mime) in [
+            ("report.PDF", "application/pdf"),
+            ("prices.csv", "text/csv"),
+            ("prices.tsv", "text/tab-separated-values"),
+            ("audio.mp3", "audio/mpeg"),
+            ("audio.m4a", "audio/mp4"),
+            ("audio.wav", "audio/wav"),
+            ("audio.ogg", "audio/ogg"),
+            ("notes.md", "text/plain"),
+            ("code.ts", "application/octet-stream"),
+            ("page.html", "application/octet-stream"),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, b"example").unwrap();
+            let mut req = request(&encode(&path), None);
+            assert_eq!(serve(&allowed, &req).status(), StatusCode::FORBIDDEN);
+            allowed.paths().insert(path);
+            req.headers_mut()
+                .insert(header::ORIGIN, "null".parse().unwrap());
+            let response = serve(&allowed, &req);
+            assert_eq!(response.headers()[header::CONTENT_TYPE], mime);
+            assert!(
+                !response
+                    .headers()
+                    .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            );
+            req.headers_mut()
+                .insert(header::ORIGIN, "http://tauri.localhost".parse().unwrap());
+            let response = serve(&allowed, &req);
+            assert_eq!(
+                response.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN],
+                "http://tauri.localhost"
+            );
+            assert_eq!(response.body(), b"example");
+        }
     }
 
     #[test]

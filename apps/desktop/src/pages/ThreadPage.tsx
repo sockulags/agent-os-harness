@@ -41,7 +41,7 @@ interface Props {
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
-  media: Omit<MediaActions, "thumbnails">;
+  media: Omit<MediaActions, "thumbnails" | "tableRows">;
   /** Stops the turn; the messages that waited for it come back for the composer. */
   onStop(): Promise<string[]>;
   /** Spec 69: stops the turn so the waiting messages go now. */
@@ -757,7 +757,7 @@ export function ThreadPage({
   };
   const [pending, setPending] = useState<Pending[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
-  const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails }), [media, view.thumbnails]);
+  const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
   // Spec 68: each file is saved as it is added, so sending only names files already on disk.
   const attach = (files: File[]) => {
     setAttachError(null);

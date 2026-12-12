@@ -31,6 +31,7 @@ function api(overrides: Partial<Api> = {}): Api {
     renderSrc: (id: string) => `render://localhost/${id}`,
     renderLog: async () => undefined,
     mediaSrc: (path: string) => `media://${path}`,
+    previewHtml: vi.fn(async () => "preview-id"),
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
     changeChoice: async () => undefined,
