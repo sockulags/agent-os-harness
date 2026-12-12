@@ -23,6 +23,7 @@ pub mod settings;
 pub mod settings_change;
 pub mod sidebar;
 pub mod update;
+pub mod versions;
 pub mod view;
 pub mod workers;
 pub mod worktree;

@@ -111,6 +111,23 @@ describe("providers (spec 65)", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("keeps the active version visible while syncing and offers a verified switch", async () => {
+    const versions = [{ provider: "codex", active: "1.0.0", target: "2.0.0", previous: null, pinned: false, canPin: true, state: "verified", problem: null }] as const;
+    const providerVersions = vi.fn(async () => [...versions]);
+    let finish: (matrix: typeof SAMPLE_MATRIX) => void = () => undefined;
+    const background = new Promise<typeof SAMPLE_MATRIX>((resolve) => (finish = resolve));
+    const syncProviders = vi.fn(async () => SAMPLE_MATRIX).mockReturnValueOnce(background);
+    render(<App api={api(SAMPLE_MATRIX, { providerVersions, syncProviders })} initial={providers} />);
+    expect(syncProviders).toHaveBeenCalledWith(null, "background");
+    expect(await screen.findByText("Active 1.0.0")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use 2.0.0" })).toHaveProperty("disabled", true);
+    finish(SAMPLE_MATRIX);
+    await screen.findByRole("list", { name: "Problems for Codex" });
+    fireEvent.click(screen.getByRole("button", { name: "Use 2.0.0" }));
+    expect(syncProviders).toHaveBeenCalledWith("codex", "activate");
+    expect(screen.getByText("Active 1.0.0")).toBeTruthy();
+  });
+
   it("probes one provider from its group, shows its progress and then the new result", async () => {
     let finish: (matrix: typeof SAMPLE_MATRIX) => void = () => undefined;
     let progress: (line: string) => void = () => undefined;

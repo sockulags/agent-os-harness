@@ -11,6 +11,7 @@ use harness_contracts::{
     ResourceKind, Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow,
     ThreadStatus, ThreadView, Trust,
 };
+use harness_contracts::{ProviderVersion, VersionAction};
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
 use harness_core::run_gate::RunHub;
@@ -18,6 +19,7 @@ use harness_core::session::{
     self, Canceller, CardAnswerer, ChoiceSlot, SessionDeps, Steerer, ThreadSession,
     main_agent_choices,
 };
+use harness_core::versions::Versions;
 use harness_core::workers::Workers;
 use harness_core::{paths, probe, providers, sidebar};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -113,9 +115,10 @@ impl Controls {
 }
 
 pub struct Threads {
-    /// Shared by every session; the probe in it changes when Lucas runs the probe again.
     deps: Mutex<SessionDeps>,
-    probing: AtomicBool,
+    probing: tokio::sync::Mutex<()>,
+    targets: Vec<ProviderDefinition>,
+    versions: Mutex<Versions>,
     sessions: Mutex<HashMap<String, Arc<Controls>>>,
     admission: tokio::sync::Mutex<()>,
     /// A paused thread keeps its own messages when another thread is opened.
@@ -141,8 +144,7 @@ fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, Str
 }
 
 fn read_probe() -> Option<CapabilityMatrix> {
-    let text = std::fs::read_to_string(paths::latest_probe()?).ok()?;
-    serde_json::from_str(&text).ok()
+    crate::read_matrix(&paths::latest_probe()?).ok().flatten()
 }
 
 impl Threads {
@@ -166,9 +168,18 @@ impl Threads {
                 },
             );
         });
-        let providers = read_providers(&home)?;
+        let targets = read_providers(&home)?;
+        let versions = Versions::load(&home, &targets, read_probe())?;
+        let (providers, probe) = versions.snapshot(&targets);
         // Spec 72: npm adapters are installed once, in the background; until then npx runs them.
-        let (install_home, install_providers) = (home.clone(), providers.clone());
+        let install_home = home.clone();
+        let mut install_providers = providers.clone();
+        install_providers.extend(
+            targets
+                .iter()
+                .filter(|def| !providers.contains(def) && !versions.view(def).pinned)
+                .cloned(),
+        );
         tauri::async_runtime::spawn_blocking(move || {
             for problem in
                 harness_core::adapters::install_missing(&install_home, &install_providers)
@@ -176,20 +187,26 @@ impl Threads {
                 eprintln!("{problem}");
             }
         });
-        Ok(Self::new(SessionDeps {
-            providers,
-            home,
-            settings,
-            probe: read_probe(),
-            mcp: Arc::new(mcp),
-            notify: Some(notify),
-            live: Some(live),
-        }))
+        Ok(Self::new(
+            SessionDeps {
+                providers,
+                home,
+                settings,
+                probe,
+                mcp: Arc::new(mcp),
+                notify: Some(notify),
+                live: Some(live),
+            },
+            targets,
+            versions,
+        ))
     }
 
-    fn new(deps: SessionDeps) -> Self {
+    fn new(deps: SessionDeps, targets: Vec<ProviderDefinition>, versions: Versions) -> Self {
         Self {
-            probing: AtomicBool::new(false),
+            probing: tokio::sync::Mutex::new(()),
+            targets,
+            versions: Mutex::new(versions),
             deps: Mutex::new(deps),
             sessions: Mutex::default(),
             admission: Default::default(),
@@ -1244,43 +1261,133 @@ async fn answer_card_in(
     Ok(())
 }
 
-/// Probes every provider again, or only `provider` (spec 65), and keeps the result for the main
-/// agent picker. Each line of progress reaches the UI as `probe-progress`.
+#[tauri::command]
+pub fn provider_versions(threads: Shared<'_>) -> Vec<ProviderVersion> {
+    let versions = threads
+        .versions
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    threads
+        .targets
+        .iter()
+        .map(|def| versions.view(def))
+        .collect()
+}
+
+#[tauri::command]
+pub fn probe_matrix(threads: Shared<'_>) -> Option<CapabilityMatrix> {
+    threads
+        .deps
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .probe
+        .clone()
+}
+
+#[tauri::command]
+pub async fn sync_providers(
+    app: AppHandle,
+    threads: Shared<'_>,
+    provider: Option<String>,
+    action: VersionAction,
+) -> Result<Option<CapabilityMatrix>, String> {
+    threads.update_versions(&app, provider, Some(action)).await
+}
+
 #[tauri::command]
 pub async fn run_probe(
     app: AppHandle,
     threads: Shared<'_>,
     provider: Option<String>,
 ) -> Result<CapabilityMatrix, String> {
-    if threads.probing.swap(true, Ordering::SeqCst) {
-        return Err("a probe is already running".into());
-    }
-    let deps = threads.deps();
-    let log = move |line: &str| {
-        let _ = app.emit(PROBE_PROGRESS, line.to_owned());
-    };
-    let capability = match provider {
-        None => probe::probe_all(&deps.providers, &deps.settings.probe, &deps.mcp, &log).await,
-        Some(id) => match deps.providers.iter().find(|definition| definition.id == id) {
-            Some(definition) => {
-                let report =
-                    probe::probe_provider(definition, &deps.settings.probe, &deps.mcp, &log).await;
-                probe::with_report(deps.probe.clone(), report, &deps.providers)
-            }
-            None => {
-                threads.probing.store(false, Ordering::SeqCst);
-                return Err(format!("Harness knows no provider named {id}"));
-            }
-        },
-    };
-    threads.probing.store(false, Ordering::SeqCst);
-    probe::save_latest(&capability)?;
     threads
-        .deps
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .probe = Some(capability.clone());
-    Ok(capability)
+        .update_versions(&app, provider, None)
+        .await?
+        .ok_or_else(|| "No providers to check".into())
+}
+
+impl Threads {
+    fn publish(
+        &self,
+        app: &AppHandle,
+        versions: &Versions,
+        home: &std::path::Path,
+    ) -> Result<(), String> {
+        versions.save(home)?;
+        let (providers, probe) = versions.snapshot(&self.targets);
+        {
+            let mut deps = self
+                .deps
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            deps.providers = providers;
+            deps.probe = probe;
+        }
+        *self
+            .versions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = versions.clone();
+        let _ = app.emit("provider-versions-changed", ());
+        Ok(())
+    }
+
+    async fn update_versions(
+        &self,
+        app: &AppHandle,
+        provider: Option<String>,
+        action: Option<VersionAction>,
+    ) -> Result<Option<CapabilityMatrix>, String> {
+        let _guard = self
+            .probing
+            .try_lock()
+            .map_err(|_| "a probe is already running")?;
+        let deps = self.deps();
+        let mut versions = self
+            .versions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let selected = self
+            .targets
+            .iter()
+            .filter(|def| provider.as_ref().is_none_or(|id| id == &def.id));
+        if let Some(action) = action
+            && !matches!(action, VersionAction::Sync | VersionAction::Background)
+        {
+            let def = selected
+                .clone()
+                .next()
+                .filter(|_| provider.is_some())
+                .ok_or("Select one provider")?;
+            versions.change(def, action)?;
+            self.publish(app, &versions, &deps.home)?;
+        } else {
+            if selected.clone().next().is_none() {
+                return Err("Unknown provider".into());
+            }
+            for def in selected {
+                if action.is_some_and(|a| !versions.needs_check(def, a)) {
+                    continue;
+                }
+                let log = |line: &str| {
+                    let _ = app.emit(PROBE_PROGRESS, line.to_owned());
+                };
+                let checked = if action.is_none() {
+                    versions.active_launch(def)
+                } else {
+                    def.clone()
+                };
+                let launch =
+                    harness_core::adapters::resolve(&deps.home, std::slice::from_ref(&checked))
+                        .remove(0);
+                let report =
+                    probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
+                versions.record(&checked, report, &harness_core::matrix::today());
+                self.publish(app, &versions, &deps.home)?;
+            }
+        }
+        Ok(self.deps().probe)
+    }
 }
 
 /// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
@@ -1571,7 +1678,7 @@ mod queue_tests {
             notify: None,
             live: None,
         };
-        let threads = Threads::new(deps.clone());
+        let threads = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
         let open = |title| {
             let thread = deps.store().create(title, "fake", None).unwrap();
             ThreadSession::open(deps.clone(), &thread.meta().id).unwrap()

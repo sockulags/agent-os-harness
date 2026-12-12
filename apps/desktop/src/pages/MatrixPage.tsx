@@ -1,3 +1,5 @@
+import type { ProviderVersion } from "../contracts/ProviderVersion";
+import type { VersionAction } from "../contracts/VersionAction";
 import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
 import type { CheckStatus } from "../contracts/CheckStatus";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -220,7 +222,47 @@ export interface ProbeRun {
   error: string | null;
 }
 
+const VERSION_LABEL = {
+  current: "Up to date", pending: "Awaiting check", verified: "Ready to switch", failed: "Check failed",
+};
+
+function AdapterVersions({ versions, busy, onChange }: {
+  versions: ProviderVersion[];
+  busy: boolean;
+  onChange(provider: string | null, action: VersionAction): void;
+}) {
+  if (!versions.length) return null;
+  return (
+    <Panel className="gap-4 px-5">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-heading font-semibold">Adapter versions</h3>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(null, "sync")}>Sync all</Button>
+      </header>
+      <p className="text-sm text-muted-foreground">Sync checks the version configured by Harness or providers.json. Switching affects new sessions. Pinned adapters skip sync.</p>
+      {versions.map((v) => (
+        <div key={v.provider} className="flex flex-wrap items-center gap-2 border-t pt-3 text-sm">
+          <div className="mr-auto flex flex-col gap-1">
+            <strong>{providerName(v.provider)}</strong>
+            <div className="flex flex-wrap gap-x-3 text-muted-foreground">
+              <span>{v.active ? `Active ${v.active}` : "No verified version"}</span>
+              <span>{v.target === "Installed" ? "Managed externally" : `Target ${v.target}`}</span>
+              <span>{v.pinned ? "Pinned" : VERSION_LABEL[v.state]}</span>
+            </div>
+            {v.problem && <ErrorText>{v.problem}</ErrorText>}
+          </div>
+          {v.canPin && <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(v.provider, v.pinned ? "unpin" : "pin")}>{v.pinned ? "Unpin" : "Pin"}</Button>}
+          {v.previous && <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(v.provider, "rollback")}>Roll back to {v.previous}</Button>}
+          {v.state === "verified" && !v.pinned && <Button size="sm" disabled={busy} onClick={() => onChange(v.provider, "activate")}>Use {v.target}</Button>}
+          <Button size="sm" variant="outline" disabled={busy || v.pinned} aria-label={`Sync ${providerName(v.provider)}`} onClick={() => onChange(v.provider, "sync")}>Sync</Button>
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
 interface Props {
+  versions?: ProviderVersion[];
+  onVersion?(provider: string | null, action: VersionAction): void;
   loaded: Loaded;
   probe: ProbeRun;
   /** Probes one provider, or all of them with null. */
@@ -250,11 +292,13 @@ function ProbeAll({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(provider:
   );
 }
 
-export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined }: Props) {
+export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion }: Props) {
+  const adapters = onVersion && <AdapterVersions versions={versions} busy={probe.running} onChange={onVersion} />;
   if (loaded.state === "loading") return null;
   if (loaded.state === "error") {
     return (
       <Page title="Providers">
+        {adapters}
         <p className="text-sm text-muted-foreground">Could not read the last probe: {loaded.message}</p>
         <ProbeAll probe={probe} onRunProbe={onRunProbe} />
       </Page>
@@ -264,6 +308,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   if (!matrix || matrix.providers.length === 0) {
     return (
       <Page title="Providers">
+        {adapters}
         <Panel className="px-5">
           <p className="text-sm text-muted-foreground">No probe yet.</p>
         </Panel>
@@ -273,6 +318,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   }
   return (
     <Page title="Providers" description={`Last probe ${matrix.date}`}>
+      {adapters}
       {matrix.providers.map((report) => (
         <Provider
           key={report.provider}

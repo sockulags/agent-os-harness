@@ -586,6 +586,16 @@ settings page, and every change can be undone.
     local drafts and a return notice. A pause preserves pending guidance and allows manual edits.
     Resume reconciles the checkout. Refuse undo when the accepted change cannot be isolated.
 
+## Behavior: provider versions
+
+80. Open with the last verified launch and its matching report. Check new configured adapters
+    in the background. Keep an existing verified version until the user switches. A candidate
+    must pass the same gate and MCP requirements as a main agent.
+81. Sync one or all configured adapters, skipping pinned and already verified versions.
+    Retry failed checks on explicit sync. Allow pinning and rollback for exact npm versions.
+    External executables follow the local installation. A changed launch configuration must
+    not inherit approval from another one.
+
 ## Phase 4. Parallel threads
 
 82. Start up to `threads.maxParallel` active desktop threads (default three, minimum one).

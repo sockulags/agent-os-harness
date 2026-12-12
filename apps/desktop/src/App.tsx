@@ -18,6 +18,8 @@ import type { ThreadView } from "./contracts/ThreadView";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn } from "./lib/utils";
+import type { ProviderVersion } from "./contracts/ProviderVersion";
+import type { VersionAction } from "./contracts/VersionAction";
 import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
@@ -46,6 +48,8 @@ function SoftLight() {
 }
 
 export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
+  const [versions, setVersions] = useState<ProviderVersion[]>([]);
+  const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
   const [threads, setThreads] = useState<ThreadRow[]>([]);
@@ -207,12 +211,44 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     };
   }, [onResources, sampleResources]);
 
+  const refreshVersions = useCallback(() => {
+    api.providerVersions?.().then(setVersions, (failure: unknown) =>
+      setProbe((run) => ({ ...run, error: message(failure) })));
+  }, [api]);
+
+  const syncVersions = useCallback((provider: string | null, action: VersionAction) => {
+    if (!api.syncProviders) return;
+    setProbe({ running: true, provider: null, lines: ["Checking adapter versions…"], error: null });
+    const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [line] })));
+    api.syncProviders(provider, action).then((loaded) => {
+      setMatrix({ state: "ready", matrix: loaded });
+      setProbe({ running: false, provider: null, lines: [], error: null });
+      api.mainAgents().then(setChoices, () => setChoices([]));
+    }, (failure: unknown) => setProbe((run) => ({ ...run, running: false, error: message(failure) })))
+      .finally(() => { stop(); refreshVersions(); });
+  }, [api, refreshVersions]);
+
+  useEffect(() => {
+    refreshVersions();
+    const stop = api.onVersionsChanged?.(() => {
+      refreshVersions();
+      api.mainAgents().then(setChoices, () => setChoices([]));
+      api.probeMatrix().then((matrix) => setMatrix({ state: "ready", matrix }), () => undefined);
+    });
+    if (!syncStarted.current) {
+      syncStarted.current = true;
+      syncVersions(null, "background");
+    }
+    return stop;
+  }, [api, refreshVersions, syncVersions]);
+
   const runProbe = (provider: string | null) => {
     setProbe({ running: true, provider, lines: [], error: null });
     const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [...run.lines, line] })));
     api.runProbe(provider).then(
       (loaded) => {
         stop();
+        refreshVersions();
         setMatrix({ state: "ready", matrix: loaded });
         setProbe({ running: false, provider: null, lines: [], error: null });
         api.mainAgents().then(setChoices, () => setChoices([]));
@@ -438,6 +474,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             <MatrixPage
               loaded={matrix}
               probe={probe}
+              versions={versions}
+              onVersion={syncVersions}
               onRunProbe={runProbe}
               choices={choices}
               onPicker={(key, value) => {
