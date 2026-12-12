@@ -91,6 +91,7 @@ describe("providers (spec 65)", () => {
     expect(within(claude).queryByRole("list", { name: "Problems for Claude" })).toBeNull();
 
     const codex = screen.getByRole("region", { name: "Codex" });
+    expect(within(codex).getByText("Limited")).toBeTruthy();
     const problems = within(codex).getByRole("list", { name: "Problems for Codex" });
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
     expect(within(problems).getByText("Gate-refused write never reaches disk")).toBeTruthy();

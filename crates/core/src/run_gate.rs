@@ -18,6 +18,7 @@ use harness_contracts::{Decision, GateSettings, RunPhase, RunState, ThreadEvent,
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::mcp::{self, ToolFuture, ToolHandler, ToolOutcome};
 
@@ -75,7 +76,7 @@ const UNIT_STAGES: [&str; 1] = ["deliver-units"];
 const CODE_TOOLS: [&str; 2] = ["tools/deslop.md", "tools/no-comments.md"];
 const INTERRUPTS: [&str; 2] = ["pause-safely", "session-pickup"];
 
-const HOW_TO_BEGIN: &str = "Read the playbook file for the stage with read_playbook, then call begin_stage with journey, stage and run (a short name). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
+const HOW_TO_BEGIN: &str = "Read the playbook with read_playbook. Call begin_stage with journey, stage, run (a short name) and check (the observable outcome). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
 const ORCHESTRATE_ONLY: &str = "You orchestrate in this thread (gate.orchestrateOnly): changes to the code go to a builder through delegate, with a brief that names the files and the check that decides done. Evidence and plans you may write yourself.";
 const LATE_ANSWER: &str = "Lucas has not answered yet; the card stays open in the thread. End your turn now without guessing: his answer arrives as his next message.";
 const TASK_LIST_FIRST: &str = "The playbook steps are not in the task list yet. Copy them into your task list (your plan), with the playbook path as the first item, then call begin_stage again. Without a task tool of your own, use write_task_list.";
@@ -99,6 +100,7 @@ pub struct BeginArgs {
     pub stage: Option<String>,
     pub run: Option<String>,
     pub baseline: Option<String>,
+    pub check: Option<String>,
 }
 
 /// What a gate step decided, with the events that go to the thread's ledger.
@@ -234,10 +236,11 @@ pub const PROJECT_SETTINGS: &str = ".harness/settings.json";
 
 /// Files that differ from HEAD in the working tree, leaving out evidence, plans and the
 /// project's Harness settings.
-fn changed_files(project: &Path) -> Vec<PathBuf> {
+fn changed_files(project: &Path) -> Option<Vec<PathBuf>> {
     let mut args = vec![
         "status",
         "--porcelain=v1",
+        "-z",
         "-uall",
         "--no-renames",
         "--",
@@ -249,32 +252,106 @@ fn changed_files(project: &Path) -> Vec<PathBuf> {
         .map(|name| format!(":(top,exclude){name}"))
         .collect();
     args.extend(excludes.iter().map(String::as_str));
-    git(project, &args)
-        .unwrap_or_default()
-        .lines()
-        .filter(|line| line.len() > 3)
-        .map(|line| project.join(line[3..].trim_matches('"')))
-        .collect()
+    Some(
+        git(project, &args)?
+            .split_terminator('\0')
+            .filter(|line| line.len() > 3)
+            .map(|line| project.join(&line[3..]))
+            .collect(),
+    )
 }
 
 /// One value for the commit and the changed files with their sizes and times. A different value
 /// means the working tree changed. None outside a git repository.
 pub fn tree_stamp(project: &Path) -> Option<String> {
-    let head = git(project, &["rev-parse", "--show-toplevel"])?;
-    let mut parts = vec![
-        head,
-        git(project, &["rev-parse", "HEAD"]).unwrap_or_else(|| "no commit".into()),
-    ];
-    for file in changed_files(project) {
+    snapshot(project).map(|s| s.stamp)
+}
+
+struct Snapshot {
+    root: PathBuf,
+    stamp: String,
+    commit: Option<String>,
+    newest: u64,
+    deleted: bool,
+}
+
+fn snapshot(project: &Path) -> Option<Snapshot> {
+    let root = git(project, &["rev-parse", "--show-toplevel"])?;
+    let head = git(project, &["rev-parse", "HEAD"]);
+    let commit = head.as_ref().map(|value| value.trim().to_owned());
+    let top = PathBuf::from(root.trim_end_matches(['\r', '\n']));
+    let files = changed_files(&top)?;
+    let mut parts = vec![root, head.unwrap_or_else(|| "no commit".into())];
+    let mut newest = 0;
+    let mut deleted = false;
+    for file in files {
         let meta = std::fs::metadata(&file).ok();
+        let time = mtime_ms(&file).unwrap_or(0);
+        if meta.is_none() {
+            deleted = true;
+            // The deleted path no longer has a timestamp. Check its nearest surviving directory.
+            newest = newest.max(file.ancestors().skip(1).find_map(mtime_ms).unwrap_or(0));
+        } else {
+            newest = newest.max(time);
+        }
         parts.push(format!(
             "{}:{}:{}",
             file.display(),
             meta.as_ref().map_or(0, std::fs::Metadata::len),
-            mtime_ms(&file).unwrap_or(0)
+            time
         ));
     }
-    Some(fnv(&parts))
+    Some(Snapshot {
+        root: top,
+        stamp: fnv(&parts),
+        commit,
+        newest,
+        deleted,
+    })
+}
+
+/// Match the beta's evidence-report.mjs: HEAD and the first 12 hex digits of SHA256
+/// over the working diff followed by untracked names. File times also cover untracked edits.
+fn beta_stamp(project: &Path, commit: Option<&str>) -> Result<String, String> {
+    let mut digest = Sha256::new();
+    if commit.is_some() {
+        let diff = git(project, &["diff", "--no-ext-diff", "--no-textconv", "HEAD"])
+            .ok_or("Could not read the Git diff for verification.")?;
+        digest.update(diff.as_bytes());
+    }
+    let untracked = git(project, &["ls-files", "--others", "--exclude-standard"])
+        .ok_or("Could not list untracked files for verification.")?;
+    digest.update(untracked.as_bytes());
+    let hash = digest.finalize();
+    let prefix = u64::from_be_bytes(hash[..8].try_into().expect("SHA256 has 32 bytes")) >> 16;
+    Ok(format!("{} {prefix:012x}", commit.unwrap_or("no commit")))
+}
+
+fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<u64, String> {
+    let project = &tree.root;
+    let committed = tree.commit.as_deref() != base;
+    let mut newest = tree.newest;
+    if committed {
+        // The reflog records local checkout time even for commits with old author dates.
+        if let Some(log) = git(project, &["rev-parse", "--git-path", "logs/HEAD"])
+            && let Some(time) = mtime_ms(&project.join(log.trim_end()))
+        {
+            newest = newest.max(time);
+        }
+    }
+    let stamp = summary.lines().rev().find_map(|line| {
+        line.strip_prefix("<!-- agent-os-evidence: ")?
+            .strip_suffix(" -->")
+    });
+    // Older reports may contain only text. A bare timestamp cannot cover a commit or deletion.
+    if let Some(stamp) = stamp {
+        if stamp != beta_stamp(project, tree.commit.as_deref())? {
+            return Err("The report describes a different Git commit or diff. Rerun the affected checks and rebuild it.".into());
+        }
+    } else if committed || tree.deleted {
+        return Err("The report needs the beta's Git stamp after a commit or deletion. Build it with evidence-report.mjs.".into());
+    }
+    Ok(newest)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -289,7 +366,10 @@ impl RunGate {
     /// Opens a run for a new piece of work. Nothing may change until it has begun.
     pub fn open(config: RunConfig) -> Result<Self, String> {
         let mut gate = Self::resume(config, RunState::default())?;
-        gate.state.opened_stamp = tree_stamp(&gate.project);
+        if let Some(tree) = snapshot(&gate.project) {
+            gate.state.opened_stamp = Some(tree.stamp);
+            gate.state.base_commit = tree.commit;
+        }
         Ok(gate)
     }
 
@@ -306,8 +386,7 @@ impl RunGate {
         })
     }
 
-    /// Spec 72: the beta's run rules hold only at trust Ask me. At Auto and Full the agent
-    /// works without them: the trust level alone decides what waits for Lucas.
+    /// Ask me adds plan, orchestration and approval rules. Quality applies at every trust level.
     pub fn run_rules(&self) -> bool {
         self.config.trust == Trust::Ask
     }
@@ -372,17 +451,18 @@ impl RunGate {
     /// A reviewer worker started in this run.
     pub fn reviewer_started(&mut self) {
         self.state.reviewer_started = true;
+        self.state.reviewer_completed = None;
     }
 
-    /// Spec 71: Lucas approved the plan, or it was approved for him.
+    /// Lucas explicitly approved this plan.
     pub fn plan_approved(&mut self) {
         self.state.plan_approved = true;
     }
 
     /// Spec 40, the beta's code rule, for a run that changed code.
-    fn code_rule(&self, changed: bool) -> Option<String> {
+    fn code_rule(&self) -> Option<String> {
         let missing = self.code_steps_missing();
-        (changed && !missing.is_empty()).then(|| format!(
+        (!missing.is_empty()).then(|| format!(
             "This run changed code. Before the report it needs: {}. Read tools/deslop.md and tools/no-comments.md with read_playbook and apply them to the change, then start a reviewer with delegate (role reviewer) following tools/check.md.",
             missing.join(", ")
         ))
@@ -426,6 +506,7 @@ impl RunGate {
             if places.contains(&Place::Code) {
                 self.state.edited = true;
                 self.state.last_change_ms = Some(now_ms());
+                self.state.ending = false;
             }
             return decide(true, "the thread's trust level allows changes".into());
         }
@@ -446,6 +527,7 @@ impl RunGate {
         }
         self.state.edited = true;
         self.state.last_change_ms = Some(now_ms());
+        self.state.ending = false;
         decide(true, "the run has begun".into())
     }
 
@@ -563,6 +645,31 @@ impl RunGate {
                 "run name \"{run}\" must be lower case letters, digits, and hyphens."
             ));
         }
+        if self
+            .state
+            .run
+            .as_deref()
+            .is_some_and(|active| active != run)
+        {
+            return Some(
+                "Keep the current run name when changing stages. Check gate_status.".into(),
+            );
+        }
+        if let Some(check) = args.check.as_deref() {
+            if check.trim().is_empty() {
+                return Some("Give an observable acceptance check.".into());
+            }
+            if self
+                .state
+                .acceptance
+                .as_deref()
+                .is_some_and(|original| original != check.trim())
+            {
+                return Some(
+                    "Keep the original acceptance check. Omit check on later stages.".into(),
+                );
+            }
+        }
         let leaving_units = self.state.run.as_deref() == Some(run)
             && self
                 .state
@@ -604,7 +711,11 @@ impl RunGate {
         if self.run_rules() && !self.state.tasks {
             return refuse("task-list", TASK_LIST_FIRST.into());
         }
-        let stamp = tree_stamp(&self.project);
+        let stamp = if self.state.phase == RunPhase::Open {
+            tree_stamp(&self.project)
+        } else {
+            None
+        };
         if self.run_rules()
             && self.state.phase == RunPhase::Open
             && stamp != self.state.opened_stamp
@@ -635,10 +746,17 @@ impl RunGate {
         if !ignore.exists() {
             let _ = std::fs::write(&ignore, "*\n");
         }
-        if self.state.phase != RunPhase::Begun {
+        if self.state.phase == RunPhase::Open {
+            // Auto may already have applied a worker diff or run a command before registration.
+            if self.state.opened_stamp.is_some() && self.state.opened_stamp != stamp {
+                self.state.edited = true;
+            }
             self.state.begun_stamp = stamp;
         }
         let state = &mut self.state;
+        if let Some(check) = args.check {
+            state.acceptance = Some(check.trim().to_owned());
+        }
         if state.stages.last() != Some(&stage) {
             state.stages.push(stage.clone());
         }
@@ -657,7 +775,7 @@ impl RunGate {
         state.run = Some(run.clone());
         state.ending = false;
         let message = format!(
-            "stage begun. Keep the task list current and continue. The run's folder is {}.",
+            "stage begun. The stage is registered. The run's folder is {}.",
             folder.display()
         );
         Outcome {
@@ -674,27 +792,106 @@ impl RunGate {
         }
     }
 
-    /// Changed files since the run began, and the newest change.
-    fn changes(&self) -> (bool, u64) {
-        let files = changed_files(&self.project);
-        let tree_changed =
-            self.state.begun_stamp.is_some() && tree_stamp(&self.project) != self.state.begun_stamp;
-        let newest = files
-            .iter()
-            .filter_map(|file| mtime_ms(file))
-            .chain(self.state.last_change_ms)
-            .max()
-            .unwrap_or(0);
-        (self.state.edited || tree_changed, newest)
+    /// Catch shell and worker edits even if the agent registered its stage late.
+    fn changes(&self) -> (bool, Option<Snapshot>) {
+        let before = self
+            .state
+            .begun_stamp
+            .as_ref()
+            .or(self.state.opened_stamp.as_ref());
+        let tree = before.and_then(|_| snapshot(&self.project));
+        let changed = self.state.edited || before != tree.as_ref().map(|tree| &tree.stamp);
+        (changed, tree)
     }
 
-    /// The run's evidence report was written after its last change.
-    fn report_is_current(&self, newest: u64) -> bool {
-        self.state
-            .run
-            .as_deref()
-            .and_then(|run| mtime_ms(&self.folder(run).join("summary.md")))
-            .is_some_and(|written| written >= newest)
+    /// Report freshness alone says nothing about a failed or missing check.
+    fn validate_report(&self, run: &str, tree: Option<Snapshot>) -> Result<(), String> {
+        let folder = self.folder(run);
+        let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
+        let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
+        let mut newest = self.state.last_change_ms.unwrap_or(0);
+        if let Some(tree) = tree {
+            newest = newest.max(check_snapshot(
+                &tree,
+                self.state.base_commit.as_deref(),
+                &summary,
+            )?);
+        } else if self.state.opened_stamp.is_some() || self.state.begun_stamp.is_some() {
+            return Err(
+                "Cannot verify the original Git checkout. Restore access and rerun the checks."
+                    .into(),
+            );
+        }
+        let written = mtime_ms(&folder.join("summary.md")).ok_or("Missing summary.md.")?;
+        let supplied = mtime_ms(&folder.join("evidence.json")).ok_or("Missing evidence.json.")?;
+        if summary.trim().is_empty() || written < newest.max(supplied) {
+            return Err("The summary is empty or older than the code or evidence.".into());
+        }
+        let data: Value = serde_json::from_str(&report)
+            .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
+        let claims = data["claims"]
+            .as_array()
+            .filter(|claims| !claims.is_empty())
+            .ok_or("Record at least one claim in evidence.json.")?;
+        let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
+        for (index, claim) in claims.iter().enumerate() {
+            let number = index + 1;
+            if claim["verdict"] != "VERIFIED" {
+                return Err(format!(
+                    "Claim {number} is not verified. Resolve the cause or report what blocked the check."
+                ));
+            }
+            if !present(&claim["claim"]) || !present(&claim["check"]) {
+                return Err(format!(
+                    "Claim {number} needs the expected behavior and the check that ran."
+                ));
+            }
+            for side in ["baseline", "treatment"] {
+                let mut found = false;
+                for kind in ["image", "text"] {
+                    if let Some(path) = claim[side][kind].as_str() {
+                        let file = folder.join(path);
+                        let valid = Path::new(path)
+                            .components()
+                            .all(|part| matches!(part, Component::Normal(_)))
+                            && real(&file).starts_with(real(&folder))
+                            && std::fs::metadata(&file)
+                                .is_ok_and(|info| info.is_file() && info.len() > 0)
+                            && mtime_ms(&file).is_some_and(|time| {
+                                time <= written && (side == "baseline" || time >= newest)
+                            });
+                        if !valid {
+                            return Err(format!(
+                                "Claim {number} needs a current, nonempty {side} artifact inside this run. Capture the treatment after the edit and before writing the summary."
+                            ));
+                        }
+                        found = true;
+                    }
+                }
+                if side == "treatment" && !found {
+                    return Err(format!(
+                        "Claim {number} needs treatment.text or treatment.image."
+                    ));
+                }
+            }
+        }
+        let independent = self.run_rules()
+            || self.state.stages.iter().any(|stage| {
+                matches!(
+                    stage.as_str(),
+                    "initiative" | "multi-unit-plan" | "deliver-units"
+                )
+            });
+        let review = &data["review"];
+        if !present(&review["result"]) {
+            return Err("Record the risk checked and the finding in review.result.".into());
+        }
+        match review["mode"].as_str() {
+            Some("independent") if self.state.reviewer_completed == Some(true) => Ok(()),
+            Some("self") if !independent && !self.state.reviewer_started => Ok(()),
+            Some("independent") | Some("self") => Err("Wait for a reviewer to return a report and record its finding with review.mode set to independent.".into()),
+            _ => Err("Set review.mode to self or independent.".into()),
+        }
     }
 
     fn how_to_report(&self) -> String {
@@ -731,16 +928,9 @@ impl RunGate {
         if self.state.paused {
             return refuse("this run is paused, and a paused run stays open. Do not end it. A new session goes on with it by beginning its stage again.".into());
         }
-        let (changed, newest) = self.changes();
-        if !self.run_rules() {
-            // Spec 72: without the run rules, a run ends when the agent says so.
-        } else if let Some(missing) = self.code_rule(changed) {
+        self.state.quality_issue = self.missing();
+        if let Some(missing) = self.state.quality_issue.clone() {
             return refuse(missing);
-        } else if changed && !self.report_is_current(newest) {
-            return refuse(format!(
-                "This run changed files and has no current evidence report. {}",
-                self.how_to_report()
-            ));
         }
         self.state.ending = true;
         Outcome {
@@ -752,6 +942,7 @@ impl RunGate {
 
     fn finish(&mut self) -> Vec<ThreadEvent> {
         self.state.phase = RunPhase::Ended;
+        self.state.quality_issue = None;
         self.state.ending = false;
         self.state.follow_ups = 0;
         self.state
@@ -764,40 +955,44 @@ impl RunGate {
 
     /// What the turn's end still lacks, or None.
     fn missing(&self) -> Option<String> {
-        if !self.run_rules() || self.state.phase != RunPhase::Begun || self.state.paused {
+        if self.state.phase == RunPhase::Ended || self.state.paused {
             return None;
         }
-        let (changed, newest) = self.changes();
-        if let Some(missing) = self.code_rule(changed) {
+        let (changed, tree) = self.changes();
+        if !changed {
+            return None;
+        }
+        let Some(run) = self.state.run.as_deref() else {
+            return Some(format!(
+                "Code changed without a registered run. {HOW_TO_BEGIN} Keep the change and verify it."
+            ));
+        };
+        if self.run_rules()
+            && let Some(missing) = self.code_rule()
+        {
             return Some(missing);
         }
-        if changed && !self.report_is_current(newest) {
-            return Some(format!(
-                "This run changed files and has no evidence report built from the code as it is now. {}",
+        self.validate_report(run, tree).err().map(|problem| {
+            format!(
+                "This run changed files and has no current evidence report. {problem} {}",
                 self.how_to_report()
-            ));
-        }
-        None
+            )
+        })
     }
 
     /// Spec 22: called when the agent's turn ends.
     pub fn turn_ended(&mut self) -> (TurnCheck, Vec<ThreadEvent>) {
-        // Spec 72: without the run rules a begun run stays open until end_run, so work that
-        // spans several messages keeps its run and its builders' worktrees.
-        if !self.run_rules() {
-            let ending = self.state.phase == RunPhase::Begun && self.state.ending;
-            let events = if ending { self.finish() } else { Vec::new() };
-            self.state.follow_ups = 0;
-            return (TurnCheck::Done, events);
-        }
         // Spec 72: a turn that ended to wait for Lucas is not chased.
         if self.awaiting_lucas {
             self.state.follow_ups = 0;
             return (TurnCheck::Done, Vec::new());
         }
-        match self.missing() {
+        self.state.quality_issue = self.missing();
+        match self.state.quality_issue.clone() {
             None => {
-                let begun = self.state.phase == RunPhase::Begun && !self.state.paused;
+                let begun = self.state.phase == RunPhase::Begun
+                    && !self.state.paused
+                    && (self.run_rules() || self.state.ending);
                 let events = if begun { self.finish() } else { Vec::new() };
                 self.state.follow_ups = 0;
                 (TurnCheck::Done, events)
@@ -820,10 +1015,11 @@ impl RunGate {
     pub fn status(&self) -> String {
         let state = &self.state;
         let mut lines = Vec::new();
+        if let Some(check) = &state.acceptance {
+            lines.push(format!("Acceptance check: {check}"));
+        }
         if !self.run_rules() {
-            lines.push("The thread's trust level is Auto or Full: the gate requires no run steps. Answer questions and make small changes directly; begin_stage, the task list, the plan card and the evidence report are there when the work is large enough to need them.".into());
-            lines.push("At Auto, shell commands that match gate.confirmPatterns (merge, force-push, publish, deploy, deleting data, sending messages) wait for Lucas's yes; at Full nothing waits.".into());
-            return lines.join("\n");
+            lines.push("Direct edits need no plan approval. Code changes require verified evidence and review. Use end_run when finished.".into());
         }
         match (&state.phase, &state.run) {
             (RunPhase::Begun, Some(run)) => lines.push(format!(
@@ -837,7 +1033,7 @@ impl RunGate {
             _ => lines.push("A run is open and has not begun.".into()),
         }
         match state.phase {
-            RunPhase::Open | RunPhase::Ended => {
+            RunPhase::Open | RunPhase::Ended if self.run_rules() => {
                 lines.push(format!(
                     "File changes are refused until the run has begun. {HOW_TO_BEGIN}"
                 ));
@@ -845,19 +1041,23 @@ impl RunGate {
                     lines.push(format!("begin_stage is refused for now: {TASK_LIST_FIRST}"));
                 }
             }
-            RunPhase::Begun => match self.missing() {
+            _ => match self.missing() {
                 Some(missing) => lines.push(format!("When the turn ends: {missing}")),
                 None => lines.push("Nothing is missing for the turn to end.".into()),
             },
         }
-        lines.push(format!(
-            "Shell commands that match these patterns wait for Lucas's yes: {}.",
-            self.patterns
-                .iter()
-                .map(Regex::as_str)
-                .collect::<Vec<_>>()
-                .join("  ")
-        ));
+        lines.push(match self.trust() {
+            Trust::Ask => "Every command and edit waits for Lucas.".into(),
+            Trust::Full => "Commands can run without a confirmation.".into(),
+            Trust::Standard => format!(
+                "Shell commands that match these patterns wait for Lucas's yes: {}.",
+                self.patterns
+                    .iter()
+                    .map(Regex::as_str)
+                    .collect::<Vec<_>>()
+                    .join("  ")
+            ),
+        });
         lines.join("\n")
     }
 }
@@ -919,9 +1119,20 @@ impl RunHub {
         self.0.lock().state().clone()
     }
 
+    pub fn hold(&self, paused: bool) {
+        self.0.lock().state.user_paused = paused.then_some(true);
+    }
+
+    pub fn on_hold(&self) -> bool {
+        self.0.lock().state.user_paused == Some(true)
+    }
+
     /// Starts a fresh run after the last one ended, for Lucas's next piece of work.
     pub fn open_new_run(&self) -> Result<(), String> {
         let mut gate = self.0.lock();
+        if gate.state.user_paused == Some(true) {
+            return Err("The user paused this thread.".into());
+        }
         let config = gate.config.clone();
         *gate = RunGate::open(config)?;
         Ok(())
@@ -953,6 +1164,36 @@ impl RunHub {
     /// A reviewer worker started; the code rule counts it.
     pub fn reviewer_started(&self) {
         self.0.lock().reviewer_started();
+    }
+
+    /// A delegation can fail, be cancelled, or finish without returning any observations.
+    pub fn reviewer_completed(&self) {
+        let mut gate = self.0.lock();
+        gate.state.reviewer_started = true;
+        gate.state.reviewer_completed = Some(true);
+    }
+
+    pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
+        if !self.0.lock().state.reviewer_started {
+            return;
+        }
+        let workers = workers.all();
+        let reviewers = workers
+            .iter()
+            .filter(|w| w.role == harness_contracts::Role::Reviewer);
+        let running = reviewers.clone().any(|w| !w.state.finished());
+        if let Some(last) =
+            reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
+        {
+            self.0.lock().state.reviewer_completed = Some(
+                !running
+                    && last.state == harness_contracts::WorkerState::Done
+                    && last
+                        .report
+                        .as_deref()
+                        .is_some_and(|text| !text.trim().is_empty()),
+            );
+        }
     }
 
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.
@@ -1008,7 +1249,15 @@ impl HubInner {
     }
 
     fn change(&self, paths: &[PathBuf], subject: &str) -> GateDecision {
-        let outcome = self.lock().check_change(paths, subject);
+        let outcome = {
+            let mut gate = self.lock();
+            if gate.state.user_paused == Some(true) {
+                return GateDecision::Refuse {
+                    reason: "The user paused this thread.".into(),
+                };
+            }
+            gate.check_change(paths, subject)
+        };
         self.record_all(outcome.events);
         if outcome.allowed {
             GateDecision::Allow
@@ -1022,6 +1271,11 @@ impl HubInner {
     async fn command(self: Arc<Self>, command: String) -> GateDecision {
         let (trust, pattern) = {
             let gate = self.lock();
+            if gate.state.user_paused == Some(true) {
+                return GateDecision::Refuse {
+                    reason: "The user paused this thread.".into(),
+                };
+            }
             (gate.trust(), gate.confirmation_for(&command))
         };
         let reason = match (trust, pattern) {
@@ -1238,6 +1492,8 @@ impl ToolHandler for RunHub {
                     if steps.is_empty() {
                         ToolOutcome::refused("the plan has no steps")
                     } else {
+                        // A previous approval never covers a replacement plan.
+                        hub.lock().state.plan_approved = false;
                         // The plan is the task list too, so Lucas sees it beside the thread.
                         hub.lock().task_list_written();
                         (hub.record)(ThreadEvent::Plan {
@@ -1257,16 +1513,20 @@ impl ToolHandler for RunHub {
                             steps,
                         };
                         match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
-                            Ok(answer)
-                                if answer == PLAN_RUN || answer == crate::session::DISMISSED =>
-                            {
+                            Ok(answer) if answer == PLAN_RUN => {
                                 hub.lock().plan_approved();
                                 ToolOutcome::ok(
                                     "Lucas approved the plan. Go ahead with it, and keep the task list current.",
                                 )
                             }
-                            Ok(answer) if answer.is_empty() => {
-                                ToolOutcome::ok("The plan was not approved.")
+                            Ok(answer)
+                                if answer.is_empty()
+                                    || crate::session::dismissed(&answer)
+                                    || answer == "Reject plan" =>
+                            {
+                                ToolOutcome::ok(
+                                    "The plan was not approved. Hold the proposed work.",
+                                )
                             }
                             Ok(answer) => ToolOutcome::ok(format!(
                                 "Lucas wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
@@ -1312,6 +1572,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn manual_hold_blocks_commands_edits_and_reopening_even_at_full_trust() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, _) = hub(dir.path());
+        hub.set_trust(Trust::Full);
+        hub.hold(true);
+        assert!(hub.open_new_run().is_err());
+        assert!(matches!(
+            hub.0.change(&[dir.path().join("a")], "edit"),
+            GateDecision::Refuse { .. }
+        ));
+        assert!(matches!(
+            hub.0.clone().command("echo hello".into()).await,
+            GateDecision::Refuse { .. }
+        ));
+        let saved = serde_json::to_string(&hub.state()).unwrap();
+        assert_eq!(
+            serde_json::from_str::<RunState>(&saved)
+                .unwrap()
+                .user_paused,
+            Some(true)
+        );
+        hub.hold(false);
+        assert_eq!(
+            hub.0.clone().command("echo hello".into()).await,
+            GateDecision::Allow
+        );
+    }
+
+    #[tokio::test]
     async fn harness_own_task_list_lets_a_run_begin_and_shows_in_the_thread() {
         let dir = tempfile::tempdir().unwrap();
         let (hub, events) = hub(dir.path());
@@ -1326,6 +1615,23 @@ mod tests {
             event,
             ThreadEvent::Plan { entries, .. } if entries.len() == 2
         )));
+    }
+
+    #[tokio::test]
+    async fn dismissal_does_not_count_as_a_plan_approval_while_the_tool_waits() {
+        struct Close;
+        impl Asker for Close {
+            fn ask(&self, _: String, _: Vec<String>) -> AskFuture {
+                Box::pin(async { crate::session::DISMISSED.to_owned() })
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let hub = RunHub::new(gate(dir.path()), Arc::new(|_| {}), Arc::new(Close));
+        let reply = hub
+            .call("propose_plan", json!({"steps": ["Change the form"]}))
+            .await;
+        assert!(reply.text.contains("not approved"), "{}", reply.text);
+        assert!(!hub.state().plan_approved);
     }
 
     #[tokio::test]
@@ -1383,6 +1689,156 @@ mod tests {
             trust: Trust::Ask,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn a_commit_or_deletion_after_capture_invalidates_the_report_even_if_rewritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path();
+        let commit = || {
+            git(project, &["add", "-A"]).unwrap();
+            git(
+                project,
+                &[
+                    "-c",
+                    "user.name=Harness",
+                    "-c",
+                    "user.email=harness@localhost",
+                    "commit",
+                    "-qm",
+                    "snapshot",
+                ],
+            )
+            .unwrap();
+        };
+        git(project, &["init", "-q"]).unwrap();
+        std::fs::write(project.join(".gitignore"), "beta-work/\n").unwrap();
+        let file = project.join("a file.txt");
+        std::fs::write(&file, "first").unwrap();
+        commit();
+        let mut gate = gate(project);
+        gate.set_trust(Trust::Standard);
+        assert!(
+            gate.begin_stage(BeginArgs {
+                journey: Some("something-new".into()),
+                stage: Some("feature".into()),
+                run: Some("revision".into()),
+                ..BeginArgs::default()
+            })
+            .allowed
+        );
+        let folder = gate.folder("revision");
+        let output = folder.join("actual.txt");
+        let summary = folder.join("summary.md");
+        let capture = || {
+            let head = git(project, &["rev-parse", "HEAD"]).unwrap();
+            let stamp = beta_stamp(project, Some(head.trim())).unwrap();
+            let data = json!({
+                "claims": [{"claim": "updated", "check": "inspect file", "verdict": "VERIFIED",
+                    "treatment":{"text":"actual.txt"}}],
+                "review":{"mode":"self", "result":"checked neighboring files"}
+            });
+            std::fs::write(&output, "check result").unwrap();
+            std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+            let text = format!("Result\r\n<!-- agent-os-evidence: {stamp} -->\r\n");
+            std::fs::write(&summary, &text).unwrap();
+            text
+        };
+        std::fs::write(&file, "second").unwrap();
+        let before_commit = capture();
+        assert!(gate.end_run().allowed);
+        commit();
+        std::fs::write(&summary, before_commit).unwrap();
+        assert!(!gate.end_run().allowed);
+        let before_delete = capture();
+        assert!(before_delete.contains(" e3b0c44298fc -->"));
+        assert!(gate.end_run().allowed);
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(&summary, before_delete).unwrap();
+        assert!(!gate.end_run().allowed);
+        std::fs::write(&summary, "A fresh timestamp alone").unwrap();
+        assert!(!gate.end_run().allowed);
+        capture();
+        assert!(gate.end_run().allowed);
+        std::fs::File::options()
+            .write(true)
+            .open(output)
+            .unwrap()
+            .set_modified(UNIX_EPOCH)
+            .unwrap();
+        assert!(!gate.end_run().allowed);
+    }
+
+    #[test]
+    fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
+        for trust in [Trust::Standard, Trust::Full] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut gate = gate(dir.path());
+            gate.set_trust(trust);
+            assert!(
+                gate.check_change(&[dir.path().join("src.txt")], "edit")
+                    .allowed
+            );
+            assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
+            let begin = |check: Option<&str>| BeginArgs {
+                journey: Some("something-new".into()),
+                stage: Some("feature".into()),
+                run: Some("direct".into()),
+                check: check.map(str::to_owned),
+                ..BeginArgs::default()
+            };
+            assert!(
+                gate.begin_stage(begin(Some("The saved address survives restart")))
+                    .allowed
+            );
+            assert!(!gate.begin_stage(begin(Some("Different goal"))).allowed);
+            assert!(gate.begin_stage(begin(None)).allowed);
+            assert!(gate.status().contains("The saved address survives restart"));
+            let folder = gate.folder("direct");
+            let save = |verdict: &str, path: &str, mode: &str| {
+                let data = json!({
+                    "claims": [{"claim": "address survives", "check": "restart and read address",
+                        "verdict": verdict, "treatment":{"text":path}}],
+                    "review": {"mode":mode, "result":"read back the address after restarting"}
+                });
+                std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+                std::fs::write(folder.join("summary.md"), "Address was saved").unwrap();
+            };
+            std::fs::write(folder.join("summary.md"), "unsubstantiated").unwrap();
+            assert!(!gate.end_run().allowed);
+            std::fs::write(folder.join("output.txt"), "Street 1").unwrap();
+            for verdict in ["INCONCLUSIVE", "NOT VERIFIED"] {
+                save(verdict, "output.txt", "self");
+                assert!(!gate.end_run().allowed);
+            }
+            save("VERIFIED", "missing.txt", "self");
+            assert!(!gate.end_run().allowed);
+            save("VERIFIED", "../direct/output.txt", "self");
+            assert!(!gate.end_run().allowed);
+            save("VERIFIED", "output.txt", "independent");
+            assert!(!gate.end_run().allowed);
+            save("VERIFIED", "output.txt", "self");
+            assert!(gate.end_run().allowed);
+            std::fs::File::options()
+                .write(true)
+                .open(folder.join("summary.md"))
+                .unwrap()
+                .set_modified(UNIX_EPOCH)
+                .unwrap();
+            assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
+            assert!(gate.state().quality_issue.is_some());
+            save("VERIFIED", "output.txt", "self");
+            gate.state.stages.push("deliver-units".into());
+            assert!(!gate.end_run().allowed);
+            gate.reviewer_started();
+            save("VERIFIED", "output.txt", "independent");
+            assert!(!gate.end_run().allowed);
+            gate.state.reviewer_completed = Some(true);
+            assert!(gate.end_run().allowed);
+            assert_eq!(gate.turn_ended().0, TurnCheck::Done);
+            assert_eq!(gate.state().phase, RunPhase::Ended);
+            assert!(gate.state().quality_issue.is_none());
+        }
     }
 
     #[test]
@@ -1466,6 +1922,7 @@ mod tests {
             stage: Some(stage.into()),
             run: Some(run.into()),
             baseline: None,
+            check: None,
         };
         let refused = |outcome: Outcome| {
             assert!(!outcome.allowed);

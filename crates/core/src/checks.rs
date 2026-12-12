@@ -88,6 +88,20 @@ impl Checks {
         self.lock().runs.clone()
     }
 
+    /// A check may outlive its MCP call. Let it finish before handing the
+    /// project's files to the user.
+    pub(crate) async fn drain(&self) {
+        let checks = self
+            .lock()
+            .running
+            .values()
+            .map(|run| run.done.clone())
+            .collect::<Vec<_>>();
+        for mut done in checks {
+            let _ = done.wait_for(|done| *done).await;
+        }
+    }
+
     /// Forgets the last run's checks.
     pub fn new_run(&self) {
         let mut inner = self.lock();

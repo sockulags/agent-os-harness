@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -83,6 +83,34 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
+  it("pins a live visual without remounting it, restores the open worker and clears the pin on thread change", async () => {
+    const items: ThreadItem[] = [
+      { type: "render", id: "forecast", title: "Sales by month", height: 320, at: SAMPLE_META.createdAt },
+    ];
+    const next = { ...SAMPLE_META, id: "another-thread", title: "Another project" };
+    const calls = api(SAMPLE_THREAD, {
+      listThreads: async () => [SAMPLE_META, next].map((meta) => ({
+        meta, status: "done" as const, questions: 0, lastActivity: meta.createdAt, older: false,
+      })),
+      threadView: async (id) => ({ ...SAMPLE_THREAD, items, meta: id === next.id ? next : SAMPLE_META }),
+    });
+    render(<App api={calls} initial={thread} />);
+    const frame = await screen.findByTitle("Sales by month");
+    fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pin visual" }));
+    expect(screen.getByRole("complementary", { name: "Pinned visual" })).toBeTruthy();
+    expect(screen.getByTitle("Sales by month")).toBe(frame);
+    fireEvent.click(screen.getByRole("button", { name: "Show work" }));
+    expect(screen.queryByRole("complementary", { name: "Pinned visual" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Hide builder w1 on codex" })).toBeTruthy();
+    expect(screen.getByTitle("Sales by month")).toBe(frame);
+    fireEvent.click(screen.getByRole("button", { name: "Pin visual" }));
+    fireEvent.click(screen.getByRole("button", { name: next.title }));
+    await screen.findByRole("heading", { name: next.title });
+    expect(screen.queryByRole("complementary", { name: "Pinned visual" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pin visual" })).toBeTruthy();
+  });
+
   it("reopens a stored visual reply and forwards its errors under the active thread and render IDs", async () => {
     const renderLog = vi.fn(async () => undefined);
     const items: ThreadItem[] = [
@@ -147,12 +175,15 @@ describe("thread view", () => {
     render(<App api={api()} initial={thread} />);
 
     const workers = await screen.findByRole("region", { name: "Workers" });
-    expect(workers.textContent).toContain("1 of 2 steps done");
+    expect(workers.textContent).toContain("1 of 2 workers done");
+    expect(within(workers).getByRole("list", { name: "Helpers" }).textContent).toContain("Map the address form");
     const rows = within(workers).getAllByRole("listitem").filter((row) => row.dataset.kind !== "subagent");
     expect(rows).toHaveLength(2);
     // The main agent's own helper shows beside the workers.
     expect(workers.querySelector('[data-kind="subagent"]')?.textContent).toContain("Map the address form");
     expect(rows[0]?.textContent).toContain("Fix the form and add a test");
+    expect(rows[0]?.textContent).toContain("builder · Codex");
+    expect(rows[0]?.textContent).toContain("· done");
     expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
     expect(rows[1]?.textContent).toContain("Review the fix");
@@ -215,7 +246,7 @@ describe("thread view", () => {
 
     await screen.findAllByRole("region", { name: "Workers" });
     expect(screen.getAllByRole("region", { name: "Workers" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Workers, 1 of 2 steps done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Work overview, 1 of 2 workers done" }));
     const dropped = await screen.findByRole("dialog");
     expect(within(dropped).getByRole("region", { name: "Workers" })).toBeTruthy();
     expect(within(dropped).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
@@ -367,12 +398,30 @@ describe("new thread", () => {
     fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
       model: null,
       thoughtLevel: null,
       trust: "standard",
     });
+  });
+
+  it("keeps an explicit main agent selection visible but refuses it outside the project's allowlist", async () => {
+    const calls = api(SAMPLE_THREAD, {
+      mainAgents: async (folder) => folder
+        ? SAMPLE_CHOICES.map((choice) => choice.provider === "codex" ? { ...choice, available: false, reason: "Project policy excludes codex" } : choice)
+        : SAMPLE_CHOICES,
+    });
+    render(<App api={calls} />);
+    fireEvent.click(await screen.findByRole("radio", { name: "Codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: /e-forms/ }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
+    expect(await screen.findByText(/Project policy excludes codex/)).toBeTruthy();
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(calls.startThread).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+    expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false);
   });
 
   it("says why an installed provider cannot lead a thread when it is picked", async () => {
@@ -427,6 +476,7 @@ describe("new thread", () => {
     expect(screen.queryByRole("region", { name: "Browse folders" })).toBeNull();
     expect(screen.getByText("C:\\code\\e-forms")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("claude", "C:\\code\\e-forms", "Why is the form slow?", {
       model: null,
@@ -604,7 +654,7 @@ describe("spec 68: media in the thread", () => {
     expect(await screen.findByText("Closed without an answer")).toBeTruthy();
   });
 
-  it("spec 71: a plan card shows its steps, runs on a click, takes a change, and says when it runs on its own", async () => {
+  it("a plan waits for an explicit decision and can be deferred, rejected, approved or revised", async () => {
     const plan: ThreadItem = {
       type: "card",
       id: "card-p",
@@ -621,11 +671,18 @@ describe("spec 68: media in the thread", () => {
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Plan for you" });
     expect(within(card).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["1.Builder: move the check", "2.Reviewer: review it"]);
-    expect(within(card).getByLabelText("Answers itself").textContent).toBe("Runs on its own in 6 min if you don't answer.");
-    fireEvent.click(within(card).getByRole("button", { name: "Run it" }));
+    expect(within(card).queryByLabelText("Answers itself")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Decide later" }));
+    expect(calls.answerCard).not.toHaveBeenCalled();
+    expect(calls.dismissCard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Deferred/ }));
+    const reopened = screen.getByRole("group", { name: "Plan for you" });
+    fireEvent.click(within(reopened).getByRole("button", { name: "Reject plan" }));
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Reject plan");
+    fireEvent.click(within(reopened).getByRole("button", { name: "Run it" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Run it");
-    fireEvent.change(within(card).getByLabelText("Your answer"), { target: { value: "Skip the reviewer" } });
-    fireEvent.click(within(card).getByRole("button", { name: "Change" }));
+    fireEvent.change(within(reopened).getByLabelText("Your answer"), { target: { value: "Skip the reviewer" } });
+    fireEvent.click(within(reopened).getByRole("button", { name: "Change" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Skip the reviewer");
     cleanup();
 
@@ -634,7 +691,7 @@ describe("spec 68: media in the thread", () => {
     expect(answered.textContent).toContain("Answered for you with the recommendation: Run it");
     cleanup();
 
-    render(<App api={api({ ...SAMPLE_THREAD, autoAnswerMinutes: 0, items: [{ ...plan, steps: [], options: ["A", "B"], recommended: "B" }] })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, items: [{ ...plan, steps: [], options: ["A", "B"], recommended: "B" }] })} initial={thread} />);
     const question = await screen.findByRole("group", { name: "Question for you" });
     expect(within(question).getByRole("button", { name: /B/ }).textContent).toContain("Recommended");
     expect(within(question).queryByLabelText("Answers itself")).toBeNull();
@@ -709,14 +766,32 @@ describe("spec 68: media in the thread", () => {
     expect(box.value).toBe("Why does the address form lose the postcode?");
   });
 
-  it("spec 70: 1–9 answer the open question and Esc closes it", async () => {
+  it("number shortcuts are local to the question, Escape defers without answering", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
-    await screen.findByRole("group", { name: "Question for you" });
+    const card = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.keyDown(document.body, { key: "2" });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "1" });
+    fireEvent.keyDown(within(card).getByLabelText("Your answer"), { key: "1" });
+    expect(calls.answerCard).not.toHaveBeenCalled();
+    const option = within(card).getByRole("button", { name: "Address" });
+    fireEvent.keyDown(option, { key: "2" });
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-3", "Contact");
-    fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-3");
+    fireEvent.keyDown(option, { key: "Escape" });
+    expect(calls.dismissCard).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Deferred/ })).toBeTruthy();
+  });
+
+  it("does not grant command permission by number or free text", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-action", question: "Run this command?", options: ["Allow", "Refuse"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
+    render(<App api={calls} initial={thread} />);
+    const card = await screen.findByRole("group", { name: "Question for you" });
+    const button = within(card).getByRole("button", { name: "Allow" });
+    fireEvent.keyDown(button, { key: "1" });
+    expect(calls.answerCard).not.toHaveBeenCalled();
+    expect(within(card).queryByLabelText("Your answer")).toBeNull();
+    fireEvent.click(button);
+    expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-action", "Allow");
   });
 
   it("spec 70: / offers the playbooks, Enter completes one", async () => {

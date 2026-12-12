@@ -5,6 +5,10 @@
  */
 export type ProbeSettings = { 
 /**
+ * Exact model id for each provider's probe. Never fall back to another model.
+ */
+models: { [key in string]: string }, 
+/**
  * Longest wait for one prompt to finish.
  */
 turnTimeoutSeconds: number, 

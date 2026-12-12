@@ -25,6 +25,7 @@ use tokio::sync::{Notify, Semaphore, mpsc};
 /// Spec 63: a model the main agent asks for in `delegate`, over the role's.
 #[derive(Debug, Default, Clone)]
 pub struct Pick {
+    pub provider: Option<String>,
     pub model: Option<String>,
 }
 
@@ -41,6 +42,7 @@ const NO_QUESTIONS: &str = "Never show a person a question. Make any choice you 
 /// What every worker of one thread shares.
 #[derive(Clone)]
 pub struct WorkerContext {
+    pub global_settings: PathBuf,
     pub providers: Vec<ProviderDefinition>,
     pub probe: Option<CapabilityMatrix>,
     /// The thread's settings, with the project's file laid over the global ones.
@@ -91,8 +93,11 @@ struct Inner {
     context: WorkerContext,
     /// Spec 52: replaced when the settings change; read at each `delegate`.
     settings: Mutex<Settings>,
+    overrides: Mutex<BTreeMap<String, String>>,
+    earlier_builders: Mutex<Vec<String>>,
     slots: Arc<Semaphore>,
     table: Mutex<BTreeMap<String, Entry>>,
+    undo: Mutex<Option<(String, worktree::AcceptedEdit)>>,
     changed: Notify,
     next: AtomicU64,
 }
@@ -106,9 +111,12 @@ impl Workers {
         let parallel = context.settings.workers.max_parallel.max(1) as usize;
         Self(Arc::new(Inner {
             settings: Mutex::new(context.settings.clone()),
+            overrides: Mutex::default(),
+            earlier_builders: Mutex::default(),
             context,
             slots: Arc::new(Semaphore::new(parallel)),
             table: Mutex::default(),
+            undo: Mutex::default(),
             changed: Notify::new(),
             next: AtomicU64::new(1),
         }))
@@ -132,6 +140,195 @@ impl Workers {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
     }
 
+    pub(crate) fn restore_builders(&self, entries: &[harness_contracts::LedgerEntry]) {
+        let mut earlier = self
+            .0
+            .earlier_builders
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for entry in entries.iter().rev() {
+            match &entry.event {
+                ThreadEvent::RunEnded { .. } => break,
+                ThreadEvent::WorkerQueued {
+                    role: Role::Builder,
+                    provider,
+                    ..
+                } if !earlier.contains(provider) => {
+                    earlier.push(provider.clone());
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub fn overrides(&self) -> BTreeMap<String, String> {
+        self.0
+            .overrides
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn override_provider(&self, role: &str, provider: Option<String>) -> Result<(), String> {
+        let role = Role::from_name(role).ok_or_else(|| format!("Unknown worker role: {role}"))?;
+        if let Some(id) = &provider {
+            self.check_current_policy(id)?;
+            self.available(&self.settings(), role, id)?;
+        }
+        let mut overrides = self
+            .0
+            .overrides
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(id) = provider {
+            overrides.insert(role.name().into(), id);
+        } else {
+            overrides.remove(role.name());
+        }
+        Ok(())
+    }
+
+    pub fn route(&self, role: Role) -> Result<(RoleAssignment, String), String> {
+        let (assignment, reason, ..) = self.resolve(&self.settings(), role, Pick::default())?;
+        Ok((assignment, reason))
+    }
+
+    fn available(
+        &self,
+        settings: &Settings,
+        role: Role,
+        id: &str,
+    ) -> Result<(ProviderDefinition, harness_contracts::MainAgentChoice), String> {
+        crate::settings::check_provider(settings, id)?;
+        if role == Role::Reviewer
+            && settings.roles.reviewer_other_provider
+            && (self
+                .table()
+                .values()
+                .any(|entry| entry.status.role == Role::Builder && entry.status.provider == id)
+                || self
+                    .0
+                    .earlier_builders
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                    .any(|builder| builder == id))
+        {
+            return Err(format!(
+                "a reviewer may not run on {id}, which built in this run. Choose another provider."
+            ));
+        }
+        let context = &self.0.context;
+        let definition = context
+            .providers
+            .iter()
+            .find(|provider| provider.id == id)
+            .ok_or_else(|| {
+                format!(
+                    "roles.{} names the provider `{id}`, which Harness does not know",
+                    role.name()
+                )
+            })?;
+        let choice = crate::session::with_pickers(
+            crate::session::main_agent_choices(
+                context.probe.as_ref(),
+                std::slice::from_ref(definition),
+            ),
+            &settings.pickers,
+        )
+        .pop()
+        .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(format!("{id} cannot run a worker: {reason}"));
+        }
+        Ok((definition.clone(), choice))
+    }
+
+    fn resolve(
+        &self,
+        settings: &Settings,
+        role: Role,
+        pick: Pick,
+    ) -> Result<(RoleAssignment, String, ProviderDefinition, Option<String>), String> {
+        let mut assignment =
+            crate::settings::role_assignment(settings, role, &self.0.context.main_provider);
+        let manual = self.overrides().remove(role.name());
+        if let (Some(manual), Some(requested)) = (&manual, &pick.provider)
+            && manual != requested
+        {
+            return Err(format!(
+                "This thread assigns {} to {manual}. Omit the provider or request {manual}.",
+                role.name()
+            ));
+        }
+        let pinned = manual.is_some() || pick.provider.is_some();
+        let source = if manual.is_some() {
+            "Thread override"
+        } else if pick.provider.is_some() {
+            "Task request"
+        } else if settings
+            .roles
+            .get(role)
+            .is_some_and(|r| r.provider.is_some())
+        {
+            "Role setting"
+        } else {
+            "Main agent's provider"
+        };
+        if let Some(id) = manual.or(pick.provider)
+            && id != assignment.provider
+        {
+            assignment.provider = id;
+            assignment.model = None;
+        }
+        if pick.model.is_some() {
+            assignment.model = pick.model;
+        }
+        let mut reason = format!("{source}: {}", assignment.provider);
+        let (definition, choice) = match self.available(settings, role, &assignment.provider) {
+            Ok(route) => route,
+            Err(error) if !pinned && assignment.model.is_none() => {
+                let allowed = settings
+                    .roles
+                    .allowed_providers
+                    .as_deref()
+                    .unwrap_or_default();
+                let route = allowed
+                    .iter()
+                    .filter(|id| **id != assignment.provider)
+                    .find_map(|id| self.available(settings, role, id).ok())
+                    .ok_or_else(|| {
+                        format!("{error} No available alternative in roles.allowedProviders.")
+                    })?;
+                reason = format!("{} was next in the allowed list. {error}", route.0.id);
+                assignment.provider.clone_from(&route.0.id);
+                route
+            }
+            Err(error) => return Err(error),
+        };
+        let kept_only = settings
+            .pickers
+            .get(&assignment.provider)
+            .is_some_and(|picker| !picker.models.is_empty());
+        if let Some(model) = &assignment.model
+            && kept_only
+            && !choice
+                .models
+                .iter()
+                .any(|kept| &kept.id == model || kept.name.eq_ignore_ascii_case(model))
+        {
+            let kept: Vec<&str> = choice.models.iter().map(|kept| kept.id.as_str()).collect();
+            return Err(format!(
+                "{} is not a model Lucas keeps for {}; use one of {}",
+                model,
+                assignment.provider,
+                kept.join(", ")
+            ));
+        }
+        assignment.thought_level = choice.reasoning;
+        Ok((assignment, reason, definition, choice.mode))
+    }
+
     /// Starts worker ids after the `count` workers a reopened thread already had.
     pub fn skip_ids(&self, count: u64) {
         self.0.next.store(count + 1, Ordering::SeqCst);
@@ -146,6 +343,16 @@ impl Workers {
 
     /// Forgets finished workers when a new run opens, so the reviewer rule looks at this run.
     pub fn new_run(&self) {
+        self.0
+            .undo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        self.0
+            .earlier_builders
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
         self.table()
             .retain(|_, entry| !entry.status.state.finished());
     }
@@ -195,71 +402,8 @@ impl Workers {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
         let settings = self.settings();
-        let mut assignment =
-            crate::settings::role_assignment(&settings, role, &context.main_provider);
-        if pick.model.is_some() {
-            assignment.model = pick.model;
-        }
-
-        if role == Role::Reviewer && settings.roles.reviewer_other_provider {
-            let clash = self.table().values().any(|entry| {
-                entry.status.role == Role::Builder && entry.status.provider == assignment.provider
-            });
-            if clash {
-                return Err(format!(
-                    "a reviewer may not run on {}, which built in this run. Map roles.reviewer to another provider, or set roles.reviewerOtherProvider to false.",
-                    assignment.provider
-                ));
-            }
-        }
-        let definition = context
-            .providers
-            .iter()
-            .find(|provider| provider.id == assignment.provider)
-            .cloned()
-            .ok_or_else(|| {
-                format!(
-                    "roles.{} names the provider `{}`, which Harness does not know",
-                    role.name(),
-                    assignment.provider
-                )
-            })?;
-        let choice = crate::session::with_pickers(
-            crate::session::main_agent_choices(
-                context.probe.as_ref(),
-                std::slice::from_ref(&definition),
-            ),
-            &settings.pickers,
-        )
-        .pop()
-        .expect("one provider gives one choice");
-        // Spec 63: the main agent picks from the same models Lucas keeps in his pickers.
-        let kept_only = settings
-            .pickers
-            .get(&assignment.provider)
-            .is_some_and(|picker| !picker.models.is_empty());
-        if let Some(model) = &assignment.model
-            && kept_only
-            && !choice
-                .models
-                .iter()
-                .any(|kept| &kept.id == model || kept.name.eq_ignore_ascii_case(model))
-        {
-            let kept: Vec<&str> = choice.models.iter().map(|kept| kept.id.as_str()).collect();
-            return Err(format!(
-                "{} is not a model Lucas keeps for {}; use one of {}",
-                model,
-                assignment.provider,
-                kept.join(", ")
-            ));
-        }
-        assignment.thought_level = choice.reasoning.clone();
-        if let Some(reason) = choice.reason {
-            return Err(format!(
-                "{} cannot run a worker: {reason}",
-                assignment.provider
-            ));
-        }
+        let (assignment, routing_reason, definition, mode) = self.resolve(&settings, role, pick)?;
+        self.check_current_policy(&assignment.provider)?;
         crate::mcp::extra_servers(&settings.mcp_servers, role.into())?;
         let asks = context.asker.is_some() && settings.gate.worker_questions;
         let prompt = worker_prompt(&context.work_skill, role, brief, asks)?;
@@ -277,6 +421,7 @@ impl Workers {
             .as_ref()
             .map_or_else(|| context.project.clone(), |tree| tree.path.clone());
         let status = WorkerStatus {
+            routing_reason: Some(routing_reason.clone()),
             id: id.clone(),
             role,
             provider: assignment.provider.clone(),
@@ -313,6 +458,7 @@ impl Workers {
         (context.record)(
             None,
             ThreadEvent::WorkerQueued {
+                routing_reason: Some(routing_reason),
                 worker: id.clone(),
                 role,
                 provider: assignment.provider.clone(),
@@ -329,13 +475,24 @@ impl Workers {
             if workers.stopped_before_start(&id) {
                 return;
             }
+            if let Err(reason) = workers.check_current_policy(&assignment.provider) {
+                workers.finish(&id, Err(reason)).await;
+                return;
+            }
             workers.set_state(&id, WorkerState::Running);
             let result = workers
-                .run(&id, &definition, &assignment, choice.mode, &cwd, &prompt)
+                .run(&id, &definition, &assignment, mode, &cwd, &prompt)
                 .await;
             workers.finish(&id, result).await;
         });
         Ok(status)
+    }
+
+    fn check_current_policy(&self, provider: &str) -> Result<(), String> {
+        let context = &self.0.context;
+        let current =
+            crate::settings::load_for_project(&context.global_settings, Some(&context.project))?;
+        crate::settings::check_provider(&current, provider)
     }
 
     fn stopped_before_start(&self, id: &str) -> bool {
@@ -435,7 +592,6 @@ impl Workers {
                     .clone()
                     .filter(|_| settings.gate.worker_questions),
                 label: format!("The {} ({id})", assignment.role.name()),
-                wait: Duration::from_secs(settings.gate.question_wait_seconds),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
         let result = async {
@@ -665,9 +821,68 @@ impl Workers {
             .worktree
             .as_ref()
             .ok_or_else(|| format!("{id}'s worktree is gone"))?;
-        let files = tree.accept(&self.0.context.project)?;
+        let (files, undo) = tree.accept_with_undo(&self.0.context.project)?;
+        if !files.is_empty() {
+            *self
+                .0
+                .undo
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                undo.map(|patch| (id.to_owned(), patch));
+        }
         entry.accepted = true;
         Ok(files)
+    }
+
+    pub fn undoable_builder(&self) -> Option<String> {
+        self.0
+            .undo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .map(|(id, _)| id.clone())
+    }
+
+    pub fn undo_builder(&self, id: &str) -> Result<(), String> {
+        let table = self.table();
+        if table.values().any(|entry| !entry.status.state.finished()) {
+            return Err("Wait for all workers to stop before undoing an edit.".into());
+        }
+        let mut undo = self
+            .0
+            .undo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (_, edit) = undo
+            .as_ref()
+            .filter(|(worker, _)| worker == id)
+            .ok_or("This edit is no longer available to undo.")?;
+        edit.undo(&self.0.context.project)?;
+        *undo = None;
+        Ok(())
+    }
+
+    pub async fn stop_all(&self) -> Result<(), String> {
+        let ids = self
+            .all()
+            .into_iter()
+            .filter(|status| !status.state.finished())
+            .map(|status| status.id)
+            .collect::<Vec<_>>();
+        for id in &ids {
+            self.stop(id)?;
+        }
+        if self
+            .wait(&ids)
+            .await
+            .iter()
+            .any(|result| matches!(result, Ok(status) if !status.state.finished()))
+        {
+            return Err(
+                "Workers are still stopping. Wait for them to finish before editing.".into(),
+            );
+        }
+        Ok(())
     }
 
     /// Cancels the worker's turn; it then stops and reads as stopped.
@@ -713,10 +928,10 @@ impl Workers {
     /// Spec 71: Lucas runs a worker's task again, on `model` or the role's. A worker still
     /// running stops; its report names the new one, so the main agent follows it.
     pub fn restart(&self, id: &str, model: Option<String>) -> Result<WorkerStatus, String> {
-        let task = self
+        let (task, previous) = self
             .table()
             .get(id)
-            .map(|entry| entry.task.clone())
+            .map(|entry| (entry.task.clone(), entry.status.clone()))
             .ok_or_else(|| format!("no worker `{id}` in this run"))?;
         let again = self.delegate_task(
             task.role.name(),
@@ -724,7 +939,8 @@ impl Workers {
             task.title,
             task.group,
             Pick {
-                model: model.clone(),
+                provider: Some(previous.provider),
+                model: model.clone().or(previous.ran_on).or(previous.model),
             },
         )?;
         let on = model
@@ -776,6 +992,7 @@ impl Workers {
                         .map(str::to_owned)
                 };
                 let pick = Pick {
+                    provider: words("provider"),
                     model: words("model"),
                 };
                 match self.delegate_task(role, brief, words("title"), words("group"), pick) {
@@ -783,6 +1000,7 @@ impl Workers {
                         json!({
                             "id": status.id,
                             "provider": status.provider,
+                            "routingReason": status.routing_reason,
                             "model": status.model,
                             "next": "call wait_workers with this id",
                         })
@@ -853,7 +1071,7 @@ fn worker_prompt(work_skill: &Path, role: Role, brief: &str, asks: bool) -> Resu
     let role_rules = read(&format!("workers/{}.md", role.name()))?;
     // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
     let asking = if asks {
-        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), ask him with ask_user instead, the choices in options, and go on with his answer. Choices you can undo you still make yourself."
+        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
     } else {
         ""
     };
@@ -906,6 +1124,30 @@ pub fn select_options(
         })
         .collect();
     (values, Some(select.current_value.0.to_string()))
+}
+
+/// A probe or an explicit main-agent choice must not spend a turn on a different model.
+pub(crate) async fn confirm_model(
+    agent: &AgentConnection,
+    session: &acp::SessionId,
+    options: &[acp::SessionConfigOption],
+    wanted: &str,
+) -> Result<Option<Vec<acp::SessionConfigOption>>, String> {
+    let category = acp::SessionConfigOptionCategory::Model;
+    let (models, current) = select_options(options, category.clone());
+    if current.as_deref() == Some(wanted) {
+        return Ok(None);
+    }
+    if !models.iter().any(|m| m.id == wanted) {
+        return Err(format!("Model {wanted} is not available. No prompt sent."));
+    }
+    let (_, _, updated) =
+        choose_option(agent, session, options, category.clone(), Some(wanted)).await;
+    let (_, selected) = select_options(updated.as_deref().unwrap_or_default(), category);
+    if selected.as_deref() != Some(wanted) {
+        return Err(format!("Could not confirm model {wanted}. No prompt sent."));
+    }
+    Ok(updated)
 }
 
 /// Sets the value `wanted` names in one category, when the agent offers it. Returns the value
@@ -1186,7 +1428,6 @@ struct WorkerTools {
     asker: Option<Arc<dyn Asker>>,
     /// Who asks, as the card says it.
     label: String,
-    wait: Duration,
 }
 
 const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice you can undo, say in your report which you made and that Lucas has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. His answer goes to the main agent.";
@@ -1215,22 +1456,14 @@ impl ToolHandler for WorkerTools {
                         .filter_map(Value::as_str)
                         .map(str::to_owned)
                         .collect();
-                    let asked = asker.ask(question, options);
-                    let wait = self.wait;
-                    let record = Arc::clone(&self.record);
-                    let arguments = arguments.to_string();
-                    return Box::pin(async move {
-                        let outcome = match tokio::time::timeout(wait, asked).await {
-                            Ok(answer) => ToolOutcome::ok(answer),
-                            Err(_) => ToolOutcome::ok(WORKER_LATE_ANSWER),
-                        };
-                        record(ThreadEvent::ToolUse {
-                            tool: "ask_user".into(),
-                            arguments,
-                            result: outcome.text.clone(),
-                        });
-                        outcome
-                    });
+                    // ask_card publishes before returning the receiver. A dropped receiver
+                    // routes the eventual answer to the coordinator as a follow-up.
+                    drop(asker.ask_card(crate::run_gate::CardRequest {
+                        question,
+                        options,
+                        ..Default::default()
+                    }));
+                    ToolOutcome::ok(WORKER_LATE_ANSWER)
                 }
                 None => {
                     (self.record)(gate_event(
@@ -1276,6 +1509,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.roles.reviewer_other_provider = reviewer_other_provider;
         let workers = Workers::new(WorkerContext {
+            global_settings: dir.path().join("settings.json"),
             providers: vec![provider("claude")],
             probe: None,
             settings,
@@ -1291,6 +1525,7 @@ mod tests {
             "w1".into(),
             Entry {
                 status: WorkerStatus {
+                    routing_reason: None,
                     id: "w1".into(),
                     role: Role::Builder,
                     provider: "claude".into(),

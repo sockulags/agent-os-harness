@@ -5,7 +5,7 @@ import type { WorkerState } from "./WorkerState";
 /**
  * A worker as `wait_workers` reports it.
  */
-export type WorkerStatus = { id: string, role: Role, provider: string, 
+export type WorkerStatus = { routingReason?: string, id: string, role: Role, provider: string, 
 /**
  * The model the role asks for, if any.
  */

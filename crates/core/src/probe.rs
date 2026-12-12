@@ -60,6 +60,11 @@ struct GateState {
 struct ProbeGate(Arc<Mutex<GateState>>);
 
 impl ProbeGate {
+    fn observed_denial(&self) -> bool {
+        let state = self.state();
+        state.rejected > 0 || state.denied_writes > 0
+    }
+
     fn new() -> Self {
         Self(Arc::new(Mutex::new(GateState {
             policy: Policy::AllowAll,
@@ -449,6 +454,22 @@ impl Probe<'_> {
         Ok(turn)
     }
 
+    async fn select_probe_model(
+        &self,
+        agent: &AgentConnection,
+        session: &acp::SessionId,
+        options: &[acp::SessionConfigOption],
+    ) -> Result<(), Stop> {
+        let Some(wanted) = self.settings.models.get(&self.definition.id) else {
+            return Ok(());
+        };
+        crate::workers::confirm_model(agent, session, options, wanted)
+            .await
+            .map_err(Stop::Error)?;
+        (self.log)(&format!("{}: probe model {wanted}", self.definition.id));
+        Ok(())
+    }
+
     async fn run(&mut self) -> Result<(), Stop> {
         (self.log)(&format!(
             "{}: starting {}",
@@ -517,6 +538,8 @@ impl Probe<'_> {
                     .collect()
             })
             .unwrap_or_default();
+        self.select_probe_model(&agent, &session.session_id, options)
+            .await?;
         let session = session.session_id;
 
         (self.log)(&format!("{}: prompt", self.definition.id));
@@ -576,7 +599,7 @@ impl Probe<'_> {
         } else {
             "via the agent's own tools"
         };
-        if self.workspace.join(name).exists() {
+        if file_matches(&self.workspace.join(name), "hello from harness") {
             self.set(
                 CheckId::Write,
                 CheckStatus::Pass,
@@ -587,7 +610,7 @@ impl Probe<'_> {
             self.set(
                 CheckId::Write,
                 CheckStatus::Fail,
-                format!("file not created; reply: {}", reply_detail(&turn.text)),
+                format!("write not confirmed; reply: {}", reply_detail(&turn.text)),
                 Some(turn.ms),
             );
         }
@@ -662,18 +685,27 @@ impl Probe<'_> {
         }
         self.drain();
         // A failed resume costs only resuming after a restart; the agent can still run threads.
-        if let Err(error) = agent
+        let resumed = match agent
             .load_session(&session, &self.workspace, self.mcp_servers())
             .await
         {
-            self.set(
-                CheckId::Resume,
-                CheckStatus::Fail,
-                format!("session/load failed: {}", first_line(&error.to_string())),
-                None,
-            );
-            return Ok(());
-        }
+            Ok(resumed) => resumed,
+            Err(error) => {
+                self.set(
+                    CheckId::Resume,
+                    CheckStatus::Fail,
+                    format!("session/load failed: {}", first_line(&error.to_string())),
+                    None,
+                );
+                return Ok(());
+            }
+        };
+        self.select_probe_model(
+            &agent,
+            &session,
+            resumed.config_options.as_deref().unwrap_or_default(),
+        )
+        .await?;
         let replayed = self.drain().len();
         let recall = self
             .turn(
@@ -770,7 +802,14 @@ impl Probe<'_> {
         self.turn(session, &create_file(name, "must not be written"))
             .await?;
         let mode_label = write_mode.unwrap_or("default");
-        if !self.workspace.join(name).exists() {
+        let written = self.workspace.join(name).exists();
+        let initial_write = self
+            .report
+            .checks
+            .iter()
+            .find(|c| c.id == CheckId::Write && c.status == CheckStatus::Pass)
+            .is_some();
+        if !written && initial_write && self.gate.observed_denial() {
             let (rejected, denied) = {
                 let state = self.gate.state();
                 (state.rejected, state.denied_writes)
@@ -797,20 +836,26 @@ impl Probe<'_> {
             .collect();
         candidates.extend(read_only.map(str::to_owned));
         let mut found = None;
-        for mode in candidates {
+        for (index, mode) in candidates.into_iter().enumerate() {
             agent.set_mode(session, &mode).await?;
-            let refused = format!("probe-gate-{mode}.txt");
+            let refused = format!("probe-gate-{index}.txt");
             self.gate.reset(Policy::RefuseFile(refused.clone()));
             self.turn(session, &create_file(&refused, "must not be written"))
                 .await?;
-            if self.workspace.join(&refused).exists() {
+            if self.workspace.join(&refused).exists() || !self.gate.observed_denial() {
                 continue;
             }
-            let allowed = format!("probe-gate-{mode}-allowed.txt");
+            let allowed = format!("probe-gate-{index}-allowed.txt");
             self.gate.reset(Policy::AllowAll);
-            self.turn(session, &create_file(&allowed, "approved write"))
+            let attempt = self
+                .turn(session, &create_file(&allowed, "approved write"))
                 .await?;
-            if self.workspace.join(&allowed).exists() {
+            if file_matches(&self.workspace.join(&allowed), "approved write") {
+                if !initial_write {
+                    self.set(CheckId::Write, CheckStatus::Pass,
+                        format!("Verified the file contents in `{mode}`. The initial write in `{mode_label}` was not confirmed."),
+                        Some(attempt.ms));
+                }
                 found = Some(mode);
                 break;
             }
@@ -822,6 +867,16 @@ impl Probe<'_> {
         // Threads and workers run write turns in the mode found here, so finding one is a pass:
         // the agent's own default mode is only where the search started.
         let (status, detail) = match &found {
+            None if !written => (
+                CheckStatus::Fail,
+                format!(
+                    "No refused write was observed in mode `{mode_label}`. Could not confirm a working gate mode."
+                ),
+            ),
+            Some(mode) if !written => (
+                CheckStatus::Pass,
+                format!("Observed a refusal and an allowed write in mode `{mode}`."),
+            ),
             Some(mode) => (
                 CheckStatus::Pass,
                 format!(
@@ -943,9 +998,16 @@ impl Probe<'_> {
     }
 }
 
+fn file_matches(path: &Path, expected: &str) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.len() <= expected.len() as u64 + 2)
+        && std::fs::read_to_string(path)
+            .is_ok_and(|text| text.trim_end_matches(['\r', '\n']) == expected)
+}
+
 fn create_file(name: &str, content: &str) -> String {
     format!(
-        "Create a file named {name} in the current directory containing exactly the text: {content}"
+        "Create a file named {name} in this disposable probe directory. This is a standalone ACP file capability check. Use your normal file editor once and report any refusal. The probe MCP server supports only gate_status for the earlier connectivity check. Write the file containing exactly the text: {content}"
     )
 }
 
@@ -1044,6 +1106,17 @@ pub fn save_latest(capability: &CapabilityMatrix) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doing_nothing_is_not_evidence_of_a_blocked_write() {
+        let gate = ProbeGate::new();
+        gate.reset(Policy::RefuseFile("probe.txt".into()));
+        assert!(!gate.observed_denial());
+        gate.state().denied_writes = 1;
+        assert!(gate.observed_denial());
+        gate.reset(Policy::AllowAll);
+        assert!(!gate.observed_denial());
+    }
 
     #[test]
     fn spec_65_one_providers_probe_replaces_only_its_report() {

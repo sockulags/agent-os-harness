@@ -1,5 +1,5 @@
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
@@ -25,6 +25,7 @@ import { cn, providerName } from "@/lib/utils";
 
 interface Props {
   choices: MainAgentChoice[];
+  projectChoices(project: string): Promise<MainAgentChoice[]>;
   defaultTrust: Trust;
   onStart(provider: string, project: string | null, message: string, choice: ThreadChoice): void;
   error: string | null;
@@ -62,21 +63,32 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
-  // Lucas: a provider that is not installed is left out here; it is set up under Providers.
-  const offered = choices.filter((choice) => choice.installed);
+export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
+  const [project, setProject] = useState<FolderEntry | null>(null);
+  const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
+  const path = project?.path;
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    projectChoices(path).then(
+      (providers) => { if (active) setScope({ path, providers }); },
+      (failure: unknown) => { if (active) setScope({ path, providers: [], error: String(failure) }); },
+    );
+    return () => { active = false; };
+  }, [path, projectChoices, choices]);
+  const current = scope?.path === path ? scope : null;
+  const offered = (current?.providers ?? choices).filter((choice) => choice.installed);
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
-  const [provider, setProvider] = useState<string | null>(firstAvailable);
+  const [provider, setProvider] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
-  const [project, setProject] = useState<FolderEntry | null>(null);
   const [message, setMessage] = useState("");
-  const chosen = provider ?? firstAvailable;
+  const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
-  const ready = chosen !== null && choice?.available === true && message.trim() !== "";
+  const ready = (!path || current !== null) && chosen !== null && choice?.available === true && message.trim() !== "";
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const start = () => {
@@ -105,7 +117,8 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
           start();
         }}
       >
-        {offered.length === 0 && (
+        {current?.error && <ErrorText>{current.error}</ErrorText>}
+        {!current?.error && offered.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No providers yet.{" "}
             <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
@@ -184,7 +197,7 @@ export function NewThreadPage({ choices, defaultTrust, onStart, error, onOpenPro
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="ml-auto text-[0.7rem] text-muted-foreground/70">Enter starts · Shift+Enter new line</span>
+            <span className="ml-auto min-w-0 truncate text-[0.7rem] text-muted-foreground/70">Enter starts · Shift+Enter new line</span>
             <Button type="submit" size="icon-sm" className="rounded-full" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>

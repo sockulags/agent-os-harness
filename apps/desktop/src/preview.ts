@@ -1,4 +1,6 @@
+import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { Api } from "./api";
+import type { Role } from "./contracts/Role";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
@@ -9,6 +11,13 @@ import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
+const sampleRoutes = new Map<string, string>();
+const sampleHolds = new Set<string>();
+const sampleUndone = new Set<string>();
+const holdUpdates = new Set<(id: string) => void>();
+let previewThread = SAMPLE_META.id;
+const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
+
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
 export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
@@ -18,14 +27,87 @@ export const previewApi: Api = {
   mainAgents: async () => SAMPLE_CHOICES,
   // `?glass` previews the see-through window; the screenshot script paints a desktop behind it.
   windowShell: async () => ({ glass: new URLSearchParams(window.location.search).has("glass"), customFrame: true }),
-  listThreads: async () => (new URLSearchParams(window.location.search).has("empty") ? [] : SAMPLE_ROWS),
+  listThreads: async () => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.has("empty")) return [];
+    if (!query.has("visual")) return SAMPLE_ROWS;
+    const { meta } = visualThread(query.get("thread") ?? "lookup");
+    return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "done" } : row);
+  },
   renameThread: async () => undefined,
   pinThread: async () => undefined,
   archiveThread: async () => undefined,
   stopThread: async () => undefined,
+  pauseThread: async () => {
+    sampleHolds.add(previewThread);
+    holdUpdates.forEach((refresh) => refresh(previewThread));
+  },
+  resumeThread: async () => {
+    sampleHolds.delete(previewThread);
+    holdUpdates.forEach((refresh) => refresh(previewThread));
+  },
+  undoBuilder: async () => {
+    sampleUndone.add(previewThread);
+    holdUpdates.forEach((refresh) => refresh(previewThread));
+  },
   openThreadFolder: async () => undefined,
-  threadView: async () => {
+  projectContext: async (id) => ({
+    allowedProviders: ["claude", "codex"],
+    availableProviders: ["claude", "codex"],
+    canOverride: true,
+    checks: { forms: "pnpm test forms" },
+    guidance: { "AGENTS.md": "Run the forms checks before submitting changes.", ".agent-os/verify/verify.md": "Enter a postcode and tab to the country field." },
+    routes: sampleRoles.map((role) => {
+      const overrideProvider = sampleRoutes.get(id + role) ?? null;
+      const provider = overrideProvider ?? (role === "builder" ? "codex" : "claude");
+      return {
+        role, overrideProvider,
+        assignment: { role, provider, model: null, thoughtLevel: null },
+        reason: overrideProvider ? "Selected for this session." : role === "builder" ? "Project default for building." : "Uses the main agent’s provider.",
+      };
+    }),
+  }),
+  overrideRoute: async (id, role, provider) => {
+    if (provider) sampleRoutes.set(id + role, provider);
+    else sampleRoutes.delete(id + role);
+  },
+  threadReview: async (_, includeDiff = true) => new URLSearchParams(window.location.search).has("visual") ? {
+    run: "lookup", scope: "Example measurements", files: [], diff: "",
+    summary: "Median lookup time fell from 86 to 32 ms in the example.",
+    claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
+    decisions: [], reviews: [], warnings: [],
+  } : ({
+    run: "address-form",
+    scope: "Current checkout since the run began. May include other edits.",
+    files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
+    diff: includeDiff ? [
+      "--- a/src/forms/serialize.ts",
+      "+++ b/src/forms/serialize.ts",
+      "@@ -18 +18 @@",
+      '-  .filter(([name]) => !name.endsWith("code"))',
+      '+  .filter(([name]) => name !== "promoCode")',
+      "--- a/src/forms/serialize.test.ts",
+      "+++ b/src/forms/serialize.test.ts",
+      "@@ -21,0 +22 @@",
+      '+expect(serialize(form).postcode).toBe("0150");',
+    ].join("\n") : "",
+    summary: "The address form keeps the postcode when submitting a Norwegian address.",
+    claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: ["treatment/forms.txt"] }],
+    decisions: ["Exclude only the promo code field from submitted addresses."],
+    reviews: [],
+    warnings: [],
+  }),
+  threadView: async (id) => {
+    previewThread = id;
+    if (sampleHolds.has(id)) return {
+      ...SAMPLE_THREAD,
+      run: { ...SAMPLE_THREAD.run, userPaused: true },
+      turnRunning: false,
+      workers: SAMPLE_THREAD.workers.map(w => ({ ...w, state: w.state === "running" || w.state === "queued" ? "stopped" : w.state })),
+      ...(sampleUndone.has(id) ? {} : { undoBuilder: "w1" }),
+    };
     const query = new URLSearchParams(window.location.search);
+    if (query.has("visual")) return visualThread(id);
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
     // `?steer` previews spec 73: a message Lucas added while the turn ran.
     if (query.has("steer"))
@@ -96,7 +178,8 @@ export const previewApi: Api = {
   sendMessage: async () => undefined,
   saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
-  renderSrc: (id: string) => `render://localhost/${id}`,
+  renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,
+  renderSource: async () => decodeURIComponent(renderExample.slice(renderExample.indexOf(",") + 1)),
   renderLog: async () => undefined,
   mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,
   previewHtml: async () => "preview-id",
@@ -136,7 +219,10 @@ export const previewApi: Api = {
   stopProcess: async () => undefined,
   runProbe: async () => SAMPLE_MATRIX,
   onProbeProgress: () => () => undefined,
-  onThreadChanged: () => () => undefined,
+  onThreadChanged: (refresh) => {
+    holdUpdates.add(refresh);
+    return () => { holdUpdates.delete(refresh); };
+  },
   onThreadLive: () => () => undefined,
   onUpdateReady: () => () => undefined,
   onOpenThread: () => () => undefined,

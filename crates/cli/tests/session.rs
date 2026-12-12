@@ -263,8 +263,10 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
         })
         .unwrap();
     assert!(last_reply.starts_with("KIWI"), "{last_reply}");
-    // Spec 72: at trust Auto the gate asks for no run steps.
-    assert!(last_reply.contains("requires no run steps"), "{last_reply}");
+    assert!(
+        last_reply.contains("Direct edits need no plan approval"),
+        "{last_reply}"
+    );
     assert_eq!(
         events
             .iter()
@@ -1050,4 +1052,23 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     assert!(read.contains("#1 Lucas: say first"), "{read}");
     assert!(read.contains("#2 Main agent (fake): first"), "{read}");
     session.close().await;
+}
+
+#[tokio::test]
+async fn unavailable_explicit_main_model_is_not_silently_substituted() {
+    let world = World::new();
+    let result = ThreadSession::start_with(
+        world.harness().await,
+        "fake",
+        Some(world.project.clone()),
+        "which model",
+        ThreadChoice {
+            model: Some("missing".into()),
+            ..ThreadChoice::default()
+        },
+    )
+    .await;
+    assert!(
+        matches!(result,Err(SessionError::NotPickable{reason,..}) if reason.contains("No prompt sent"))
+    );
 }

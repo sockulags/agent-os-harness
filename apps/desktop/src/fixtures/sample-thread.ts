@@ -205,7 +205,6 @@ export const SAMPLE_THREAD: ThreadView = {
   interrupted: false,
   lastActivityAt: "2026-12-10T14:02:00.000Z",
   stalled: false,
-  autoAnswerMinutes: 10,
   followUp: "steer",
   inputTokens: 18200,
   outputTokens: 940,

@@ -1,3 +1,6 @@
+import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline";
+import { VisualCopy, VisualPin } from "./visual-pin";
+import { observeTheme, visualTheme } from "./visual-theme";
 import { IconMaximize, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
@@ -5,6 +8,7 @@ interface RenderActions {
   thread: string;
   maxHeight: number;
   src(id: string): string;
+  source?(thread: string, id: string): Promise<string>;
   log(id: string, lines: string[]): void;
 }
 
@@ -15,18 +19,9 @@ export const RenderContext = createContext<RenderActions>({
   log: () => undefined,
 });
 
-const tokens = [
-  "--background", "--foreground", "--muted", "--muted-foreground", "--border", "--primary",
-  "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-6",
-  "--font-sans", "--font-heading", "--font-mono", "--radius",
-];
-
 function sendTheme(frame: HTMLIFrameElement) {
-  const root = document.documentElement;
-  const css = getComputedStyle(root);
-  const variables = Object.fromEntries(tokens.map((key) => [key, css.getPropertyValue(key).trim()]));
   // A sandbox without allow-same-origin has an opaque origin.
-  frame.contentWindow?.postMessage({ type: "theme", variables, dark: root.classList.contains("dark") }, "*");
+  frame.contentWindow?.postMessage({ type: "theme", ...visualTheme(), outfit }, "*");
 }
 
 type Props = { id: string; title: string } & (
@@ -36,7 +31,7 @@ type Props = { id: string; title: string } & (
 
 export function RenderFrame(props: Props) {
   const { id, title } = props;
-  const { maxHeight, src, log } = useContext(RenderContext);
+  const { maxHeight, src, log, source, thread } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -55,9 +50,19 @@ export function RenderFrame(props: Props) {
     const element = frame.current!;
     const errors = new Set<string>();
     const theme = () => sendTheme(element);
+    // Leaving an opaque iframe does not always dispatch pointerleave in WebView2.
+    const clearHover = () => element.parentElement?.removeAttribute("data-frame-hover");
     const receive = ({ source, data }: MessageEvent) => {
       if (!source || source !== element.contentWindow) return;
       if (data?.type === "ready") theme();
+      if (data?.type === "hover") {
+        clearHover();
+        if (data.active === true) {
+          document.querySelector("[data-frame-hover]")?.removeAttribute("data-frame-hover");
+          element.parentElement?.setAttribute("data-frame-hover", "");
+          window.addEventListener("pointermove", clearHover, { once: true });
+        }
+      }
       if (data?.type === "escape") escape();
       if (data?.type === "height" && Number.isFinite(data.height)) setHeight(Math.ceil(data.height));
       if (data?.type === "error" && typeof data.message === "string" && errors.size < 10) {
@@ -67,13 +72,12 @@ export function RenderFrame(props: Props) {
         report(message);
       }
     };
-    const observer = new MutationObserver(theme);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
-    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    const disconnect = observeTheme(theme);
     window.addEventListener("message", receive);
     return () => {
-      observer.disconnect();
+      disconnect();
       window.removeEventListener("message", receive);
+      window.removeEventListener("pointermove", clearHover);
     };
   }, [id]);
 
@@ -85,7 +89,7 @@ export function RenderFrame(props: Props) {
       title={title}
       src={src(id)}
       onLoad={(event) => sendTheme(event.currentTarget)}
-      className="block h-full min-h-0 w-full border-0"
+      className="block h-full min-h-0 w-full border-0 scheme-light dark:scheme-dark"
       style={props.full || expanded ? undefined : { height: Math.min(maxHeight, Math.max(80, height)) }}
     />
   );
@@ -99,23 +103,31 @@ export function RenderFrame(props: Props) {
     setExpanded(true);
   };
   return (
-    <dialog
-      ref={dialog}
-      open
-      aria-label={title}
-      data-kind="render"
-      className={expanded
-        ? "fixed inset-0 m-0 flex h-dvh max-h-none w-screen max-w-none flex-col bg-background p-0 text-foreground"
-        : "static m-0 flex w-full flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground"}
-      onCancel={(event) => { event.preventDefault(); close(); }}
-    >
-      <div className="flex shrink-0 items-center gap-3 border-b px-4 py-2 text-sm">
-        <span className="min-w-0 truncate font-medium">{title}</span>
-        <button type="button" className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground" onClick={expanded ? close : expand}>
-          {expanded ? <><IconX className="size-4" /> Close</> : <><IconMaximize className="size-4" /> Open full window</>}
-        </button>
-      </div>
-      {iframe}
-    </dialog>
+    <VisualPin title={title}>{(pin) => (
+      <dialog
+        ref={dialog}
+        open
+        aria-label={title}
+        data-kind="render"
+        className={expanded
+          ? "fixed inset-0 m-0 flex h-dvh max-h-none w-screen max-w-none flex-col bg-background p-0 text-foreground"
+          : "visual-inline relative inset-auto m-0 flex w-full min-w-0 flex-col overflow-visible border-0 bg-transparent p-0 text-foreground"}
+        onCancel={(event) => { event.preventDefault(); close(); }}
+      >
+        <div className={expanded ? "flex shrink-0 items-center gap-2 px-4 py-2" : "visual-actions"}>
+          {expanded && <span className="mr-auto min-w-0 truncate text-sm font-medium">{title}</span>}
+          {source && !expanded && <VisualCopy label="Copy HTML" copy={async () => {
+            const markup = await source(thread, id);
+            await navigator.clipboard.writeText(markup);
+          }} />}
+          {!expanded && pin}
+          <button type="button" title={expanded ? "Close" : "Open full window"} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={expanded ? close : expand}>
+            {expanded ? <><IconX aria-hidden className="size-4" /> Close</> : <><IconMaximize aria-hidden className="size-4" /><span className="sr-only">Open full window</span></>}
+          </button>
+        </div>
+        {!expanded && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{title}</p>}
+        {iframe}
+      </dialog>
+    )}</VisualPin>
   );
 }

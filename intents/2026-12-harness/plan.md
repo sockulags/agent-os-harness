@@ -1,7 +1,7 @@
 ---
 intent: 2026-12-harness
-rev: 6
-built_on: spec@6
+rev: 7
+built_on: spec@7
 status: draft
 source: files
 ---
@@ -693,3 +693,13 @@ Build notes: a drawing layer over an image or diagram in the viewer (an SVG over
 arrow and text tools, Undo, colour from the theme's primary), and Send, which draws image and
 layer onto a canvas, saves the PNG through the existing `save_attachment` command, and puts it
 with the note in the composer's pending attachments. No change to the core.
+
+### U57 Review and steer one thread
+
+Outcome: spec 77 to 79. Keep work, decisions, evidence and visual results in the same window.
+Boundaries: one running thread, local credentials, user-controlled provider restrictions.
+Acceptance: a user can leave, return, inspect the outcome and intervene without losing context.
+Ground truth: the repository checks, a scripted ACP turn, a disposable Codex investigation,
+and light and dark browser checks for narrow and wide layouts. Check that dismissal never
+approves a plan and that later edits invalidate the report.
+Dependencies: U56.

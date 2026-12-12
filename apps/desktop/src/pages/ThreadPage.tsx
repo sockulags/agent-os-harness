@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -7,13 +8,17 @@ import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
+import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
 import { RenderFrame } from "@/components/render-frame";
+import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
+import { ThreadHold } from "@/components/thread-hold";
+import { IconPlayerPause } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -33,9 +38,12 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
+import { ReviewDialog, useThreadReview, type LoadReview } from "./ThreadReview";
 
 interface Props {
+  projectApi?: ProjectApi;
   view: ThreadView;
+  onReview?: LoadReview;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   onSend(message: string, attachments: MediaFile[], other?: boolean): void;
@@ -45,6 +53,9 @@ interface Props {
   media: Omit<MediaActions, "thumbnails" | "tableRows">;
   /** Stops the turn; the messages that waited for it come back for the composer. */
   onStop(): Promise<string[]>;
+  onPause?(id: string): Promise<void>;
+  onResume?(id: string, guidance: string): Promise<void>;
+  onUndoBuilder?(id: string, worker: string): Promise<void>;
   /** Spec 69: stops the turn so the waiting messages go now. */
   onSteer(): void;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
@@ -249,8 +260,6 @@ interface ItemProps {
   onAnswer: Props["onAnswer"];
   onDismiss?: Props["onDismiss"];
   onUndo?: Props["onUndoSetting"];
-  /** Spec 71: minutes until a question's recommendation answers it; 0 waits for Lucas. */
-  autoMinutes?: number;
 }
 
 /** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in Lucas's own zone. */
@@ -262,12 +271,13 @@ function clockTime(at: string): string | null {
 }
 
 /** Spec 69: a message's time and a copy button, shown while the pointer is on the message. */
-function MessageTools({ text, at, className, onEdit }: { text: string; at: string; className?: string; onEdit?(): void }) {
+function MessageTools({ text, at, className, onEdit, author }: { text: string; at: string; className?: string; onEdit?(): void; author: "user" | "agent" }) {
   const [copied, setCopied] = useState(false);
   const time = clockTime(at);
   return (
-    <div className={cn("flex h-6 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100", className)}>
+    <div className={cn("flex h-6 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
       {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
+      <MessageBookmark author={author} at={at} text={text} />
       {onEdit && (
         <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>
           <IconPencil />
@@ -291,15 +301,6 @@ function MessageTools({ text, at, className, onEdit }: { text: string; at: strin
 
 type CardItem = Extract<ThreadItem, { type: "card" }>;
 
-/** Spec 71: when an unanswered question gets its recommendation, as "in 4 min". */
-function autoIn(item: CardItem, minutes: number, now: number): string | null {
-  if (minutes <= 0 || item.recommended === null) return null;
-  const asked = new Date(item.at).getTime();
-  if (Number.isNaN(asked)) return null;
-  const left = Math.ceil((asked + minutes * 60_000 - now) / 60_000);
-  return left <= 1 ? "in a minute" : `in ${left} min`;
-}
-
 /** Spec 71: a proposed plan's steps, numbered. */
 function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
   return (
@@ -318,19 +319,14 @@ function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
  * Spec 71: a plan is a question too: its steps, Run it, or the change Lucas wants.
  */
-function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardItem; onAnswer: Props["onAnswer"]; onDismiss?: Props["onDismiss"]; autoMinutes?: number }) {
+function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Props["onAnswer"]; onDismiss?: Props["onDismiss"] }) {
   const plan = item.steps.length > 0;
-  const [now, setNow] = useState(() => Date.now());
-  const waiting = item.answer === null && autoMinutes > 0 && item.recommended !== null;
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [waiting]);
+  const [deferred, setDeferred] = useState<string | null>(null);
+  const permission = !plan && item.options.length === 2 && item.options[0] === "Allow" && item.options[1] === "Refuse";
   if (item.answer !== null) {
-    const approved = plan && (item.answer === item.recommended || item.dismissed);
+    const approved = plan && item.answer === "Run it";
     return (
-      <div className="flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label={plan ? "Answered plan" : "Answered question"}>
+      <div data-thread-entry="answered" data-thread-at={item.at} className="flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label={plan ? "Answered plan" : "Answered question"}>
         <p className="text-muted-foreground">{plan ? `Plan: ${item.question}` : item.question}</p>
         {plan && (
           <details className="group">
@@ -349,7 +345,9 @@ function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardIt
               <span className="text-muted-foreground">Answered for you with the recommendation:</span> {item.answer}
             </>
           ) : item.dismissed ? (
-            <span className="text-muted-foreground">{plan ? "Closed; the agent goes on with its plan" : "Closed without an answer"}</span>
+            <span className="text-muted-foreground">{plan ? "Closed without approval" : "Closed without an answer"}</span>
+          ) : plan && item.answer === "Reject plan" ? (
+            <>You rejected the plan</>
           ) : approved ? (
             <>You approved the plan</>
           ) : plan ? (
@@ -361,9 +359,31 @@ function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardIt
       </div>
     );
   }
-  const auto = autoIn(item, autoMinutes, now);
+  if (deferred === item.id) {
+    return (
+      <Button data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(null)}>
+        <span className="truncate">Deferred · {item.question}</span>
+        <span className="ml-auto">Review</span>
+      </Button>
+    );
+  }
   return (
-    <Card size="sm" className="ring-primary/30" role="group" aria-label={plan ? "Plan for you" : "Question for you"}>
+    <Card data-thread-entry="question" data-thread-at={item.at} size="sm" className="ring-primary/30" role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setDeferred(item.id);
+        } else if (!permission && !plan && /^[1-9]$/.test(event.key)) {
+          const choice = item.options[Number(event.key) - 1];
+          if (choice !== undefined) {
+            event.preventDefault();
+            onAnswer(item.id, choice);
+          }
+        }
+      }}
+    >
       <CardContent className="flex flex-col gap-3">
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
@@ -371,14 +391,15 @@ function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardIt
             <p className="font-medium">{item.question}</p>
           </div>
           {onDismiss && (
-            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title="Close without answering" onClick={() => onDismiss(item.id)}>
+            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>
               <IconX />
             </Button>
           )}
         </div>
         {plan && <PlanSteps steps={item.steps} />}
+        {plan && <PlanRouting revise={(message) => onAnswer(item.id, message)} />}
         {item.options.length > 0 && (
-          <div className={cn("flex flex-col gap-1.5", plan && "flex-row")}>
+          <div className={cn("flex flex-col gap-1.5", plan && "flex-row flex-wrap")}>
             {item.options.map((option, index) => (
               <Button
                 key={option}
@@ -388,7 +409,7 @@ function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardIt
               >
                 {plan ? (
                   <IconPlayerPlay data-icon="inline-start" />
-                ) : (
+                ) : permission ? null : (
                   <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
                     {index + 1}
                   </span>
@@ -399,15 +420,17 @@ function Question({ item, onAnswer, onDismiss, autoMinutes = 0 }: { item: CardIt
             ))}
           </div>
         )}
-        <FreeAnswer
-          placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
-          button={plan ? "Change" : "Answer"}
-          onAnswer={(text) => onAnswer(item.id, text)}
-        />
-        {auto && (
-          <p className="text-xs text-muted-foreground" aria-label="Answers itself">
-            {plan ? `Runs on its own ${auto} if you don't answer.` : `If you don't answer, "${item.recommended}" goes ${auto}.`}
-          </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {plan && <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>}
+          <Button variant="ghost" size="sm" onClick={() => setDeferred(item.id)}>Decide later</Button>
+          {(plan || permission) && <span className="text-xs text-muted-foreground">Requires your approval</span>}
+        </div>
+        {!permission && (
+          <FreeAnswer
+            placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
+            button={plan ? "Change" : "Answer"}
+            onAnswer={(text) => onAnswer(item.id, plan && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text)}
+          />
         )}
       </CardContent>
     </Card>
@@ -447,7 +470,7 @@ function FreeAnswer({ onAnswer, placeholder, button = "Answer" }: { onAnswer(tex
   );
 }
 
-function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: ItemProps) {
+function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   switch (item.type) {
     case "user": {
       const bubble = item.text && (
@@ -455,32 +478,32 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
       );
       // Spec 68: what Lucas attached sits above his bubble, on the same side.
       return (
-        <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user">
+        <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
           {bubble}
           {item.steered && <span className="text-[0.7rem] text-muted-foreground">Added during the turn</span>}
-          <MessageTools text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
+          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
         </div>
       );
     }
     case "render":
-      return <RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} />;
+      return <div className="min-w-0 max-w-3xl" data-thread-entry="result" data-thread-at={item.at}><RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} /></div>;
     case "agent":
       return (
-        <div className="group/message flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent">
+        <div className="group/message flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
           <DiffRows diffs={item.diffs} />
-          {item.text && <MessageTools text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
+          {item.text && <MessageTools author="agent" text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
         </div>
       );
     case "thought":
-      return <div className="text-xs text-muted-foreground italic">{item.text}</div>;
+      return <div data-thread-entry="thought" className="text-xs text-muted-foreground italic">{item.text}</div>;
     case "tool":
       return (
-        <div className="flex items-baseline gap-2 text-xs text-muted-foreground" data-kind="tool">
+        <div className="flex items-baseline gap-2 text-xs text-muted-foreground" data-kind="tool" data-thread-entry="tool">
           <span className={kindClass}>{item.kind || "tool"}</span>
           <span className="min-w-0 flex-1 truncate font-mono">{short(item.title)}</span>
           <span className="shrink-0 text-muted-foreground/70">{item.status}</span>
@@ -488,7 +511,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
       );
     case "harnessTool":
       return (
-        <details className="group text-xs" data-kind="harness">
+        <details className="group text-xs" data-kind="harness" data-thread-entry="tool">
           <summary className={cn(foldSummary, "px-0 hover:bg-transparent")}>
             <Chevron />
             <span className={kindClass}>harness</span>
@@ -508,7 +531,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
           </summary>
           <div className={foldBody}>
             {item.steps.map((step, index) => (
-              <Item key={index} item={step} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} autoMinutes={autoMinutes} />
+              <Item key={index} item={step} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
             ))}
           </div>
         </details>
@@ -529,7 +552,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
           </summary>
           <div className={cn(foldBody, "gap-2 [&_[data-kind=agent]]:text-sm [&_[role=note]]:rounded-xl [&_[role=note]]:px-3 [&_[role=note]]:py-1.5 [&_[role=note]]:text-xs")}>
             {item.items.map((inner, index) => (
-              <Item key={index} item={inner} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} autoMinutes={autoMinutes} />
+              <Item key={index} item={inner} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndo} />
             ))}
           </div>
         </details>
@@ -545,7 +568,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
               : "border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400",
           )}
           role="note"
-          aria-label={`Gate ${item.decision}`}
+          aria-label={`Gate ${item.decision}`} data-thread-entry="decision"
         >
           <strong className="font-medium">{item.decision === "refused" ? "Not allowed" : "Asked you"}</strong> {item.subject}
           <p className="mt-1 text-xs opacity-80">{item.reason}</p>
@@ -563,7 +586,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
     case "runEnded":
       return null;
     case "card":
-      return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} autoMinutes={autoMinutes} />;
+      return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} />;
     case "compacted":
       return (
         <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
@@ -576,14 +599,14 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
       );
     case "error":
       return (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert" data-thread-entry="result">
           {item.message}
         </div>
       );
     case "setting": {
       const { change, undoneBy } = item;
       return (
-        <div className="rounded-2xl bg-muted/60 px-3 py-2 text-xs" role="note" aria-label={`Setting ${change.key} changed`}>
+        <div className="rounded-2xl bg-muted/60 px-3 py-2 text-xs" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
           <div className="flex items-center gap-2">
             <span className={kindClass}>setting</span>
             <span className="min-w-0 flex-1 truncate">
@@ -610,9 +633,6 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
     }
   }
 }
-
-/** Spec 69: each thread keeps its own unsent text while Lucas looks at another. */
-const drafts = new Map<string, string>();
 
 /** 75 reads as 1:15, an hour and more as 1:02:05. */
 function elapsed(seconds: number): string {
@@ -716,11 +736,16 @@ export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed befo
 export const NUDGE_MESSAGE = "Nothing has happened in this thread for a while. If you are stuck, say what blocks you; otherwise go on, and check your workers with wait_workers.";
 
 export function ThreadPage({
+  projectApi,
   view,
+  onReview,
   onSend,
   onAttach,
   media,
   onStop,
+  onPause,
+  onResume,
+  onUndoBuilder,
   onSteer,
   onUnqueue,
   onAnswer,
@@ -740,11 +765,27 @@ export function ThreadPage({
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
-  const [draft, setDraftState] = useState(() => drafts.get(threadId) ?? "");
-  const setDraft = (text: string) => {
-    drafts.set(threadId, text);
-    setDraftState(text);
+  const [pinned, pin] = useState<string | null>(null);
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
+  const [pausing, setPausing] = useState(false);
+  const [pauseError, setPauseError] = useState("");
+  const held = Boolean(view.run.userPaused);
+  const activeWork = view.turnRunning || view.workers.some((worker) => worker.state === "running" || worker.state === "queued");
+  const pause = async () => {
+    if (!onPause) return;
+    setPausing(true);
+    setPauseError("");
+    try {
+      await onPause(threadId);
+    } catch (reason) {
+      setPauseError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setPausing(false);
+    }
   };
+  const [draft, setDraft] = useDraft(threadId);
+  const navigation = useThreadNavigation(threadId);
   const [showJump, setShowJump] = useState(false);
   // Spec 70: the earlier message being changed, and the highlighted `/` command.
   const [editing, setEditing] = useState<string | null>(null);
@@ -779,12 +820,15 @@ export function ThreadPage({
       return known.filter((entry) => entry.file.path !== path);
     });
   // A stable component, so an open transcript keeps its state while the view updates.
-  const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} autoMinutes={view.autoAnswerMinutes} />, [onAnswer, view.autoAnswerMinutes]);
-  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0;
+  const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
+  const review = useThreadReview(view, onReview);
+  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
+    || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const itemsRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Follows the bottom while Lucas is there; scrolling up to read leaves him where he is.
   const atBottom = useRef(true);
+  const readHistory = useCallback(() => { atBottom.current = false; }, []);
   const toBottom = () => {
     const items = itemsRef.current;
     if (items) items.scrollTop = items.scrollHeight;
@@ -807,6 +851,7 @@ export function ThreadPage({
     return () => observer.disconnect();
   }, []);
   const send = (other = false) => {
+    if (held || pausing) return;
     const typed = draft.trim();
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
@@ -829,41 +874,16 @@ export function ThreadPage({
     const back = texts.filter(Boolean);
     if (back.length) setDraft([...back, draft].filter(Boolean).join("\n\n"));
   };
-  // Spec 70: 1–9 pick an option of the open question and Esc closes it, unless Lucas is typing.
-  const openCard = [...view.items].reverse().find((item): item is Extract<ThreadItem, { type: "card" }> => item.type === "card" && item.answer === null);
-  useEffect(() => {
-    if (!openCard) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (document.querySelector('[role="dialog"]')) return;
-      const target = event.target as HTMLElement | null;
-      const typing = target?.closest("input, textarea, [contenteditable=true]");
-      if (typing && !(target === composerRef.current && !composerRef.current?.value)) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onDismiss(openCard.id);
-        return;
-      }
-      const number = Number(event.key);
-      const option = Number.isInteger(number) && number >= 1 ? openCard.options[number - 1] : undefined;
-      if (option !== undefined) {
-        event.preventDefault();
-        onAnswer(openCard.id, option);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openCard, onAnswer, onDismiss]);
   const lastSent = [...view.items].reverse().find((item): item is Extract<ThreadItem, { type: "user" }> => item.type === "user");
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
+    <ProjectRouting id={threadId} api={projectApi}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("flex h-12 shrink-0 items-center gap-3 border-b border-black/[0.06] px-8 dark:border-white/[0.06]", headerInset && "pr-40")} data-tauri-drag-region>
-        {/* The project lives in the sidebar; its path and the token count are a hover away. */}
+      <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-black/[0.06] pl-12 pr-2 dark:border-white/[0.06]", headerInset && "pr-36")} data-tauri-drag-region>
         <h2
           data-tauri-drag-region
           className="min-w-0 truncate font-heading text-sm font-semibold"
@@ -877,15 +897,18 @@ export function ThreadPage({
         >
           {view.meta.title}
         </h2>
+        {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+        {navigation.button}
         {hasWork && (
-          <WorkChip workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden" />
+          <WorkChip view={view} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden" />
         )}
       </header>
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />
           {/* The conversation fades out under the composer instead of ending at a hard line. */}
           <div
-            className="fade-bottom min-h-0 flex-1 overflow-y-auto px-8"
+            className={cn("min-h-0 flex-1 overflow-y-auto px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
             onScroll={(event) => {
               const items = event.currentTarget;
@@ -893,16 +916,20 @@ export function ThreadPage({
               setShowJump(!atBottom.current);
             }}
           >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10" ref={contentRef}>
-              {view.items.map((item, index) => (
-                <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} autoMinutes={view.autoAnswerMinutes} />
-              ))}
-              {failed && (
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-2 [&_[data-thread-match]]:outline-primary/60" ref={contentRef}>
+              <Bookmarks.Provider value={navigation.bookmarks}>
+                <VisualPinContext.Provider value={visual}>
+                  {view.items.map((item, index) => (
+                    <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+                  ))}
+                </VisualPinContext.Provider>
+              </Bookmarks.Provider>
+              {failed && !held && (
                 <Button variant="outline" size="sm" className="w-fit" onClick={() => onSend(lastSent.text, [])}>
                   Try again
                 </Button>
               )}
-              {view.interrupted && !view.turnRunning && (
+              {view.interrupted && !view.turnRunning && !held && (
                 // Spec 71: Harness closed mid-turn; Continue picks the work up.
                 <div className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="status" aria-label="Interrupted">
                   <span className="min-w-0 flex-1 text-muted-foreground">Harness closed before this turn finished.</span>
@@ -921,7 +948,7 @@ export function ThreadPage({
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
               {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
-              {view.stalled && (
+              {view.stalled && !held && (
                 // Spec 71: running, but nothing new for a while.
                 <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm" role="status" aria-label="Seems stuck">
                   <span className="min-w-0 flex-1 text-amber-700 dark:text-amber-400">
@@ -955,9 +982,9 @@ export function ThreadPage({
                 <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
                   <div className="rounded-3xl rounded-br-md bg-primary/40 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{text}</div>
                   <div className="flex items-center gap-1 text-[0.7rem] text-muted-foreground">
-                    <span className="mr-1">Sends when this turn ends</span>
+                    <span className="mr-1">{held ? "Included when you resume" : "Sends when this turn ends"}</span>
                     {/* Spec 69: steer: stop the turn so this goes now. */}
-                    <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer}>
+                    <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing}>
                       Send now
                     </Button>
                     <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={() => void onUnqueue(index).then((back) => takeBack(back ? [back] : []))}>
@@ -990,6 +1017,19 @@ export function ThreadPage({
             )}
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {error && <ErrorText>{error}</ErrorText>}
+              {pausing && !held && <p role="status" className="px-3 text-xs text-muted-foreground">Waiting for the agent, workers and active checks to stop before handing over.</p>}
+              {pauseError && <ErrorText>{pauseError}</ErrorText>}
+              {held && onResume && (
+                <ThreadHold
+                  key={threadId}
+                  id={threadId}
+                  stopping={activeWork || pausing}
+                  undoBuilder={view.undoBuilder}
+                  files={view.workers.find((worker) => worker.id === view.undoBuilder)?.files}
+                  onResume={onResume}
+                  onUndoBuilder={onUndoBuilder}
+                />
+              )}
               {editing !== null && (
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
@@ -1008,7 +1048,7 @@ export function ThreadPage({
                 </div>
               )}
               {attachError && <ErrorText>{attachError}</ErrorText>}
-              <DropZone className={cn("relative flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
+              {!held && <DropZone className={cn("relative flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
                 {commands.length > 0 && (
                   // Spec 70: `/` offers the agent-os playbooks.
                   <div className={cn("absolute bottom-full left-0 z-20 mb-2 w-80 overflow-hidden rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Playbooks">
@@ -1085,7 +1125,12 @@ export function ThreadPage({
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
                   <ContextMeter view={view} onCompact={onCompact} />
-                  <span className="ml-auto text-[0.7rem] text-muted-foreground/70">{sendHint(view)}</span>
+                  <span className="ml-auto min-w-0 truncate text-[0.7rem] text-muted-foreground/70" title={sendHint(view)}>{sendHint(view)}</span>
+                  {onPause && (activeWork || view.undoBuilder) && (
+                    <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Pause and take over" title="Pause the agent and workers to edit the project yourself" disabled={pausing} onClick={() => void pause()}>
+                      <IconPlayerPause />
+                    </Button>
+                  )}
                   {view.turnRunning && (
                     <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
                       <IconPlayerStopFilled />
@@ -1097,27 +1142,39 @@ export function ThreadPage({
                     </Button>
                   )}
                 </div>
-              </DropZone>
+              </DropZone>}
             </div>
           </footer>
         </div>
-        {/* The card slides in by growing its column, so the chat moves over instead of jumping. */}
+        {pinned && (
+          <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>Pinned visual</span>
+              {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex" onClick={() => pin(null)}>Show work</Button>}
+            </div>
+            <div ref={setPanel} className="pinned-content h-[var(--visual-height,28dvh)] max-h-[28dvh] min-h-0 @min-[56rem]:h-auto @min-[56rem]:max-h-none @min-[56rem]:flex-1" />
+          </aside>
+        )}
+        {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
         <aside
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
-            "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none @min-[56rem]:flex",
+            "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none",
+            !pinned && "@min-[56rem]:flex",
             hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >
           {hasWork && (
             <div className="shrink-0 py-6 pr-6">
-              <WorkCard workers={view.workers} plan={view.plan} subagents={view.subagents} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} />
+              <WorkCard view={view} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} />
             </div>
           )}
         </aside>
+        {review && <ReviewDialog review={review} title={view.meta.title} />}
       </div>
     </div>
       </AnnotationContext.Provider>
     </MediaContext.Provider>
+    </ProjectRouting>
   );
 }

@@ -235,10 +235,12 @@ impl SettingsFiles {
         let settings = crate::settings::load_from(&self.global())?;
         let mut locked = settings.settings.agent_locked_keys;
         locked.push(AGENT_LOCK_LIST.into());
-        match locked
-            .iter()
-            .find(|lock| key == lock.as_str() || key.starts_with(&format!("{lock}.")))
-        {
+        locked.push("roles.allowedProviders".into());
+        match locked.iter().find(|lock| {
+            key == lock.as_str()
+                || key.starts_with(&format!("{lock}."))
+                || lock.starts_with(&format!("{key}."))
+        }) {
             Some(lock) => Err(format!(
                 "`{key}` is only Lucas's to change (setting settings.agentLockedKeys has `{lock}`); ask him with ask_user, saying what you would change and why"
             )),
@@ -324,6 +326,7 @@ fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, Stri
     }
     let settings: Settings = serde_json::from_value(document.clone())
         .map_err(|error| format!("`{key}` cannot be {value}: {error}"))?;
+    crate::settings::validate_routes(&settings)?;
     // The schema ignores keys it does not know; a key that does not come back after reading
     // the settings is one it does not know.
     if !value.is_null() {
@@ -410,6 +413,23 @@ mod tests {
 
     fn file(path: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn agent_cannot_clear_parent_or_replace_provider_policy() {
+        let home = tempfile::tempdir().unwrap();
+        let files = SettingsFiles::new(home.path());
+        for key in ["roles", "roles.allowedProviders"] {
+            let error = files.change(request(key, Value::Null)).unwrap_err();
+            assert!(error.contains("only Lucas"), "{error}");
+        }
+        let mut edit = request(
+            "roles.allowedProviders",
+            serde_json::json!(["codex", "codex"]),
+        );
+        edit.thread = None;
+        assert!(files.change(edit).is_err());
+        assert!(!files.global().exists());
     }
 
     #[test]

@@ -15,7 +15,7 @@ const components: Components = {
   code: ({ className, children, node }) => {
     const text = String(children).replace(/\n$/, "");
     const language = /language-(\S+)/.exec(className ?? "")?.[1];
-    if (language === "mermaid") return <Diagram source={text} />;
+    if (language === "mermaid" || language === "svg") return <Diagram source={text} language={language} />;
     // A fenced block, with or without a language; inline code has no newline and no language.
     if (language || String(children).endsWith("\n")) {
       const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;

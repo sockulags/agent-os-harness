@@ -11,7 +11,7 @@ use harness_contracts::{
 };
 use harness_core::ledger::ThreadStore;
 use harness_core::mcp::McpServer;
-use harness_core::session::{SessionDeps, ThreadSession};
+use harness_core::session::{Answered, SessionDeps, ThreadSession};
 use serde_json::{Value, json};
 
 fn fake(id: &str, state: &Path) -> ProviderDefinition {
@@ -260,6 +260,198 @@ async fn spec_63_the_main_agent_runs_on_its_providers_reasoning() {
 }
 
 #[tokio::test]
+async fn project_policy_applies_to_start_switch_delegation_and_reload() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let project = world.project.join(".harness");
+    std::fs::create_dir_all(&project).unwrap();
+    let file = project.join("settings.json");
+    std::fs::write(&file, r#"{"roles":{"allowedProviders":["fake"]}}"#).unwrap();
+    let create = |provider: &str| {
+        ThreadSession::create(
+            deps.clone(),
+            provider,
+            Some(world.project.clone()),
+            "task",
+            Default::default(),
+        )
+    };
+    assert!(matches!(create("other"), Err(e) if e.to_string().contains("excludes other")));
+    let mut session = create("fake").unwrap();
+    let id = session.id();
+    let switch = ThreadSession::switch_main_agent(deps.clone(), &id, "other", None);
+    assert!(matches!(switch, Err(e) if e.to_string().contains("excludes other")));
+    assert_eq!(deps.store().meta(&id).unwrap().provider, "fake");
+    let workers = session.workers();
+    assert!(
+        workers
+            .override_provider("reader", Some("other".into()))
+            .is_err()
+    );
+    let refused = workers
+        .call(
+            "delegate",
+            &json!({"role":"reader", "provider":"other", "brief":"read"}),
+        )
+        .await
+        .unwrap();
+    assert!(refused.is_error && refused.text.contains("excludes other"));
+    std::fs::write(&file, r#"{"roles":{"allowedProviders":[]}}"#).unwrap();
+    assert!(
+        workers
+            .delegate("reader", "read")
+            .unwrap_err()
+            .contains("excludes fake")
+    );
+    assert!(
+        matches!(session.send("say hello").await, Err(e) if e.to_string().contains("excludes fake"))
+    );
+    session.close().await;
+    assert!(
+        matches!(ThreadSession::open(deps, &id), Err(e) if e.to_string().contains("excludes fake"))
+    );
+}
+
+#[tokio::test]
+async fn revoking_the_main_provider_reports_the_error_and_releases_the_next_turn() {
+    use std::sync::atomic::Ordering;
+
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let (mut session, _) =
+        ThreadSession::start(deps, "fake", Some(world.project.clone()), "say first")
+            .await
+            .unwrap();
+    let running = session.running_flag();
+    let settings = world.project.join(".harness");
+    std::fs::create_dir_all(&settings).unwrap();
+    let file = settings.join("settings.json");
+    std::fs::write(&file, r#"{"roles":{"allowedProviders":["other"]}}"#).unwrap();
+    running.store(true, Ordering::SeqCst);
+    assert!(session.send("say forbidden").await.is_err());
+    assert!(!running.load(Ordering::SeqCst));
+    let entries = world.entries(&session);
+    assert!(matches!(
+        entries.last().map(|entry| &entry.event),
+        Some(ThreadEvent::Error { message }) if message.contains("excludes fake")
+    ));
+    assert_eq!(agent_text(&entries, None), ["first"]);
+    std::fs::write(&file, r#"{"roles":{"allowedProviders":["fake"]}}"#).unwrap();
+    session.send("say resumed").await.unwrap();
+    assert_eq!(
+        agent_text(&world.entries(&session), None),
+        ["first", "resumed"]
+    );
+    assert!(!running.load(Ordering::SeqCst));
+    session.close().await;
+}
+
+#[tokio::test]
+async fn explicit_worker_picks_do_not_fall_back_or_change_role_defaults() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.allowed_providers = Some(vec!["fake".into(), "other".into()]);
+            settings.roles.reader = Some(RoleSetting {
+                provider: Some("missing".into()),
+                model: None,
+            });
+        })
+        .await;
+    let session = ThreadSession::create(
+        deps,
+        "fake",
+        Some(world.project.clone()),
+        "task",
+        Default::default(),
+    )
+    .unwrap();
+    let workers = session.workers();
+    let (automatic, reason) = workers.route(Role::Reader).unwrap();
+    assert_eq!(automatic.provider, "fake");
+    assert!(reason.contains("missing"));
+    workers
+        .override_provider("reader", Some("other".into()))
+        .unwrap();
+    let (manual, reason) = workers.route(Role::Reader).unwrap();
+    assert_eq!(manual.provider, "other");
+    assert!(reason.contains("Thread override"));
+    let conflict = workers
+        .call(
+            "delegate",
+            &json!({"role":"reader","provider":"fake","brief":"read"}),
+        )
+        .await
+        .unwrap();
+    assert!(conflict.is_error && conflict.text.contains("assigns reader to other"));
+    workers.override_provider("reader", None).unwrap();
+    assert_eq!(workers.route(Role::Reader).unwrap().0.provider, "fake");
+    session.close().await;
+}
+
+#[tokio::test]
+async fn reopened_review_uses_an_allowed_provider_that_did_not_build() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.allowed_providers = Some(vec!["fake".into(), "other".into()]);
+        })
+        .await;
+    let project = world.project.to_string_lossy().into_owned();
+    let mut thread = deps.store().create("work", "fake", Some(&project)).unwrap();
+    thread
+        .append(ThreadEvent::WorkerQueued {
+            worker: "w1".into(),
+            role: Role::Builder,
+            provider: "fake".into(),
+            routing_reason: None,
+            title: None,
+            group: None,
+        })
+        .unwrap();
+    let id = thread.meta().id.clone();
+    drop(thread);
+    let session = ThreadSession::open(deps, &id).unwrap();
+    let (reviewer, reason) = session.workers().route(Role::Reviewer).unwrap();
+    assert_eq!(reviewer.provider, "other");
+    assert!(reason.contains("which built"));
+    session.workers().new_run();
+    assert_eq!(
+        session.workers().route(Role::Reviewer).unwrap().0.provider,
+        "fake"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_task_route_and_its_reason_survive_ledger_replay() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let script = [
+        call(
+            "delegate",
+            json!({"role":"reader","provider":"other","brief":"say done"}),
+        ),
+        call("wait_workers", json!({"ids":["w1"]})),
+    ]
+    .join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+    let view = session.view().unwrap();
+    assert_eq!(view.workers[0].provider, "other");
+    assert_eq!(
+        view.workers[0].routing_reason.as_deref(),
+        Some("Task request: other")
+    );
+    assert_eq!(
+        session.workers().route(Role::Reader).unwrap().0.provider,
+        "fake"
+    );
+    session.close().await;
+}
+
+#[tokio::test]
 async fn a_reader_gets_the_beta_rules_and_reports_back() {
     let world = World::new();
     let deps = world
@@ -448,7 +640,79 @@ async fn a_workers_question_reaches_lucas_on_a_card_that_names_the_worker() {
     )));
     let reader = agent_text(&entries, Some("w1")).join("");
     assert!(reader.contains("Lucas has not answered yet"), "{reader}");
+    let card = entries
+        .iter()
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::Card { id, .. } => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    let reply = session.card_answerer().answer(card, "feat");
+    assert!(matches!(reply, Answered::AsMessage(message)
+        if message.contains("The reader (w1) asks: Which branch?") && message.contains("feat")));
+    // A second click must not send the answer twice.
+    assert_eq!(
+        session.card_answerer().answer(card, "main"),
+        Answered::Delivered
+    );
+    let count = world
+        .entries(&session)
+        .iter()
+        .filter(|entry| matches!(&entry.event, ThreadEvent::CardAnswer { id, .. } if id == card))
+        .count();
+    assert_eq!(count, 1);
     session.close().await;
+}
+
+#[tokio::test]
+async fn closing_or_rejecting_a_plan_never_approves_it_even_after_restart() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.gate.plan_first = true;
+            settings.gate.question_wait_seconds = 0;
+            settings.threads.default_trust = harness_contracts::Trust::Ask;
+        })
+        .await;
+    let script = call(
+        "propose_plan",
+        json!({"summary":"Move the field", "steps":["Move it"]}),
+    );
+    let (session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    let thread = session.id();
+    let card = world
+        .entries(&session)
+        .into_iter()
+        .find_map(|entry| match entry.event {
+            ThreadEvent::Card { id, .. } => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    session.close().await;
+    let mut resumed = ThreadSession::open(deps, &thread).unwrap();
+    resumed.card_answerer().dismiss(&card);
+    resumed.card_answerer().answer(&card, "Run it");
+    assert!(!resumed.view().unwrap().run.plan_approved);
+    resumed.send(&script).await.unwrap();
+    let next = world
+        .entries(&resumed)
+        .into_iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            ThreadEvent::Card { id, .. } => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    assert_ne!(card, next);
+    let reply = resumed.card_answerer().answer(&next, "Reject plan");
+    assert!(
+        matches!(reply, Answered::AsMessage(message) if message.contains("Move the field") && message.contains("Reject plan"))
+    );
+    assert!(!resumed.view().unwrap().run.plan_approved);
+    resumed.close().await;
 }
 
 #[tokio::test]
@@ -692,6 +956,11 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         call("read_playbook", json!({"path": "tools/no-comments.md"})),
         call("delegate", json!({"role": "reviewer", "brief": "say fine"})),
         call("wait_workers", json!({"ids": ["w2"]})),
+        format!("Create a file named .agent-os/evidence/f1/evidence.json containing exactly the text: {}",
+            json!({
+                "claims": [{"claim":"feature check passes","check":"run_check test","verdict":"VERIFIED","treatment":{"text":"checks/1-test.log"}}],
+                "review":{"mode":"independent","result":"reviewed the new file"}
+            })),
         format!("write {}", summary.display()),
         // Spec 72: at trust Auto the run ends when the agent says so.
         call("end_run", json!({})),
@@ -817,6 +1086,7 @@ async fn a_reopened_thread_stops_workers_harness_lost_and_numbers_new_ones_after
     let mut thread = deps.store().create("t", "fake", Some(&project)).unwrap();
     thread
         .append(ThreadEvent::WorkerQueued {
+            routing_reason: None,
             worker: "w1".into(),
             role: Role::Reader,
             provider: "fake".into(),

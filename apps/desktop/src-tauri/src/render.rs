@@ -61,6 +61,19 @@ impl Allowed {
     }
 }
 
+#[tauri::command]
+pub fn render_source(
+    allowed: tauri::State<'_, Allowed>,
+    thread: String,
+    id: String,
+) -> Result<String, String> {
+    if allowed.thread_for(&id).as_deref() != Some(&thread) {
+        return Err("The visual does not belong to the open thread.".into());
+    }
+    let home = paths::harness_home().ok_or("Missing Harness home")?;
+    renders::source(&home, &thread, &id, &settings::load()?.media)
+}
+
 fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
     if request.method() != "GET" {
         return None;

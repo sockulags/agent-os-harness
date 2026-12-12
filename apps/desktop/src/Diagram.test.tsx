@@ -18,6 +18,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
   document.documentElement.classList.remove("dark");
 });
 
@@ -37,6 +39,8 @@ it.each(["flowchart LR\nA-->B", "sequenceDiagram\nA->>B: Ping"])("spec 76b: rend
 });
 
 it("spec 76b: zoom, copy source and save the rendered SVG", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   const writeText = vi.fn(async () => {});
   const writer = { write: vi.fn(), close: vi.fn() };
   vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -53,8 +57,26 @@ it("spec 76b: zoom, copy source and save the rendered SVG", async () => {
   expect(writeText).toHaveBeenCalledWith(source);
   expect(writer.write).toHaveBeenCalledWith(expect.stringContaining("<svg"));
   expect(writer.close).toHaveBeenCalledOnce();
-  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("keeps SVG markup in an image, applies theme tokens and uses its accessible text", async () => {
+  const source = '<svg viewBox="0 0 10 10"><title>Orders</title><desc>Up by two</desc><script>alert(1)</script><path fill="currentColor"/></svg>';
+  render(<Markdown text={"```svg\n" + source + "\n```"} />);
+  const image = screen.getByAltText("Up by two") as HTMLImageElement;
+  expect(image.src).toMatch(/^data:image\/svg\+xml/);
+  expect(document.querySelector("script")).toBeNull();
+  expect(screen.getByText("Orders")).toBeTruthy();
+  await act(async () => { document.documentElement.classList.add("dark"); });
+  expect(decodeURIComponent(image.src)).toContain("color-scheme: dark");
+  expect(mermaid.render).not.toHaveBeenCalled();
+});
+
+it("keeps invalid SVG and ordinary HTML as code", () => {
+  render(<Markdown text={"```svg\n<svg>\n```\n\n```html\n<iframe></iframe>\n```"} />);
+  expect(screen.getByText("Invalid SVG markup.")).toBeTruthy();
+  expect(document.querySelector("iframe, img")).toBeNull();
 });
 
 it("spec 76b: a syntax error keeps the original code and shows the reason", async () => {

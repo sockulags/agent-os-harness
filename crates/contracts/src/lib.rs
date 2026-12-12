@@ -245,12 +245,7 @@ fn default_locked_keys() -> Vec<String> {
 }
 
 fn default_agent_locked_keys() -> Vec<String> {
-    vec![
-        "gate".into(),
-        "roles.reviewerOtherProvider".into(),
-        // Spec 71: the agent does not shorten Lucas's time to answer its own questions.
-        "threads.autoAnswerMinutes".into(),
-    ]
+    vec!["gate".into(), "roles.reviewerOtherProvider".into()]
 }
 
 impl Default for SettingsSettings {
@@ -511,11 +506,6 @@ pub struct ThreadsSettings {
     /// Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
     #[serde(default = "default_handover_messages")]
     pub handover_messages: u32,
-    /// Spec 71: with trust Auto or Full, a question with a recommended answer gets that answer
-    /// after this many minutes without Lucas's. 0 waits for him.
-    #[serde(default = "default_auto_answer_minutes")]
-    #[ts(type = "number")]
-    pub auto_answer_minutes: u64,
     /// Spec 71: a running thread with no new step for this many minutes shows that it seems
     /// stuck, with Nudge and Stop. 0 turns it off.
     #[serde(default = "default_stall_minutes")]
@@ -555,10 +545,6 @@ fn default_fresh_at_percent() -> u32 {
     85
 }
 
-fn default_auto_answer_minutes() -> u64 {
-    10
-}
-
 fn default_stall_minutes() -> u64 {
     10
 }
@@ -588,7 +574,6 @@ impl Default for ThreadsSettings {
             notify: true,
             notify_buttons: default_notify_buttons(),
             handover_messages: default_handover_messages(),
-            auto_answer_minutes: default_auto_answer_minutes(),
             stall_minutes: default_stall_minutes(),
             handover_chars: default_handover_chars(),
             follow_up: FollowUp::default(),
@@ -730,8 +715,7 @@ pub enum ThreadEvent {
         id: String,
         question: String,
         options: Vec<String>,
-        /// Spec 71: the option the agent recommends; with trust Auto or Full it is the answer
-        /// after `threads.autoAnswerMinutes`.
+        /// A suggestion only. Approval requires an explicit answer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         recommended: Option<String>,
         /// Spec 71: a plan the agent proposes, one step per line, before any worker starts.
@@ -774,6 +758,9 @@ pub enum ThreadEvent {
     },
     /// The main agent delegated work; the worker waits for a free place.
     WorkerQueued {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        routing_reason: Option<String>,
         worker: String,
         role: Role,
         provider: String,
@@ -845,6 +832,9 @@ impl WorkerState {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerStatus {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub routing_reason: Option<String>,
     pub id: String,
     pub role: Role,
     pub provider: String,
@@ -1060,6 +1050,9 @@ pub struct RoleSetting {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RolesSettings {
+    /// An explicit list also defines fallback order. Empty blocks all providers.
+    #[serde(default)]
+    pub allowed_providers: Option<Vec<String>>,
     #[serde(default)]
     pub reader: Option<RoleSetting>,
     #[serde(default)]
@@ -1082,6 +1075,7 @@ fn yes() -> bool {
 impl Default for RolesSettings {
     fn default() -> Self {
         Self {
+            allowed_providers: None,
             reader: None,
             builder: None,
             verifier: None,
@@ -1201,6 +1195,30 @@ pub struct RoleAssignment {
     /// The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
     #[serde(default)]
     pub thought_level: Option<String>,
+}
+
+/// A role's next assignment in the open session. A blocked role has a reason and no assignment.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectRoute {
+    pub role: Role,
+    pub assignment: Option<RoleAssignment>,
+    pub reason: String,
+    pub override_provider: Option<String>,
+}
+
+/// Read on demand for the current thread. No project content leaves the desktop.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectContext {
+    pub allowed_providers: Option<Vec<String>>,
+    pub available_providers: Vec<String>,
+    pub routes: Vec<ProjectRoute>,
+    pub can_override: bool,
+    pub checks: BTreeMap<String, String>,
+    pub guidance: BTreeMap<String, String>,
 }
 
 /// The `gate` settings section.
@@ -1437,6 +1455,9 @@ pub enum ThreadItem {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub routing_reason: Option<String>,
     pub id: String,
     pub role: Role,
     pub provider: String,
@@ -1505,6 +1526,10 @@ pub struct SubagentRow {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadView {
+    /// Only available while the accepted patch still belongs to the open session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub undo_builder: Option<String>,
     pub render_max_height: u32,
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,
@@ -1544,10 +1569,6 @@ pub struct ThreadView {
     pub last_activity_at: Option<String>,
     /// Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
     pub stalled: bool,
-    /// Spec 71: minutes after which a question's recommendation is given for Lucas; 0 when the
-    /// trust level waits for him.
-    #[ts(type = "number")]
-    pub auto_answer_minutes: u64,
     /// Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
     /// other.
     pub follow_up: FollowUp,
@@ -1650,7 +1671,23 @@ pub enum RunPhase {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
+    /// A user hold survives process restarts and is separate from the pause playbook.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub user_paused: Option<bool>,
     pub phase: RunPhase,
+    /// Observable outcome supplied to begin_stage, preserved across handovers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub acceptance: Option<String>,
+    /// The latest reason this run could not finish verification.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quality_issue: Option<String>,
+    /// Commit before the first change in this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub base_commit: Option<String>,
     pub run: Option<String>,
     pub journey: Option<String>,
     pub stage: Option<String>,
@@ -1675,6 +1712,10 @@ pub struct RunState {
     /// A reviewer worker was started in this run.
     #[serde(default)]
     pub reviewer_started: bool,
+    /// An independent worker returned a review in this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reviewer_completed: Option<bool>,
     /// Spec 71: Lucas approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
@@ -1748,6 +1789,9 @@ pub struct AgentOsSource {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProbeSettings {
+    /// Exact model id for each provider's probe. Never fall back to another model.
+    #[serde(default)]
+    pub models: BTreeMap<String, String>,
     /// Longest wait for one prompt to finish.
     #[serde(default = "default_turn_timeout_seconds")]
     #[ts(type = "number")]
@@ -1777,6 +1821,7 @@ fn default_cancel_timeout_seconds() -> u64 {
 impl Default for ProbeSettings {
     fn default() -> Self {
         Self {
+            models: BTreeMap::new(),
             turn_timeout_seconds: default_turn_timeout_seconds(),
             first_output_seconds: default_first_output_seconds(),
             cancel_timeout_seconds: default_cancel_timeout_seconds(),
@@ -1922,9 +1967,44 @@ pub struct ProcessSample {
     pub cpu_percent: Option<f32>,
 }
 
+/// Review of one thread's current run. The working tree may also contain human edits.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadReview {
+    pub run: Option<String>,
+    pub scope: String,
+    pub files: Vec<String>,
+    pub diff: String,
+    pub summary: Option<String>,
+    pub claims: Vec<ReviewClaim>,
+    pub decisions: Vec<String>,
+    pub reviews: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewClaim {
+    pub claim: String,
+    pub verdict: String,
+    pub check: String,
+    pub artifacts: Vec<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_auto_answer_preferences_are_ignored_and_not_offered() {
+        let settings: ThreadsSettings =
+            serde_json::from_str(r#"{"autoAnswerMinutes": 1, "stallMinutes": 8}"#).unwrap();
+        assert_eq!(settings.stall_minutes, 8);
+        let visible = serde_json::to_value(settings).unwrap();
+        assert!(visible.get("autoAnswerMinutes").is_none());
+    }
 
     #[test]
     fn agents_settings_default_when_missing() {

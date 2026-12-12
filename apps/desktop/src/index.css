@@ -272,3 +272,33 @@ html.glass body {
     background: color-mix(in oklab, var(--foreground) 10%, transparent);
   }
 }
+
+/* Use the transcript gutter so a control never covers a mark or a chart tooltip. */
+.visual-actions {
+  position: absolute;
+  inset: 0 -1.875rem auto auto;
+  display: flex;
+  flex-direction: column;
+  z-index: 1;
+  color: var(--muted-foreground);
+  transition: opacity 120ms;
+}
+.visual-actions > button {
+  display: grid;
+  width: 1.875rem;
+  height: 1.875rem;
+  place-items: center;
+  border-radius: var(--radius);
+}
+.visual-actions > button:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  background: var(--muted);
+}
+[data-pinned-visual] .visual-inline { padding-right: 2rem; }
+[data-pinned-visual] .visual-actions { right: 0; }
+@media (hover: hover) {
+  body:has([data-frame-hover]) .visual-inline:not([data-frame-hover]):not(:has(:focus-visible)) .visual-actions,
+  .visual-inline:not(:hover):not(:has(:focus-visible)):not([data-frame-hover]) .visual-actions {
+    opacity: 0;
+  }
+}

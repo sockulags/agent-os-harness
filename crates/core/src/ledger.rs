@@ -117,6 +117,11 @@ impl ThreadStore {
         read_entries(&self.thread_dir(id)?.join(LEDGER))
     }
 
+    /// Read without opening the log for append or repairing a writer's partial line.
+    pub fn run_state(&self, id: &str) -> Result<Option<RunState>, LedgerError> {
+        read_run(&self.thread_dir(id)?)
+    }
+
     /// The ledger's size in bytes; it only grows, so a cached row is current while it holds.
     pub fn ledger_len(&self, id: &str) -> Result<u64, LedgerError> {
         let path = self.thread_dir(id)?.join(LEDGER);
@@ -240,20 +245,7 @@ impl Thread {
     }
 
     pub fn run_state(&self) -> Result<Option<RunState>, LedgerError> {
-        let path = self.dir.join(RUN);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                serde_json::from_str(&text)
-                    .map(Some)
-                    .map_err(|error| LedgerError::Corrupt {
-                        path,
-                        line: 1,
-                        message: error.to_string(),
-                    })
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(io(&path)(error)),
-        }
+        read_run(&self.dir)
     }
 
     /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
@@ -337,6 +329,21 @@ fn drop_torn_tail(file: &mut File, path: &Path) -> Result<(), LedgerError> {
         .rposition(|byte| *byte == b'\n')
         .map_or(0, |index| index + 1);
     file.set_len(keep as u64).map_err(io(path))
+}
+
+fn read_run(dir: &Path) -> Result<Option<RunState>, LedgerError> {
+    let path = dir.join(RUN);
+    match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text)
+            .map(Some)
+            .map_err(|error| LedgerError::Corrupt {
+                path,
+                line: 1,
+                message: error.to_string(),
+            }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(io(&path)(error)),
+    }
 }
 
 fn read_entries(path: &Path) -> Result<Vec<LedgerEntry>, LedgerError> {

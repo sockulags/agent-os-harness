@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RenderContext, RenderFrame } from "./components/render-frame";
+import { VisualPinContext } from "./components/visual-pin";
+import { Markdown } from "./components/markdown";
 
 afterEach(() => {
   cleanup();
@@ -25,6 +28,61 @@ function setup() {
 }
 
 describe("Spec 76c visual replies", () => {
+  it("exposes inline controls only to the matching frame and copies its HTML without injecting it", async () => {
+    const source = vi.fn(async () => "<b>Copy this snippet</b>");
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    try {
+      render(<RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src: () => "about:blank", source, log: vi.fn() }}>
+        <RenderFrame id="plot" title="Forecast" height={320} />
+      </RenderContext.Provider>);
+      const frame = screen.getByTitle("Forecast") as HTMLIFrameElement;
+      const hover = (sender: Window) => fireEvent(window, new MessageEvent("message", { source: sender, data: { type: "hover", active: true } }));
+      hover(window);
+      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(false);
+      hover(frame.contentWindow!);
+      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(true);
+      fireEvent.pointerMove(document.body);
+      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(false);
+      fireEvent.click(screen.getByLabelText("Copy HTML"));
+      expect(await screen.findByLabelText("Copied")).toBeTruthy();
+      expect(source).toHaveBeenCalledWith("thread", "plot");
+      expect(writeText).toHaveBeenCalledWith("<b>Copy this snippet</b>");
+      expect(screen.queryByText("Copy this snippet")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("pins one visual at a time without remounting its document or nesting controls", () => {
+    function Thread({ showImage }: { showImage: boolean }) {
+      const [pinned, pin] = useState<string | null>(null);
+      const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+      return (
+        <VisualPinContext.Provider value={{ pinned, pin, panel }}>
+          {pinned && <div ref={setPanel} aria-label="Pinned panel" />}
+          <RenderFrame id="plot" title="Forecast" height={320} />
+          {showImage && <Markdown text={"```svg\n<svg><title>Results</title></svg>\n```"} />}
+        </VisualPinContext.Provider>
+      );
+    }
+    const { rerender } = render(<Thread showImage />);
+    const frame = screen.getByTitle("Forecast") as HTMLIFrameElement;
+    const initial = frame.contentWindow;
+    fireEvent.click(screen.getAllByLabelText("Pin visual")[0]!);
+    expect(frame.closest("[data-pinned-visual]")).toBeTruthy();
+    expect(frame.contentWindow).toBe(initial);
+    fireEvent.click(screen.getByLabelText("Unpin visual"));
+    expect(screen.queryByLabelText("Pinned panel")).toBeNull();
+    expect(frame.contentWindow).toBe(initial);
+    fireEvent.click(screen.getAllByLabelText("Pin visual")[0]!);
+    fireEvent.click(screen.getByLabelText("Pin visual"));
+    expect(screen.getByAltText("Results").closest("[data-pinned-visual]")).toBeTruthy();
+    expect(frame.closest("[data-pinned-visual]")).toBeNull();
+    expect(screen.getAllByLabelText("Unpin visual")).toHaveLength(1);
+    rerender(<Thread showImage={false} />);
+    expect(screen.queryByLabelText("Pinned panel")).toBeNull();
+    expect(screen.getByTitle("Forecast")).toBe(frame);
+  });
+
   it("isolates scripts and clamps only its own frame's size", () => {
     const { frame, message } = setup();
     expect(frame.src).toBe("http://render.localhost/plot");
