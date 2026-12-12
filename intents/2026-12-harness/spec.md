@@ -558,8 +558,8 @@ settings page, and every change can be undone.
        images zoom and pan. Office files and anything else keep Open in Windows' app. A file row
        under a message opens the viewer for these kinds instead of Windows' app.
     e. Pictures back to the agent. In the viewer Lucas can draw boxes and arrows on an image or a
-       diagram and add a note (a visual reply is first saved as a picture by the agent); Send puts the marked-up picture and the note in the composer
-       as an attachment.
+       diagram and add a note (a visual reply is first saved as a picture by the agent); Send
+       puts the marked-up picture and the note in the composer as an attachment.
     Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
     built-in browser, window captures.
 
