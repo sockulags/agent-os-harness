@@ -37,7 +37,11 @@ pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> 
     overlay(&mut merged, read_value(&local)?);
     let mut effective = parse(merged, &local)?;
     // A project may narrow the account's list, never widen it or clear it with null.
-    if let Some(global) = &base.roles.allowed_providers {
+    let inherited = crate::worktree::thread_providers(project)?;
+    for global in [base.roles.allowed_providers.as_ref(), inherited.as_ref()]
+        .into_iter()
+        .flatten()
+    {
         match &mut effective.roles.allowed_providers {
             Some(local) => local.retain(|id| global.contains(id)),
             None => effective.roles.allowed_providers = Some(global.clone()),

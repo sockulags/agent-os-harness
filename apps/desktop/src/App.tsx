@@ -88,8 +88,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     [api],
   );
 
+  const listRequest = useRef(0);
   const refreshList = useCallback(() => {
-    api.listThreads().then(setThreads, (failure: unknown) => setError(message(failure)));
+    const request = ++listRequest.current;
+    api.listThreads().then((rows) => {
+      if (request === listRequest.current) setThreads(rows);
+    }, (failure: unknown) => setError(message(failure)));
   }, [api]);
 
   useEffect(() => {
@@ -121,11 +125,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   useEffect(() => {
     if (!openId) return;
     let current = true;
-    const load = () =>
-      api.threadView(openId).then(
-        (loaded) => current && setView(loaded),
+    let latest = 0;
+    const load = () => {
+      const request = ++latest;
+      return api.threadView(openId).then(
+        (loaded) => current && request === latest && setView(loaded),
         (failure: unknown) => current && setError(message(failure)),
       );
+    };
     void load();
     const stop = api.onThreadChanged((id) => {
       if (id === openId) void load();
@@ -225,7 +232,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       return;
     }
     setDialog(null);
-    setView(null);
+    if (next.kind !== "thread" || next.id !== openId) setView(null);
     setPage(next);
   };  // Spec 70: a click on a notification opens its thread.
   const openRef = useRef(open);
@@ -261,7 +268,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     open: (id) => open({ kind: "thread", id }),
     rename: (id, title) => {
       void act(api.renameThread(id, title)).then(() => {
-        if (openId === id) void api.threadView(id).then(setView);
+        if (openId === id) void api.threadView(id).then((loaded) => setView((known) => known?.meta.id === loaded.meta.id ? loaded : known));
       });
     },
     pin: (id, pinned) => void act(api.pinThread(id, pinned)),
@@ -366,20 +373,22 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             onChoice={(picked) => {
               setError(null);
               api.changeChoice(page.id, picked).then(
-                () => api.threadView(page.id).then(setView),
+                () => api.threadView(page.id).then((loaded) => setView((known) => known?.meta.id === loaded.meta.id ? loaded : known)),
                 (failure: unknown) => setError(message(failure)),
               );
             }}
             onSend={(text, attachments, other) => {
               setError(null);
-              (other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments)).catch((failure: unknown) =>
-                setError(message(failure)),
-              );
+              const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
+              return sent.then(() => true, (failure: unknown) => {
+                setError(message(failure));
+                return false;
+              });
             }}
             onAttach={(file) => api.saveAttachment(file)}
             media={media}
-            onStop={() => api.stopTurn()}
-            onSteer={() => void api.steerTurn()}
+            onStop={() => api.stopTurn(page.id)}
+            onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
             onUnqueue={(index) => api.unqueueMessage(page.id, index)}
             onAnswer={(card, answer) => {
               setError(null);

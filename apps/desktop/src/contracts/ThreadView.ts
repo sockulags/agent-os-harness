@@ -14,6 +14,10 @@ import type { WorkerRow } from "./WorkerRow";
  */
 export type ThreadView = { 
 /**
+ * This thread works in its own persistent checkout.
+ */
+isolatedWorktree: boolean, 
+/**
  * Only available while the accepted patch still belongs to the open session.
  */
 undoBuilder?: string, renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 

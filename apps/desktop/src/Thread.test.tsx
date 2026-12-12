@@ -311,6 +311,41 @@ describe("thread view", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
   });
 
+  it("keeps the message when all thread slots are occupied", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false }, {
+      sendMessage: async () => { throw new Error("All thread slots are busy."); },
+    });
+    render(<App api={calls} initial={thread} />);
+    const composer = await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+    fireEvent.change(composer, { target: { value: "Keep my request" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByText("All thread slots are busy.");
+    expect(composer.value).toBe("Keep my request");
+    fireEvent.change(composer, { target: { value: "" } });
+  });
+
+  it("targets the selected running thread and identifies its isolated checkout", async () => {
+    const second = { ...SAMPLE_META, id: "parallel", title: "Parallel investigation" };
+    const calls = api(SAMPLE_THREAD, {
+      listThreads: async () => [SAMPLE_META, second].map((meta) => ({
+        meta, status: "running" as const, questions: 0, lastActivity: meta.createdAt, older: false,
+      })),
+      threadView: async (id) => id === second.id
+        ? { ...SAMPLE_THREAD, meta: second, isolatedWorktree: true }
+        : SAMPLE_THREAD,
+    });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: second.title }));
+    expect(await screen.findByText("Separate worktree")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(calls.stopTurn).toHaveBeenCalledWith(second.id);
+    fireEvent.click(screen.getByRole("button", { name: SAMPLE_META.title }));
+    await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(screen.queryByText("Separate worktree")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(calls.stopTurn).toHaveBeenLastCalledWith(SAMPLE_META.id);
+  });
+
   it("answers a waiting card and stops a running turn", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
@@ -321,7 +356,7 @@ describe("thread view", () => {
 
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(calls.stopTurn).toHaveBeenCalled();
+    expect(calls.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
   });
 
   it("sends a message when no turn runs, and shows an answered card as answered", async () => {
@@ -711,10 +746,10 @@ describe("spec 68: media in the thread", () => {
     expect(line.textContent).toContain("Nothing new for 12 min");
     fireEvent.click(within(line).getByRole("button", { name: "Nudge" }));
     expect(stuck.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("If you are stuck"), []);
-    expect(stuck.steerTurn).toHaveBeenCalled();
+    expect(stuck.steerTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
     fireEvent.click(within(line).getByRole("button", { name: "Stop" }));
     expect(stuck.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
-    expect(stuck.stopTurn).toHaveBeenCalled();
+    expect(stuck.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
   });
 
   it("spec 71: the context ring opens its numbers and Compact once no turn runs", async () => {
@@ -756,7 +791,7 @@ describe("spec 68: media in the thread", () => {
     render(<App api={calls} initial={thread} />);
     const waiting = await screen.findByLabelText("Waiting message");
     fireEvent.click(within(waiting).getByRole("button", { name: "Send now" }));
-    expect(calls.steerTurn).toHaveBeenCalled();
+    expect(calls.steerTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
     fireEvent.click(within(waiting).getByRole("button", { name: "Edit" }));
     expect(calls.unqueueMessage).toHaveBeenCalledWith(SAMPLE_META.id, 0);
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
