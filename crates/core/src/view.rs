@@ -1,7 +1,7 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    ContextUse, Decision, FileDiff, LedgerEntry, MediaSettings, PlanStep, Role, RunState,
+    ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaSettings, PlanStep, Role, RunState,
     StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow,
     WorkerState,
 };
@@ -126,6 +126,7 @@ fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
         match item {
             _ if Some(index) == last => reply = Some(item),
             ThreadItem::Card { answer: None, .. }
+            | ThreadItem::User { steered: true, .. }
             | ThreadItem::Error { .. }
             | ThreadItem::Setting { .. } => kept.push(item),
             other => folded.push(other),
@@ -245,7 +246,8 @@ impl Fold {
         let mut turn = Vec::new();
         for item in std::mem::take(&mut self.items) {
             match item {
-                ThreadItem::User { .. } => {
+                // Spec 73: a message sent into the running turn stays in that turn.
+                ThreadItem::User { steered: false, .. } => {
                     items.append(&mut turn);
                     items.push(item);
                 }
@@ -280,8 +282,15 @@ impl Fold {
                     text,
                     attachments,
                     at,
+                    steered: false,
                 }
             }
+            ThreadEvent::Steered { text, attachments } => ThreadItem::User {
+                text,
+                attachments,
+                at,
+                steered: true,
+            },
             ThreadEvent::AgentMessage { text } => ThreadItem::Agent {
                 text,
                 at,
@@ -460,7 +469,7 @@ impl Fold {
                 }
                 return;
             }
-            ThreadEvent::Compacted { provider } => ThreadItem::Compacted { provider },
+            ThreadEvent::Compacted { provider, auto } => ThreadItem::Compacted { provider, auto },
             ThreadEvent::TurnEnded { stop_reason } => {
                 let millis = |time: &str| crate::clock::parse_utc_millis(time);
                 let seconds = self
@@ -679,6 +688,7 @@ pub fn thread_view(
         last_activity_at: entries.last().map(|entry| entry.at.clone()),
         stalled: false,
         auto_answer_minutes: 0,
+        follow_up: FollowUp::default(),
     }
 }
 
@@ -1070,6 +1080,7 @@ mod tests {
                 text: "build it".into(),
                 attachments: Vec::new(),
                 at: "2026-12-08T00:00:00.000Z".into(),
+                steered: false,
             }]
         );
         assert_eq!(view.workers.len(), 2);

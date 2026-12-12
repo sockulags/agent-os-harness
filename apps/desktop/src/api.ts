@@ -38,7 +38,8 @@ export interface Api {
   listFolders(path: string | null): Promise<FolderListing>;
   startThread(provider: string, project: string | null, message: string, choice: ThreadChoice): Promise<string>;
   /** Spec 68: `attachments` are files `saveAttachment` saved. */
-  sendMessage(id: string, message: string, attachments: MediaFile[]): Promise<void>;
+  /** Spec 73: `other` does what Send does not while a turn runs (Ctrl+Enter). */
+  sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean): Promise<void>;
   /** Spec 68: saves a pasted, dropped or picked file under `~/.harness/media`. */
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
@@ -62,7 +63,7 @@ export interface Api {
   /** Spec 70: a new thread with the same project, agent, picks and first message; its id. */
   rerunThread(id: string): Promise<string>;
   /** Spec 70: the thread goes on with another main agent. */
-  switchMainAgent(id: string, provider: string): Promise<void>;
+  switchMainAgent(id: string, provider: string, model?: string | null): Promise<void>;
   /** Spec 70: the version of a downloaded update waiting for a restart. */
   updateReady(): Promise<string | null>;
   restartToUpdate(): Promise<void>;
@@ -135,7 +136,7 @@ export const tauriApi: Api = {
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
   startThread: (provider, project, message, choice) =>
     call<string>("start_thread", { provider, project, message, choice }),
-  sendMessage: (id, message, attachments) => call<void>("send_message", { id, message, attachments }),
+  sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
   saveAttachment: async (file) => {
     const { invoke } = await import("@tauri-apps/api/core");
     // The bytes go as the raw body; the name rides in a header, URI-encoded.
@@ -153,7 +154,7 @@ export const tauriApi: Api = {
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
   rerunThread: (id) => call<string>("rerun_thread", { id }),
-  switchMainAgent: (id, provider) => call<void>("switch_main_agent", { id, provider }),
+  switchMainAgent: (id, provider, model) => call<void>("switch_main_agent", { id, provider, model: model ?? null }),
   updateReady: () => call<string | null>("update_ready"),
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),

@@ -27,6 +27,9 @@
 //!   `session/new`.
 //! - anything else: answers "echo: <prompt>".
 //!
+//! Steering (`_session/steering`): while a `wait` turn is open, the agent answers
+//! `steered: <text>` and ends that turn; with no open turn it answers `promptRequired`.
+//!
 //! A prompt with a blank line runs only its last block (before an "Attached by Lucas:" list), line by line, in one turn: that is the
 //! message after the preamble Harness puts first. A line `wait` there ends the steps and leaves
 //! the turn open until it is cancelled.
@@ -40,6 +43,7 @@
 //! - `FAKE_ACP_NO_MCP`: offers MCP over HTTP but ignores the servers it is given.
 //! - `FAKE_ACP_LOAD_IN_USE`: `session/load` fails the way Codex does when another process
 //!   still holds the session.
+//! - `FAKE_ACP_NO_STEER`: the agent does not advertise or take `_session/steering`.
 //! - `FAKE_ACP_CHILD`: a file; the agent starts a copy of itself that waits forever, as an
 //!   adapter's own server would, and writes that copy's process id there.
 
@@ -152,6 +156,7 @@ struct Agent {
     signed_out: bool,
     load_in_use: bool,
     ignore_mcp: bool,
+    no_steer: bool,
     next_request: u64,
     sessions_started: u64,
     sessions: HashMap<String, Session>,
@@ -575,15 +580,42 @@ impl Agent {
             let params = message.get("params").cloned().unwrap_or(Value::Null);
             let cwd = PathBuf::from(params["cwd"].as_str().unwrap_or_default());
             match (message["method"].as_str(), id) {
-                (Some("initialize"), Some(id)) => self.respond(
-                    id,
-                    json!({
-                        "protocolVersion": 1,
-                        "agentCapabilities": {"loadSession": true, "mcpCapabilities": {"http": true}, "promptCapabilities": {"image": true}},
-                        "authMethods": [],
-                        "agentInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
-                    }),
-                ),
+                (Some("initialize"), Some(id)) => {
+                    let steering = !self.no_steer;
+                    self.respond(
+                        id,
+                        json!({
+                            "protocolVersion": 1,
+                            "agentCapabilities": {"loadSession": true, "mcpCapabilities": {"http": true}, "promptCapabilities": {"image": true}},
+                            "authMethods": [],
+                            "agentInfo": {"name": "fake-acp-agent", "version": "1.0.0"},
+                            "_meta": {"steering": {"supported": steering}},
+                        }),
+                    );
+                }
+                (Some("_session/steering"), Some(id)) if !self.no_steer => {
+                    let session = params["sessionId"].as_str().unwrap_or_default().to_owned();
+                    let text = params["prompt"][0]["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned();
+                    match self.waiting.take() {
+                        Some(turn) => {
+                            self.remember(&session, &text);
+                            self.respond(id, json!({"outcome": "injected"}));
+                            self.update(
+                                &session,
+                                "agent_message_chunk",
+                                &format!("steered: {text}"),
+                            );
+                            self.end_turn(turn);
+                        }
+                        None => self.respond(
+                            id,
+                            json!({"outcome": "promptRequired", "reason": "noRunningTurn"}),
+                        ),
+                    }
+                }
                 (Some("session/new"), Some(id)) if self.signed_out => {
                     self.fail(id, -32000, "Authentication required");
                 }
@@ -727,6 +759,7 @@ fn main() {
         signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
         load_in_use: std::env::var_os("FAKE_ACP_LOAD_IN_USE").is_some(),
         ignore_mcp: std::env::var_os("FAKE_ACP_NO_MCP").is_some(),
+        no_steer: std::env::var_os("FAKE_ACP_NO_STEER").is_some(),
         next_request: 0,
         sessions_started: 0,
         sessions: HashMap::new(),

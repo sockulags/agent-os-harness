@@ -29,6 +29,30 @@ pub struct AgentEvent {
     pub notification: acp::SessionNotification,
 }
 
+/// Spec 73: where a message sent into a running turn went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steered {
+    /// The running turn took it.
+    Injected,
+    /// No turn ran, so the agent left it for a normal prompt.
+    NoTurn,
+}
+
+/// Spec 73: the request of the ACP steering extension, which Claude's and Codex's adapters
+/// advertise in `InitializeResponse._meta.steering.supported`.
+const STEER_METHOD: &str = "_session/steering";
+
+/// Spec 73: whether the agent takes messages into a running turn.
+pub fn steers(initialized: &acp::InitializeResponse) -> bool {
+    initialized
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.get("steering"))
+        .and_then(|steering| steering.get("supported"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 type Reply = Result<Value, AcpError>;
 
 struct Shared {
@@ -249,6 +273,25 @@ impl AgentConnection {
     ) -> Result<acp::PromptResponse, AcpError> {
         let request = acp::PromptRequest::new(session_id.clone(), blocks);
         self.request("session/prompt", &request).await
+    }
+
+    /// Spec 73: puts a message into the running turn. With no turn running the agent does not
+    /// start one; the caller sends a normal prompt instead.
+    pub async fn steer(
+        &self,
+        session_id: &acp::SessionId,
+        blocks: Vec<acp::ContentBlock>,
+    ) -> Result<Steered, AcpError> {
+        let params = json!({
+            "sessionId": session_id,
+            "prompt": blocks,
+            "_meta": {"steering": {"idleBehavior": "promptRequired"}},
+        });
+        let answer: Value = self.request(STEER_METHOD, &params).await?;
+        Ok(match answer["outcome"].as_str() {
+            Some("injected") => Steered::Injected,
+            _ => Steered::NoTurn,
+        })
     }
 
     /// Switches the session to one of the agent's own modes, such as a read-only mode.

@@ -478,6 +478,38 @@ pub struct ThreadsSettings {
     #[serde(default = "default_stall_minutes")]
     #[ts(type = "number")]
     pub stall_minutes: u64,
+    /// Spec 73: characters of the thread a new main agent reads first (hand-over, Compact or a
+    /// fresh session); `handoverMessages` still caps how many messages that is.
+    #[serde(default = "default_handover_chars")]
+    #[ts(type = "number")]
+    pub handover_chars: u64,
+    /// Spec 73: what Send does while a turn runs; Ctrl+Enter does the other.
+    #[serde(default)]
+    pub follow_up: FollowUp,
+    /// Spec 73: when Lucas sends and the main agent's context is at least this full, in percent,
+    /// it first goes on in a fresh session. 0 turns it off.
+    #[serde(default = "default_fresh_at_percent")]
+    pub fresh_at_percent: u32,
+}
+
+/// Spec 73: a message Lucas sends while a turn runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum FollowUp {
+    /// It goes into the running turn, when the agent can take it; otherwise it waits.
+    #[default]
+    Steer,
+    /// It waits and goes as the next turn.
+    Queue,
+}
+
+fn default_handover_chars() -> u64 {
+    24_000
+}
+
+fn default_fresh_at_percent() -> u32 {
+    85
 }
 
 fn default_auto_answer_minutes() -> u64 {
@@ -515,6 +547,9 @@ impl Default for ThreadsSettings {
             handover_messages: default_handover_messages(),
             auto_answer_minutes: default_auto_answer_minutes(),
             stall_minutes: default_stall_minutes(),
+            handover_chars: default_handover_chars(),
+            follow_up: FollowUp::default(),
+            fresh_at_percent: default_fresh_at_percent(),
         }
     }
 }
@@ -672,6 +707,9 @@ pub enum ThreadEvent {
     /// reads the latest messages first.
     Compacted {
         provider: String,
+        /// Spec 73: Harness did it because the context was full when Lucas sent.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        auto: bool,
     },
     Usage {
         #[ts(type = "number")]
@@ -719,6 +757,12 @@ pub enum ThreadEvent {
     MainAgentChanged {
         from: String,
         to: String,
+    },
+    /// Spec 73: a message Lucas sent into the running turn.
+    Steered {
+        text: String,
+        #[serde(default)]
+        attachments: Vec<MediaFile>,
     },
 }
 
@@ -1231,6 +1275,8 @@ pub enum ThreadItem {
         attachments: Vec<MediaFile>,
         /// When it was sent (the ledger's time), shown on hover.
         at: String,
+        /// Spec 73: it went into a running turn.
+        steered: bool,
     },
     Agent {
         text: String,
@@ -1311,6 +1357,8 @@ pub enum ThreadItem {
     /// Spec 71: the main agent went on in a fresh session from here.
     Compacted {
         provider: String,
+        /// Spec 73: Harness did it because the context was full.
+        auto: bool,
     },
     TurnEnded {
         stop_reason: String,
@@ -1439,6 +1487,9 @@ pub struct ThreadView {
     /// trust level waits for him.
     #[ts(type = "number")]
     pub auto_answer_minutes: u64,
+    /// Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
+    /// other.
+    pub follow_up: FollowUp,
 }
 
 /// Spec 71: tokens in the main agent's context, of the window's size.

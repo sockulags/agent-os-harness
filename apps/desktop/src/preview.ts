@@ -27,6 +27,15 @@ export const previewApi: Api = {
   threadView: async () => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
+    // `?steer` previews spec 73: a message Lucas added while the turn ran.
+    if (query.has("steer"))
+      return {
+        ...SAMPLE_THREAD,
+        items: [
+          ...SAMPLE_THREAD.items,
+          { type: "user" as const, at: "2026-12-10T14:03:00.000Z", text: "Check the postcode field on the mobile layout too.", attachments: [], steered: true },
+        ],
+      };
     // `?plan` previews spec 71: a plan to approve, the context meter, and a thread that seems stuck.
     if (query.has("plan"))
       return {
