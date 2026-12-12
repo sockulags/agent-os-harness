@@ -1,5 +1,4 @@
-//! Commands for the thread view. One thread is open at a time; its turns run in the
-//! background and the UI hears `thread-changed` with the thread's id whenever the ledger grows.
+//! Each open thread owns its agent session. Commands and events address it by id.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -30,8 +29,11 @@ pub const LIVE: &str = "thread-live";
 pub const OPEN: &str = "open-thread";
 pub const PROBE_PROGRESS: &str = "probe-progress";
 
-/// The open thread's controls that work while its turn holds the session.
+/// Controls remain available while a turn holds its own session lock.
 struct Controls {
+    session: tokio::sync::Mutex<Option<ThreadSession>>,
+    directory: PathBuf,
+    scheduled: AtomicBool,
     id: String,
     canceller: Canceller,
     cards: CardAnswerer,
@@ -95,12 +97,27 @@ impl Queues {
     }
 }
 
+impl Controls {
+    fn busy(&self) -> bool {
+        self.scheduled.load(Ordering::SeqCst)
+    }
+
+    fn active(&self) -> bool {
+        self.busy()
+            || self
+                .workers
+                .all()
+                .iter()
+                .any(|worker| !worker.state.finished())
+    }
+}
+
 pub struct Threads {
     /// Shared by every session; the probe in it changes when Lucas runs the probe again.
     deps: Mutex<SessionDeps>,
     probing: AtomicBool,
-    session: Arc<tokio::sync::Mutex<Option<ThreadSession>>>,
-    controls: Mutex<Option<Controls>>,
+    sessions: Mutex<HashMap<String, Arc<Controls>>>,
+    admission: tokio::sync::Mutex<()>,
     /// A paused thread keeps its own messages when another thread is opened.
     queued: Arc<Queues>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
@@ -159,24 +176,28 @@ impl Threads {
                 eprintln!("{problem}");
             }
         });
-        Ok(Self {
+        Ok(Self::new(SessionDeps {
+            providers,
+            home,
+            settings,
+            probe: read_probe(),
+            mcp: Arc::new(mcp),
+            notify: Some(notify),
+            live: Some(live),
+        }))
+    }
+
+    fn new(deps: SessionDeps) -> Self {
+        Self {
             probing: AtomicBool::new(false),
-            deps: Mutex::new(SessionDeps {
-                providers,
-                home,
-                settings,
-                probe: read_probe(),
-                mcp: Arc::new(mcp),
-                notify: Some(notify),
-                live: Some(live),
-            }),
-            session: Arc::default(),
-            controls: Mutex::default(),
+            deps: Mutex::new(deps),
+            sessions: Mutex::default(),
+            admission: Default::default(),
             queued: Arc::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
             rows: Mutex::default(),
             notices: Mutex::default(),
-        })
+        }
     }
 
     /// The shared deps with the settings as the file says now, since a thread or Lucas may
@@ -196,35 +217,60 @@ impl Threads {
     }
 
     pub(crate) fn project_workers(&self, id: &str) -> Option<Workers> {
-        self.controls()
-            .as_ref()
-            .filter(|controls| controls.id == id)
-            .map(|controls| controls.workers.clone())
+        self.controls(id).map(|c| c.workers.clone())
     }
 
-    fn controls(&self) -> std::sync::MutexGuard<'_, Option<Controls>> {
-        self.controls
+    fn sessions(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Controls>>> {
+        self.sessions
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// The open thread's id while its turn or one of its workers runs.
-    fn running_thread(&self) -> Option<String> {
-        let controls = self.controls();
-        let controls = controls.as_ref()?;
-        let running =
-            controls.running.load(Ordering::SeqCst) || !controls.workers.processes().is_empty();
-        running.then(|| controls.id.clone())
+    fn controls(&self, id: &str) -> Option<Arc<Controls>> {
+        self.sessions().get(id).cloned()
     }
 
-    fn busy(&self) -> bool {
-        self.controls()
-            .as_ref()
-            .is_some_and(|controls| controls.running.load(Ordering::SeqCst))
+    fn all(&self) -> Vec<Arc<Controls>> {
+        self.sessions().values().cloned().collect()
     }
 
-    async fn adopt(&self, session: ThreadSession) {
-        *self.controls() = Some(Controls {
+    fn running(&self, id: &str) -> bool {
+        self.controls(id).is_some_and(|c| c.active())
+    }
+
+    // Admission is serialized only until the turn is scheduled. A follow-up in
+    // an occupied slot needs neither another slot nor a new working directory.
+    fn admit(&self, id: Option<&str>, project: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+        let deps = self.deps();
+        let active = self
+            .all()
+            .into_iter()
+            .filter(|c| c.active())
+            .collect::<Vec<_>>();
+        if active.iter().any(|c| Some(c.id.as_str()) == id) {
+            return Ok(project);
+        }
+        let limit = deps.settings.threads.max_parallel.max(1);
+        if active.len() >= limit as usize {
+            return Err(format!(
+                "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
+            ));
+        }
+        let Some(project) = project else {
+            return Ok(None);
+        };
+        let occupied = active
+            .iter()
+            .map(|c| c.directory.as_path())
+            .collect::<Vec<_>>();
+        harness_core::worktree::thread_directory(&project, &occupied, &deps.home, id.is_none())
+            .map(Some)
+    }
+
+    async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
+        let controls = Arc::new(Controls {
+            directory: session.directory().to_owned(),
+            scheduled: AtomicBool::new(false),
             id: session.id(),
             canceller: session.canceller(),
             cards: session.card_answerer(),
@@ -234,27 +280,27 @@ impl Threads {
             choice: session.choice_slot().clone(),
             words: session.live_slot(),
             steerer: session.steerer(),
+            session: tokio::sync::Mutex::new(Some(session)),
         });
-        let old = self.session.lock().await.replace(session);
-        if let Some(old) = old {
-            old.close().await;
+        let old = self
+            .sessions()
+            .insert(controls.id.clone(), controls.clone());
+        if let Some(old) = old
+            && let Some(previous) = old.session.lock().await.take()
+        {
+            previous.close().await;
         }
+        controls
     }
 
-    /// Runs a turn in the background; the UI follows it through `thread-changed`.
-    fn run_turn(&self, message: String) {
-        self.run_turn_with(message, Vec::new());
-    }
-
-    fn run_turn_with(&self, message: String, attachments: Vec<MediaFile>) {
-        let session = Arc::clone(&self.session);
+    fn run_turn_with(&self, controls: Arc<Controls>, message: String, attachments: Vec<MediaFile>) {
+        controls.scheduled.store(true, Ordering::SeqCst);
+        controls.running.store(true, Ordering::SeqCst);
         let queued = Arc::clone(&self.queued);
-        if let Some(controls) = self.controls().as_ref() {
-            controls.running.store(true, Ordering::SeqCst);
-        }
+        let notify = self.deps().notify;
         tauri::async_runtime::spawn(async move {
-            let mut session = session.lock().await;
-            let Some(session) = session.as_mut() else {
+            let mut guard = controls.session.lock().await;
+            let Some(session) = guard.as_mut() else {
                 return;
             };
             let mut message = message;
@@ -264,13 +310,20 @@ impl Threads {
                 let _ = session
                     .send_with(&message, std::mem::take(&mut attachments))
                     .await;
-                if session.hub().on_hold() {
-                    break;
-                }
-                let waiting = queued.take(&session.id());
-                if waiting.is_empty() {
-                    break;
-                }
+                // Decide whether to release the slot under the same lock as enqueue.
+                let waiting = {
+                    let mut queues = queued.lock();
+                    let waiting = if session.hub().on_hold() {
+                        Vec::new()
+                    } else {
+                        queues.remove(&controls.id).unwrap_or_default()
+                    };
+                    if waiting.is_empty() {
+                        controls.scheduled.store(false, Ordering::SeqCst);
+                        break;
+                    }
+                    waiting
+                };
                 message = waiting
                     .iter()
                     .map(|queued| queued.text.as_str())
@@ -281,18 +334,16 @@ impl Threads {
                     .flat_map(|queued| queued.attachments)
                     .collect();
             }
+            drop(guard);
+            if let Some(notify) = notify {
+                notify(&controls.id);
+            }
         });
     }
 
-    /// Spec 73: messages that missed the turn they were meant for go now, unless a turn runs
-    /// that takes them when it ends.
-    fn send_waiting(&self, id: &str) {
-        if self.busy()
-            || !self
-                .controls()
-                .as_ref()
-                .is_some_and(|c| c.id == id && !c.hub.on_hold())
-        {
+    fn send_waiting(&self, controls: Arc<Controls>) {
+        let id = &controls.id;
+        if controls.busy() || controls.hub.on_hold() {
             return;
         }
         let waiting = self.queued.take(id);
@@ -308,15 +359,7 @@ impl Threads {
             .into_iter()
             .flat_map(|queued| queued.attachments)
             .collect();
-        self.run_turn_with(message, attachments);
-    }
-
-    /// Spec 73: the open thread's steerer, when `id` is the open thread.
-    fn steerer(&self, id: &str) -> Option<Steerer> {
-        self.controls()
-            .as_ref()
-            .filter(|controls| controls.id == id)
-            .map(|controls| controls.steerer.clone())
+        self.run_turn_with(controls, message, attachments);
     }
 
     /// Alert once per stall. A timeout never answers a question.
@@ -329,30 +372,32 @@ impl Threads {
         let every = Duration::from_secs(minutes.saturating_mul(10));
         tauri::async_runtime::spawn(async move {
             let mut tick = tokio::time::interval(every);
-            let mut stalled_seen: Option<String> = None;
+            let mut seen = HashMap::new();
             loop {
                 tick.tick().await;
-                let Some(id) = threads
-                    .controls()
-                    .as_ref()
-                    .map(|controls| controls.id.clone())
-                else {
-                    continue;
-                };
-                let Ok(view) = open_view(&threads, id.clone()).await else {
-                    continue;
-                };
-                // A stall shows once per quiet stretch: the view refreshes and Lucas hears it.
-                let stall = view
-                    .stalled
-                    .then(|| format!("{id}@{}", view.last_activity_at.clone().unwrap_or_default()));
-                if stall.is_some() && stall != stalled_seen {
-                    let _ = app.emit(CHANGED, id.clone());
-                    stalled_notice(&app, &view);
-                } else if stall.is_none() && stalled_seen.is_some() {
-                    let _ = app.emit(CHANGED, id.clone());
+                for controls in threads.all() {
+                    let id = controls.id.clone();
+                    if !controls.active() && !seen.contains_key(&id) {
+                        continue;
+                    }
+                    let stalled_seen = seen.remove(&id);
+                    let Ok(view) = open_view(&threads, id.clone()).await else {
+                        continue;
+                    };
+                    // A stall shows once per quiet stretch: the view refreshes and Lucas hears it.
+                    let stall = view.stalled.then(|| {
+                        format!("{id}@{}", view.last_activity_at.clone().unwrap_or_default())
+                    });
+                    if stall.is_some() && stall != stalled_seen {
+                        let _ = app.emit(CHANGED, id.clone());
+                        stalled_notice(&app, &view);
+                    } else if stall.is_none() && stalled_seen.is_some() {
+                        let _ = app.emit(CHANGED, id.clone());
+                    }
+                    if let Some(stamp) = stall {
+                        seen.insert(id, stamp);
+                    }
                 }
-                stalled_seen = stall;
             }
         });
     }
@@ -365,10 +410,12 @@ impl Threads {
             let mut tick = tokio::time::interval(Duration::from_secs(idle / 4));
             loop {
                 tick.tick().await;
-                if let Ok(mut session) = threads.session.try_lock()
-                    && let Some(session) = session.as_mut()
-                {
-                    session.stop_if_idle(Instant::now()).await;
+                for controls in threads.all() {
+                    if let Ok(mut session) = controls.session.try_lock()
+                        && let Some(session) = session.as_mut()
+                    {
+                        session.stop_if_idle(Instant::now()).await;
+                    }
                 }
             }
         });
@@ -415,7 +462,6 @@ pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
         std::time::SystemTime::now(),
         deps.settings.threads.fold_done_after_hours,
     );
-    let running = threads.running_thread();
     let metas = store.list().map_err(|error| error.to_string())?;
     let mut cache = threads
         .rows
@@ -423,7 +469,7 @@ pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rows = Vec::with_capacity(metas.len());
     for meta in metas {
-        let is_running = running.as_deref() == Some(meta.id.as_str());
+        let is_running = threads.running(&meta.id);
         let length = store.ledger_len(&meta.id).unwrap_or(0);
         let row = match cache.get(&meta.id) {
             Some((cached_length, cached_running, row))
@@ -481,7 +527,7 @@ pub fn pin_thread(threads: Shared<'_>, id: String, pinned: bool) -> Result<(), S
 /// Spec 61: takes a thread out of the sidebar. A running thread is stopped first.
 #[tauri::command]
 pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    if threads.running_thread().as_deref() == Some(id.as_str()) {
+    if threads.running(&id) {
         return Err("stop the thread before you archive it".into());
     }
     change_meta(&threads, &id, |meta| meta.archived = true)
@@ -490,16 +536,13 @@ pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
 /// Spec 61: Stop from the sidebar: the turn, every worker and the agent's process.
 #[tauri::command]
 pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    let (canceller, workers) = match threads.controls().as_ref() {
-        Some(controls) if controls.id == id => {
-            (controls.canceller.clone(), controls.workers.clone())
-        }
+    let (canceller, workers) = match threads.controls(&id).as_ref() {
+        Some(controls) => (controls.canceller.clone(), controls.workers.clone()),
         _ => return Ok(()),
     };
-    for (worker, ..) in workers.processes() {
-        let _ = workers.stop(&worker);
-    }
-    canceller.stop_process().await;
+    threads.queued.take(&id);
+    let (stopped, ()) = tokio::join!(workers.stop_all(), canceller.stop_process());
+    stopped?;
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
     }
@@ -508,11 +551,7 @@ pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> 
 
 impl Threads {
     fn check_hold(&self, id: &str) -> Result<(), String> {
-        let open = self
-            .controls()
-            .as_ref()
-            .filter(|c| c.id == id)
-            .map(|c| c.hub.on_hold());
+        let open = self.controls(id).map(|c| c.hub.on_hold());
         let held = match open {
             Some(value) => value,
             None => self
@@ -528,43 +567,44 @@ impl Threads {
         Ok(())
     }
 
-    async fn activate_for_control(&self, id: &str) -> Result<(), String> {
-        if self.controls().as_ref().is_some_and(|c| c.id == id) {
-            return Ok(());
-        }
-        if self.running_thread().is_some() {
-            return Err("Wait for the other thread to stop first.".into());
+    async fn activate(&self, id: &str) -> Result<Arc<Controls>, String> {
+        if let Some(active) = self.controls(id) {
+            return Ok(active);
         }
         let session = ThreadSession::open(self.deps(), id).map_err(|e| e.to_string())?;
-        self.adopt(session).await;
-        Ok(())
+        Ok(self.adopt(session).await)
+    }
+
+    fn admit_existing(&self, id: &str) -> Result<(), String> {
+        let project = self
+            .deps()
+            .store()
+            .meta(id)
+            .map_err(|e| e.to_string())?
+            .project;
+        self.admit(Some(id), project.map(PathBuf::from)).map(|_| ())
     }
 }
 
 #[tauri::command]
 pub async fn pause_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    threads.activate_for_control(&id).await?;
-    let (cards, canceller, workers) = {
-        let controls = threads.controls();
-        let c = controls
-            .as_ref()
-            .filter(|c| c.id == id)
-            .ok_or("Thread changed.")?;
-        c.hub.hold(true);
-        (c.cards.clone(), c.canceller.clone(), c.workers.clone())
-    };
+    let admission = threads.admission.lock().await;
+    let controls = threads.activate(&id).await?;
+    controls.hub.hold(true);
+    drop(admission);
+    let (cards, canceller, workers) = (&controls.cards, &controls.canceller, &controls.workers);
     cards.interrupt();
     canceller.cancel();
     let grace = Duration::from_secs(workers.settings().workers.wait_seconds);
     let (main_stopped, workers_stopped) = tokio::join!(
-        tokio::time::timeout(grace, threads.session.lock()),
+        tokio::time::timeout(grace, controls.session.lock()),
         workers.stop_all(),
     );
     let session = match main_stopped {
         Ok(session) => session,
         Err(_) => {
             canceller.stop_process().await;
-            threads.session.lock().await
+            controls.session.lock().await
         }
     };
     let active = session
@@ -586,8 +626,10 @@ pub async fn resume_thread(
     id: String,
     guidance: String,
 ) -> Result<(), String> {
-    threads.activate_for_control(&id).await?;
-    let session = threads
+    let _admission = threads.admission.lock().await;
+    threads.admit_existing(&id)?;
+    let controls = threads.activate(&id).await?;
+    let session = controls
         .session
         .try_lock()
         .map_err(|_| "Wait for the turn to stop.")?;
@@ -608,13 +650,14 @@ pub async fn resume_thread(
     }
     active.save_hold(false).map_err(|e| e.to_string())?;
     let message = threads.queued.resume(&id, &guidance);
-    threads.run_turn_with(message.text, message.attachments);
+    threads.run_turn_with(controls.clone(), message.text, message.attachments);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn undo_builder(threads: Shared<'_>, id: String, worker: String) -> Result<(), String> {
-    let session = threads
+    let controls = threads.controls(&id).ok_or("Pause this thread first.")?;
+    let session = controls
         .session
         .try_lock()
         .map_err(|_| "Wait for the turn to stop.")?;
@@ -652,7 +695,8 @@ pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String>
 
 /// A rename from the sidebar reaches the open session's view without reopening it.
 fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
-    let current = threads.deps().store().meta(&view.meta.id).ok();
+    let deps = threads.deps();
+    let current = deps.store().meta(&view.meta.id).ok();
     if let Some(current) = current {
         view.meta.title = current.title;
         view.meta.pinned = current.pinned;
@@ -668,11 +712,7 @@ pub async fn thread_review(
     include_diff: bool,
 ) -> Result<harness_contracts::ThreadReview, String> {
     let deps = threads.deps();
-    let live = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == id)
-        .map(|controls| controls.hub.state());
+    let live = threads.controls(&id).map(|controls| controls.hub.state());
     tauri::async_runtime::spawn_blocking(move || {
         harness_core::review::thread_review(&deps.store(), &id, live, include_diff)
     })
@@ -717,9 +757,7 @@ pub fn render_log(
     }
     let event = harness_contracts::ThreadEvent::RenderLog { id, lines };
     let hub = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == thread)
+        .controls(&thread)
         .map(|controls| controls.hub.clone());
     if let Some(hub) = hub {
         hub.record(event);
@@ -735,15 +773,11 @@ pub fn render_log(
 }
 
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
-    let open = threads
-        .controls()
-        .as_ref()
-        .map(|controls| controls.id.clone());
-    if open.as_deref() == Some(id.as_str()) {
-        let running = threads.busy();
+    if let Some(controls) = threads.controls(&id) {
+        let running = controls.busy();
         let queued = threads.queued.texts(&id);
         // While a turn holds the session, the saved state is what the last turn left.
-        if let Ok(session) = threads.session.try_lock()
+        if let Ok(session) = controls.session.try_lock()
             && let Some(session) = session.as_ref()
         {
             return session
@@ -762,15 +796,9 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
             harness_core::clock::now_millis(),
             deps.settings.threads.stall_minutes,
         );
-        view.live = threads
-            .controls()
-            .as_ref()
-            .and_then(|controls| session::live_words(&controls.words));
+        view.live = session::live_words(&controls.words);
         view.queued = queued;
-        let waiting = threads
-            .controls()
-            .as_ref()
-            .and_then(|controls| controls.choice.peek());
+        let waiting = controls.choice.peek();
         if let Some(choice) = waiting {
             view.meta.model = choice.model;
             view.meta.thought_level = choice.thought_level;
@@ -791,9 +819,7 @@ pub async fn start_thread(
     message: String,
     choice: ThreadChoice,
 ) -> Result<String, String> {
-    if threads.busy() {
-        return Err("a turn is still running; stop it or wait".into());
-    }
+    let _admission = threads.admission.lock().await;
     let project = project
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from);
@@ -802,11 +828,12 @@ pub async fn start_thread(
     {
         return Err(format!("{} is not a folder", project.display()));
     }
+    let project = threads.admit(None, project)?;
     let session = ThreadSession::create(threads.deps(), &provider, project, &message, choice)
         .map_err(|error| error.to_string())?;
     let id = session.id();
-    threads.adopt(session).await;
-    threads.run_turn(message);
+    let controls = threads.adopt(session).await;
+    threads.run_turn_with(controls, message, Vec::new());
     Ok(id)
 }
 
@@ -818,23 +845,22 @@ pub async fn send_message(
     attachments: Option<Vec<MediaFile>>,
     other: Option<bool>,
 ) -> Result<(), String> {
+    let admission = threads.admission.lock().await;
     threads.check_hold(&id)?;
     let attachments = attachments.unwrap_or_default();
-    let open_id = threads
-        .controls()
-        .as_ref()
-        .map(|controls| controls.id.clone());
-    if threads.busy() {
-        if open_id.as_deref() != Some(id.as_str()) {
-            return Err("another thread's turn is still running; stop it or wait".into());
-        }
+    threads.admit_existing(&id)?;
+    let controls = threads.activate(&id).await?;
+    if controls.busy() {
+        drop(admission);
         // Spec 73: Send goes into the running turn or waits, as `threads.followUp` says;
         // Ctrl+Enter (`other`) does the other.
         let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
             != other.unwrap_or(false);
         if steer
-            && let Some(steerer) = threads.steerer(&id)
-            && steerer.steer(message.clone(), attachments.clone()).await
+            && controls
+                .steerer
+                .steer(message.clone(), attachments.clone())
+                .await
         {
             return Ok(());
         }
@@ -846,22 +872,15 @@ pub async fn send_message(
                 attachments,
             },
         );
-        threads.send_waiting(&id);
+        let _admission = threads.admission.lock().await;
+        threads.admit_existing(&id)?;
+        threads.send_waiting(threads.activate(&id).await?);
         if let Some(notify) = &threads.deps().notify {
             notify(&id);
         }
         return Ok(());
     }
-    let open = threads
-        .controls()
-        .as_ref()
-        .map(|controls| controls.id.clone());
-    if open.as_deref() != Some(id.as_str()) {
-        let session =
-            ThreadSession::open(threads.deps(), &id).map_err(|error| error.to_string())?;
-        threads.adopt(session).await;
-    }
-    threads.run_turn_with(message, attachments);
+    threads.run_turn_with(controls, message, attachments);
     Ok(())
 }
 
@@ -873,18 +892,13 @@ pub async fn change_choice(
     id: String,
     choice: ThreadChoice,
 ) -> Result<(), String> {
-    let slot = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == id)
-        .map(|controls| controls.choice.clone());
-    let Some(slot) = slot else {
+    let Some(controls) = threads.controls(&id) else {
         return session::change_stored_choice(&threads.deps(), &id, choice)
             .map_err(|error| error.to_string());
     };
-    slot.set(choice);
+    controls.choice.set(choice);
     // When no turn holds the session, the choice is saved now; otherwise the next turn takes it.
-    if let Ok(mut session) = threads.session.try_lock()
+    if let Ok(mut session) = controls.session.try_lock()
         && let Some(session) = session.as_mut()
     {
         session
@@ -899,9 +913,9 @@ pub async fn change_choice(
 }
 
 #[tauri::command]
-pub fn stop_turn(threads: Shared<'_>) -> Vec<String> {
+pub fn stop_turn(threads: Shared<'_>, id: String) -> Vec<String> {
     // Stop means stop: waiting messages do not start a new turn but go back to the composer.
-    let controls = threads.controls();
+    let controls = threads.controls(&id);
     let Some(active) = controls.as_ref() else {
         return Vec::new();
     };
@@ -913,17 +927,11 @@ pub fn stop_turn(threads: Shared<'_>) -> Vec<String> {
 /// Spec 69, 73: Lucas sends his waiting messages now: into the running turn when the agent
 /// takes them there, otherwise the turn stops and they go at once.
 #[tauri::command]
-pub async fn steer_turn(threads: Shared<'_>) -> Result<(), String> {
-    if threads.controls().as_ref().is_some_and(|c| c.hub.on_hold()) {
-        return Err("Resume this thread before steering.".into());
-    }
-    let Some((id, steerer)) = threads
-        .controls()
-        .as_ref()
-        .map(|controls| (controls.id.clone(), controls.steerer.clone()))
-    else {
+pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
+    let Some(controls) = threads.controls(&id) else {
         return Ok(());
     };
+    threads.check_hold(&id)?;
     let waiting = threads.queued.take(&id);
     if waiting.is_empty() {
         return Ok(());
@@ -937,7 +945,7 @@ pub async fn steer_turn(threads: Shared<'_>) -> Result<(), String> {
         .iter()
         .flat_map(|queued| queued.attachments.clone())
         .collect();
-    if steerer.steer(message, attachments).await {
+    if controls.steerer.steer(message, attachments).await {
         return Ok(());
     }
     // Put back in front of anything sent meanwhile, in the order Lucas wrote them.
@@ -946,12 +954,12 @@ pub async fn steer_turn(threads: Shared<'_>) -> Result<(), String> {
         let queue = queues.entry(id.clone()).or_default();
         queue.splice(0..0, waiting);
     }
-    if threads.busy() {
-        if let Some(controls) = threads.controls().as_ref() {
-            controls.canceller.cancel();
-        }
+    let _admission = threads.admission.lock().await;
+    if controls.busy() {
+        controls.canceller.cancel();
     } else {
-        threads.send_waiting(&id);
+        threads.admit_existing(&id)?;
+        threads.send_waiting(controls);
     }
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
@@ -980,23 +988,24 @@ pub fn message_worker(
     worker: String,
     text: String,
 ) -> Result<(), String> {
-    match threads.controls().as_ref() {
-        Some(controls) if controls.id == id => controls.workers.message(&worker, &text),
+    match threads.controls(&id).as_ref() {
+        Some(controls) => controls.workers.message(&worker, &text),
         _ => Err("the thread is not open, so it has no running workers".into()),
     }
 }
 
 /// Spec 71: runs a worker's task again, on another model or the role's.
 #[tauri::command]
-pub fn restart_worker(
+pub async fn restart_worker(
     threads: Shared<'_>,
     id: String,
     worker: String,
     model: Option<String>,
 ) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    threads.admit_existing(&id)?;
     threads.check_hold(&id)?;
-    let controls = threads.controls();
-    let Some(controls) = controls.as_ref().filter(|controls| controls.id == id) else {
+    let Some(controls) = threads.controls(&id) else {
         return Err("open the thread first; its workers run only while it is open".into());
     };
     if controls.hub.state().phase == harness_contracts::RunPhase::Ended {
@@ -1011,15 +1020,9 @@ pub fn restart_worker(
 /// Spec 71: the main agent goes on in a fresh session that reads the latest messages first.
 #[tauri::command]
 pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    let open = threads
-        .controls()
-        .as_ref()
-        .map(|controls| controls.id.clone());
-    if threads.busy() && open.as_deref() == Some(id.as_str()) {
-        return Err("the turn is still running; compact when it has ended".into());
-    }
-    if open.as_deref() == Some(id.as_str()) && threads.running_thread().is_some() {
-        return Err("workers are still running; compact when they have finished".into());
+    let _admission = threads.admission.lock().await;
+    if threads.running(&id) {
+        return Err("Compact when this thread and its workers have finished.".into());
     }
     let session = ThreadSession::compact(threads.deps(), &id).map_err(|error| error.to_string())?;
     threads.adopt(session).await;
@@ -1032,8 +1035,8 @@ pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), Strin
 /// Stops one worker of the open thread; its row then reads stopped.
 #[tauri::command]
 pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<(), String> {
-    match threads.controls().as_ref() {
-        Some(controls) if controls.id == id => controls.workers.stop(&worker),
+    match threads.controls(&id).as_ref() {
+        Some(controls) => controls.workers.stop(&worker),
         _ => Err("the thread is not open, so it has no running workers".into()),
     }
 }
@@ -1043,13 +1046,15 @@ pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<()
 pub fn resources(threads: Shared<'_>) -> Resources {
     let deps = threads.deps();
     let mut targets = vec![Target::harness()];
-    if let Some(controls) = threads.controls().as_ref() {
-        let title = deps
-            .store()
-            .list()
-            .ok()
-            .and_then(|list| list.into_iter().find(|meta| meta.id == controls.id))
-            .map(|meta| meta.title);
+    let titles = deps
+        .store()
+        .list()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|meta| (meta.id, meta.title))
+        .collect::<HashMap<_, _>>();
+    for controls in threads.all() {
+        let title = titles.get(&controls.id).cloned();
         if let Some((provider, pid)) = controls.canceller.process() {
             targets.push(Target {
                 kind: ResourceKind::MainAgent,
@@ -1091,10 +1096,8 @@ pub async fn stop_process(
     thread: String,
     worker: Option<String>,
 ) -> Result<(), String> {
-    let (canceller, workers) = match threads.controls().as_ref() {
-        Some(controls) if controls.id == thread => {
-            (controls.canceller.clone(), controls.workers.clone())
-        }
+    let (canceller, workers) = match threads.controls(&thread) {
+        Some(controls) => (controls.canceller.clone(), controls.workers.clone()),
         _ => return Err("that thread is not open, so its agents are not running".into()),
     };
     match worker {
@@ -1109,11 +1112,7 @@ pub async fn stop_process(
 /// Spec 51: Lucas's Undo on a settings line in a thread.
 #[tauri::command]
 pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), String> {
-    let hub = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == id)
-        .map(|controls| controls.hub.clone());
+    let hub = threads.controls(&id).map(|controls| controls.hub.clone());
     session::undo_setting(&threads.deps(), &id, change, hub.as_ref())
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -1128,9 +1127,7 @@ pub fn playbook_commands(threads: Shared<'_>) -> Vec<harness_contracts::Playbook
 /// Spec 70: a new thread with the same project, main agent, picks and first message.
 #[tauri::command]
 pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, String> {
-    if threads.busy() {
-        return Err("a turn is still running; stop it or wait".into());
-    }
+    let _admission = threads.admission.lock().await;
     let store = threads.deps().store();
     let meta = store.meta(&id).map_err(|error| error.to_string())?;
     let entries = store.entries(&id).map_err(|error| error.to_string())?;
@@ -1151,11 +1148,12 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         trust: meta.trust,
     };
     let project = meta.project.map(PathBuf::from);
+    let project = threads.admit(None, project)?;
     let session = ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
         .map_err(|error| error.to_string())?;
     let new_id = session.id();
-    threads.adopt(session).await;
-    threads.run_turn_with(message, attachments);
+    let controls = threads.adopt(session).await;
+    threads.run_turn_with(controls, message, attachments);
     Ok(new_id)
 }
 
@@ -1167,12 +1165,9 @@ pub async fn switch_main_agent(
     provider: String,
     model: Option<String>,
 ) -> Result<(), String> {
-    let open = threads
-        .controls()
-        .as_ref()
-        .map(|controls| controls.id.clone());
-    if threads.busy() && open.as_deref() == Some(id.as_str()) {
-        return Err("the turn is still running; stop it or wait".into());
+    let _admission = threads.admission.lock().await;
+    if threads.running(&id) {
+        return Err("Wait for this thread and its workers to finish.".into());
     }
     let session = ThreadSession::switch_main_agent(
         threads.deps(),
@@ -1191,11 +1186,7 @@ pub async fn switch_main_agent(
 /// Spec 69: Lucas closes a question without answering it.
 #[tauri::command]
 pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(), String> {
-    let open = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == id)
-        .map(|controls| controls.cards.clone());
+    let open = threads.controls(&id).map(|controls| controls.cards.clone());
     match open {
         Some(cards) => cards.dismiss(&card),
         // Nothing waits in a thread that is not open: the card is only marked closed.
@@ -1236,29 +1227,11 @@ async fn answer_card_in(
     card: String,
     answer: String,
 ) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
     threads.check_hold(&id)?;
-    let give = |cards: &CardAnswerer| cards.answer(&card, &answer);
-    let open = threads
-        .controls()
-        .as_ref()
-        .filter(|controls| controls.id == id)
-        .map(|controls| controls.cards.clone());
-    let answered = match open {
-        Some(cards) => give(&cards),
-        None => {
-            // The thread is not running: record the answer and send it as a message.
-            let session =
-                ThreadSession::open(threads.deps(), &id).map_err(|error| error.to_string())?;
-            threads.adopt(session).await;
-            let cards = threads
-                .controls()
-                .as_ref()
-                .map(|controls| controls.cards.clone())
-                .ok_or("the thread did not open")?;
-            give(&cards)
-        }
-    };
-    if let session::Answered::AsMessage(message) = answered {
+    threads.admit_existing(&id)?;
+    let controls = threads.activate(&id).await?;
+    if let session::Answered::AsMessage(message) = controls.cards.answer(&card, &answer) {
         threads.queued.push(
             &id,
             Queued {
@@ -1266,7 +1239,7 @@ async fn answer_card_in(
                 attachments: Vec::new(),
             },
         );
-        threads.send_waiting(&id);
+        threads.send_waiting(controls);
     }
     Ok(())
 }
@@ -1344,7 +1317,7 @@ fn notice(app: &AppHandle, id: &str) {
     let Ok(meta) = store.meta(id) else {
         return;
     };
-    let running = threads.running_thread().as_deref() == Some(id);
+    let running = threads.running(id);
     let entries = store.entries(id).unwrap_or_default();
     let status = sidebar::row(meta.clone(), &entries, running, "").status;
     let before = threads
@@ -1566,6 +1539,64 @@ mod queue_tests {
             text: text.into(),
             attachments: Vec::new(),
         }
+    }
+
+    #[tokio::test]
+    async fn parallel_sessions_share_a_limit_but_not_controls_or_locks() {
+        let home = tempfile::tempdir().unwrap();
+        let work = home.path().join("skills/work");
+        std::fs::create_dir_all(&work).unwrap();
+        std::fs::write(work.join("SKILL.md"), "# Work").unwrap();
+        let mut settings = Settings::default();
+        assert_eq!(settings.threads.max_parallel, 3);
+        settings.agent_os.path = Some(home.path().display().to_string());
+        settings.threads.max_parallel = 2;
+        std::fs::write(
+            home.path().join("settings.json"),
+            serde_json::to_vec(&settings).unwrap(),
+        )
+        .unwrap();
+        let deps = SessionDeps {
+            home: home.path().to_owned(),
+            mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
+            settings,
+            providers: vec![ProviderDefinition {
+                id: "fake".into(),
+                command: "unused".into(),
+                args: vec![],
+                env: Default::default(),
+                login_hint: None,
+            }],
+            probe: None,
+            notify: None,
+            live: None,
+        };
+        let threads = Threads::new(deps.clone());
+        let open = |title| {
+            let thread = deps.store().create(title, "fake", None).unwrap();
+            ThreadSession::open(deps.clone(), &thread.meta().id).unwrap()
+        };
+        let first = threads.adopt(open("one")).await;
+        first.scheduled.store(true, Ordering::SeqCst);
+        let _held = first.session.lock().await;
+        threads.admit(None, None).unwrap();
+        let second = threads.adopt(open("two")).await;
+        second.scheduled.store(true, Ordering::SeqCst);
+        assert!(second.session.try_lock().is_ok());
+        assert!(threads.running(&first.id) && threads.running(&second.id));
+        assert!(
+            threads
+                .admit(None, None)
+                .unwrap_err()
+                .contains("threads.maxParallel")
+        );
+        threads.admit_existing(&first.id).unwrap();
+        first.hub.hold(true);
+        assert!(threads.check_hold(&first.id).is_err());
+        threads.check_hold(&second.id).unwrap();
+        first.scheduled.store(false, Ordering::SeqCst);
+        threads.admit(None, None).unwrap();
+        assert!(threads.running(&second.id));
     }
 
     #[test]

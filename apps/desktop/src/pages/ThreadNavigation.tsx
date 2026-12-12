@@ -33,7 +33,8 @@ export function useDraft(thread: string) {
     write(key, text);
     update(text);
   };
-  return [draft, setDraft] as const;
+  const restoreDraft = (text: string) => setDraft([text, read(key)].filter(Boolean).join("\n\n"));
+  return [draft, setDraft, restoreDraft] as const;
 }
 
 export const Bookmarks = createContext<{ ids: Set<string>; toggle(id: string): void } | null>(null);

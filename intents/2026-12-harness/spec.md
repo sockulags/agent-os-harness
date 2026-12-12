@@ -586,14 +586,24 @@ settings page, and every change can be undone.
     local drafts and a return notice. A pause preserves pending guidance and allows manual edits.
     Resume reconciles the checkout. Refuse undo when the accepted change cannot be isolated.
 
+## Phase 4. Parallel threads
+
+82. Start up to `threads.maxParallel` active desktop threads (default three, minimum one).
+    Count a thread with unfinished workers once. Keep the existing worker limit per thread.
+    Each thread owns its queue, controls, live text, cards and processes. A full desktop
+    still accepts follow-ups in active threads. Keep drafts when a start is refused.
+83. A new thread overlapping a busy Git checkout starts in a separate persistent worktree
+    from HEAD. Keep the selected subdirectory and provider restrictions. Show the separate
+    checkout and leave integration to the user. Refuse overlapping work without Git and
+    never silently relocate an existing conversation. Scratch directories are independent.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.
 - Phase 2, workers: specified above.
 - Phase 3, settings: specified above.
-- Phase 4, parallel threads: only on Lucas's decision. Assumed limit: free CPU and memory.
+- Phase 4, parallel threads: specified above.
 
 ## Open
 
 - Whether Basis is developed further as its own project. Until then the Basis tools are optional.
-- How many threads and agents may run at once in phase 4.

@@ -8,6 +8,9 @@ use serde_json::{Map, Value};
 
 use crate::clock;
 
+// A change and its log entry share one sequence across all desktop sessions.
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 const LOG: &str = "settings-log.jsonl";
 const LOCK_LIST: &str = "settings.lockedKeys";
 const AGENT_LOCK_LIST: &str = "settings.agentLockedKeys";
@@ -59,6 +62,9 @@ impl SettingsFiles {
 
     /// Changes one key after checking the file still reads as settings, then logs it.
     pub fn change(&self, request: ChangeRequest<'_>) -> Result<SettingChange, String> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let key = request.key.trim();
         self.check_unlocked(key)?;
         if request.thread.is_some() {
@@ -86,6 +92,9 @@ impl SettingsFiles {
 
     /// Writes back the value from before change `id`, as a new line naming it.
     pub fn undo(&self, id: u64, thread: Option<String>) -> Result<SettingChange, String> {
+        let _write = SETTINGS_WRITE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let log = self.log()?;
         let entry = log
             .iter()

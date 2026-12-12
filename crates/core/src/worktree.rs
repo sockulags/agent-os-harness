@@ -75,6 +75,110 @@ fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     }
 }
 
+pub fn thread_root(project: &Path) -> Option<&Path> {
+    project.ancestors().find(|ancestor| {
+        ancestor
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|p| p == "thread-worktrees")
+            && ancestor
+                .file_name()
+                .and_then(|p| p.to_str())
+                .is_some_and(|p| p.starts_with("thread-"))
+    })
+}
+
+pub(crate) fn thread_providers(project: &Path) -> Result<Option<Vec<String>>, String> {
+    let Some(root) = thread_root(project) else {
+        return Ok(None);
+    };
+    let path = root.with_extension("providers.json");
+    match std::fs::read(&path) {
+        Ok(data) => serde_json::from_slice(&data)
+            .map(Some)
+            .map_err(|e| format!("{}: {e}", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// A second thread starts at HEAD. Copying a live checkout could capture half an edit.
+/// Persist the actual folder in thread metadata so reopening never redirects edits.
+pub fn thread_directory(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+) -> Result<PathBuf, String> {
+    if occupied.is_empty() {
+        return Ok(project.to_owned());
+    }
+    let resolve = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
+    };
+    let folder = resolve(project)?;
+    let root = git(project, &["rev-parse", "--show-toplevel"])
+        .ok()
+        .map(|path| PathBuf::from(path.trim_end()));
+    let boundary = match &root {
+        Some(path) => resolve(path)?,
+        None => folder.clone(),
+    };
+    let mut shared = false;
+    for path in occupied {
+        let other = resolve(path)?;
+        if other.starts_with(&boundary) || boundary.starts_with(&other) {
+            shared = true;
+            break;
+        }
+    }
+    if !shared {
+        return Ok(project.to_owned());
+    }
+    if !new_thread {
+        return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
+    }
+    let root = root.ok_or("This folder is in use. Parallel work in the same folder needs a Git repository with a commit.")?;
+    let relative = folder.strip_prefix(&boundary).map_err(|e| e.to_string())?;
+    if !relative.as_os_str().is_empty() {
+        let object = format!("HEAD:{}", relative.to_string_lossy().replace('\\', "/"));
+        git(&root, &["cat-file", "-e", &object])
+            .map_err(|_| "The selected subfolder is not in HEAD.")?;
+    }
+    let parent = home.join("thread-worktrees");
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    if resolve(&parent)?.starts_with(&boundary) {
+        return Err("Cannot place a worktree inside the active project.".into());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let target = parent.join(format!("thread-{stamp:x}"));
+    // The local provider policy may be ignored by Git. Keep it outside the checkout.
+    let allowed = crate::settings::for_project(&Default::default(), project)?
+        .roles
+        .allowed_providers;
+    if let Some(allowed) = allowed {
+        let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
+        std::fs::write(target.with_extension("providers.json"), policy)
+            .map_err(|e| e.to_string())?;
+    }
+    git(
+        &root,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            "--quiet",
+            &target.to_string_lossy(),
+            "HEAD",
+        ],
+    )?;
+    Ok(target.join(relative))
+}
+
 /// Makes a worktree at `path` from the project's HEAD and copies the project's uncommitted
 /// changes and untracked files into it.
 pub fn create(project: &Path, path: &Path) -> Result<Worktree, String> {
@@ -282,6 +386,45 @@ mod tests {
         args.extend(["commit", "-q", "-m", "start"]);
         git(&project, &args).unwrap();
         dir
+    }
+
+    #[test]
+    fn parallel_threads_keep_the_selected_subfolder_and_never_share_edits() {
+        let repo = repo();
+        let other = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let project = repo.path().join("project");
+        let src = project.join("src");
+        std::fs::write(src.join("lib.rs"), "work in progress").unwrap();
+        std::fs::create_dir(src.join(".harness")).unwrap();
+        std::fs::write(
+            src.join(".harness/settings.json"),
+            r#"{"roles":{"allowedProviders":["first"]}}"#,
+        )
+        .unwrap();
+        let occupied = [project.as_path()];
+        assert_eq!(
+            thread_directory(other.path(), &occupied, home.path(), true).unwrap(),
+            other.path()
+        );
+        assert!(thread_directory(&src, &occupied, home.path(), false).is_err());
+        assert!(thread_directory(other.path(), &[other.path()], home.path(), true).is_err());
+        let copy = thread_directory(&src, &occupied, home.path(), true).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(copy.join("lib.rs")).unwrap().trim(),
+            "fn a() {}"
+        );
+        let policy = crate::settings::for_project(&Default::default(), &copy).unwrap();
+        assert_eq!(policy.roles.allowed_providers.unwrap(), ["first"]);
+        std::fs::write(copy.join("lib.rs"), "parallel").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(src.join("lib.rs")).unwrap(),
+            "work in progress"
+        );
+        assert_eq!(
+            thread_directory(&copy, &occupied, home.path(), false).unwrap(),
+            copy
+        );
     }
 
     #[test]
