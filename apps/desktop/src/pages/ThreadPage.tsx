@@ -466,10 +466,10 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
     case "agent":
       return (
         <div className="group/message flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent">
-          <Markdown text={item.text} />
+          {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
           <DiffRows diffs={item.diffs} />
-          <MessageTools text={item.text} at={item.at} className="-mt-2 -ml-1.5" />
+          {item.text && <MessageTools text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
         </div>
       );
     case "thought":

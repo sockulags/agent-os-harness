@@ -55,10 +55,62 @@ fn file(path: PathBuf) -> Option<MediaFile> {
     })
 }
 
-/// The words of a message that could be paths: code spans whole, and every other word with the
-/// punctuation around it trimmed.
+/// `file:///C:/a%20b.png` as `C:/a b.png`, and `file:///home/a.png` as `/home/a.png`.
+fn from_file_url(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("file://")?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let bytes = rest.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = |at: usize| bytes.get(at).and_then(|byte| (*byte as char).to_digit(16));
+        match (bytes[index], hex(index + 1), hex(index + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                decoded.push((high * 16 + low) as u8);
+                index += 3;
+            }
+            (byte, ..) => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    let path = String::from_utf8(decoded).ok()?;
+    // `/C:/...` is a Windows drive path behind the URL's slash.
+    let drive = path.len() > 2 && path.as_bytes()[2] == b':' && path.starts_with('/');
+    Some(if drive { path[1..].to_owned() } else { path })
+}
+
+/// Spec 75: the targets of Markdown links and images, `[a](target)` and `![a](<target>)`, whole,
+/// so a path with spaces in a link still counts.
+fn link_targets(text: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("](") {
+        rest = &rest[at + 2..];
+        let (target, after) = if let Some(inner) = rest.strip_prefix('<') {
+            match inner.find('>') {
+                Some(end) => (&inner[..end], &inner[end + 1..]),
+                None => break,
+            }
+        } else {
+            match rest.find(')') {
+                Some(end) => (&rest[..end], &rest[end..]),
+                None => break,
+            }
+        };
+        // A title after the target, `[a](b.png "title")`, is not part of it.
+        let target = target.split(" \"").next().unwrap_or(target).trim();
+        targets.push(target.to_owned());
+        rest = after;
+    }
+    targets
+}
+
+/// The words of a message that could be paths: link targets and code spans whole, and every
+/// other word with the punctuation around it trimmed. `file://` URLs count as their paths.
 fn candidates(text: &str) -> Vec<String> {
-    let mut words = Vec::new();
+    let mut words = link_targets(text);
     for (index, part) in text.split('`').enumerate() {
         if index % 2 == 1 {
             words.push(part.trim().to_owned());
@@ -66,28 +118,54 @@ fn candidates(text: &str) -> Vec<String> {
         }
         for word in part.split_whitespace() {
             let word = word
-                .trim_start_matches(['(', '[', '<', '"', '\'', '*'])
+                .trim_start_matches(['(', '[', '<', '"', '\'', '*', '!'])
                 .trim_end_matches([')', ']', '>', '"', '\'', '*', ',', ';', ':', '.', '!', '?']);
             words.push(word.to_owned());
         }
     }
-    words.retain(|word| {
-        !word.is_empty()
-            && !word.contains("://")
-            && !word.contains(char::is_whitespace)
-            && (word.contains(['/', '\\']) || word.contains('.'))
-    });
+    let words = words
+        .into_iter()
+        .map(|word| from_file_url(&word).unwrap_or(word));
     words
+        .filter(|word| {
+            !word.is_empty()
+                && !word.contains("://")
+                && (word.contains(['/', '\\']) || word.contains('.'))
+        })
+        .collect()
 }
 
 /// What a message names that exists: each folder of images as its own group, then the loose
 /// images, videos and files (with an extension in `media.fileExtensions`) as one group.
 /// A relative path is taken from `base`, the thread's project.
 pub fn find(text: &str, base: &Path, settings: &MediaSettings) -> Vec<MediaGroup> {
+    collect(candidates(text), base, settings, false).0
+}
+
+/// Spec 75: what `show_media` names, any file it is; and the paths that do not exist.
+pub fn show(
+    paths: &[String],
+    base: &Path,
+    settings: &MediaSettings,
+) -> (Vec<MediaGroup>, Vec<String>) {
+    let paths = paths
+        .iter()
+        .map(|path| from_file_url(path.trim()).unwrap_or_else(|| path.trim().to_owned()))
+        .collect();
+    collect(paths, base, settings, true)
+}
+
+fn collect(
+    words: Vec<String>,
+    base: &Path,
+    settings: &MediaSettings,
+    any_file: bool,
+) -> (Vec<MediaGroup>, Vec<String>) {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut groups = Vec::new();
     let mut loose = Vec::new();
-    for word in candidates(text) {
+    let mut missing = Vec::new();
+    for word in words {
         let named = Path::new(word.trim_start_matches("./"));
         // Rebuilt from its parts, so `shots/` and `./a.png` read as `shots` and `a.png`.
         let path: PathBuf = if named.is_absolute() {
@@ -96,6 +174,7 @@ pub fn find(text: &str, base: &Path, settings: &MediaSettings) -> Vec<MediaGroup
             base.join(named).components().collect()
         };
         let Ok(metadata) = std::fs::metadata(&path) else {
+            missing.push(word);
             continue;
         };
         let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
@@ -109,15 +188,16 @@ pub fn find(text: &str, base: &Path, settings: &MediaSettings) -> Vec<MediaGroup
             }
             continue;
         }
-        let wanted = match kind_of(&path) {
-            MediaKind::Image | MediaKind::Video => true,
-            MediaKind::File => extension(&path).is_some_and(|extension| {
-                settings
-                    .file_extensions
-                    .iter()
-                    .any(|known| known.eq_ignore_ascii_case(&extension))
-            }),
-        };
+        let wanted = any_file
+            || match kind_of(&path) {
+                MediaKind::Image | MediaKind::Video => true,
+                MediaKind::File => extension(&path).is_some_and(|extension| {
+                    settings
+                        .file_extensions
+                        .iter()
+                        .any(|known| known.eq_ignore_ascii_case(&extension))
+                }),
+            };
         if wanted && let Some(file) = file(path) {
             loose.push(file);
         }
@@ -129,7 +209,7 @@ pub fn find(text: &str, base: &Path, settings: &MediaSettings) -> Vec<MediaGroup
             files: loose,
         });
     }
-    groups
+    (groups, missing)
 }
 
 /// A folder's images and videos by name; none when it has neither.
@@ -364,6 +444,61 @@ mod tests {
         let text = "a.png and `a.png` and https://example.com/a.png";
         let groups = find(text, project.path(), &settings());
         assert_eq!(groups[0].files.len(), 1);
+    }
+
+    #[test]
+    fn spec_75_links_file_urls_and_spaces_in_links_show_the_image() {
+        let project = tempfile::tempdir().unwrap();
+        let shots = project.path().join("my shots");
+        std::fs::create_dir_all(&shots).unwrap();
+        std::fs::write(shots.join("a.png"), b"x").unwrap();
+        std::fs::write(project.path().join("b.png"), b"x").unwrap();
+        std::fs::write(project.path().join("c.png"), b"x").unwrap();
+        let url = format!(
+            "file://{}",
+            project
+                .path()
+                .join("c.png")
+                .display()
+                .to_string()
+                .replace('\\', "/")
+        );
+        let url = if url.as_bytes().get(8) == Some(&b':') {
+            url.replacen("file://", "file:///", 1)
+        } else {
+            url
+        };
+        let text = format!("See ![shot](<my shots/a.png>), [the other](b.png \"B\") and {url}.");
+        let groups = find(&text, project.path(), &settings());
+        let names: Vec<String> = groups[0]
+            .files
+            .iter()
+            .map(|file| {
+                Path::new(&file.path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(names, ["a.png", "b.png", "c.png"]);
+        assert_eq!(
+            from_file_url("file:///C:/Users/a%20b/x.png").as_deref(),
+            Some("C:/Users/a b/x.png")
+        );
+    }
+
+    #[test]
+    fn spec_75_show_media_shows_any_file_and_names_what_is_missing() {
+        let project = tempfile::tempdir().unwrap();
+        std::fs::write(project.path().join("notes.xyz"), b"x").unwrap();
+        let (groups, missing) = show(
+            &["notes.xyz".into(), "gone.png".into()],
+            project.path(),
+            &settings(),
+        );
+        assert_eq!(groups[0].files[0].kind, MediaKind::File);
+        assert_eq!(missing, ["gone.png"]);
     }
 
     #[test]

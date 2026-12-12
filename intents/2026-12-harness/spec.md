@@ -515,6 +515,15 @@ settings page, and every change can be undone.
     work starts with an empty one; a list with steps left stays. The main agent is told to
     begin a new task list for new work rather than add to a finished one.
 
+75. Media shows by itself (Lucas, 2026-12-12: images often came as a link, and showed only when
+    he asked). The main agent has `show_media` with paths (absolute or from the project): the
+    files, any kind, and folders of images show in the thread at once; it hears which paths
+    were not found. The preamble tells it to show media that way or by naming the path, not by
+    a link alone. A message's paths also count inside Markdown links and images, angle-bracketed
+    targets with spaces, and `file://` URLs. Media shown during a turn stays in view under the
+    turn's reply when the turn folds. In a message, a link to a local file and a Markdown image
+    show as their words; web links stay links.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and

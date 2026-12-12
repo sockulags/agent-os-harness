@@ -1,9 +1,9 @@
 //! Builds the thread view from the ledger, so the UI renders and never works state out itself.
 
 use harness_contracts::{
-    ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaSettings, PlanStep, Role, RunState,
-    StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView, WorkerRow,
-    WorkerState,
+    ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaGroup, MediaSettings, PlanStep,
+    Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView,
+    WorkerRow, WorkerState,
 };
 
 /// A transcript being folded: the items, the latest task list and the tokens spent.
@@ -131,6 +131,20 @@ fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
             | ThreadItem::Setting { .. } => kept.push(item),
             other => folded.push(other),
         }
+    }
+    // Spec 75: what the turn showed stays in view under its reply, not inside the fold.
+    let mut shown: Vec<MediaGroup> = Vec::new();
+    for item in &mut folded {
+        if let ThreadItem::Agent { media, .. } = item {
+            shown.append(media);
+        }
+    }
+    folded.retain(|item| !matches!(item, ThreadItem::Agent { text, .. } if text.is_empty()));
+    if let Some(ThreadItem::Agent { media, .. }) = &mut reply
+        && !shown.is_empty()
+    {
+        shown.append(media);
+        *media = shown;
     }
     let mut items = Vec::new();
     if !folded.is_empty() {
@@ -298,14 +312,29 @@ impl Fold {
                 diffs: Vec::new(),
             },
             ThreadEvent::Media { groups } => {
-                let last = self.items.iter_mut().rev().find_map(|item| match item {
-                    ThreadItem::Agent { media, .. } => Some(media),
-                    _ => None,
-                });
-                if let Some(media) = last {
-                    media.extend(groups);
+                // Spec 75: media the agent showed before it wrote this turn's words stands on
+                // its own rather than under an earlier turn's message.
+                let last = self
+                    .items
+                    .iter_mut()
+                    .rev()
+                    .take_while(|item| !matches!(item, ThreadItem::User { .. }))
+                    .find_map(|item| match item {
+                        ThreadItem::Agent { media, .. } => Some(media),
+                        _ => None,
+                    });
+                match last {
+                    Some(media) => {
+                        media.extend(groups);
+                        return;
+                    }
+                    None => ThreadItem::Agent {
+                        text: String::new(),
+                        at,
+                        media: groups,
+                        diffs: Vec::new(),
+                    },
                 }
-                return;
             }
             ThreadEvent::AgentThought { text } => ThreadItem::Thought { text },
             ThreadEvent::ToolCall {
