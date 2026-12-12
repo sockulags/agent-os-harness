@@ -29,6 +29,7 @@ fn fake(id: &str, state: &Path) -> ProviderDefinition {
 fn ready(provider: &str) -> ProviderReport {
     ProviderReport {
         provider: provider.into(),
+        launch_id: None,
         command: String::new(),
         status: ProviderStatus::Ready,
         status_detail: String::new(),

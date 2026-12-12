@@ -20,6 +20,8 @@ struct History {
     active: Option<Checked>,
     previous: Option<Checked>,
     candidate: Option<Checked>,
+    #[serde(default)]
+    failed: Option<Checked>,
     pinned: bool,
 }
 
@@ -50,6 +52,8 @@ fn key(def: &ProviderDefinition) -> String {
     let mut identity = at(def, "version");
     identity.login_hint = None;
     let mut hash = Sha256::new();
+    // Earlier histories could contain approvals inferred from ambiguous command lines.
+    hash.update(b"structured-launch-v1");
     hash.update([u8::from(adapters::npm_package(def).is_some())]);
     hash.update(serde_json::to_vec(&identity).expect("serializable provider"));
     if adapters::npm_package(def).is_none() {
@@ -82,6 +86,10 @@ fn key(def: &ProviderDefinition) -> String {
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
+pub(crate) fn launch_id(def: &ProviderDefinition) -> String {
+    format!("{}:{}", key(def), version(def))
+}
+
 fn problem(def: &ProviderDefinition, checked: &Checked) -> Option<String> {
     let matrix = probe::with_report(None, checked.report.clone(), std::slice::from_ref(def));
     main_agent_choices(Some(&matrix), std::slice::from_ref(def))
@@ -112,22 +120,12 @@ impl Versions {
         let mut imported = false;
         if let Some(matrix) = legacy {
             for def in defs {
-                if !def.env.is_empty() || adapters::npm_package(def).is_none() {
-                    continue;
-                }
-                let resolved = adapters::resolve(home, std::slice::from_ref(def));
-                let matches = |report: &&ProviderReport| {
-                    report.provider == def.id
-                        && [def, &resolved[0]].iter().any(|d| {
-                            std::iter::once(&d.command)
-                                .chain(&d.args)
-                                .cloned()
-                                .collect::<Vec<_>>()
-                                .join(" ")
-                                == report.command
-                        })
-                };
-                if let Some(report) = matrix.providers.iter().find(matches) {
+                let id = launch_id(def);
+                if let Some(report) = matrix
+                    .providers
+                    .iter()
+                    .find(|r| r.provider == def.id && r.launch_id.as_ref() == Some(&id))
+                {
                     versions.record(def, report.clone(), &matrix.date);
                     imported = true;
                 }
@@ -160,7 +158,11 @@ impl Versions {
         let h = self.0.get(&key(def)).cloned().unwrap_or_default();
         let target = version(def);
         let candidate = h.candidate.filter(|c| c.version == target);
-        let problem = candidate.as_ref().and_then(|c| problem(def, c));
+        let problem = h
+            .failed
+            .as_ref()
+            .filter(|c| c.version == target)
+            .and_then(|c| problem(def, c));
         let state = if problem.is_some() {
             VersionState::Failed
         } else if h.active.as_ref().is_some_and(|a| a.version == target) {
@@ -209,8 +211,8 @@ impl Versions {
             let active = h.and_then(|h| h.active.as_ref());
             launches.push(active.map_or_else(|| def.clone(), |a| at(def, &a.version)));
             let failed = h
-                .and_then(|h| h.candidate.as_ref())
-                .filter(|c| c.version == version(def) && problem(def, c).is_some());
+                .and_then(|h| h.failed.as_ref())
+                .filter(|c| c.version == version(def));
             if let Some(c) = active.or(failed) {
                 date = date.max(c.date.clone());
                 matrix = Some(probe::with_report(matrix, c.report.clone(), defs));
@@ -235,26 +237,33 @@ impl Versions {
         {
             h.previous = None;
         }
-        if problem(def, &checked).is_none()
-            && h.active
-                .as_ref()
-                .is_none_or(|a| a.version == checked.version)
+        if h.candidate
+            .as_ref()
+            .is_some_and(|c| c.version == checked.version)
         {
-            h.active = Some(checked);
-            if h.candidate
-                .as_ref()
-                .is_some_and(|c| c.version == version(def))
-            {
-                h.candidate = None;
-            }
-        } else {
-            if h.active
-                .as_ref()
-                .is_some_and(|a| a.version == checked.version)
-            {
+            h.candidate = None;
+        }
+        let current = h
+            .active
+            .as_ref()
+            .is_some_and(|a| a.version == checked.version);
+        if problem(def, &checked).is_some() {
+            if current {
                 h.active = h.previous.take();
                 h.pinned = false;
             }
+            h.failed = Some(checked);
+            return;
+        }
+        if h.failed
+            .as_ref()
+            .is_some_and(|c| c.version == checked.version)
+        {
+            h.failed = None;
+        }
+        if current || h.active.is_none() {
+            h.active = Some(checked);
+        } else {
             h.candidate = Some(checked);
         }
     }
@@ -273,7 +282,7 @@ impl Versions {
                 h.previous = h.active.take();
                 h.active = h.candidate.take();
             }
-            VersionAction::Rollback if h.previous.is_some() => {
+            VersionAction::Rollback if view.can_pin && h.previous.is_some() => {
                 let old = h.active.take();
                 h.active = h.previous.take();
                 if old.as_ref().is_some_and(|c| c.version == view.target) {
@@ -295,6 +304,7 @@ mod tests {
     fn report(def: &ProviderDefinition) -> ProviderReport {
         ProviderReport {
             provider: def.id.clone(),
+            launch_id: Some(launch_id(def)),
             command: format!("{} {}", def.command, def.args.join(" ")),
             status: ProviderStatus::Ready,
             status_detail: String::new(),
@@ -362,7 +372,69 @@ mod tests {
     }
 
     #[test]
-    fn migration_requires_an_exact_command_and_survives_an_interrupted_update() {
+    fn failed_active_probe_preserves_a_verified_upgrade_across_restart() {
+        let home = tempfile::tempdir().unwrap();
+        let old = crate::providers::builtin().remove(0);
+        let new = at(&old, "9.9.9");
+        let mut v = Versions::default();
+        v.record(&old, report(&old), "yesterday");
+        v.record(&new, report(&new), "today");
+        let mut failed = report(&old);
+        failed.gate_mode = None;
+        v.record(&old, failed, "today");
+        v.save(home.path()).unwrap();
+        let mut v = Versions::load(home.path(), std::slice::from_ref(&new), None).unwrap();
+        assert_eq!(v.view(&new).state, VersionState::Verified);
+        assert!(v.view(&new).active.is_none());
+        assert_eq!(v.view(&old).state, VersionState::Failed);
+        v.change(&new, Activate).unwrap();
+        assert_eq!(v.active_launch(&new), new);
+        assert!(v.change(&new, Rollback).is_err());
+    }
+
+    #[test]
+    fn ambiguous_arguments_cannot_import_approval() {
+        let home = tempfile::tempdir().unwrap();
+        let mut original = crate::providers::builtin().remove(0);
+        original.args.push("a b".into());
+        let mut changed = original.clone();
+        changed.args.pop();
+        changed.args.extend(["a".into(), "b".into()]);
+        assert_eq!(report(&original).command, report(&changed).command);
+        let defs = std::slice::from_ref(&changed);
+        let matrix = probe::with_report(None, report(&original), defs);
+        let v = Versions::load(home.path(), defs, Some(matrix)).unwrap();
+        assert!(v.needs_check(&changed, Background));
+    }
+
+    #[test]
+    fn npm_ranges_cannot_be_pinned_or_restored() {
+        let def = at(&crate::providers::builtin().remove(0), "1.2");
+        let mut v = Versions::default();
+        v.record(&def, report(&def), "today");
+        assert!(!v.view(&def).can_pin);
+        assert!(v.change(&def, Pin).is_err());
+        assert!(v.change(&def, Rollback).is_err());
+    }
+
+    #[test]
+    fn missing_identity_and_changed_environment_require_a_new_probe() {
+        let home = tempfile::tempdir().unwrap();
+        let def = crate::providers::builtin().remove(0);
+        let mut other = def.clone();
+        other.env.insert("PROFILE".into(), "other".into());
+        let mut legacy = report(&def);
+        legacy.launch_id = None;
+        for r in [legacy, report(&other)] {
+            let defs = std::slice::from_ref(&def);
+            let m = probe::with_report(None, r, defs);
+            let v = Versions::load(home.path(), defs, Some(m)).unwrap();
+            assert!(v.needs_check(&def, Background));
+        }
+    }
+
+    #[test]
+    fn migration_requires_an_exact_identity_and_survives_an_interrupted_update() {
         let home = tempfile::tempdir().unwrap();
         let old = crate::providers::builtin().remove(0);
         let new = at(&old, "9.9.9");

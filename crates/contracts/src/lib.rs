@@ -1979,6 +1979,9 @@ pub struct ProviderVersion {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderReport {
     pub provider: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub launch_id: Option<String>,
     pub command: String,
     pub status: ProviderStatus,
     pub status_detail: String,

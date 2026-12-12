@@ -29,6 +29,7 @@ fn fake(state: &Path) -> ProviderDefinition {
 fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> ProviderReport {
     ProviderReport {
         provider: provider.into(),
+        launch_id: None,
         command: String::new(),
         status: ProviderStatus::Ready,
         status_detail: String::new(),

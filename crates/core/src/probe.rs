@@ -253,6 +253,7 @@ pub async fn probe_provider(
 ) -> ProviderReport {
     let mut report = ProviderReport {
         provider: definition.id.clone(),
+        launch_id: Some(crate::versions::launch_id(definition)),
         command: std::iter::once(definition.command.as_str())
             .chain(definition.args.iter().map(String::as_str))
             .collect::<Vec<_>>()
@@ -1122,6 +1123,7 @@ mod tests {
     fn spec_65_one_providers_probe_replaces_only_its_report() {
         let report = |provider: &str, detail: &str| ProviderReport {
             provider: provider.into(),
+            launch_id: None,
             command: String::new(),
             status: ProviderStatus::Ready,
             status_detail: detail.into(),

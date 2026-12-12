@@ -733,3 +733,12 @@ and can be requested again after failure or restart. Only current verified evide
 Ground truth: repository checks including the scripted blocked review, old thread recovery,
 documented obstacle and desktop action tests.
 Dependencies: U59.
+
+### U64 Preserve verified provider choices during sync
+
+Outcome: spec 80 and 81. A failed manual check leaves another verified version available.
+Boundaries: provider history, probe identity, npm version selection and desktop sync.
+Acceptance: require an exact three part npm version to pin or restore. Recheck reports without
+a matching launch identity. Explicit sync reads the current configuration without a restart.
+Ground truth: repository checks and the versions, adapters, sync_reloads and scripted ACP tests.
+Dependencies: U58.
