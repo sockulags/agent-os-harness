@@ -48,7 +48,15 @@ function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; f
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Version" className={`${selectClass} w-auto max-w-72`} value={picked} onChange={(event) => setPicked(event.target.value)}>
+        <select
+          aria-label="Version"
+          className={`version-picker ${selectClass} max-w-72`}
+          value={picked}
+          onChange={(event) => setPicked(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && event.currentTarget.matches(":open")) event.stopPropagation();
+          }}
+        >
           {source.ref === null && <option value="">default branch</option>}
           {source.refs.map((ref) => (
             <option key={ref} value={ref}>
