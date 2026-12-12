@@ -345,7 +345,7 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
         <p title={run.acceptance || meta.title} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
           {run.acceptance ? <>Done when {run.acceptance}</> : meta.title}
         </p>
-        {run.qualityIssue && (
+        {run.qualityIssue && !run.blocked && (
           <details className="leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
             <summary className="cursor-pointer">Verification needs attention</summary>
             <p className="pt-1">{run.qualityIssue}</p>

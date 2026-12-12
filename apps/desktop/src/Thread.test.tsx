@@ -311,6 +311,36 @@ describe("thread view", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
   });
 
+  it("offers a fresh review in the blocked thread and links to its PR", async () => {
+    const blocked = {
+      reason: "Independent review is missing.", needsReview: true, worker: null, reviewState: null,
+      pullRequest: "https://github.com/example/project/pull/106",
+    };
+    const startReview = vi.fn(async () => undefined);
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } }, { startReview });
+    render(<App api={calls} initial={thread} />);
+    const panel = await screen.findByRole("status", { name: "Run blocked" });
+    expect(panel.textContent).toContain("Waiting for review");
+    expect(within(panel).getByRole("link", { name: "View PR" }).getAttribute("href")).toBe(blocked.pullRequest);
+    fireEvent.click(within(panel).getByRole("button", { name: "Start review" }));
+    expect(startReview).toHaveBeenCalledWith(SAMPLE_META.id);
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Run again in a new thread" })).toBeNull();
+  });
+
+  it("keeps a blocked check separate from a returned review", async () => {
+    const blocked = { reason: "Test server unavailable", needsReview: false, worker: null, reviewState: null, pullRequest: null };
+    const view = { ...SAMPLE_THREAD, turnRunning: false };
+    render(<App api={api({ ...view, run: { ...view.run, blocked } })} initial={thread} />);
+    expect((await screen.findByRole("status", { name: "Run blocked" })).textContent).toContain("Test server unavailable");
+    expect(screen.queryByText("Start review")).toBeNull();
+    cleanup();
+    const calls = api({ ...view, run: { ...view.run, blocked: { ...blocked, needsReview: true, worker: "w2", reviewState: "done", reason: "Check findings" } } });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue with findings" }));
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("findings"), []);
+  });
+
   it("keeps the message when all thread slots are occupied", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false }, {
       sendMessage: async () => { throw new Error("All thread slots are busy."); },

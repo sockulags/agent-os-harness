@@ -824,6 +824,12 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
         return Ok(view);
     }
     let mut view = session::stored_view(&threads.deps(), &id).map_err(|error| error.to_string())?;
+    if let Some(block) = &mut view.run.blocked
+        && block.review_state.is_some_and(|state| !state.finished())
+    {
+        block.review_state = Some(harness_contracts::WorkerState::Stopped);
+        block.reason = session::ORPHAN_REPORT.into();
+    }
     view.queued = threads.queued.texts(&id);
     Ok(view)
 }
@@ -1009,6 +1015,27 @@ pub fn message_worker(
         Some(controls) => controls.workers.message(&worker, &text),
         _ => Err("the thread is not open, so it has no running workers".into()),
     }
+}
+
+#[tauri::command]
+pub async fn start_review(threads: Shared<'_>, id: String) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    threads.check_hold(&id)?;
+    if threads.running(&id) {
+        return Err("Wait for this thread to finish its current work.".into());
+    }
+    threads.admit_existing(&id)?;
+    let controls = threads.activate(&id).await?;
+    let mut session = controls
+        .session
+        .try_lock()
+        .map_err(|_| "The thread is busy.")?;
+    session.as_mut().ok_or("Thread changed.")?.start_review()?;
+    drop(session);
+    if let Some(notify) = threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
 }
 
 /// Spec 71: runs a worker's task again, on another model or the role's.
@@ -1497,6 +1524,10 @@ impl Notice {
                 ),
                 None => ("Has a question for you".to_owned(), None),
             },
+            ThreadStatus::Blocked => (
+                "Verification is waiting for your attention.".to_owned(),
+                None,
+            ),
             ThreadStatus::Stuck => (
                 main()
                     .find_map(|entry| match &entry.event {

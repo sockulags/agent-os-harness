@@ -14,7 +14,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
-use harness_contracts::{Decision, GateSettings, RunPhase, RunState, ThreadEvent, Trust};
+use harness_contracts::{Decision, GateSettings, RunBlock, RunPhase, RunState, ThreadEvent, Trust};
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::Value;
@@ -115,12 +115,69 @@ pub struct Outcome {
 /// What happens when the agent's turn ends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TurnCheck {
+    Blocked(String),
     /// The rules are met; the turn ends.
     Done,
     /// Send the agent this prompt.
     FollowUp(String),
     /// The follow-ups ran out; the turn ends and Lucas sees what was missing.
     GiveUp(String),
+}
+
+fn blocker(reason: String, needs_review: bool) -> RunBlock {
+    RunBlock {
+        reason,
+        needs_review,
+        worker: None,
+        review_state: None,
+        pull_request: None,
+    }
+}
+
+fn review_claim(claim: &Value) -> bool {
+    claim["requires"] == "independent_review"
+        || claim["claim"].as_str().is_some_and(|text| {
+            text.trim()
+                .to_ascii_lowercase()
+                .starts_with("independent review")
+        })
+}
+
+fn obstacle(claim: &Value, number: usize) -> Option<RunBlock> {
+    let reason = claim["missing"].as_str()?.trim();
+    (claim["verdict"] == "INCONCLUSIVE" && !reason.is_empty())
+        .then(|| blocker(format!("Claim {number}: {reason}"), review_claim(claim)))
+}
+
+// Old releases saved only the refusal. Recover a documented obstacle for
+// display and retry, never as evidence of completion.
+pub(crate) fn restore_block(project: &Path, state: &mut RunState) {
+    if state.blocked.is_some() || state.phase != RunPhase::Begun {
+        return;
+    }
+    let Some(issue) = &state.quality_issue else {
+        return;
+    };
+    let Some((_, tail)) = issue.split_once("Claim ") else {
+        return;
+    };
+    let Some((index, _)) = tail.split_once(" is not verified.") else {
+        return;
+    };
+    let Some(i) = index.parse::<usize>().ok().and_then(|n| n.checked_sub(1)) else {
+        return;
+    };
+    let Some(run) = &state.run else { return };
+    let Ok(report) = crate::review::read_evidence(project, run, "evidence.json") else {
+        return;
+    };
+    let Ok(data) = serde_json::from_str::<Value>(&report) else {
+        return;
+    };
+    if let Some(block) = obstacle(&data["claims"][i], i + 1) {
+        state.quality_issue = Some(block.reason.clone());
+        state.blocked = Some(block);
+    }
 }
 
 pub struct RunGate {
@@ -374,9 +431,10 @@ impl RunGate {
     }
 
     /// Continues a run from its saved state.
-    pub fn resume(config: RunConfig, state: RunState) -> Result<Self, String> {
+    pub fn resume(config: RunConfig, mut state: RunState) -> Result<Self, String> {
         let patterns = compile(&config.settings)?;
         let project = real(&config.project);
+        restore_block(&project, &mut state);
         Ok(Self {
             config,
             project,
@@ -450,6 +508,7 @@ impl RunGate {
 
     /// A reviewer worker started in this run.
     pub fn reviewer_started(&mut self) {
+        self.state.review_stamp = tree_stamp(&self.project);
         self.state.reviewer_started = true;
         self.state.reviewer_completed = None;
     }
@@ -463,7 +522,7 @@ impl RunGate {
     fn code_rule(&self) -> Option<String> {
         let missing = self.code_steps_missing();
         (!missing.is_empty()).then(|| format!(
-            "This run changed code. Before the report it needs: {}. Read tools/deslop.md and tools/no-comments.md with read_playbook and apply them to the change, then start a reviewer with delegate (role reviewer) following tools/check.md.",
+            "This run changed code. Before the report it needs: {}. Read tools/deslop.md and tools/no-comments.md with read_playbook and apply them to the change, then record any pending independent review in the report. Harness can start the reviewer in a fresh session following tools/check.md.",
             missing.join(", ")
         ))
     }
@@ -805,7 +864,17 @@ impl RunGate {
     }
 
     /// Report freshness alone says nothing about a failed or missing check.
-    fn validate_report(&self, run: &str, tree: Option<Snapshot>) -> Result<(), String> {
+    fn validate_report(
+        &self,
+        run: &str,
+        tree: Option<Snapshot>,
+    ) -> Result<Option<RunBlock>, String> {
+        let current_review = self
+            .state
+            .review_stamp
+            .as_ref()
+            .is_none_or(|stamp| tree.as_ref().is_some_and(|t| &t.stamp == stamp));
+        let mut blocked = None;
         let folder = self.folder(run);
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
         let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
@@ -836,7 +905,11 @@ impl RunGate {
         let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
         for (index, claim) in claims.iter().enumerate() {
             let number = index + 1;
-            if claim["verdict"] != "VERIFIED" {
+            if let Some(block) = obstacle(claim, number) {
+                if blocked.is_none() || !block.needs_review {
+                    blocked = Some(block);
+                }
+            } else if claim["verdict"] != "VERIFIED" {
                 return Err(format!(
                     "Claim {number} is not verified. Resolve the cause or report what blocked the check."
                 ));
@@ -875,7 +948,11 @@ impl RunGate {
                 }
             }
         }
-        let independent = self.run_rules()
+        if blocked.is_some() {
+            return Ok(blocked);
+        }
+        let independent = claims.iter().any(review_claim)
+            || self.run_rules()
             || self.state.stages.iter().any(|stage| {
                 matches!(
                     stage.as_str(),
@@ -883,12 +960,17 @@ impl RunGate {
                 )
             });
         let review = &data["review"];
+        if (independent || self.state.reviewer_started || review["mode"] == "independent")
+            && (self.state.reviewer_completed != Some(true) || !current_review)
+        {
+            return Ok(Some(blocker("An independent reviewer must check the current changes before this run can finish.".into(), true)));
+        }
         if !present(&review["result"]) {
             return Err("Record the risk checked and the finding in review.result.".into());
         }
         match review["mode"].as_str() {
-            Some("independent") if self.state.reviewer_completed == Some(true) => Ok(()),
-            Some("self") if !independent && !self.state.reviewer_started => Ok(()),
+            Some("independent") if self.state.reviewer_completed == Some(true) => Ok(None),
+            Some("self") if !independent && !self.state.reviewer_started => Ok(None),
             Some("independent") | Some("self") => Err("Wait for a reviewer to return a report and record its finding with review.mode set to independent.".into()),
             _ => Err("Set review.mode to self or independent.".into()),
         }
@@ -908,7 +990,7 @@ impl RunGate {
             .join("scripts")
             .join("evidence-report.mjs");
         format!(
-            "Follow playbooks/evidence-and-pr.md (read it with read_playbook). The run's folder is {}. Then run: node \"{}\" \"{}\". Give a claim the verdict INCONCLUSIVE when no check could run.",
+            "Follow playbooks/evidence-and-pr.md (read it with read_playbook). The run's folder is {}. Then run: node \"{}\" \"{}\". For a check that cannot run, use INCONCLUSIVE with missing explaining the obstacle and treatment.text pointing to the evidence. For an independent review use requires set to independent_review. Report the obstacle and stop without claiming completion.",
             folder.display(),
             script.display(),
             folder.display()
@@ -928,7 +1010,22 @@ impl RunGate {
         if self.state.paused {
             return refuse("this run is paused, and a paused run stays open. Do not end it. A new session goes on with it by beginning its stage again.".into());
         }
-        self.state.quality_issue = self.missing();
+        self.assess();
+        if let Some(block) = &self.state.blocked {
+            return Outcome {
+                allowed: false,
+                events: vec![gate_event(
+                    "end",
+                    "end_run",
+                    Decision::Blocked,
+                    &block.reason,
+                )],
+                message: format!(
+                    "Blocked. {} Report the obstacle and stop this turn. Do not retry end_run or claim completion.",
+                    block.reason
+                ),
+            };
+        }
         if let Some(missing) = self.state.quality_issue.clone() {
             return refuse(missing);
         }
@@ -953,8 +1050,24 @@ impl RunGate {
             .collect()
     }
 
-    /// What the turn's end still lacks, or None.
-    fn missing(&self) -> Option<String> {
+    /// An incomplete check may stop the turn, but cannot end the run.
+    fn assess(&mut self) {
+        let mut blocked = None;
+        self.state.quality_issue = self.missing(&mut blocked);
+        if let Some(next) = &mut blocked
+            && next.needs_review
+            && let Some(previous) = &self.state.blocked
+        {
+            next.worker.clone_from(&previous.worker);
+        }
+        self.state.blocked = blocked;
+        if self.state.blocked.is_some() {
+            self.state.ending = false;
+            self.state.follow_ups = 0;
+        }
+    }
+
+    fn missing(&self, blocked: &mut Option<RunBlock>) -> Option<String> {
         if self.state.phase == RunPhase::Ended || self.state.paused {
             return None;
         }
@@ -967,17 +1080,23 @@ impl RunGate {
                 "Code changed without a registered run. {HOW_TO_BEGIN} Keep the change and verify it."
             ));
         };
-        if self.run_rules()
-            && let Some(missing) = self.code_rule()
-        {
-            return Some(missing);
+        let code = self.run_rules().then(|| self.code_rule()).flatten();
+        if code.is_some() && self.code_steps_missing() != ["a reviewer"] {
+            return code;
         }
-        self.validate_report(run, tree).err().map(|problem| {
-            format!(
+        match self.validate_report(run, tree) {
+            Ok(Some(block)) => {
+                let reason = block.reason.clone();
+                *blocked = Some(block);
+                Some(reason)
+            }
+            Ok(None) => code,
+            Err(_) if code.is_some() => code,
+            Err(problem) => Some(format!(
                 "This run changed files and has no current evidence report. {problem} {}",
                 self.how_to_report()
-            )
-        })
+            )),
+        }
     }
 
     /// Spec 22: called when the agent's turn ends.
@@ -987,7 +1106,11 @@ impl RunGate {
             self.state.follow_ups = 0;
             return (TurnCheck::Done, Vec::new());
         }
-        self.state.quality_issue = self.missing();
+        self.assess();
+        if let Some(block) = &self.state.blocked {
+            let event = gate_event("turn-end", "turn end", Decision::Blocked, &block.reason);
+            return (TurnCheck::Blocked(block.reason.clone()), vec![event]);
+        }
         match self.state.quality_issue.clone() {
             None => {
                 let begun = self.state.phase == RunPhase::Begun
@@ -1041,7 +1164,7 @@ impl RunGate {
                     lines.push(format!("begin_stage is refused for now: {TASK_LIST_FIRST}"));
                 }
             }
-            _ => match self.missing() {
+            _ => match self.missing(&mut None) {
                 Some(missing) => lines.push(format!("When the turn ends: {missing}")),
                 None => lines.push("Nothing is missing for the turn to end.".into()),
             },
@@ -1164,6 +1287,23 @@ impl RunHub {
     /// A reviewer worker started; the code rule counts it.
     pub fn reviewer_started(&self) {
         self.0.lock().reviewer_started();
+    }
+
+    pub(crate) fn review_attempt(&self, result: Result<String, String>) {
+        let mut gate = self.0.lock();
+        if let Some(block) = &mut gate.state.blocked {
+            match result {
+                Ok(id) => {
+                    block.worker = Some(id);
+                    block.reason = "Review the findings before updating the evidence.".into();
+                }
+                Err(reason) => {
+                    block.worker = None;
+                    block.reason = reason;
+                }
+            }
+            gate.state.quality_issue = Some(block.reason.clone());
+        }
     }
 
     /// A delegation can fail, be cancelled, or finish without returning any observations.
@@ -1767,6 +1907,61 @@ mod tests {
             .set_modified(UNIX_EPOCH)
             .unwrap();
         assert!(!gate.end_run().allowed);
+    }
+
+    #[test]
+    fn documented_obstacles_stop_follow_ups_but_never_approve_the_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut gate = gate(dir.path());
+        gate.set_trust(Trust::Full);
+        assert!(
+            gate.begin_stage(BeginArgs {
+                journey: Some("something-new".into()),
+                stage: Some("feature".into()),
+                run: Some("blocked".into()),
+                ..Default::default()
+            })
+            .allowed
+        );
+        gate.state.edited = true;
+        let folder = gate.folder("blocked");
+        let save = |verdict: &str, missing: &str, path: &str| {
+            let data = json!({
+                "claims":[{"claim":"Server responds","check":"health check","verdict":verdict,
+                    "missing":missing,"treatment":{"text":path}}],
+                "review":{"mode":"self","result":"checked the response"}
+            });
+            std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+            std::fs::write(folder.join("summary.md"), "Health check").unwrap();
+        };
+        std::fs::write(folder.join("result.txt"), "Test server offline").unwrap();
+        save("INCONCLUSIVE", "Test server offline", "result.txt");
+        assert!(!gate.end_run().allowed);
+        let (check, events) = gate.turn_ended();
+        assert!(matches!(check, TurnCheck::Blocked(_)));
+        assert!(matches!(
+            events.as_slice(),
+            [ThreadEvent::Gate {
+                decision: Decision::Blocked,
+                ..
+            }]
+        ));
+        assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+        assert_eq!(gate.state.phase, RunPhase::Begun);
+        assert_eq!(gate.state.follow_ups, 0);
+        for (verdict, missing, path) in [
+            ("INCONCLUSIVE", "", "result.txt"),
+            ("NOT VERIFIED", "failed", "result.txt"),
+            ("INCONCLUSIVE", "Test server offline", "absent.txt"),
+        ] {
+            save(verdict, missing, path);
+            assert!(!gate.end_run().allowed);
+            assert!(gate.state.blocked.is_none());
+        }
+        save("VERIFIED", "", "result.txt");
+        assert!(gate.end_run().allowed);
+        assert_eq!(gate.turn_ended().0, TurnCheck::Done);
+        assert_eq!(gate.state.phase, RunPhase::Ended);
     }
 
     #[test]
