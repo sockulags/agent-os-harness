@@ -377,11 +377,12 @@ async fn rule_22_a_turn_ends_only_with_a_current_report_after_two_follow_ups() {
         other => panic!("expected a follow-up, got {other:?}"),
     }
     scene.hub.reviewer_started();
+    scene.hub.reviewer_completed();
 
     // Two follow-ups are spent; the third unmet end gives up, naming the report.
     match scene.hub.turn_ended() {
         TurnCheck::GiveUp(text) => {
-            assert!(text.contains("has no evidence report"), "{text}");
+            assert!(text.contains("has no current evidence report"), "{text}");
             assert!(text.contains("evidence-and-pr.md"), "{text}");
         }
         other => panic!("expected the turn to give up, got {other:?}"),
@@ -391,6 +392,12 @@ async fn rule_22_a_turn_ends_only_with_a_current_report_after_two_follow_ups() {
     assert!(reply.starts_with("This run changed files and has no current evidence report."));
 
     let summary = scene.file(".agent-os/evidence/report/summary.md");
+    let report = serde_json::json!({
+        "claims": [{"claim":"file written", "verdict":"VERIFIED", "check":"read new.txt", "treatment":{"text":"actual.txt"}}],
+        "review":{"mode":"independent", "result":"checked the file contents"}
+    });
+    std::fs::copy(&code, summary.with_file_name("actual.txt")).unwrap();
+    std::fs::write(summary.with_file_name("evidence.json"), report.to_string()).unwrap();
     assert_eq!(
         scene.say(&format!("write {}", summary.display())).await,
         "write done"
@@ -507,7 +514,7 @@ async fn rule_47_trust_full_asks_nothing_and_needs_no_run() {
 }
 
 #[tokio::test]
-async fn rule_72_auto_works_without_the_run_steps_and_asks_only_for_risky_commands() {
+async fn auto_permits_direct_edits_but_requires_verification_before_completion() {
     let mut scene = Scene::with_trust(Trust::Standard).await;
     scene.hub.set_settings(GateSettings::default()).unwrap();
     // No run begun, no task list, orchestration and plan-first on: a change still goes.
@@ -518,11 +525,14 @@ async fn rule_72_auto_works_without_the_run_steps_and_asks_only_for_risky_comman
     );
     assert!(scene.hub.state().edited);
     assert_eq!(scene.hub.plan_refusal("builder"), None);
-    // The turn ends without a follow-up, though code changed and no report exists.
-    assert_eq!(scene.hub.turn_ended(), TurnCheck::Done);
+    assert!(matches!(scene.hub.turn_ended(), TurnCheck::FollowUp(_)));
+    assert!(scene.hub.state().quality_issue.is_some());
     assert!(scene.asker.asked.lock().unwrap().is_empty());
     let status = scene.tool("gate_status", serde_json::json!({})).await;
-    assert!(status.contains("requires no run steps"), "{status}");
+    assert!(
+        status.contains("Code changed without a registered run"),
+        "{status}"
+    );
 
     // Ask me brings the run rules back from the next decision on.
     scene.hub.set_trust(Trust::Ask);

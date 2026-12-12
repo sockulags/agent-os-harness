@@ -12,7 +12,11 @@ import type { WorkerRow } from "./WorkerRow";
 /**
  * Everything the thread view shows.
  */
-export type ThreadView = { renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 
+export type ThreadView = { 
+/**
+ * Only available while the accepted patch still belongs to the open session.
+ */
+undoBuilder?: string, renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 
 /**
  * The main agent's latest task list.
  */
@@ -74,11 +78,6 @@ lastActivityAt: string | null,
  * Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
  */
 stalled: boolean, 
-/**
- * Spec 71: minutes after which a question's recommendation is given for Lucas; 0 when the
- * trust level waits for him.
- */
-autoAnswerMinutes: number, 
 /**
  * Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
  * other.

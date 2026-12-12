@@ -22,13 +22,11 @@ pub fn load_from(path: &Path) -> Result<Settings, String> {
 
 /// The global settings with the project's `.harness/settings.json` laid over them key by key.
 pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Settings, String> {
-    let mut merged = read_value(global)?;
+    let merged = read_value(global)?;
     let Some(project) = project else {
         return parse(merged, global);
     };
-    let local = project.join(".harness").join("settings.json");
-    overlay(&mut merged, read_value(&local)?);
-    parse(merged, &local)
+    for_project(&parse(merged, global)?, project)
 }
 
 /// `base` with the project's `.harness/settings.json` laid over it key by key.
@@ -37,7 +35,15 @@ pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> 
     let mut merged = serde_json::to_value(base)
         .map_err(|error| format!("could not encode the settings: {error}"))?;
     overlay(&mut merged, read_value(&local)?);
-    parse(merged, &local)
+    let mut effective = parse(merged, &local)?;
+    // A project may narrow the account's list, never widen it or clear it with null.
+    if let Some(global) = &base.roles.allowed_providers {
+        match &mut effective.roles.allowed_providers {
+            Some(local) => local.retain(|id| global.contains(id)),
+            None => effective.roles.allowed_providers = Some(global.clone()),
+        }
+    }
+    Ok(effective)
 }
 
 /// The global settings file, under the Harness home folder.
@@ -57,8 +63,35 @@ fn read_value(path: &Path) -> Result<Value, String> {
 }
 
 fn parse(value: Value, path: &Path) -> Result<Settings, String> {
-    serde_json::from_value(value)
-        .map_err(|error| format!("{} has an error: {error}", path.display()))
+    let settings: Settings = serde_json::from_value(value)
+        .map_err(|error| format!("{} has an error: {error}", path.display()))?;
+    validate_routes(&settings).map_err(|reason| format!("{}: {reason}", path.display()))?;
+    Ok(settings)
+}
+
+pub(crate) fn validate_routes(settings: &Settings) -> Result<(), String> {
+    if let Some(ids) = &settings.roles.allowed_providers {
+        for (index, id) in ids.iter().enumerate() {
+            if id.is_empty() || id.trim() != id || ids[..index].contains(id) {
+                return Err("roles.allowedProviders needs distinct, nonempty provider IDs".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn check_provider(settings: &Settings, provider: &str) -> Result<(), String> {
+    if settings
+        .roles
+        .allowed_providers
+        .as_ref()
+        .is_some_and(|ids| !ids.iter().any(|id| id == provider))
+    {
+        return Err(format!(
+            "Project policy excludes {provider} (roles.allowedProviders)."
+        ));
+    }
+    Ok(())
 }
 
 /// Objects merge key by key; anything else in `over` replaces what is in `base`.
@@ -123,6 +156,36 @@ mod tests {
 
         std::fs::write(&path, r#"{"updates": {"checkDelaySecond": 5}}"#).unwrap();
         assert!(load_from(&path).is_ok(), "unknown keys are ignored for now");
+    }
+
+    #[test]
+    fn project_routes_can_only_narrow_global_routes() {
+        let home = tempfile::tempdir().unwrap();
+        let global = home.path().join("settings.json");
+        std::fs::write(
+            &global,
+            r#"{"roles":{"allowedProviders":["codex","claude"]}}"#,
+        )
+        .unwrap();
+        let dir = home.path().join(".harness");
+        std::fs::create_dir(&dir).unwrap();
+        let local = dir.join("settings.json");
+        let load = || load_for_project(&global, Some(home.path()));
+        std::fs::write(
+            &local,
+            r#"{"roles":{"allowedProviders":["gemini","codex"]}}"#,
+        )
+        .unwrap();
+        let settings = load().unwrap();
+        assert!(check_provider(&settings, "gemini").is_err());
+        assert!(check_provider(&settings, "claude").is_err());
+        assert!(check_provider(&settings, "codex").is_ok());
+        std::fs::write(&local, r#"{"roles":{"allowedProviders":null}}"#).unwrap();
+        assert!(check_provider(&load().unwrap(), "gemini").is_err());
+        std::fs::write(&local, r#"{"roles":{"allowedProviders":[]}}"#).unwrap();
+        assert!(check_provider(&load().unwrap(), "codex").is_err());
+        std::fs::write(&local, r#"{"roles":{"allowedProviders":[""]}}"#).unwrap();
+        assert!(load().is_err());
     }
 
     #[test]

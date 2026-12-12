@@ -16,6 +16,7 @@ pub mod providers;
 pub mod release;
 pub mod renders;
 pub mod resources;
+pub mod review;
 pub mod run_gate;
 pub mod session;
 pub mod settings;

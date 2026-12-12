@@ -175,13 +175,17 @@ function AllChecks({ report }: { report: ProviderReport }) {
 
 /** Spec 65: everything about one provider in one group, with its own probe. */
 function Provider({ report, choice, probe, onProbe, onSave }: { report: ProviderReport; choice: MainAgentChoice | undefined; probe: ProbeRun; onProbe(): void; onSave(key: string, value: string): void }) {
+  const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
+    report.checks.some((check) => check.status === "fail" || check.status === "error"));
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
   return (
     <section aria-label={providerName(report.provider)}>
       <Panel className="gap-5 px-5">
         <header className="flex items-center gap-3">
           <h3 className="font-heading text-base font-semibold">{providerName(report.provider)}</h3>
-          <Badge className={PROVIDER_CLASS[report.status]}>{PROVIDER_LABEL[report.status]}</Badge>
+          <Badge className={limited ? PROVIDER_CLASS.error : PROVIDER_CLASS[report.status]}>
+            {limited ? "Limited" : PROVIDER_LABEL[report.status]}
+          </Badge>
           <Button variant="outline" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} aria-label={`Probe ${providerName(report.provider)}`}>
             <IconPlayerPlay data-icon="inline-start" />
             {mine ? "Probing…" : "Probe"}

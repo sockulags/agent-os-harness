@@ -2,6 +2,7 @@
 //! never works it out on its own.
 
 mod media;
+mod project;
 mod render;
 mod settings_page;
 mod threads;
@@ -179,8 +180,14 @@ pub fn run() {
             threads::pin_thread,
             threads::archive_thread,
             threads::stop_thread,
+            threads::pause_thread,
+            threads::resume_thread,
+            threads::undo_builder,
             threads::open_thread_folder,
+            project::project_context,
+            project::override_route,
             threads::thread_view,
+            threads::thread_review,
             threads::start_thread,
             threads::send_message,
             threads::change_choice,
@@ -205,6 +212,7 @@ pub fn run() {
             threads::resources,
             threads::stop_process,
             threads::render_log,
+            render::render_source,
             media::save_attachment,
             media::open_media,
             media::preview_html,

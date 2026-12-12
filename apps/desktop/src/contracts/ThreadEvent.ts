@@ -25,8 +25,7 @@ diffs: Array<FileDiff>, } | { "type": "toolCallUpdate", id: string, status: stri
  */
 statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, 
 /**
- * Spec 71: the option the agent recommends; with trust Auto or Full it is the answer
- * after `threads.autoAnswerMinutes`.
+ * A suggestion only. Approval requires an explicit answer.
  */
 recommended?: string | null, 
 /**
@@ -40,7 +39,7 @@ auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "co
 /**
  * Spec 73: Harness did it because the context was full when Lucas sent.
  */
-auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", worker: string, role: Role, provider: string, 
+auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", routingReason?: string, worker: string, role: Role, provider: string, 
 /**
  * Spec 59: what the worker does, in plain words, as the main agent named it.
  */

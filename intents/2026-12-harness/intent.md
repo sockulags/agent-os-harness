@@ -1,7 +1,7 @@
 ---
 id: 2026-12-harness
 status: draft
-rev: 2
+rev: 3
 supersedes: null
 ---
 
@@ -36,6 +36,10 @@ showed that text alone was not enough: without the hook, runs skipped the playbo
 - (rev 2, 2026-12-12) To see what agents produce in the thread itself: coloured code, tables he
   can copy, math, diagrams, charts and pages the agent draws, and files such as PDFs and CSVs,
   without opening them elsewhere. He can mark up a picture and send it back.
+
+- (rev 3) After stepping away, Lucas can see what changed, who did it, which checks passed
+  and what still needs his attention in one thread. He can steer the work, keep a visual next to
+  the conversation and restrict where each project sends work.
 
 ## Not wanted
 

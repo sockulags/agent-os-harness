@@ -150,6 +150,20 @@ pub fn store(
     Ok(id)
 }
 
+pub fn source(
+    home: &Path,
+    thread: &str,
+    id: &str,
+    settings: &MediaSettings,
+) -> Result<String, String> {
+    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("invalid page id".into());
+    }
+    let path = folder(home, thread)?.join(format!("{id}.html"));
+    String::from_utf8(read(&path, u64::from(settings.render_max_kb) * 1024)?)
+        .map_err(|_| "invalid page".to_string())
+}
+
 pub fn page(
     home: &Path,
     thread: &str,
@@ -157,15 +171,11 @@ pub fn page(
     settings: &MediaSettings,
     bridge: &str,
 ) -> Result<String, String> {
-    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Err("invalid page id".into());
-    }
-    let path = folder(home, thread)?.join(format!("{id}.html"));
-    let source = String::from_utf8(read(&path, u64::from(settings.render_max_kb) * 1024)?)
-        .map_err(|_| "invalid page")?;
+    let source = source(home, thread, id, settings)?;
     let doc = Document::from(source.as_str());
     doc.select("head").prepend_html(format!(
-        "<style>:root{{color:var(--foreground);background:var(--background);font-family:var(--font-sans)}}</style><script>{bridge}</script>"
+        "<style>{}</style><script>{bridge}</script>",
+        include_str!("render.css")
     ));
     // WebView2 maps the custom protocol to http://render.localhost.
     Ok(doc.html().replace("render://lib/chart.js", "/lib/chart.js"))
@@ -237,6 +247,8 @@ mod tests {
         drop(base);
         let html = page(home.path(), "t1", &id, &settings, "report()").unwrap();
         assert!(html.contains("data:image/png;base64,cG5n"), "{html}");
+        assert!(html.contains("@layer harness"));
+        assert!(html.contains("var(--font-sans"));
         assert!(html.find("report()").unwrap() < html.find("/lib/chart.js").unwrap());
         assert!(page(home.path(), "t2", &id, &settings, "").is_err());
         assert!(page(home.path(), "t1", "../x", &settings, "").is_err());

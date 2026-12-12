@@ -1,7 +1,7 @@
 ---
 intent: 2026-12-harness
-rev: 6
-built_on: intent@1
+rev: 7
+built_on: intent@3
 status: draft
 ---
 
@@ -571,6 +571,20 @@ settings page, and every change can be undone.
 - The UI tests cover 51, 53, 55 and 56 against recorded data; screenshots light and dark.
 - On Lucas's machine (the phase gate): a week of his own threads without opening a settings file
   by hand, recorded in `docs/phase-gates.md`. Then 1.0.
+
+## Behavior: one thread through review
+
+77. U57 replaces the timeout and optional verification rules in 71 and 72. Trust controls when
+    actions need permission. Closing a plan never approves it. Workers can post a question without
+    holding the main turn. A changed run needs current, verified claims, artifacts and a review
+    before completion at every trust level. A blocked check stays visible.
+78. Apply both global and project provider restrictions to the main agent and workers. Show the
+    effective route, why it was chosen and changes affecting future work. Never substitute a
+    different provider for an explicit choice.
+79. In a single thread show the goal, stage, plan, worker activity and report. Open the diff on
+    demand. Keep a diagram or HTML result visible while writing. Support search, bookmarks,
+    local drafts and a return notice. A pause preserves pending guidance and allows manual edits.
+    Resume reconciles the checkout. Refuse undo when the accepted change cannot be isolated.
 
 ## Later phases (outline)
 

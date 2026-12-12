@@ -499,7 +499,7 @@ impl Fold {
                     } = item
                         && *known == id
                     {
-                        *dismissed = answer == crate::session::DISMISSED;
+                        *dismissed = crate::session::dismissed(&answer);
                         *slot = Some(answer.clone());
                         *auto = by_harness;
                     }
@@ -571,6 +571,7 @@ impl Worker {
     fn new(id: String, role: Role, provider: String) -> Self {
         Self {
             row: WorkerRow {
+                routing_reason: None,
                 id,
                 role,
                 provider,
@@ -621,6 +622,7 @@ pub fn thread_view(
     for entry in entries {
         match entry.event.clone() {
             ThreadEvent::WorkerQueued {
+                routing_reason,
                 worker: id,
                 role,
                 provider,
@@ -628,6 +630,7 @@ pub fn thread_view(
                 group,
             } => {
                 let mut known = Worker::new(id, role, provider);
+                known.row.routing_reason = routing_reason;
                 known.row.title = title;
                 known.row.group = group;
                 workers.push(known);
@@ -705,6 +708,7 @@ pub fn thread_view(
         .as_ref()
         .and_then(|_| current_step(&main.items));
     ThreadView {
+        undo_builder: None,
         meta,
         items: main.items,
         plan: main.plan,
@@ -726,7 +730,6 @@ pub fn thread_view(
         interrupted,
         last_activity_at: entries.last().map(|entry| entry.at.clone()),
         stalled: false,
-        auto_answer_minutes: 0,
         follow_up: FollowUp::default(),
     }
 }
@@ -1059,6 +1062,7 @@ mod tests {
             entry(
                 2,
                 ThreadEvent::WorkerQueued {
+                    routing_reason: Some("Project role".into()),
                     worker: "w1".into(),
                     role: Role::Builder,
                     provider: "codex".into(),
@@ -1104,6 +1108,7 @@ mod tests {
             entry(
                 7,
                 ThreadEvent::WorkerQueued {
+                    routing_reason: None,
                     worker: "w2".into(),
                     role: Role::Reviewer,
                     provider: "claude".into(),

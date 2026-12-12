@@ -6,7 +6,7 @@
 //! agent process stops when idle and comes back with `session/load` on the next message, also
 //! after Harness itself restarted.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -265,10 +265,8 @@ pub const ORPHAN_REPORT: &str = "Harness closed before it finished";
 /// Workers whose session ended with Harness never finished in the ledger: they are stopped now,
 /// so the thread view does not show them running. Returns the count of workers so far, so new
 /// ids do not repeat old ones.
-fn close_orphan_workers(thread: &mut Thread) -> Result<u64, SessionError> {
-    let entries = thread.replay()?;
-    let view =
-        crate::view::thread_view(thread.meta().clone(), &entries, RunState::default(), false);
+fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<u64, SessionError> {
+    let view = crate::view::thread_view(thread.meta().clone(), entries, RunState::default(), false);
     for row in &view.workers {
         if !row.state.finished() {
             thread.append(ThreadEvent::WorkerFinished {
@@ -280,15 +278,6 @@ fn close_orphan_workers(thread: &mut Thread) -> Result<u64, SessionError> {
         }
     }
     Ok(view.workers.len() as u64)
-}
-
-/// Spec 71: at trust Ask every question waits for Lucas.
-pub fn auto_answer_minutes(settings: &Settings, trust: harness_contracts::Trust) -> u64 {
-    if trust == harness_contracts::Trust::Ask {
-        0
-    } else {
-        settings.threads.auto_answer_minutes
-    }
 }
 
 pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
@@ -308,7 +297,6 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
         crate::clock::now_millis(),
         deps.settings.threads.stall_minutes,
     );
-    view.auto_answer_minutes = auto_answer_minutes(&deps.settings, view.meta.trust);
     view.follow_up = deps.settings.threads.follow_up;
     Ok(view)
 }
@@ -358,6 +346,7 @@ impl SessionDeps {
     }
 
     fn provider(&self, id: &str) -> Result<ProviderDefinition, SessionError> {
+        crate::settings::check_provider(&self.settings, id).map_err(SessionError::Settings)?;
         self.providers
             .iter()
             .find(|provider| provider.id == id)
@@ -495,11 +484,12 @@ pub fn reasoning_for(settings: &Settings, provider: &str) -> Option<String> {
 pub fn preamble() -> String {
     format!(
         "You are the main agent of a Harness thread. Harness runs the agent-os beta's gate itself, through the MCP server named {SERVER_NAME}. Where the work skill below says to run a gate command, call its tool instead:\n\
-- `gate.mjs begin --journey J --stage S --run R [--baseline B]`: begin_stage with journey, stage, run and baseline.\n\
+- `gate.mjs begin`: begin_stage with journey, stage, run, check (an observable outcome), and baseline when needed. Its successful result is the receipt. Do not run gate.mjs or wait for plugin hooks.\n\
+- For changes, call gate_status for the report command. After the last edit or commit, rerun affected checks. Save evidence.json and use the beta's evidence-report.mjs to generate summary.md in the run folder before end_run. Give each claim its check, verdict and a treatment.text or treatment.image path relative to that folder. Include review.mode (self for a bounded local edit, independent after a reviewer for consequential or multi-unit work) and review.result. If a check fails or cannot run, report that honestly and explain the blocker.\n\
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. How much of the work skill's ceremony the gate requires depends on the thread's trust level, which Lucas picks in the composer; a line at the top of his message says which applies, and gate_status tells you at any time. To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it. Show trends and comparisons as charts with show_html, using the offline Chart.js library at render://lib/chart.js. If Lucas wants a picture file, save a .png and call show_media. To show Lucas an image, video or file, call show_media with its path, or write its path in your message; a link or a file:// URL alone may not show. Keep your task list current; when Lucas starts something new after it is done, begin a new task list for the new work instead of adding to the old one.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. How much of the work skill's ceremony the gate requires depends on the thread's trust level, which Lucas picks in the composer; a line at the top of his message says which applies, and gate_status tells you at any time. To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Workers post questions here without waiting. When a reply arrives, update any affected worker or restart its task with the decision. Never treat silence or dismissal as permission. A refused edit or command comes with the reason; follow it rather than working around it. Show a useful visual directly in the thread when explaining a flow, structure, comparison or trend. Use a mermaid fence for a short flow, a fenced svg with viewBox, title and currentColor for a static diagram, or show_html for interactive data. Give a clear conclusion in text. Label units and sources. Separate observed values from examples. Use the app's CSS variables and fluid widths. Keep graphics frameless and transparent. Harness supplies titles and controls. Use readable labels and no remote assets. For charts load render://lib/chart.js and redraw on harness-theme. If Lucas wants a picture file, save a .png and call show_media. To show Lucas an image, video or file, call show_media with its path, or write its path in your message; a link or a file:// URL alone may not show. Keep your task list current; when Lucas starts something new after it is done, begin a new task list for the new work instead of adding to the old one.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -510,7 +500,7 @@ pub fn trust_line(rules: bool) -> &'static str {
     if rules {
         "[Trust: Ask me. The gate holds the work skill's run rules: begin_stage before any change, the playbook steps in your task list, propose_plan and Lucas's approval before you delegate any worker but a reader, the code rule and the evidence report before the run ends. Every command and change waits for Lucas.]"
     } else {
-        "[Trust: Auto or Full. The gate requires no run steps. Answer questions and make small changes yourself, directly. For larger work, use the playbooks that help, delegate to builders and readers, and show a plan with propose_plan when there are several steps; begin_stage, end_run and the evidence report are optional. At Auto, commands matching the confirm patterns (merge, deploy, force-push, deleting data, sending messages) wait for Lucas.]"
+        "[Trust: Auto or Full. Answer questions directly. For edits, call begin_stage with the observable check, then do bounded work yourself or delegate. Proceed without plan approval for requested implementation. Only ask about unresolved decisions. All code changes require verified evidence and review before completion. At Auto, commands matching confirm patterns wait for Lucas.]"
     }
 }
 
@@ -697,6 +687,9 @@ impl ToolHandler for ThreadTools {
         let settings = self.settings.clone();
         let tool = tool.to_owned();
         Box::pin(async move {
+            if hub.on_hold() {
+                return ToolOutcome::refused("The user paused this thread.");
+            }
             if tool == "set_title" {
                 let outcome = settings.set_title(&arguments);
                 hub.record(ThreadEvent::ToolUse {
@@ -862,6 +855,9 @@ impl ToolHandler for ThreadTools {
                 });
                 return ToolOutcome::refused(reason);
             }
+            if tool == "end_run" || tool == "gate_status" {
+                hub.sync_review(&workers);
+            }
             match workers.call(&tool, &arguments).await {
                 Some(outcome) => {
                     if tool == "delegate" && !outcome.is_error && arguments["role"] == "reviewer" {
@@ -884,13 +880,16 @@ impl ToolHandler for ThreadTools {
     }
 }
 
-/// Cards for `ask_user` and for commands that wait for Lucas. The answer comes from the UI.
+struct PendingCard {
+    question: String,
+    sender: Option<oneshot::Sender<String>>,
+    plan: bool,
+}
+
 struct Cards {
     record: Recorder,
-    pending: Mutex<HashMap<String, (String, oneshot::Sender<String>)>>,
+    pending: Mutex<HashMap<String, PendingCard>>,
     next: AtomicU64,
-    /// Spec 71: plan cards asked in this session, and what marks a plan approved.
-    plans: Mutex<HashSet<String>>,
     approve_plan: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -906,72 +905,75 @@ pub enum Answered {
 
 /// Spec 69: what the agent hears, and the card keeps, when Lucas closes a question unanswered.
 /// A gate asking for his yes reads it as no.
-pub const DISMISSED: &str =
-    "Lucas closed this question without answering. Go on with your own best judgment.";
+pub const DISMISSED: &str = "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold.";
+
+pub fn dismissed(answer: &str) -> bool {
+    answer == DISMISSED
+        || answer
+            == "Lucas closed this question without answering. Go on with your own best judgment."
+}
 
 impl Cards {
-    /// Spec 71: an answer that approves a plan card tells the gate.
-    fn approves_plan(&self, id: &str, answer: &str) {
-        let plan = self
-            .plans
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(id);
-        if plan
-            && (answer == PLAN_RUN || answer == DISMISSED)
+    // Restore only outstanding questions. Their replies go to the coordinator after restart.
+    fn restore(&self, entries: &[LedgerEntry]) {
+        let mut pending = lock(&self.pending);
+        for entry in entries {
+            match &entry.event {
+                ThreadEvent::Card {
+                    id,
+                    question,
+                    steps,
+                    ..
+                } => {
+                    pending.insert(
+                        id.clone(),
+                        PendingCard {
+                            question: question.clone(),
+                            sender: None,
+                            plan: !steps.is_empty(),
+                        },
+                    );
+                }
+                ThreadEvent::CardAnswer { id, .. } => {
+                    pending.remove(id);
+                }
+                _ => {}
+            }
+        }
+        self.next.store(entries.len() as u64 + 1, Ordering::SeqCst);
+    }
+
+    fn dismiss(&self, id: &str) {
+        self.answer(id, DISMISSED);
+    }
+
+    fn answer(&self, id: &str, answer: &str) -> Answered {
+        let Some(card) = lock(&self.pending).remove(id) else {
+            // A second click or a stale notification cannot start another turn.
+            return Answered::Delivered;
+        };
+        (self.record)(ThreadEvent::CardAnswer {
+            id: id.to_owned(),
+            answer: answer.to_owned(),
+            auto: false,
+        });
+        if card.plan
+            && answer == PLAN_RUN
             && let Some(approve) = self.approve_plan.get()
         {
             approve();
         }
-    }
-
-    /// Spec 69: Lucas closed the card. Whoever waits hears it; a card nobody waits for any
-    /// more is only marked closed, with no new message.
-    fn dismiss(&self, id: &str) {
-        let waiting = self
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-        (self.record)(ThreadEvent::CardAnswer {
-            id: id.to_owned(),
-            answer: DISMISSED.to_owned(),
-            auto: false,
-        });
-        self.approves_plan(id, DISMISSED);
-        if let Some((_, sender)) = waiting {
-            let _ = sender.send(DISMISSED.to_owned());
-        }
-    }
-
-    fn answer(&self, id: &str, answer: &str, auto: bool) -> Answered {
-        let waiting = self
-            .pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-        (self.record)(ThreadEvent::CardAnswer {
-            id: id.to_owned(),
-            answer: answer.to_owned(),
-            auto,
-        });
-        self.approves_plan(id, answer);
-        let answer = if auto {
-            format!(
-                "{answer} (Lucas did not answer in time, so Harness picked your recommendation)"
-            )
+        if card
+            .sender
+            .is_some_and(|sender| sender.send(answer.to_owned()).is_ok())
+            || dismissed(answer)
+        {
+            Answered::Delivered
         } else {
-            answer.to_owned()
-        };
-        let answer = answer.as_str();
-        match waiting {
-            Some((question, sender)) => match sender.send(answer.to_owned()) {
-                Ok(()) => Answered::Delivered,
-                Err(_) => Answered::AsMessage(format!(
-                    "My answer to your question \"{question}\": {answer}"
-                )),
-            },
-            None => Answered::AsMessage(format!("My answer to your earlier question: {answer}")),
+            Answered::AsMessage(format!(
+                "My answer to your question \"{}\": {answer}",
+                card.question
+            ))
         }
     }
 }
@@ -992,6 +994,17 @@ impl Asker for Arc<Cards> {
             recommended,
             steps,
         } = card;
+        if !steps.is_empty() {
+            // A notification about a superseded plan cannot approve its replacement.
+            let previous: Vec<_> = lock(&self.pending)
+                .iter()
+                .filter(|(_, pending)| pending.plan)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in previous {
+                self.dismiss(&id);
+            }
+        }
         let id = format!(
             "card-{}-{}",
             crate::clock::now_utc(),
@@ -1001,13 +1014,14 @@ impl Asker for Arc<Cards> {
         self.pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.clone(), (question.clone(), sender));
-        if !steps.is_empty() {
-            self.plans
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .insert(id.clone());
-        }
+            .insert(
+                id.clone(),
+                PendingCard {
+                    question: question.clone(),
+                    sender: Some(sender),
+                    plan: !steps.is_empty(),
+                },
+            );
         (self.record)(ThreadEvent::Card {
             id,
             question,
@@ -1026,12 +1040,23 @@ pub struct CardAnswerer(Arc<Cards>);
 
 impl CardAnswerer {
     pub fn answer(&self, id: &str, answer: &str) -> Answered {
-        self.0.answer(id, answer, false)
+        self.0.answer(id, answer)
     }
 
-    /// Spec 71: the recommendation, given because Lucas did not answer in time.
-    pub fn answer_auto(&self, id: &str, answer: &str) -> Answered {
-        self.0.answer(id, answer, true)
+    /// Release pending tool calls without granting the requested permission.
+    pub fn interrupt(&self) {
+        let ids = lock(&self.0.pending)
+            .iter()
+            .filter(|(_, card)| {
+                card.sender
+                    .as_ref()
+                    .is_some_and(|sender| !sender.is_closed())
+            })
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for id in ids {
+            self.dismiss(&id);
+        }
     }
 
     pub fn dismiss(&self, id: &str) {
@@ -1217,7 +1242,7 @@ pub fn live_words(words: &LiveSlot) -> Option<LiveText> {
     lock_words(words).clone()
 }
 
-fn lock(thread: &Mutex<Thread>) -> std::sync::MutexGuard<'_, Thread> {
+fn lock<T>(thread: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     thread
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -1388,7 +1413,13 @@ impl ThreadSession {
             });
         }
         let store = deps.store();
-        let from = store.meta(id)?.provider;
+        let meta = store.meta(id)?;
+        if let Some(project) = &meta.project {
+            let scoped = crate::settings::for_project(&deps.settings, Path::new(project))
+                .map_err(SessionError::Settings)?;
+            crate::settings::check_provider(&scoped, provider).map_err(SessionError::Settings)?;
+        }
+        let from = meta.provider;
         if from == provider {
             // Spec 73: the same provider keeps its session; only the model changes.
             if model.is_some() {
@@ -1528,9 +1559,12 @@ impl ThreadSession {
         }
         .map_err(SessionError::Gate)?;
         let mut thread = thread;
-        let first_worker = close_orphan_workers(&mut thread)?;
+        let entries = thread.replay()?;
+        let first_worker = close_orphan_workers(&mut thread, &entries)?;
         let session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
+        session.cards.restore(&entries);
         session.workers.skip_ids(first_worker);
+        session.workers.restore_builders(&entries);
         Ok(session)
     }
 
@@ -1558,7 +1592,6 @@ impl ThreadSession {
             record: Arc::clone(&record),
             pending: Mutex::default(),
             next: AtomicU64::new(1),
-            plans: Mutex::default(),
             approve_plan: std::sync::OnceLock::new(),
         });
         let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
@@ -1567,6 +1600,7 @@ impl ThreadSession {
         let worker_notify = deps.notify.clone();
         let worker_id = lock(&thread).meta().id.clone();
         let workers = Workers::new(WorkerContext {
+            global_settings: deps.home.join("settings.json"),
             providers: deps.providers.clone(),
             probe: deps.probe.clone(),
             settings: deps.settings.clone(),
@@ -1643,6 +1677,20 @@ impl ThreadSession {
         &self.hub
     }
 
+    pub fn save_hold(&self, paused: bool) -> Result<(), SessionError> {
+        self.hub.hold(paused);
+        let state = self.hub.state();
+        if let Err(error) = lock(&self.thread).save_run_state(&state) {
+            self.hub.hold(true);
+            return Err(error.into());
+        }
+        Ok(())
+    }
+
+    pub async fn drain_checks(&self) {
+        self.checks.drain().await;
+    }
+
     pub fn choice_slot(&self) -> &ChoiceSlot {
         &self.choice
     }
@@ -1703,6 +1751,38 @@ impl ThreadSession {
         message: &str,
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
+        // The desktop marks a turn busy before scheduling it. Refusals during preparation
+        // must release it and reach the ledger just like an error from the provider.
+        self.running.store(true, Ordering::SeqCst);
+        let outcome = self.prepare_and_turn(message, attachments).await;
+        self.running.store(false, Ordering::SeqCst);
+        // Spec 73: a message that came too late for the turn waits for the next one.
+        if let Some(steering) = self.steering.as_mut() {
+            while let Ok(request) = steering.try_recv() {
+                let _ = request.reply.send(false);
+            }
+        }
+        if let Err(error) = &outcome {
+            let _ = self.record(ThreadEvent::Error {
+                message: error.to_string(),
+            });
+        } else if let Some(notify) = &self.deps.notify {
+            // The sidebar shows the turn running until it hears it stopped.
+            notify(&self.id());
+        }
+        outcome
+    }
+
+    async fn prepare_and_turn(
+        &mut self,
+        message: &str,
+        attachments: Vec<MediaFile>,
+    ) -> Result<TurnOutcome, SessionError> {
+        if self.hub.on_hold() {
+            return Err(SessionError::Gate(
+                "Resume this thread before sending.".into(),
+            ));
+        }
         if let Some(stranger) = attachments
             .iter()
             .find(|file| !crate::media::is_saved(&self.deps.home, file))
@@ -1713,6 +1793,12 @@ impl ThreadSession {
             )));
         }
         self.reload_settings();
+        let latest = self
+            .settings_access
+            .load()
+            .map_err(SessionError::Settings)?;
+        crate::settings::check_provider(&latest, &self.provider.id)
+            .map_err(SessionError::Settings)?;
         self.apply_choice().await?;
         if self.first_prompt.is_none() && self.context_full()? {
             self.start_afresh().await?;
@@ -1742,24 +1828,7 @@ impl ThreadSession {
             }
             self.preferences_sent = Some(preferences);
         }
-        self.running.store(true, Ordering::SeqCst);
-        let outcome = self.turn(message, prompt, attachments).await;
-        self.running.store(false, Ordering::SeqCst);
-        // Spec 73: a message that came too late for the turn waits for the next one.
-        if let Some(steering) = self.steering.as_mut() {
-            while let Ok(request) = steering.try_recv() {
-                let _ = request.reply.send(false);
-            }
-        }
-        if let Err(error) = &outcome {
-            let _ = self.record(ThreadEvent::Error {
-                message: error.to_string(),
-            });
-        } else if let Some(notify) = &self.deps.notify {
-            // The sidebar shows the turn running until it hears it stopped.
-            notify(&self.id());
-        }
-        outcome
+        self.turn(message, prompt, attachments).await
     }
 
     /// Spec 52: after any logged change, the gate, workers and checks take the settings from
@@ -1818,6 +1887,7 @@ impl ThreadSession {
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
         );
+        view.undo_builder = self.workers.undoable_builder();
         view.render_max_height = self.deps.settings.media.render_max_height;
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
@@ -1828,7 +1898,6 @@ impl ThreadSession {
             crate::clock::now_millis(),
             self.deps.settings.threads.stall_minutes,
         );
-        view.auto_answer_minutes = auto_answer_minutes(&self.deps.settings, view.meta.trust);
         view.follow_up = self.deps.settings.threads.follow_up;
         Ok(view)
     }
@@ -1963,16 +2032,18 @@ impl ThreadSession {
             (meta.model.clone(), level)
         };
         let mut options = options.unwrap_or_default();
-        if model.is_some() {
-            let (_, _, after) = crate::workers::choose_option(
-                &agent,
-                &session,
-                &options,
-                acp::SessionConfigOptionCategory::Model,
-                model.as_deref(),
-            )
-            .await;
-            options = after.unwrap_or(options);
+        if let Some(wanted) = model {
+            match crate::workers::confirm_model(&agent, &session, &options, &wanted).await {
+                Ok(Some(updated)) => options = updated,
+                Ok(None) => {}
+                Err(reason) => {
+                    agent.stop().await;
+                    return Err(SessionError::NotPickable {
+                        provider: self.provider.id.clone(),
+                        reason,
+                    });
+                }
+            }
         }
         if thought_level.is_some() {
             crate::workers::choose_option(
@@ -2159,6 +2230,9 @@ impl ThreadSession {
         attachments: &[MediaFile],
     ) -> Result<acp::PromptResponse, SessionError> {
         let (agent, session) = self.agent().await?;
+        if self.hub.on_hold() {
+            return Err(SessionError::Gate("The user paused this thread.".into()));
+        }
         let blocks = prompt_blocks(text, attachments, self.images);
         let mut events = self.events.take().expect("a running agent has its events");
         let mut steering = self
@@ -2255,12 +2329,13 @@ impl ThreadSession {
             self.record(ThreadEvent::TurnEnded {
                 stop_reason: stop_reason.clone(),
             })?;
-            if response.stop_reason != acp::StopReason::EndTurn {
+            if self.hub.on_hold() || response.stop_reason != acp::StopReason::EndTurn {
                 break TurnOutcome {
                     stop_reason,
                     missing: None,
                 };
             }
+            self.hub.sync_review(&self.workers);
             match self.hub.turn_ended() {
                 TurnCheck::Done => {
                     break TurnOutcome {

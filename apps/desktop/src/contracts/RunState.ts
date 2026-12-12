@@ -4,7 +4,23 @@ import type { RunPhase } from "./RunPhase";
 /**
  * The gate's state for one thread. It is saved with the thread so a restart continues it.
  */
-export type RunState = { phase: RunPhase, run: string | null, journey: string | null, stage: string | null, stages: Array<string>, baseline: string | null, paused: boolean, 
+export type RunState = { 
+/**
+ * A user hold survives process restarts and is separate from the pause playbook.
+ */
+userPaused?: boolean, phase: RunPhase, 
+/**
+ * Observable outcome supplied to begin_stage, preserved across handovers.
+ */
+acceptance?: string, 
+/**
+ * The latest reason this run could not finish verification.
+ */
+qualityIssue?: string, 
+/**
+ * Commit before the first change in this run.
+ */
+baseCommit?: string, run: string | null, journey: string | null, stage: string | null, stages: Array<string>, baseline: string | null, paused: boolean, 
 /**
  * The agent has written its task list.
  */
@@ -33,6 +49,10 @@ read: Array<string>,
  * A reviewer worker was started in this run.
  */
 reviewerStarted: boolean, 
+/**
+ * An independent worker returned a review in this run.
+ */
+reviewerCompleted?: boolean, 
 /**
  * Spec 71: Lucas approved the plan the agent proposed in this run.
  */

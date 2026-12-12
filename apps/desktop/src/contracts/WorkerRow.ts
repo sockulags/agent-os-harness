@@ -6,7 +6,7 @@ import type { WorkerState } from "./WorkerState";
 /**
  * One worker in the thread view: its row, and its own transcript built like the main one.
  */
-export type WorkerRow = { id: string, role: Role, provider: string, 
+export type WorkerRow = { routingReason?: string, id: string, role: Role, provider: string, 
 /**
  * What the worker does, in plain words; none when the main agent gave no title.
  */

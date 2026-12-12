@@ -4,7 +4,11 @@ import type { RoleSetting } from "./RoleSetting";
 /**
  * The `roles` settings section.
  */
-export type RolesSettings = { reader: RoleSetting | null, builder: RoleSetting | null, verifier: RoleSetting | null, reviewer: RoleSetting | null, judge: RoleSetting | null, 
+export type RolesSettings = { 
+/**
+ * An explicit list also defines fallback order. Empty blocks all providers.
+ */
+allowedProviders: Array<string> | null, reader: RoleSetting | null, builder: RoleSetting | null, verifier: RoleSetting | null, reviewer: RoleSetting | null, judge: RoleSetting | null, 
 /**
  * A reviewer may not run on the provider of a builder in the same run.
  */

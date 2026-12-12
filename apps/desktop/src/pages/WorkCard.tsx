@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronRight, IconRepeat, IconSend } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconLayoutSidebarRight, IconRepeat, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,8 @@ import type { PlanStep } from "../contracts/PlanStep";
 import type { StepStatus } from "../contracts/StepStatus";
 import type { SubagentRow } from "../contracts/SubagentRow";
 import type { ThreadItem } from "../contracts/ThreadItem";
+import type { ThreadView } from "../contracts/ThreadView";
+import { ReviewLinks, type ReviewControls } from "./ThreadReview";
 import type { WorkerRow } from "../contracts/WorkerRow";
 
 /** A dot's meaning: grey not started, teal pulsing working, green done, amber waits for Lucas, red stuck. */
@@ -187,6 +189,11 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
         <DotMark dot={dot} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cn("leading-5", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+          <span className="flex flex-wrap items-baseline gap-x-1 text-[0.7rem] leading-4 text-muted-foreground">
+            <span className="first-letter:uppercase">{worker.role} · {providerName(worker.provider)}</span>
+            <span>· {dot === "needsYou" ? "Waiting for you" : worker.state}</span>
+            {worker.model && <span className="ml-auto max-w-full truncate" title={worker.model}>{modelLabel(worker, models)}</span>}
+          </span>
           {/* Spec 70: what a running worker is on now, in one quiet line. */}
           {worker.now && (
             <span className="truncate font-mono text-[0.7rem] leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
@@ -194,10 +201,10 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
             </span>
           )}
         </span>
-        <span className="max-w-28 shrink-0 truncate leading-5 text-muted-foreground">{modelLabel(worker, models)}</span>
       </button>
       {open && (
         <div className="flex flex-col gap-1.5 pr-2.5 pb-2 pl-[1.75rem]">
+          {worker.routingReason && <p className="text-[0.7rem] text-muted-foreground">{worker.routingReason}</p>}
           <p className="leading-relaxed text-muted-foreground">{summary(worker)}</p>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <button type="button" className="flex items-center gap-1 whitespace-nowrap text-primary" aria-expanded={detail} onClick={() => setDetail(!detail)}>
@@ -284,7 +291,8 @@ function workRows(workers: WorkerRow[]): WorkRow[] {
 function progress(rows: WorkRow[]): string {
   const done = rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length;
   const grouped = rows.some((row) => row.name !== null);
-  return `${done} of ${rows.length} ${grouped ? "parts" : "steps"} done`;
+  const noun = grouped ? "part" : "worker";
+  return `${done} of ${rows.length} ${noun}${rows.length === 1 ? "" : "s"} done`;
 }
 
 const STEP_DOT: Record<StepStatus, Dot> = { pending: "waiting", inProgress: "working", completed: "done" };
@@ -304,33 +312,50 @@ function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
 
 /** Helpers the main agent started with its own tool: a dot and the title, like a worker. */
 function Subagent({ helper }: { helper: SubagentRow }) {
-  const dot = helper.status === "completed" ? "done" : "working";
+  const dot = STEP_DOT[helper.status];
   return (
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 leading-5">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">helper</span>
+      <span className="shrink-0 leading-5 text-muted-foreground">Helper · {DOT_LABEL[dot]}</span>
     </li>
   );
 }
 
 interface CardProps extends Steering {
-  workers: WorkerRow[];
-  /** The main agent's task list, which belongs with the work rather than in the header. */
-  plan: PlanStep[];
-  subagents: SubagentRow[];
+  view: ThreadView;
+  review: ReviewControls | null;
   Item: StepProps["Item"];
   onStop(worker: string): void;
 }
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
-export function WorkCard({ workers, plan, subagents, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
+export function WorkCard({ view, review, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
+  const { workers, plan, subagents, run, meta } = view;
   const rows = workRows(workers);
   const working = rows.length > 0 || subagents.length > 0;
+  const stage = run.stage && run.stage !== "none" ? run.stage.replaceAll("-", " ") : null;
   return (
-    <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label="Workers">
-      {working && <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground">{rows.length > 0 ? progress(rows) : "Helpers"}</p>}
-      {working && (
+    <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label={working || plan.length ? "Workers" : "Work overview"}>
+      <div className="mx-2.5 mb-1 flex flex-col gap-1.5 border-b pt-2 pb-3">
+        <div className="flex items-center justify-between gap-2 text-[0.7rem] text-muted-foreground">
+          <span className="truncate first-letter:uppercase">{stage ?? "Thread"}{run.paused ? " · paused" : run.phase === "ended" ? " · ended" : ""}</span>
+          <span className="shrink-0">{providerName(meta.provider)} · Lead</span>
+        </div>
+        <p title={run.acceptance || meta.title} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
+          {run.acceptance ? <>Done when {run.acceptance}</> : meta.title}
+        </p>
+        {run.qualityIssue && (
+          <details className="leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
+            <summary className="cursor-pointer">Verification needs attention</summary>
+            <p className="pt-1">{run.qualityIssue}</p>
+          </details>
+        )}
+      </div>
+      {rows.length > 0 && (
+        <p className="px-2.5 py-1.5 text-[0.7rem] text-muted-foreground">{progress(rows)}</p>
+      )}
+      {rows.length > 0 && (
         <ul className="flex flex-col gap-0.5">
           {rows.map((row) =>
             row.name === null ? (
@@ -339,12 +364,17 @@ export function WorkCard({ workers, plan, subagents, Item, onStop, className, ..
               <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} {...steering} />
             ),
           )}
+        </ul>
+      )}
+      {subagents.length > 0 && (
+        <ul aria-label="Helpers" className="mt-1 flex flex-col gap-0.5 border-t pt-1">
           {subagents.map((helper) => (
             <Subagent key={helper.id} helper={helper} />
           ))}
         </ul>
       )}
       {plan.length > 0 && <TaskList plan={plan} open={!working} />}
+      {review && <ReviewLinks review={review} />}
     </section>
   );
 }
@@ -389,32 +419,34 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export function WorkChip({ workers, plan, subagents, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
+export function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
+  const { workers, plan } = view;
   const rows = workRows(workers);
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => { if (open) onOpen?.(); }}>
       <PopoverTrigger
         render={
           <Button
+            ref={props.review?.chip}
             variant="ghost"
             size="xs"
             className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground animate-in fade-in zoom-in-95", className)}
-            aria-label={rows.length > 0 ? `Workers, ${progress(rows)}` : `Task list, ${plan.length} steps`}
+            aria-label={rows.length > 0 ? `Work overview, ${progress(rows)}` : plan.length ? `Task list, ${plan.length} steps` : "Work overview"}
           />
         }
       >
         <span className="flex items-center gap-1" aria-hidden>
-          {rows.map((row, index) => {
+          {rows.slice(0, 4).map((row, index) => {
             const dot = rollUp(row.workers.map(dotOf));
             return <span key={index} className={cn("size-1.5 rounded-full", DOT_CLASS[dot], dot === "working" && "animate-pulse")} />;
           })}
         </span>
         <span>
-          {rows.length > 0 ? `${rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length}/${rows.length}` : `${plan.length} steps`}
+          {rows.length > 0 ? `${rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length}/${rows.length}` : plan.length ? `${plan.length} steps` : <IconLayoutSidebarRight />}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard workers={workers} plan={plan} subagents={subagents} Item={Item} onStop={onStop} {...steering} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
+        <WorkCard view={view} {...props} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
       </PopoverContent>
     </Popover>
   );

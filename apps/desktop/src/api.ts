@@ -1,4 +1,4 @@
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -11,6 +11,9 @@ import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { ProjectContext } from "./contracts/ProjectContext";
+import type { Role } from "./contracts/Role";
+import type { ThreadReview } from "./contracts/ThreadReview";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -20,7 +23,7 @@ export interface Api {
   appVersion(): Promise<string>;
   probeMatrix(): Promise<CapabilityMatrix | null>;
   themeOverride(): Promise<unknown>;
-  mainAgents(): Promise<MainAgentChoice[]>;
+  mainAgents(project?: string): Promise<MainAgentChoice[]>;
   /** Spec 62: whether the window is glass and whether the UI draws its buttons. */
   windowShell(): Promise<WindowShell>;
   /** Spec 61: the sidebar's rows, in order, with each thread's status. */
@@ -30,8 +33,14 @@ export interface Api {
   archiveThread(id: string): Promise<void>;
   /** Stops a thread's turn, its workers and its agent. */
   stopThread(id: string): Promise<void>;
+  pauseThread?(id: string): Promise<void>;
+  resumeThread?(id: string, guidance: string): Promise<void>;
+  undoBuilder?(id: string, worker: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
+  projectContext?(id: string): Promise<ProjectContext>;
+  overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
+  threadReview?(id: string, includeDiff?: boolean): Promise<ThreadReview>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
   /** The folder picker: the folders in `path`, or the places to start from. */
@@ -44,6 +53,7 @@ export interface Api {
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
   renderSrc(id: string): string;
+  renderSource?(thread: string, id: string): Promise<string>;
   renderLog(thread: string, id: string, lines: string[]): Promise<void>;
   mediaSrc(path: string): string;
   previewHtml(thread: string, path: string): Promise<string>;
@@ -119,7 +129,6 @@ export function inTauri(): boolean {
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(command, args);
 }
 
@@ -127,28 +136,34 @@ export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
   probeMatrix: () => call<CapabilityMatrix | null>("probe_matrix"),
   themeOverride: () => call<unknown>("theme_override"),
-  mainAgents: () => call<MainAgentChoice[]>("main_agents"),
+  mainAgents: (project) => call<MainAgentChoice[]>("main_agents", { project: project ?? null }),
   windowShell: () => call<WindowShell>("window_shell"),
   listThreads: () => call<ThreadRow[]>("list_threads"),
   renameThread: (id, title) => call<void>("rename_thread", { id, title }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
   archiveThread: (id) => call<void>("archive_thread", { id }),
   stopThread: (id) => call<void>("stop_thread", { id }),
+  pauseThread: (id) => call<void>("pause_thread", { id }),
+  resumeThread: (id, guidance) => call<void>("resume_thread", { id, guidance }),
+  undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
+  projectContext: (id) => call<ProjectContext>("project_context", { id }),
+  overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
+  threadReview: (id, includeDiff = true) => call<ThreadReview>("thread_review", { id, includeDiff }),
   defaultTrust: () => call<Trust>("default_trust"),
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
   startThread: (provider, project, message, choice) =>
     call<string>("start_thread", { provider, project, message, choice }),
   sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
   saveAttachment: async (file) => {
-    const { invoke } = await import("@tauri-apps/api/core");
     // The bytes go as the raw body; the name rides in a header, URI-encoded.
     return invoke<MediaFile>("save_attachment", new Uint8Array(await file.arrayBuffer()), {
       headers: { name: encodeURIComponent(file.name || "pasted.png") },
     });
   },
   renderSrc: (id) => convertFileSrc(id, "render"),
+  renderSource: (thread, id) => call<string>("render_source", { thread, id }),
   renderLog: (thread, id, lines) => call<void>("render_log", { thread, id, lines }),
   mediaSrc: (path) => convertFileSrc(path, "media"),
   previewHtml: (thread, path) => call<string>("preview_html", { thread, path }),

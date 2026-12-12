@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import grain from "./assets/grain.svg";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
@@ -51,6 +52,19 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
+  const [compact, setCompact] = useState(() => window.innerWidth < 820);
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const sidebarVisible = compact ? drawer : !collapsed;
+  useEffect(() => {
+    const resize = () => {
+      setCompact(window.innerWidth < 820);
+      setDrawer(false);
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const toggleSidebar = () => compact ? setDrawer(value => !value) : setCollapsed(value => !value);
   const [page, setPage] = useState<Main>(isSection(initial) ? { kind: "new" } : initial);
   const [dialog, setDialog] = useState<SettingsSection | null>(isSection(initial) ? initial.kind : null);
   const [view, setView] = useState<ThreadView | null>(null);
@@ -204,6 +218,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   };
 
   const open = (next: Page) => {
+    setDrawer(false);
     setError(null);
     if (isSection(next)) {
       setDialog(next.kind);
@@ -222,7 +237,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      if (event.key.toLowerCase() === "n") {
+      if (event.key.toLowerCase() === "b" && !document.querySelector('[role="dialog"],dialog:modal')) {
+        event.preventDefault();
+        toggleSidebar();
+      } else if (event.key.toLowerCase() === "n") {
         event.preventDefault();
         open({ kind: "new" });
       } else if (event.key === ",") {
@@ -232,7 +250,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [compact]);
 
   const act = (run: Promise<void>) =>
     run.then(
@@ -276,8 +294,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       data-glass={shell.glass}
     >
       <SoftLight />
-      <div className="relative grid h-full grid-cols-[16rem_1fr]">
-        <div className="flex min-h-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]">
+      <div className="relative flex h-full" onKeyDown={(e) => {
+        if (e.key === "Escape" && compact && drawer) {
+          e.preventDefault();
+          setDrawer(false);
+        }
+      }}>
+        {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
+        <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact && "absolute inset-y-0 left-0 z-40 bg-background shadow-xl")}>
           <Sidebar
             rows={threads}
             current={openId}
@@ -291,7 +315,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
           />
         </div>
-        <div className="relative flex min-h-0 flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
+          <button type="button" className="absolute left-2 top-2 z-20 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
+            <IconLayoutSidebar className="size-4.5" />
+          </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
@@ -299,6 +326,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
+            projectChoices={api.mainAgents}
             recentFolders={recentFolders}
             listFolders={api.listFolders}
             defaultTrust={defaultTrust}
@@ -321,9 +349,15 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             thread: view.meta.id,
             maxHeight: view.renderMaxHeight,
             src: api.renderSrc,
+            source: api.renderSource,
             log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
           }}>
           <ThreadPage
+            onReview={api.threadReview}
+            onPause={api.pauseThread}
+            onResume={api.resumeThread}
+            onUndoBuilder={api.undoBuilder}
+            projectApi={api}
             key={page.id}
             view={view}
             headerInset={shell.customFrame}

@@ -315,13 +315,14 @@ pub fn tools() -> Value {
         },
         {
             "name": "begin_stage",
-            "description": "Begin a run, or move it to the next stage. Same as `gate.mjs begin`. Write your task list first, with write_task_list or your own task tool.",
+            "description": "Register the observable outcome and start a stage. The successful reply is your stage receipt. Reuse the run name for later stages. Only Ask me requires a task list first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "journey": {"type": "string"},
                     "stage": {"type": "string"},
                     "run": {"type": "string", "description": "The run id, to continue a run."},
+                    "check": {"type": "string", "description": "What observable result would show the request is met? State this on the first stage. Later stages inherit it."},
                     "baseline": {"type": "string", "description": "Path of the baseline under the run's evidence folder."},
                 },
                 "required": ["journey", "stage"],
@@ -329,7 +330,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "end_run",
-            "description": "End a run that changed no file. Same as `gate.mjs end`.",
+            "description": "Finish the run. Code changes need a current report with verified claims and a review. Read-only work needs no report.",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
@@ -339,7 +340,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "write_task_list",
-            "description": "Write or replace your task list (your plan) and show it beside the thread. Use it when you have no task tool of your own; begin_stage needs the playbook steps here first. Make each item a short step in plain words (under 80 characters), not the playbook's text. Call it again with the statuses as steps start and finish.",
+            "description": "Write or replace your task list and show it beside the thread. At Ask me, write the list before begin_stage. Keep each step under 80 characters and update its status as work proceeds.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"items": {"type": "array", "items": {
@@ -361,7 +362,7 @@ pub fn tools() -> Value {
                 "properties": {
                     "question": {"type": "string", "description": "The question alone, without the choices."},
                     "options": {"type": "array", "items": {"type": "string"}, "description": "The choices, each a short label."},
-                    "recommended": {"type": "string", "description": "The option you recommend, exactly as in options. When Lucas lets the thread run on its own, it becomes the answer if he does not answer in time."},
+                    "recommended": {"type": "string", "description": "The option you recommend, exactly as in options. A recommendation never grants permission."},
                 },
                 "required": ["question"],
             },
@@ -375,7 +376,7 @@ pub fn thread_tools() -> Value {
     let more = json!([
         {
             "name": "propose_plan",
-            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. At trust Ask me (and unless gate.planFirst is off) only readers can be delegated before he approves; at Auto and Full the plan is welcome but not required. \"Run it\" approves; any other answer is the change he wants, so revise the plan and propose it again.",
+            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. At trust Ask me (and unless gate.planFirst is off) only readers can be delegated before he approves; at Auto and Full the plan is welcome but not required. \"Run it\" approves; rejection or dismissal means hold. Revise only when Lucas requests changes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -392,6 +393,7 @@ pub fn thread_tools() -> Value {
                 "type": "object",
                 "properties": {
                     "role": {"type": "string", "enum": ["reader", "builder", "verifier", "reviewer", "judge"]},
+                    "provider": {"type": "string", "description": "Optional provider ID for this task only. The project allowlist and thread overrides still apply. Omit for automatic routing."},
                     "brief": {"type": "string", "description": "The whole task: files, target shape, the check that decides done."},
                     "title": {"type": "string", "description": "What the worker does, in a few plain words Lucas understands without the code, such as \"Fix the form and add a test\" or \"Review the fix\". Shown in the thread."},
                     "group": {"type": "string", "description": "The issue or plan unit this task belongs to, such as \"#43 Address picker in checkout\". Tasks with the same group show together; leave it out for a single task."},
@@ -452,7 +454,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_html",
-            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use <script src='render://lib/chart.js'></script> for offline charts. Set height in pixels within media.renderMaxHeight.",
+            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use the embedded fonts and CSS variables var(--foreground), var(--muted-foreground), var(--border), var(--primary) and var(--chart-1) through var(--chart-6). Fit the thread width. Use the inherited typeface, align values in columns and leave space between labels. Keep the background transparent. Omit outer borders, card wrappers, toolbars and page headers. Put the conclusion in the chat. Use <script src='render://lib/chart.js'></script> for offline charts. Label units and describe the result in text. Set height in pixels within media.renderMaxHeight.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -521,7 +523,7 @@ pub fn thread_tools() -> Value {
     all
 }
 
-/// A worker's tools: the beta's files, and `ask_user`, which explains why a worker asks no one.
+/// Workers post questions to the main conversation without waiting for an answer.
 pub fn worker_tools() -> Value {
     let all = tools();
     Value::Array(
@@ -530,6 +532,12 @@ pub fn worker_tools() -> Value {
             .flatten()
             .filter(|tool| tool["name"] == "read_playbook" || tool["name"] == "ask_user")
             .cloned()
+            .map(|mut tool| {
+                if tool["name"] == "ask_user" {
+                    tool["description"] = json!("Post a blocking choice to the main conversation. The coordinator receives the answer. Continue independent work and report what still depends on the decision.");
+                }
+                tool
+            })
             .collect(),
     )
 }

@@ -185,7 +185,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
   const last = files.length - 1;
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog:modal")) return;
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowRight") setIndex((at) => Math.min(last, at + 1));
       if (event.key === "ArrowLeft") setIndex((at) => Math.max(0, at - 1));

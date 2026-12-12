@@ -1,0 +1,177 @@
+import { IconChevronRight, IconClipboardCheck, IconFiles, IconGitBranch, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
+import { memo, useEffect, useRef, useState } from "react";
+
+import { CodeBlock, Markdown } from "@/components/markdown";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { ThreadReview } from "@/contracts/ThreadReview";
+import type { ThreadView } from "@/contracts/ThreadView";
+import { cn } from "@/lib/utils";
+
+export type LoadReview = (id: string, includeDiff?: boolean) => Promise<ThreadReview>;
+
+const sections = ["Report", "Changes", "Verification", "Review", "Decisions"] as const;
+type Section = typeof sections[number];
+
+interface Snapshot {
+  key: string;
+  includesDiff: boolean;
+  data?: ThreadReview;
+  error?: string;
+}
+
+/** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
+export function useThreadReview(view: ThreadView, load?: LoadReview) {
+  const { id } = view.meta;
+  const chip = useRef<HTMLButtonElement>(null);
+  const [dialog, setDialog] = useState<{ id: string; section: Section } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const section = dialog?.id === id ? dialog.section : null;
+  const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
+  const current = snapshot?.key === key ? snapshot : null;
+  const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
+  const needsLoad = !current || (includeDiff && !current.includesDiff);
+  useEffect(() => {
+    if (!load || !needsLoad) return;
+    let active = true;
+    const request = { key, includesDiff: includeDiff };
+    load(id, includeDiff).then(
+      (data) => { if (active) setSnapshot({ ...request, data }); },
+      (error: unknown) => { if (active) setSnapshot({ ...request, error: String(error) }); },
+    );
+    return () => { active = false; };
+  }, [id, key, includeDiff, needsLoad, load]);
+
+  if (!load) return null;
+  return {
+    chip,
+    section,
+    data: current?.data,
+    error: current?.error,
+    loading: needsLoad,
+    show: (next: Section) => {
+      if (!section) setRevision((value) => value + 1);
+      setDialog({ id, section: next });
+    },
+    close: () => setDialog(null),
+    refresh: () => setRevision((value) => value + 1),
+  };
+}
+
+export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
+
+export function ReviewLinks({ review }: { review: ReviewControls }) {
+  const { data } = review;
+  const verified = data?.claims.filter((claim) => claim.verdict === "VERIFIED").length;
+  const links = [
+    ["Changes", IconFiles, data && `${data.files.length} ${data.files.length === 1 ? "file" : "files"}`],
+    ["Verification", IconListCheck, data && (data.claims.length ? `${verified}/${data.claims.length} passed` : "No claims")],
+    ["Review", IconClipboardCheck, data?.reviews.length],
+    ["Decisions", IconGitBranch, data?.decisions.length],
+  ] as const;
+  return (
+    <div className="mt-1 border-t pt-1.5">
+      <p className="px-2.5 py-1 text-[0.7rem] text-muted-foreground">Last snapshot</p>
+      {links.map(([name, Icon, count]) => (
+        <button key={name} type="button" className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-muted" onClick={() => review.show(name)}>
+          <Icon className="size-3.5 text-muted-foreground" />
+          {name}
+          <span className={cn("ml-auto text-[0.7rem] text-muted-foreground tabular-nums", name === "Verification" && verified !== data?.claims.length && "text-amber-800 dark:text-amber-300")}>{count}</span>
+          <IconChevronRight className="size-3 text-muted-foreground" />
+        </button>
+      ))}
+      <div className="mt-1 flex items-center gap-1">
+        <Button size="sm" variant="secondary" className="grow text-xs" onClick={() => review.show("Report")}>
+          {review.error ? "Review unavailable" : data?.warnings.length ? "Open report with warnings" : "Open report"}
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Refresh review" title="Refresh review" disabled={review.loading} onClick={review.refresh}>
+          <IconRefresh className={cn("size-3.5", review.loading && "motion-safe:animate-spin")} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const ReviewBody = memo(function ReviewBody({ data, section }: { data: ThreadReview; section: Section }) {
+  if (section === "Report") {
+    return data.summary ? <Markdown text={data.summary} /> : <p>No report has been recorded for this run.</p>;
+  }
+  if (section === "Changes") {
+    return (
+      <>
+        {data.files.length > 0 && (
+          <details className="mb-4 rounded-xl border p-3" open={!data.diff}>
+            <summary className="cursor-pointer font-medium">{data.files.length} changed {data.files.length === 1 ? "file" : "files"}</summary>
+            <ul className="mt-2 space-y-1 font-mono text-xs">
+              {data.files.map((file) => <li key={file}>{file}</li>)}
+            </ul>
+          </details>
+        )}
+        {data.diff ? <CodeBlock language="diff" code={data.diff} /> : <p>No text diff is available.</p>}
+      </>
+    );
+  }
+  if (section === "Verification") {
+    if (!data.claims.length) return <p>No claims have been recorded for this run.</p>;
+    return (
+      <ol className="divide-y">
+        {data.claims.map((claim, index) => (
+          <li key={index} className="space-y-2 py-4 first:pt-0">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <strong className={cn("text-xs", claim.verdict === "VERIFIED" ? "text-emerald-700 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300")}>{claim.verdict}</strong>
+              <span className="font-medium">{claim.claim}</span>
+            </div>
+            {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
+            {claim.artifacts.map((path, i) => <code key={i} className="block text-xs text-muted-foreground">{path}</code>)}
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  const lines = section === "Review" ? data.reviews : data.decisions;
+  return lines.length ? (
+    <ol className="divide-y">
+      {lines.map((text, index) => <li key={index} className="py-4 first:pt-0"><Markdown text={text} /></li>)}
+    </ol>
+  ) : <p>{section === "Review" ? "No review has been recorded." : "No decisions have been recorded."}</p>;
+});
+
+export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
+  const { section, data, error, loading } = review;
+  return (
+    <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
+      <DialogContent
+        finalFocus={() => review.chip.current?.offsetWidth ? review.chip.current : true}
+        className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-3xl border bg-popover text-popover-foreground shadow-xl"
+      >
+        <div className="flex items-center gap-2 px-5 pt-4">
+          <DialogTitle className="min-w-0 flex-1 truncate" title={title}>Review · {title}</DialogTitle>
+          <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh /></Button>
+          <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
+        </div>
+        <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
+          {sections.map((name) => (
+            <Button key={name} variant={section === name ? "secondary" : "ghost"} size="sm" aria-pressed={section === name} onClick={() => review.show(name)}>
+              {name}
+            </Button>
+          ))}
+        </div>
+        <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
+          {loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
+            <div role="alert">
+              <p>{error}</p>
+              <Button variant="outline" className="mt-3" onClick={review.refresh}>Try again</Button>
+            </div>
+          ) : section && data ? (
+            <>
+              <p className="mb-3 text-xs text-muted-foreground">{data.scope} Results reflect saved checks. Opening the report does not rerun them.</p>
+              {data.warnings.map((text, i) => <p key={i} className="mb-3 text-amber-800 dark:text-amber-300">{text}</p>)}
+              <ReviewBody data={data} section={section} />
+            </>
+          ) : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,48 @@
+# Working in one thread
+
+Choose a project and describe the result. The project name opens its guidance, checks and role
+assignments. Choose an override there to change the next worker in this session. Running workers
+keep their assignment. A plan records what the agent proposed at the time. Check the current
+routes before starting it.
+
+## Limit a project's providers
+
+For a project that may only use Codex, put the following in its `.harness/settings.json`.
+
+```json
+{ "roles": { "allowedProviders": ["codex"] } }
+```
+
+A global list in `~/.harness/settings.json` limits every project. When both lists exist,
+providers must appear in both. An empty list disables all providers. Omitting both lists keeps
+the existing provider selection. An ordered list allows fallback only within that list for
+unpinned work. Requiring a different provider for review can leave a one-provider project
+blocked. Change policy deliberately if that requirement does not suit the project.
+
+To limit a capability probe to one model, set `probe.models.codex` to an exact model ID in
+the global settings file. Harness checks that the provider selected that ID before prompting
+and after session load. Probes run real turns and can consume provider usage.
+
+## Stay oriented
+
+- Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
+- Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
+  Attachments and pending messages are not saved across an application restart.
+- Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
+- Pause before editing files yourself. When resuming, describe what changed. The agent gets
+  pending instructions with the request to recheck the project.
+- Undo is limited to the last accepted builder patch on existing files in the open session.
+  It checks the current branch, commit, index and file contents before reversing the patch.
+
+## Review a result
+
+Auto permits routine actions without a plan approval. It still requires evidence for code
+changes. A question remains unanswered until someone responds. Closing it gives no permission.
+The overview separates the task list from worker progress. Open Changes for the repository
+diff, Verification for checks and artifacts, Review for reviewer reports and Decisions for
+recorded choices. The checkout can include human edits. Treat the diff as a view of the
+checkout, not a record of authorship.
+
+The report checks that evidence exists and is current. Inspect the artifact to decide whether
+it supports the claim. Screenshots establish appearance. To check persistence, save a value,
+restart the application and read the value again.

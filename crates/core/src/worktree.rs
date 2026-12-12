@@ -129,32 +129,84 @@ fn snapshot(path: &Path, message: &str) -> Result<String, String> {
     Ok(git(path, &["rev-parse", "HEAD"])?.trim().to_owned())
 }
 
+/// Retain just the last accepted patch. Only edits of existing files can be
+/// reversed here. Adding or removing paths needs a separate review.
+pub(crate) struct AcceptedEdit {
+    patch: Vec<u8>,
+    files: Vec<String>,
+    snapshot: Vec<String>,
+}
+
+impl AcceptedEdit {
+    fn snapshot(project: &Path, files: &[String]) -> Result<Vec<String>, String> {
+        for name in files {
+            let file = project.join(name);
+            if !file.is_file() || file.is_symlink() {
+                return Err(format!("{name} is no longer a regular file"));
+            }
+        }
+        let mut index = vec!["--literal-pathspecs", "ls-files", "--stage", "--"];
+        let mut blobs = vec!["hash-object", "--no-filters", "--"];
+        index.extend(files.iter().map(String::as_str));
+        blobs.extend(files.iter().map(String::as_str));
+        Ok(vec![
+            git(project, &["rev-parse", "HEAD", "--abbrev-ref", "HEAD"])?,
+            git(project, &index)?,
+            git(project, &blobs)?,
+        ])
+    }
+
+    pub(crate) fn undo(&self, project: &Path) -> Result<(), String> {
+        if self.snapshot != Self::snapshot(project, &self.files)? {
+            return Err(
+                "The commit, staging area or an affected file changed. Nothing was undone.".into(),
+            );
+        }
+        git_with_input(
+            project,
+            &["apply", "--reverse", "--binary", "-"],
+            Some(&self.patch),
+        )?;
+        Ok(())
+    }
+}
+
 impl Worktree {
     /// Files the builder changed, added or deleted, relative to the project.
     pub fn changed_files(&self) -> Result<Vec<String>, String> {
         git(&self.path, &["add", "-A"])?;
-        Ok(git(
+        let paths = git_bytes(
             &self.path,
             &[
                 "diff",
                 "--cached",
                 "--name-only",
+                "-z",
                 "--no-renames",
                 &self.base,
             ],
-        )?
-        .lines()
-        .map(str::to_owned)
-        .collect())
+        )?;
+        Ok(std::str::from_utf8(&paths)
+            .map_err(|_| "A changed file name cannot be represented in UTF-8.")?
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect())
     }
 
     /// Spec 32, `accept_worker`: applies the builder's changes to the project's working tree.
     /// Refuses, and changes nothing, when the project changed one of those files since the
     /// builder started.
     pub fn accept(&self, project: &Path) -> Result<Vec<String>, String> {
+        self.accept_with_undo(project).map(|(files, _)| files)
+    }
+
+    pub(crate) fn accept_with_undo(
+        &self,
+        project: &Path,
+    ) -> Result<(Vec<String>, Option<AcceptedEdit>), String> {
         let files = self.changed_files()?;
         if files.is_empty() {
-            return Ok(files);
+            return Ok((files, None));
         }
         let mut moved = Vec::new();
         for file in &files {
@@ -186,7 +238,23 @@ impl Worktree {
             &["diff", "--cached", "--binary", "--no-renames", &self.base],
         )?;
         git_with_input(project, &["apply", "--binary", "-"], Some(&patch))?;
-        Ok(files)
+        let only_edits = !patch.split(|b| *b == b'\n').any(|line| {
+            line.starts_with(b"new file mode ")
+                || line.starts_with(b"deleted file mode ")
+                || line.starts_with(b"old mode ")
+        });
+        let undo = if only_edits {
+            AcceptedEdit::snapshot(project, &files)
+                .ok()
+                .map(|snapshot| AcceptedEdit {
+                    files: files.clone(),
+                    snapshot,
+                    patch,
+                })
+        } else {
+            None
+        };
+        Ok((files, undo))
     }
 
     /// Removes the worktree and its folder.
@@ -214,6 +282,30 @@ mod tests {
         args.extend(["commit", "-q", "-m", "start"]);
         git(&project, &args).unwrap();
         dir
+    }
+
+    #[test]
+    fn undo_preserves_existing_changes_and_refuses_a_later_human_edit() {
+        let dir = repo();
+        let project = dir.path().join("project");
+        let file = project.join("README.md");
+        std::fs::write(&file, "existing edit\n").unwrap();
+        let tree = create(&project, &dir.path().join("w1")).unwrap();
+        std::fs::write(tree.path.join("README.md"), "builder edit\n").unwrap();
+        let (_, edit) = tree.accept_with_undo(&project).unwrap();
+        let edit = edit.unwrap();
+        std::fs::write(&file, "human edit\n").unwrap();
+        assert!(edit.undo(&project).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "human edit\n");
+        std::fs::write(&file, "builder edit\n").unwrap();
+        std::fs::write(project.join("notes.txt"), "keep\n").unwrap();
+        edit.undo(&project).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "existing edit\n");
+        assert_eq!(
+            std::fs::read_to_string(project.join("notes.txt")).unwrap(),
+            "keep\n"
+        );
+        assert!(edit.undo(&project).is_err());
     }
 
     #[test]
