@@ -43,6 +43,8 @@ export interface Api {
   /** Spec 68: saves a pasted, dropped or picked file under `~/.harness/media`. */
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
+  renderSrc(id: string): string;
+  renderLog(thread: string, id: string, lines: string[]): Promise<void>;
   mediaSrc(path: string): string;
   /** Opens a file the thread shows in the system's own app. */
   openMedia(path: string): Promise<void>;
@@ -144,6 +146,8 @@ export const tauriApi: Api = {
       headers: { name: encodeURIComponent(file.name || "pasted.png") },
     });
   },
+  renderSrc: (id) => convertFileSrc(id, "render"),
+  renderLog: (thread, id, lines) => call<void>("render_log", { thread, id, lines }),
   mediaSrc: (path) => convertFileSrc(path, "media"),
   openMedia: (path) => call<void>("open_media", { path }),
   revealMedia: (path) => call<void>("reveal_media", { path }),

@@ -480,6 +480,7 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 pub async fn thread_view(
     threads: Shared<'_>,
     allowed: State<'_, crate::media::Allowed>,
+    renders: State<'_, crate::render::Allowed>,
     id: String,
 ) -> Result<ThreadView, String> {
     let view = open_view(&threads, id)
@@ -487,7 +488,46 @@ pub async fn thread_view(
         .map(|view| with_current_title(&threads, view))?;
     // Spec 68: the app serves exactly the files the view names.
     allowed.allow_view(&view);
+    renders.allow_view(&view);
     Ok(view)
+}
+
+#[tauri::command]
+pub fn render_log(
+    threads: Shared<'_>,
+    renders: State<'_, crate::render::Allowed>,
+    thread: String,
+    id: String,
+    lines: Vec<String>,
+) -> Result<(), String> {
+    if renders.thread_for(&id).as_deref() != Some(&thread) {
+        return Err("page is not in this thread".into());
+    }
+    let lines: Vec<String> = lines
+        .into_iter()
+        .take(10)
+        .map(|line| line.chars().take(512).collect())
+        .collect();
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let event = harness_contracts::ThreadEvent::RenderLog { id, lines };
+    let hub = threads
+        .controls()
+        .as_ref()
+        .filter(|controls| controls.id == thread)
+        .map(|controls| controls.hub.clone());
+    if let Some(hub) = hub {
+        hub.record(event);
+    } else {
+        threads
+            .deps()
+            .store()
+            .open(&thread)
+            .and_then(|mut saved| saved.append(event))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {

@@ -198,6 +198,7 @@ export const SAMPLE_THREAD: ThreadView = {
   now: "pnpm vitest run src/forms",
   turnStartedAt: "2026-12-10T14:01:00.000Z",
   thumbnails: 4,
+  renderMaxHeight: 1200,
   pasteAsFileLines: 40,
   context: { used: 84000, size: 200000 },
   interrupted: false,

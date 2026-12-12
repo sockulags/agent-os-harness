@@ -9,7 +9,7 @@ import type { SettingChange } from "./SettingChange";
  * One line of the thread view: the ledger with each tool call folded into one item and each
  * card joined with its answer. The core builds it; the UI only renders it.
  */
-export type ThreadItem = { "type": "user", text: string, attachments: Array<MediaFile>, 
+export type ThreadItem = { "type": "render", id: string, title: string, height: number, at: string, } | { "type": "user", text: string, attachments: Array<MediaFile>, 
 /**
  * When it was sent (the ledger's time), shown on hover.
  */

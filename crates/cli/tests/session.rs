@@ -322,6 +322,49 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
 }
 
 #[tokio::test]
+async fn spec_76_show_html_survives_restart_and_reports_errors_once() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let message = r#"Call the tool show_html of the MCP server named harness with arguments {"title":"Sales", "html":"<p>chart</p>", "height":300}"#;
+    let (session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
+            .await
+            .unwrap();
+    let thread = session.id();
+    session.close().await;
+    let view = harness_core::session::stored_view(&deps, &thread).unwrap();
+    let id = view
+        .items
+        .windows(2)
+        .find_map(|pair| match pair {
+            [
+                harness_contracts::ThreadItem::Render {
+                    id,
+                    title,
+                    height: 300,
+                    ..
+                },
+                harness_contracts::ThreadItem::Agent { .. },
+            ] if title == "Sales" => Some(id.clone()),
+            _ => None,
+        })
+        .expect("the page is directly above the reply");
+    let mut session = ThreadSession::open(deps, &thread).unwrap();
+    session.hub().record(ThreadEvent::RenderLog {
+        id,
+        lines: vec!["sales_chart_failed".into()],
+    });
+    session.send("check the chart").await.unwrap();
+    session.send("next message").await.unwrap();
+    let sent = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect::<String>();
+    assert_eq!(sent.matches("sales_chart_failed").count(), 1);
+    session.close().await;
+}
+
+#[tokio::test]
 async fn spec_75_show_media_puts_the_files_in_the_thread_on_their_own() {
     let world = World::new();
     let deps = world.harness().await;

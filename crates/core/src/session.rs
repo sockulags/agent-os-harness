@@ -299,6 +299,7 @@ pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionEr
         thread.run_state()?.unwrap_or_default(),
         false,
     );
+    view.render_max_height = deps.settings.media.render_max_height;
     view.thumbnails = deps.settings.media.thumbnails;
     view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
     crate::view::mark_stalled(
@@ -497,7 +498,7 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. How much of the work skill's ceremony the gate requires depends on the thread's trust level, which Lucas picks in the composer; a line at the top of his message says which applies, and gate_status tells you at any time. To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it. To show Lucas an image, video or file, call show_media with its path, or write its path in your message; a link or a file:// URL alone may not show. Keep your task list current; when Lucas starts something new after it is done, begin a new task list for the new work instead of adding to the old one.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. How much of the work skill's ceremony the gate requires depends on the thread's trust level, which Lucas picks in the composer; a line at the top of his message says which applies, and gate_status tells you at any time. To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it. Show trends and comparisons as charts with show_html, using the offline Chart.js library at render://lib/chart.js. If Lucas wants a picture file, save a .png and call show_media. To show Lucas an image, video or file, call show_media with its path, or write its path in your message; a link or a file:// URL alone may not show. Keep your task list current; when Lucas starts something new after it is done, begin a new task list for the new work instead of adding to the old one.\n\n\
 The work skill follows, then Lucas's message."
     )
 }
@@ -700,6 +701,43 @@ impl ToolHandler for ThreadTools {
                 hub.record(ThreadEvent::ToolUse {
                     tool,
                     arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
+            if tool == "show_html" {
+                let result = crate::settings::load_for_project(
+                    &settings.home.join("settings.json"),
+                    settings.project.as_deref(),
+                )
+                .and_then(|loaded| {
+                    let request =
+                        serde_json::from_value(arguments).map_err(|error| error.to_string())?;
+                    crate::renders::show(
+                        &settings.home,
+                        &settings.thread,
+                        &project,
+                        request,
+                        &loaded.media,
+                    )
+                });
+                let (title, outcome) = match result {
+                    Ok((id, title, height)) => {
+                        hub.record(ThreadEvent::Render {
+                            id,
+                            title: title.clone(),
+                            height,
+                        });
+                        (
+                            title,
+                            ToolOutcome::ok("Lucas sees the page in the thread now."),
+                        )
+                    }
+                    Err(reason) => (String::new(), ToolOutcome::refused(reason)),
+                };
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: serde_json::json!({ "title": title }).to_string(),
                     result: outcome.text.clone(),
                 });
                 return outcome;
@@ -1779,6 +1817,7 @@ impl ThreadSession {
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
         );
+        view.render_max_height = self.deps.settings.media.render_max_height;
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.live = lock_words(&self.words).clone();
@@ -2184,12 +2223,20 @@ impl ThreadSession {
         first_prompt: String,
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
-        self.record(ThreadEvent::UserMessage {
-            text: message.to_owned(),
-            attachments: attachments.clone(),
-        })?;
+        // Read and mark the boundary together so a late frame error belongs to the next turn.
+        let mut prompt = {
+            let mut thread = lock(&self.thread);
+            let prompt = crate::renders::with_logs(&thread.replay()?, first_prompt);
+            thread.append(ThreadEvent::UserMessage {
+                text: message.to_owned(),
+                attachments: attachments.clone(),
+            })?;
+            prompt
+        };
+        if let Some(notify) = &self.deps.notify {
+            notify(&self.id());
+        }
         self.hub.lucas_wrote();
-        let mut prompt = first_prompt;
         // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
         let mut attached = attachments;
         let outcome = loop {

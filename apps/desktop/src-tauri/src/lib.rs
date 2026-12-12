@@ -2,6 +2,7 @@
 //! never works it out on its own.
 
 mod media;
+mod render;
 mod settings_page;
 mod threads;
 mod updates;
@@ -154,7 +155,7 @@ pub fn run() {
         }
     };
     let shell = window_shell_for(settings.window.glass);
-    let app = media::protocol(tauri::Builder::default())
+    let app = render::protocol(media::protocol(tauri::Builder::default()))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // Windows 11 shows its snap layouts over our own maximize button.
@@ -201,6 +202,7 @@ pub fn run() {
             threads::run_probe,
             threads::resources,
             threads::stop_process,
+            threads::render_log,
             media::save_attachment,
             media::open_media,
             media::reveal_media,

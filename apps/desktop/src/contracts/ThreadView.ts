@@ -12,7 +12,7 @@ import type { WorkerRow } from "./WorkerRow";
 /**
  * Everything the thread view shows.
  */
-export type ThreadView = { meta: ThreadMeta, items: Array<ThreadItem>, 
+export type ThreadView = { renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 
 /**
  * The main agent's latest task list.
  */

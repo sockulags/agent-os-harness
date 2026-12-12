@@ -451,6 +451,22 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "show_html",
+            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use <script src='render://lib/chart.js'></script> for offline charts. Set height in pixels within media.renderMaxHeight.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "minLength": 1},
+                    "html": {"type": "string"},
+                    "path": {"type": "string"},
+                    "height": {"type": "integer", "minimum": 80}
+                },
+                "required": ["title"],
+                "oneOf": [{"required": ["html"]}, {"required": ["path"]}],
+                "additionalProperties": false
+            },
+        },
+        {
             "name": "show_media",
             "description": "Show Lucas images, videos, folders of images or files in the thread, under your message: screenshots you took, renders, charts, logs. He sees them inline at once; a link or a file:// URL alone does not show them. Use it whenever you made or found something he should look at.",
             "inputSchema": {

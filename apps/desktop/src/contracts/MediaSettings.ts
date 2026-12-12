@@ -3,7 +3,7 @@
 /**
  * The `media` settings section (spec 68).
  */
-export type MediaSettings = { 
+export type MediaSettings = { renderMaxHeight: number, renderMaxKb: number, renderHosts: Array<string>, 
 /**
  * Thumbnails in a row before "+N".
  */

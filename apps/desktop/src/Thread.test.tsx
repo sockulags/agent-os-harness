@@ -28,6 +28,8 @@ function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Ap
     startThread: vi.fn(async () => SAMPLE_META.id),
     sendMessage: vi.fn(async () => undefined),
     saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
+    renderSrc: (id: string) => `render://localhost/${id}`,
+    renderLog: async () => undefined,
     mediaSrc: (path: string) => `media://${path}`,
     openMedia: vi.fn(async () => undefined),
     revealMedia: vi.fn(async () => undefined),
@@ -79,6 +81,20 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
+  it("reopens a stored visual reply and forwards its errors under the active thread and render IDs", async () => {
+    const renderLog = vi.fn(async () => undefined);
+    const items: ThreadItem[] = [
+      { type: "render", id: "forecast", title: "Sales by month", height: 320, at: SAMPLE_META.createdAt },
+      { type: "agent", text: "Sales rose.", media: [], diffs: [], at: SAMPLE_META.createdAt },
+    ];
+    render(<App api={api({ ...SAMPLE_THREAD, items }, { renderLog })} initial={thread} />);
+    const frame = await screen.findByTitle("Sales by month") as HTMLIFrameElement;
+    expect(frame.src).toBe("render://localhost/forecast");
+    expect(frame.compareDocumentPosition(screen.getByText("Sales rose.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent(window, new MessageEvent("message", { source: frame.contentWindow, data: { type: "error", message: "Bad label" } }));
+    expect(renderLog).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "forecast", ["Bad label"]);
+  });
+
   it("says in plain words what kind of work runs, folded tool calls and gate refusals", async () => {
     render(<App api={api()} initial={thread} />);
 

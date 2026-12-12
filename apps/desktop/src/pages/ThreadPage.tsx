@@ -9,6 +9,7 @@ import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
+import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
@@ -463,6 +464,8 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
         </div>
       );
     }
+    case "render":
+      return <RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} />;
     case "agent":
       return (
         <div className="group/message flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent">

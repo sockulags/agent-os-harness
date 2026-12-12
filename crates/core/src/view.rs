@@ -128,6 +128,7 @@ fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
             ThreadItem::Card { answer: None, .. }
             | ThreadItem::User { steered: true, .. }
             | ThreadItem::Error { .. }
+            | ThreadItem::Render { .. }
             | ThreadItem::Setting { .. } => kept.push(item),
             other => folded.push(other),
         }
@@ -311,6 +312,13 @@ impl Fold {
                 media: Vec::new(),
                 diffs: Vec::new(),
             },
+            ThreadEvent::Render { id, title, height } => ThreadItem::Render {
+                id,
+                title,
+                height,
+                at,
+            },
+            ThreadEvent::RenderLog { .. } => return,
             ThreadEvent::Media { groups } => {
                 // Spec 75: media the agent showed before it wrote this turn's words stands on
                 // its own rather than under an earlier turn's message.
@@ -705,6 +713,7 @@ pub fn thread_view(
         run,
         turn_running,
         queued: Vec::new(),
+        render_max_height: MediaSettings::default().render_max_height,
         thumbnails: MediaSettings::default().thumbnails,
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,

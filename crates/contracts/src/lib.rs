@@ -388,6 +388,12 @@ pub struct FileDiff {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct MediaSettings {
+    #[serde(default = "default_render_max_height")]
+    pub render_max_height: u32,
+    #[serde(default = "default_render_max_kb")]
+    pub render_max_kb: u32,
+    #[serde(default = "default_render_hosts")]
+    pub render_hosts: Vec<String>,
     /// Thumbnails in a row before "+N".
     #[serde(default = "default_thumbnails")]
     pub thumbnails: u32,
@@ -403,6 +409,29 @@ pub struct MediaSettings {
     /// Spec 70: pasted text with at least this many lines goes as a text file instead.
     #[serde(default = "default_paste_as_file_lines")]
     pub paste_as_file_lines: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShowHtml {
+    pub title: String,
+    pub html: Option<String>,
+    pub path: Option<String>,
+    pub height: Option<u32>,
+}
+
+fn default_render_max_height() -> u32 {
+    1200
+}
+
+fn default_render_max_kb() -> u32 {
+    512
+}
+
+fn default_render_hosts() -> Vec<String> {
+    ["cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com"]
+        .map(str::to_owned)
+        .to_vec()
 }
 
 fn default_paste_as_file_lines() -> u32 {
@@ -432,6 +461,9 @@ fn default_file_extensions() -> Vec<String> {
 impl Default for MediaSettings {
     fn default() -> Self {
         Self {
+            render_max_height: default_render_max_height(),
+            render_max_kb: default_render_max_kb(),
+            render_hosts: default_render_hosts(),
             thumbnails: default_thumbnails(),
             folder_limit: default_folder_limit(),
             attachment_max_mb: default_attachment_max_mb(),
@@ -603,6 +635,15 @@ pub enum Decision {
     rename_all_fields = "camelCase"
 )]
 pub enum ThreadEvent {
+    Render {
+        id: String,
+        title: String,
+        height: u32,
+    },
+    RenderLog {
+        id: String,
+        lines: Vec<String>,
+    },
     SessionStarted {
         session_id: String,
         mode: Option<String>,
@@ -1270,6 +1311,12 @@ impl Default for GateSettings {
     rename_all_fields = "camelCase"
 )]
 pub enum ThreadItem {
+    Render {
+        id: String,
+        title: String,
+        height: u32,
+        at: String,
+    },
     User {
         text: String,
         attachments: Vec<MediaFile>,
@@ -1447,6 +1494,7 @@ pub struct SubagentRow {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadView {
+    pub render_max_height: u32,
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,
     /// The main agent's latest task list.

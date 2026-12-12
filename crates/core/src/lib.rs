@@ -14,6 +14,7 @@ pub mod preferences;
 pub mod probe;
 pub mod providers;
 pub mod release;
+pub mod renders;
 pub mod resources;
 pub mod run_gate;
 pub mod session;
