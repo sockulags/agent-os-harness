@@ -52,11 +52,17 @@ const components: Components = {
     }
     return <code className="rounded-md bg-muted px-1 py-0.5">{children}</code>;
   },
-  a: ({ children, href }) => (
-    <a href={href} className="text-primary underline-offset-4 hover:underline" target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  ),
+  // Spec 75: a link to a local file goes nowhere in the app; the file shows under the message.
+  a: ({ children, href }) =>
+    href && /^(https?:|mailto:)/i.test(href) ? (
+      <a href={href} className="text-primary underline-offset-4 hover:underline" target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    ) : (
+      <span title={href}>{children}</span>
+    ),
+  // Images show under the message, from the paths it names; inline only their words stay.
+  img: ({ alt }) => (alt ? <span className="text-muted-foreground">{alt}</span> : null),
   ul: ({ children }) => <ul className="list-disc space-y-1 pl-5">{children}</ul>,
   ol: ({ children }) => <ol className="list-decimal space-y-1 pl-5">{children}</ol>,
   h1: ({ children }) => <h4 className="font-heading font-semibold">{children}</h4>,

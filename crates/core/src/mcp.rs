@@ -451,6 +451,15 @@ pub fn thread_tools() -> Value {
             },
         },
         {
+            "name": "show_media",
+            "description": "Show Lucas images, videos, folders of images or files in the thread, under your message: screenshots you took, renders, charts, logs. He sees them inline at once; a link or a file:// URL alone does not show them. Use it whenever you made or found something he should look at.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths, or paths relative to the project."}},
+                "required": ["paths"],
+            },
+        },
+        {
             "name": "set_title",
             "description": "Name this thread in Lucas's sidebar: a few plain words for the goal, verb first, such as \"Fix lost postcode in the address form\". Call it once you understand the work, and again only if the goal changes.",
             "inputSchema": {

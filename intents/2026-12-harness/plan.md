@@ -581,3 +581,13 @@ unfinished list stays.
 Ground truth: `cargo test` (`a_finished_task_list_clears_when_lucas_starts_something_new` in
 `crates/core/src/view.rs`).
 Dependencies: U48.
+
+### U51 Media shows by itself
+
+Outcome: spec 75.
+Boundaries: the media protocol still serves only files the view names; workers are unchanged.
+Acceptance: `show_media` puts an image under the turn's reply and names a missing path; a
+Markdown image with spaces and a `file://` URL show the image; a local link renders as words.
+Ground truth: `cargo test` (spec_75 tests in `crates/core/src/media.rs` and
+`crates/cli/tests/session.rs`); `pnpm --dir apps/desktop test` (`Markdown.test.tsx`).
+Dependencies: U50.

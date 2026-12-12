@@ -322,6 +322,48 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
 }
 
 #[tokio::test]
+async fn spec_75_show_media_puts_the_files_in_the_thread_on_their_own() {
+    let world = World::new();
+    let deps = world.harness().await;
+    std::fs::write(world.project.join("shot.png"), b"png").unwrap();
+    let message = r#"Call the tool show_media of the MCP server named harness with arguments {"paths": ["shot.png", "gone.png"]}"#;
+    let (session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
+            .await
+            .unwrap();
+    let entries = deps.store().open(&session.id()).unwrap().replay().unwrap();
+    let result = entries
+        .iter()
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::ToolUse { tool, result, .. } if tool == "show_media" => {
+                Some(result.clone())
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert!(
+        result.contains("Lucas sees 1") && result.contains("gone.png"),
+        "{result}"
+    );
+    let view = harness_core::session::stored_view(&deps, &session.id()).unwrap();
+    // It stays in view under the turn's reply, not inside the folded steps.
+    let reply = view.items.iter().rev().find_map(|item| match item {
+        harness_contracts::ThreadItem::Agent { media, .. } => Some(media),
+        _ => None,
+    });
+    let shown = reply.is_some_and(|media| {
+        media.iter().any(|group| {
+            group
+                .files
+                .iter()
+                .any(|file| file.path.ends_with("shot.png"))
+        })
+    });
+    assert!(shown, "{:?}", view.items);
+    session.close().await;
+}
+
+#[tokio::test]
 async fn without_a_project_the_thread_runs_in_a_scratch_folder() {
     let world = World::new();
     let deps = world.harness().await;
@@ -540,9 +582,10 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
             .unwrap_or_else(|| panic!("{wanted} is in view: {:#?}", view.items))
     };
     let (media, diffs) = agent("see shot.png and README.md");
-    let names: Vec<String> = media[0]
-        .files
+    // Spec 75: the image the agent sent earlier in the turn comes first under the reply.
+    let names: Vec<String> = media
         .iter()
+        .flat_map(|group| group.files.iter())
         .map(|file| {
             Path::new(&file.path)
                 .file_name()
@@ -551,7 +594,7 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
                 .into_owned()
         })
         .collect();
-    assert_eq!(names, ["shot.png", "README.md"]);
+    assert_eq!(names, ["image.png", "shot.png", "README.md"]);
     assert_eq!(
         (diffs.len(), diffs[0].added, diffs[0].removed),
         (1, 2, 1),
