@@ -268,6 +268,14 @@ impl Fold {
             ThreadEvent::UserMessage { text, attachments } => {
                 self.turn_start = Some(at.clone());
                 self.turn_tokens = (0, 0);
+                // Spec 74: a finished task list gives way to the next piece of work.
+                if self
+                    .plan
+                    .iter()
+                    .all(|step| step.status == StepStatus::Completed)
+                {
+                    self.plan.clear();
+                }
                 ThreadItem::User {
                     text,
                     attachments,
@@ -1200,6 +1208,40 @@ mod tests {
         );
         assert_eq!(view.subagents.len(), 1);
         assert_eq!(view.subagents[0].status, StepStatus::Completed);
+    }
+
+    #[test]
+    fn a_finished_task_list_clears_when_lucas_starts_something_new() {
+        let meta = meta();
+        let plan = |statuses: &[&str]| ThreadEvent::Plan {
+            entries: vec!["one".into(), "two".into()],
+            statuses: statuses.iter().map(|s| (*s).to_owned()).collect(),
+        };
+        let user = || ThreadEvent::UserMessage {
+            text: "next".into(),
+            attachments: Vec::new(),
+        };
+        let entries = |events: Vec<ThreadEvent>| -> Vec<LedgerEntry> {
+            (1..)
+                .zip(events)
+                .map(|(seq, event)| entry(seq, event))
+                .collect()
+        };
+        let open = entries(vec![plan(&["completed", "in_progress"]), user()]);
+        let view = thread_view(meta.clone(), &open, RunState::default(), false);
+        assert_eq!(view.plan.len(), 2, "an unfinished list stays");
+
+        let done = entries(vec![plan(&["completed", "completed"]), user()]);
+        let view = thread_view(meta.clone(), &done, RunState::default(), false);
+        assert!(view.plan.is_empty(), "a finished list gives way");
+
+        let shown = entries(vec![plan(&["completed", "completed"])]);
+        let view = thread_view(meta, &shown, RunState::default(), false);
+        assert_eq!(
+            view.plan.len(),
+            2,
+            "a finished list shows until the next message"
+        );
     }
 
     #[test]
