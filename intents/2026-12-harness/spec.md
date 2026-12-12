@@ -524,6 +524,44 @@ settings page, and every change can be undone.
     turn's reply when the turn folds. In a message, a link to a local file and a Markdown image
     show as their words; web links stay links.
 
+76. Data in the thread (Lucas, 2026-12-12, after looking at T3 Code: "important to me").
+    What an agent shows, Lucas sees in the thread without opening a file. Five parts, built in
+    this order; each stands on its own.
+    a. Replies read like documents. Fenced code is coloured by its language (Shiki, loaded on
+       first use, the theme following light and dark). A table wider than the column scrolls
+       sideways inside its own frame, its header stays, and a copy button gives it as
+       tab-separated text and as an HTML table, so it pastes into Excel or a mail as a table.
+       `$…$` and `$$…$$` set as math (KaTeX). `<details>` from the agent folds. Raw HTML
+       otherwise stays text.
+    b. Diagrams. A fenced `mermaid` block draws as a diagram in the thread's colours, loaded on
+       first use. A click opens it in the viewer (spec 68) to zoom and pan, with Copy source and
+       Save as SVG. A block that does not parse shows as code with the parser's reason.
+    c. Visual replies. The main agent has `show_html(title, html | path, height)`: a
+       self-contained page (a chart, a comparison, a mockup, a collage of screenshots) that shows
+       above its reply, `media.renderMaxHeight` (1200) high at most, scrolling past that, with
+       Open full window. It is stored under `~/.harness/media/<thread>/renders` so it stays when
+       the source moves, local images named in it inlined. It runs in a sandboxed frame served
+       from its own scheme: scripts run, but it cannot reach the app, Harness's commands or
+       other files, and it reaches the network only for `media.renderHosts` (a short list of
+       public CDNs). The page gets the thread's theme as CSS variables (`--background`,
+       `--foreground`, `--muted`, `--border`, `--primary`, `--chart-1` to `--chart-6`, the
+       fonts and the radius) and follows light and dark live. A bundled chart library is
+       served at a fixed path inside the frame, so a chart works offline. Errors the page
+       logs reach the agent with its next message. The preamble tells the main agent to answer
+       data with a trend or a comparison as a chart this way, and to save a picture as a `.png`
+       with `show_media` when Lucas wants a file. Workers do not get the tool; their reports
+       can name a page for the main agent to show.
+    d. Files open in the app. In the viewer, a PDF shows in WebView2's own PDF view; CSV and TSV
+       as a table (the first `media.tableRows` (5000) rows, sortable, with the count); Markdown
+       rendered; HTML in the same sandbox as c; text and code coloured; audio with a player;
+       images zoom and pan. Office files and anything else keep Open in Windows' app. A file row
+       under a message opens the viewer for these kinds instead of Windows' app.
+    e. Pictures back to the agent. In the viewer Lucas can draw boxes and arrows on an image or a
+       visual reply and add a note; Send puts the marked-up picture and the note in the composer
+       as an attachment.
+    Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
+    built-in browser, window captures.
+
 ## Ground truth: phase 3
 
 - `cargo test` covers 48 to 52 and 54: changes checked, written to the right file, logged and

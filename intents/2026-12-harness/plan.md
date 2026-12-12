@@ -591,3 +591,57 @@ Markdown image with spaces and a `file://` URL show the image; a local link rend
 Ground truth: `cargo test` (spec_75 tests in `crates/core/src/media.rs` and
 `crates/cli/tests/session.rs`); `pnpm --dir apps/desktop test` (`Markdown.test.tsx`).
 Dependencies: U50.
+
+### U52 Replies read like documents
+
+Outcome: spec 76a.
+Boundaries: only `components/markdown.tsx` and its styles change; raw HTML still renders as
+text; the libraries load on first use, so the first paint of a thread is not slower.
+Acceptance: a `rust` block is coloured in both themes; a 12-column table scrolls inside its
+frame and copies as tab-separated text and HTML; `$$E=mc^2$$` sets as math; `<details>` folds.
+Ground truth: `pnpm --dir apps/desktop test` (spec 76a cases in `Markdown.test.tsx`); bundle
+size before and after in the pull request; screenshots light and dark.
+Dependencies: U51.
+
+### U53 Diagrams
+
+Outcome: spec 76b.
+Boundaries: mermaid only; it loads on first use; a broken block never breaks the message.
+Acceptance: a flowchart and a sequence diagram draw in both themes; a click opens the viewer
+with zoom, Copy source and Save as SVG; a broken block shows its code and the reason.
+Ground truth: `pnpm --dir apps/desktop test` (spec 76b cases); screenshots light and dark.
+Dependencies: U52.
+
+### U54 Visual replies
+
+Outcome: spec 76c.
+Boundaries: the frame is sandboxed (`allow-scripts` without `allow-same-origin`) and served by
+its own URI scheme with a CSP that allows only `media.renderHosts`; Tauri's IPC is not reachable
+from it; workers do not get `show_html`.
+Acceptance: `show_html` stores a page with a local image inlined and it shows above the reply
+after a restart; a page cannot call a Tauri command or fetch a host outside the list; the
+theme variables change with the app theme; a page's console error reaches the agent's next
+prompt; a chart made with the bundled library draws with the network off.
+Ground truth: `cargo test` (spec_76 tests in `crates/core` for storing, inlining and the
+scheme's answers; `crates/cli/tests/session.rs` for the tool); `pnpm --dir apps/desktop test`
+(frame, height, theme, full window); screenshots light and dark of a chart and a collage.
+Dependencies: U51.
+
+### U55 Files open in the app
+
+Outcome: spec 76d.
+Boundaries: the media protocol still serves only files the view names; no Office rendering.
+Acceptance: a PDF, a 10 000-row CSV (5000 shown, sortable), a Markdown file, an HTML file, a
+`.ts` file and an `.mp3` open in the viewer; an `.xlsx` still opens in Windows' app.
+Ground truth: `pnpm --dir apps/desktop test` (spec 76d cases); `cargo test` (the scheme serves
+the new kinds only when named); screenshots light and dark.
+Dependencies: U53, U54.
+
+### U56 Pictures back to the agent
+
+Outcome: spec 76e.
+Boundaries: drawing happens on a copy; the original file is not changed.
+Acceptance: boxes, arrows and a note on an image become one PNG in the composer, saved under
+`~/.harness/media` like any attachment, and reach the agent as an image block.
+Ground truth: `pnpm --dir apps/desktop test` (spec 76e cases); screenshots light and dark.
+Dependencies: U55.
