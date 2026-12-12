@@ -708,6 +708,11 @@ pub fn thread_view(
         .as_ref()
         .and_then(|_| current_step(&main.items));
     ThreadView {
+        isolated_worktree: meta
+            .project
+            .as_deref()
+            .and_then(|path| crate::worktree::thread_root(std::path::Path::new(path)))
+            .is_some(),
         undo_builder: None,
         meta,
         items: main.items,

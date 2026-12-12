@@ -46,7 +46,7 @@ interface Props {
   onReview?: LoadReview;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
-  onSend(message: string, attachments: MediaFile[], other?: boolean): void;
+  onSend(message: string, attachments: MediaFile[], other?: boolean): void | Promise<boolean>;
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
@@ -784,7 +784,7 @@ export function ThreadPage({
       setPausing(false);
     }
   };
-  const [draft, setDraft] = useDraft(threadId);
+  const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
   const [showJump, setShowJump] = useState(false);
   // Spec 70: the earlier message being changed, and the highlighted `/` command.
@@ -857,8 +857,12 @@ export function ThreadPage({
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
-    if (other && view.turnRunning) onSend(message, files, true);
-    else onSend(message, files);
+    const sent = other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
+    sent?.then((accepted) => {
+      if (accepted) return;
+      restoreDraft(message);
+      setPending((known) => [...pending, ...known]);
+    });
     setDraft("");
     setPending([]);
     setEditing(null);
@@ -897,6 +901,12 @@ export function ThreadPage({
         >
           {view.meta.title}
         </h2>
+        {view.isolatedWorktree && (
+          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground"
+            title={`Changes stay in this checkout until you integrate them.\n${view.meta.project}`}>
+            Separate worktree
+          </span>
+        )}
         {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
         {navigation.button}
         {hasWork && (

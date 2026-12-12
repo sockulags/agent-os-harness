@@ -1669,6 +1669,10 @@ impl ThreadSession {
         })
     }
 
+    pub fn directory(&self) -> &std::path::Path {
+        &self.cwd
+    }
+
     pub fn id(&self) -> String {
         lock(&self.thread).meta().id.clone()
     }

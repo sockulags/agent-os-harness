@@ -18,6 +18,7 @@ export const SAMPLE_META: ThreadMeta = {
 };
 
 export const SAMPLE_THREAD: ThreadView = {
+  isolatedWorktree: false,
   meta: SAMPLE_META,
   items: [
     { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [], steered: false },

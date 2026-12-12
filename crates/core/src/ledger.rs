@@ -60,7 +60,9 @@ impl ThreadStore {
         let created_at = clock::now_utc();
         let id = new_id(&created_at);
         let dir = self.root.join(&id);
-        std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+        std::fs::create_dir_all(&self.root).map_err(io(&self.root))?;
+        // Never reuse another thread's ledger if two starts get the same clock value.
+        std::fs::create_dir(&dir).map_err(io(&dir))?;
         let meta = ThreadMeta {
             id,
             title: title.to_owned(),

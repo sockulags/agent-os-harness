@@ -484,6 +484,9 @@ impl Default for MediaSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadsSettings {
+    /// Maximum number of threads doing work at once, with at least one slot.
+    #[serde(default = "default_parallel_threads")]
+    pub max_parallel: u32,
     /// The trust level the new-thread page preselects.
     #[serde(default)]
     pub default_trust: Trust,
@@ -565,9 +568,14 @@ fn default_fold_done_after_hours() -> u64 {
     24
 }
 
+fn default_parallel_threads() -> u32 {
+    3
+}
+
 impl Default for ThreadsSettings {
     fn default() -> Self {
         Self {
+            max_parallel: default_parallel_threads(),
             default_trust: Trust::default(),
             fold_done_after_hours: default_fold_done_after_hours(),
             live_refresh_ms: default_live_refresh_ms(),
@@ -1526,6 +1534,8 @@ pub struct SubagentRow {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadView {
+    /// This thread works in its own persistent checkout.
+    pub isolated_worktree: bool,
     /// Only available while the accepted patch still belongs to the open session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

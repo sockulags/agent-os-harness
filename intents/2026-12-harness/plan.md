@@ -712,3 +712,13 @@ Acceptance: switching requires a verified candidate. Failure leaves the previous
 Ground truth: repository checks, versions tests for restart, pin, switch and rollback, and
 the Providers UI test for the active version during sync.
 Dependencies: U57.
+
+### U59 Parallel desktop threads
+
+Outcome: spec 82 and 83. Start another investigation or edit while a turn is running.
+Boundaries: desktop sessions, their controls, settings, sidebar and project isolation.
+Acceptance: concurrent threads can use different providers. Stop, steer, pause and follow-ups
+only affect their target. A new thread sharing a busy Git checkout gets its own worktree.
+Ground truth: repository checks, including the parallel ACP, slot limit, Git isolation,
+provider policy and thread navigation tests.
+Dependencies: U57.

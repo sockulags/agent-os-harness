@@ -7,6 +7,10 @@ import type { Trust } from "./Trust";
  */
 export type ThreadsSettings = { 
 /**
+ * Maximum number of threads doing work at once, with at least one slot.
+ */
+maxParallel: number, 
+/**
  * The trust level the new-thread page preselects.
  */
 defaultTrust: Trust, 
