@@ -1518,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "harness-acp"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "agent-client-protocol-schema",
  "harness-contracts",
@@ -1532,7 +1532,7 @@ dependencies = [
 
 [[package]]
 name = "harness-cli"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "harness-acp",
  "harness-contracts",
@@ -1545,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "harness-contracts"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1575,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "harness-desktop"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "harness-acp",
  "harness-contracts",
