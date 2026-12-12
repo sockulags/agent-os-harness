@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RAISED } from "@/lib/glass";
-import { cn, providerName } from "@/lib/utils";
+import { cn, providerName, settingName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
 
@@ -214,7 +214,7 @@ function ChoiceMenus({
 }
 
 const TRUST: Record<ThreadView["meta"]["trust"], string> = {
-  ask: "asks before every change",
+  ask: "follows every Agent OS step and asks before every change",
   standard: "runs on its own; asks only before merge, deploy, force-push, deleting data or sending messages",
   full: "asks nothing",
 };
@@ -527,16 +527,13 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
           role="note"
           aria-label={`Gate ${item.decision}`}
         >
-          <strong className="font-medium">{item.decision === "refused" ? "Gate refused" : "Gate asked"}</strong> {item.subject}
+          <strong className="font-medium">{item.decision === "refused" ? "Not allowed" : "Asked you"}</strong> {item.subject}
           <p className="mt-1 text-xs opacity-80">{item.reason}</p>
         </div>
       );
+    // Spec 72: Agent OS's own bookkeeping is not the thread's news.
     case "stage":
-      return (
-        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
-          Stage begun: {item.journey} · {item.stage}
-        </div>
-      );
+      return null;
     case "agentChanged":
       return (
         <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
@@ -544,7 +541,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
         </div>
       );
     case "runEnded":
-      return <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Run {item.run} ended</div>;
+      return null;
     case "card":
       return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} autoMinutes={autoMinutes} />;
     case "compacted":
@@ -572,11 +569,11 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit, autoMinutes = 0 }: It
             <span className="min-w-0 flex-1 truncate">
               {change.undoes === null ? (
                 <>
-                  <code>{change.key}</code> {settingValue(change.before)} → {settingValue(change.after)}
+                  <span title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
                 </>
               ) : (
                 <>
-                  Undid change {change.undoes}: <code>{change.key}</code> is {settingValue(change.after)} again
+                  Undid change {change.undoes}: <span title={change.key}>{settingName(change.key)}</span> is {settingValue(change.after)} again
                 </>
               )}
             </span>

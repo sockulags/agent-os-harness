@@ -14,7 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PANEL } from "@/lib/glass";
-import { cn } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { PlanStep } from "../contracts/PlanStep";
@@ -194,7 +194,7 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
             </span>
           )}
         </span>
-        <span className="max-w-24 shrink-0 truncate leading-5 text-muted-foreground">{worker.model ?? worker.provider}</span>
+        <span className="max-w-28 shrink-0 truncate leading-5 text-muted-foreground">{modelLabel(worker, models)}</span>
       </button>
       {open && (
         <div className="flex flex-col gap-1.5 pr-2.5 pb-2 pl-[1.75rem]">
@@ -295,6 +295,13 @@ function playbookOf(step: PlanStep): string | null {
   return match ? match[1]!.replaceAll("-", " ") : null;
 }
 
+/** Spec 72: the model's name as the pickers show it, or the provider's when none was set. */
+function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
+  if (worker.model === null) return providerName(worker.provider);
+  const offered = models?.find((choice) => choice.provider === worker.provider)?.models ?? [];
+  return offered.find((model) => model.id === worker.model)?.name ?? worker.model;
+}
+
 /** Helpers the main agent started with its own tool: a dot and the title, like a worker. */
 function Subagent({ helper }: { helper: SubagentRow }) {
   const dot = helper.status === "completed" ? "done" : "working";
@@ -302,7 +309,7 @@ function Subagent({ helper }: { helper: SubagentRow }) {
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 leading-5">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">subagent</span>
+      <span className="shrink-0 leading-5 text-muted-foreground">helper</span>
     </li>
   );
 }
@@ -345,10 +352,10 @@ export function WorkCard({ workers, plan, subagents, Item, onStop, className, ..
 /** The main agent's plan as quiet rows: a dot per step, the playbook as a label above them. */
 function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }) {
   const [open, setOpen] = useState(startOpen);
-  const playbooks = plan.map(playbookOf).filter((name): name is string => name !== null);
   const steps = plan.filter((step) => playbookOf(step) === null);
   const done = steps.filter((step) => step.status === "completed").length;
-  const heading = `${playbooks.length > 0 ? `${playbooks.join(", ")} · ` : ""}${done} of ${steps.length} steps done`;
+  // Spec 72: the playbook's name is Agent OS's word; the steps say what it is.
+  const heading = `${done} of ${steps.length} steps done`;
   return (
     <div aria-label="Task list" role="group" className={cn(startOpen || "mt-1 border-t pt-1")}>
       {startOpen ? (

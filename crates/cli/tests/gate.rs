@@ -24,7 +24,13 @@ struct ScriptedAsker {
 impl Asker for ScriptedAsker {
     fn ask(&self, question: String, _options: Vec<String>) -> AskFuture {
         self.asked.lock().unwrap().push(question);
-        let answer = self.answers.lock().unwrap().pop_front().unwrap_or_default();
+        // Unscripted cards are allowed, so the run-rule scenes at trust Ask me read plainly.
+        let answer = self
+            .answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_else(|| "Allow".to_owned());
         Box::pin(async move { answer })
     }
 }
@@ -54,8 +60,9 @@ fn git(project: &Path, args: &[&str]) {
 }
 
 impl Scene {
+    /// Spec 72: the beta's run rules hold at trust Ask me only.
     async fn new() -> Self {
-        Self::with_trust(Trust::Standard).await
+        Self::with_trust(Trust::Ask).await
     }
 
     async fn with_trust(trust: Trust) -> Self {
@@ -201,7 +208,11 @@ async fn rule_19_no_file_changes_before_the_run_begins_except_evidence() {
     assert_eq!(reply, "write done");
     assert!(evidence.exists());
 
-    let log = scene.gate_log();
+    let log: Vec<_> = scene
+        .gate_log()
+        .into_iter()
+        .filter(|(rule, ..)| rule == "edit")
+        .collect();
     assert_eq!(log[0].0, "edit");
     assert_eq!(log[0].1, Decision::Refused);
     assert!(
@@ -398,32 +409,8 @@ async fn rule_22_a_turn_ends_only_with_a_current_report_after_two_follow_ups() {
 }
 
 #[tokio::test]
-async fn rule_22_an_open_run_that_changed_nothing_must_end_or_pause() {
-    let mut scene = Scene::new().await;
-    scene.say("plan: playbooks/investigation.md").await;
-    scene
-        .tool(
-            "begin_stage",
-            serde_json::json!({"journey": "something-new", "stage": "investigation", "run": "look"}),
-        )
-        .await;
-    match scene.hub.turn_ended() {
-        TurnCheck::FollowUp(text) => assert!(text.contains("end_run"), "{text}"),
-        other => panic!("expected a follow-up, got {other:?}"),
-    }
-    assert_eq!(
-        scene.tool("end_run", serde_json::json!({})).await,
-        "end noted."
-    );
-    assert_eq!(scene.hub.turn_ended(), TurnCheck::Done);
-
-    let status = scene.tool("gate_status", serde_json::json!({})).await;
-    assert!(status.contains("Run look has ended."), "{status}");
-}
-
-#[tokio::test]
 async fn rule_23_risky_commands_wait_for_lucas() {
-    let mut scene = Scene::new().await;
+    let mut scene = Scene::with_trust(Trust::Standard).await;
     scene
         .asker
         .answers
@@ -508,13 +495,55 @@ async fn rule_47_trust_ask_waits_for_every_change_and_command() {
 }
 
 #[tokio::test]
-async fn rule_47_trust_full_asks_nothing_but_keeps_the_run_rules() {
+async fn rule_47_trust_full_asks_nothing_and_needs_no_run() {
     let mut scene = Scene::with_trust(Trust::Full).await;
     assert_eq!(scene.say("run git merge main").await, "ran: git merge main");
     let code = scene.file("src/new.txt");
     assert_eq!(
         scene.say(&format!("write {}", code.display())).await,
-        "permission refused"
+        "write done"
     );
     assert!(scene.asker.asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn rule_72_auto_works_without_the_run_steps_and_asks_only_for_risky_commands() {
+    let mut scene = Scene::with_trust(Trust::Standard).await;
+    scene.hub.set_settings(GateSettings::default()).unwrap();
+    // No run begun, no task list, orchestration and plan-first on: a change still goes.
+    let code = scene.file("src/new.txt");
+    assert_eq!(
+        scene.say(&format!("write {}", code.display())).await,
+        "write done"
+    );
+    assert!(scene.hub.state().edited);
+    assert_eq!(scene.hub.plan_refusal("builder"), None);
+    // The turn ends without a follow-up, though code changed and no report exists.
+    assert_eq!(scene.hub.turn_ended(), TurnCheck::Done);
+    assert!(scene.asker.asked.lock().unwrap().is_empty());
+    let status = scene.tool("gate_status", serde_json::json!({})).await;
+    assert!(status.contains("requires no run steps"), "{status}");
+
+    // Ask me brings the run rules back from the next decision on.
+    scene.hub.set_trust(Trust::Ask);
+    let other = scene.file("src/other.txt");
+    assert_eq!(
+        scene.say(&format!("write {}", other.display())).await,
+        "permission refused"
+    );
+    assert!(scene.hub.plan_refusal("builder").is_some());
+}
+
+#[tokio::test]
+async fn rule_72_a_run_that_changed_nothing_ends_quietly() {
+    let mut scene = Scene::new().await;
+    scene.say("plan: playbooks/investigation.md").await;
+    scene
+        .tool(
+            "begin_stage",
+            serde_json::json!({"journey": "something-new", "stage": "investigation", "run": "look"}),
+        )
+        .await;
+    assert_eq!(scene.hub.turn_ended(), TurnCheck::Done);
+    assert_eq!(scene.hub.state().phase, RunPhase::Ended);
 }

@@ -93,7 +93,7 @@ describe("thread view", () => {
     // The task list sits folded at the foot of the work card.
     const tasks = screen.getByRole("group", { name: "Task list" });
     // The playbook is a label, the steps are rows with a dot each.
-    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · investigation · 1 of 3 steps done" }));
+    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · 1 of 3 steps done" }));
     expect(tasks.querySelectorAll("li")).toHaveLength(3);
     expect(tasks.querySelector('[data-status="inProgress"]')?.textContent).toContain("Find where it is dropped");
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
@@ -138,6 +138,8 @@ describe("thread view", () => {
     expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
     expect(rows[1]?.textContent).toContain("Review the fix");
+    // Spec 72: a worker without a set model shows its provider as people read it.
+    expect(rows[1]?.textContent).toContain("Claude");
     expect(within(rows[1] as HTMLElement).getByRole("img", { name: "working" })).toBeTruthy();
     expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
 
@@ -206,6 +208,8 @@ describe("thread view", () => {
     render(<App api={calls} initial={thread} />);
 
     const line = await screen.findByRole("note", { name: "Setting checks.commands.forms changed" });
+    // Spec 72: the setting reads as words, with the key on hover.
+    expect(line.textContent).toContain("Checks · Commands · Forms");
     expect(within(line).getByText("The forms tests are the check for this kind of bug.")).toBeTruthy();
     expect(line.textContent).toContain("unset → pnpm test forms");
     fireEvent.click(within(line).getByRole("button", { name: "Undo" }));
@@ -244,7 +248,7 @@ describe("thread view", () => {
 
     const card = await screen.findByRole("region", { name: "Workers" });
     expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(3);
-    expect(card.textContent).toContain("investigation · 1 of 3 steps done");
+    expect(card.textContent).toContain("1 of 3 steps done");
   });
 
   it("takes a typed answer on a question without options", async () => {

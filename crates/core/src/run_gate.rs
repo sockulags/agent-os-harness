@@ -126,6 +126,9 @@ pub struct RunGate {
     project: PathBuf,
     patterns: Vec<Regex>,
     state: RunState,
+    /// Spec 72: the agent ended its turn to wait for Lucas's answer on a card; the turn's end
+    /// sends no follow-up until his next message.
+    awaiting_lucas: bool,
 }
 
 fn compile(settings: &GateSettings) -> Result<Vec<Regex>, String> {
@@ -299,7 +302,24 @@ impl RunGate {
             project,
             patterns,
             state,
+            awaiting_lucas: false,
         })
+    }
+
+    /// Spec 72: the beta's run rules hold only at trust Ask me. At Auto and Full the agent
+    /// works without them: the trust level alone decides what waits for Lucas.
+    pub fn run_rules(&self) -> bool {
+        self.config.trust == Trust::Ask
+    }
+
+    /// Spec 72: the agent is told to end its turn and wait for Lucas's answer.
+    pub fn awaiting_lucas(&mut self) {
+        self.awaiting_lucas = true;
+    }
+
+    /// Lucas wrote: the next turn's end is checked again.
+    pub fn lucas_wrote(&mut self) {
+        self.awaiting_lucas = false;
     }
 
     pub fn state(&self) -> &RunState {
@@ -402,6 +422,13 @@ impl RunGate {
         if !places.is_empty() && places.iter().all(|place| *place == Place::Evidence) {
             return decide(true, "evidence may be written at any time".into());
         }
+        if !self.run_rules() {
+            if places.contains(&Place::Code) {
+                self.state.edited = true;
+                self.state.last_change_ms = Some(now_ms());
+            }
+            return decide(true, "the thread's trust level allows changes".into());
+        }
         if self.state.phase != RunPhase::Begun {
             return decide(
                 false,
@@ -414,6 +441,7 @@ impl RunGate {
         // A folder without Git has no builders (they work in worktrees), so the main agent
         // does the work itself there.
         if self.config.settings.orchestrate_only && self.project.join(".git").exists() {
+            // Only reached at trust Ask me (spec 72).
             return decide(false, ORCHESTRATE_ONLY.into());
         }
         self.state.edited = true;
@@ -573,11 +601,14 @@ impl RunGate {
                 problem,
             );
         }
-        if !self.state.tasks {
+        if self.run_rules() && !self.state.tasks {
             return refuse("task-list", TASK_LIST_FIRST.into());
         }
         let stamp = tree_stamp(&self.project);
-        if self.state.phase == RunPhase::Open && stamp != self.state.opened_stamp {
+        if self.run_rules()
+            && self.state.phase == RunPhase::Open
+            && stamp != self.state.opened_stamp
+        {
             return refuse(
                 "changed-before-begin",
                 format!(
@@ -701,10 +732,11 @@ impl RunGate {
             return refuse("this run is paused, and a paused run stays open. Do not end it. A new session goes on with it by beginning its stage again.".into());
         }
         let (changed, newest) = self.changes();
-        if let Some(missing) = self.code_rule(changed) {
+        if !self.run_rules() {
+            // Spec 72: without the run rules, a run ends when the agent says so.
+        } else if let Some(missing) = self.code_rule(changed) {
             return refuse(missing);
-        }
-        if changed && !self.report_is_current(newest) {
+        } else if changed && !self.report_is_current(newest) {
             return refuse(format!(
                 "This run changed files and has no current evidence report. {}",
                 self.how_to_report()
@@ -732,7 +764,7 @@ impl RunGate {
 
     /// What the turn's end still lacks, or None.
     fn missing(&self) -> Option<String> {
-        if self.state.phase != RunPhase::Begun || self.state.paused {
+        if !self.run_rules() || self.state.phase != RunPhase::Begun || self.state.paused {
             return None;
         }
         let (changed, newest) = self.changes();
@@ -745,14 +777,24 @@ impl RunGate {
                 self.how_to_report()
             ));
         }
-        if !changed && !self.state.ending {
-            return Some("The run is still open. Call end_run when the work is done and changed no file, or begin the stage pause-safely to pause it.".into());
-        }
         None
     }
 
     /// Spec 22: called when the agent's turn ends.
     pub fn turn_ended(&mut self) -> (TurnCheck, Vec<ThreadEvent>) {
+        // Spec 72: without the run rules a begun run stays open until end_run, so work that
+        // spans several messages keeps its run and its builders' worktrees.
+        if !self.run_rules() {
+            let ending = self.state.phase == RunPhase::Begun && self.state.ending;
+            let events = if ending { self.finish() } else { Vec::new() };
+            self.state.follow_ups = 0;
+            return (TurnCheck::Done, events);
+        }
+        // Spec 72: a turn that ended to wait for Lucas is not chased.
+        if self.awaiting_lucas {
+            self.state.follow_ups = 0;
+            return (TurnCheck::Done, Vec::new());
+        }
         match self.missing() {
             None => {
                 let begun = self.state.phase == RunPhase::Begun && !self.state.paused;
@@ -778,6 +820,11 @@ impl RunGate {
     pub fn status(&self) -> String {
         let state = &self.state;
         let mut lines = Vec::new();
+        if !self.run_rules() {
+            lines.push("The thread's trust level is Auto or Full: the gate requires no run steps. Answer questions and make small changes directly; begin_stage, the task list, the plan card and the evidence report are there when the work is large enough to need them.".into());
+            lines.push("At Auto, shell commands that match gate.confirmPatterns (merge, force-push, publish, deploy, deleting data, sending messages) wait for Lucas's yes; at Full nothing waits.".into());
+            return lines.join("\n");
+        }
         match (&state.phase, &state.run) {
             (RunPhase::Begun, Some(run)) => lines.push(format!(
                 "Run {run}: journey {}, stage {}{}. Stages so far: {}.",
@@ -889,6 +936,16 @@ impl RunHub {
         self.0.lock().set_trust(trust);
     }
 
+    /// Spec 72: whether the beta's run rules hold in this thread now.
+    pub fn run_rules(&self) -> bool {
+        self.0.lock().run_rules()
+    }
+
+    /// Spec 72: Lucas's next message; the turn it starts is checked again.
+    pub fn lucas_wrote(&self) {
+        self.0.lock().lucas_wrote();
+    }
+
     pub fn trust(&self) -> Trust {
         self.0.lock().trust()
     }
@@ -901,7 +958,10 @@ impl RunHub {
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.
     pub fn plan_refusal(&self, role: &str) -> Option<&'static str> {
         let gate = self.0.lock();
-        (gate.config.settings.plan_first && !gate.state().plan_approved && role != "reader")
+        (gate.run_rules()
+            && gate.config.settings.plan_first
+            && !gate.state().plan_approved
+            && role != "reader")
             .then_some(PLAN_FIRST)
     }
 
@@ -1154,7 +1214,10 @@ impl ToolHandler for RunHub {
                     match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                         Ok(answer) => ToolOutcome::ok(answer),
                         // The card stays open; Cards sends the late answer as Lucas's next message.
-                        Err(_) => ToolOutcome::ok(LATE_ANSWER),
+                        Err(_) => {
+                            hub.lock().awaiting_lucas();
+                            ToolOutcome::ok(LATE_ANSWER)
+                        }
                     }
                 }
                 "propose_plan" => {
@@ -1208,7 +1271,10 @@ impl ToolHandler for RunHub {
                             Ok(answer) => ToolOutcome::ok(format!(
                                 "Lucas wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
                             )),
-                            Err(_) => ToolOutcome::ok(PLAN_LATE),
+                            Err(_) => {
+                                hub.lock().awaiting_lucas();
+                                ToolOutcome::ok(PLAN_LATE)
+                            }
                         }
                     }
                 }
@@ -1280,6 +1346,32 @@ mod tests {
         assert_eq!(reply.text, LATE_ANSWER);
     }
 
+    #[tokio::test]
+    async fn a_turn_that_waits_for_lucas_is_not_chased() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, _) = hub(dir.path());
+        hub.set_settings(GateSettings {
+            question_wait_seconds: 0,
+            ..GateSettings::default()
+        })
+        .unwrap();
+        let items = json!({"items": ["playbooks/feature.md", "build it"]});
+        hub.call("write_task_list", items).await;
+        let begin = json!({"journey": "something-new", "stage": "feature", "run": "add-thing"});
+        assert!(!hub.call("begin_stage", begin).await.is_error);
+        let code = dir.path().join("src.txt");
+        assert!(hub.0.lock().check_change(&[code], "write src.txt").allowed);
+
+        hub.call(
+            "ask_user",
+            json!({"question": "a or b?", "options": ["a", "b"]}),
+        )
+        .await;
+        assert_eq!(hub.turn_ended(), TurnCheck::Done);
+        hub.lucas_wrote();
+        assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
+    }
+
     fn gate(project: &Path) -> RunGate {
         let work = project.join("beta-work");
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
@@ -1288,7 +1380,7 @@ mod tests {
             project: project.to_path_buf(),
             work_skill: work,
             settings: GateSettings::default(),
-            trust: Default::default(),
+            trust: Trust::Ask,
         })
         .unwrap()
     }
