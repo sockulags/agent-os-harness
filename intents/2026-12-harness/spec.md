@@ -468,6 +468,27 @@ settings page, and every change can be undone.
     worker stops and its report names the new one. A turn or workers that Harness closed show
     Continue. A running thread with no new line in the ledger for `threads.stallMinutes` (10)
     shows that it may be stuck, with Nudge and Stop, and notifies once.
+72. Fewer gates; the trust level decides (Lucas, 2026-12-12: "ta bort onödiga grindar,
+    modellval styr behörighet"). The agent-os beta's run rules (no change before
+    `begin_stage`, the playbook steps in the task list first, no change before the run began,
+    `gate.orchestrateOnly`, `gate.planFirst`, the code rule, the evidence report before the run
+    ends, and a builder's changes only into a begun run) hold at trust Ask me only. At Auto and
+    Full the main agent answers questions and makes small changes itself; `begin_stage`,
+    `end_run`, `propose_plan` and the evidence report stay available, and a check runs without
+    a run (its output goes to the evidence folder's `checks/`). What waits for Lucas is then
+    only what the trust level says: at Auto the commands matching `gate.confirmPatterns`, at
+    Full nothing. A begun run at Auto or Full stays open until `end_run`. The main agent hears
+    which applies in a line at the top of Lucas's message, first and whenever it changes. No
+    follow-up chases a turn that ended to wait for Lucas's answer, and a run at Ask me that
+    changed nothing ends quietly with the turn instead of asking for `end_run`. Workers keep
+    their own gate (a builder writes only in its worktree; `gate.workerRefusePatterns`). The
+    npm adapters are installed once under `~/.harness/adapters` in the background and then
+    start with Node directly instead of `npx`; until the install is done, and when it fails,
+    `npx` runs them. The thread view speaks plainly: a setting by its readable name (the key
+    on hover), a worker's model by the name the pickers show (its provider when none was set),
+    the main agent's own helpers as "helper", the task list without the playbook's name, gate
+    rows as "Not allowed" and "Asked you", and no rows for a stage that began or a run that
+    ended.
 
 73. Switching, steering and a fresh start (Lucas, 2026-12-12, after looking at T3 Code). The
     model chip lists, under the thread's own models, the models of every other main agent

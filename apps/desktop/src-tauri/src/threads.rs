@@ -106,10 +106,20 @@ impl Threads {
                 },
             );
         });
+        let providers = read_providers(&home)?;
+        // Spec 72: npm adapters are installed once, in the background; until then npx runs them.
+        let (install_home, install_providers) = (home.clone(), providers.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            for problem in
+                harness_core::adapters::install_missing(&install_home, &install_providers)
+            {
+                eprintln!("{problem}");
+            }
+        });
         Ok(Self {
             probing: AtomicBool::new(false),
             deps: Mutex::new(SessionDeps {
-                providers: read_providers(&home)?,
+                providers,
                 home,
                 settings,
                 probe: read_probe(),
@@ -136,7 +146,10 @@ impl Threads {
         if let Ok(settings) = harness_core::settings::load_from(&deps.home.join("settings.json")) {
             deps.settings = settings;
         }
-        deps.clone()
+        let mut deps = deps.clone();
+        // Spec 72: adapters installed since the start run with Node directly.
+        deps.providers = harness_core::adapters::resolve(&deps.home, &deps.providers);
+        deps
     }
 
     fn controls(&self) -> std::sync::MutexGuard<'_, Option<Controls>> {

@@ -543,6 +543,20 @@ Ground truth: `cargo test` (spec_71 tests in `crates/cli/tests/workers.rs`,
 screenshots light and dark.
 Dependencies: U46.
 
+### U48 Fewer gates, quicker start, plain words
+
+Outcome: spec 72.
+Boundaries: the run rules stay as they are at trust Ask me; workers keep their gate; the
+confirm patterns do not change; an adapter that is not installed still runs through `npx`.
+Acceptance: at Auto a change goes without a begun run and the turn ends without a follow-up;
+Ask me brings the rules back from the next decision; a turn that waits for Lucas is not chased;
+an installed adapter starts with Node and keeps its arguments; the thread view shows a setting
+by name and a worker's provider by name.
+Ground truth: `cargo test` (rule_72 tests in `crates/cli/tests/gate.rs`, `adapters` and
+`run_gate` tests in `crates/core`); `pnpm --dir apps/desktop test` (spec 72 cases);
+screenshots dark.
+Dependencies: U47.
+
 ### U49 Switching, steering and a fresh start
 
 Outcome: spec 73.

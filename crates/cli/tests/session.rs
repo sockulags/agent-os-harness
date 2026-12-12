@@ -263,10 +263,8 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
         })
         .unwrap();
     assert!(last_reply.starts_with("KIWI"), "{last_reply}");
-    assert!(
-        last_reply.contains("A run is open and has not begun."),
-        "{last_reply}"
-    );
+    // Spec 72: at trust Auto the gate asks for no run steps.
+    assert!(last_reply.contains("requires no run steps"), "{last_reply}");
     assert_eq!(
         events
             .iter()
@@ -279,7 +277,7 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
 }
 
 #[tokio::test]
-async fn a_turn_that_leaves_the_run_open_gets_follow_ups_then_stops() {
+async fn at_auto_a_begun_run_stays_open_without_follow_ups_until_it_ends() {
     let world = World::new();
     let deps = world.harness().await;
     let message = r#"plan: playbooks/investigation.md
@@ -288,7 +286,7 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
         ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
             .await
             .unwrap();
-    assert!(outcome.missing.unwrap().contains("end_run"));
+    assert_eq!(outcome.missing, None);
     let events: Vec<ThreadEvent> = deps
         .store()
         .open(&session.id())
@@ -302,11 +300,11 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
         .iter()
         .filter(|event| matches!(event, ThreadEvent::TurnEnded { .. }))
         .count();
-    assert_eq!(turns, 3, "the first turn and two follow-ups");
+    assert_eq!(turns, 1, "no follow-ups at trust Auto (spec 72)");
     let id = session.id();
     session.close().await;
 
-    // After a restart the begun run is still open, and ending it is all that is left.
+    // After a restart the begun run is still open, and ends when the agent says so.
     let deps = world.harness().await;
     let mut session = ThreadSession::open(deps, &id).unwrap();
     let state = session.hub().state();

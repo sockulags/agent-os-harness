@@ -1179,11 +1179,12 @@ pub struct GateSettings {
     pub worker_questions: bool,
     /// The main agent only orchestrates: the gate refuses its own edits to the project's code,
     /// so the work goes to builders and its context stays short. Evidence and plans it may
-    /// still write.
+    /// still write. Spec 72: one of the run rules, which hold at trust Ask me only.
     #[serde(default = "yes")]
     pub orchestrate_only: bool,
-    /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker starts
-    /// until Lucas approved it (or, with trust Auto or Full, until it was approved for him).
+    /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker but a
+    /// reader starts until Lucas approved it. Spec 72: one of the run rules, which hold at
+    /// trust Ask me only.
     #[serde(default = "yes")]
     pub plan_first: bool,
 }

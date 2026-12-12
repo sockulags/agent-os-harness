@@ -375,7 +375,7 @@ pub fn thread_tools() -> Value {
     let more = json!([
         {
             "name": "propose_plan",
-            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. Unless gate.planFirst is off, only readers can be delegated before he approves. \"Run it\" approves; any other answer is the change he wants, so revise the plan and propose it again.",
+            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. At trust Ask me (and unless gate.planFirst is off) only readers can be delegated before he approves; at Auto and Full the plan is welcome but not required. \"Run it\" approves; any other answer is the change he wants, so revise the plan and propose it again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
