@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CodeBlock } from "./code-block";
 import { ZoomPan } from "./zoom-pan";
+import { Annotate } from "./annotate";
 
 // Mermaid computes contrast from hex values. App tokens may use oklch().
 function palette() {
@@ -82,6 +83,7 @@ function DiagramViewer({ source, svg, src, onClose }: { source: string; svg: str
         <span role="status">{status}</span>
         <button type="button" onClick={() => void navigator.clipboard.writeText(source).then(() => setStatus("Copied"), () => setStatus("Copy failed"))}>Copy source</button>
         <button type="button" onClick={() => void saveSvg(svg, src).catch((error) => { if (error.name !== "AbortError") setStatus("Save failed"); })}>Save as SVG</button>
+        <Annotate src={src} diagram={svg} name="diagram.svg" onClose={onClose} />
         <button ref={close} type="button" onClick={onClose}>Close</button>
       </div>
       <div className="mx-4 mb-4 min-h-0 flex-1 overflow-hidden rounded-xl bg-background">

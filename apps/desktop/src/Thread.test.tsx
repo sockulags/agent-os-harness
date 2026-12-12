@@ -441,6 +441,68 @@ describe("new thread", () => {
   });
 });
 
+describe("spec 76e: pictures back to the agent", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  });
+
+  it("draws on a copy, keeps the draft and adds a single PNG and note without sending early", async () => {
+    Object.assign(HTMLDialogElement.prototype, {
+      showModal(this: HTMLDialogElement) { this.open = true; },
+      close(this: HTMLDialogElement) { this.open = false; },
+    });
+    vi.stubGlobal("URL", class extends URL { static createObjectURL() { return "blob:marked"; } });
+    vi.stubGlobal("Image", class { src = ""; async decode() {} });
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback, type) => callback(new Blob(["png"], { type })));
+    const calls = api(SAMPLE_MEDIA_THREAD);
+    render(<App api={calls} initial={thread} />);
+    const box = await screen.findByLabelText("Message");
+    fireEvent.change(box, { target: { value: "First thought" } });
+    fireEvent.click(screen.getByRole("img", { name: "skisser-b-kontakt-dator.png" }));
+    fireEvent.click(screen.getByRole("button", { name: "Annotate" }));
+    const editor = within(screen.getByRole("dialog", { name: "Annotate picture" }));
+    const image = editor.getByRole("img");
+    Object.defineProperties(image, { naturalWidth: { value: 800 }, naturalHeight: { value: 600 } });
+    fireEvent.load(image);
+    const layer = editor.getByLabelText("Drawing layer");
+    Object.assign(layer, { setPointerCapture: vi.fn(), getBoundingClientRect: () => new DOMRect(5, 10, 400, 300) });
+    const drag = () => {
+      fireEvent.pointerDown(layer, { button: 0, isPrimary: true, clientX: 45, clientY: 40 });
+      fireEvent.pointerMove(layer, { isPrimary: true, clientX: 165, clientY: 170 });
+      fireEvent.pointerUp(layer, { isPrimary: true, clientX: 165, clientY: 170 });
+    };
+    drag();
+    expect(layer.querySelector("rect")?.getAttribute("width")).toBe("240");
+    fireEvent.click(editor.getByText("Arrow"));
+    drag();
+    fireEvent.click(editor.getByText("Undo"));
+    expect(layer.querySelector("path")).toBeNull();
+    drag();
+    fireEvent.click(editor.getByText("Text"));
+    fireEvent.change(editor.getByLabelText("Label"), { target: { value: "Here <&>" } });
+    drag();
+    fireEvent.change(editor.getByLabelText("Note"), { target: { value: "Move this" } });
+    fireEvent.click(editor.getByText("Send to composer"));
+    const name = "skisser-b-kontakt-dator-marked.png";
+    await screen.findByRole("img", { name });
+    expect(drawImage).toHaveBeenCalledTimes(2);
+    expect(drawImage.mock.calls[0]![0]).toBe(image);
+    const drawing = decodeURIComponent(drawImage.mock.calls[1]![0].src);
+    expect(drawing).toContain("<rect");
+    expect(drawing).toContain("<path");
+    expect(drawing).toContain("Here &lt;&amp;&gt;");
+    expect(calls.saveAttachment).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name, type: "image/png" }));
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "First thought\n\nMove this", [{ path: "C:\\media\\" + name, kind: "image", bytes: 3 }]);
+  });
+});
+
 describe("spec 68: media in the thread", () => {
   it("shows a folder as thumbnails and +N, and opens the viewer that pages, reveals and closes", async () => {
     const calls = api(SAMPLE_MEDIA_THREAD);
