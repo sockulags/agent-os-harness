@@ -825,8 +825,15 @@ export function ThreadPage({
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
   const [startingReview, setStartingReview] = useState(false);
+  const refreshed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!block?.refreshReview || !block.worker || !onStartReview || held || view.turnRunning || refreshed.current === block.worker) return;
+    refreshed.current = block.worker;
+    setStartingReview(true);
+    void onStartReview().finally(() => setStartingReview(false));
+  }, [block, held, onStartReview, view.turnRunning]);
   const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
-  const reviewed = block?.reviewState === "done";
+  const reviewed = !block?.refreshReview && block?.reviewState === "done";
   const review = useThreadReview(view, onReview);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
@@ -960,7 +967,7 @@ export function ThreadPage({
                   <h3 className="font-medium">
                     {reviewing ? "Independent review in progress" : reviewed ? "Review returned" : block.needsReview ? "Waiting for review" : "Verification blocked"}
                   </h3>
-                  <p className="mt-1 wrap-anywhere text-muted-foreground">
+                  <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
                     {reviewing ? "The reviewer is checking the changes in a separate session." : block.reason}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -973,7 +980,7 @@ export function ThreadPage({
                       </Button>
                     )}
                     {reviewed && !held && (
-                      <Button size="sm" onClick={() => onSend("Check the independent review findings against the current changes. Address any issues and refresh the evidence. Report remaining blockers.", [])}>
+                      <Button size="sm" onClick={() => onSend("Fix all P1 and P2 findings, report P3 only, then refresh the evidence and continue.", [])}>
                         Continue with findings
                       </Button>
                     )}

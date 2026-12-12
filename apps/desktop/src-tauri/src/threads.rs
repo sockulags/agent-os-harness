@@ -36,6 +36,7 @@ struct Controls {
     session: tokio::sync::Mutex<Option<ThreadSession>>,
     directory: PathBuf,
     scheduled: AtomicBool,
+    stopped: AtomicBool,
     id: String,
     canceller: Canceller,
     cards: CardAnswerer,
@@ -288,6 +289,7 @@ impl Threads {
         let controls = Arc::new(Controls {
             directory: session.directory().to_owned(),
             scheduled: AtomicBool::new(false),
+            stopped: AtomicBool::new(false),
             id: session.id(),
             canceller: session.canceller(),
             cards: session.card_answerer(),
@@ -311,8 +313,19 @@ impl Threads {
     }
 
     fn run_turn_with(&self, controls: Arc<Controls>, message: String, attachments: Vec<MediaFile>) {
+        self.schedule(
+            controls,
+            Some(Queued {
+                text: message,
+                attachments,
+            }),
+        );
+    }
+
+    fn schedule(&self, controls: Arc<Controls>, mut input: Option<Queued>) {
+        controls.stopped.store(false, Ordering::SeqCst);
         controls.scheduled.store(true, Ordering::SeqCst);
-        controls.running.store(true, Ordering::SeqCst);
+        controls.running.store(input.is_some(), Ordering::SeqCst);
         let queued = Arc::clone(&self.queued);
         let notify = self.deps().notify;
         tauri::async_runtime::spawn(async move {
@@ -320,13 +333,19 @@ impl Threads {
             let Some(session) = guard.as_mut() else {
                 return;
             };
-            let mut message = message;
-            let mut attachments = attachments;
             loop {
-                // A failed turn is in the ledger as an error; nothing else to do here.
-                let _ = session
-                    .send_with(&message, std::mem::take(&mut attachments))
-                    .await;
+                let follow = match input.take() {
+                    Some(next) => session
+                        .send_with(&next.text, next.attachments)
+                        .await
+                        .is_ok_and(|outcome| {
+                            outcome.stop_reason == "end_turn" && outcome.missing.is_some()
+                        }),
+                    None => true,
+                };
+                if follow {
+                    session.follow_reviews(&controls.stopped).await;
+                }
                 // Decide whether to release the slot under the same lock as enqueue.
                 let waiting = {
                     let mut queues = queued.lock();
@@ -341,15 +360,16 @@ impl Threads {
                     }
                     waiting
                 };
-                message = waiting
+                let text = waiting
                     .iter()
                     .map(|queued| queued.text.as_str())
                     .collect::<Vec<_>>()
                     .join("\n\n");
-                attachments = waiting
+                let attachments = waiting
                     .into_iter()
                     .flat_map(|queued| queued.attachments)
                     .collect();
+                input = Some(Queued { text, attachments });
             }
             drop(guard);
             if let Some(notify) = notify {
@@ -557,6 +577,9 @@ pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> 
         Some(controls) => (controls.canceller.clone(), controls.workers.clone()),
         _ => return Ok(()),
     };
+    if let Some(active) = threads.controls(&id) {
+        active.stopped.store(true, Ordering::SeqCst);
+    }
     threads.queued.take(&id);
     let (stopped, ()) = tokio::join!(workers.stop_all(), canceller.stop_process());
     stopped?;
@@ -943,6 +966,10 @@ pub fn stop_turn(threads: Shared<'_>, id: String) -> Vec<String> {
         return Vec::new();
     };
     let waiting = threads.queued.take(&active.id);
+    active.stopped.store(true, Ordering::SeqCst);
+    if let Some(worker) = active.hub.state().blocked.and_then(|block| block.worker) {
+        let _ = active.workers.stop(&worker);
+    }
     active.canceller.cancel();
     waiting.into_iter().map(|queued| queued.text).collect()
 }
@@ -1032,6 +1059,7 @@ pub async fn start_review(threads: Shared<'_>, id: String) -> Result<(), String>
         .map_err(|_| "The thread is busy.")?;
     session.as_mut().ok_or("Thread changed.")?.start_review()?;
     drop(session);
+    threads.schedule(controls, None);
     if let Some(notify) = threads.deps().notify {
         notify(&id);
     }

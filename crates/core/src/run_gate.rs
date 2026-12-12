@@ -126,6 +126,7 @@ pub enum TurnCheck {
 
 fn blocker(reason: String, needs_review: bool) -> RunBlock {
     RunBlock {
+        refresh_review: None,
         reason,
         needs_review,
         worker: None,
@@ -134,7 +135,7 @@ fn blocker(reason: String, needs_review: bool) -> RunBlock {
     }
 }
 
-fn review_claim(claim: &Value) -> bool {
+pub(crate) fn review_claim(claim: &Value) -> bool {
     claim["requires"] == "independent_review"
         || claim["claim"].as_str().is_some_and(|text| {
             text.trim()
@@ -324,6 +325,10 @@ pub fn tree_stamp(project: &Path) -> Option<String> {
     snapshot(project).map(|s| s.stamp)
 }
 
+pub(crate) fn review_stamp(project: &Path, last_change_ms: Option<u64>) -> Option<String> {
+    tree_stamp(project).or_else(|| last_change_ms.map(|time| format!("edit-{time}")))
+}
+
 struct Snapshot {
     root: PathBuf,
     stamp: String,
@@ -508,9 +513,10 @@ impl RunGate {
 
     /// A reviewer worker started in this run.
     pub fn reviewer_started(&mut self) {
-        self.state.review_stamp = tree_stamp(&self.project);
+        self.state.review_stamp = review_stamp(&self.project, self.state.last_change_ms);
         self.state.reviewer_started = true;
         self.state.reviewer_completed = None;
+        self.state.review_worker = None;
     }
 
     /// Lucas explicitly approved this plan.
@@ -873,7 +879,13 @@ impl RunGate {
             .state
             .review_stamp
             .as_ref()
-            .is_none_or(|stamp| tree.as_ref().is_some_and(|t| &t.stamp == stamp));
+            .is_none_or(|stamp| match &tree {
+                Some(tree) => &tree.stamp == stamp,
+                None => self
+                    .state
+                    .last_change_ms
+                    .is_some_and(|time| *stamp == format!("edit-{time}")),
+            });
         let mut blocked = None;
         let folder = self.folder(run);
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
@@ -1060,6 +1072,12 @@ impl RunGate {
         {
             next.worker.clone_from(&previous.worker);
         }
+        if let Some(next) = &mut blocked
+            && next.needs_review
+            && self.state.review_worker.is_some()
+        {
+            next.worker.clone_from(&self.state.review_worker);
+        }
         self.state.blocked = blocked;
         if self.state.blocked.is_some() {
             self.state.ending = false;
@@ -1070,6 +1088,11 @@ impl RunGate {
     fn missing(&self, blocked: &mut Option<RunBlock>) -> Option<String> {
         if self.state.phase == RunPhase::Ended || self.state.paused {
             return None;
+        }
+        if self.state.review_requires_changes == Some(true) {
+            let reason = "The reviewer requested corrections. Resolve all P1 and P2 findings and verify the updated changes.".to_owned();
+            *blocked = Some(blocker(reason.clone(), true));
+            return Some(reason);
         }
         let (changed, tree) = self.changes();
         if !changed {
@@ -1291,6 +1314,7 @@ impl RunHub {
 
     pub(crate) fn review_attempt(&self, result: Result<String, String>) {
         let mut gate = self.0.lock();
+        gate.state.review_worker = result.as_ref().ok().cloned();
         if let Some(block) = &mut gate.state.blocked {
             match result {
                 Ok(id) => {
@@ -1313,6 +1337,19 @@ impl RunHub {
         gate.state.reviewer_completed = Some(true);
     }
 
+    pub(crate) fn delivered_review(&self, id: &str) {
+        self.0.lock().state.delivered_review = Some(id.to_owned());
+    }
+
+    pub(crate) fn record_review(&self, id: &str, report: &str) {
+        let mut gate = self.0.lock();
+        gate.state.reviewer_started = true;
+        gate.state.review_worker = Some(id.to_owned());
+        gate.state.reviewer_completed = Some(true);
+        gate.state.review_requires_changes =
+            Some(crate::review::action(report) == crate::review::ReviewAction::Fix);
+    }
+
     pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
         if !self.0.lock().state.reviewer_started {
             return;
@@ -1325,14 +1362,16 @@ impl RunHub {
         if let Some(last) =
             reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
         {
-            self.0.lock().state.reviewer_completed = Some(
-                !running
-                    && last.state == harness_contracts::WorkerState::Done
-                    && last
-                        .report
-                        .as_deref()
-                        .is_some_and(|text| !text.trim().is_empty()),
-            );
+            if !running
+                && last.state == harness_contracts::WorkerState::Done
+                && let Some(report) = last.report.as_deref().filter(|s| !s.trim().is_empty())
+            {
+                self.record_review(&last.id, report);
+            } else {
+                let mut gate = self.0.lock();
+                gate.state.review_worker = Some(last.id.clone());
+                gate.state.reviewer_completed = Some(false);
+            }
         }
     }
 

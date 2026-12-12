@@ -738,6 +738,22 @@ pub fn thread_view(
             {
                 block.review_state = Some(WorkerState::Failed);
                 block.reason = "The reviewer did not return a report.".into();
+            } else if worker.state == WorkerState::Done {
+                let report = worker.report.as_deref().unwrap_or_default();
+                if run.review_worker.is_none()
+                    && run.phase == harness_contracts::RunPhase::Begun
+                    && block.needs_review
+                    && run.user_paused != Some(true)
+                    && !run.paused
+                    && crate::review::action(report) == crate::review::ReviewAction::Fix
+                {
+                    block.refresh_review = Some(true);
+                    block.reason =
+                        "The previous review needs a fresh check of the current scope.".into();
+                } else {
+                    block.reason = report.to_owned();
+                }
+                run.quality_issue = Some(block.reason.clone());
             } else if matches!(worker.state, WorkerState::Failed | WorkerState::Stopped) {
                 block.reason = worker
                     .report
