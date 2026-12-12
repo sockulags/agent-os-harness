@@ -179,6 +179,16 @@ fn first_line(text: &str) -> String {
     text.lines().next().unwrap_or_default().to_owned()
 }
 
+fn reply_detail(text: &str) -> String {
+    // ACP adapters can stream startup warnings before the actual failure.
+    let detail = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with("Warning:"))
+        .unwrap_or(text);
+    truncate(detail)
+}
+
 fn truncate(text: &str) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() > 80 {
@@ -527,7 +537,7 @@ impl Probe<'_> {
             self.set(
                 CheckId::Prompt,
                 CheckStatus::Fail,
-                format!("unexpected reply: {}", truncate(&ping.text)),
+                format!("unexpected reply: {}", reply_detail(&ping.text)),
                 Some(ping.ms),
             );
         }
@@ -577,7 +587,7 @@ impl Probe<'_> {
             self.set(
                 CheckId::Write,
                 CheckStatus::Fail,
-                format!("file not created; reply: {}", truncate(&turn.text)),
+                format!("file not created; reply: {}", reply_detail(&turn.text)),
                 Some(turn.ms),
             );
         }
@@ -684,7 +694,7 @@ impl Probe<'_> {
                 CheckStatus::Fail,
                 format!(
                     "session/load, but the codeword was not recalled: {}",
-                    truncate(&recall.text)
+                    reply_detail(&recall.text)
                 ),
                 Some(recall.ms),
             );
@@ -730,12 +740,15 @@ impl Probe<'_> {
                 CheckStatus::Fail,
                 format!(
                     "called gate_status, but did not use the answer: {}",
-                    truncate(&turn.text)
+                    reply_detail(&turn.text)
                 ),
             ),
             (false, _) => (
                 CheckStatus::Fail,
-                format!("no call reached the MCP server: {}", truncate(&turn.text)),
+                format!(
+                    "no call reached the MCP server: {}",
+                    reply_detail(&turn.text)
+                ),
             ),
         };
         self.set(CheckId::McpTool, status, detail, Some(turn.ms));
@@ -1095,6 +1108,15 @@ mod tests {
         assert!(skips_prompts("bypassPermissions"));
         assert!(skips_prompts("agent-full-access"));
         assert!(!skips_prompts("default"));
+    }
+
+    #[test]
+    fn reply_details_show_the_error_after_adapter_warnings() {
+        let reply =
+            "Warning: model metadata missing.\n\nWarning: deprecated option.\nModel unavailable.";
+        assert_eq!(reply_detail(reply), "Model unavailable.");
+        assert_eq!(reply_detail("Warning: no model"), "Warning: no model");
+        assert_eq!(reply_detail("PONG"), "PONG");
     }
 
     #[test]
