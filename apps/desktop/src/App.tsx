@@ -21,6 +21,7 @@ import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { RenderContext } from "./components/render-frame";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
@@ -313,6 +314,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           />
         )}
         {page.kind === "thread" && view && (
+          <RenderContext.Provider value={{
+            thread: view.meta.id,
+            maxHeight: view.renderMaxHeight,
+            src: api.renderSrc,
+            log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
+          }}>
           <ThreadPage
             key={page.id}
             view={view}
@@ -375,6 +382,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
               api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));
             }}
           />
+          </RenderContext.Provider>
         )}
       </main>
         </div>

@@ -913,6 +913,7 @@ dependencies = [
  "cssparser",
  "foldhash",
  "html5ever",
+ "memchr",
  "precomputed-hash",
  "selectors",
  "tendril",
@@ -1557,6 +1558,7 @@ version = "0.4.8"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "dom_query",
  "getrandom 0.3.4",
  "harness-acp",
  "harness-contracts",
