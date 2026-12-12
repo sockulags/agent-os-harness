@@ -12,6 +12,7 @@ import {
 } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Annotate } from "./annotate";
 import { ZoomPan } from "./zoom-pan";
 
 import type { FileDiff } from "../contracts/FileDiff";
@@ -184,6 +185,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
   const last = files.length - 1;
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowRight") setIndex((at) => Math.min(last, at + 1));
       if (event.key === "ArrowLeft") setIndex((at) => Math.max(0, at - 1));
@@ -208,6 +210,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
           {index + 1} / {total}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
           <button type="button" className={action} onClick={() => reveal(file.path)}>
             <IconFolderOpen className="size-4" /> Show in folder
           </button>

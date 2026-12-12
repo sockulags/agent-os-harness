@@ -11,6 +11,7 @@ import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRigh
 
 import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
+import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -759,13 +760,16 @@ export function ThreadPage({
   const [attachError, setAttachError] = useState<string | null>(null);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
   // Spec 68: each file is saved as it is added, so sending only names files already on disk.
-  const attach = (files: File[]) => {
+  const save = async (file: File, note = "") => {
     setAttachError(null);
+    const saved = await onAttach(file);
+    const preview = URL.createObjectURL(file);
+    setPending((known) => [...known, { file: saved, preview }]);
+    if (note) setDraft([draft, note].filter(Boolean).join("\n\n"));
+  };
+  const attach = (files: File[]) => {
     for (const file of files) {
-      onAttach(file).then(
-        (saved) => setPending((known) => [...known, { file: saved, preview: URL.createObjectURL(file) }]),
-        (failure: unknown) => setAttachError(failure instanceof Error ? failure.message : String(failure)),
-      );
+      save(file).catch((failure: unknown) => setAttachError(failure instanceof Error ? failure.message : String(failure)));
     }
   };
   const remove = (path: string) =>
@@ -856,6 +860,7 @@ export function ThreadPage({
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
     <MediaContext.Provider value={actions}>
+      <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
       <header className={cn("flex h-12 shrink-0 items-center gap-3 border-b border-black/[0.06] px-8 dark:border-white/[0.06]", headerInset && "pr-40")} data-tauri-drag-region>
         {/* The project lives in the sidebar; its path and the token count are a hover away. */}
@@ -1112,6 +1117,7 @@ export function ThreadPage({
         </aside>
       </div>
     </div>
+      </AnnotationContext.Provider>
     </MediaContext.Provider>
   );
 }
