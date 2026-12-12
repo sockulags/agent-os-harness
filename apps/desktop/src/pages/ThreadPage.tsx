@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -849,7 +849,7 @@ export function ThreadPage({
     setShowJump(false);
   };
   // New entries arrive at the bottom; keep them in sight, unless Lucas has scrolled up to read.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (atBottom.current) toBottom();
   }, [view.items.length, view.queued.length]);
   // Images load after their message is in place and make it taller.
