@@ -13,6 +13,9 @@ struct Checked {
     version: String,
     report: ProviderReport,
     date: String,
+    // Use the very launch that passed. Never serialize its environment.
+    #[serde(skip)]
+    launch: Option<ProviderDefinition>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -101,7 +104,7 @@ impl Versions {
     pub fn load(
         home: &Path,
         defs: &[ProviderDefinition],
-        legacy: Option<CapabilityMatrix>,
+        mut legacy: Option<CapabilityMatrix>,
     ) -> Result<Self, String> {
         let path = home.join("probe/versions.json");
         let mut versions: Self = match std::fs::read(&path) {
@@ -110,23 +113,25 @@ impl Versions {
                     .map_err(|e| format!("{}: {e}", path.display()))?;
                 let modified = |file: &Path| file.metadata().and_then(|m| m.modified()).ok();
                 if modified(&home.join("probe/latest.json")) <= modified(&path) {
-                    return Ok(saved);
+                    legacy = None;
                 }
                 saved
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
             Err(e) => return Err(e.to_string()),
         };
+        versions.revalidate(home, defs);
         let mut imported = false;
         if let Some(matrix) = legacy {
             for def in defs {
-                let id = launch_id(def);
+                let launch = adapters::resolve(home, std::slice::from_ref(def)).remove(0);
+                let id = launch_id(&launch);
                 if let Some(report) = matrix
                     .providers
                     .iter()
                     .find(|r| r.provider == def.id && r.launch_id.as_ref() == Some(&id))
                 {
-                    versions.record(def, report.clone(), &matrix.date);
+                    versions.record(def, &launch, report.clone(), &matrix.date);
                     imported = true;
                 }
             }
@@ -135,6 +140,32 @@ impl Versions {
             versions.save(home)?;
         }
         Ok(versions)
+    }
+
+    pub fn revalidate(&mut self, home: &Path, defs: &[ProviderDefinition]) {
+        for def in defs {
+            let Some(h) = self.0.get_mut(&key(def)) else {
+                continue;
+            };
+            let validate = |checked: &mut Checked| {
+                let configured = at(def, &checked.version);
+                let launch = adapters::resolve(home, &[configured]).remove(0);
+                checked.launch = (checked.report.provider == def.id
+                    && checked.report.launch_id.as_ref() == Some(&launch_id(&launch)))
+                .then_some(launch);
+            };
+            if let Some(active) = &mut h.active {
+                validate(active);
+            }
+            for slot in [&mut h.previous, &mut h.candidate, &mut h.failed] {
+                if let Some(checked) = slot {
+                    validate(checked);
+                    if checked.launch.is_none() {
+                        *slot = None;
+                    }
+                }
+            }
+        }
     }
 
     pub fn save(&self, home: &Path) -> Result<(), String> {
@@ -147,16 +178,27 @@ impl Versions {
         Ok(())
     }
 
-    pub fn needs_check(&self, def: &ProviderDefinition, action: VersionAction) -> bool {
+    pub fn check_target(
+        &self,
+        def: &ProviderDefinition,
+        action: VersionAction,
+    ) -> Option<ProviderDefinition> {
+        if let Some(active) = self.0.get(&key(def)).and_then(|h| h.active.as_ref())
+            && active.launch.is_none()
+        {
+            return Some(at(def, &active.version));
+        }
         let view = self.view(def);
-        !view.pinned
+        (!view.pinned
             && (view.state == VersionState::Pending
-                || (action == VersionAction::Sync && view.state == VersionState::Failed))
+                || (action == VersionAction::Sync && view.state == VersionState::Failed)))
+            .then(|| def.clone())
     }
 
     pub fn view(&self, def: &ProviderDefinition) -> ProviderVersion {
         let h = self.0.get(&key(def)).cloned().unwrap_or_default();
         let target = version(def);
+        let active = h.active.filter(|a| a.launch.is_some());
         let candidate = h.candidate.filter(|c| c.version == target);
         let problem = h
             .failed
@@ -165,7 +207,7 @@ impl Versions {
             .and_then(|c| problem(def, c));
         let state = if problem.is_some() {
             VersionState::Failed
-        } else if h.active.as_ref().is_some_and(|a| a.version == target) {
+        } else if active.as_ref().is_some_and(|a| a.version == target) {
             VersionState::Current
         } else if candidate.is_some() {
             VersionState::Verified
@@ -173,13 +215,13 @@ impl Versions {
             VersionState::Pending
         };
         let managed = adapters::npm_package(def).is_some();
-        let can_pin = managed && h.active.is_some();
+        let can_pin = managed && active.is_some();
         ProviderVersion {
             provider: def.id.clone(),
             target,
             state,
             problem,
-            active: h.active.map(|a| {
+            active: active.map(|a| {
                 if managed {
                     a.version
                 } else {
@@ -208,8 +250,14 @@ impl Versions {
         let mut launches = Vec::new();
         for def in defs {
             let h = self.0.get(&key(def));
-            let active = h.and_then(|h| h.active.as_ref());
-            launches.push(active.map_or_else(|| def.clone(), |a| at(def, &a.version)));
+            let active = h
+                .and_then(|h| h.active.as_ref())
+                .filter(|a| a.launch.is_some());
+            launches.push(
+                active
+                    .and_then(|a| a.launch.clone())
+                    .unwrap_or_else(|| def.clone()),
+            );
             let failed = h
                 .and_then(|h| h.failed.as_ref())
                 .filter(|c| c.version == version(def));
@@ -224,8 +272,18 @@ impl Versions {
         (launches, matrix)
     }
 
-    pub fn record(&mut self, def: &ProviderDefinition, report: ProviderReport, date: &str) {
+    pub fn record(
+        &mut self,
+        def: &ProviderDefinition,
+        launch: &ProviderDefinition,
+        report: ProviderReport,
+        date: &str,
+    ) {
+        if report.provider != def.id || report.launch_id.as_ref() != Some(&launch_id(launch)) {
+            return;
+        }
         let checked = Checked {
+            launch: Some(launch.clone()),
             version: version(def),
             report,
             date: date.into(),
@@ -335,13 +393,13 @@ mod tests {
         let old = crate::providers::builtin().remove(0);
         let new = at(&old, "9.9.9");
         let mut v = Versions::default();
-        v.record(&old, report(&old), "yesterday");
-        assert!(!v.needs_check(&old, Background));
-        assert!(!v.needs_check(&old, Sync));
-        assert!(v.needs_check(&new, Background));
+        v.record(&old, &old, report(&old), "yesterday");
+        assert!(v.check_target(&old, Background).is_none());
+        assert!(v.check_target(&old, Sync).is_none());
+        assert!(v.check_target(&new, Background).is_some());
         v.change(&new, Pin).unwrap();
-        assert!(!v.needs_check(&new, Background));
-        assert!(!v.needs_check(&new, Sync));
+        assert!(v.check_target(&new, Background).is_none());
+        assert!(v.check_target(&new, Sync).is_none());
         v.change(&new, Unpin).unwrap();
         v.save(home.path()).unwrap();
         let defs = std::slice::from_ref(&new);
@@ -350,13 +408,13 @@ mod tests {
         assert_eq!(v.snapshot(defs).0, std::slice::from_ref(&old));
         let mut failed = report(&new);
         failed.checks.clear();
-        v.record(&new, failed, "today");
+        v.record(&new, &new, failed, "today");
         assert_eq!(v.view(&new).state, VersionState::Failed);
         assert!(v.change(&new, Activate).is_err());
-        assert!(!v.needs_check(&new, Background));
-        assert!(v.needs_check(&new, Sync));
+        assert!(v.check_target(&new, Background).is_none());
+        assert!(v.check_target(&new, Sync).is_some());
         assert_eq!(v.snapshot(defs).1.unwrap().providers, [report(&old)]);
-        v.record(&new, report(&new), "today");
+        v.record(&new, &new, report(&new), "today");
         assert_eq!(v.view(&new).state, VersionState::Verified);
         v.change(&new, Pin).unwrap();
         assert!(v.change(&new, Activate).is_err());
@@ -371,17 +429,82 @@ mod tests {
         assert_eq!(v.view(&new).state, VersionState::Verified);
     }
 
+    fn install_adapter(home: &Path, def: &ProviderDefinition) {
+        let (package, version) = adapters::npm_package(def).unwrap();
+        let root = adapters::folder(home, &package, &version)
+            .join("node_modules")
+            .join(package);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("index.js"), "").unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            serde_json::json!({"version": version, "bin": "index.js"}).to_string(),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn installed_node_launch_requires_its_own_approval_after_restart() {
+        let home = tempfile::tempdir().unwrap();
+        let def = crate::providers::builtin().remove(0);
+        let defs = std::slice::from_ref(&def);
+        let mut v = Versions::default();
+        v.record(&def, &def, report(&def), "yesterday");
+        v.save(home.path()).unwrap();
+        install_adapter(home.path(), &def);
+        let node = adapters::resolve(home.path(), defs).remove(0);
+        assert_eq!(node.command, "node");
+        let mut v = Versions::load(home.path(), defs, None).unwrap();
+        assert!(v.check_target(&def, Background).is_some());
+        assert!(v.snapshot(defs).1.is_none());
+        v.record(&def, &node, report(&node), "today");
+        v.save(home.path()).unwrap();
+        let v = Versions::load(home.path(), defs, None).unwrap();
+        assert!(v.check_target(&def, Background).is_none());
+        let (launches, matrix) = v.snapshot(defs);
+        assert_eq!(launches, std::slice::from_ref(&node));
+        assert_eq!(matrix.unwrap().providers, [report(&node)]);
+    }
+
+    #[test]
+    fn installation_rechecks_the_pinned_version_and_invalidates_unmatched_candidates() {
+        let home = tempfile::tempdir().unwrap();
+        let old = crate::providers::builtin().remove(0);
+        let new = at(&old, "9.9.9");
+        let defs = std::slice::from_ref(&new);
+        let mut v = Versions::default();
+        v.record(&old, &old, report(&old), "yesterday");
+        v.record(&new, &new, report(&new), "yesterday");
+        v.change(&new, Pin).unwrap();
+        install_adapter(home.path(), &old);
+        install_adapter(home.path(), &new);
+
+        assert_eq!(v.snapshot(defs).0, std::slice::from_ref(&old));
+        v.revalidate(home.path(), defs);
+        assert!(v.snapshot(defs).1.is_none());
+        assert_eq!(v.check_target(&new, Sync).as_ref(), Some(&old));
+        let node = adapters::resolve(home.path(), std::slice::from_ref(&old)).remove(0);
+        v.record(&old, &node, report(&old), "today");
+        assert!(v.snapshot(defs).1.is_none());
+        v.record(&old, &node, report(&node), "today");
+        assert!(v.view(&new).pinned);
+        assert_eq!(v.snapshot(defs).0, [node]);
+        v.change(&new, Unpin).unwrap();
+        assert!(v.change(&new, Activate).is_err());
+        assert_eq!(v.check_target(&new, Sync), Some(new));
+    }
+
     #[test]
     fn failed_active_probe_preserves_a_verified_upgrade_across_restart() {
         let home = tempfile::tempdir().unwrap();
         let old = crate::providers::builtin().remove(0);
         let new = at(&old, "9.9.9");
         let mut v = Versions::default();
-        v.record(&old, report(&old), "yesterday");
-        v.record(&new, report(&new), "today");
+        v.record(&old, &old, report(&old), "yesterday");
+        v.record(&new, &new, report(&new), "today");
         let mut failed = report(&old);
         failed.gate_mode = None;
-        v.record(&old, failed, "today");
+        v.record(&old, &old, failed, "today");
         v.save(home.path()).unwrap();
         let mut v = Versions::load(home.path(), std::slice::from_ref(&new), None).unwrap();
         assert_eq!(v.view(&new).state, VersionState::Verified);
@@ -404,14 +527,14 @@ mod tests {
         let defs = std::slice::from_ref(&changed);
         let matrix = probe::with_report(None, report(&original), defs);
         let v = Versions::load(home.path(), defs, Some(matrix)).unwrap();
-        assert!(v.needs_check(&changed, Background));
+        assert!(v.check_target(&changed, Background).is_some());
     }
 
     #[test]
     fn npm_ranges_cannot_be_pinned_or_restored() {
         let def = at(&crate::providers::builtin().remove(0), "1.2");
         let mut v = Versions::default();
-        v.record(&def, report(&def), "today");
+        v.record(&def, &def, report(&def), "today");
         assert!(!v.view(&def).can_pin);
         assert!(v.change(&def, Pin).is_err());
         assert!(v.change(&def, Rollback).is_err());
@@ -429,7 +552,7 @@ mod tests {
             let defs = std::slice::from_ref(&def);
             let m = probe::with_report(None, r, defs);
             let v = Versions::load(home.path(), defs, Some(m)).unwrap();
-            assert!(v.needs_check(&def, Background));
+            assert!(v.check_target(&def, Background).is_some());
         }
     }
 
@@ -450,19 +573,19 @@ mod tests {
         assert_eq!(v.view(&old).state, VersionState::Current);
         let v = Versions::load(home.path(), std::slice::from_ref(&new), None).unwrap();
         assert_eq!(v.active_launch(&new), old);
-        assert!(v.needs_check(&new, Background));
+        assert!(v.check_target(&new, Background).is_some());
     }
 
     #[test]
     fn changed_configuration_and_missing_gate_never_inherit_approval() {
         let mut def = crate::providers::builtin().remove(1);
         let mut v = Versions::default();
-        v.record(&def, report(&def), "today");
+        v.record(&def, &def, report(&def), "today");
         def.env.insert("PROFILE".into(), "another".into());
         assert!(v.snapshot(std::slice::from_ref(&def)).1.is_none());
         let mut failed = report(&def);
         failed.gate_mode = None;
-        v.record(&def, failed, "today");
+        v.record(&def, &def, failed, "today");
         assert!(v.view(&def).active.is_none());
         assert!(!serde_json::to_string(&v).unwrap().contains("another"));
     }

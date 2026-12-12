@@ -134,8 +134,10 @@ impl ProviderCatalog {
                 .into_iter()
                 .find(|def| def.id == id)
                 .ok_or("Provider removed. Sync all to refresh the list.")?;
+            self.versions.revalidate(home, std::slice::from_ref(target));
         } else {
             self.targets = fresh;
+            self.versions.revalidate(home, &self.targets);
         }
         Ok(())
     }
@@ -252,10 +254,7 @@ impl Threads {
         if let Ok(settings) = harness_core::settings::load_from(&deps.home.join("settings.json")) {
             deps.settings = settings;
         }
-        let mut deps = deps.clone();
-        // Spec 72: adapters installed since the start run with Node directly.
-        deps.providers = harness_core::adapters::resolve(&deps.home, &deps.providers);
-        deps
+        deps.clone()
     }
 
     pub(crate) fn project_workers(&self, id: &str) -> Option<Workers> {
@@ -1449,16 +1448,17 @@ impl Threads {
                 return Err("Unknown provider".into());
             }
             for def in selected {
-                if action.is_some_and(|a| !catalog.versions.needs_check(def, a)) {
-                    continue;
-                }
+                let checked = match action {
+                    Some(action) => {
+                        let Some(target) = catalog.versions.check_target(def, action) else {
+                            continue;
+                        };
+                        target
+                    }
+                    None => catalog.versions.active_launch(def),
+                };
                 let log = |line: &str| {
                     let _ = app.emit(PROBE_PROGRESS, line.to_owned());
-                };
-                let checked = if action.is_none() {
-                    catalog.versions.active_launch(def)
-                } else {
-                    def.clone()
                 };
                 let launch =
                     harness_core::adapters::resolve(&deps.home, std::slice::from_ref(&checked))
@@ -1467,7 +1467,7 @@ impl Threads {
                     probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
                 catalog
                     .versions
-                    .record(&checked, report, &harness_core::matrix::today());
+                    .record(&checked, &launch, report, &harness_core::matrix::today());
                 self.publish(app, &catalog, &deps.home)?;
             }
         }
