@@ -7,6 +7,7 @@ import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
 import { ErrorText, Page, Panel, selectClass } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { settingWords } from "@/lib/utils";
 
 interface Props {
   page: SettingsData | null;
@@ -21,18 +22,8 @@ interface Props {
 /** Keys other sections own: the pickers live on Providers, the content source has its own group. */
 const ELSEWHERE = ["pickers.", "agentOs."];
 
-/** Section names that do not read well spelled out from the key. */
-const SECTION_NAMES: Record<string, string> = { mcp: "MCP" };
-
-/** `maxParallel` reads as Max parallel. */
-function words(part: string): string {
-  if (SECTION_NAMES[part]) return SECTION_NAMES[part];
-  const spaced = part.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
 function label(key: string): string {
-  return key.split(".").slice(1).map(words).join(" · ");
+  return key.split(".").slice(1).map(settingWords).join(" · ");
 }
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -193,9 +184,9 @@ export function SettingsPage({ page, error, onChange, onUndo, source, fetching, 
       </section>
       {error && <ErrorText>{error}</ErrorText>}
       {sections.map((section) => (
-        <section key={section} aria-label={words(section)}>
+        <section key={section} aria-label={settingWords(section)}>
           <Panel className="gap-1 px-5">
-            <h3 className="font-heading text-base font-semibold">{words(section)}</h3>
+            <h3 className="font-heading text-base font-semibold">{settingWords(section)}</h3>
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {shownValues
                 .filter((setting) => setting.key.split(".")[0] === section)

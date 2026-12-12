@@ -1,5 +1,6 @@
 //! Orchestrator, ledger, gate and settings.
 
+pub mod adapters;
 pub mod agent_os;
 pub mod checks;
 pub mod clock;

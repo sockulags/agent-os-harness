@@ -458,6 +458,8 @@ async fn spec_71_no_worker_but_a_reader_starts_before_lucas_approves_the_plan() 
         .harness(|settings| {
             settings.gate.plan_first = true;
             settings.gate.question_wait_seconds = 0;
+            // Spec 72: plan-first is one of the run rules, which hold at trust Ask me.
+            settings.threads.default_trust = harness_contracts::Trust::Ask;
         })
         .await;
     let script = [
@@ -691,6 +693,8 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         call("delegate", json!({"role": "reviewer", "brief": "say fine"})),
         call("wait_workers", json!({"ids": ["w2"]})),
         format!("write {}", summary.display()),
+        // Spec 72: at trust Auto the run ends when the agent says so.
+        call("end_run", json!({})),
     ]
     .join("\n");
     let (session, outcome) =
@@ -714,8 +718,8 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
             .unwrap();
     assert_eq!(waited[0]["files"], json!(["feature.txt"]));
     let mut rest = main.as_str();
+    // Spec 72: at trust Auto a builder's changes come over without a begun run.
     for part in [
-        "so the run must have begun",
         "applied w1's changes to the project: feature.txt",
         "w1's changes are in the project already",
         "exited with 0",

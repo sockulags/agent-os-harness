@@ -396,9 +396,19 @@ pub fn preamble() -> String {
 - `gate.mjs resume --run R`: begin_stage with run R and the stage the run stands at; gate_status names it.\n\
 - `gate.mjs end`: end_run.\n\
 - `gate.mjs status`: gate_status.\n\
-Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. Your task list is your plan: keep it current, with your own task tool or with write_task_list when you have none. Before you delegate any worker other than a reader, show Lucas your plan with propose_plan and wait for his approval (unless gate.planFirst is off). To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Unless Lucas turned gate.orchestrateOnly off, you orchestrate: builders make the code changes, readers do the long reading, and you keep your own context short. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
+Files the skill names under skills/work/ (playbooks/, tools/, principles/, guides/, commands.md) are read with read_playbook, with the path relative to skills/work/. How much of the work skill's ceremony the gate requires depends on the thread's trust level, which Lucas picks in the composer; a line at the top of his message says which applies, and gate_status tells you at any time. To ask Lucas something, call ask_user with the choices in options and the one you recommend in recommended; if he has not answered in time, end your turn and his answer comes as his next message. Start helpers with delegate, not with a subagent tool of your own: Harness shows, gates and pays attention to its workers only. Workers ask Lucas their own questions. A refused edit or command comes with the reason; follow it rather than working around it.\n\n\
 The work skill follows, then Lucas's message."
     )
+}
+
+/// Spec 72: what the thread's trust level means for the work, told to the main agent when it
+/// first works and whenever it changes.
+pub fn trust_line(rules: bool) -> &'static str {
+    if rules {
+        "[Trust: Ask me. The gate holds the work skill's run rules: begin_stage before any change, the playbook steps in your task list, propose_plan and Lucas's approval before you delegate any worker but a reader, the code rule and the evidence report before the run ends. Every command and change waits for Lucas.]"
+    } else {
+        "[Trust: Auto or Full. The gate requires no run steps. Answer questions and make small changes yourself, directly. For larger work, use the playbooks that help, delegate to builders and readers, and show a plan with propose_plan when there are several steps; begin_stage, end_run and the evidence report are optional. At Auto, commands matching the confirm patterns (merge, deploy, force-push, deleting data, sending messages) wait for Lucas.]"
+    }
 }
 
 /// The main agent's MCP tools: the gate's, and those that run workers.
@@ -570,11 +580,18 @@ impl ToolHandler for ThreadTools {
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
                 let state = hub.state();
+                let evidence = project.join(crate::run_gate::EVIDENCE);
                 let outcome = match (&state.phase, &state.run) {
-                    (RunPhase::Begun, Some(run)) => {
-                        checks
-                            .run(name, &project.join(crate::run_gate::EVIDENCE).join(run))
-                            .await
+                    (RunPhase::Begun, Some(run)) => checks.run(name, &evidence.join(run)).await,
+                    // Spec 72: without the run rules a check needs no run; its output goes to
+                    // the evidence folder's own checks/.
+                    _ if !hub.run_rules() => {
+                        let _ = std::fs::create_dir_all(&evidence);
+                        let ignore = evidence.join(".gitignore");
+                        if !ignore.exists() {
+                            let _ = std::fs::write(&ignore, "*\n");
+                        }
+                        checks.run(name, &evidence).await
                     }
                     _ => ToolOutcome::refused(
                         "run_check saves its output in the run's evidence folder, so the run must have begun. Call begin_stage first.",
@@ -600,7 +617,7 @@ impl ToolHandler for ThreadTools {
                 return ToolOutcome::refused(reason);
             }
             // Accepting a builder's work changes the project, which the run must allow first.
-            if tool == "accept_worker" && hub.state().phase != RunPhase::Begun {
+            if tool == "accept_worker" && hub.run_rules() && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
                 hub.record(ThreadEvent::ToolUse {
                     tool,
@@ -863,6 +880,8 @@ pub struct ThreadSession {
     words_sent: Option<Instant>,
     /// The preamble and work skill, until the first message goes out.
     first_prompt: Option<String>,
+    /// Spec 72: whether the run rules held when the agent was last told (trust Ask me).
+    rules_told: Option<bool>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,
     /// The settings log's stamp when the settings were last read (spec 52).
@@ -1273,6 +1292,7 @@ impl ThreadSession {
             words: LiveSlot::default(),
             words_sent: None,
             first_prompt: None,
+            rules_told: None,
             running: Arc::default(),
             settings_access,
             settings_stamp,
@@ -1366,6 +1386,11 @@ impl ThreadSession {
             Some(first) => format!("{first}\n\n{asked}"),
             None => asked,
         };
+        let rules = self.hub.trust() == harness_contracts::Trust::Ask;
+        if self.rules_told != Some(rules) {
+            prompt = format!("{}\n\n{prompt}", trust_line(rules));
+            self.rules_told = Some(rules);
+        }
         let preferences = crate::preferences::read(&self.deps.home);
         if self.preferences_sent.as_ref() != Some(&preferences) {
             if let Some(text) = crate::preferences::for_prompt(&preferences) {
@@ -1810,6 +1835,7 @@ impl ThreadSession {
             text: message.to_owned(),
             attachments: attachments.clone(),
         })?;
+        self.hub.lucas_wrote();
         let mut prompt = first_prompt;
         // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
         let mut attached = attachments;

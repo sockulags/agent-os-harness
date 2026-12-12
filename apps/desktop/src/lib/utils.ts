@@ -1,6 +1,21 @@
 export { cn } from "cn"
 
 /** A provider id as people read it: `claude` becomes Claude. */
+/** Section names that do not read well spelled out from the key. */
+const SECTION_NAMES: Record<string, string> = { mcp: "MCP" };
+
+/** `maxParallel` reads as Max parallel. */
+export function settingWords(part: string): string {
+  if (SECTION_NAMES[part]) return SECTION_NAMES[part];
+  const spaced = part.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** Spec 72: `checks.commands.forms` reads as Checks · Commands · Forms. */
+export function settingName(key: string): string {
+  return key.split(".").map(settingWords).join(" · ");
+}
+
 export function providerName(id: string) {
   return id.charAt(0).toUpperCase() + id.slice(1);
 }

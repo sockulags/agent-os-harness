@@ -35,9 +35,9 @@ interface Props {
 }
 
 const TRUST: { value: Trust; label: string; note: string }[] = [
-  { value: "ask", label: "Ask me", note: "every change and every command waits for your yes" },
+  { value: "ask", label: "Ask me", note: "follows every Agent OS step, shows its plan first, and every change and command waits for your yes" },
   { value: "standard", label: "Auto", note: "runs on its own; only merge, deploy, force-push, deleting data or messages wait for your yes" },
-  { value: "full", label: "Full", note: "nothing waits; the run rules still hold" },
+  { value: "full", label: "Full", note: "nothing waits" },
 ];
 
 const chip = "font-normal data-popup-open:bg-muted";
