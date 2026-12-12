@@ -1,7 +1,7 @@
 ---
 id: 2026-12-harness
 status: draft
-rev: 1
+rev: 2
 supersedes: null
 ---
 
@@ -33,6 +33,9 @@ showed that text alone was not enough: without the hook, runs skipped the playbo
 - Performance first: Harness itself runs no Node processes.
 - Auto update from the first release, so he downloads the installer once.
 - agent-os stays its own project, updated on its own schedule. Harness reads it as it is.
+- (rev 2, 2026-12-12) To see what agents produce in the thread itself: coloured code, tables he
+  can copy, math, diagrams, charts and pages the agent draws, and files such as PDFs and CSVs,
+  without opening them elsewhere. He can mark up a picture and send it back.
 
 ## Not wanted
 
