@@ -1,4 +1,5 @@
 import { renderExample, visualThread } from "./fixtures/sample-visual";
+import type { QueueView } from "./contracts/QueueView";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
 import type { Role } from "./contracts/Role";
@@ -12,6 +13,7 @@ import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
+const previewQueues = new Map<string, QueueView>();
 const previewMemory = new Map<string, ProjectMemory>();
 const sampleRoutes = new Map<string, string>();
 const sampleHolds = new Set<string>();
@@ -54,6 +56,16 @@ export const previewApi: Api = {
     holdUpdates.forEach((refresh) => refresh(previewThread));
   },
   openThreadFolder: async () => undefined,
+  workQueue: async (id, action) => {
+    const queue: QueueView = previewQueues.get(id) ?? { token: "preview", state: "idle", maxParallel: 2, message: "", jobs: [] };
+    if (action.kind === "show") return queue;
+    const updated: QueueView = action.kind === "start" ? {
+      ...queue, state: "running", message: "Preview only",
+      jobs: action.tasks.map(task => ({ task, state: "waiting", worker: null, error: null })),
+    } : { ...queue, state: "revoked", jobs: queue.jobs.map(job => ({ ...job, state: "cancelled" })) };
+    previewQueues.set(id, updated);
+    return updated;
+  },
   checkpoints: async (_id, action) => ({
     points: ["20261213103000000-a-b", "20261213101000000-a-a"],
     diff: action.kind === "compare" && action.point !== action.latest ? "-const zip = Number(code);\n+const zip = code;" : "",

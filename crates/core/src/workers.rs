@@ -62,6 +62,7 @@ pub struct WorkerContext {
 }
 
 struct Entry {
+    permit: Option<crate::queue::Permit>,
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     /// The worker's agent process from its start to its end, for the resources page.
@@ -394,6 +395,21 @@ impl Workers {
         group: Option<String>,
         pick: Pick,
     ) -> Result<WorkerStatus, String> {
+        self.delegate_scoped(role, brief, title, group, pick, None)
+    }
+
+    pub(crate) fn delegate_scoped(
+        &self,
+        role: &str,
+        brief: &str,
+        title: Option<String>,
+        group: Option<String>,
+        pick: Pick,
+        permit: Option<crate::queue::Permit>,
+    ) -> Result<WorkerStatus, String> {
+        if permit.as_ref().is_some_and(|allowed| !allowed()) {
+            return Err("Queue approval expired.".into());
+        }
         let context = &self.0.context;
         let role = Role::from_name(role).ok_or_else(|| {
             format!("no role named `{role}`; roles are reader, builder, verifier, reviewer, judge")
@@ -437,6 +453,7 @@ impl Workers {
         self.table().insert(
             id.clone(),
             Entry {
+                permit: permit.clone(),
                 status: status.clone(),
                 live: None,
                 process: None,
@@ -472,6 +489,10 @@ impl Workers {
             let Ok(_slot) = slots.acquire_owned().await else {
                 return;
             };
+            if permit.as_ref().is_some_and(|allowed| !allowed()) {
+                workers.finish_now(&id, WorkerState::Stopped, "Queue approval expired.".into());
+                return;
+            }
             if workers.stopped_before_start(&id) {
                 return;
             }
@@ -575,13 +596,15 @@ impl Workers {
         let record = Arc::clone(&context.record);
         let worker = id.to_owned();
         let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
-        let gate = WorkerGate::new(
+        let permit = self.table().get(id).and_then(|entry| entry.permit.clone());
+        let mut gate = WorkerGate::new(
             assignment.role,
             &context.project,
             cwd,
             &settings,
             Arc::clone(&tagged),
         )?;
+        gate.permit = permit.clone();
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
@@ -608,10 +631,12 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
-            servers.extend(crate::mcp::extra_servers(
-                &settings.mcp_servers,
-                assignment.role.into(),
-            )?);
+            if permit.is_none() {
+                servers.extend(crate::mcp::extra_servers(
+                    &settings.mcp_servers,
+                    assignment.role.into(),
+                )?);
+            }
             let created = agent
                 .new_session(cwd, servers)
                 .await
@@ -679,6 +704,9 @@ impl Workers {
             let mut text = prompt.to_owned();
             let response = loop {
                 let response = {
+                if permit.as_ref().is_some_and(|allowed| !allowed()) {
+                    return Err("Queue approval expired.".into());
+                }
                 let prompt_call = agent.prompt(&session, &text);
                 tokio::pin!(prompt_call);
                 loop {
@@ -918,6 +946,9 @@ impl Workers {
                 "{id} has finished; run its task again to give it new words"
             ));
         }
+        if entry.permit.is_some() {
+            return Err("Revoke the queue and approve a new brief to change this task.".into());
+        }
         entry.messages.push(text.to_owned());
         if entry.status.state == WorkerState::Running {
             entry.message_signal.notify_one();
@@ -928,6 +959,13 @@ impl Workers {
     /// Spec 71: Lucas runs a worker's task again, on `model` or the role's. A worker still
     /// running stops; its report names the new one, so the main agent follows it.
     pub fn restart(&self, id: &str, model: Option<String>) -> Result<WorkerStatus, String> {
+        if self
+            .table()
+            .get(id)
+            .is_some_and(|entry| entry.permit.is_some())
+        {
+            return Err("Approve a new queue before repeating this task.".into());
+        }
         let (task, previous) = self
             .table()
             .get(id)
@@ -1295,6 +1333,7 @@ fn plain<T: serde::Serialize>(value: &T) -> String {
 
 /// Spec 37 and 38: what a worker may change and run.
 struct WorkerGate {
+    permit: Option<crate::queue::Permit>,
     role: Role,
     evidence: PathBuf,
     /// Where the worker works: a builder's worktree, else the project.
@@ -1326,6 +1365,7 @@ impl WorkerGate {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             role,
+            permit: None,
             evidence: real(&project.join(EVIDENCE)),
             cwd: real(cwd),
             refuse,
@@ -1393,6 +1433,19 @@ impl WorkerGate {
 
 impl Gate for WorkerGate {
     fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
+        if let Some(allowed) = &self.permit {
+            let denied = !allowed()
+                || matches!(&request, GateRequest::Permission(req)
+                if !matches!(req.tool_call.fields.kind, Some(acp::ToolKind::Read | acp::ToolKind::Search | acp::ToolKind::Edit)));
+            if denied {
+                let decision = self.decide(
+                    "queue",
+                    "worker action",
+                    Some("Outside the approved queue actions.".into()),
+                );
+                return Box::pin(async move { decision });
+            }
+        }
         let decision = match request {
             GateRequest::ReadFile { .. } => GateDecision::Allow,
             GateRequest::WriteFile { path, .. } => {
@@ -1524,6 +1577,7 @@ mod tests {
         workers.table().insert(
             "w1".into(),
             Entry {
+                permit: None,
                 status: WorkerStatus {
                     routing_reason: None,
                     id: "w1".into(),

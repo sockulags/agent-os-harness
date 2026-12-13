@@ -185,6 +185,7 @@ pub fn run() {
             project::override_route,
             threads::thread_view,
             threads::thread_review,
+            threads::work_queue,
             threads::checkpoints,
             threads::conflicts,
             threads::project_memory,

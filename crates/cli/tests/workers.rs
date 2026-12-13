@@ -452,6 +452,53 @@ async fn a_task_route_and_its_reason_survive_ledger_replay() {
 }
 
 #[tokio::test]
+async fn approved_queue_runs_each_reader_once_and_never_replays_an_approval() {
+    use harness_contracts::{QueueAction, QueueState, QueueTask};
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let script = [
+        "plan: playbooks/feature.md".to_owned(),
+        call("begin_stage", json!({"journey":"something-new","stage":"feature","run":"q1","check":"two ordered reports"})),
+    ].join("\n");
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
+        .await
+        .unwrap();
+    let workers = session.workers().clone();
+    let queue = Arc::new(harness_core::queue::Queue::new(1));
+    let task = |after, brief: &str| QueueTask {
+        after,
+        brief: brief.into(),
+        role: Role::Reader,
+    };
+    let action = QueueAction::Start {
+        token: queue.view().token,
+        minutes: 1,
+        parallel: 1,
+        tasks: vec![
+            task(None, "say first report"),
+            task(Some(0), "say second report"),
+        ],
+    };
+    let (_, finished) = queue
+        .start(action.clone(), workers.clone(), session.hub().clone())
+        .unwrap();
+    finished.await.unwrap();
+    assert_eq!(queue.view().state, QueueState::Finished);
+    let reports = workers.all();
+    assert_eq!(reports.len(), 2);
+    assert_eq!(reports[0].report.as_deref(), Some("first report"));
+    assert_eq!(reports[1].report.as_deref(), Some("second report"));
+    assert!(workers.restart(&reports[0].id, None).is_err());
+    assert!(
+        queue
+            .start(action, workers.clone(), session.hub().clone())
+            .is_err()
+    );
+    assert_eq!(workers.all().len(), 2);
+    session.close().await;
+}
+
+#[tokio::test]
 async fn a_reader_gets_the_beta_rules_and_reports_back() {
     let world = World::new();
     let deps = world

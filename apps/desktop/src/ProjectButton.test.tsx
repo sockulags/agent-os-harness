@@ -56,6 +56,27 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
+  it("requires explicit approval of the queue and supports revocation", async () => {
+    const initial = { token: "run-token", state: "idle", jobs: [], maxParallel: 2, message: "" };
+    const workQueue = vi.fn().mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce({ ...initial, state: "running" })
+      .mockResolvedValueOnce({ ...initial, state: "revoked" });
+    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), workQueue }} meta={SAMPLE_META} />);
+    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Work queue" }));
+    fireEvent.change(await screen.findByLabelText("Task 1"), { target: { value: "Inspect the forms" } });
+    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "20" } });
+    expect(workQueue).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Approve and start" }));
+    expect(workQueue).toHaveBeenCalledWith(SAMPLE_META.id, {
+      kind: "start", token: "run-token", minutes: 20, parallel: 1,
+      tasks: [{ brief: "Inspect the forms", role: "reader", after: null }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke and stop" }));
+    expect(await screen.findByText("revoked")).toBeTruthy();
+    expect(workQueue).toHaveBeenLastCalledWith(SAMPLE_META.id, { kind: "revoke", token: "run-token" });
+  });
+
   it("explains the model recommendation without changing the selected route", async () => {
     const data = context(null);
     const route = data.routes[0];

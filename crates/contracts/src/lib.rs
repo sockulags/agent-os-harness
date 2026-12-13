@@ -49,6 +49,74 @@ pub struct CheckpointView {
     pub folder: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueTask {
+    pub brief: String,
+    pub role: Role,
+    pub after: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum QueueAction {
+    Show,
+    Start {
+        token: String,
+        minutes: u32,
+        parallel: u32,
+        tasks: Vec<QueueTask>,
+    },
+    Revoke {
+        token: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum QueueState {
+    Idle,
+    Running,
+    Revoked,
+    Expired,
+    Finished,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum JobState {
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    Blocked,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueJob {
+    pub task: QueueTask,
+    pub state: JobState,
+    pub worker: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueView {
+    pub token: String,
+    pub state: QueueState,
+    pub jobs: Vec<QueueJob>,
+    pub max_parallel: u32,
+    pub message: String,
+}
+
 /// How to start one provider's ACP agent. Only the command line is provider specific.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
