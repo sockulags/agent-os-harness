@@ -796,3 +796,42 @@ Deliver in order. Phase one covers U61 through U64, phase two U65 through U68 an
 - [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
 - [ ] Schedule approved work within time, resource, concurrency and action limits.
 - [ ] Replay expiry, restart, blocked dependencies and revocation. No duplicate starts or unauthorized actions occur.
+
+### U60 Stop a blocked turn and request independent review
+
+Outcome: spec 84 and 85. Show why a run cannot finish and let Harness arrange the review.
+Boundaries: the existing run gate, desktop thread, ledger and ACP reviewer. No remote approval,
+merge or change to provider configuration.
+Acceptance: stop without a retry loop or completion. A review starts once, in its own session,
+and can be requested again after failure or restart. Only current verified evidence can finish.
+Ground truth: repository checks including the scripted blocked review, old thread recovery,
+documented obstacle and desktop action tests.
+Dependencies: U59.
+
+### U64 Preserve verified provider choices during sync
+
+Outcome: spec 80 and 81. A failed manual check leaves another verified version available.
+Boundaries: provider history, probe identity, npm version selection and desktop sync.
+Acceptance: require an exact three part npm version to pin or restore. Recheck reports without
+a matching launch identity. Explicit sync reads the current configuration without a restart.
+Ground truth: repository checks and the versions, adapters, sync_reloads and scripted ACP tests.
+Dependencies: U58.
+
+### U71 Continue after independent review
+
+Outcome: spec 86 and 87. Resolve required findings and verify the current unit automatically.
+Boundaries: Harness review routing, gate, thread controls, evidence scope and web links.
+Acceptance: P1 and P2 return to the lead for correction and fresh review. P3 is report only.
+Never replay a stale report. Open pull requests in the system browser from either thread link.
+Ground truth: repository checks including the scripted review cycle, legacy refresh, priority
+classification, system link validation and desktop link tests.
+Dependencies: U60.
+
+### U72 Check the resolved adapter launch
+
+Outcome: spec 80 and 81. Use only a probe that matches the executable and arguments a session starts.
+Boundaries: saved provider history, desktop provider selection and explicit sync.
+Acceptance: installing the same version under Node requires a fresh check when the previous
+approval was for npx. Preserve the selected version during verification.
+Ground truth: repository checks and the restart, installation and version selection tests.
+Dependencies: U64.

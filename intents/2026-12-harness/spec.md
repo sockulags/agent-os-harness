@@ -607,6 +607,25 @@ settings page, and every change can be undone.
     checkout and leave integration to the user. Refuse overlapping work without Git and
     never silently relocate an existing conversation. Scratch directories are independent.
 
+84. A current report with an INCONCLUSIVE claim, a concrete missing reason and a valid
+    treatment can stop a turn as blocked. Show the obstacle in the thread and keep the run
+    open. Refuse completion until every check is verified. Missing, stale or failed evidence
+    still needs correction.
+85. Harness starts one independent reviewer when required by the gate or a documented
+    pending review. Use the existing reviewer route, plan permissions and a new ACP session
+    without the lead transcript. Preserve the findings through restart. Offer Start review,
+    a link to the reported GitHub pull request when known and a way to continue with findings.
+    A report alone never grants approval. Recheck the checkout and evidence before completion.
+
+86. In the desktop app return required P1 and P2 corrections to the lead, then review the
+    changed checkout with a fresh reviewer. Continue automatically after a clear review.
+    Report P3 findings without requiring edits, approval or another review. Respect stops,
+    holds, provider restrictions and existing permissions. Do not retry an unchanged failure
+    indefinitely. A review concerns the current unit and its checks, excluding deferred work.
+87. On opening a thread with an unresolved pre-upgrade change request, refresh that review
+    once against the current scope. Never invent a user message. Both the review card and
+    message links open web addresses in the default browser.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.

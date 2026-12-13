@@ -9,6 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 
 const sections = {
   waiting: "Waiting for you",
+  blocked: "Blocked",
   stuck: "Needs attention",
   running: "In progress",
   done: "Done",

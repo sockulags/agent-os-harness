@@ -80,6 +80,7 @@ fn a_working_agent_passes_all_nine_checks() {
     let fake = report(&matrix, "fake");
 
     assert_eq!(fake.status, ProviderStatus::Ready);
+    assert!(fake.launch_id.is_some());
     for id in CheckId::ALL {
         assert_eq!(
             status(fake, id),

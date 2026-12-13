@@ -2,6 +2,7 @@
 //! `~/.harness/adapters` and started with Node directly. `npx` resolves the package on every
 //! start, which costs seconds per agent on Windows and needs the network.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -19,10 +20,14 @@ pub fn npm_package(provider: &ProviderDefinition) -> Option<(String, String)> {
     let spec = provider.args.iter().find(|arg| !arg.starts_with('-'))?;
     let at = spec.rfind('@').filter(|at| *at > 0)?;
     let (package, version) = (&spec[..at], &spec[at + 1..]);
-    let exact = !version.is_empty()
-        && version
-            .split('.')
-            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()));
+    let mut parts = version.split('.');
+    let exact = (0..3).all(|_| {
+        parts.next().is_some_and(|part| {
+            !part.is_empty()
+                && (part == "0" || !part.starts_with('0'))
+                && part.bytes().all(|c| c.is_ascii_digit())
+        })
+    }) && parts.next().is_none();
     exact.then(|| (package.to_owned(), version.to_owned()))
 }
 
@@ -126,13 +131,37 @@ pub fn install(home: &Path, package: &str, version: &str) -> Result<PathBuf, Str
 
 /// Installs the npm adapters that are not installed yet. Run it off the UI thread: npm takes a
 /// while. A provider whose install fails keeps starting through npx.
-pub fn install_missing(home: &Path, providers: &[ProviderDefinition]) -> Vec<String> {
-    providers
-        .iter()
-        .filter_map(npm_package)
-        .filter(|(package, version)| entry(home, package, version).is_none())
-        .filter_map(|(package, version)| install(home, &package, &version).err())
-        .collect()
+pub fn install_missing(
+    home: &Path,
+    providers: &[ProviderDefinition],
+    mut install_one: impl FnMut(&Path, &str, &str) -> Result<PathBuf, String>,
+    mut installed: impl FnMut(String),
+) -> Vec<String> {
+    let mut providers_by_adapter: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for provider in providers {
+        if let Some(adapter) = npm_package(provider) {
+            providers_by_adapter
+                .entry(adapter)
+                .or_default()
+                .insert(&provider.id);
+        }
+    }
+
+    let mut problems = Vec::new();
+    for ((package, version), ids) in providers_by_adapter {
+        if entry(home, &package, &version).is_some() {
+            continue;
+        }
+        match install_one(home, &package, &version) {
+            Ok(_) => {
+                for id in ids {
+                    installed(id.clone());
+                }
+            }
+            Err(error) => problems.push(error),
+        }
+    }
+    problems
 }
 
 #[cfg(test)]
@@ -150,6 +179,26 @@ mod tests {
     }
 
     #[test]
+    fn installation_notifies_each_provider_once_and_only_for_its_successful_version() {
+        let home = tempfile::tempdir().unwrap();
+        let first = npx("@scope/adapter@1.2.3");
+        let mut other = npx("@scope/adapter@1.2.4");
+        other.id = "other".into();
+        let mut notified = Vec::new();
+        let errors = install_missing(
+            home.path(),
+            &[first.clone(), first, other.clone(), other],
+            |home, package, version| match version {
+                "1.2.3" => Ok(folder(home, package, version)),
+                _ => Err(format!("failed {version}")),
+            },
+            |id| notified.push(id),
+        );
+        assert_eq!(notified, ["claude"]);
+        assert_eq!(errors, ["failed 1.2.4"]);
+    }
+
+    #[test]
     fn only_exact_npx_packages_are_installed() {
         assert_eq!(
             npm_package(&npx("@agentclientprotocol/claude-agent-acp@0.115.1")),
@@ -158,7 +207,9 @@ mod tests {
                 "0.115.1".into()
             ))
         );
-        assert_eq!(npm_package(&npx("@scope/thing@latest")), None);
+        for version in ["1", "1.2", "1.2.3.4", "1.2.03", "1.2.x", "^1.2.3", "latest"] {
+            assert_eq!(npm_package(&npx(&format!("@scope/thing@{version}"))), None);
+        }
         assert_eq!(npm_package(&npx("@scope/thing")), None);
         let agy = ProviderDefinition {
             command: "agy".into(),

@@ -49,6 +49,7 @@ export interface Api {
   pauseThread?(id: string): Promise<void>;
   resumeThread?(id: string, guidance: string): Promise<void>;
   undoBuilder?(id: string, worker: string): Promise<void>;
+  openWebLink?(url: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
   workQueue?(id: string, action: QueueAction): Promise<QueueView>;
@@ -104,6 +105,7 @@ export interface Api {
   /** Spec 71: Lucas's words for one worker. */
   messageWorker(id: string, worker: string, text: string): Promise<void>;
   /** Spec 71: runs a worker's task again, on another model or the role's. */
+  startReview?(id: string): Promise<void>;
   restartWorker(id: string, worker: string, model: string | null): Promise<void>;
   /** Spec 71: the main agent goes on in a fresh session. */
   compactThread(id: string): Promise<void>;
@@ -167,6 +169,7 @@ export const tauriApi: Api = {
   pauseThread: (id) => call<void>("pause_thread", { id }),
   resumeThread: (id, guidance) => call<void>("resume_thread", { id, guidance }),
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
+  openWebLink: (url) => call<void>("open_web_link", { url }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
   workQueue: (id, action) => call<QueueView>("work_queue", { id, action }),
@@ -208,6 +211,7 @@ export const tauriApi: Api = {
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),
+  startReview: (id) => call<void>("start_review", { id }),
   restartWorker: (id, worker, model) => call<void>("restart_worker", { id, worker, model }),
   compactThread: (id) => call<void>("compact_thread", { id }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),

@@ -250,7 +250,7 @@ function AdapterVersions({ versions, busy, onChange }: {
             </div>
             {v.problem && <ErrorText>{v.problem}</ErrorText>}
           </div>
-          {v.canPin && <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(v.provider, v.pinned ? "unpin" : "pin")}>{v.pinned ? "Unpin" : "Pin"}</Button>}
+          {(v.canPin || v.pinned) && <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(v.provider, v.pinned ? "unpin" : "pin")}>{v.pinned ? "Unpin" : "Pin"}</Button>}
           {v.previous && <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(v.provider, "rollback")}>Roll back to {v.previous}</Button>}
           {v.state === "verified" && !v.pinned && <Button size="sm" disabled={busy} onClick={() => onChange(v.provider, "activate")}>Use {v.target}</Button>}
           <Button size="sm" variant="outline" disabled={busy || v.pinned} aria-label={`Sync ${providerName(v.provider)}`} onClick={() => onChange(v.provider, "sync")}>Sync</Button>

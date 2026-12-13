@@ -53,7 +53,7 @@ interface Props {
 }
 
 const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
-  { label: "Waiting for you", statuses: ["waiting", "stuck"] },
+  { label: "Waiting for you", statuses: ["waiting", "blocked", "stuck"] },
   { label: "In progress", statuses: ["running"] },
   { label: "Done", statuses: ["done"] },
 ];
@@ -86,13 +86,13 @@ function Mark({ row }: { row: ThreadRow }) {
   return (
     <span
       role="img"
-      aria-label={stuck ? "stuck" : `${row.questions} ${row.questions === 1 ? "question" : "questions"}`}
+      aria-label={row.status === "blocked" ? "verification blocked" : stuck ? "stuck" : `${row.questions} ${row.questions === 1 ? "question" : "questions"}`}
       className={cn(
         "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] font-semibold",
         stuck ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
       )}
     >
-      {stuck ? "!" : row.questions}
+      {stuck || row.status === "blocked" ? "!" : row.questions}
     </span>
   );
 }
@@ -139,7 +139,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = menuItems(row, actions, () => setRenaming(true));
-  const attention = row.status === "waiting" || row.status === "stuck";
+  const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const project = row.meta.project ? folderName(row.meta.project) : "No project";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   return (

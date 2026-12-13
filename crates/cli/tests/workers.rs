@@ -29,6 +29,7 @@ fn fake(id: &str, state: &Path) -> ProviderDefinition {
 fn ready(provider: &str) -> ProviderReport {
     ProviderReport {
         provider: provider.into(),
+        launch_id: None,
         command: String::new(),
         status: ProviderStatus::Ready,
         status_detail: String::new(),
@@ -1543,6 +1544,270 @@ async fn reopened_review_excludes_the_provider_that_started_a_reassigned_builder
         .unwrap_err();
     assert!(refused.contains("may not run on other"), "{refused}");
     reopened.close().await;
+}
+
+#[tokio::test]
+async fn review_cycle_fixes_required_findings_then_continues_without_a_user_message() {
+    for (finding, count) in [
+        ("P1. Broken save", 2),
+        ("P2. Wrong output", 2),
+        ("P3. Optional polish", 1),
+        ("CHANGES_REQUESTED", 2),
+        ("P2. Already fixed before delivery", 2),
+    ] {
+        let world = World::new();
+        let mut deps = world
+            .harness(|settings| {
+                settings.roles.reviewer = Some(RoleSetting {
+                    provider: Some("other".into()),
+                    model: None,
+                });
+            })
+            .await;
+        let verified = json!({
+            "claims":[{"claim":"Independent review of the save path","check":"save and reload","verdict":"VERIFIED","treatment":{"text":"result.txt"}}],
+            "review":{"mode":"independent","result":"reviewed the corrected save path"}
+        });
+        let finish = format!(
+            "Create a file named .agent-os/evidence/sync/result.txt containing exactly the text: passed\nCreate a file named .agent-os/evidence/sync/evidence.json containing exactly the text: {verified}\nCreate a file named .agent-os/evidence/sync/summary.md containing exactly the text: verified\n{}",
+            call("end_run", json!({}))
+        );
+        deps.providers[0].env.insert("FAKE_ACP_SCRIPTS".into(),json!([
+            {"contains":"Fix every P1 and P2 finding","reply":"Create a file named repaired.txt containing exactly the text: corrected"},
+            {"contains":"No required fixes remain","reply":finish}
+        ]).to_string());
+        deps.providers[1].env.insert("FAKE_ACP_SCRIPTS".into(),json!([
+            {"contains":"Independently review HEAD","exists":"repaired.txt","reply":"say P3. Polish after repair"},
+            {"contains":"Independently review HEAD","reply":format!("say {finding}")}
+        ]).to_string());
+        let script = call(
+            "begin_stage",
+            json!({"journey":"something-new","stage":"feature","run":"sync","check":"Save and reload"}),
+        );
+        let (mut session, _) =
+            ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+                .await
+                .unwrap();
+        std::fs::write(world.project.join("README.md"), "changed").unwrap();
+        let folder = world.project.join(".agent-os/evidence/sync");
+        let mut pending = verified.clone();
+        pending["claims"][0]["verdict"] = json!("INCONCLUSIVE");
+        pending["claims"][0]["missing"] = json!("Review pending");
+        std::fs::write(folder.join("result.txt"), "await review").unwrap();
+        std::fs::write(folder.join("evidence.json"), pending.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "pending").unwrap();
+        session.send(&call("end_run", json!({}))).await.unwrap();
+        let stale = finding.contains("Already fixed");
+        if stale {
+            session.workers().wait(&["w1".into()]).await;
+            std::fs::write(world.project.join("repaired.txt"), "already fixed").unwrap();
+        }
+        session
+            .follow_reviews(&std::sync::atomic::AtomicBool::new(false))
+            .await;
+        let view = session.view().unwrap();
+        assert_eq!(
+            view.run.phase,
+            harness_contracts::RunPhase::Ended,
+            "{finding}: {:?} {:?}",
+            view.run.quality_issue,
+            view.workers.iter().map(|w| &w.report).collect::<Vec<_>>()
+        );
+        assert_eq!(view.workers.len(), count);
+        if stale {
+            assert_eq!(
+                std::fs::read_to_string(world.project.join("repaired.txt")).unwrap(),
+                "already fixed"
+            );
+        }
+        assert!(
+            view.workers
+                .iter()
+                .all(|worker| worker.role == Role::Reviewer)
+        );
+        assert_eq!(world.project.join("repaired.txt").exists(), count == 2);
+        if count == 2 {
+            assert_ne!(view.workers[0].id, view.workers[1].id);
+            assert!(
+                view.workers[1]
+                    .report
+                    .as_deref()
+                    .unwrap()
+                    .contains("Polish after repair")
+            );
+        }
+        let user_messages = world
+            .entries(&session)
+            .iter()
+            .filter(|e| matches!(e.event, ThreadEvent::UserMessage { .. }) && e.worker.is_none())
+            .count();
+        assert_eq!(user_messages, 2);
+        session.close().await;
+    }
+}
+
+#[tokio::test]
+async fn blocked_review_starts_once_and_survives_restart_without_approval() {
+    let world = World::new();
+    let deps = world
+        .harness(|settings| {
+            settings.roles.reviewer = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: None,
+            });
+        })
+        .await;
+    let script = call(
+        "begin_stage",
+        json!({"journey":"something-new","stage":"feature","run":"sync","check":"Versions survive restart"}),
+    );
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    let id = session.id();
+    let folder = world.project.join(".agent-os/evidence/sync");
+    std::fs::write(world.project.join("README.md"), "changed").unwrap();
+    let mut report = json!({
+        "claims":[{"claim":"Independent review has approved the versions","check":"check review",
+        "verdict":"INCONCLUSIVE","missing":"No review yet","treatment":{"text":"review.txt"}}],
+        "review":{"mode":"self","result":"checked locally"}
+    });
+    let save = |report: &Value| {
+        std::fs::write(folder.join("review.txt"), "observations").unwrap();
+        std::fs::write(folder.join("evidence.json"), report.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "Version check").unwrap();
+    };
+    save(&report);
+    let message = format!(
+        "{}\nsay https://github.com/example/project/pull/106",
+        call("end_run", json!({}))
+    );
+    let outcome = session.send(&message).await.unwrap();
+    assert!(
+        outcome
+            .missing
+            .as_deref()
+            .is_some_and(|text| text.contains("No review yet")),
+        "{:?}",
+        outcome.missing
+    );
+    let status = session
+        .workers()
+        .wait(&["w1".into()])
+        .await
+        .remove(0)
+        .unwrap();
+    assert_eq!(status.role, Role::Reviewer);
+    assert_eq!(status.provider, "other");
+    assert_eq!(status.state, WorkerState::Done);
+    assert!(status.report.unwrap().contains("Versions survive restart"));
+    let entries = world.entries(&session);
+    assert!(!entries.iter().any(|e| matches!(
+        e.event,
+        ThreadEvent::RunEnded { .. }
+            | ThreadEvent::Gate {
+                decision: Decision::Refused,
+                ..
+            }
+    )));
+    assert_eq!(
+        harness_core::sidebar::row(session.view().unwrap().meta, &entries, 0, false, "").status,
+        harness_contracts::ThreadStatus::Blocked
+    );
+    session.close().await;
+
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
+    let view = session.view().unwrap();
+    let block = view.run.blocked.unwrap();
+    assert_eq!(
+        block.pull_request.as_deref(),
+        Some("https://github.com/example/project/pull/106")
+    );
+    assert_eq!(block.review_state, Some(WorkerState::Done));
+    assert_ne!(view.run.phase, harness_contracts::RunPhase::Ended);
+    assert!(
+        session
+            .send("say read findings")
+            .await
+            .unwrap()
+            .missing
+            .is_some()
+    );
+    assert!(session.workers().all().is_empty());
+    report["claims"][0]["verdict"] = json!("VERIFIED");
+    report["review"] = json!({"mode":"independent","result":"checked the restart path"});
+    save(&report);
+    let outcome = session.send(&call("end_run", json!({}))).await.unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(
+        session.view().unwrap().run.phase,
+        harness_contracts::RunPhase::Ended
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn blocked_review_from_an_older_thread_can_be_started_without_a_new_main_turn() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let project = world.project.to_string_lossy();
+    let mut thread = deps.store().create("work", "fake", Some(&project)).unwrap();
+    let id = thread.meta().id.clone();
+    let folder = world.project.join(".agent-os/evidence/sync");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("evidence.json"),
+        json!({"claims":[{}, {}, {}, {
+            "claim":"Independent review has approved the shared contracts.",
+            "verdict":"INCONCLUSIVE","missing":"No approval yet."
+        }]})
+        .to_string(),
+    )
+    .unwrap();
+    let reason = "This run changed files and has no current evidence report. Claim 4 is not verified. Resolve the cause.";
+    thread
+        .save_run_state(&harness_contracts::RunState {
+            phase: harness_contracts::RunPhase::Begun,
+            run: Some("sync".into()),
+            quality_issue: Some(reason.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    thread
+        .append(ThreadEvent::Gate {
+            rule: "turn-end".into(),
+            subject: "turn end".into(),
+            decision: Decision::Refused,
+            reason: reason.into(),
+        })
+        .unwrap();
+    drop(thread);
+    let view = harness_core::session::stored_view(&deps, &id).unwrap();
+    assert!(view.run.blocked.unwrap().needs_review);
+    assert!(
+        !view
+            .items
+            .iter()
+            .any(|item| matches!(item, harness_contracts::ThreadItem::Gate { .. }))
+    );
+    let mut session = ThreadSession::open(deps, &id).unwrap();
+    session.start_review().unwrap();
+    assert_eq!(
+        session
+            .workers()
+            .wait(&["w1".into()])
+            .await
+            .remove(0)
+            .unwrap()
+            .role,
+        Role::Reviewer
+    );
+    assert_ne!(
+        session.view().unwrap().run.phase,
+        harness_contracts::RunPhase::Ended
+    );
+    session.close().await;
 }
 
 #[tokio::test]

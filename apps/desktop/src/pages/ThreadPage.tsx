@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -45,6 +45,7 @@ interface Props {
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
+  onStartReview?(): Promise<void>;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   onSend(message: string, attachments: MediaFile[], other?: boolean): void | Promise<boolean>;
@@ -741,6 +742,7 @@ export function ThreadPage({
   view,
   onReview,
   onArtifact,
+  onStartReview,
   onSend,
   onAttach,
   media,
@@ -823,6 +825,17 @@ export function ThreadPage({
     });
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
+  const block = view.run.blocked;
+  const [startingReview, setStartingReview] = useState(false);
+  const refreshed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!block?.refreshReview || !block.worker || !onStartReview || held || view.turnRunning || refreshed.current === block.worker) return;
+    refreshed.current = block.worker;
+    setStartingReview(true);
+    void onStartReview().finally(() => setStartingReview(false));
+  }, [block, held, onStartReview, view.turnRunning]);
+  const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
+  const reviewed = !block?.refreshReview && block?.reviewState === "done";
   const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
@@ -838,7 +851,7 @@ export function ThreadPage({
     setShowJump(false);
   };
   // New entries arrive at the bottom; keep them in sight, unless Lucas has scrolled up to read.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (atBottom.current) toBottom();
   }, [view.items.length, view.queued.length]);
   // Images load after their message is in place and make it taller.
@@ -941,7 +954,7 @@ export function ThreadPage({
                   Try again
                 </Button>
               )}
-              {view.interrupted && !view.turnRunning && !held && (
+              {view.interrupted && !block && !view.turnRunning && !held && (
                 // Spec 71: Harness closed mid-turn; Continue picks the work up.
                 <div className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="status" aria-label="Interrupted">
                   <span className="min-w-0 flex-1 text-muted-foreground">Harness closed before this turn finished.</span>
@@ -951,7 +964,35 @@ export function ThreadPage({
                   </Button>
                 </div>
               )}
-              {!view.turnRunning && onRerun && view.items.some((item) => item.type === "turn") && (
+              {block && !view.turnRunning && (
+                <section role="status" aria-label="Run blocked" className="rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+                  <h3 className="font-medium">
+                    {reviewing ? "Independent review in progress" : reviewed ? "Review returned" : block.needsReview ? "Waiting for review" : "Verification blocked"}
+                  </h3>
+                  <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
+                    {reviewing ? "The reviewer is checking the changes in a separate session." : block.reason}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {block.needsReview && !reviewing && !held && onStartReview && (
+                      <Button size="sm" variant="outline" disabled={startingReview} onClick={() => {
+                        setStartingReview(true);
+                        void onStartReview().finally(() => setStartingReview(false));
+                      }}>
+                        {reviewed ? "Review again" : "Start review"}
+                      </Button>
+                    )}
+                    {reviewed && !held && (
+                      <Button size="sm" onClick={() => onSend("Fix all P1 and P2 findings, report P3 only, then refresh the evidence and continue.", [])}>
+                        Continue with findings
+                      </Button>
+                    )}
+                    {block.pullRequest && (
+                      <a className="text-primary underline-offset-4 hover:underline" href={block.pullRequest} target="_blank" rel="noreferrer">View PR</a>
+                    )}
+                  </div>
+                </section>
+              )}
+              {!block && !view.turnRunning && onRerun && view.items.some((item) => item.type === "turn") && (
                 // Spec 70: the same work again in a fresh thread, for runs Lucas repeats.
                 <Button variant="ghost" size="xs" className="-mt-1 w-fit text-muted-foreground" onClick={onRerun} title="A new thread with the same project and first message">
                   <IconRepeat data-icon="inline-start" />

@@ -20,6 +20,80 @@ use crate::run_gate::EVIDENCE;
 // A ceiling on each untrusted file or process response, including when it grows while read.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReviewAction {
+    Fix,
+    Proceed,
+    Unclassified,
+}
+
+/// Accept both the reviewer format and older numbered Markdown findings.
+/// Severity labels in prose or examples do not identify a finding.
+pub(crate) fn action(report: &str) -> ReviewAction {
+    static LABEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^\s*(?:[-*+]|\d+[.)])?\s*[*#_\x60\[ |]*P([0-3])\b").unwrap()
+    });
+    let mut minor = false;
+    let mut code = false;
+    for line in report.lines() {
+        if line.trim_start().starts_with("```") {
+            code = !code;
+            continue;
+        }
+        if !code && let Some(label) = LABEL.captures(line) {
+            if &label[1] != "3" {
+                return ReviewAction::Fix;
+            }
+            minor = true;
+        }
+    }
+    let status = report
+        .trim()
+        .lines()
+        .next_back()
+        .unwrap_or_default()
+        .trim_matches(|c: char| !c.is_ascii_alphanumeric())
+        .to_ascii_uppercase()
+        .replace([' ', '-'], "_");
+    match status.as_str() {
+        "INCONCLUSIVE" | "BLOCKED" => ReviewAction::Unclassified,
+        "APPROVED" | "APPROVE" | "NO_FINDINGS" => ReviewAction::Proceed,
+        "CHANGES_REQUESTED" | "CHANGES_NEEDED" if !minor => ReviewAction::Fix,
+        _ if minor => ReviewAction::Proceed,
+        _ => ReviewAction::Unclassified,
+    }
+}
+
+#[cfg(test)]
+mod priority_tests {
+    use super::*;
+    #[test]
+    fn priorities_override_the_summary_and_ignore_prose() {
+        for label in [
+            "1. **P1. Bug**",
+            "2) [P2] Bug",
+            "- P0: unsafe",
+            "### P2 broken",
+            "| P1 | stale |",
+        ] {
+            assert_eq!(
+                action(&format!("{label}\nP3: polish\nAPPROVED")),
+                ReviewAction::Fix
+            );
+        }
+        assert_eq!(
+            action("No P1 or P2 findings.\n**APPROVED**"),
+            ReviewAction::Proceed
+        );
+        assert_eq!(
+            action("3. **P3. Optional**\nCHANGES_REQUESTED"),
+            ReviewAction::Proceed
+        );
+        assert_eq!(action("No result yet"), ReviewAction::Unclassified);
+        assert_eq!(action("CHANGES_REQUESTED"), ReviewAction::Fix);
+    }
+}
+
 fn valid_run(run: &str) -> bool {
     !run.is_empty()
         && run

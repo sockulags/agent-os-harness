@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never, overrides: Partial<Api> = {}): Api {
@@ -80,6 +81,33 @@ const providers = { kind: "providers" } as const;
 
 afterEach(cleanup);
 
+it("keeps the previous thread visible but inactive until the latest selection loads", async () => {
+  let open!: (id: string) => void;
+  const loads = new Map<string, () => void>();
+  const client = api(SAMPLE_MATRIX, {
+    onOpenThread: (listener) => {
+      open = listener;
+      return () => undefined;
+    },
+    threadView: (id) => new Promise(resolve => {
+      loads.set(id, () => resolve({ ...SAMPLE_THREAD, meta: { ...SAMPLE_THREAD.meta, id, title: id } }));
+    }),
+  });
+  render(<App api={client} initial={{ kind: "thread", id: "first" }} />);
+  await act(async () => loads.get("first")!());
+  const main = screen.getByRole("main");
+  expect(main.classList.contains("overflow-hidden")).toBe(true);
+  const title = within(main).getByRole("heading", { name: "first" });
+  act(() => open("second"));
+  expect(main.contains(title)).toBe(true);
+  expect(main.hasAttribute("inert")).toBe(true);
+  act(() => open("third"));
+  await act(async () => loads.get("third")!());
+  await act(async () => loads.get("second")!());
+  expect(within(main).getByRole("heading", { name: "third" })).toBeTruthy();
+  expect(main.hasAttribute("inert")).toBe(false);
+});
+
 describe("providers (spec 65)", () => {
   it("puts each provider in its own group with only its problems", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
@@ -109,6 +137,19 @@ describe("providers (spec 65)", () => {
 
     expect(await screen.findByText(/No probe yet/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("lets the user unpin a missing adapter while its launch is unverified", async () => {
+    const syncProviders = vi.fn(async () => SAMPLE_MATRIX);
+    render(<App api={api(SAMPLE_MATRIX, {
+      providerVersions: async () => [{
+        provider: "codex", active: null, target: "2.0.0", previous: null,
+        pinned: true, canPin: false, state: "failed", problem: "Missing adapter",
+      }],
+      syncProviders,
+    })} initial={providers} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Unpin" }));
+    expect(syncProviders).toHaveBeenCalledWith("codex", "unpin");
   });
 
   it("keeps the active version visible while syncing and offers a verified switch", async () => {

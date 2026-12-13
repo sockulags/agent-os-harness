@@ -32,10 +32,8 @@ pub fn row(
         ThreadStatus::Waiting
     } else if running {
         ThreadStatus::Running
-    } else if stuck(entries) {
-        ThreadStatus::Stuck
     } else {
-        ThreadStatus::Done
+        idle_status(entries)
     };
     let last_activity = entries
         .last()
@@ -146,17 +144,32 @@ fn open_questions(entries: &[LedgerEntry], plan_revision: u64) -> Vec<PendingDec
 
 /// The main agent's last word was an error: after Lucas's last message, an error came and no
 /// turn ended cleanly after it.
-fn stuck(entries: &[LedgerEntry]) -> bool {
-    let mut stuck = false;
-    for entry in entries.iter().filter(|entry| entry.worker.is_none()) {
+fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
+    for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
         match &entry.event {
-            ThreadEvent::UserMessage { .. } => stuck = false,
-            ThreadEvent::Error { .. } => stuck = true,
-            ThreadEvent::TurnEnded { stop_reason } if stop_reason == "end_turn" => stuck = false,
+            ThreadEvent::Gate {
+                decision: harness_contracts::Decision::Blocked,
+                ..
+            } => return ThreadStatus::Blocked,
+            ThreadEvent::Gate {
+                rule,
+                decision: harness_contracts::Decision::Refused,
+                reason,
+                ..
+            } if rule == "turn-end" => {
+                return if reason.contains("is not verified.") {
+                    ThreadStatus::Blocked
+                } else {
+                    ThreadStatus::Stuck
+                };
+            }
+            ThreadEvent::Error { .. } => return ThreadStatus::Stuck,
+            ThreadEvent::UserMessage { .. } | ThreadEvent::RunEnded { .. } => break,
+            ThreadEvent::TurnEnded { stop_reason } if stop_reason == "end_turn" => break,
             _ => {}
         }
     }
-    stuck
+    ThreadStatus::Done
 }
 
 /// Rows in sidebar order: pinned first, then the latest activity first. Archived threads leave.

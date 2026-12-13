@@ -417,6 +417,10 @@ impl Fold {
             }
             ThreadEvent::Plan { .. } => return,
             ThreadEvent::Gate {
+                decision: Decision::Blocked,
+                ..
+            } => return,
+            ThreadEvent::Gate {
                 rule,
                 subject,
                 decision,
@@ -591,7 +595,7 @@ fn worker<'a>(workers: &'a mut Vec<Worker>, id: &str) -> &'a mut Worker {
 pub fn thread_view(
     meta: ThreadMeta,
     entries: &[LedgerEntry],
-    run: RunState,
+    mut run: RunState,
     turn_running: bool,
 ) -> ThreadView {
     let mut main = Fold::default();
@@ -676,7 +680,7 @@ pub fn thread_view(
             },
         }
     }
-    let workers = workers
+    let workers: Vec<WorkerRow> = workers
         .into_iter()
         .map(|Worker { mut row, fold }| {
             let fold = fold.finish();
@@ -699,6 +703,63 @@ pub fn thread_view(
         } if !steps.is_empty() => plan.pending == Some(id.as_str()),
         _ => true,
     });
+    if let Some(project) = &meta.project {
+        crate::run_gate::restore_block(std::path::Path::new(project), &mut run);
+    }
+    if let Some(block) = &mut run.blocked {
+        static PULL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new(r"https://github\.com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+/pull/[0-9]+\b")
+                .unwrap()
+        });
+        block.pull_request = entries
+            .iter()
+            .rev()
+            .take_while(|entry| !matches!(entry.event, ThreadEvent::RunEnded { .. }))
+            .find_map(|entry| match (&entry.worker, &entry.event) {
+                (None, ThreadEvent::AgentMessage { text }) => {
+                    PULL.find_iter(text).last().map(|m| m.as_str().to_owned())
+                }
+                _ => None,
+            });
+        if let Some(worker) = workers
+            .iter()
+            .rev()
+            .find(|w| w.role == Role::Reviewer && Some(&w.id) == block.worker.as_ref())
+        {
+            block.review_state = Some(worker.state);
+            if worker.state == WorkerState::Done
+                && worker
+                    .report
+                    .as_deref()
+                    .is_none_or(|text| text.trim().is_empty())
+            {
+                block.review_state = Some(WorkerState::Failed);
+                block.reason = "The reviewer did not return a report.".into();
+            } else if worker.state == WorkerState::Done {
+                let report = worker.report.as_deref().unwrap_or_default();
+                if run.review_worker.is_none()
+                    && run.phase == harness_contracts::RunPhase::Begun
+                    && block.needs_review
+                    && run.user_paused != Some(true)
+                    && !run.paused
+                    && crate::review::action(report) == crate::review::ReviewAction::Fix
+                {
+                    block.refresh_review = Some(true);
+                    block.reason =
+                        "The previous review needs a fresh check of the current scope.".into();
+                } else {
+                    block.reason = report.to_owned();
+                }
+                run.quality_issue = Some(block.reason.clone());
+            } else if matches!(worker.state, WorkerState::Failed | WorkerState::Stopped) {
+                block.reason = worker
+                    .report
+                    .clone()
+                    .unwrap_or_else(|| "The review did not finish.".into());
+            }
+        }
+        main.items.retain(|item| !matches!(item, ThreadItem::Gate {rule, decision: Decision::Refused, reason,..} if rule == "turn-end" && reason.contains("is not verified.")));
+    }
     let main = main.finish();
     let interrupted = !turn_running && ((turn_started_at.is_some() && !turn_failed) || orphaned);
     let now = turn_started_at

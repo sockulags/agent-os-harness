@@ -286,6 +286,8 @@ pub struct ThreadMeta {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum ThreadStatus {
+    /// Verification has a documented obstacle. The run is still open.
+    Blocked,
     /// Questions wait for Lucas's answer.
     Waiting,
     /// The last turn ended in an error, so nothing moves until Lucas steps in.
@@ -795,6 +797,7 @@ pub struct ModelOption {
 #[serde(rename_all = "camelCase")]
 pub enum Decision {
     Allowed,
+    Blocked,
     Refused,
     /// Waiting for Lucas's answer on a card.
     Asked,
@@ -1922,11 +1925,33 @@ pub enum RunPhase {
     Ended,
 }
 
+/// A turn may stop without approving or ending its run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RunBlock {
+    /// A legacy review requested changes without recording the reviewed scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub refresh_review: Option<bool>,
+    pub reason: String,
+    pub needs_review: bool,
+    pub worker: Option<String>,
+    pub review_state: Option<WorkerState>,
+    pub pull_request: Option<String>,
+}
+
 /// The gate's state for one thread. It is saved with the thread so a restart continues it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blocked: Option<RunBlock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_stamp: Option<String>,
     /// A user hold survives process restarts and is separate from the pause playbook.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -1972,6 +1997,17 @@ pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub reviewer_completed: Option<bool>,
+    /// The latest reviewer owns the verdict until a fresh review replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_worker: Option<String>,
+    /// A report is input to the lead once, even across a restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub delivered_review: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review_requires_changes: Option<bool>,
     /// Spec 71: Lucas approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
@@ -2207,6 +2243,9 @@ pub struct ProviderVersion {
 #[serde(rename_all = "camelCase")]
 pub struct ProviderReport {
     pub provider: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub launch_id: Option<String>,
     pub command: String,
     pub status: ProviderStatus,
     pub status_detail: String,

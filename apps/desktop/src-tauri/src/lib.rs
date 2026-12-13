@@ -51,6 +51,35 @@ fn windows_11() -> bool {
     false
 }
 
+fn web_link(url: &str) -> Result<tauri::Url, String> {
+    let parsed = tauri::Url::parse(url).map_err(|error| error.to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || !parsed.has_host()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err("Only web links without embedded credentials can open here.".into());
+    }
+    Ok(parsed)
+}
+
+#[tauri::command]
+fn open_web_link(url: String) -> Result<(), String> {
+    let link = web_link(&url)?;
+    let program = if cfg!(windows) {
+        "explorer.exe"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    harness_acp::no_window(&mut std::process::Command::new(program))
+        .arg(link.as_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Could not open the browser: {error}"))
+}
+
 /// Opens a folder in the system's file manager.
 pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
     if !folder.is_dir() {
@@ -165,6 +194,7 @@ pub fn run() {
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             app_version,
+            open_web_link,
             window_shell,
             list_folders,
             threads::probe_matrix,
@@ -197,6 +227,7 @@ pub fn run() {
             threads::default_trust,
             threads::stop_worker,
             threads::message_worker,
+            threads::start_review,
             threads::restart_worker,
             threads::compact_thread,
             threads::undo_setting,
@@ -269,6 +300,21 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_links_preserve_pr_targets_and_reject_local_commands() {
+        let link = "https://github.com/example/app/pull/110?x=1&y=two#discussion";
+        assert_eq!(web_link(link).unwrap().as_str(), link);
+        for bad in [
+            "file:///tmp/test",
+            "javascript:void(0)",
+            "shell:AppsFolder",
+            "https://name@host/",
+            "/local",
+        ] {
+            assert!(web_link(bad).is_err());
+        }
+    }
 
     #[test]
     fn a_missing_matrix_is_none_and_a_broken_one_is_an_error() {

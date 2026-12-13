@@ -127,7 +127,9 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     document.documentElement.classList.toggle("glass", shell.glass);
   }, [shell.glass]);
 
-  const openId = page.kind === "thread" ? page.id : null;
+  // Keep the displayed page and its actions together until the next thread is ready.
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
     let current = true;
@@ -135,8 +137,17 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     const load = () => {
       const request = ++latest;
       return api.threadView(openId).then(
-        (loaded) => current && request === latest && setView(loaded),
-        (failure: unknown) => current && setError(message(failure)),
+        (loaded) => {
+          if (!current || request !== latest) return;
+          setView(loaded);
+          setPage((shown) => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
+          setPendingId(null);
+        },
+        (failure: unknown) => {
+          if (!current || request !== latest) return;
+          setPendingId(null);
+          setError(message(failure));
+        },
       );
     };
     void load();
@@ -271,7 +282,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       return;
     }
     setDialog(null);
-    if (next.kind !== "thread" || next.id !== openId) setView(null);
+    if (next.kind === "thread" && page.kind === "thread" && view) {
+      setPendingId(next.id === page.id ? null : next.id);
+      return;
+    }
+    setPendingId(null);
+    if (next.kind !== "thread") setView(null);
     setPage(next);
   };  // Spec 70: a click on a notification opens its thread.
   const openRef = useRef(open);
@@ -338,6 +354,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         shell.glass ? "bg-stone-50/78 dark:bg-stone-950/80" : "bg-stone-50 dark:bg-stone-950",
       )}
       data-glass={shell.glass}
+      onClickCapture={(event) => {
+        if (!api.openWebLink || !(event.target instanceof Element)) return;
+        const link = event.target.closest<HTMLAnchorElement>('a[target="_blank"][href]');
+        if (!link || !/^https?:\/\//i.test(link.getAttribute("href") ?? "")) return;
+        event.preventDefault();
+        void api.openWebLink(link.href).catch((failure: unknown) => setError(message(failure)));
+      }}
     >
       <SoftLight />
       <div className="relative flex h-full" onKeyDown={(e) => {
@@ -369,7 +392,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {/* The transcript and work panel scroll independently. An outer scrollbar shifts both. */}
+      <main
+        className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
+        inert={pendingId !== null}
+        aria-busy={pendingId !== null}
+      >
         {page.kind === "new" && (
           <NewThreadPage
             choices={choices}
@@ -402,6 +430,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           <ThreadPage
             onReview={api.threadReview}
             onArtifact={api.reviewArtifact}
+            onStartReview={api.startReview && (() => {
+              setError(null);
+              return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
+            })}
             onPause={api.pauseThread}
             onResume={api.resumeThread}
             onUndoBuilder={api.undoBuilder}
