@@ -144,14 +144,16 @@ impl ProviderCatalog {
             None => self.targets.as_slice(),
         };
         for def in selected {
-            if action == Some(VersionAction::Background) {
-                // Installation can finish after startup or while another provider is checked.
-                self.versions.revalidate(home, std::slice::from_ref(def));
-            }
+            // Installation can finish after startup or while another provider is checked.
+            let changed = action == Some(VersionAction::Background)
+                && self.versions.revalidate(home, std::slice::from_ref(def));
             let targets = match action {
                 Some(action) => self.versions.check_targets(def, action),
                 None => vec![self.versions.active_launch(def)],
             };
+            if changed && targets.is_empty() {
+                publish(self)?;
+            }
             for checked in targets {
                 let launch =
                     harness_core::adapters::resolve(home, std::slice::from_ref(&checked)).remove(0);
@@ -1803,6 +1805,15 @@ mod queue_tests {
 
     #[tokio::test]
     async fn restart_reinstalls_the_missing_pinned_version_instead_of_the_configured_upgrade() {
+        check_pinned_restart(false).await;
+    }
+
+    #[tokio::test]
+    async fn reinstall_publishes_the_restored_pin_without_a_probe_after_fallback_failure() {
+        check_pinned_restart(true).await;
+    }
+
+    async fn check_pinned_restart(fail_fallback: bool) {
         use harness_core::adapters;
 
         let home = tempfile::tempdir().unwrap();
@@ -1829,9 +1840,13 @@ mod queue_tests {
         assert_eq!(launches, std::slice::from_ref(&selected));
         assert!(matrix.is_none());
         let mut catalog = ProviderCatalog { targets, versions };
+        let mut desktop = catalog.clone();
         let mut checked = Vec::new();
         let mut probe = |launch: ProviderDefinition| {
-            let report = ready(&launch);
+            let mut report = ready(&launch);
+            if fail_fallback && launch == selected {
+                report.gate_mode = None;
+            }
             checked.push(launch);
             std::future::ready(report)
         };
@@ -1841,34 +1856,60 @@ mod queue_tests {
                 None,
                 Some(VersionAction::Background),
                 &mut probe,
-                |_| Ok(()),
+                |state| {
+                    desktop = state.clone();
+                    Ok(())
+                },
             )
             .await
             .unwrap();
+        assert_eq!(
+            desktop.versions.view(&upgrade).problem.is_some(),
+            fail_fallback
+        );
 
         let mut pending = Vec::new();
         let errors =
             adapters::install_missing(home, &install, install_fixture, |id| pending.push(id));
         assert!(errors.is_empty());
         assert_eq!(pending, std::slice::from_ref(&selected.id));
-        catalog
+        desktop
+            .clone()
             .run_checks(
                 home,
                 Some(&pending[0]),
                 Some(VersionAction::Background),
                 &mut probe,
-                |_| Ok(()),
+                |state| {
+                    desktop = state.clone();
+                    Ok(())
+                },
             )
             .await
             .unwrap();
-        assert_eq!(checked, [selected, node.clone()]);
+        if fail_fallback {
+            assert_eq!(checked, [selected]);
+        } else {
+            assert_eq!(checked, [selected, node.clone()]);
+        }
         assert!(adapters::entry(home, &package, "9.9.9").is_none());
-        let view = catalog.versions.view(&upgrade);
+        let view = desktop.versions.view(&upgrade);
         assert!(view.pinned);
         assert_eq!(view.active, Some(version));
-        let (launches, matrix) = catalog.versions.snapshot(&catalog.targets);
+        assert!(view.problem.is_none());
+        let (launches, matrix) = desktop.versions.snapshot(&desktop.targets);
         assert_eq!(launches, std::slice::from_ref(&node));
         assert_eq!(matrix.unwrap().providers, [ready(&node)]);
+        desktop
+            .run_checks(
+                home,
+                None,
+                Some(VersionAction::Background),
+                |launch| std::future::ready(ready(&launch)),
+                |_| panic!("unchanged background pass should not publish"),
+            )
+            .await
+            .unwrap();
     }
 
     #[tokio::test]

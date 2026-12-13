@@ -142,7 +142,8 @@ impl Versions {
         Ok(versions)
     }
 
-    pub fn revalidate(&mut self, home: &Path, defs: &[ProviderDefinition]) {
+    pub fn revalidate(&mut self, home: &Path, defs: &[ProviderDefinition]) -> bool {
+        let mut changed = false;
         for def in defs {
             let Some(h) = self.0.get_mut(&key(def)) else {
                 continue;
@@ -150,22 +151,27 @@ impl Versions {
             let validate = |checked: &mut Checked| {
                 let configured = at(def, &checked.version);
                 let launch = adapters::resolve(home, &[configured]).remove(0);
-                checked.launch = (checked.report.provider == def.id
+                let resolved = (checked.report.provider == def.id
                     && checked.report.launch_id.as_ref() == Some(&launch_id(&launch)))
                 .then_some(launch);
+                let changed = checked.launch != resolved;
+                checked.launch = resolved;
+                changed
             };
             if let Some(active) = &mut h.active {
-                validate(active);
+                changed |= validate(active);
             }
             for slot in [&mut h.previous, &mut h.candidate, &mut h.failed] {
                 if let Some(checked) = slot {
-                    validate(checked);
+                    changed |= validate(checked);
                     if checked.launch.is_none() {
                         *slot = None;
+                        changed = true;
                     }
                 }
             }
         }
+        changed
     }
 
     pub fn save(&self, home: &Path) -> Result<(), String> {
