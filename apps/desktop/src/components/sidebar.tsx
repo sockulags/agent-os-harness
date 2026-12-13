@@ -131,7 +131,10 @@ function RenameField({ title, onDone }: { title: string; onDone(title: string | 
       onBlur={() => onDone(value.trim() && value.trim() !== title ? value.trim() : null)}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") onDone(null);
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onDone(null);
+        }
       }}
     />
   );
@@ -141,7 +144,9 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = menuItems(row, actions, () => setRenaming(true));
+  const compact = row.status === "done" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
+  const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const project = row.meta.project ? folderName(row.meta.project) : "No project";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   return (
@@ -160,11 +165,12 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
               type="button"
               className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={row.meta.title}
+              title={compact ? `${row.meta.title} · ${row.meta.project ?? project}` : undefined}
               aria-current={current}
               onClick={() => actions.open(row.meta.id)}
             />
           )}
-          <span className={cn("pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5", row.status === "done" && !current && "text-muted-foreground")}>
+          <span className={cn("pointer-events-none flex min-w-0 flex-1", compact ? "items-center justify-between gap-2 text-muted-foreground" : "flex-col gap-0.5")}>
             {renaming ? (
               <span className="pointer-events-auto">
                 <RenameField
@@ -181,16 +187,16 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
                 {row.meta.title}
               </span>
             )}
-            <span className="flex h-4 items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate" title={row.meta.project ?? undefined}>
+            <span className={cn("flex h-4 items-center gap-1.5 text-xs text-muted-foreground", compact && "max-w-[40%] shrink-0")}>
+              <span className={cn("min-w-0 truncate", compact ? (menuOpen ? "hidden" : hideForActions) : "flex-1")} title={row.meta.project ?? undefined}>
                 {project}
               </span>
-              <span className={cn("flex items-center", menuOpen ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden")}>
+              <span className={cn("flex items-center", menuOpen ? "hidden" : hideForActions)}>
                 <Mark row={row} current={current} />
               </span>
               <span
                 className={cn(
-                  "pointer-events-auto -mr-1 items-center",
+                  "pointer-events-auto relative -mr-1 items-center",
                   menuOpen ? "flex" : "hidden group-hover/row:flex group-focus-within/row:flex",
                 )}
               >

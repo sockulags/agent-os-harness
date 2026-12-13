@@ -10,11 +10,10 @@ interface Props {
   onAnswer(thread: string, card: string, answer: string): Promise<void>;
 }
 
-function Decision({ row, card, onOpen, onAnswer }: Omit<Props, "rows"> & { row: ThreadRow; card: PendingDecision }) {
+function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta: ThreadRow["meta"]; card: PendingDecision }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
-  const { meta } = row;
 
   async function send(answer: string) {
     if (sending || !answer || card.reviewInThread) return;
@@ -30,13 +29,7 @@ function Decision({ row, card, onOpen, onAnswer }: Omit<Props, "rows"> & { row: 
   }
 
   return (
-    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 rounded-2xl border bg-card p-4 text-sm shadow-xs sm:p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
-        <button type="button" className="break-words text-left font-medium text-teal-700 hover:underline dark:text-teal-300" onClick={() => onOpen(meta.id)}>
-          {meta.title}
-        </button>
-        <span className="break-all">{meta.project ?? "No project"} · {meta.provider}</span>
-      </div>
+    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
       <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>
       {card.reviewInThread ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
@@ -70,9 +63,15 @@ export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
       {!pending.length && <p className="py-6 text-sm text-muted-foreground">No pending decisions</p>}
       {pending.map(row => (
-        <div key={row.meta.id} className="flex flex-col gap-3">
+        <div key={row.meta.id} className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
+            <button type="button" className="text-left text-sm font-medium wrap-anywhere text-teal-800 hover:underline dark:text-teal-300" onClick={() => onOpen(row.meta.id)}>
+              {row.meta.title}
+            </button>
+            <span className="break-all">{row.meta.project ?? "No project"} · {row.meta.provider}</span>
+          </div>
           {row.decisions?.map(card => (
-            <Decision key={card.id} row={row} card={card} onOpen={onOpen} onAnswer={onAnswer} />
+            <Decision key={card.id} meta={row.meta} card={card} onOpen={onOpen} onAnswer={onAnswer} />
           ))}
         </div>
       ))}

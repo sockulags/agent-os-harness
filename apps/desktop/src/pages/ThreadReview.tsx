@@ -76,17 +76,20 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
     ["Decisions", IconGitBranch, data?.decisions.length],
   ] as const;
   return (
-    <div className="mt-1 border-t pt-2">
-      <p className="px-2.5 py-1 font-medium text-muted-foreground">Last snapshot</p>
+    <div className="mt-1 grid grid-cols-2 border-t pt-2">
+      <p className="col-span-full px-2.5 py-1 font-medium text-muted-foreground">Last snapshot</p>
       {links.map(([name, Icon, count]) => (
-        <button key={name} type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/5" onClick={() => review.show(name)}>
+        <button key={name} type="button" className={cn(
+          "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/5",
+          (name === "Changes" || name === "Verification") && "col-span-full",
+        )} onClick={() => review.show(name)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
           <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && verified !== data?.claims.length && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
-          <IconChevronRight className="size-3 text-muted-foreground" />
+          {(name === "Changes" || name === "Verification") && <IconChevronRight className="size-3 text-muted-foreground" />}
         </button>
       ))}
-      <div className="mt-1 flex items-center gap-1">
+      <div className="col-span-full mt-1 flex items-center gap-1">
         <Button size="sm" variant="secondary" className={cn("grow rounded-lg text-xs", review.error ? "text-destructive" : data?.warnings.length && "text-amber-800 dark:text-amber-300")} onClick={() => review.show("Report")}>
           {review.error ? "Review unavailable" : data?.warnings.length ? "Open report with warnings" : "Open report"}
         </Button>
