@@ -242,8 +242,7 @@ describe("sidebar (spec 61)", () => {
     const updated = panel.getByRole("button", { name: other.title });
     expect(within(updated).getByText("1 question")).toBeTruthy();
     fireEvent.click(updated);
-    const next = await screen.findByRole("textbox", { name: "Message" });
-    expect(next).not.toBe(composer);
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(""));
     expect(screen.queryByDisplayValue("Finish the address form")).toBeNull();
     expect(within(section("Waiting for you")).getByRole("button", { name: other.title }).getAttribute("aria-current")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));

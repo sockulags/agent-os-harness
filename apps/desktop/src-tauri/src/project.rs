@@ -194,6 +194,7 @@ mod tests {
             login_hint: None,
         };
         let report = ProviderReport {
+            launch_id: Some(harness_core::versions::launch_id(&provider)),
             provider: provider.id.clone(),
             command: String::new(),
             status: ProviderStatus::Ready,
