@@ -139,6 +139,19 @@ describe("providers (spec 65)", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("lets the user unpin a missing adapter while its launch is unverified", async () => {
+    const syncProviders = vi.fn(async () => SAMPLE_MATRIX);
+    render(<App api={api(SAMPLE_MATRIX, {
+      providerVersions: async () => [{
+        provider: "codex", active: null, target: "2.0.0", previous: null,
+        pinned: true, canPin: false, state: "failed", problem: "Missing adapter",
+      }],
+      syncProviders,
+    })} initial={providers} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Unpin" }));
+    expect(syncProviders).toHaveBeenCalledWith("codex", "unpin");
+  });
+
   it("keeps the active version visible while syncing and offers a verified switch", async () => {
     const versions = [{ provider: "codex", active: "1.0.0", target: "2.0.0", previous: null, pinned: false, canPin: true, state: "verified", problem: null }] as const;
     const providerVersions = vi.fn(async () => [...versions]);

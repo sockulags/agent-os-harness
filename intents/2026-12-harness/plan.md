@@ -752,3 +752,12 @@ Never replay a stale report. Open pull requests in the system browser from eithe
 Ground truth: repository checks including the scripted review cycle, legacy refresh, priority
 classification, system link validation and desktop link tests.
 Dependencies: U60.
+
+### U72 Check the resolved adapter launch
+
+Outcome: spec 80 and 81. Use only a probe that matches the executable and arguments a session starts.
+Boundaries: saved provider history, desktop provider selection and explicit sync.
+Acceptance: installing the same version under Node requires a fresh check when the previous
+approval was for npx. Preserve the selected version during verification.
+Ground truth: repository checks and the restart, installation and version selection tests.
+Dependencies: U64.
