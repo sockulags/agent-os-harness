@@ -48,7 +48,9 @@ pub fn project(entries: &[LedgerEntry]) -> Option<Vec<GraphNode>> {
     }
     let mut latest = BTreeMap::new();
     let mut states = BTreeMap::new();
-    for entry in main.take_while(|entry| !matches!(entry.event, ThreadEvent::RunEnded { .. })) {
+    for entry in entries.iter().rev().take_while(|entry| {
+        entry.worker.is_some() || !matches!(entry.event, ThreadEvent::RunEnded { .. })
+    }) {
         match &entry.event {
             ThreadEvent::WorkerFinished { worker, state, .. } => {
                 states.entry(worker).or_insert(*state);
@@ -156,7 +158,17 @@ mod tests {
         assert_eq!(first[2].waiting, ["a"]);
         assert!(check_group(&events, "c").is_err());
         events.push(entry(queued("w2")));
+        let mut started = entry(ThreadEvent::WorkerStarted {
+            worker: "w2".into(),
+            role: Role::Builder,
+            provider: "fake".into(),
+            model: None,
+            model_set: false,
+        });
+        started.worker = Some("w2".into());
+        events.push(started);
         let retrying = project(&events).unwrap();
+        assert_eq!(retrying[0].status, "in_progress");
         assert_eq!(retrying[1], first[1]);
         assert!(!retrying[0].retry);
         assert!(check_group(&events, "c").is_err());
