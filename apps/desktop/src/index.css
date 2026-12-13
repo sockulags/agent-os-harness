@@ -51,7 +51,7 @@
 
 :root {
     --background: oklch(1 0 0);
-    --foreground: oklch(0.147 0.004 49.25);
+    --foreground: oklch(0.235 0.019 209);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.147 0.004 49.25);
     --popover: oklch(1 0 0);
@@ -61,10 +61,10 @@
     --secondary: oklch(0.967 0.001 286.375);
     --secondary-foreground: oklch(0.21 0.006 285.885);
     --muted: oklch(0.97 0.001 106.424);
-    --muted-foreground: oklch(0.553 0.013 58.071);
+    --muted-foreground: oklch(0.49 0.016 213);
     --accent: oklch(0.97 0.001 106.424);
     --accent-foreground: oklch(0.216 0.006 56.043);
-    --destructive: oklch(0.577 0.245 27.325);
+    --destructive: oklch(0.52 0.212 27.325);
     --border: oklch(0.923 0.003 48.717);
     --input: oklch(0.923 0.003 48.717);
     --ring: oklch(0.709 0.01 56.259);
@@ -92,12 +92,12 @@
     --card-foreground: oklch(0.985 0.001 106.423);
     --popover: oklch(0.216 0.006 56.043);
     --popover-foreground: oklch(0.985 0.001 106.423);
-    --primary: oklch(0.437 0.078 188.216);
-    --primary-foreground: oklch(0.984 0.014 180.72);
+    --primary: oklch(0.79 0.119 184);
+    --primary-foreground: oklch(0.195 0.037 190);
     --secondary: oklch(0.274 0.006 286.033);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.268 0.007 34.298);
-    --muted-foreground: oklch(0.709 0.01 56.259);
+    --muted-foreground: oklch(0.765 0.012 203);
     --accent: oklch(0.268 0.007 34.298);
     --accent-foreground: oklch(0.985 0.001 106.423);
     --destructive: oklch(0.704 0.191 22.216);
@@ -159,15 +159,18 @@ html.glass body {
 }
 .meter i {
   width: 2px;
+  height: 5px;
   border-radius: 1px;
   background: var(--primary);
   opacity: 0.8;
-  animation: meter 1.6s ease-in-out infinite;
 }
-.dark .meter i {
-  background: oklch(0.78 0.12 185);
+@media (prefers-reduced-motion: no-preference) {
+  .meter:where([data-active]) i {
+    animation: meter 1.6s ease-in-out infinite;
+  }
 }
 .meter i:nth-child(2) {
+  height: 8px;
   animation-delay: 0.2s;
 }
 .meter i:nth-child(3) {
@@ -180,12 +183,6 @@ html.glass body {
   }
   50% {
     height: 9px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .meter i {
-    animation: none;
-    height: 6px;
   }
 }
 
@@ -293,6 +290,10 @@ html.glass body {
 .visual-actions > button:is(:hover, :focus-visible) {
   color: var(--foreground);
   background: var(--muted);
+}
+@media (width < 40rem) {
+  .visual-inline { padding-right: 1rem; }
+  .visual-actions { right: -1rem; }
 }
 [data-pinned-visual] .visual-inline { padding-right: 2rem; }
 [data-pinned-visual] .visual-actions { right: 0; }

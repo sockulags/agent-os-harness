@@ -5,7 +5,7 @@ import type { Api } from "./api";
 import grain from "./assets/grain.svg";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
-import { MissionControl } from "./components/mission-control";
+import { MissionControl, type MissionView } from "./components/mission-control";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -42,7 +42,7 @@ function SoftLight() {
     <div className="pointer-events-none absolute inset-0" aria-hidden>
       {/* Lucas: the glass looked flat on a calm wallpaper, so the window carries its own light:
           teal from the top left, a warm glow on the right, a cool one at the bottom. */}
-      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.10),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.10),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.08),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.10),transparent_70%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.045),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.035),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)]" />
       <div className="absolute inset-0 opacity-[0.05] dark:opacity-[0.03]" style={{ backgroundImage: `url(${grain})` }} />
     </div>
   );
@@ -53,7 +53,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
-  const [overview, setOverview] = useState(false);
+  const [mission, setMission] = useState<MissionView | null>(null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
@@ -274,7 +274,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   };
 
   const open = (next: Page) => {
-    setOverview(false);
+    setMission(null);
     setDrawer(false);
     setError(null);
     if (isSection(next)) {
@@ -370,14 +370,14 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         }
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
-        <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact && "absolute inset-y-0 left-0 z-40 bg-background shadow-xl")}>
+        <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
           <Sidebar
             rows={threads}
             current={openId}
             page={page.kind === "new" ? "new" : null}
             settingsOpen={dialog !== null}
             version={version}
-            onOverview={() => { setDrawer(false); setOverview(true); refreshList(); }}
+            onOverview={(view) => { setDrawer(false); setMission(view); refreshList(); }}
             onNew={() => open({ kind: "new" })}
             onSettings={() => open({ kind: "settings" })}
             actions={actions}
@@ -506,15 +506,17 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       </main>
         </div>
       </div>
-      {overview && (
+      {mission && (
         <MissionControl
+          view={mission}
+          onView={setMission}
           scan={api.conflicts}
           rows={threads}
           onAnswer={async (thread, card, answer) => {
             await api.answerCard(thread, card, answer);
             refreshList();
           }}
-          onClose={() => setOverview(false)}
+          onClose={() => setMission(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />
       )}

@@ -1,5 +1,5 @@
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
@@ -82,6 +82,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   const [provider, setProvider] = useState<string | null>(null);
   const [models, setModels] = useState<Record<string, string>>({});
   const [trust, setTrust] = useState<Trust | null>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   const choice = offered.find((known) => known.provider === chosen) ?? null;
@@ -101,13 +102,18 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
       });
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-8 pt-4 pb-[14vh]">
-      <header className="flex flex-col gap-1.5">
-        <h2 className="font-heading text-2xl font-semibold tracking-tight">What should we work on?</h2>
-        <p className="text-sm text-muted-foreground">Pick a project, then say what you need. The main agent plans it and hands parts to workers.</p>
-      </header>
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
+      <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
 
-      <FolderPicker value={project} onChange={setProject} recent={recentFolders} listFolders={listFolders} />
+      <FolderPicker
+        value={project}
+        recent={recentFolders}
+        listFolders={listFolders}
+        onChange={(folder) => {
+          setProject(folder);
+          composer.current?.focus();
+        }}
+      />
 
       <form
         className="flex flex-col gap-2"
@@ -127,11 +133,13 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
             first.
           </p>
         )}
-        <div className={cn("flex flex-col rounded-3xl", RAISED)}>
+        <div className={cn("@container/composer flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
           <Textarea
-            className="max-h-72 min-h-28 rounded-3xl border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+            ref={composer}
+            autoFocus
+            className="max-h-72 min-h-28 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
             aria-label="Message"
-            placeholder="Describe the bug, the feature or the question"
+            placeholder="Describe the outcome or ask a question"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
@@ -142,9 +150,9 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
               }
             }}
           />
-          <div className="flex items-center gap-2 px-3 pb-3">
+          <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
-            <div role="radiogroup" aria-label="Main agent" className="flex rounded-full bg-foreground/5 p-0.5">
+            <div role="radiogroup" aria-label="Main agent" className="flex max-w-full flex-wrap rounded-xl bg-foreground/5 p-0.5">
               {offered.map((known) => (
                 <button
                   key={known.provider}
@@ -153,7 +161,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
                   aria-checked={chosen === known.provider}
                   aria-disabled={!known.available}
                   onClick={() => setProvider(known.provider)}
-                  className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground aria-disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
+                  className="rounded-[10px] px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
                 >
                   {providerName(known.provider)}
                 </button>
@@ -197,8 +205,8 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="ml-auto min-w-0 truncate text-[0.7rem] text-muted-foreground/70">Enter starts · Shift+Enter new line</span>
-            <Button type="submit" size="icon-sm" className="rounded-full" aria-label="Start thread" disabled={!ready}>
+            <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
+            <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-xl" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>
           </div>

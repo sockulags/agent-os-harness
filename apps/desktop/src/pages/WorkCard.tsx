@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronRight, IconLayoutSidebarRight, IconRepeat, IconSend } from "@tabler/icons-react";
+import { IconAlertCircle, IconCheck, IconChevronRight, IconLayoutSidebarRight, IconRepeat, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,7 @@ export type Dot = "waiting" | "working" | "done" | "needsYou" | "stuck";
 
 const DOT_CLASS: Record<Dot, string> = {
   waiting: "bg-muted-foreground/30",
-  working: "bg-primary",
+  working: "bg-teal-700 dark:bg-teal-300",
   done: "bg-emerald-500",
   needsYou: "bg-amber-500",
   stuck: "bg-red-500",
@@ -83,20 +83,21 @@ export function rollUp(dots: Dot[]): Dot {
 }
 
 function DotMark({ dot }: { dot: Dot }) {
+  if (dot === "done") return <IconCheck className="mt-1 size-3 shrink-0 text-emerald-700 dark:text-emerald-300" role="img" aria-label="done" />;
   return (
-    <span className="relative mt-1.5 flex size-2 shrink-0" role="img" aria-label={DOT_LABEL[dot]}>
-      {dot === "working" && <span className={cn("absolute size-full animate-ping rounded-full opacity-60", DOT_CLASS[dot])} />}
+    <span className="relative mt-1 flex size-3 shrink-0 items-center justify-center" role="img" aria-label={DOT_LABEL[dot]}>
+      {dot === "working" && <span className={cn("absolute size-3 rounded-full opacity-25 motion-safe:animate-pulse", DOT_CLASS[dot])} />}
       <span className={cn("relative size-2 rounded-full", DOT_CLASS[dot])} />
     </span>
   );
 }
 
 /** The first line of the report, which the beta asks workers to write in plain words. */
-function summary(worker: WorkerRow): string {
+function summary(worker: WorkerRow): string | null {
   const first = worker.report?.split("\n").find((line) => line.trim() !== "")?.trim();
   if (first) return first;
   if (worker.state === "queued") return "Waits for a free place.";
-  if (worker.state === "running") return "Working on it.";
+  if (worker.state === "running") return null;
   return "No report.";
 }
 
@@ -122,7 +123,7 @@ function RunAgain({ worker, onRestart }: { worker: WorkerRow; onRestart(worker: 
   if (!worker.canRestart && offered.length === 0) return null;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Run ${worker.id} again`} />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="h-7 px-1.5 text-muted-foreground" aria-label={`Run ${worker.id} again`} />}>
         <IconRepeat data-icon="inline-start" />
         Run again
       </DropdownMenuTrigger>
@@ -182,49 +183,63 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
   const dot = dotOf(worker);
   const label = `${worker.role} ${worker.id} on ${worker.provider}`;
   const live = worker.state === "queued" || worker.state === "running";
+  const report = open && summary(worker);
   return (
-    <li className={cn("rounded-xl", open && "bg-muted/50")} data-state={worker.state}>
+    <li className={cn(
+      "rounded-xl wrap-anywhere",
+      open && "bg-muted/60",
+      dot === "working" && "bg-teal-600/[0.08] dark:bg-teal-300/[0.08]",
+      dot === "needsYou" && "bg-amber-500/10",
+      dot === "stuck" && "bg-red-500/10",
+    )} data-state={worker.state}>
       <button
         type="button"
-        className="flex w-full items-start gap-2.5 px-2.5 py-1.5 text-left"
+        className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/5"
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Show"} ${label}`}
         onClick={() => setOpen(!open)}
       >
         <DotMark dot={dot} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn("leading-5", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
-          <span className="flex flex-wrap items-baseline gap-x-1 text-[0.7rem] leading-4 text-muted-foreground">
+          <span className="flex items-start gap-1">
+            <span className={cn("flex-1 text-[13px] leading-5 font-medium", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+            <IconChevronRight className={cn("mt-1 size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+          </span>
+          <span className="flex flex-wrap items-baseline gap-x-1 leading-4 text-muted-foreground">
             <span className="first-letter:uppercase">{worker.role} · {providerName(worker.provider)}</span>
-            <span>· {dot === "needsYou" ? "Waiting for you" : worker.state}</span>
+            <span className={cn(
+              dot === "working" && "text-teal-800 dark:text-teal-300",
+              dot === "needsYou" && "font-medium text-amber-800 dark:text-amber-300",
+              dot === "stuck" && "font-medium text-red-800 dark:text-red-300",
+            )}>· {dot === "needsYou" ? "Waiting for you" : worker.state}</span>
             {worker.model && <span className="ml-auto max-w-full truncate" title={worker.model}>{modelLabel(worker, models)}</span>}
           </span>
           {/* Spec 70: what a running worker is on now, in one quiet line. */}
           {worker.now && (
-            <span className="truncate font-mono text-[0.7rem] leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
+            <span className="mt-1 truncate font-mono leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
               {worker.now}
             </span>
           )}
         </span>
       </button>
       {open && (
-        <div className="flex flex-col gap-1.5 pr-2.5 pb-2 pl-[1.75rem]">
-          {worker.routingReason && <p className="text-[0.7rem] text-muted-foreground">{worker.routingReason}</p>}
-          <p className="leading-relaxed text-muted-foreground">{summary(worker)}</p>
+        <div className="flex min-w-0 flex-col gap-2 px-2.5 pb-2">
+          {worker.routingReason && <p className="text-muted-foreground">{worker.routingReason}</p>}
+          {report && <p className="leading-relaxed text-muted-foreground">{report}</p>}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <button type="button" className="flex items-center gap-1 whitespace-nowrap text-primary" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+            <button type="button" className="flex min-h-7 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
               {worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
             </button>
-            <span className="-mr-1.5 ml-auto flex items-center">
+            <span className="-mr-1.5 ml-auto flex flex-wrap items-center">
               {worker.state === "running" && onMessage && (
-                <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Message ${label}`} aria-expanded={writing} onClick={() => setWriting(!writing)}>
+                <Button variant="ghost" size="xs" className="h-7 px-1.5 text-muted-foreground" aria-label={`Message ${label}`} aria-expanded={writing} onClick={() => setWriting(!writing)}>
                   Message
                 </Button>
               )}
               {onRestart && <RunAgain worker={worker} onRestart={onRestart} />}
               {live && (
-                <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
+                <Button variant="ghost" size="xs" className="h-7 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
                   Stop
                 </Button>
               )}
@@ -262,8 +277,8 @@ function Group({ name, workers, Item, onStop, ...steering }: { name: string; wor
   return (
     <li className={cn("rounded-xl", open && "bg-muted/30")}>
       <button type="button" className="flex w-full items-start gap-2.5 px-2.5 py-1.5 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {dot === "done" ? <IconCheck className="mt-1 size-3 shrink-0 text-emerald-500" role="img" aria-label="done" /> : <DotMark dot={dot} />}
-        <span className={cn("min-w-0 flex-1 leading-5 font-medium", dot === "waiting" && "font-normal text-muted-foreground")}>{name}</span>
+        <DotMark dot={dot} />
+        <span className={cn("min-w-0 flex-1 text-[13px] leading-5 font-medium wrap-anywhere", dot === "waiting" && "font-normal text-muted-foreground")}>{name}</span>
         <IconChevronRight className={cn("mt-1 size-3 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
       </button>
       {open && (
@@ -321,7 +336,7 @@ function Subagent({ helper }: { helper: SubagentRow }) {
   return (
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
-      <span className="min-w-0 flex-1 leading-5">{helper.title}</span>
+      <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
       <span className="shrink-0 leading-5 text-muted-foreground">Helper · {DOT_LABEL[dot]}</span>
     </li>
   );
@@ -343,22 +358,24 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
   return (
     <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label={working || plan.length ? "Workers" : "Work overview"}>
       <div className="mx-2.5 mb-1 flex flex-col gap-1.5 border-b pt-2 pb-3">
-        <div className="flex items-center justify-between gap-2 text-[0.7rem] text-muted-foreground">
-          <span className="truncate first-letter:uppercase">{stage ?? "Thread"}{run.paused ? " · paused" : run.phase === "ended" ? " · ended" : ""}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+          <span className="text-sm font-semibold wrap-anywhere text-foreground first-letter:uppercase">{stage ?? "Thread"}{run.paused ? " · paused" : run.phase === "ended" ? " · ended" : ""}</span>
           <span className="shrink-0">{providerName(meta.provider)} · Lead</span>
         </div>
-        <p title={run.acceptance || meta.title} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
-          {run.acceptance ? <>Done when {run.acceptance}</> : meta.title}
-        </p>
+        {run.acceptance && (
+          <p title={run.acceptance} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
+            Done when {run.acceptance}
+          </p>
+        )}
         {run.qualityIssue && !run.blocked && (
-          <details className="leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
+          <details className="rounded-lg bg-amber-500/10 px-2 py-1.5 leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
             <summary className="cursor-pointer">Verification needs attention</summary>
             <p className="pt-1">{run.qualityIssue}</p>
           </details>
         )}
       </div>
       {rows.length > 0 && (
-        <p className="px-2.5 py-1.5 text-[0.7rem] text-muted-foreground">{progress(rows)}</p>
+        <p className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{progress(rows)}</p>
       )}
       {rows.length > 0 && (
         <ul className="flex flex-col gap-0.5">
@@ -397,10 +414,18 @@ function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["g
                 {waiting.length ? "Waiting for " + waiting.join(", ") : "After " + task.dependsOn.join(", ")} ↓
               </div>
             )}
-            <div className={cn("rounded-lg border p-2", status === "failed" && "border-amber-500/60 bg-amber-500/5")}>
+            <div className={cn(
+              "rounded-lg border p-2",
+              status === "failed" && "border-red-500/40 bg-red-500/10",
+              status === "blocked" && "border-amber-500/40 bg-amber-500/10",
+            )}>
               <div className="flex flex-wrap items-baseline justify-between gap-1">
                 <strong className="font-mono">{task.id}</strong>
-                <span className="text-muted-foreground">{owner ?? "Lead"} · {status.replaceAll("_", " ")}</span>
+                <span className={cn(
+                  "text-muted-foreground",
+                  status === "failed" && "font-medium text-red-800 dark:text-red-300",
+                  status === "blocked" && "font-medium text-amber-800 dark:text-amber-300",
+                )}>{owner ?? "Lead"} · {status.replaceAll("_", " ")}</span>
               </div>
               <p className="mt-1">{task.text}</p>
               {retry && owner && onRestart && (
@@ -423,7 +448,7 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
   return (
     <div aria-label="Task list" role="group" className={cn(startOpen || "mt-1 border-t pt-1")}>
       {startOpen ? (
-        <p className="px-2.5 pt-1.5 pb-2 text-[0.7rem] text-muted-foreground first-letter:uppercase">{heading}</p>
+        <p className="px-2.5 pt-1.5 pb-2 text-muted-foreground first-letter:uppercase">{heading}</p>
       ) : (
         <button type="button" className="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
           <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
@@ -456,6 +481,8 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
 export function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
   const { workers, plan } = view;
   const rows = workRows(workers);
+  const dots = rows.map((row) => rollUp(row.workers.map(dotOf)));
+  const attention = dots.includes("stuck") ? ", worker failed" : dots.includes("needsYou") ? ", waiting for you" : "";
   return (
     <Popover onOpenChange={(open) => { if (open) onOpen?.(); }}>
       <PopoverTrigger
@@ -464,19 +491,20 @@ export function WorkChip({ view, className, onOpen, ...props }: CardProps & { cl
             ref={props.review?.chip}
             variant="ghost"
             size="xs"
-            className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground animate-in fade-in zoom-in-95", className)}
-            aria-label={rows.length > 0 ? `Work overview, ${progress(rows)}` : plan.length ? `Task list, ${plan.length} steps` : "Work overview"}
+            className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", className)}
+            aria-label={rows.length > 0 ? `Work overview, ${progress(rows)}${attention}` : plan.length ? `Task list, ${plan.length} steps` : "Work overview"}
           />
         }
       >
         <span className="flex items-center gap-1" aria-hidden>
-          {rows.slice(0, 4).map((row, index) => {
-            const dot = rollUp(row.workers.map(dotOf));
-            return <span key={index} className={cn("size-1.5 rounded-full", DOT_CLASS[dot], dot === "working" && "animate-pulse")} />;
-          })}
+          {attention ? (
+            <IconAlertCircle className={dots.includes("stuck") ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />
+          ) : dots.slice(0, 4).map((dot, index) => (
+            <span key={index} className={cn("size-1.5 rounded-full", DOT_CLASS[dot], dot === "working" && "motion-safe:animate-pulse")} />
+          ))}
         </span>
         <span>
-          {rows.length > 0 ? `${rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length}/${rows.length}` : plan.length ? `${plan.length} steps` : <IconLayoutSidebarRight />}
+          {rows.length > 0 ? `${dots.filter((dot) => dot === "done").length}/${rows.length}` : plan.length ? `${plan.length} steps` : <IconLayoutSidebarRight />}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">

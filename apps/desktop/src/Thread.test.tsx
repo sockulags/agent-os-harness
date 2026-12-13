@@ -252,6 +252,18 @@ describe("thread view", () => {
     expect(within(dropped).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
   });
 
+  it("keeps a failed worker visible in the compact overview beyond the first four rows", async () => {
+    const [builder] = SAMPLE_THREAD.workers;
+    if (!builder) throw new Error("expected a builder");
+    const workers = Array.from({ length: 5 }, (_, i) => ({ ...builder, id: `w${i}` }));
+    workers.push({ ...builder, id: "final", state: "failed" });
+    render(<App api={api({ ...SAMPLE_THREAD, workers })} initial={thread} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Work overview, 5 of 6 workers done, worker failed" }));
+    const dropped = await screen.findByRole("dialog");
+    expect(within(dropped).getByRole("button", { name: "Show builder final on codex" })).toBeTruthy();
+  });
+
   it("shows a setting the agent changed, with its reason, and undoes it", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
@@ -356,6 +368,16 @@ describe("thread view", () => {
     expect(calls.sendMessage).not.toHaveBeenCalled();
   });
 
+  it.each(["queued", "running"] as const)("shows a %s review with the reason work is blocked", async (reviewState) => {
+    const blocked = { reason: "Check the change before release", needsReview: true, worker: "w2", reviewState, pullRequest: null };
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } });
+    render(<App api={calls} initial={thread} />);
+    const panel = within(await screen.findByRole("status", { name: "Run blocked" }));
+    expect(panel.getByText(reviewState === "queued" ? "Independent review queued" : "Independent review in progress")).toBeTruthy();
+    expect(panel.getByText(blocked.reason)).toBeTruthy();
+    expect(panel.queryByRole("button", { name: "Start review" })).toBeNull();
+  });
+
   it("keeps a blocked check separate from a returned review", async () => {
     const blocked = { reason: "Test server unavailable", needsReview: false, worker: null, reviewState: null, pullRequest: null };
     const view = { ...SAMPLE_THREAD, turnRunning: false };
@@ -365,7 +387,9 @@ describe("thread view", () => {
     cleanup();
     const calls = api({ ...view, run: { ...view.run, blocked: { ...blocked, needsReview: true, worker: "w2", reviewState: "done", reason: "Check findings" } } });
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Continue with findings" }));
+    const proceed = await screen.findByRole("button", { name: "Continue with findings" });
+    expect(screen.getByText(/fix P1 and P2 findings and report P3 only/i)).toBeTruthy();
+    fireEvent.click(proceed);
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("report P3 only"), []);
   });
 
@@ -481,7 +505,9 @@ describe("new thread", () => {
 
     const recent = await screen.findByRole("button", { name: /e-forms/ });
     expect(within(recent).getByText("git · main")).toBeTruthy();
+    recent.focus();
     fireEvent.click(recent);
+    expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     expect(recent.getAttribute("aria-pressed")).toBe("true");
 
     // Spec 63: the providers sit side by side; one that is not installed is left out.
@@ -560,6 +586,7 @@ describe("new thread", () => {
     expect(await screen.findByText("No project")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });
+    expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));
     fireEvent.click(await within(browser).findByRole("button", { name: "C:\\" }));
     fireEvent.click(await within(browser).findByRole("button", { name: "code" }));
     fireEvent.change(within(browser).getByLabelText("Filter folders"), { target: { value: "for" } });
@@ -815,6 +842,23 @@ describe("spec 68: media in the thread", () => {
     expect(graph.getAllByRole("button")).toHaveLength(1);
     fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
     expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
+  });
+
+  it("warns before retrying a message without its original attachments", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      turnRunning: false,
+      items: [
+        { type: "user", text: "Check this view", attachments: SAMPLE_SHOTS, at: SAMPLE_META.createdAt, steered: false },
+        { type: "error", message: "Session closed" },
+      ],
+    });
+    render(<App api={calls} initial={thread} />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText("Only the text will be sent again.")).toBeTruthy();
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Check this view", []);
   });
 
   it("warns about repeated failures without stopping work until the user intervenes", async () => {

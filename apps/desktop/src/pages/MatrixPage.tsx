@@ -57,8 +57,8 @@ function PickerModels({ choice, onSave }: { choice: MainAgentChoice; onSave(key:
     onSave(`pickers.${choice.provider}.models`, JSON.stringify(value));
   };
   return (
-    <fieldset className="flex flex-col gap-2" aria-label={`Models for ${providerName(choice.provider)}`}>
-      <legend className="mb-1 text-sm font-medium">Models</legend>
+    <fieldset className="flex min-w-0 flex-col gap-1.5" aria-label={`Models for ${providerName(choice.provider)}`}>
+      <legend className="mb-1.5 text-sm font-medium">Models</legend>
       <div className="flex flex-wrap gap-1.5">
         {choice.allModels.map((model) => {
           const on = kept.has(model.id);
@@ -72,8 +72,8 @@ function PickerModels({ choice, onSave }: { choice: MainAgentChoice; onSave(key:
               title={on && kept.size === 1 ? "The pickers need at least one model" : undefined}
               onClick={() => toggle(model.id)}
               className={cn(
-                "rounded-full px-3 py-1 text-xs transition-colors",
-                on ? "bg-primary/15 text-foreground ring-1 ring-primary/40" : "text-muted-foreground ring-1 ring-foreground/10 hover:bg-foreground/5",
+                "rounded-lg px-2.5 py-1 text-xs transition-colors",
+                on ? "bg-teal-600/10 text-teal-900 ring-1 ring-teal-600/50 dark:text-teal-200 dark:ring-teal-300/50" : "text-muted-foreground ring-1 ring-foreground/10 hover:bg-foreground/5",
               )}
             >
               {model.name}
@@ -94,11 +94,11 @@ function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(k
   const options = own ? choice.thoughtLevels : [{ id: "", name: fallback ? `Default (${fallback})` : "Default" }, ...choice.thoughtLevels];
   const current = choice.reasoning ?? (own ? own.id : "");
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-sm font-medium" id={`reasoning-${choice.provider}`}>
         Reasoning
       </span>
-      <div role="radiogroup" aria-labelledby={`reasoning-${choice.provider}`} className="flex w-fit rounded-full bg-foreground/5 p-0.5">
+      <div role="radiogroup" aria-labelledby={`reasoning-${choice.provider}`} className="flex w-fit max-w-full flex-wrap gap-0.5 rounded-lg bg-foreground/5 p-0.5">
         {options.map((level) => (
           <button
             key={level.id}
@@ -106,7 +106,7 @@ function PickerReasoning({ choice, onSave }: { choice: MainAgentChoice; onSave(k
             role="radio"
             aria-checked={current === level.id}
             onClick={() => onSave(`pickers.${choice.provider}.reasoning`, level.id === "" || level === own ? "null" : JSON.stringify(level.id))}
-            className="rounded-full px-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
+            className="rounded-md px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
           >
             {level.name}
           </button>
@@ -130,16 +130,16 @@ function Problems({ report }: { report: ProviderReport }) {
     return null;
   }
   return (
-    <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
+    <ul className="flex flex-col gap-2 border-l-2 border-amber-500/60 pl-3" aria-label={`Problems for ${providerName(report.provider)}`}>
       {report.status !== "ready" && report.statusDetail && problems.length === 0 && (
         <li className="text-sm">
-          <span className="text-destructive">{PROVIDER_LABEL[report.status]}</span>
+          <span className="font-medium text-amber-950 dark:text-amber-200">{PROVIDER_LABEL[report.status]}</span>
           <span className="block font-mono text-xs text-muted-foreground">{report.statusDetail}</span>
         </li>
       )}
       {problems.map((check) => (
         <li key={check.id} className="text-sm">
-          <span className="text-destructive">{check.title}</span>
+          <span className="font-medium text-amber-950 dark:text-amber-200">{check.title}</span>
           <span className="block font-mono text-xs whitespace-pre-wrap text-muted-foreground">{check.detail}</span>
         </li>
       ))}
@@ -162,7 +162,7 @@ function AllChecks({ report }: { report: ProviderReport }) {
         <TableBody>
           {report.checks.map((check) => (
             <TableRow key={check.id}>
-              <TableCell>{check.title}</TableCell>
+              <TableCell className="whitespace-normal">{check.title}</TableCell>
               <TableCell>
                 <Status status={check.status} />
               </TableCell>
@@ -182,8 +182,8 @@ function Provider({ report, choice, probe, onProbe, onSave }: { report: Provider
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
   return (
     <section aria-label={providerName(report.provider)}>
-      <Panel className="gap-5 px-5">
-        <header className="flex items-center gap-3">
+      <Panel className="@container gap-3">
+        <header className="flex flex-wrap items-center gap-2.5">
           <h3 className="font-heading text-base font-semibold">{providerName(report.provider)}</h3>
           <Badge className={limited ? PROVIDER_CLASS.error : PROVIDER_CLASS[report.status]}>
             {limited ? "Limited" : PROVIDER_LABEL[report.status]}
@@ -203,7 +203,7 @@ function Provider({ report, choice, probe, onProbe, onSave }: { report: Provider
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
         {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
         {choice && (choice.allModels.length > 0 || choice.thoughtLevels.length > 0) && (
-          <div className="flex flex-col gap-5 border-t border-black/[0.06] pt-5 dark:border-white/[0.06]">
+          <div className="grid gap-3 border-t border-black/[0.06] pt-2.5 @min-[38rem]:grid-cols-2 dark:border-white/[0.06]">
             <PickerModels choice={choice} onSave={onSave} />
             <PickerReasoning choice={choice} onSave={onSave} />
           </div>
@@ -233,7 +233,7 @@ function AdapterVersions({ versions, busy, onChange }: {
 }) {
   if (!versions.length) return null;
   return (
-    <Panel className="gap-4 px-5">
+    <Panel className="gap-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-heading font-semibold">Adapter versions</h3>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => onChange(null, "sync")}>Sync all</Button>
@@ -309,7 +309,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     return (
       <Page title="Providers">
         {adapters}
-        <Panel className="px-5">
+        <Panel>
           <p className="text-sm text-muted-foreground">No probe yet.</p>
         </Panel>
         <ProbeAll probe={probe} onRunProbe={onRunProbe} />
@@ -318,7 +318,6 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   }
   return (
     <Page title="Providers" description={`Last probe ${matrix.date}`}>
-      {adapters}
       {matrix.providers.map((report) => (
         <Provider
           key={report.provider}
@@ -330,6 +329,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
         />
       ))}
       <ProbeAll probe={probe} onRunProbe={onRunProbe} />
+      {adapters}
     </Page>
   );
 }

@@ -6,17 +6,17 @@ import { cn } from "@/lib/utils";
 
 /** A card raised off the window's glass, for the tables and forms on the app's own pages. */
 export function Panel({ className, ...props }: ComponentProps<typeof Card>) {
-  return <Card className={cn(PANEL, className)} {...props} />;
+  return <Card className={cn(PANEL, "min-w-0 rounded-2xl px-4 py-3.5 wrap-anywhere", className)} {...props} />;
 }
 
 /** The column every page sits in, with its title and a muted line under it. */
 export function Page({ title, description, children, className }: { title?: ReactNode; description?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 pt-2 pb-8", className)}>
+    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 pb-6 md:pr-11 md:pl-6", className)}>
       {(title || description) && (
-        <header className="flex flex-col gap-1">
+        <header className="flex flex-col gap-1 pb-1">
           {title && <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>}
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
         </header>
       )}
       {children}
@@ -26,7 +26,7 @@ export function Page({ title, description, children, className }: { title?: Reac
 
 export function ErrorText({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn("text-sm text-destructive", className)} role="alert">
+    <p className={cn("text-sm wrap-anywhere text-destructive", className)} role="alert">
       {children}
     </p>
   );

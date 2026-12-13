@@ -10,7 +10,7 @@ import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { providerName } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 
 export type ProjectApi = Pick<Api, "workQueue" | "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
@@ -81,29 +81,24 @@ function RouteDetails({
             ? <>Allowed in order: <span className="text-foreground">{allowed.map(providerName).join(", ")}.</span></>
             : "No providers are allowed in this project."}{" "}
         {data.canOverride
-          ? "A selection applies to new workers in this session. Running workers keep their assignment."
+          ? "Changes affect only new workers in this session."
           : "Open the session to choose providers."}
       </p>
       <div className="divide-y divide-border">
         {data.routes.map(({ role, assignment, overrideProvider, reason, recommendation }) => (
-          <div className="flex items-center justify-between gap-3 py-2.5" key={role}>
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 py-2.5" key={role}>
+            <div className="min-w-0 flex-[1_1_10rem]">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
                 <span className="font-medium capitalize">{role}</span>
                 {assignment
-                  ? <span className="break-all text-xs text-muted-foreground">{providerName(assignment.provider)}{assignment.model && " · " + assignment.model}</span>
+                  ? <span className="wrap-anywhere text-xs text-teal-800 dark:text-teal-300">{providerName(assignment.provider)}{assignment.model && " · " + assignment.model}</span>
                   : <span className="text-xs text-destructive">Unavailable</span>}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{reason}</p>
-              {recommendation && (
-                <p className="mt-1 break-words rounded-lg bg-muted/60 p-2 text-xs">
-                  Suggested for this role · {recommendation.model} completed {recommendation.completed} of {recommendation.attempts} tasks, compared with {recommendation.alternative} at {recommendation.otherCompleted} of {recommendation.otherAttempts}. Based on project history. Selection unchanged.
-                </p>
-              )}
             </div>
             {data.canOverride && (
               <select
-                className="h-8 w-[min(8.5rem,32vw)] shrink-0 rounded-lg border border-border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label={`Provider for ${role}`}
                 value={overrideProvider ?? ""}
                 onChange={(event) => change(role, event.currentTarget.value || null)}
@@ -116,6 +111,11 @@ function RouteDetails({
                 {data.availableProviders.map((id) => <option key={id} value={id}>{providerName(id)}</option>)}
               </select>
             )}
+            {recommendation && (
+              <p className="basis-full rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed wrap-anywhere">
+                Suggested for this role · {recommendation.model} completed {recommendation.completed} of {recommendation.attempts} tasks, compared with {recommendation.alternative} at {recommendation.otherCompleted} of {recommendation.otherAttempts}. Based on project history. Selection unchanged.
+              </p>
+            )}
           </div>
         ))}
       </div>
@@ -127,18 +127,18 @@ function ProjectNotes({ data }: { data: ProjectContext }) {
   const checks = Object.entries(data.checks);
   const files = Object.entries(data.guidance);
   return (
-    <section aria-label="Project guidance" className="space-y-2 border-t border-border pt-4">
+    <section aria-label="Project guidance" className="space-y-2">
       <h3 className="font-heading text-sm font-semibold">Checks &amp; guidance</h3>
       {checks.map(([name, command]) => (
-        <div key={name} className="flex flex-wrap gap-x-3 break-all rounded-lg bg-muted/60 px-3 py-2 text-xs">
+        <div key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-xs wrap-anywhere">
           <span className="font-medium">{name}</span>
           <code className="text-muted-foreground">{command}</code>
         </div>
       ))}
       {files.map(([name, instructions]) => (
         <details key={name} className="rounded-lg bg-muted/60 px-3 py-2 text-xs">
-          <summary className="cursor-pointer font-mono">{name}</summary>
-          <pre className="mt-2 whitespace-pre-wrap font-sans leading-relaxed [overflow-wrap:anywhere]">{instructions}</pre>
+          <summary className="cursor-pointer font-mono wrap-anywhere">{name}</summary>
+          <pre className="mt-2 font-sans text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">{instructions}</pre>
         </details>
       ))}
       {!checks.length && !files.length && (
@@ -183,8 +183,8 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
 
   return (
     <section aria-label="Project memory" className="space-y-2 border-t pt-4 text-sm">
-      <h3 className="font-medium">Project memory</h3>
-      <p className="text-xs text-muted-foreground">Approved decisions go to the main agent on its next turn in this folder, including after a provider change.</p>
+      <h3 className="font-semibold">Project memory</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">The main agent receives approved decisions on its next turn in this folder, even if you switch providers.</p>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       {data && (
         <fieldset disabled={saving} className="min-w-0 space-y-3">
@@ -209,7 +209,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
             </div>
           ))}
           <textarea aria-label="Project decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border p-3 text-sm" placeholder="What should future agents remember?" value={draft} onChange={event => setDraft(event.target.value)} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={!draft.trim()} onClick={() => void save(editing, draft.trim())}>Approve and save</Button>
             {editing !== null && <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setDraft(""); }}>Cancel edit</Button>}
           </div>
@@ -256,19 +256,26 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
     <>
       <Button
         variant="ghost" size="xs" title={title} aria-label={title} aria-haspopup="dialog"
-        className="max-w-36 text-muted-foreground"
+        className="max-w-36 rounded-lg bg-foreground/5 text-muted-foreground"
         onClick={() => { setOpen(true); setData(null); void load(); }}
       >
         {name ? <IconFolder /> : <IconRoute />}
         <span className="hidden truncate @min-[44rem]:inline">{name || "Routing"}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[88vh] w-[min(34rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border bg-background text-foreground shadow-xl">
-          <div className="flex items-center gap-2 border-b border-border px-5 py-4">
+        <DialogContent className={cn(
+          "flex max-h-[90vh] w-[min(36rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-xl",
+          meta.project && "min-[56rem]:w-[min(60rem,calc(100vw-3rem))]",
+        )}>
+          <div className="flex shrink-0 items-center gap-2 border-b bg-teal-600/5 px-4 py-3 sm:px-5">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate">{title}</DialogTitle>
               {meta.project && <p className="truncate text-xs text-muted-foreground" title={meta.project}>{meta.project}</p>}
             </div>
+            <p className="max-w-[35%] text-right text-xs">
+              <span className="block text-muted-foreground">Main agent</span>
+              <span className="font-medium wrap-anywhere">{providerName(meta.provider)}{meta.model && meta.model !== "default" && " · " + meta.model}</span>
+            </p>
             {meta.project && (
               <Button variant="ghost" size="icon-sm" aria-label="Open project folder" title="Open project folder"
                 onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(String(reason)))}>
@@ -277,26 +284,26 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
             )}
             <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close project context" />}><IconX /></DialogClose>
           </div>
-          <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
-            <p className="text-sm">
-              <span className="mr-2 text-muted-foreground">Main agent</span>
-              <span className="break-all font-medium">{providerName(meta.provider)}{meta.model && meta.model !== "default" && " · " + meta.model}</span>
-            </p>
+          <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5">
             {error && (
-              <div className="flex items-center justify-between gap-2 text-xs text-destructive" role="alert">
+              <div className="sticky -top-4 z-10 mb-3 flex items-center justify-between gap-2 border-b bg-background py-2 text-xs text-destructive" role="alert">
                 <span className="[overflow-wrap:anywhere]">{error}</span>
                 <Button variant="outline" size="xs" disabled={saving} onClick={() => void load()}>Refresh</Button>
               </div>
             )}
             {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading project context…</p>}
             {data && (
-              <>
-                {open && meta.project && api.workQueue && <WorkQueue key={"queue-" + meta.id} id={meta.id} load={api.workQueue} />}
-                {open && meta.project && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
-                {open && meta.project && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
+              <div className={cn("grid gap-5", meta.project && "min-[56rem]:grid-cols-[1.1fr_1fr]")}>
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
-                {meta.project && <ProjectNotes data={data} />}
-              </>
+                {meta.project && (
+                  <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
+                    <ProjectNotes data={data} />
+                    {open && api.workQueue && <WorkQueue key={"queue-" + meta.id} id={meta.id} load={api.workQueue} />}
+                    {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
+                    {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </DialogContent>

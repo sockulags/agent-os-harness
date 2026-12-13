@@ -2,6 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import {
   IconLayoutDashboard,
+  IconInbox,
   IconArchive,
   IconRepeat,
   IconChevronRight,
@@ -16,6 +17,7 @@ import {
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import type { MissionView } from "./mission-control";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
 import { SELECTED } from "@/lib/glass";
@@ -42,7 +44,7 @@ interface Props {
   page: SidebarPage;
   version: string | null;
   onNew(): void;
-  onOverview(): void;
+  onOverview(view: MissionView): void;
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
@@ -69,9 +71,9 @@ const MENU_ITEM =
   "flex cursor-default items-center gap-2 rounded-xl px-2.5 py-1.5 outline-none select-none data-highlighted:bg-foreground/10 [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
 /** Three bars that rise and fall while a thread works. */
-function Meter() {
+function Meter({ active }: { active: boolean }) {
   return (
-    <span className="meter" role="img" aria-label="working">
+    <span className="meter" data-active={active || undefined} role="img" aria-label="working">
       <i />
       <i />
       <i />
@@ -79,8 +81,8 @@ function Meter() {
   );
 }
 
-function Mark({ row }: { row: ThreadRow }) {
-  if (row.status === "running") return <Meter />;
+function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
+  if (row.status === "running") return <Meter active={current} />;
   if (row.status === "done") return null;
   const stuck = row.status === "stuck";
   return (
@@ -148,7 +150,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
         <ContextMenu.Trigger
           className={cn(
             "group/row relative flex rounded-lg px-2.5 py-1.5 transition-colors duration-150",
-            current ? SELECTED : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
+            current ? cn(SELECTED, "before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
             menuOpen && !current && "bg-black/[0.035] dark:bg-white/[0.05]",
           )}
         >
@@ -162,7 +164,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
               onClick={() => actions.open(row.meta.id)}
             />
           )}
-          <span className={cn("pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5", row.status === "done" && !current && "opacity-55")}>
+          <span className={cn("pointer-events-none flex min-w-0 flex-1 flex-col gap-0.5", row.status === "done" && !current && "text-muted-foreground")}>
             {renaming ? (
               <span className="pointer-events-auto">
                 <RenameField
@@ -174,7 +176,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
                 />
               </span>
             ) : (
-              <span className={cn("truncate text-sm leading-5", (current || attention) && "font-medium")} title={row.meta.title}>
+              <span className={cn("text-sm leading-5", attention || current ? "line-clamp-2 font-medium wrap-anywhere" : "truncate")} title={row.meta.title}>
                 {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
                 {row.meta.title}
               </span>
@@ -184,7 +186,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
                 {project}
               </span>
               <span className={cn("flex items-center", menuOpen ? "hidden" : "group-hover/row:hidden group-focus-within/row:hidden")}>
-                <Mark row={row} />
+                <Mark row={row} current={current} />
               </span>
               <span
                 className={cn(
@@ -243,8 +245,8 @@ function Section({ label, rows, current, actions }: { label: string; rows: Threa
   return (
     <section className="pb-3" aria-label={label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
-      <h2 className="sticky top-0 z-10 -mx-1 rounded-lg px-3.5 py-1.5 text-[0.7rem] font-medium text-muted-foreground backdrop-blur-xl">
-        {label} <span className="font-normal opacity-60">{rows.length}</span>
+      <h2 className="sticky top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
+        {label} <span className="text-xs font-normal tabular-nums">{rows.length}</span>
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
@@ -275,7 +277,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
       aria-current={current}
       onClick={onClick}
       className={cn(
-        "flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
+        "flex h-8 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
         className,
       )}
     >
@@ -286,11 +288,12 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
 export function Sidebar({ rows, current, page, version, onNew, onOverview, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
+  const hasDecisions = rows.some(row => row.decisions?.length);
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
         {/* The logo is the sidebar's first row, so the window needs no title strip. */}
-        <span className="flex items-center gap-2 text-xs" data-tauri-drag-region title={version ? `Agent OS v${version}` : "Agent OS"}>
+        <span className="flex items-center gap-2 text-sm" data-tauri-drag-region title={version ? `Agent OS v${version}` : "Agent OS"}>
           <img src={logo} alt="" className="pointer-events-none size-5" />
           <span className="pointer-events-none font-heading font-semibold">Agent OS</span>
         </span>
@@ -300,15 +303,23 @@ export function Sidebar({ rows, current, page, version, onNew, onOverview, setti
           title="New thread (Ctrl+N)"
           aria-current={page === "new"}
           onClick={onNew}
-          className="ml-auto flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:text-foreground"
+          className="ml-auto flex h-7 items-center gap-1 rounded-lg bg-background/70 px-2 text-xs font-medium shadow-xs ring-1 ring-foreground/10 transition-colors hover:bg-background"
         >
-          <IconPlus className="size-4.5" />
+          <IconPlus className="size-3.5" /> New
         </button>
       </div>
-      <button type="button" onClick={onOverview} className="mb-2 flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-foreground/5">
-        <IconLayoutDashboard className="size-4 text-teal-700 dark:text-teal-300" />
-        Mission Control
-      </button>
+      <div className="mb-2 flex items-center gap-1 border-b border-foreground/8 pb-2">
+        <button type="button" onClick={() => onOverview("overview")} className="flex flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-foreground/5">
+          <IconLayoutDashboard className="size-4 text-teal-700 dark:text-teal-300" />
+          Mission Control
+        </button>
+        {hasDecisions && (
+          <button type="button" onClick={() => onOverview("inbox")} aria-label="Open decision inbox"
+            className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
+            <IconInbox className="size-4" /> Inbox
+          </button>
+        )}
+      </div>
       <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {SECTIONS.map((section) => (
           <Section
@@ -319,12 +330,12 @@ export function Sidebar({ rows, current, page, version, onNew, onOverview, setti
             actions={actions}
           />
         ))}
-        {rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Press + to start one.</p>}
+        {rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Select New to start one.</p>}
       </div>
       <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
         {/* Spec 64: Providers, Resources and Settings live in one dialog. */}
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
-          <IconSettings />
+          <IconSettings /> Settings
         </FootButton>
         {update && (
           <button

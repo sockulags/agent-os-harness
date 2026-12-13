@@ -86,7 +86,7 @@ const prompt = "Verify ledger " + dir.slice(-6);
 const reply = "echo: " + prompt;
 const capture = (page, name) => page.screenshot({ path: join(dir, name + ".png"), animations: "disabled" });
 await launch("write", async page => {
-  await page.getByPlaceholder("Describe the bug, the feature or the question").fill(prompt);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(prompt);
   const start = page.getByRole("button", { name: "Start thread" });
   await start.click({ trial: true });
   assert.ok(await page.getByRole("radio", { name: "Gemini" }).isDisabled());

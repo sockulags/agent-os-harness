@@ -80,6 +80,21 @@ const titles = (name: string) =>
     .map((item) => item.querySelector("[aria-current]")?.getAttribute("aria-label"));
 
 describe("sidebar (spec 61)", () => {
+  it("opens pending decisions directly without answering or losing the thread draft", async () => {
+    const answerCard = vi.fn(async () => undefined);
+    render(<App api={api({ answerCard })} />);
+    fireEvent.click(await screen.findByRole("button", { name: SAMPLE_META.title }));
+    const message = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "Keep this draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Open decision inbox" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
+    expect(panel.getByRole("button", { name: "Review in thread" })).toBeTruthy();
+    expect(answerCard).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByRole("button", { name: "Close overview" }));
+    expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
+  });
+
   it("shows a shared contract and clears the warning after a fresh scan", async () => {
     const scan = vi.fn().mockResolvedValueOnce([{ path: "crates/contracts/src/lib.rs", contract: true, threads: [
       { id: "t1", title: "Build" }, { id: "t2", title: "Review" },

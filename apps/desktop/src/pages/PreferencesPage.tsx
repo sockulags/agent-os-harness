@@ -24,10 +24,10 @@ export function PreferencesPage({ load, save }: Props) {
     );
   }, [load]);
   return (
-    <Page title="Preferences" description="How you want the work split, in your own words. The main agent reads this on its next turn and picks workers by it.">
+    <Page title="Preferences" description="Describe how to split the work. The main agent uses these instructions to choose workers on its next turn.">
       <Textarea
         aria-label="Preferences"
-        className="min-h-72 text-[15px] leading-relaxed"
+        className="min-h-56 rounded-2xl border-foreground/10 bg-white/70 p-4 text-[15px] leading-relaxed shadow-sm focus-visible:ring-teal-600/20 md:min-h-72 md:text-[15px] dark:bg-white/[0.05]"
         placeholder={"UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.\nAsk me before adding a dependency."}
         value={text ?? ""}
         disabled={text === null}
@@ -47,7 +47,7 @@ export function PreferencesPage({ load, save }: Props) {
         >
           Save
         </Button>
-        {text !== null && text === saved && saved !== "" && <span className="text-sm text-muted-foreground">Saved</span>}
+        {text !== null && text === saved && saved !== "" && <span role="status" className="text-sm text-teal-800 dark:text-teal-200">Saved</span>}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
     </Page>
