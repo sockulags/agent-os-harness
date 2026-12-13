@@ -1,5 +1,7 @@
 # Verify Harness
 
+For a real desktop thread, use **Windows desktop and Rust ledger** below. For an authenticated provider response, use **Live provider login**. The browser check covers preview interactions and video.
+
 ## Launch
 
 Use PowerShell at the root of the checkout under test. Use Node 24, pnpm and the Windows npm installation of agent-video under `%APPDATA%\npm`. The helper uses its Playwright package. Check for Chromium and ffmpeg. Voice is off.
@@ -62,6 +64,46 @@ agent-video clean video/run.mp4
 
 `node .agent-os/verify/check.mjs` runs the browser check and prepares the recording. Both this command and `agent-video render video/run.yaml --json -o video/run.mp4` call `login.mjs`. It accepts only the anonymous user `preview` from `setup.with`.
 
+## Windows desktop and Rust ledger
+
+Use this check for desktop startup, WebView2, thread creation and recovery. CI runs the UI and Rust suites. The updater rehearsal runs a windowless version check. Neither drives this window. Run these commands from the checkout root after installing the UI dependencies above. Use the default Cargo target directory. Stop if a build fails.
+
+```powershell
+pnpm --dir apps/desktop build
+cargo build --locked -p harness-desktop --features tauri/custom-protocol
+cargo build --locked -p harness-cli --bins
+node .agent-os/verify/native.mjs
+```
+
+The desktop build embeds the UI. Rebuild after a change. The helper uses WebView2 and the same Playwright installation as the browser check. Set `AGENT_OS_BETA` to the local beta folder containing `skills/work/SKILL.md` if the Codex plugin cache lacks version 0.0.1.
+
+The helper prints a fresh directory under `target/evidence`. It sets `HARNESS_HOME` only for its children and disables updates there. It overrides all three providers with the repository's scripted ACP agent. The probe must report two ready agents and one signed out agent. Check that the signed out Gemini option is disabled. The labels in these screenshots describe fixtures.
+
+The helper starts the checkout's executable twice. Each launch has its own WebView2 profile and a temporary debugging port. It reads the endpoint from that profile and requires the Tauri origin and bridge. Leave any installed app running. The helper stops only its own child by process handle and PID.
+
+1. In `start.png`, check the unique message under **No project**. The helper clicks **Start thread**.
+2. Check the echoed message in `reply.png`. Read `home/threads/<id>/meta.json` and `ledger.jsonl` in the printed directory. The thread ID must match its folder. Sequence numbers must start at one with no gaps. The user message must precede the matching reply. Require a completed turn and no error event.
+3. In the new window the helper clicks the thread in the sidebar. Check the same reply in `restored.png`. Require `PASS Tauri ledger replay`. The original ledger bytes must still be present in order at the start of the file.
+
+Use these focused tests for ledger recovery and provider status handling.
+
+```powershell
+cargo test --locked -p harness-core ledger::tests
+cargo test --locked -p harness-cli --test probe
+```
+
+## Live provider login
+
+Run this separately when verifying access to real providers. Name only the providers in scope. This example checks all three. The full Harness probe sends real test prompts and uses account quota. It may download pinned adapters and exercises tools in scratch folders. Keep it out of routine CI.
+
+```powershell
+node .agent-os/verify/accounts.mjs codex claude gemini
+```
+
+The helper checks the active Codex and Claude CLI sessions without printing account details. Gemini uses the Antigravity `agy` adapter. Each provider runs through the checkout's built-in ACP definition with a fresh Harness home for the run. The user's provider overrides and model settings do not apply. The helper writes no login credentials. Keep all probe files private. Even with `--out`, Harness also updates the latest matrix in its own home.
+
+Read `login.json` in the printed directory. Require a confirmed CLI login where checked, ACP status `ready` and a passing `prompt` check for the PONG reply. A missing adapter leaves login unknown. If a later check fails, inspect the provider's JSON before attributing the failure to login. A passing login check alone says nothing about write access, cancellation or billing.
+
 ## Not covered yet
 
-The preview proves browser behavior with sample data. Use the native Tauri app for window behavior and the Rust ledger. Use the CLI probe for provider access. Verify real stored results separately for those paths. Follow the unit checks and repository checks in `AGENTS.md` before claiming a delivery unit complete.
+The video shows the browser preview. Use the native screenshots and ledger for desktop claims. The scripted thread and live account probe are separate checks. To verify a specific installed configuration, sign-in flow or real conversation in the desktop app, drive that path separately. Follow the unit and repository checks in `AGENTS.md` before claiming a delivery unit complete.
