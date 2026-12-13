@@ -56,6 +56,18 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
+  it("explains the model recommendation without changing the selected route", async () => {
+    const data = context(null);
+    const route = data.routes[0];
+    if (!route) throw new Error("Missing test route");
+    route.recommendation = { model: "model-a", completed: 8, attempts: 9, alternative: "model-b", otherCompleted: 5, otherAttempts: 8 };
+    const overrideRoute = vi.fn();
+    render(<ProjectButton api={{ projectContext: async () => data, overrideRoute, openThreadFolder: vi.fn() }} meta={SAMPLE_META} />);
+    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    expect(await screen.findByText(/model-a.*8 of 9.*model-b.*5 of 8/)).toBeTruthy();
+    expect(overrideRoute).not.toHaveBeenCalled();
+  });
+
   it("requires a comparison and confirmation before restoring a checkpoint", async () => {
     const checkpoints = vi.fn(async () => ({
       points: ["new", "old"], diff: "-after\n+before", folder: null,

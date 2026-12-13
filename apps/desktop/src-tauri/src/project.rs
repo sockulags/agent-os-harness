@@ -67,12 +67,23 @@ pub async fn project_context(
             Some(active) => active.settings(),
             None => settings::load_for_project(&deps.home.join("settings.json"), project)?,
         };
-        let available_providers = session::main_agent_choices(deps.probe.as_ref(), &deps.providers)
-            .into_iter()
+        let choices = session::with_pickers(
+            session::main_agent_choices(deps.probe.as_ref(), &deps.providers),
+            &settings.pickers,
+        );
+        let history = meta
+            .project
+            .as_deref()
+            .filter(|_| settings.workers.recommendation_samples > 0)
+            .and_then(|path| {
+                harness_core::recommendations::History::load(&deps.store(), path).ok()
+            });
+        let available_providers = choices
+            .iter()
             .filter(|choice| {
                 choice.available && settings::check_provider(&settings, &choice.provider).is_ok()
             })
-            .map(|choice| choice.provider)
+            .map(|choice| choice.provider.clone())
             .collect();
         let overrides = workers
             .as_ref()
@@ -96,7 +107,28 @@ pub async fn project_context(
                         Err(reason) => (None, reason),
                     }
                 };
+                let recommendation = assignment.as_ref().and_then(|route| {
+                    if route.model.is_some() || overrides.contains_key(role.name()) {
+                        return None;
+                    }
+                    let choice = choices
+                        .iter()
+                        .find(|c| c.available && c.provider == route.provider)?;
+                    settings::check_provider(&settings, &choice.provider).ok()?;
+                    let models = choice
+                        .models
+                        .iter()
+                        .map(|model| model.id.as_str())
+                        .collect::<Vec<_>>();
+                    history.as_ref()?.recommend(
+                        role,
+                        &choice.provider,
+                        &models,
+                        settings.workers.recommendation_samples,
+                    )
+                });
                 ProjectRoute {
+                    recommendation,
                     role,
                     assignment,
                     reason,

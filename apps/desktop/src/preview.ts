@@ -89,6 +89,9 @@ export const previewApi: Api = {
       const provider = overrideProvider ?? (role === "builder" ? "codex" : "claude");
       return {
         role, overrideProvider,
+        ...(role === "builder" && !overrideProvider && new URLSearchParams(window.location.search).has("recommendations") ? {
+          recommendation: { model: "Example A", completed: 8, attempts: 9, alternative: "Example B", otherCompleted: 5, otherAttempts: 8 },
+        } : {}),
         assignment: { role, provider, model: null, thoughtLevel: null },
         reason: overrideProvider ? "Selected for this session." : role === "builder" ? "Project default for building." : "Uses the main agent’s provider.",
       };

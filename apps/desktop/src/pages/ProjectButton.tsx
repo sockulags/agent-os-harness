@@ -84,7 +84,7 @@ function RouteDetails({
           : "Open the session to choose providers."}
       </p>
       <div className="divide-y divide-border">
-        {data.routes.map(({ role, assignment, overrideProvider, reason }) => (
+        {data.routes.map(({ role, assignment, overrideProvider, reason, recommendation }) => (
           <div className="flex items-center justify-between gap-3 py-2.5" key={role}>
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -94,6 +94,11 @@ function RouteDetails({
                   : <span className="text-xs text-destructive">Unavailable</span>}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{reason}</p>
+              {recommendation && (
+                <p className="mt-1 break-words rounded-lg bg-muted/60 p-2 text-xs">
+                  Suggested for this role · {recommendation.model} completed {recommendation.completed} of {recommendation.attempts} tasks, compared with {recommendation.alternative} at {recommendation.otherCompleted} of {recommendation.otherAttempts}. Based on project history. Selection unchanged.
+                </p>
+              )}
             </div>
             {data.canOverride && (
               <select

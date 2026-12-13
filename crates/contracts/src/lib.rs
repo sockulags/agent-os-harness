@@ -1206,6 +1206,8 @@ impl RolesSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkersSettings {
+    #[serde(default = "default_recommendation_samples")]
+    pub recommendation_samples: u32,
     /// Workers running at once; more wait in a queue.
     #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
@@ -1216,6 +1218,10 @@ pub struct WorkersSettings {
     /// Keep builders' worktrees after the run ends.
     #[serde(default)]
     pub keep_worktrees: bool,
+}
+
+fn default_recommendation_samples() -> u32 {
+    5
 }
 
 fn default_max_parallel() -> u32 {
@@ -1229,6 +1235,7 @@ fn default_wait_seconds() -> u64 {
 impl Default for WorkersSettings {
     fn default() -> Self {
         Self {
+            recommendation_samples: default_recommendation_samples(),
             max_parallel: default_max_parallel(),
             wait_seconds: default_wait_seconds(),
             keep_worktrees: false,
@@ -1300,11 +1307,26 @@ pub struct RoleAssignment {
     pub thought_level: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRecommendation {
+    pub model: String,
+    pub completed: u32,
+    pub attempts: u32,
+    pub alternative: String,
+    pub other_completed: u32,
+    pub other_attempts: u32,
+}
+
 /// A role's next assignment in the open session. A blocked role has a reason and no assignment.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRoute {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recommendation: Option<ModelRecommendation>,
     pub role: Role,
     pub assignment: Option<RoleAssignment>,
     pub reason: String,
