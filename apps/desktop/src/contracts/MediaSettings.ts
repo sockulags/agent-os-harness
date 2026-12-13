@@ -3,7 +3,13 @@
 /**
  * The `media` settings section (spec 68).
  */
-export type MediaSettings = { renderMaxHeight: number, renderMaxKb: number, renderHosts: Array<string>, 
+export type MediaSettings = { renderMaxHeight: number, renderMaxKb: number, 
+/**
+ * HTTPS hosts a visual reply may load scripts, styles and fonts from. Empty by default:
+ * public package CDNs serve anyone's code, and every request leaves the machine.
+ * Chart.js ships inside Harness.
+ */
+renderHosts: Array<string>, 
 /**
  * Thumbnails in a row before "+N".
  */

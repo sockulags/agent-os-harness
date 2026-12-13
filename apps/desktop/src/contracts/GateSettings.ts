@@ -41,4 +41,10 @@ orchestrateOnly: boolean,
  * reader starts until Lucas approved it. Spec 72: one of the run rules, which hold at
  * trust Ask me only.
  */
-planFirst: boolean, };
+planFirst: boolean, 
+/**
+ * Independent reviews in a row that send required fixes back to the main agent without
+ * Lucas writing. Past this the thread stops as blocked and waits for him, so two agents
+ * that keep disagreeing cannot spend quota all night.
+ */
+reviewRounds: number, };

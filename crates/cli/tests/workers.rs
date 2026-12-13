@@ -1647,6 +1647,64 @@ async fn review_cycle_fixes_required_findings_then_continues_without_a_user_mess
 }
 
 #[tokio::test]
+async fn review_fixes_stop_after_the_configured_rounds_and_wait_for_lucas() {
+    let world = World::new();
+    let mut deps = world
+        .harness(|settings| {
+            settings.gate.review_rounds = 1;
+            settings.roles.reviewer = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: None,
+            });
+        })
+        .await;
+    deps.providers[0].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        json!([{"contains":"Fix every P1 and P2 finding","reply":format!(
+            "Create a file named repaired.txt containing exactly the text: tried\n{}",
+            call("end_run", json!({}))
+        )}])
+        .to_string(),
+    );
+    deps.providers[1].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        json!([{"contains":"Independently review HEAD","reply":"say P1. Still broken"}])
+            .to_string(),
+    );
+    let script = call(
+        "begin_stage",
+        json!({"journey":"something-new","stage":"feature","run":"sync","check":"Save and reload"}),
+    );
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    std::fs::write(world.project.join("README.md"), "changed").unwrap();
+    let folder = world.project.join(".agent-os/evidence/sync");
+    let pending = json!({
+        "claims":[{"claim":"Independent review of the save path","check":"save and reload","verdict":"INCONCLUSIVE","missing":"Review pending","treatment":{"text":"result.txt"}}],
+        "review":{"mode":"independent","result":"pending"}
+    });
+    std::fs::write(folder.join("result.txt"), "await review").unwrap();
+    std::fs::write(folder.join("evidence.json"), pending.to_string()).unwrap();
+    std::fs::write(folder.join("summary.md"), "pending").unwrap();
+    session.send(&call("end_run", json!({}))).await.unwrap();
+    session
+        .follow_reviews(&std::sync::atomic::AtomicBool::new(false))
+        .await;
+    let view = session.view().unwrap();
+    assert_ne!(view.run.phase, harness_contracts::RunPhase::Ended);
+    assert_eq!(view.workers.len(), 2, "{:?}", view.workers);
+    assert!(world.project.join("repaired.txt").exists());
+    let stopped = world
+        .entries(&session)
+        .iter()
+        .any(|e| matches!(&e.event, ThreadEvent::Gate { rule, .. } if rule == "review-rounds"));
+    assert!(stopped);
+    session.close().await;
+}
+
+#[tokio::test]
 async fn blocked_review_starts_once_and_survives_restart_without_approval() {
     let world = World::new();
     let deps = world

@@ -33,6 +33,6 @@ output private.
 | U19 | An e-forms feature through pull request with different providers building and reviewing |
 | U27 | A week of ordinary use without editing settings files by hand |
 
-The numbered requirements and unit contracts are in the Git snapshot at
-[7c5595e](https://github.com/sockulags/agent-os-harness/tree/7c5595efc774c2c482041f9cfdc845b6a55a41b1/intents/2026-12-harness).
+The numbered requirements and unit contracts are in
+[intents/2026-12-harness](intents/2026-12-harness): intent, spec and plan.
 The two historical U64 titles share one entry in [the unit registry](intents/2026-12-harness/units.json).

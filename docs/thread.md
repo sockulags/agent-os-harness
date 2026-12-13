@@ -36,6 +36,10 @@ and after session load. Probes run real turns and can consume provider usage.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   Attachments and pending messages are not saved across an application restart.
 - Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
+- A thread that waits for you, or that you paused, keeps its folder. A new thread in the
+  same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
+  the thread removes that copy when it has no uncommitted files and its commit is on a
+  branch. Project decisions and `.harness/settings.json` come from the original folder.
 - Pause before editing files yourself. When resuming, describe what changed. The agent gets
   pending instructions with the request to recheck the project.
 - Undo is limited to the last accepted builder patch on existing files in the open session.
@@ -49,6 +53,9 @@ The overview separates the task list from worker progress. Open Changes for the 
 diff, Verification for checks and artifacts, Review for reviewer reports and Decisions for
 recorded choices. The checkout can include human edits. Treat the diff as a view of the
 checkout, not a record of authorship.
+
+Required review findings go back to the agent automatically, at most `gate.reviewRounds`
+times (three) before the thread waits for you.
 
 The report checks that evidence exists and is current. Inspect the artifact to decide whether
 it supports the claim. Screenshots establish appearance. To check persistence, save a value,

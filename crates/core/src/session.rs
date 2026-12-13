@@ -665,7 +665,7 @@ impl SettingsAccess {
             "fromProjectFile": project_keys,
             "globalFile": SettingsFiles::new(&self.home).global().display().to_string(),
             "projectFile": self.project.as_ref().map(|project| {
-                project.join(".harness").join("settings.json").display().to_string()
+                crate::settings::project_file(project).display().to_string()
             }),
         });
         ToolOutcome::ok(serde_json::to_string_pretty(&answer).unwrap_or_default())
@@ -1896,6 +1896,7 @@ impl ThreadSession {
     /// The desktop keeps the same thread slot while the reviewer and lead take
     /// turns. A completed report is consumed at most once in this chain.
     pub async fn follow_reviews(&mut self, stopped: &AtomicBool) {
+        let mut rounds = 0;
         loop {
             let state = self.hub.state();
             let Some(worker) = state
@@ -1932,6 +1933,22 @@ impl ThreadSession {
                 }
                 continue;
             }
+            if rounds >= self.hub.review_rounds() {
+                let reason = format!(
+                    "{rounds} review rounds in a row asked for fixes. Read the latest review and decide how to continue."
+                );
+                let _ = self.record(crate::run_gate::gate_event(
+                    "review-rounds",
+                    "automatic review fixes",
+                    harness_contracts::Decision::Blocked,
+                    &reason,
+                ));
+                if let Some(notify) = &self.deps.notify {
+                    notify(&self.id());
+                }
+                return;
+            }
+            rounds += 1;
             let Ok(outcome) = self.send_input(None, Vec::new()).await else {
                 return;
             };
