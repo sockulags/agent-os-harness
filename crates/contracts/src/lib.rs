@@ -187,11 +187,25 @@ pub struct ActiveWorker {
     pub state: WorkerState,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingDecision {
+    pub id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    pub recommended: Option<String>,
+    pub review_in_thread: bool,
+}
+
 /// One row of the sidebar (spec 61).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decisions: Option<Vec<PendingDecision>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub active_workers: Option<Vec<ActiveWorker>>,

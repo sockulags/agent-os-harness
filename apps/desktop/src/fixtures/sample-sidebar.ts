@@ -16,8 +16,13 @@ function row(id: string, title: string, project: string, status: ThreadStatus, e
   };
 }
 
+export const CHECKOUT_THREAD = "t1";
+
 export const SAMPLE_ROWS: ThreadRow[] = [
-  row("t1", "Let customers save addresses at checkout", "e-shop", "waiting", { questions: 2 }),
+  row(CHECKOUT_THREAD, "Let customers save addresses at checkout", "e-shop", "waiting", { questions: 2, decisions: [
+    { id: "c1", question: "Where should saved addresses appear?", options: ["At checkout", "In account settings"], recommended: "At checkout", reviewInThread: false },
+    { id: "c2", question: "Review the address migration plan before changes begin.", options: ["Run it"], recommended: null, reviewInThread: true },
+  ] }),
   row("t2", "Nightly import fails on empty rows", "billing", "stuck"),
   { ...row(SAMPLE_META.id, SAMPLE_META.title, "e-forms", "running"), meta: SAMPLE_META },
   row("t4", "Move the PDF export to a background worker", "e-forms", "running"),

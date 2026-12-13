@@ -473,7 +473,17 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       </main>
         </div>
       </div>
-      {overview && <MissionControl rows={threads} onClose={() => setOverview(false)} onOpen={(id) => open({ kind: "thread", id })} />}
+      {overview && (
+        <MissionControl
+          rows={threads}
+          onAnswer={async (thread, card, answer) => {
+            await api.answerCard(thread, card, answer);
+            refreshList();
+          }}
+          onClose={() => setOverview(false)}
+          onOpen={(id) => open({ kind: "thread", id })}
+        />
+      )}
       <SettingsDialog section={dialog} onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)}>
           {dialog === "providers" && (
             <MatrixPage

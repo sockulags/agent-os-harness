@@ -2,7 +2,7 @@ import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { Api } from "./api";
 import type { Role } from "./contracts/Role";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
-import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
+import { CHECKOUT_THREAD, SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
 
 const SKETCHES: Record<string, string> = import.meta.glob("./fixtures/media/*.png", { eager: true, query: "?url", import: "default" });
@@ -16,6 +16,7 @@ const sampleHolds = new Set<string>();
 const sampleUndone = new Set<string>();
 const holdUpdates = new Set<(id: string) => void>();
 let previewThread = SAMPLE_META.id;
+let previewRows = SAMPLE_ROWS;
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
 
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
@@ -30,7 +31,7 @@ export const previewApi: Api = {
   listThreads: async () => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("empty")) return [];
-    if (!query.has("visual")) return SAMPLE_ROWS;
+    if (!query.has("visual")) return previewRows;
     const { meta } = visualThread(query.get("thread") ?? "lookup");
     return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "done" } : row);
   },
@@ -71,7 +72,10 @@ export const previewApi: Api = {
     if (provider) sampleRoutes.set(id + role, provider);
     else sampleRoutes.delete(id + role);
   },
-  threadReview: async (_, includeDiff = true) => new URLSearchParams(window.location.search).has("visual") ? {
+  threadReview: async (id, includeDiff = true) => id === CHECKOUT_THREAD ? {
+    run: "address-migration", scope: "Saved addresses at checkout", files: [], diff: "",
+    summary: null, claims: [], decisions: [], reviews: [], warnings: [],
+  } : new URLSearchParams(window.location.search).has("visual") ? {
     run: "lookup", scope: "Example measurements", files: [], diff: "",
     summary: "Median lookup time fell from 86 to 32 ms in the example.",
     claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
@@ -99,6 +103,28 @@ export const previewApi: Api = {
   }),
   threadView: async (id) => {
     previewThread = id;
+    if (id === CHECKOUT_THREAD) {
+      const row = previewRows.find(item => item.meta.id === id);
+      if (!row) throw new Error("Checkout preview is unavailable");
+      return {
+        ...SAMPLE_THREAD,
+        meta: row.meta,
+        items: (row.decisions ?? []).map(card => ({
+          type: "card" as const, id: card.id, question: card.question, options: card.options,
+          recommended: card.recommended, answer: null, dismissed: false, auto: false, at: row.lastActivity,
+          steps: card.reviewInThread ? [
+            "Migrate existing addresses to the saved address list.",
+            "Verify that customers can select a saved address at checkout.",
+          ] : [],
+        })),
+        run: {
+          ...SAMPLE_THREAD.run, run: "address-migration", journey: "something-new",
+          stage: "feature", stages: ["feature"], tasks: false, planApproved: false, userPaused: sampleHolds.has(id),
+        },
+        plan: [], workers: [], subagents: [], queued: [], now: null, turnRunning: false,
+        turnStartedAt: null, lastActivityAt: row.lastActivity, context: null, inputTokens: 0, outputTokens: 0,
+      };
+    }
     if (sampleHolds.has(id)) return {
       ...SAMPLE_THREAD,
       run: { ...SAMPLE_THREAD.run, userPaused: true },
@@ -207,7 +233,14 @@ export const previewApi: Api = {
   restartWorker: async () => undefined,
   compactThread: async () => undefined,
   undoSetting: async () => undefined,
-  answerCard: async () => undefined,
+  answerCard: async (id, card) => {
+    previewRows = previewRows.map(row => {
+      if (row.meta.id !== id || !row.decisions?.some(item => item.id === card)) return row;
+      const decisions = row.decisions.filter(item => item.id !== card);
+      return { ...row, decisions, questions: decisions.length, status: decisions.length ? "waiting" : "running" };
+    });
+    holdUpdates.forEach(refresh => refresh(id));
+  },
   settingsPage: async () => SAMPLE_SETTINGS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,

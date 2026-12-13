@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { ThreadRow } from "../contracts/ThreadRow";
 import type { ThreadStatus } from "../contracts/ThreadStatus";
+import { DecisionInbox } from "./decision-inbox";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 
 const sections = {
@@ -16,9 +17,11 @@ interface Props {
   rows: ThreadRow[];
   onClose(): void;
   onOpen(id: string): void;
+  onAnswer(thread: string, card: string, answer: string): Promise<void>;
 }
 
-export function MissionControl({ rows, onClose, onOpen }: Props) {
+export function MissionControl({ rows, onClose, onOpen, onAnswer }: Props) {
+  const [inbox, setInbox] = useState(false);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
   const matches = rows.filter(({ meta, activeWorkers }) =>
@@ -34,8 +37,15 @@ export function MissionControl({ rows, onClose, onOpen }: Props) {
           <DialogTitle className="font-heading text-xl font-semibold">Mission Control</DialogTitle>
           <DialogClose aria-label="Close overview" className="rounded-lg p-2 hover:bg-foreground/5"><IconX className="size-4" /></DialogClose>
         </header>
-        <input type="search" aria-label="Search work" placeholder="Search threads, projects or agents" value={query} onChange={event => setQuery(event.target.value)} className="mx-6 my-4 rounded-lg border bg-transparent px-3 py-2 text-sm" />
-        <div className="thin-scrollbar overflow-y-auto px-6 pb-6">
+        <div className="mx-6 mt-3 flex gap-4 text-sm">
+          <button type="button" aria-pressed={!inbox} onClick={() => setInbox(false)} className="border-b-2 border-transparent py-2 text-muted-foreground aria-pressed:border-teal-600 aria-pressed:text-foreground">Overview</button>
+          <button type="button" aria-pressed={inbox} onClick={() => setInbox(true)} className="border-b-2 border-transparent py-2 text-muted-foreground aria-pressed:border-teal-600 aria-pressed:text-foreground">Decision inbox</button>
+        </div>
+        <div hidden={!inbox} className="min-h-0 overflow-y-auto">
+          <DecisionInbox rows={rows} onOpen={onOpen} onAnswer={onAnswer} />
+        </div>
+        <input hidden={inbox} type="search" aria-label="Search work" placeholder="Search threads, projects or agents" value={query} onChange={event => setQuery(event.target.value)} className="mx-6 my-4 rounded-lg border bg-transparent px-3 py-2 text-sm" />
+        <div hidden={inbox} className="thin-scrollbar overflow-y-auto px-6 pb-6">
           {!matches.length && <p className="py-6 text-sm text-muted-foreground">{term ? "No matching work" : "No threads yet"}</p>}
           {Object.entries(sections).map(([status, label]) => {
             const group = matches.filter(row => row.status === status);

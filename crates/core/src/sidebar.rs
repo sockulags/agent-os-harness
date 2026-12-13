@@ -5,7 +5,8 @@ use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use harness_contracts::{
-    ActiveWorker, LedgerEntry, ThreadEvent, ThreadMeta, ThreadRow, ThreadStatus, WorkerState,
+    ActiveWorker, LedgerEntry, PendingDecision, ThreadEvent, ThreadMeta, ThreadRow, ThreadStatus,
+    WorkerState,
 };
 
 use crate::clock;
@@ -24,7 +25,8 @@ pub fn row(
     running: bool,
     fold_before: &str,
 ) -> ThreadRow {
-    let questions = open_questions(entries);
+    let decisions = open_questions(entries);
+    let questions = u32::try_from(decisions.len()).unwrap_or(u32::MAX);
     let status = if questions > 0 {
         ThreadStatus::Waiting
     } else if running {
@@ -39,6 +41,7 @@ pub fn row(
         .map_or_else(|| meta.created_at.clone(), |entry| entry.at.clone());
     let older = status == ThreadStatus::Done && last_activity.as_str() < fold_before;
     ThreadRow {
+        decisions: (!decisions.is_empty()).then_some(decisions),
         active_workers: running.then(|| active_workers(entries)),
         meta,
         status,
@@ -96,23 +99,41 @@ fn active_workers(entries: &[LedgerEntry]) -> Vec<ActiveWorker> {
     active.into_values().collect()
 }
 
-/// Cards with no answer in a turn that has not ended. A turn that ended took its cards with it,
-/// so they wait for nobody.
-fn open_questions(entries: &[LedgerEntry]) -> u32 {
-    let mut open: Vec<&str> = Vec::new();
-    let mut answered: HashSet<&str> = HashSet::new();
-    for entry in entries {
+/// A normal turn may end while its question waits for a late reply.
+fn open_questions(entries: &[LedgerEntry]) -> Vec<PendingDecision> {
+    let mut answered = HashSet::new();
+    let mut cancelled = false;
+    let mut open = Vec::new();
+    for entry in entries.iter().rev() {
         match &entry.event {
-            ThreadEvent::Card { id, .. } => open.push(id),
+            ThreadEvent::TurnEnded { stop_reason } if entry.worker.is_none() => {
+                cancelled = stop_reason == "cancelled";
+            }
+            ThreadEvent::UserMessage { .. } if entry.worker.is_none() => cancelled = false,
+            ThreadEvent::Card {
+                id,
+                question,
+                options,
+                recommended,
+                steps,
+            } if !cancelled && !answered.contains(id) => {
+                let review_in_thread = !steps.is_empty() || options == &["Allow", "Refuse"];
+                open.push(PendingDecision {
+                    id: id.clone(),
+                    question: question.clone(),
+                    options: options.clone(),
+                    recommended: recommended.clone(),
+                    review_in_thread,
+                });
+            }
             ThreadEvent::CardAnswer { id, .. } => {
                 answered.insert(id);
             }
-            ThreadEvent::TurnEnded { .. } if entry.worker.is_none() => open.clear(),
             _ => {}
         }
     }
-    let waiting = open.iter().filter(|id| !answered.contains(*id)).count();
-    u32::try_from(waiting).unwrap_or(u32::MAX)
+    open.reverse();
+    open
 }
 
 /// The main agent's last word was an error: after Lucas's last message, an error came and no
@@ -266,10 +287,114 @@ mod tests {
         ];
         let row = row(meta("t"), &entries, true, "2026-12-08T11:00:00.000Z");
         assert_eq!((row.status, row.questions), (ThreadStatus::Waiting, 1));
+        assert_eq!(row.decisions.unwrap()[0].id, "b");
     }
 
     #[test]
-    fn a_turn_that_ended_drops_its_cards() {
+    fn only_ordinary_questions_can_be_answered_in_the_inbox() {
+        let make = |id: &str, options: Vec<String>, steps: Vec<String>| ThreadEvent::Card {
+            id: id.into(),
+            question: id.into(),
+            recommended: options.first().cloned(),
+            options,
+            steps,
+        };
+        let entries = [
+            at(3, T, make("choose", vec!["Compact".into()], vec![])),
+            at(
+                4,
+                T,
+                make("access", vec!["Allow".into(), "Refuse".into()], vec![]),
+            ),
+            at(
+                5,
+                T,
+                make("plan", vec!["Run it".into()], vec!["Build".into()]),
+            ),
+        ];
+        let decisions = open_questions(&entries);
+        assert_eq!(decisions.len(), 3);
+        assert_eq!(decisions[0].recommended.as_deref(), Some("Compact"));
+        assert!(!decisions[0].review_in_thread);
+        assert!(decisions[1].review_in_thread);
+        assert!(decisions[2].review_in_thread);
+    }
+
+    #[test]
+    fn unanswered_cards_survive_normal_turns_until_a_late_answer() {
+        let reply = |id: &str, answer: &str| ThreadEvent::CardAnswer {
+            id: id.into(),
+            answer: answer.into(),
+            auto: false,
+        };
+        let end = |reason: &str| ThreadEvent::TurnEnded {
+            stop_reason: reason.into(),
+        };
+        let mut entries = vec![
+            at(1, T, card("waiting")),
+            at(2, T, card("dismissed")),
+            at(3, T, end("end_turn")),
+            at(4, T, reply("dismissed", crate::session::DISMISSED)),
+        ];
+        let waiting = row(meta("t"), &entries, false, "");
+        assert_eq!(
+            (waiting.status, waiting.questions),
+            (ThreadStatus::Waiting, 1)
+        );
+        assert_eq!(waiting.decisions.unwrap()[0].id, "waiting");
+
+        entries.push(at(5, T, card("cancelled")));
+        entries.push(at(6, T, end("cancelled")));
+        let remaining = open_questions(&entries);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "waiting");
+
+        entries.push(at(7, T, reply("waiting", "Compact")));
+        let done = row(meta("t"), &entries, false, "");
+        assert_eq!((done.status, done.questions), (ThreadStatus::Done, 0));
+        assert!(done.decisions.is_none());
+    }
+
+    #[test]
+    fn cancellation_does_not_hide_a_worker_question_between_turns() {
+        let mut question = at(2, T, card("worker-question"));
+        question.worker = Some("w1".into());
+        let entries = [
+            at(
+                1,
+                T,
+                ThreadEvent::TurnEnded {
+                    stop_reason: "end_turn".into(),
+                },
+            ),
+            question,
+            at(
+                3,
+                T,
+                ThreadEvent::UserMessage {
+                    text: "Next task".into(),
+                    attachments: vec![],
+                },
+            ),
+            at(4, T, card("current-turn")),
+            at(
+                5,
+                T,
+                ThreadEvent::TurnEnded {
+                    stop_reason: "cancelled".into(),
+                },
+            ),
+        ];
+        let waiting = row(meta("t"), &entries, false, "");
+        assert_eq!(
+            (waiting.status, waiting.questions),
+            (ThreadStatus::Waiting, 1)
+        );
+        assert_eq!(waiting.decisions.unwrap()[0].id, "worker-question");
+    }
+
+    #[test]
+    fn a_cancelled_turn_drops_its_cards() {
         let entries = vec![
             at(1, T, card("a")),
             at(

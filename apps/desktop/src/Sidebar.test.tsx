@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import { previewApi } from "./preview";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
@@ -91,6 +92,68 @@ describe("sidebar (spec 61)", () => {
     expect(threadView).not.toHaveBeenCalled();
     fireEvent.click(panel.getByRole("button", { name: SAMPLE_META.title }));
     expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+
+  it("opens the preview migration plan in its own checkout thread", async () => {
+    const view = await previewApi.threadView("t1");
+    expect(view.meta.id).toBe("t1");
+    expect(view.meta.title).toBe("Let customers save addresses at checkout");
+    expect(view.items).toContainEqual(expect.objectContaining({
+      type: "card", id: "c2", question: "Review the address migration plan before changes begin.",
+      steps: expect.arrayContaining([expect.any(String)]), answer: null,
+    }));
+    render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
+    const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
+    expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
+    expect(plan.getByRole("button", { name: "Run it" })).toBeTruthy();
+  });
+
+  it("answers only the intended thread when two decisions share a card ID", async () => {
+    const decision = { id: "c1", question: "Which layout?", options: ["Compact", "Roomy"], recommended: "Compact", reviewInThread: false };
+    const rows = ["orders", "billing"].map(id => ({
+      meta: { ...SAMPLE_META, id, title: id }, status: "waiting" as const, lastActivity: SAMPLE_META.createdAt,
+      questions: 1, older: false, decisions: [decision],
+    }));
+    const answerCard = vi.fn(async (_thread: string, _card: string, _answer: string) => undefined);
+    render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    const billing = within(await panel.findByRole("group", { name: "billing" }));
+    expect(billing.getByText("Recommended")).toBeTruthy();
+    expect(answerCard).not.toHaveBeenCalled();
+    fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
+    expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
+    await waitFor(() => expect(panel.queryByRole("group", { name: "billing" })).toBeNull());
+    expect(panel.getByRole("group", { name: "orders" })).toBeTruthy();
+  });
+
+  it("keeps a failed reply editable and routes approval to the original thread", async () => {
+    const base = { meta: SAMPLE_META, status: "waiting" as const, lastActivity: SAMPLE_META.createdAt, questions: 2, older: false };
+    const rows = [{ ...base, decisions: [
+      { id: "c1", question: "Which file?", options: [], recommended: null, reviewInThread: false },
+      { id: "c2", question: "Run the plan?", options: ["Run it"], recommended: null, reviewInThread: true },
+    ] }];
+    const answerCard = vi.fn(async () => { throw new Error("Thread paused"); });
+    const threadView = vi.fn(async () => SAMPLE_THREAD);
+    render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
+    const input = await panel.findByRole("textbox", { name: "Your answer" });
+    fireEvent.change(input, { target: { value: "  ledger.rs  " } });
+    fireEvent.click(panel.getByRole("button", { name: "Answer" }));
+    expect((await panel.findByRole("alert")).textContent).toBe("Thread paused");
+    expect(input).toHaveProperty("value", "  ledger.rs  ");
+    expect(answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "c1", "ledger.rs");
+    fireEvent.click(panel.getByRole("button", { name: "Review in thread" }));
+    expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
+    expect(answerCard).toHaveBeenCalledTimes(1);
   });
 
   it("finds an untitled worker by its displayed ID", async () => {
