@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -31,6 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - run: node --test .github/policy.test.mjs
       - uses: Swatinem/rust-cache@v2
       - run: pnpm --dir apps/desktop install --frozen-lockfile
       # The Tauri crate embeds the built UI, so it must exist before cargo runs.
@@ -42,7 +44,13 @@ jobs:
       - run: cargo run -q -p harness-cli -- release check
       - name: UI types match crates/contracts
         shell: bash
-        run: git diff --exit-code -- apps/desktop/src/contracts
+        run: |
+          git diff --exit-code -- apps/desktop/src/contracts
+          git ls-files --others --exclude-standard -- apps/desktop/src/contracts > "$RUNNER_TEMP/new-types"
+          if [ -s "$RUNNER_TEMP/new-types" ]; then
+            cat "$RUNNER_TEMP/new-types"
+            exit 1
+          fi
       - name: whitespace check over the whole tree
         shell: bash
         run: git diff --check $(git hash-object -t tree /dev/null) HEAD
