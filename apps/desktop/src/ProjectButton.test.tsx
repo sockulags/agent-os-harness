@@ -56,60 +56,6 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
-  it.each([
-    ["Apply changes from w2", "accept", "accepted"],
-    ["Decline w2", "decline", "declined"],
-  ])("holds the next queue until the user selects %s", async (label, kind, state) => {
-    const job = { task: { brief: "Fix forms", role: "builder", after: null }, state: "done", worker: "w2", error: null };
-    const view = { token: "current", state: "finished", jobs: [job], maxParallel: 2, message: "" };
-    const workQueue = vi.fn().mockResolvedValueOnce(view)
-      .mockResolvedValueOnce({ ...view, jobs: [{ ...job, state }] });
-    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), workQueue }} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Work queue" }));
-    const decision = await screen.findByRole("button", { name: label });
-    expect(screen.queryByRole("button", { name: "Approve and start" })).toBeNull();
-    expect(workQueue).toHaveBeenCalledTimes(1);
-    fireEvent.click(decision);
-    expect(workQueue).toHaveBeenLastCalledWith(SAMPLE_META.id, { kind, token: "current", worker: "w2" });
-    await screen.findByText(new RegExp(`${state} w2`));
-    expect(screen.getByRole("button", { name: "Approve and start" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Apply changes/ })).toBeNull();
-  });
-
-  it("requires explicit approval of the queue and supports revocation", async () => {
-    const initial = { token: "run-token", state: "idle", jobs: [], maxParallel: 2, message: "" };
-    const workQueue = vi.fn().mockResolvedValueOnce(initial)
-      .mockResolvedValueOnce({ ...initial, state: "running" })
-      .mockResolvedValueOnce({ ...initial, state: "revoked" });
-    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), workQueue }} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Work queue" }));
-    fireEvent.change(await screen.findByLabelText("Task 1"), { target: { value: "Inspect the forms" } });
-    fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "20" } });
-    expect(workQueue).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Approve and start" }));
-    expect(workQueue).toHaveBeenCalledWith(SAMPLE_META.id, {
-      kind: "start", token: "run-token", minutes: 20, parallel: 1,
-      tasks: [{ brief: "Inspect the forms", role: "reader", after: null }],
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke and stop" }));
-    expect(await screen.findByText("revoked")).toBeTruthy();
-    expect(workQueue).toHaveBeenLastCalledWith(SAMPLE_META.id, { kind: "revoke", token: "run-token" });
-  });
-
-  it("explains the model recommendation without changing the selected route", async () => {
-    const data = context(null);
-    const route = data.routes[0];
-    if (!route) throw new Error("Missing test route");
-    route.recommendation = { model: "model-a", completed: 8, attempts: 9, alternative: "model-b", otherCompleted: 5, otherAttempts: 8 };
-    const overrideRoute = vi.fn();
-    render(<ProjectButton api={{ projectContext: async () => data, overrideRoute, openThreadFolder: vi.fn() }} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
-    expect(await screen.findByText(/model-a.*8 of 9.*model-b.*5 of 8/)).toBeTruthy();
-    expect(overrideRoute).not.toHaveBeenCalled();
-  });
-
   it("requires a comparison and confirmation before restoring a checkpoint", async () => {
     const checkpoints = vi.fn(async () => ({
       points: ["new", "old"], diff: "-after\n+before", folder: null,

@@ -108,7 +108,6 @@ type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Syn
 
 struct Entry {
     admitted: bool,
-    permit: Option<crate::queue::Permit>,
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     /// The worker's agent process from its start to its end, for the resources page.
@@ -142,13 +141,6 @@ pub(crate) struct TaskGroup {
 }
 
 impl TaskGroup {
-    pub(crate) fn label(name: String) -> Self {
-        Self {
-            name,
-            definition: None,
-        }
-    }
-
     fn current(&self, id: &str, node: Option<&GraphNode>) -> bool {
         match (&self.definition, node) {
             (None, None) => true,
@@ -560,7 +552,7 @@ impl Workers {
         } else {
             None
         };
-        self.delegate_scoped(role, brief, title, group, Selection::Task(pick), None)
+        self.delegate_scoped(role, brief, title, group, Selection::Task(pick))
     }
 
     pub(crate) fn delegate_scoped(
@@ -570,15 +562,8 @@ impl Workers {
         title: Option<String>,
         group: Option<TaskGroup>,
         pick: Selection,
-        dispatch: Option<crate::queue::Dispatch<'_>>,
     ) -> Result<WorkerStatus, String> {
         let stop_asked = Arc::new(AtomicBool::new(false));
-        let permit = dispatch
-            .as_ref()
-            .map(|queue| queue.permit(Arc::clone(&stop_asked)));
-        if permit.as_ref().is_some_and(|allowed| !allowed()) {
-            return Err("Queue approval expired.".into());
-        }
         let context = &self.0.context;
         let role = Role::from_name(role).ok_or_else(|| {
             format!("no role named `{role}`; roles are reader, builder, verifier, reviewer, judge")
@@ -595,23 +580,14 @@ impl Workers {
         {
             return Err(REPLACED_PLAN.into());
         }
-        let cached;
-        let settings = if let Some(dispatch) = &dispatch {
-            if dispatch.plan_revision != plan_revision {
-                return Err(REPLACED_PLAN.into());
-            }
-            self.set_settings(dispatch.settings.clone());
-            dispatch.settings
+        let cached = if matches!(pick, Selection::Retry { .. }) {
+            let current = self.effective_settings()?;
+            Self::worker_limit(&current)?;
+            current
         } else {
-            cached = if matches!(pick, Selection::Retry { .. }) {
-                let current = self.effective_settings()?;
-                Self::worker_limit(&current)?;
-                current
-            } else {
-                self.settings()
-            };
-            &cached
+            self.settings()
         };
+        let settings = &cached;
         let (assignment, routing_reason, ..) = self.resolve(settings, role, pick.clone())?;
         self.check_current_policy(&assignment.provider)?;
         crate::mcp::extra_servers(&settings.mcp_servers, role.into())?;
@@ -649,7 +625,6 @@ impl Workers {
             id.clone(),
             Entry {
                 admitted: false,
-                permit: permit.clone(),
                 status: status.clone(),
                 live: None,
                 process: None,
@@ -669,9 +644,6 @@ impl Workers {
                 stop_note: None,
             },
         );
-        if let Some(dispatch) = dispatch {
-            dispatch.register(&id);
-        }
         (context.record)(
             None,
             ThreadEvent::WorkerQueued {
@@ -699,10 +671,6 @@ impl Workers {
                     }
                 },
             };
-            if permit.as_ref().is_some_and(|allowed| !allowed()) {
-                workers.finish_now(&id, WorkerState::Stopped, "Queue approval expired.".into());
-                return;
-            }
             if workers.stopped_before_start(&id) {
                 return;
             }
@@ -835,7 +803,7 @@ impl Workers {
             settings,
             project_model,
         } = current;
-        let (role, plan_revision, group, permit) = {
+        let (role, plan_revision, group) = {
             let table = self.table();
             let entry = table
                 .get(id)
@@ -844,7 +812,6 @@ impl Workers {
                 entry.task.role,
                 entry.task.plan_revision,
                 entry.task.group.clone(),
-                entry.permit.clone(),
             )
         };
         let (assignment, reason, definition, choice) =
@@ -873,18 +840,16 @@ impl Workers {
         let record = Arc::clone(&context.record);
         let worker = id.to_owned();
         let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
-        let mut gate = WorkerGate::new(
+        let gate = WorkerGate::new(
             assignment.role,
             &context.project,
             cwd,
             &settings,
             Arc::clone(&tagged),
         )?;
-        gate.permit = permit.clone();
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
-                permit: permit.clone(),
                 work_skill: context.work_skill.clone(),
                 record: Arc::clone(&tagged),
                 asker: context
@@ -922,12 +887,10 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
-            if permit.is_none() {
-                servers.extend(crate::mcp::extra_servers(
-                    &settings.mcp_servers,
-                    assignment.role.into(),
-                )?);
-            }
+            servers.extend(crate::mcp::extra_servers(
+                &settings.mcp_servers,
+                assignment.role.into(),
+            )?);
             let created = agent
                 .new_session(cwd, servers)
                 .await
@@ -1032,9 +995,6 @@ impl Workers {
             let mut text = prompt.to_owned();
             let response = loop {
                 let response = {
-                    if permit.as_ref().is_some_and(|allowed| !allowed()) {
-                        return Err("Queue approval expired.".into());
-                    }
                     let prompt_call = agent.prompt(&session, &text);
                     tokio::pin!(prompt_call);
                     loop {
@@ -1199,8 +1159,7 @@ impl Workers {
                 let Some(entry) = table.get(&row.id) else {
                     continue;
                 };
-                if entry.permit.is_some()
-                    || entry.task.plan_revision != plan_revision
+                if entry.task.plan_revision != plan_revision
                     || entry.status.state == WorkerState::Queued
                     || entry.task.group.as_ref().is_some_and(|group| {
                         let node = graph.iter().find(|node| node.task.id == group.name);
@@ -1266,14 +1225,11 @@ impl Workers {
     }
 
     /// Spec 32: brings a finished builder's changes into the project's working tree.
-    pub(crate) fn accept(&self, id: &str, from_queue_ui: bool) -> Result<Vec<String>, String> {
+    pub(crate) fn accept(&self, id: &str) -> Result<Vec<String>, String> {
         let mut table = self.table();
         let entry = table
             .get_mut(id)
             .ok_or_else(|| format!("no worker `{id}` in this run"))?;
-        if entry.permit.is_some() != from_queue_ui {
-            return Err("Queued changes must be applied manually from the work queue.".into());
-        }
         if entry.status.role != Role::Builder {
             return Err(format!(
                 "{id} is a {}, and only a builder's changes can be accepted",
@@ -1387,9 +1343,6 @@ impl Workers {
                 "{id} has finished; run its task again to give it new words"
             ));
         }
-        if entry.permit.is_some() {
-            return Err("Revoke the queue and approve a new brief to change this task.".into());
-        }
         entry.messages.push(text.to_owned());
         if entry.status.state == WorkerState::Running {
             entry.message_signal.notify_one();
@@ -1400,13 +1353,6 @@ impl Workers {
     /// Spec 71: Lucas runs a worker's task again, on `model` or the role's. A worker still
     /// running stops; its report names the new one, so the main agent follows it.
     pub fn restart(&self, id: &str, model: Option<String>) -> Result<WorkerStatus, String> {
-        if self
-            .table()
-            .get(id)
-            .is_some_and(|entry| entry.permit.is_some())
-        {
-            return Err("Approve a new queue before repeating this task.".into());
-        }
         let (task, previous) = self
             .table()
             .get(id)
@@ -1421,7 +1367,6 @@ impl Workers {
             task.title,
             task.group,
             Selection::retry(&previous, model.clone(), task.plan_revision),
-            None,
         )?;
         let on = model
             .or_else(|| again.model.clone())
@@ -1517,7 +1462,7 @@ impl Workers {
             }
             "accept_worker" => {
                 let id = arguments["id"].as_str().unwrap_or_default();
-                match self.accept(id, false) {
+                match self.accept(id) {
                     Ok(files) if files.is_empty() => {
                         ToolOutcome::ok(format!("{id} changed no file"))
                     }
@@ -1788,7 +1733,6 @@ fn plain<T: serde::Serialize>(value: &T) -> String {
 
 /// Spec 37 and 38: what a worker may change and run.
 struct WorkerGate {
-    permit: Option<crate::queue::Permit>,
     role: Role,
     evidence: PathBuf,
     /// Where the worker works: a builder's worktree, else the project.
@@ -1820,7 +1764,6 @@ impl WorkerGate {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             role,
-            permit: None,
             evidence: real(&project.join(EVIDENCE)),
             cwd: real(cwd),
             refuse,
@@ -1888,19 +1831,6 @@ impl WorkerGate {
 
 impl Gate for WorkerGate {
     fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
-        if let Some(allowed) = &self.permit {
-            let denied = !allowed()
-                || matches!(&request, GateRequest::Permission(req)
-                if !matches!(req.tool_call.fields.kind, Some(acp::ToolKind::Read | acp::ToolKind::Search | acp::ToolKind::Edit)));
-            if denied {
-                let decision = self.decide(
-                    "queue",
-                    "worker action",
-                    Some("Outside the approved queue actions.".into()),
-                );
-                return Box::pin(async move { decision });
-            }
-        }
         let decision = match request {
             GateRequest::ReadFile { .. } => GateDecision::Allow,
             GateRequest::WriteFile { path, .. } => {
@@ -1930,7 +1860,6 @@ impl Gate for WorkerGate {
 
 /// A worker's MCP tools.
 struct WorkerTools {
-    permit: Option<crate::queue::Permit>,
     work_skill: PathBuf,
     record: Tagged,
     /// None when Lucas turned worker questions off.
@@ -1944,9 +1873,6 @@ const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice yo
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
         let outcome = match tool {
-            _ if self.permit.as_ref().is_some_and(|allowed| !allowed()) => {
-                ToolOutcome::refused("Queue approval expired.")
-            }
             "read_playbook" => {
                 let path = arguments["path"].as_str().unwrap_or_default();
                 match mcp::read_playbook(&self.work_skill, path) {
@@ -2045,7 +1971,6 @@ mod tests {
     fn test_entry(id: &str, role: Role, state: WorkerState) -> Entry {
         Entry {
             admitted: false,
-            permit: None,
             status: WorkerStatus {
                 routing_reason: None,
                 id: id.into(),

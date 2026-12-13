@@ -1357,12 +1357,6 @@ fn plain<T: serde::Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
-impl Drop for ThreadSession {
-    fn drop(&mut self) {
-        self.hub.work_queue().shutdown(&self.workers);
-    }
-}
-
 impl ThreadSession {
     /// Starts a thread with Lucas's first message and runs its first turn.
     pub async fn start(
@@ -1653,12 +1647,7 @@ impl ThreadSession {
             next: AtomicU64::new(1),
             approve_plan: std::sync::OnceLock::new(),
         });
-        let hub = RunHub::with_queue(
-            gate,
-            record,
-            Arc::new(Arc::clone(&cards)),
-            deps.settings.workers.max_parallel,
-        );
+        let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
         let _ = cards.approve_plan.set(hub.plan_approver());
         let worker_ledger = Arc::clone(&thread);
         let worker_notify = deps.notify.clone();
@@ -2223,7 +2212,6 @@ impl ThreadSession {
 
     /// Stops the agent and closes the thread's MCP access.
     pub async fn close(mut self) {
-        self.hub.work_queue().shutdown(&self.workers);
         self.stop_agent().await;
         self.deps.mcp.unregister(&self.mcp_session);
     }

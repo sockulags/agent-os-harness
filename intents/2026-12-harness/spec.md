@@ -639,6 +639,9 @@ settings page, and every change can be undone.
     without a message from Lucas. The thread then shows as blocked and waits for him.
 92. A visual reply loads nothing from the network unless `media.renderHosts` names the host.
     The list is empty by default.
+93. In 1.0 workers start only through the main agent, or when Lucas runs a worker's task
+    again. There is no separate work queue and no model suggestion from completion history:
+    a worker that finished is not evidence of a good result.
 
 ## Later phases (outline)
 

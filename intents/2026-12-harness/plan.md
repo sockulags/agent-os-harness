@@ -785,12 +785,16 @@ Deliver in order. Phase one covers U61 through U64, phase two U65 through U68 an
 
 ### U69 Model recommendations
 
+Removed before 1.0 by U78.
+
 - [ ] Start after U68.
 - [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
 - [ ] Compare measured outcomes by task and suggest eligible models with enough evidence.
 - [ ] Sparse history yields no recommendation. Explicit provider selections and project restrictions always win.
 
 ### U70 Bounded queue
+
+Removed before 1.0 by U78.
 
 - [ ] Start after U69.
 - [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
@@ -872,3 +876,14 @@ settings; archiving removes a worktree only when nothing can be lost; review fix
 Ground truth: repository checks, the worktree tests and
 `review_fixes_stop_after_the_configured_rounds_and_wait_for_lucas`.
 Dependencies: U59, U65, U71.
+
+### U78 One way to run workers in 1.0
+
+Outcome: spec 93. Remove model recommendations (U69) and the bounded queue (U70).
+Boundaries: crates/contracts, crates/core, the desktop thread controller, the project panel
+and their tests. Checkpoints (U68) stay as they are, without new work.
+Acceptance: workers start only through the main agent and Lucas's Run again. The project
+panel shows routes without a suggestion. Settings files that still name
+`workers.recommendationSamples` load as before.
+Ground truth: repository checks.
+Dependencies: U77.
