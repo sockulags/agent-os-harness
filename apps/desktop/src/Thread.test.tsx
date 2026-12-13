@@ -539,16 +539,97 @@ describe("thread view", () => {
 });
 
 describe("new thread", () => {
+  afterEach(() => {
+    localStorage.removeItem("harness.projectFolders");
+    vi.unstubAllGlobals();
+  });
+
+  it("filters paths, selects by keyboard and preserves the draft on Escape", async () => {
+    localStorage.setItem("harness.projectFolders", JSON.stringify(["C:\\code\\agent-os", "C:\\code\\e-forms"]));
+    render(<App api={api()} />);
+    const message = await screen.findByLabelText("Message");
+    fireEvent.change(message, { target: { value: "Keep me" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    const search = await screen.findByRole("combobox", { name: "Search projects" });
+    fireEvent.change(search, { target: { value: "CODE/" } });
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    const trigger = await screen.findByRole("button", { name: "Project: e-forms" });
+    fireEvent.click(trigger);
+    const again = await screen.findByRole("combobox", { name: "Search projects" });
+    fireEvent.change(again, { target: { value: "agent" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    fireEvent.keyDown(again, { key: "Escape" });
+    await waitFor(() => expect(trigger.getAttribute("aria-expanded")).toBe("false"));
+    expect(screen.getByDisplayValue("Keep me")).toBe(message);
+  });
+
+  it("keeps the selected project when the system folder dialog is cancelled", async () => {
+    const chooseProject = vi.fn().mockResolvedValueOnce((await sampleListFolders("C:\\code")).folder).mockResolvedValueOnce(null);
+    render(<App api={api(SAMPLE_THREAD, { chooseProject })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    const trigger = await screen.findByRole("button", { name: "Project: code" });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    expect(chooseProject).toHaveBeenCalledTimes(2);
+    expect(trigger.title).toBe("C:\\code");
+  });
+
+  it("reuses a chosen non-repository after remount without any thread history", async () => {
+    const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
+    const first = render(<App api={calls} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use you" }));
+    first.unmount();
+
+    for (const prompt of ["First", "Second"]) {
+      const page = render(<App api={calls} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+      fireEvent.click(await screen.findByRole("option", { name: /you/ }));
+      await screen.findByRole("button", { name: "Project: you" });
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: prompt } });
+      const start = screen.getByRole("button", { name: "Start thread" });
+      await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
+      fireEvent.click(start);
+      expect(calls.startThread).toHaveBeenLastCalledWith("claude", "C:\\Users\\you", prompt, expect.anything());
+      page.unmount();
+    }
+  });
+
+  it("previews pasted images and sends only the remaining image on the first turn", async () => {
+    vi.stubGlobal("URL", class extends URL {
+      static createObjectURL(file: File) { return "blob:" + file.name; }
+      static revokeObjectURL() {}
+    });
+    const calls = api();
+    render(<App api={calls} />);
+    const box = await screen.findByLabelText("Message");
+    const files = ["one.png", "two.png"].map((name) => new File(["png"], name, { type: "image/png" }));
+    fireEvent.paste(box, { clipboardData: { files } });
+    expect((await screen.findByAltText("two.png")).getAttribute("src")).toBe("blob:two.png");
+    fireEvent.click(screen.getByRole("button", { name: "Remove one.png" }));
+    fireEvent.change(box, { target: { value: "Compare" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
+    expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Compare", expect.anything(), [
+      { path: "C:\\media\\two.png", kind: "image", bytes: 3 },
+    ]);
+  });
+
   it("offers only fit providers and says why the others cannot be main agent", async () => {
     const calls = api();
     render(<App api={calls} />);
 
-    const recent = await screen.findByRole("button", { name: /e-forms/ });
-    expect(within(recent).getByText("git · main")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    const recent = await screen.findByRole("option", { name: /e-forms/ });
     recent.focus();
     fireEvent.click(recent);
+    const selected = await screen.findByRole("button", { name: "Project: e-forms" });
+    expect(within(selected).getByText("git · main")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
-    expect(recent.getAttribute("aria-pressed")).toBe("true");
+    expect(selected.getAttribute("aria-expanded")).toBe("false");
 
     // Spec 63: the providers sit side by side; one that is not installed is left out.
     const group = screen.getByRole("radiogroup", { name: "Main agent" });
@@ -574,7 +655,9 @@ describe("new thread", () => {
     });
     render(<App api={calls} />);
     fireEvent.click(await screen.findByRole("radio", { name: "Codex" }));
-    fireEvent.click(await screen.findByRole("button", { name: /e-forms/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("option", { name: /e-forms/ }));
+    await screen.findByRole("button", { name: "Project: e-forms" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
     expect(await screen.findByText(/Project policy excludes codex/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
@@ -624,7 +707,8 @@ describe("new thread", () => {
     render(<App api={calls} />);
 
     expect(await screen.findByText("No project")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });
     expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));
     fireEvent.click(await within(browser).findByRole("button", { name: "C:\\" }));
@@ -634,7 +718,7 @@ describe("new thread", () => {
     fireEvent.click(await within(browser).findByRole("button", { name: "Use e-forms" }));
 
     expect(screen.queryByRole("region", { name: "Browse folders" })).toBeNull();
-    expect(screen.getByText("C:\\code\\e-forms")).toBeTruthy();
+    expect(screen.getByTitle("C:\\code\\e-forms")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));

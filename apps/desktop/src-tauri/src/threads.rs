@@ -1148,6 +1148,7 @@ pub async fn start_thread(
     project: Option<String>,
     message: String,
     choice: ThreadChoice,
+    attachments: Option<Vec<MediaFile>>,
 ) -> Result<String, String> {
     let _admission = threads.admission.lock().await;
     let project = project
@@ -1163,7 +1164,7 @@ pub async fn start_thread(
         .map_err(|error| error.to_string())?;
     let id = session.id();
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, Vec::new());
+    threads.run_turn_with(controls, message, attachments.unwrap_or_default());
     Ok(id)
 }
 

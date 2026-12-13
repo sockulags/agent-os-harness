@@ -5,6 +5,7 @@ import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
+import type { FolderEntry } from "./contracts/FolderEntry";
 import type { FolderListing } from "./contracts/FolderListing";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { MediaFile } from "./contracts/MediaFile";
@@ -60,8 +61,9 @@ export interface Api {
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
   /** The folder picker: the folders in `path`, or the places to start from. */
+  chooseProject?(): Promise<FolderEntry | null>;
   listFolders(path: string | null): Promise<FolderListing>;
-  startThread(provider: string, project: string | null, message: string, choice: ThreadChoice): Promise<string>;
+  startThread(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments?: MediaFile[]): Promise<string>;
   /** Spec 68: `attachments` are files `saveAttachment` saved. */
   /** Spec 73: `other` does what Send does not while a turn runs (Ctrl+Enter). */
   sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean): Promise<void>;
@@ -177,9 +179,12 @@ export const tauriApi: Api = {
   reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
   threadReview: (id, includeDiff = true) => call<ThreadReview>("thread_review", { id, includeDiff }),
   defaultTrust: () => call<Trust>("default_trust"),
+  chooseProject: typeof navigator !== "undefined" && navigator.platform.startsWith("Win")
+    ? () => call<FolderEntry | null>("choose_project")
+    : undefined,
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
-  startThread: (provider, project, message, choice) =>
-    call<string>("start_thread", { provider, project, message, choice }),
+  startThread: (provider, project, message, choice, attachments = []) =>
+    call<string>("start_thread", { provider, project, message, choice, attachments }),
   sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
   saveAttachment: async (file) => {
     // The bytes go as the raw body; the name rides in a header, URI-encoded.

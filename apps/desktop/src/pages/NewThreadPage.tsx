@@ -1,6 +1,8 @@
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
+import { AttachButton, DropZone, PendingFiles, type Pending } from "../components/media";
+import type { MediaFile } from "../contracts/MediaFile";
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -27,11 +29,13 @@ interface Props {
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
   defaultTrust: Trust;
-  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice): void;
+  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[]): void;
+  saveAttachment(file: File): Promise<MediaFile>;
   error: string | null;
   onOpenProviders(): void;
   /** Project folders of earlier threads, newest first. */
   recentFolders: string[];
+  chooseProject?(): Promise<FolderEntry | null>;
   listFolders(path: string | null): Promise<FolderListing>;
 }
 
@@ -63,7 +67,7 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, error, onOpenProviders, recentFolders, listFolders }: Props) {
+export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
   const [project, setProject] = useState<FolderEntry | null>(null);
   const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
   const path = project?.path;
@@ -89,7 +93,41 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
-  const ready = (!path || current !== null) && chosen !== null && choice?.available === true && message.trim() !== "";
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [saving, setSaving] = useState(0);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+  const attach = (files: File[]) => {
+    setAttachError(null);
+    for (const file of files) {
+      const preview = URL.createObjectURL(file);
+      previews.current.add(preview);
+      setSaving((count) => count + 1);
+      saveAttachment(file).then(
+        (saved) => setPending((items) => [...items, { file: saved, preview }]),
+        (failure: unknown) => {
+          URL.revokeObjectURL(preview);
+          previews.current.delete(preview);
+          setAttachError(failure instanceof Error ? failure.message : String(failure));
+        },
+      ).finally(() => setSaving((count) => count - 1));
+    }
+  };
+  const remove = (path: string) => {
+    const item = pending.find((entry) => entry.file.path === path);
+    if (!item) return;
+    URL.revokeObjectURL(item.preview);
+    previews.current.delete(item.preview);
+    setPending((items) => items.filter((entry) => entry.file.path !== path));
+  };
+  const ready = saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const start = () => {
@@ -99,7 +137,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
         // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
         thoughtLevel: null,
         trust: level,
-      });
+      }, pending.map(({ file }) => file));
   };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
@@ -108,6 +146,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
       <FolderPicker
         value={project}
         recent={recentFolders}
+        chooseProject={chooseProject}
         listFolders={listFolders}
         onChange={(folder) => {
           setProject(folder);
@@ -133,8 +172,17 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
             first.
           </p>
         )}
-        <div className={cn("@container/composer flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
+        {attachError && <ErrorText>{attachError}</ErrorText>}
+        {saving > 0 && <span role="status">Attaching files…</span>}
+        <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
+          <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files);
+              if (!files.length) return;
+              event.preventDefault();
+              attach(files);
+            }}
             ref={composer}
             autoFocus
             className="max-h-72 min-h-28 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
@@ -151,6 +199,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
             }}
           />
           <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+            <AttachButton onFiles={attach} />
             {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
             <div role="radiogroup" aria-label="Main agent" className="flex max-w-full flex-wrap rounded-xl bg-foreground/5 p-0.5">
               {offered.map((known) => (
@@ -210,7 +259,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
               <IconArrowUp />
             </Button>
           </div>
-        </div>
+        </DropZone>
         {choice && !choice.available && (
           <p className="px-3 text-sm text-muted-foreground">
             {providerName(choice.provider)} cannot lead a thread yet: {choice.reason}.{" "}
