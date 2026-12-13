@@ -26,14 +26,16 @@ pub fn read(home: &Path, project: &Path) -> Result<ProjectMemory, String> {
     load(&location(home, project)?)
 }
 
-pub fn change(
-    home: &Path,
-    project: &Path,
-    source: &str,
-    change: MemoryChange,
-) -> Result<ProjectMemory, String> {
-    let folder = location(home, project)?;
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+struct ProjectLock(File);
+
+impl Drop for ProjectLock {
+    fn drop(&mut self) {
+        // A forked child can keep the file description alive until exec.
+        let _ = self.0.unlock();
+    }
+}
+
+fn project_lock(folder: &Path) -> Result<ProjectLock, String> {
     let guard = OpenOptions::new()
         .create(true)
         .read(true)
@@ -47,6 +49,18 @@ pub fn change(
         }
         std::fs::TryLockError::Error(e) => e.to_string(),
     })?;
+    Ok(ProjectLock(guard))
+}
+
+pub fn change(
+    home: &Path,
+    project: &Path,
+    source: &str,
+    change: MemoryChange,
+) -> Result<ProjectMemory, String> {
+    let folder = location(home, project)?;
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let _guard = project_lock(&folder)?;
     let mut memory = load(&folder)?;
     if memory.revision != change.revision {
         return Err("Project memory changed. Reopen this panel before editing.".into());
@@ -101,6 +115,36 @@ pub fn for_prompt(memory: &ProjectMemory) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn inherited_descriptor_does_not_extend_a_finished_save() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let folder = location(home.path(), project.path()).unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        let writer = project_lock(&folder).unwrap();
+        let inherited = writer.0.try_clone().unwrap();
+        let save = || {
+            change(
+                home.path(),
+                project.path(),
+                "thread",
+                MemoryChange {
+                    revision: 0,
+                    index: None,
+                    text: Some("Decision".into()),
+                },
+            )
+        };
+        assert_eq!(
+            save().unwrap_err(),
+            "Another thread is saving project memory. Try again."
+        );
+        drop(writer);
+        assert_eq!(save().unwrap().revision, 1);
+        drop(inherited);
+    }
 
     #[test]
     fn only_current_decisions_are_shared_with_the_same_project() {
