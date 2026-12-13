@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never, overrides: Partial<Api> = {}): Api {
@@ -79,6 +80,33 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
 const providers = { kind: "providers" } as const;
 
 afterEach(cleanup);
+
+it("keeps the previous thread visible but inactive until the latest selection loads", async () => {
+  let open!: (id: string) => void;
+  const loads = new Map<string, () => void>();
+  const client = api(SAMPLE_MATRIX, {
+    onOpenThread: (listener) => {
+      open = listener;
+      return () => undefined;
+    },
+    threadView: (id) => new Promise(resolve => {
+      loads.set(id, () => resolve({ ...SAMPLE_THREAD, meta: { ...SAMPLE_THREAD.meta, id, title: id } }));
+    }),
+  });
+  render(<App api={client} initial={{ kind: "thread", id: "first" }} />);
+  await act(async () => loads.get("first")!());
+  const main = screen.getByRole("main");
+  expect(main.classList.contains("overflow-hidden")).toBe(true);
+  const title = within(main).getByRole("heading", { name: "first" });
+  act(() => open("second"));
+  expect(main.contains(title)).toBe(true);
+  expect(main.hasAttribute("inert")).toBe(true);
+  act(() => open("third"));
+  await act(async () => loads.get("third")!());
+  await act(async () => loads.get("second")!());
+  expect(within(main).getByRole("heading", { name: "third" })).toBeTruthy();
+  expect(main.hasAttribute("inert")).toBe(false);
+});
 
 describe("providers (spec 65)", () => {
   it("puts each provider in its own group with only its problems", async () => {
