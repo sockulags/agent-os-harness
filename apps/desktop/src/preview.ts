@@ -1,4 +1,5 @@
 import { renderExample, visualThread } from "./fixtures/sample-visual";
+import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
 import type { Role } from "./contracts/Role";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
@@ -11,6 +12,7 @@ import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
+const previewMemory = new Map<string, ProjectMemory>();
 const sampleRoutes = new Map<string, string>();
 const sampleHolds = new Set<string>();
 const sampleUndone = new Set<string>();
@@ -52,6 +54,20 @@ export const previewApi: Api = {
     holdUpdates.forEach((refresh) => refresh(previewThread));
   },
   openThreadFolder: async () => undefined,
+  projectMemory: async (id, change) => {
+    const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
+    if (!folder) throw new Error("No project");
+    const memory = previewMemory.get(folder) ?? { revision: 0, entries: [] };
+    if (!change) return memory;
+    if (change.revision !== memory.revision) throw new Error("Project memory changed.");
+    const entries = [...memory.entries];
+    const index = change.index ?? entries.length;
+    if (change.text === null) entries.splice(index, 1);
+    else entries[index] = { source: id, date: new Date().toISOString(), text: change.text };
+    const next = { revision: memory.revision + 1, entries };
+    previewMemory.set(folder, next);
+    return next;
+  },
   projectContext: async (id) => ({
     allowedProviders: ["claude", "codex"],
     availableProviders: ["claude", "codex"],

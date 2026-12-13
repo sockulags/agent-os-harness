@@ -1149,6 +1149,7 @@ pub struct ThreadSession {
     settings_stamp: u64,
     /// The preferences text the agent last got, so a change goes out once.
     preferences_sent: Option<String>,
+    memory_sent: Option<u32>,
     choice: ChoiceSlot,
     /// The agent takes image blocks in a prompt (ACP prompt capabilities).
     images: bool,
@@ -1660,6 +1661,7 @@ impl ThreadSession {
             settings_access,
             settings_stamp,
             preferences_sent: None,
+            memory_sent: None,
             choice: ChoiceSlot::default(),
             images: false,
             context_sent: None,
@@ -1816,6 +1818,13 @@ impl ThreadSession {
             Ok(work_skill) => expand_command(message, &work_skill),
             Err(_) => message.to_owned(),
         };
+        let project = lock(&self.thread).meta().project.clone();
+        let memory = project
+            .as_deref()
+            .map(|path| crate::memory::read(&self.deps.home, std::path::Path::new(path)))
+            .transpose()
+            .map_err(SessionError::Settings)?;
+        let fresh = self.first_prompt.is_some();
         let mut prompt = match self.first_prompt.take() {
             Some(first) => format!("{first}\n\n{asked}"),
             None => asked,
@@ -1832,7 +1841,15 @@ impl ThreadSession {
             }
             self.preferences_sent = Some(preferences);
         }
-        self.turn(message, prompt, attachments).await
+        if let Some(memory) = &memory
+            && (fresh || self.memory_sent != Some(memory.revision))
+            && let Some(context) = crate::memory::for_prompt(memory)
+        {
+            prompt = format!("{context}\n\n{prompt}");
+        }
+        let outcome = self.turn(message, prompt, attachments).await?;
+        self.memory_sent = memory.map(|m| m.revision);
+        Ok(outcome)
     }
 
     /// Spec 52: after any logged change, the gate, workers and checks take the settings from

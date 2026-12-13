@@ -723,6 +723,25 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 }
 
 #[tauri::command]
+pub async fn project_memory(
+    threads: Shared<'_>,
+    id: String,
+    change: Option<harness_contracts::MemoryChange>,
+) -> Result<harness_contracts::ProjectMemory, String> {
+    let deps = threads.deps();
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
+        let project = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
+        match change {
+            Some(change) => harness_core::memory::change(&deps.home, &project, &id, change),
+            None => harness_core::memory::read(&deps.home, &project),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn review_artifact(
     threads: Shared<'_>,
     id: String,

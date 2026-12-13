@@ -56,6 +56,31 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
+  it("only shares a decision after approval and supports correction and removal", async () => {
+    const memory = vi.fn()
+      .mockResolvedValueOnce({ revision: 0, entries: [] })
+      .mockResolvedValueOnce({ revision: 1, entries: [{ text: "Use MSVC", source: SAMPLE_META.id, date: "2026-12-13" }] })
+      .mockResolvedValueOnce({ revision: 2, entries: [{ text: "Use stable MSVC", source: SAMPLE_META.id, date: "2026-12-13" }] })
+      .mockResolvedValueOnce({ revision: 3, entries: [] });
+    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), projectMemory: memory }} meta={SAMPLE_META} />);
+    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    const field = await screen.findByRole("textbox", { name: "Project decision" });
+    fireEvent.change(field, { target: { value: "Use MSVC" } });
+    expect(memory).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    expect(await screen.findByText("Use MSVC")).toBeTruthy();
+    expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 0, index: null, text: "Use MSVC" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit decision" }));
+    fireEvent.change(field, { target: { value: "Use stable MSVC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    expect(await screen.findByText("Use stable MSVC")).toBeTruthy();
+    expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 1, index: 0, text: "Use stable MSVC" });
+    fireEvent.click(screen.getByRole("button", { name: "Remove decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
+    expect(await screen.findByText("No approved decisions yet.")).toBeTruthy();
+    expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 2, index: 0, text: null });
+  });
+
   it("loads on demand, shows guidance and refreshes the route after a session override and reset", async () => {
     const projectContext = vi.fn().mockResolvedValue(context()).mockResolvedValueOnce(context()).mockResolvedValueOnce(context("codex"));
     const overrideRoute = vi.fn().mockResolvedValue(undefined);

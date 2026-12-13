@@ -7,6 +7,29 @@ use ts_rs::TS;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectDecision {
+    pub text: String,
+    pub source: String,
+    pub date: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectMemory {
+    pub revision: u32,
+    pub entries: Vec<ProjectDecision>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MemoryChange {
+    pub revision: u32,
+    pub index: Option<u32>,
+    pub text: Option<String>,
+}
+
 /// How to start one provider's ACP agent. Only the command line is provider specific.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
