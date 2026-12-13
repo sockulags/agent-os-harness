@@ -723,6 +723,22 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 }
 
 #[tauri::command]
+pub async fn review_artifact(
+    threads: Shared<'_>,
+    id: String,
+    run: String,
+    path: String,
+) -> Result<harness_contracts::ArtifactPreview, String> {
+    let deps = threads.deps();
+    let live = threads.controls(&id).map(|controls| controls.hub.state());
+    tauri::async_runtime::spawn_blocking(move || {
+        harness_core::review::review_artifact(&deps.store(), &id, live, &run, &path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn thread_review(
     threads: Shared<'_>,
     id: String,

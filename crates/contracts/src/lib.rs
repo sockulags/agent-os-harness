@@ -2064,7 +2064,31 @@ pub struct ReviewClaim {
     pub claim: String,
     pub verdict: String,
     pub check: String,
-    pub artifacts: Vec<String>,
+    pub artifacts: Vec<ReviewArtifact>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReviewArtifact {
+    pub path: String,
+    pub side: EvidenceSide,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum EvidenceSide {
+    Before,
+    After,
+    Log,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", content = "content", rename_all = "camelCase")]
+pub enum ArtifactPreview {
+    Text(String),
+    Image(String),
 }
 
 #[cfg(test)]

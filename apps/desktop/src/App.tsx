@@ -401,6 +401,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           }}>
           <ThreadPage
             onReview={api.threadReview}
+            onArtifact={api.reviewArtifact}
             onPause={api.pauseThread}
             onResume={api.resumeThread}
             onUndoBuilder={api.undoBuilder}

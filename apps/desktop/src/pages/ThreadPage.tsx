@@ -38,12 +38,13 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
-import { ReviewDialog, useThreadReview, type LoadReview } from "./ThreadReview";
+import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
 interface Props {
   projectApi?: ProjectApi;
   view: ThreadView;
   onReview?: LoadReview;
+  onArtifact?: LoadArtifact;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   onSend(message: string, attachments: MediaFile[], other?: boolean): void | Promise<boolean>;
@@ -739,6 +740,7 @@ export function ThreadPage({
   projectApi,
   view,
   onReview,
+  onArtifact,
   onSend,
   onAttach,
   media,
@@ -821,7 +823,7 @@ export function ThreadPage({
     });
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
-  const review = useThreadReview(view, onReview);
+  const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const itemsRef = useRef<HTMLDivElement>(null);

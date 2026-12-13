@@ -6,6 +6,8 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use harness_contracts::{ArtifactPreview, EvidenceSide, ReviewArtifact};
 use harness_contracts::{
     LedgerEntry, ReviewClaim, Role, RunRecord, RunState, ThreadEvent, ThreadReview,
 };
@@ -28,20 +30,85 @@ pub(crate) fn read_evidence(project: &Path, run: &str, name: &str) -> Result<Str
     if !valid_run(run) || !matches!(name, "summary.md" | "evidence.json" | "harness.json") {
         return Err("Invalid run or evidence file name.".into());
     }
+    String::from_utf8(artifact_bytes(project, run, name)?).map_err(|e| e.to_string())
+}
+
+fn artifact_bytes(project: &Path, run: &str, name: &str) -> Result<Vec<u8>, String> {
+    if !valid_run(run)
+        || name.is_empty()
+        || name.contains(':')
+        || name
+            .split(['/', '\\'])
+            .any(|s| matches!(s, "" | "." | ".."))
+    {
+        return Err("Invalid evidence path.".into());
+    }
     let project = project.canonicalize().map_err(|e| e.to_string())?;
     let path = project.join(EVIDENCE).join(run).join(name);
-    let target = path.canonicalize().map_err(|e| format!("{name}: {e}"))?;
+    let target = path
+        .canonicalize()
+        .map_err(|_| format!("Evidence unavailable: {name}"))?;
     if target != path || !target.is_file() {
         return Err(format!("{name} must be a regular file in this run."));
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     File::open(target)
-        .and_then(|f| f.take((MAX_BYTES + 1) as u64).read_to_string(&mut text))
+        .and_then(|f| f.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes))
         .map_err(|e| format!("{name}: {e}"))?;
-    if text.len() > MAX_BYTES {
+    if bytes.len() > MAX_BYTES {
         return Err(format!("{name} is too large to review."));
     }
-    Ok(text)
+    Ok(bytes)
+}
+
+pub fn review_artifact(
+    store: &ThreadStore,
+    id: &str,
+    live: Option<RunState>,
+    run: &str,
+    path: &str,
+) -> Result<ArtifactPreview, String> {
+    let state = match live {
+        Some(state) => state,
+        None => store
+            .run_state(id)
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default(),
+    };
+    if state.run.as_deref() != Some(run) {
+        return Err("This run has changed. Refresh the review.".into());
+    }
+    let meta = store.meta(id).map_err(|e| e.to_string())?;
+    let project = Path::new(meta.project.as_deref().ok_or("No project checkout.")?);
+    let mut review = ThreadReview::default();
+    evidence(project, run, &mut review);
+    if !review
+        .claims
+        .iter()
+        .flat_map(|claim| &claim.artifacts)
+        .any(|file| file.path == path)
+    {
+        return Err("File is not listed in this run.".into());
+    }
+    let bytes = artifact_bytes(project, run, path)?;
+    if bytes.is_empty() {
+        return Err("The evidence file is empty.".into());
+    }
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        "image/jpeg"
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        "image/webp"
+    } else {
+        return String::from_utf8(bytes)
+            .map(ArtifactPreview::Text)
+            .map_err(|_| "Unsupported evidence format.".into());
+    };
+    Ok(ArtifactPreview::Image(format!(
+        "data:{mime};base64,{}",
+        STANDARD.encode(bytes)
+    )))
 }
 
 fn report(review: &mut ThreadReview, value: &Value) {
@@ -52,9 +119,16 @@ fn report(review: &mut ThreadReview, value: &Value) {
         let artifacts = ["baseline", "treatment"]
             .iter()
             .flat_map(|&side| {
-                ["image", "text"]
-                    .iter()
-                    .filter_map(move |&kind| item[side][kind].as_str().map(str::to_owned))
+                ["image", "text"].iter().filter_map(move |&kind| {
+                    item[side][kind].as_str().map(|path| ReviewArtifact {
+                        path: path.to_owned(),
+                        side: if side == "baseline" {
+                            EvidenceSide::Before
+                        } else {
+                            EvidenceSide::After
+                        },
+                    })
+                })
             })
             .collect();
         review.claims.push(ReviewClaim {
@@ -127,7 +201,10 @@ fn evidence(project: &Path, run: &str, review: &mut ThreadReview) {
                             Some(code) => format!("{} (exit {code})", check.command),
                             None => check.command,
                         },
-                        artifacts: vec![check.log],
+                        artifacts: vec![ReviewArtifact {
+                            path: check.log,
+                            side: EvidenceSide::Log,
+                        }],
                     });
                 }
             }
@@ -381,7 +458,8 @@ mod tests {
                 "claim": "Shows after",
                 "verdict": "VERIFIED",
                 "check": "Read file",
-                "treatment": {"text":"after.txt"}
+                "baseline": {"text":"nested/before.txt"},
+                "treatment": {"text":"after.txt", "image":"missing.png"}
             }]
         });
         std::fs::write(dir.join("evidence.json"), contents.to_string()).unwrap();
@@ -389,7 +467,28 @@ mod tests {
         let compact = thread_review(&store, id, None, false).unwrap();
         assert_eq!(compact.files, ["example.txt", "new.txt"]);
         assert!(compact.diff.is_empty());
-        assert_eq!(compact.claims[0].artifacts, ["after.txt"]);
+        let files = &compact.claims[0].artifacts;
+        assert_eq!(files[0].side, EvidenceSide::Before);
+        assert_eq!(files[2].side, EvidenceSide::After);
+        std::fs::create_dir(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested/before.txt"), "old").unwrap();
+        std::fs::write(dir.join("after.txt"), "new").unwrap();
+        let read = |name| review_artifact(&store, id, None, "example", name);
+        assert_eq!(
+            read("nested/before.txt").unwrap(),
+            ArtifactPreview::Text("old".into())
+        );
+        assert_eq!(
+            read("after.txt").unwrap(),
+            ArtifactPreview::Text("new".into())
+        );
+        assert!(read("missing.png").is_err());
+        assert!(read("summary.md").is_err());
+        assert!(review_artifact(&store, id, None, "other", "after.txt").is_err());
+        std::fs::write(dir.join("missing.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+        assert!(
+            matches!(read("missing.png"), Ok(ArtifactPreview::Image(url)) if url.starts_with("data:image/png;base64,"))
+        );
         assert_eq!(compact.summary.as_deref(), Some("# Full review"));
         assert_eq!(compact.decisions, ["Which? Use A"]);
         let full = thread_review(&store, id, None, true).unwrap();
@@ -414,6 +513,10 @@ mod tests {
                 .unwrap_err()
                 .contains("too large")
         );
+        assert!(artifact_bytes(root, "example", "../secret").is_err());
+        assert!(artifact_bytes(root, "example", r"..\secret").is_err());
+        assert!(artifact_bytes(root, "example", "summary.md:stream").is_err());
+        assert!(artifact_bytes(root, "example", "/secret").is_err());
         assert!(read_evidence(root, "../example", "summary.md").is_err());
         assert!(read_evidence(root, "example", "../../secret").is_err());
         #[cfg(unix)]

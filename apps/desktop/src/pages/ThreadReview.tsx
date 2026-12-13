@@ -4,10 +4,13 @@ import { memo, useEffect, useRef, useState } from "react";
 import { CodeBlock, Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
+import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
 import type { ThreadView } from "@/contracts/ThreadView";
 import { cn } from "@/lib/utils";
 
+export type LoadArtifact = (id: string, run: string, path: string) => Promise<ArtifactPreview>;
 export type LoadReview = (id: string, includeDiff?: boolean) => Promise<ThreadReview>;
 
 const sections = ["Report", "Changes", "Verification", "Review", "Decisions"] as const;
@@ -21,7 +24,7 @@ interface Snapshot {
 }
 
 /** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
-export function useThreadReview(view: ThreadView, load?: LoadReview) {
+export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: LoadArtifact) {
   const { id } = view.meta;
   const chip = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<{ id: string; section: Section } | null>(null);
@@ -46,6 +49,8 @@ export function useThreadReview(view: ThreadView, load?: LoadReview) {
   if (!load) return null;
   return {
     chip,
+    id,
+    artifact,
     section,
     data: current?.data,
     error: current?.error,
@@ -93,7 +98,47 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
   );
 }
 
-const ReviewBody = memo(function ReviewBody({ data, section }: { data: ThreadReview; section: Section }) {
+function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: string; run: string | null; load?: LoadArtifact }) {
+  const [preview, setPreview] = useState<ArtifactPreview>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const label = { before: "Before", after: "After", log: "Log" }[file.side];
+
+  async function toggle() {
+    if (preview) {
+      setPreview(undefined);
+      return;
+    }
+    if (!load || !run) {
+      setError("Evidence unavailable for this run.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      setPreview(await load(id, run, file.path));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-w-0 overflow-hidden rounded-xl border">
+      <button type="button" className="flex w-full flex-wrap items-baseline gap-2 p-3 text-left hover:bg-muted" aria-expanded={!!preview} disabled={loading} onClick={() => void toggle()}>
+        <span className="text-xs font-medium">{label}</span>
+        <code className="break-all text-xs text-muted-foreground">{file.path}</code>
+        <span className="ml-auto text-xs text-primary">{loading ? "Loading…" : preview ? "Hide" : error ? "Retry" : "View"}</span>
+      </button>
+      {error && <p role="alert" className="px-3 pb-3 text-xs text-destructive">{error}</p>}
+      {preview?.kind === "text" && <pre className="max-h-80 overflow-auto border-t bg-muted/40 p-3 text-xs whitespace-pre-wrap">{preview.content}</pre>}
+      {preview?.kind === "image" && <img className="w-full border-t" alt={label + " · " + file.path} src={preview.content} onError={() => { setPreview(undefined); setError("Image could not be displayed."); }} />}
+    </div>
+  );
+}
+
+const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
   if (section === "Report") {
     return data.summary ? <Markdown text={data.summary} /> : <p>No report has been recorded for this run.</p>;
   }
@@ -123,7 +168,13 @@ const ReviewBody = memo(function ReviewBody({ data, section }: { data: ThreadRev
               <span className="font-medium">{claim.claim}</span>
             </div>
             {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
-            {claim.artifacts.map((path, i) => <code key={i} className="block text-xs text-muted-foreground">{path}</code>)}
+            {claim.artifacts.length ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {claim.artifacts.map((file, i) => (
+                  <EvidenceFile key={i} file={file} id={id} run={data.run} load={artifact} />
+                ))}
+              </div>
+            ) : <p className="text-xs text-muted-foreground">No evidence attached.</p>}
           </li>
         ))}
       </ol>
@@ -167,7 +218,7 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
             <>
               <p className="mb-3 text-xs text-muted-foreground">{data.scope} Results reflect saved checks. Opening the report does not rerun them.</p>
               {data.warnings.map((text, i) => <p key={i} className="mb-3 text-amber-800 dark:text-amber-300">{text}</p>)}
-              <ReviewBody data={data} section={section} />
+              <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />
             </>
           ) : null}
         </div>

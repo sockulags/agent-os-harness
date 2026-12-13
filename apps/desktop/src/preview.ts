@@ -72,6 +72,11 @@ export const previewApi: Api = {
     if (provider) sampleRoutes.set(id + role, provider);
     else sampleRoutes.delete(id + role);
   },
+  reviewArtifact: async (_id, run, path) => {
+    if (run === "address-form" && path === "baseline/forms.txt") return { kind: "text", content: "Saved postcode: 150" };
+    if (run === "address-form" && path === "treatment/forms.txt") return { kind: "text", content: "Saved postcode: 0150" };
+    throw new Error("Evidence unavailable: " + path);
+  },
   threadReview: async (id, includeDiff = true) => id === CHECKOUT_THREAD ? {
     run: "address-migration", scope: "Saved addresses at checkout", files: [], diff: "",
     summary: null, claims: [], decisions: [], reviews: [], warnings: [],
@@ -96,7 +101,8 @@ export const previewApi: Api = {
       '+expect(serialize(form).postcode).toBe("0150");',
     ].join("\n") : "",
     summary: "The address form keeps the postcode when submitting a Norwegian address.",
-    claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: ["treatment/forms.txt"] }],
+    claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: [{ side: "before", path: "baseline/forms.txt" }, { side: "after", path: "treatment/forms.txt" }] },
+      { claim: "Mobile checkout keeps the same layout", verdict: "INCONCLUSIVE", check: "Compare the mobile screenshots", artifacts: [{ side: "after", path: "treatment/mobile.png" }] }],
     decisions: ["Exclude only the promo code field from submitted addresses."],
     reviews: [],
     warnings: [],

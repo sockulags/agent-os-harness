@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
@@ -45,6 +46,7 @@ export interface Api {
   threadView(id: string): Promise<ThreadView>;
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
+  reviewArtifact?(id: string, run: string, path: string): Promise<ArtifactPreview>;
   threadReview?(id: string, includeDiff?: boolean): Promise<ThreadReview>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
@@ -158,6 +160,7 @@ export const tauriApi: Api = {
   threadView: (id) => call<ThreadView>("thread_view", { id }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
+  reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
   threadReview: (id, includeDiff = true) => call<ThreadReview>("thread_review", { id, includeDiff }),
   defaultTrust: () => call<Trust>("default_trust"),
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
