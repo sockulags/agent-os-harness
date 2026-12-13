@@ -19,6 +19,21 @@ fn app_version() -> &'static str {
     VERSION
 }
 
+#[cfg(windows)]
+#[tauri::command]
+async fn choose_project(
+    window: tauri::WebviewWindow,
+) -> Result<Option<harness_contracts::FolderEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_parent(&window)
+            .pick_folder()
+            .map(|path| harness_core::folders::entry(&path))
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// The new-thread folder picker: the folders in `path`, or the places to start from.
 #[tauri::command]
 fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
@@ -197,6 +212,8 @@ pub fn run() {
             open_web_link,
             window_shell,
             list_folders,
+            #[cfg(windows)]
+            choose_project,
             threads::probe_matrix,
             threads::provider_versions,
             threads::sync_providers,

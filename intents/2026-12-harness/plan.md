@@ -887,3 +887,12 @@ panel shows routes without a suggestion. Settings files that still name
 `workers.recommendationSamples` load as before.
 Ground truth: repository checks.
 Dependencies: U77.
+
+### U79 Reuse projects and attach files on the first turn
+
+Outcome: Choose a saved project from New thread and include a screenshot in the first message.
+Boundaries: Desktop project picker, first message composer and desktop commands.
+Acceptance: A chosen folder survives restart with empty thread history. Searching by name
+or path and selecting a project leaves the draft intact. Opening the menu leaves the
+composer in place. Only attachments still shown at submission reach the first turn.
+Ground truth: Desktop tests, browser layout and restart checks, and repository CI.

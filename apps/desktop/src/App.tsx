@@ -409,13 +409,18 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             choices={choices}
             projectChoices={api.mainAgents}
             recentFolders={recentFolders}
+            chooseProject={api.chooseProject}
             listFolders={api.listFolders}
             defaultTrust={defaultTrust}
             error={error}
             onOpenProviders={() => open({ kind: "providers" })}
-            onStart={(provider, project, text, choice) => {
+            saveAttachment={api.saveAttachment}
+            onStart={(provider, project, text, choice, attachments) => {
               setError(null);
-              api.startThread(provider, project, text, choice).then(
+              const start = attachments.length
+                ? api.startThread(provider, project, text, choice, attachments)
+                : api.startThread(provider, project, text, choice);
+              start.then(
                 (id) => {
                   refreshList();
                   open({ kind: "thread", id });
