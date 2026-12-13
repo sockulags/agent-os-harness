@@ -181,7 +181,7 @@ impl ProviderCatalog {
                     self.versions
                         .record(&checked, &launch, report, &harness_core::matrix::today());
                 publish(self)?;
-                if !passed {
+                if !passed && action != Some(VersionAction::Sync) {
                     break;
                 }
             }
@@ -2011,6 +2011,62 @@ mod queue_tests {
         let (launches, matrix) = catalog.versions.snapshot(&catalog.targets);
         assert_eq!(matrix.unwrap().providers, [ready(&selected)]);
         assert_eq!(launches, [selected]);
+    }
+
+    #[tokio::test]
+    async fn explicit_sync_verifies_an_upgrade_when_the_selected_fallback_fails_twice() {
+        use harness_contracts::VersionState;
+
+        for sync_all in [false, true] {
+            let home = tempfile::tempdir().unwrap();
+            let home = home.path();
+            let (selected, mut catalog) = restart_without_installation(home, false);
+            let upgrade = catalog.targets[0].clone();
+            std::fs::write(
+                home.join("providers.json"),
+                serde_json::to_vec(&catalog.targets).unwrap(),
+            )
+            .unwrap();
+            let mut checked = Vec::new();
+            for action in [VersionAction::Background, VersionAction::Sync] {
+                catalog
+                    .run_checks(
+                        home,
+                        (!sync_all).then_some(selected.id.as_str()),
+                        Some(action),
+                        |launch| {
+                            let mut report = ready(&launch);
+                            if launch == selected {
+                                report.gate_mode = None;
+                            }
+                            if launch.id == selected.id {
+                                checked.push(launch);
+                            }
+                            std::future::ready(report)
+                        },
+                        |state| state.versions.save(home),
+                    )
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(
+                checked,
+                [selected.clone(), selected.clone(), upgrade.clone()]
+            );
+            let view = catalog.versions.view(&upgrade);
+            assert!(view.active.is_none());
+            assert_eq!(catalog.versions.active_launch(&upgrade), selected);
+            assert_eq!(view.state, VersionState::Verified);
+            catalog
+                .change_version(
+                    home,
+                    Some(&selected.id),
+                    VersionAction::Activate,
+                    |_| Ok(()),
+                )
+                .unwrap();
+            assert_eq!(catalog.versions.active_launch(&upgrade), upgrade);
+        }
     }
 
     async fn check_pinned_restart(fail_fallback: bool) {
