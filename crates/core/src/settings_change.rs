@@ -51,9 +51,7 @@ impl SettingsFiles {
     fn file_for(&self, scope: SettingScope, project: Option<&Path>) -> Result<PathBuf, String> {
         match (scope, project) {
             (SettingScope::Global, _) => Ok(self.global()),
-            (SettingScope::Project, Some(project)) => {
-                Ok(project.join(".harness").join("settings.json"))
-            }
+            (SettingScope::Project, Some(project)) => Ok(crate::settings::project_file(project)),
             (SettingScope::Project, None) => {
                 Err("this thread has no project, so there is no project settings file".into())
             }
@@ -217,7 +215,7 @@ impl SettingsFiles {
     pub fn project_keys(project: &Path) -> Result<Vec<String>, String> {
         let mut keys = Vec::new();
         leaves(
-            &read_file(&project.join(".harness").join("settings.json"))?,
+            &read_file(&crate::settings::project_file(project))?,
             "",
             &mut keys,
         );

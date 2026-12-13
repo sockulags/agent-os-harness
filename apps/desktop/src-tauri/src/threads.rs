@@ -410,12 +410,37 @@ impl Threads {
         let Some(project) = project else {
             return Ok(None);
         };
-        let occupied = active
+        let mut directories = active
             .iter()
-            .map(|c| c.directory.as_path())
+            .map(|c| c.directory.clone())
             .collect::<Vec<_>>();
+        // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
+        // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
+        // older threads may already share one folder.
+        if id.is_none() {
+            directories.extend(self.held_directories()?);
+        }
+        let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
         harness_core::worktree::thread_directory(&project, &occupied, &deps.home, id.is_none())
             .map(Some)
+    }
+
+    fn held_directories(&self) -> Result<Vec<PathBuf>, String> {
+        let store = self.deps().store();
+        Ok(thread_rows(self)?
+            .into_iter()
+            .filter(|row| !row.meta.archived)
+            .filter(|row| {
+                row.status != ThreadStatus::Done
+                    || store
+                        .run_state(&row.meta.id)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|run| run.user_paused == Some(true))
+            })
+            .filter_map(|row| row.meta.project.map(PathBuf::from))
+            .filter(|path| path.is_dir())
+            .collect())
     }
 
     async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
@@ -705,7 +730,31 @@ pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     if threads.running(&id) {
         return Err("stop the thread before you archive it".into());
     }
-    change_meta(&threads, &id, |meta| meta.archived = true)
+    change_meta(&threads, &id, |meta| meta.archived = true)?;
+    release_copy(&threads, &id);
+    Ok(())
+}
+
+/// A parallel thread's own copy goes with the thread when nothing in it can be lost.
+fn release_copy(threads: &Threads, id: &str) {
+    let store = threads.deps().store();
+    let Some(folder) = store.meta(id).ok().and_then(|meta| meta.project) else {
+        return;
+    };
+    let Some(root) = harness_core::worktree::thread_root(std::path::Path::new(&folder)) else {
+        return;
+    };
+    let shared = store.list().unwrap_or_default().iter().any(|other| {
+        other.id != id
+            && !other.archived
+            && other
+                .project
+                .as_deref()
+                .is_some_and(|path| std::path::Path::new(path).starts_with(root))
+    });
+    if !shared {
+        let _ = harness_core::worktree::release_thread_copy(std::path::Path::new(&folder));
+    }
 }
 
 /// Spec 61: Stop from the sidebar: the turn, every worker and the agent's process.
@@ -2590,6 +2639,62 @@ mod queue_tests {
         assert_eq!(after.questions, 0);
         assert!(after.decisions.is_none());
         assert!(Notice::of(&after, &entries, 2).card.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
+        use harness_contracts::ThreadEvent;
+        let (home, deps, threads) = test_threads().await;
+        let project = home.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args(args)
+                .current_dir(&project)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        };
+        git(&["init", "-q"]);
+        std::fs::write(project.join("README.md"), "readme").unwrap();
+        git(&["add", "."]);
+        git(&[
+            "-c",
+            "user.name=Harness",
+            "-c",
+            "user.email=harness@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "start",
+        ]);
+        let folder = project.display().to_string();
+        let mut waiting = deps
+            .store()
+            .create("waiting", "fake", Some(&folder))
+            .unwrap();
+        assert_eq!(
+            threads.admit(None, Some(project.clone())).unwrap(),
+            Some(project.clone())
+        );
+        waiting
+            .append(ThreadEvent::Card {
+                id: "q".into(),
+                plan_revision: None,
+                question: "Which layout?".into(),
+                options: vec!["A".into(), "B".into()],
+                recommended: None,
+                steps: vec![],
+            })
+            .unwrap();
+        let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
+        assert_ne!(copy, project);
+        assert!(copy.join("README.md").is_file());
+        let id = waiting.meta().id.clone();
+        assert_eq!(
+            threads.admit(Some(&id), Some(project.clone())).unwrap(),
+            Some(project.clone())
+        );
     }
 
     #[tokio::test]

@@ -5,7 +5,10 @@ use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 
 fn location(home: &Path, project: &Path) -> Result<PathBuf, String> {
-    let path = project.canonicalize().map_err(|error| error.to_string())?;
+    // Parallel threads of one checkout share its decisions.
+    let path = crate::worktree::origin_project(project)
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
     let key = Sha256::digest(path.as_os_str().as_encoded_bytes());
     Ok(home
         .join("project-memory")

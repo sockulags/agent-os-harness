@@ -71,5 +71,6 @@
   ["U73", "Audit agent guidance and enforce repository boundaries"],
   ["U74", "Clarify decisions, worker progress and recovery across the desktop"],
   ["U75", "Reduce repeated work details and preserve answers during interruptions"],
-  ["U76", "Release the project memory lock when a save ends"]
+  ["U76", "Release the project memory lock when a save ends"],
+  ["U77", "Review fixes before 1.0"]
 ]

@@ -1,7 +1,7 @@
 //! Reads `settings.json` from the Harness home folder, and a project's `.harness/settings.json`
 //! on top of it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use harness_contracts::{Role, RoleAssignment, Settings};
 use serde_json::Value;
@@ -30,8 +30,15 @@ pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Setting
 }
 
 /// `base` with the project's `.harness/settings.json` laid over it key by key.
+/// A project's own settings file. A parallel thread's copy uses its origin's file.
+pub fn project_file(project: &Path) -> PathBuf {
+    crate::worktree::origin_project(project)
+        .join(".harness")
+        .join("settings.json")
+}
+
 pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> {
-    let local = project.join(".harness").join("settings.json");
+    let local = project_file(project);
     merge_project(base, project, &local, read_value(&local)?)
 }
 
@@ -45,7 +52,7 @@ pub(crate) fn worker_settings(
     project: &Path,
     role: Role,
 ) -> Result<WorkerSettings, String> {
-    let local = project.join(".harness").join("settings.json");
+    let local = project_file(project);
     let values = read_value(&local)?;
     let project_model = values["roles"][role.name()]["model"].is_string();
     let settings = merge_project(&load_from(global)?, project, &local, values)?;

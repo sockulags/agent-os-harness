@@ -552,7 +552,10 @@ pub struct MediaSettings {
     pub render_max_height: u32,
     #[serde(default = "default_render_max_kb")]
     pub render_max_kb: u32,
-    #[serde(default = "default_render_hosts")]
+    /// HTTPS hosts a visual reply may load scripts, styles and fonts from. Empty by default:
+    /// public package CDNs serve anyone's code, and every request leaves the machine.
+    /// Chart.js ships inside Harness.
+    #[serde(default)]
     pub render_hosts: Vec<String>,
     /// Thumbnails in a row before "+N".
     #[serde(default = "default_thumbnails")]
@@ -591,12 +594,6 @@ fn default_render_max_kb() -> u32 {
     512
 }
 
-fn default_render_hosts() -> Vec<String> {
-    ["cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com"]
-        .map(str::to_owned)
-        .to_vec()
-}
-
 fn default_paste_as_file_lines() -> u32 {
     40
 }
@@ -633,7 +630,7 @@ impl Default for MediaSettings {
         Self {
             render_max_height: default_render_max_height(),
             render_max_kb: default_render_max_kb(),
-            render_hosts: default_render_hosts(),
+            render_hosts: Vec::new(),
             thumbnails: default_thumbnails(),
             folder_limit: default_folder_limit(),
             attachment_max_mb: default_attachment_max_mb(),
@@ -1472,6 +1469,11 @@ pub struct GateSettings {
     /// trust Ask me only.
     #[serde(default = "yes")]
     pub plan_first: bool,
+    /// Independent reviews in a row that send required fixes back to the main agent without
+    /// Lucas writing. Past this the thread stops as blocked and waits for him, so two agents
+    /// that keep disagreeing cannot spend quota all night.
+    #[serde(default = "default_review_rounds")]
+    pub review_rounds: u32,
 }
 
 /// Where a command starts: the start of the line, after a separator or `$(`, or after the
@@ -1527,6 +1529,10 @@ fn default_follow_up_limit() -> u32 {
     2
 }
 
+fn default_review_rounds() -> u32 {
+    3
+}
+
 fn default_question_wait_seconds() -> u64 {
     45
 }
@@ -1541,6 +1547,7 @@ impl Default for GateSettings {
             worker_questions: true,
             orchestrate_only: true,
             plan_first: true,
+            review_rounds: default_review_rounds(),
         }
     }
 }

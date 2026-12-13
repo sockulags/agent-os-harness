@@ -1465,6 +1465,11 @@ impl RunHub {
         Ok(())
     }
 
+    /// `gate.reviewRounds`: automatic review fixes before the thread waits for Lucas.
+    pub fn review_rounds(&self) -> u32 {
+        self.0.lock().config.settings.review_rounds
+    }
+
     /// Spec 52: the gate's settings after a change.
     pub fn set_settings(&self, settings: GateSettings) -> Result<(), String> {
         self.0.lock().set_settings(settings)
