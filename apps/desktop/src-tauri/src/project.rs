@@ -94,11 +94,6 @@ fn read_context(
     let project = meta.project.as_deref().map(Path::new);
     let settings = settings::load_for_project(&deps.home.join("settings.json"), project)?;
     let choices = session::worker_choices(deps.probe.as_ref(), &deps.providers, &settings.pickers);
-    let history = meta
-        .project
-        .as_deref()
-        .filter(|_| settings.workers.recommendation_samples > 0)
-        .and_then(|path| harness_core::recommendations::History::load(&deps.store(), path).ok());
     let available_providers = choices
         .iter()
         .filter(|choice| {
@@ -126,27 +121,7 @@ fn read_context(
                 Ok((assignment, reason)) => (Some(assignment), reason),
                 Err(reason) => (None, reason),
             };
-            let recommendation = assignment.as_ref().and_then(|route| {
-                if route.model.is_some() || overrides.contains_key(role.name()) {
-                    return None;
-                }
-                let choice = choices
-                    .iter()
-                    .find(|c| c.available && c.provider == route.provider)?;
-                let models = choice
-                    .models
-                    .iter()
-                    .map(|model| model.id.as_str())
-                    .collect::<Vec<_>>();
-                history.as_ref()?.recommend(
-                    role,
-                    &choice.provider,
-                    &models,
-                    settings.workers.recommendation_samples,
-                )
-            });
             ProjectRoute {
-                recommendation,
                 role,
                 assignment,
                 reason,
@@ -189,7 +164,7 @@ mod tests {
     use std::fs;
 
     #[tokio::test]
-    async fn live_recommendations_follow_project_provider_restrictions() {
+    async fn live_routes_follow_project_provider_restrictions() {
         use harness_contracts::{
             CapabilityMatrix, CheckId, CheckResult, CheckStatus, ModelOption, ProviderDefinition,
             ProviderReport, ProviderStatus, Settings, ThreadEvent, WorkerState,
@@ -200,7 +175,7 @@ mod tests {
         let project = temp.path().join("project");
         fs::create_dir_all(project.join(".harness")).unwrap();
         let policy = project.join(".harness/settings.json");
-        fs::write(&policy, r#"{"workers":{"recommendationSamples":1}}"#).unwrap();
+        fs::write(&policy, "{}").unwrap();
         let work = temp.path().join("skills/work");
         fs::create_dir_all(&work).unwrap();
         fs::write(work.join("SKILL.md"), "# Work").unwrap();
@@ -292,68 +267,26 @@ mod tests {
                 .find(|r| r.role == Role::Reader)
                 .unwrap()
         };
-        let reader = read_reader();
-        assert_eq!(reader.recommendation.as_ref().unwrap().model, "a");
         let keep = |models: &[&str]| {
             fs::write(
                 &policy,
-                serde_json::json!({
-                    "workers":{"recommendationSamples":1},"pickers":{"fake":{"models":models}}
-                })
-                .to_string(),
+                serde_json::json!({"pickers":{"fake":{"models":models}}}).to_string(),
             )
             .unwrap()
         };
         keep(&["gone"]);
         for context in [read(), read_context(&deps, &id, None).unwrap()] {
-            let reader = context
-                .routes
-                .iter()
-                .find(|r| r.role == Role::Reader)
-                .unwrap();
-            assert!(
-                reader.recommendation.is_none(),
-                "recommendation: {:?}",
-                reader.recommendation
-            );
             assert!(context.available_providers.is_empty());
         }
-        keep(&["gone", "b"]);
-        assert!(read_reader().recommendation.is_none());
-        keep(&["gone", "a", "b"]);
-        assert_eq!(read_reader().recommendation.unwrap().model, "a");
-        keep(&[]);
-        assert_eq!(read_reader().recommendation.unwrap().model, "a");
-        fs::write(
-            &policy,
-            r#"{"workers":{"recommendationSamples":1},"roles":{"reader":{"model":"b"}}}"#,
-        )
-        .unwrap();
-        let reader = read_reader();
-        assert!(
-            reader.recommendation.is_none(),
-            "{:?}",
-            reader.recommendation
-        );
+        fs::write(&policy, r#"{"roles":{"reader":{"model":"b"}}}"#).unwrap();
         assert_eq!(
-            reader.assignment.as_ref().unwrap().model.as_deref(),
+            read_reader().assignment.as_ref().unwrap().model.as_deref(),
             Some("b")
         );
-        fs::write(&policy, r#"{"workers":{"recommendationSamples":1}}"#).unwrap();
-        assert_eq!(read_reader().recommendation.unwrap().model, "a");
-        fs::write(
-            &policy,
-            r#"{"workers":{"recommendationSamples":1},"roles":{"allowedProviders":["other"]}}"#,
-        )
-        .unwrap();
+        fs::write(&policy, r#"{"roles":{"allowedProviders":["other"]}}"#).unwrap();
         let after = read();
         assert!(after.available_providers.is_empty());
-        assert!(
-            after
-                .routes
-                .iter()
-                .all(|route| route.assignment.is_none() && route.recommendation.is_none())
-        );
+        assert!(after.routes.iter().all(|route| route.assignment.is_none()));
         session.close().await;
     }
 

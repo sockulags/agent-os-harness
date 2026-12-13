@@ -33,7 +33,6 @@ pub const PROBE_PROGRESS: &str = "probe-progress";
 
 /// Controls remain available while a turn holds its own session lock.
 struct Controls {
-    work_queue: Arc<harness_core::queue::Queue>,
     session: tokio::sync::Mutex<Option<ThreadSession>>,
     directory: PathBuf,
     scheduled: AtomicBool,
@@ -108,7 +107,6 @@ impl Controls {
 
     fn active(&self) -> bool {
         self.busy()
-            || self.work_queue.active()
             || self
                 .workers
                 .all()
@@ -362,11 +360,8 @@ impl Threads {
     }
 
     fn check_session_change(&self, id: &str) -> Result<(), String> {
-        if let Some(controls) = self.controls(id) {
-            controls.work_queue.check_session_change()?;
-            if controls.active() {
-                return Err("Wait for this thread and its workers to finish.".into());
-            }
+        if self.controls(id).is_some_and(|controls| controls.active()) {
+            return Err("Wait for this thread and its workers to finish.".into());
         }
         Ok(())
     }
@@ -445,7 +440,6 @@ impl Threads {
 
     async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
         let controls = Arc::new(Controls {
-            work_queue: session.hub().work_queue(),
             directory: session.directory().to_owned(),
             scheduled: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
@@ -760,9 +754,6 @@ fn release_copy(threads: &Threads, id: &str) {
 /// Spec 61: Stop from the sidebar: the turn, every worker and the agent's process.
 #[tauri::command]
 pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    if let Some(active) = threads.controls(&id) {
-        active.work_queue.revoke(&active.workers, None)?;
-    }
     let (canceller, workers) = match threads.controls(&id).as_ref() {
         Some(controls) => (controls.canceller.clone(), controls.workers.clone()),
         _ => return Ok(()),
@@ -821,7 +812,6 @@ pub async fn pause_thread(threads: Shared<'_>, id: String) -> Result<(), String>
     let admission = threads.admission.lock().await;
     let controls = threads.activate(&id).await?;
     controls.hub.hold(true);
-    controls.work_queue.revoke(&controls.workers, None)?;
     drop(admission);
     let (cards, canceller, workers) = (&controls.cards, &controls.canceller, &controls.workers);
     cards.interrupt();
@@ -934,50 +924,6 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
         view.meta.archived = current.archived;
     }
     view
-}
-
-#[tauri::command]
-pub async fn work_queue(
-    threads: Shared<'_>,
-    id: String,
-    action: harness_contracts::QueueAction,
-) -> Result<harness_contracts::QueueView, String> {
-    use harness_contracts::QueueAction;
-    let _admission = threads.admission.lock().await;
-    let controls = threads
-        .controls(&id)
-        .ok_or("Open the agent session before planning queued work.")?;
-    match action {
-        QueueAction::Show => controls
-            .work_queue
-            .current_view(&controls.workers, &controls.hub),
-        QueueAction::Decline { token, worker } => {
-            controls.work_queue.decline_builder(&token, &worker)
-        }
-        QueueAction::Accept { token, worker } => {
-            if controls.active() {
-                return Err("Wait for the thread to finish before applying changes.".into());
-            }
-            threads.admit_existing(&id)?;
-            controls
-                .work_queue
-                .accept_builder(&token, &worker, &controls.workers, &controls.hub)
-        }
-        QueueAction::Revoke { token } => {
-            controls
-                .work_queue
-                .revoke(&controls.workers, Some(&token))?;
-            Ok(controls.work_queue.view(&controls.hub))
-        }
-        QueueAction::Start { .. } => {
-            threads.check_hold(&id)?;
-            threads.admit_existing(&id)?;
-            controls
-                .work_queue
-                .start(action, controls.workers.clone(), controls.hub.clone())
-                .map(|(view, _)| view)
-        }
-    }
 }
 
 #[tauri::command]

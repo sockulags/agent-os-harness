@@ -49,84 +49,6 @@ pub struct CheckpointView {
     pub folder: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct QueueTask {
-    pub brief: String,
-    pub role: Role,
-    pub after: Option<u32>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum QueueAction {
-    Show,
-    Start {
-        token: String,
-        minutes: u32,
-        parallel: u32,
-        tasks: Vec<QueueTask>,
-    },
-    Decline {
-        token: String,
-        worker: String,
-    },
-    Accept {
-        token: String,
-        worker: String,
-    },
-    Revoke {
-        token: String,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum QueueState {
-    Idle,
-    Running,
-    Revoked,
-    Expired,
-    Finished,
-    Blocked,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum JobState {
-    Declined,
-    Accepted,
-    Waiting,
-    Running,
-    Done,
-    Failed,
-    Blocked,
-    Cancelled,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct QueueJob {
-    pub task: QueueTask,
-    pub state: JobState,
-    pub worker: Option<String>,
-    pub error: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct QueueView {
-    pub token: String,
-    pub state: QueueState,
-    pub jobs: Vec<QueueJob>,
-    pub max_parallel: u32,
-    pub message: String,
-}
-
 /// How to start one provider's ACP agent. Only the command line is provider specific.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -1293,8 +1215,6 @@ impl RolesSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkersSettings {
-    #[serde(default = "default_recommendation_samples")]
-    pub recommendation_samples: u32,
     /// Workers running at once; more wait in a queue.
     #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
@@ -1305,10 +1225,6 @@ pub struct WorkersSettings {
     /// Keep builders' worktrees after the run ends.
     #[serde(default)]
     pub keep_worktrees: bool,
-}
-
-fn default_recommendation_samples() -> u32 {
-    5
 }
 
 fn default_max_parallel() -> u32 {
@@ -1322,7 +1238,6 @@ fn default_wait_seconds() -> u64 {
 impl Default for WorkersSettings {
     fn default() -> Self {
         Self {
-            recommendation_samples: default_recommendation_samples(),
             max_parallel: default_max_parallel(),
             wait_seconds: default_wait_seconds(),
             keep_worktrees: false,
@@ -1394,26 +1309,11 @@ pub struct RoleAssignment {
     pub thought_level: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelRecommendation {
-    pub model: String,
-    pub completed: u32,
-    pub attempts: u32,
-    pub alternative: String,
-    pub other_completed: u32,
-    pub other_attempts: u32,
-}
-
 /// A role's next assignment in the open session. A blocked role has a reason and no assignment.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRoute {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub recommendation: Option<ModelRecommendation>,
     pub role: Role,
     pub assignment: Option<RoleAssignment>,
     pub reason: String,

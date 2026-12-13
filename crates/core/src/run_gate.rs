@@ -188,7 +188,6 @@ pub struct RunGate {
     project: PathBuf,
     patterns: Vec<Regex>,
     state: RunState,
-    queue_epoch: u64,
     /// Spec 72: the agent ended its turn to wait for Lucas's answer on a card; the turn's end
     /// sends no follow-up until his next message.
     awaiting_lucas: bool,
@@ -528,7 +527,6 @@ impl RunGate {
             project,
             patterns,
             state,
-            queue_epoch: 0,
             awaiting_lucas: false,
         })
     }
@@ -930,9 +928,6 @@ impl RunGate {
         let interrupts = INTERRUPTS.contains(&stage.as_str()) && state.journey.is_some();
         if interrupts {
             state.paused = stage == "pause-safely";
-            if state.paused {
-                self.queue_epoch += 1;
-            }
         } else {
             state.journey = Some(journey.clone());
             state.stage = Some(stage.clone());
@@ -1377,8 +1372,6 @@ const ALLOW: &str = "Allow";
 pub struct RunHub(Arc<HubInner>);
 
 struct HubInner {
-    queue: Arc<crate::queue::Queue>,
-    queue_changed: tokio::sync::watch::Sender<()>,
     gate: Mutex<RunGate>,
     work_skill: PathBuf,
     record: Recorder,
@@ -1387,32 +1380,12 @@ struct HubInner {
 
 impl RunHub {
     pub fn new(gate: RunGate, record: Recorder, asker: Arc<dyn Asker>) -> Self {
-        Self::with_queue(
-            gate,
-            record,
-            asker,
-            harness_contracts::WorkersSettings::default().max_parallel,
-        )
-    }
-
-    pub(crate) fn with_queue(
-        gate: RunGate,
-        record: Recorder,
-        asker: Arc<dyn Asker>,
-        max_parallel: u32,
-    ) -> Self {
         Self(Arc::new(HubInner {
-            queue: Arc::new(crate::queue::Queue::new(max_parallel)),
-            queue_changed: tokio::sync::watch::channel(()).0,
             work_skill: gate.config.work_skill.clone(),
             gate: Mutex::new(gate),
             record,
             asker,
         }))
-    }
-
-    pub fn work_queue(&self) -> Arc<crate::queue::Queue> {
-        Arc::clone(&self.0.queue)
     }
 
     pub fn plan_revision(&self) -> u64 {
@@ -1425,24 +1398,7 @@ impl RunHub {
 
     pub fn hold(&self, paused: bool) {
         let mut gate = self.0.lock();
-        if paused {
-            gate.queue_epoch += 1;
-            self.0.queue_changed.send_replace(());
-        }
         gate.state.user_paused = paused.then_some(true);
-    }
-
-    pub(crate) fn queue_changes(&self) -> tokio::sync::watch::Receiver<()> {
-        self.0.queue_changed.subscribe()
-    }
-
-    pub(crate) fn queue_run(&self) -> Option<(String, u64)> {
-        let gate = self.0.lock();
-        let state = gate.state();
-        if state.phase != RunPhase::Begun || state.paused || state.user_paused == Some(true) {
-            return None;
-        }
-        Some((state.run.clone()?, gate.queue_epoch))
     }
 
     pub fn on_hold(&self) -> bool {
@@ -1456,12 +1412,9 @@ impl RunHub {
             return Err("The user paused this thread.".into());
         }
         let config = gate.config.clone();
-        let next_epoch = gate.queue_epoch + 1;
         let next_plan = gate.state.plan_revision + 1;
         *gate = RunGate::open(config)?;
-        gate.queue_epoch = next_epoch;
         gate.state.plan_revision = next_plan;
-        self.0.queue_changed.send_replace(());
         Ok(())
     }
 
@@ -1601,10 +1554,7 @@ impl RunHub {
 
     /// Spec 22, for the session loop. The events are recorded here.
     pub fn turn_ended(&self) -> TurnCheck {
-        let (check, events) = self
-            .0
-            .queue
-            .with_session_check(|ready| self.0.lock().check_turn(ready.is_ok()));
+        let (check, events) = self.0.lock().check_turn(true);
         self.0.record_all(events);
         check
     }
@@ -1795,9 +1745,6 @@ impl ToolHandler for RunHub {
                     let args: BeginArgs =
                         serde_json::from_value(arguments.clone()).unwrap_or_default();
                     let outcome = hub.lock().begin_stage(args);
-                    if outcome.allowed {
-                        hub.queue_changed.send_replace(());
-                    }
                     hub.record_all(outcome.events);
                     if outcome.allowed {
                         ToolOutcome::ok(outcome.message)
@@ -1806,17 +1753,7 @@ impl ToolHandler for RunHub {
                     }
                 }
                 "end_run" => {
-                    let outcome = hub.queue.with_session_check(|ready| match ready {
-                        Ok(()) => hub.lock().end_run(),
-                        Err(reason) => Outcome {
-                            allowed: false,
-                            events: vec![gate_event("end", "end_run", Decision::Refused, &reason)],
-                            message: reason,
-                        },
-                    });
-                    if outcome.allowed {
-                        hub.queue_changed.send_replace(());
-                    }
+                    let outcome = hub.lock().end_run();
                     hub.record_all(outcome.events);
                     if outcome.allowed {
                         ToolOutcome::ok(outcome.message)
@@ -1991,37 +1928,6 @@ mod tests {
         let ledger = Arc::clone(&events);
         let record: Recorder = Arc::new(move |event| ledger.lock().unwrap().push(event));
         (RunHub::new(gate(project), record, Arc::new(Silent)), events)
-    }
-
-    #[tokio::test]
-
-    async fn either_pause_invalidates_queue_approval_even_after_resume() {
-        let dir = tempfile::tempdir().unwrap();
-        let (hub, _) = hub(dir.path());
-        std::fs::write(
-            dir.path().join("beta-work/playbooks/pause-safely.md"),
-            "pause",
-        )
-        .unwrap();
-        hub.set_trust(Trust::Full);
-        let begin = json!({"journey":"something-new","stage":"feature","run":"q"});
-        assert!(!hub.call("begin_stage", begin.clone()).await.is_error);
-        let initial = hub.queue_run().unwrap();
-        hub.hold(true);
-        assert!(hub.queue_run().is_none());
-        hub.hold(false);
-        let resumed = hub.queue_run().unwrap();
-        assert_ne!(initial, resumed);
-        let paused = hub
-            .call(
-                "begin_stage",
-                json!({"journey":"the-work-is-interrupted","stage":"pause-safely","run":"q"}),
-            )
-            .await;
-        assert!(!paused.is_error, "{}", paused.text);
-        assert!(hub.queue_run().is_none());
-        assert!(!hub.call("begin_stage", begin).await.is_error);
-        assert_ne!(resumed, hub.queue_run().unwrap());
     }
 
     #[tokio::test]

@@ -1,7 +1,6 @@
 import { IconFolder, IconFolderOpen, IconRoute, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { WorkQueue } from "./WorkQueue";
 import { Checkpoints } from "./Checkpoints";
 import type { Api } from "@/api";
 import type { ProjectMemory } from "@/contracts/ProjectMemory";
@@ -12,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "workQueue" | "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -85,7 +84,7 @@ function RouteDetails({
           : "Open the session to choose providers."}
       </p>
       <div className="divide-y divide-border">
-        {data.routes.map(({ role, assignment, overrideProvider, reason, recommendation }) => (
+        {data.routes.map(({ role, assignment, overrideProvider, reason }) => (
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 py-2.5" key={role}>
             <div className="min-w-0 flex-[1_1_10rem]">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -110,11 +109,6 @@ function RouteDetails({
                 )}
                 {data.availableProviders.map((id) => <option key={id} value={id}>{providerName(id)}</option>)}
               </select>
-            )}
-            {recommendation && (
-              <p className="basis-full rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed wrap-anywhere">
-                Suggested for this role · {recommendation.model} completed {recommendation.completed} of {recommendation.attempts} tasks, compared with {recommendation.alternative} at {recommendation.otherCompleted} of {recommendation.otherAttempts}. Based on project history. Selection unchanged.
-              </p>
             )}
           </div>
         ))}
@@ -298,7 +292,6 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
                 {meta.project && (
                   <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
                     <ProjectNotes data={data} />
-                    {open && api.workQueue && <WorkQueue key={"queue-" + meta.id} id={meta.id} load={api.workQueue} />}
                     {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                     {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
                   </div>

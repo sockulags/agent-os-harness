@@ -16,8 +16,6 @@ pub mod paths;
 pub mod preferences;
 pub mod probe;
 pub mod providers;
-pub mod queue;
-pub mod recommendations;
 pub mod release;
 pub mod renders;
 pub mod resources;
