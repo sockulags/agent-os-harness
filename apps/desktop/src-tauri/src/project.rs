@@ -8,6 +8,29 @@ use tauri::State;
 
 use crate::threads::Threads;
 
+fn guidance_text(bytes: &[u8], truncated: bool) -> String {
+    let mut text = String::with_capacity(bytes.len());
+    let mut chunks = bytes.utf8_chunks().peekable();
+    while let Some(chunk) = chunks.next() {
+        text.push_str(chunk.valid());
+        let invalid = chunk.invalid();
+        if invalid.is_empty() {
+            continue;
+        }
+        if truncated
+            && chunks.peek().is_none()
+            && matches!(std::str::from_utf8(invalid), Err(err) if err.error_len().is_none())
+        {
+            break;
+        }
+        text.push(char::REPLACEMENT_CHARACTER);
+    }
+    if truncated {
+        text.push_str("\n… Open the file to read the rest.");
+    }
+    text
+}
+
 fn guidance(project: &Path, limit: u64) -> BTreeMap<String, String> {
     let mut entries = BTreeMap::new();
     let Ok(root) = project.canonicalize() else {
@@ -41,10 +64,7 @@ fn guidance(project: &Path, limit: u64) -> BTreeMap<String, String> {
         if truncated {
             bytes.pop();
         }
-        let mut text = String::from_utf8_lossy(&bytes).into_owned();
-        if truncated {
-            text.push_str("\n… Open the file to read the rest.");
-        }
+        let text = guidance_text(&bytes, truncated);
         if name == "CLAUDE.md" && entries.get("AGENTS.md") == Some(&text) && !truncated {
             continue;
         }
@@ -335,6 +355,31 @@ mod tests {
                 .all(|route| route.assignment.is_none() && route.recommendation.is_none())
         );
         session.close().await;
+    }
+
+    #[test]
+    fn guidance_marks_a_byte_cut_without_inventing_a_broken_character() {
+        let marker = "\n… Open the file to read the rest.";
+        for ch in ["é", "€", "🦀"] {
+            let input = format!("text{ch}");
+            for cut in 5..input.len() {
+                assert_eq!(
+                    guidance_text(&input.as_bytes()[..cut], true),
+                    format!("text{marker}")
+                );
+            }
+            assert_eq!(
+                guidance_text(input.as_bytes(), true),
+                format!("{input}{marker}")
+            );
+        }
+        let mut long = vec![b'a'; 4_000_000];
+        long.push(0xff);
+        assert!(guidance_text(&long, true).ends_with(&format!("�{marker}")));
+        let malformed = b"\xffA\xe2\x82";
+        assert_eq!(guidance_text(malformed, true), format!("�A{marker}"));
+        assert_eq!(guidance_text(malformed, false), "�A�");
+        assert_eq!(guidance_text(b"\xc3x\xff", true), format!("�x�{marker}"));
     }
 
     #[test]

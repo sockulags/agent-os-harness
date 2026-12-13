@@ -1,11 +1,38 @@
-# agent-os-harness
+# Harness
 
-A Windows desktop app that orchestrates coding agents with agent-os. You start a thread, with or
-without a project, pick a main agent among Claude Code, Codex and Gemini (Antigravity), and the main
-agent runs agent-os playbooks and delegates to workers. Every agent runs as its own installed CLI
-with your own login; Harness talks to all of them over the Agent Client Protocol (ACP).
+Harness is a Windows desktop app for running coding agents with your own provider accounts.
+See the [desktop guide](docs/thread.md) and [release instructions](docs/releasing.md).
 
-The [desktop guide](docs/thread.md) covers controls, routing and verification. The intent,
-specification and delivery history live in `intents/2026-12-harness/`.
+## Verification
 
-Stack: Tauri shell, Rust core in one process, React UI styled only through design tokens.
+On Windows use Node 24 and install agent-video under %APPDATA%\npm with Playwright
+and Chromium available. From the repository root run
+
+    pnpm --dir apps/desktop install --frozen-lockfile --ignore-scripts
+
+    node .agent-os/verify/check.mjs
+
+This checks a browser preview. For desktop recovery install the Agent OS beta plugin
+or set AGENT_OS_BETA to its plugin directory. Then run
+
+    pnpm --dir apps/desktop build
+    cargo build --locked -p harness-desktop --features tauri/custom-protocol
+    cargo build --locked -p harness-cli --bins
+    node .agent-os/verify/native.mjs
+
+Inspect the restarted window and ledger.
+The separate accounts helper sends real prompts and consumes provider quota. Keep its
+output private.
+
+## Field checks without tracked sign-off
+
+| Unit | Evidence still needed |
+| --- | --- |
+| U6 | Real Claude Code, Codex and Agy on Windows and an installed signed update from 0.1 to 0.2 |
+| U12 | An investigation in e-forms with Claude and Codex each leading |
+| U19 | An e-forms feature through pull request with different providers building and reviewing |
+| U27 | A week of ordinary use without editing settings files by hand |
+
+The numbered requirements and unit contracts are in the Git snapshot at
+[7c5595e](https://github.com/sockulags/agent-os-harness/tree/7c5595efc774c2c482041f9cfdc845b6a55a41b1/intents/2026-12-harness).
+The two historical U64 titles share one entry in [the unit registry](intents/2026-12-harness/units.json).

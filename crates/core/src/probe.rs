@@ -195,12 +195,31 @@ fn reply_detail(text: &str) -> String {
 }
 
 fn truncate(text: &str) -> String {
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() > 80 {
-        format!("{}…", flat.chars().take(80).collect::<String>())
-    } else {
-        flat
+    preview(text.chars())
+}
+
+fn preview(chars: impl Iterator<Item = char>) -> String {
+    let mut result = String::new();
+    let mut space = false;
+    let mut remaining = 80;
+    for ch in chars {
+        if ch.is_whitespace() {
+            space = !result.is_empty();
+            continue;
+        }
+        if space && remaining > 0 {
+            result.push(' ');
+            remaining -= 1;
+        }
+        if remaining == 0 {
+            result.push('…');
+            break;
+        }
+        result.push(ch);
+        remaining -= 1;
+        space = false;
     }
+    result
 }
 
 fn millis(since: Instant) -> u64 {
@@ -1107,6 +1126,28 @@ pub fn save_latest(capability: &CapabilityMatrix) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_preview_counts_normalized_unicode_scalars() {
+        assert_eq!(truncate(" \t\u{2003}\n"), "");
+        assert_eq!(truncate(" a\t b\n   c\u{a0}d "), "a b c d");
+        assert_eq!(truncate("adapter \t error\ncode"), "adapter error code");
+        let exact = "🦀é".repeat(40);
+        assert_eq!(truncate(&format!("{exact} \n")), exact);
+        assert_eq!(truncate(&format!("{exact}é")), format!("{exact}…"));
+        let prefix = "x".repeat(79);
+        assert_eq!(truncate(&format!("{prefix}   q")), format!("{prefix} …"));
+        assert_eq!(truncate(&"x".repeat(81)), format!("{prefix}x…"));
+        assert_eq!(truncate(&"z".repeat(4_000_000)), "z".repeat(80) + "…");
+        assert_eq!(truncate(&"ab ".repeat(1_000_000)), "ab ".repeat(26) + "ab…");
+    }
+
+    #[test]
+    fn diagnostic_preview_stops_at_the_first_excess_scalar() {
+        let input =
+            std::iter::repeat_n('x', 81).chain(std::iter::from_fn(|| panic!("read past preview")));
+        assert_eq!(preview(input), "x".repeat(80) + "…");
+    }
 
     #[test]
     fn doing_nothing_is_not_evidence_of_a_blocked_write() {
