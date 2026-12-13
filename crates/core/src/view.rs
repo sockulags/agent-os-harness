@@ -2,8 +2,8 @@
 
 use harness_contracts::{
     ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaGroup, MediaSettings, PlanStep,
-    Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView,
-    WorkerRow, WorkerState,
+    RepeatedFailure, Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta,
+    ThreadView, WorkerRow, WorkerState,
 };
 
 /// A transcript being folded: the items, the latest task list and the tokens spent.
@@ -735,7 +735,64 @@ pub fn thread_view(
         interrupted,
         last_activity_at: entries.last().map(|entry| entry.at.clone()),
         stalled: false,
+        repeated_failure: None,
         follow_up: FollowUp::default(),
+    }
+}
+
+fn repeated_failure(
+    items: &[ThreadItem],
+    threshold: u32,
+    worker: Option<&str>,
+) -> Option<RepeatedFailure> {
+    let mut previous = None;
+    let mut count = 0u32;
+    for item in items.iter().rev().flat_map(|item| match item {
+        ThreadItem::Activity { steps, .. } => steps.iter().rev(),
+        other => std::slice::from_ref(other).iter().rev(),
+    }) {
+        match item {
+            ThreadItem::Tool {
+                title,
+                kind,
+                status,
+                ..
+            } if status == "failed" => {
+                if title.trim().is_empty() || previous.is_some_and(|key| key != (kind, title)) {
+                    break;
+                }
+                previous = Some((kind, title));
+                count = count.saturating_add(1);
+            }
+            ThreadItem::Tool { status, .. } if status == "completed" => break,
+            ThreadItem::User { .. } | ThreadItem::Turn { .. } | ThreadItem::TurnEnded { .. } => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    let (_, title) = previous?;
+    (count >= threshold).then(|| RepeatedFailure {
+        title: title.clone(),
+        count,
+        worker: worker.map(str::to_owned),
+    })
+}
+
+pub fn mark_repeated_failures(view: &mut ThreadView, threshold: u32) {
+    view.repeated_failure = None;
+    if threshold == 0 {
+        return;
+    }
+    if view.turn_running {
+        view.repeated_failure = repeated_failure(&view.items, threshold, None);
+    }
+    if view.repeated_failure.is_none() {
+        view.repeated_failure = view
+            .workers
+            .iter()
+            .filter(|worker| worker.state == WorkerState::Running)
+            .find_map(|worker| repeated_failure(&worker.items, threshold, Some(&worker.id)));
     }
 }
 
@@ -880,6 +937,51 @@ mod tests {
             },
         ));
         assert!(!view(&entries, false));
+    }
+
+    #[test]
+    fn repeated_failures_are_local_to_an_actor_and_clear_on_progress() {
+        let tool = |id: &str, status: &str| ThreadEvent::ToolCall {
+            id: id.into(),
+            title: "Check forms".into(),
+            kind: "execute".into(),
+            status: status.into(),
+            diffs: vec![],
+        };
+        let mut events = vec![
+            entry(1, said("go")),
+            entry(2, tool("a", "failed")),
+            entry(3, tool("b", "pending")),
+            entry(
+                4,
+                ThreadEvent::ToolCallUpdate {
+                    id: "b".into(),
+                    status: Some("failed".into()),
+                    title: None,
+                    diffs: vec![],
+                },
+            ),
+        ];
+        let check = |entries: &[LedgerEntry], threshold| {
+            let mut view = thread_view(meta(), entries, RunState::default(), true);
+            mark_repeated_failures(&mut view, threshold);
+            view.repeated_failure
+        };
+        assert_eq!(check(&events, 2).unwrap().count, 2);
+        assert!(check(&events, 0).is_none());
+        assert!(check(&events, 3).is_none());
+        assert!(check(&[], 2).is_none());
+        events.push(entry(5, tool("c", "completed")));
+        assert!(check(&events, 2).is_none());
+        events.push(entry(6, tool("d", "failed")));
+        assert!(check(&events, 2).is_none());
+        let mut view = thread_view(meta(), &events, RunState::default(), true);
+        let mut worker = Worker::new("w2".into(), Role::Builder, "fake".into()).row;
+        worker.state = WorkerState::Running;
+        worker.items = thread_view(meta(), &events[..4], RunState::default(), true).items;
+        view.workers.push(worker);
+        mark_repeated_failures(&mut view, 2);
+        assert_eq!(view.repeated_failure.unwrap().worker.as_deref(), Some("w2"));
     }
 
     #[test]

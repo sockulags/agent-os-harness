@@ -140,6 +140,9 @@ export const previewApi: Api = {
     };
     const query = new URLSearchParams(window.location.search);
     if (query.has("visual")) return visualThread(id);
+    if (query.has("failures")) return {
+      ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" },
+    };
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
     // `?steer` previews spec 73: a message Lucas added while the turn ran.
     if (query.has("steer"))

@@ -542,6 +542,8 @@ pub struct ThreadsSettings {
     #[serde(default = "default_stall_minutes")]
     #[ts(type = "number")]
     pub stall_minutes: u64,
+    #[serde(default = "default_failure_warning_count")]
+    pub failure_warning_count: u32,
     /// Spec 73: characters of the thread a new main agent reads first (hand-over, Compact or a
     /// fresh session); `handoverMessages` still caps how many messages that is.
     #[serde(default = "default_handover_chars")]
@@ -574,6 +576,10 @@ fn default_handover_chars() -> u64 {
 
 fn default_fresh_at_percent() -> u32 {
     85
+}
+
+fn default_failure_warning_count() -> u32 {
+    3
 }
 
 fn default_stall_minutes() -> u64 {
@@ -611,6 +617,7 @@ impl Default for ThreadsSettings {
             notify_buttons: default_notify_buttons(),
             handover_messages: default_handover_messages(),
             stall_minutes: default_stall_minutes(),
+            failure_warning_count: default_failure_warning_count(),
             handover_chars: default_handover_chars(),
             follow_up: FollowUp::default(),
             fresh_at_percent: default_fresh_at_percent(),
@@ -1557,6 +1564,14 @@ pub struct SubagentRow {
     pub status: StepStatus,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RepeatedFailure {
+    pub title: String,
+    pub count: u32,
+    pub worker: Option<String>,
+}
+
 /// Everything the thread view shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -1607,6 +1622,9 @@ pub struct ThreadView {
     pub last_activity_at: Option<String>,
     /// Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
     pub stalled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repeated_failure: Option<RepeatedFailure>,
     /// Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
     /// other.
     pub follow_up: FollowUp,

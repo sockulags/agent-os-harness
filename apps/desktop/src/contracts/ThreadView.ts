@@ -3,6 +3,7 @@ import type { ContextUse } from "./ContextUse";
 import type { FollowUp } from "./FollowUp";
 import type { LiveText } from "./LiveText";
 import type { PlanStep } from "./PlanStep";
+import type { RepeatedFailure } from "./RepeatedFailure";
 import type { RunState } from "./RunState";
 import type { SubagentRow } from "./SubagentRow";
 import type { ThreadItem } from "./ThreadItem";
@@ -81,7 +82,7 @@ lastActivityAt: string | null,
 /**
  * Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
  */
-stalled: boolean, 
+stalled: boolean, repeatedFailure?: RepeatedFailure, 
 /**
  * Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
  * other.

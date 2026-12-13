@@ -960,6 +960,21 @@ export function ThreadPage({
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
               {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
+              {view.repeatedFailure && !held && (
+                <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+                  <span className="min-w-0 flex-1 break-words">
+                    {view.repeatedFailure.worker && <strong>{view.repeatedFailure.worker} · </strong>}
+                    {view.repeatedFailure.title} failed {view.repeatedFailure.count} times in a row.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => {
+                    const worker = view.repeatedFailure?.worker;
+                    if (worker) onStopWorker(worker);
+                    else if (view.turnRunning) void onStop().then(takeBack);
+                  }}>
+                    {view.repeatedFailure.worker ? "Stop worker" : "Stop turn"}
+                  </Button>
+                </div>
+              )}
               {view.stalled && !held && (
                 // Spec 71: running, but nothing new for a while.
                 <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm" role="status" aria-label="Seems stuck">

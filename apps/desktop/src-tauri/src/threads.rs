@@ -829,6 +829,10 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
             harness_core::clock::now_millis(),
             deps.settings.threads.stall_minutes,
         );
+        harness_core::view::mark_repeated_failures(
+            &mut view,
+            deps.settings.threads.failure_warning_count,
+        );
         view.live = session::live_words(&controls.words);
         view.queued = queued;
         let waiting = controls.choice.peek();

@@ -732,6 +732,17 @@ describe("spec 68: media in the thread", () => {
     expect(within(question).queryByLabelText("Answers itself")).toBeNull();
   });
 
+  it("warns about repeated failures without stopping work until the user intervenes", async () => {
+    const calls = api({ ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
+    render(<App api={calls} initial={thread} />);
+    const line = await screen.findByRole("status", { name: "Repeated failures" });
+    expect(line.textContent).toContain("Check forms failed 3 times");
+    expect(calls.stopWorker).not.toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole("button", { name: "Stop worker" }));
+    expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+    expect(calls.stopTurn).not.toHaveBeenCalled();
+  });
+
   it("spec 71: Continue after Harness closed mid-turn, Nudge or Stop a thread that seems stuck", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false, interrupted: true });
     render(<App api={calls} initial={thread} />);

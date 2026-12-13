@@ -1902,6 +1902,10 @@ impl ThreadSession {
             crate::clock::now_millis(),
             self.deps.settings.threads.stall_minutes,
         );
+        crate::view::mark_repeated_failures(
+            &mut view,
+            self.deps.settings.threads.failure_warning_count,
+        );
         view.follow_up = self.deps.settings.threads.follow_up;
         Ok(view)
     }

@@ -40,7 +40,7 @@ handoverMessages: number,
  * Spec 71: a running thread with no new step for this many minutes shows that it seems
  * stuck, with Nudge and Stop. 0 turns it off.
  */
-stallMinutes: number, 
+stallMinutes: number, failureWarningCount: number, 
 /**
  * Spec 73: characters of the thread a new main agent reads first (hand-over, Compact or a
  * fresh session); `handoverMessages` still caps how many messages that is.
