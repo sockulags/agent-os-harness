@@ -69,5 +69,6 @@
   ["U71", "Continue after independent review"],
   ["U72", "Check the resolved adapter launch"],
   ["U73", "Audit agent guidance and enforce repository boundaries"],
+  ["U76", "Release the project memory lock when a save ends"],
   ["U74", "Clarify decisions, worker progress and recovery across the desktop"]
 ]
