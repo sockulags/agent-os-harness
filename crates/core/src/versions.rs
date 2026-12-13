@@ -233,7 +233,7 @@ impl Versions {
                     a.report.agent.unwrap_or(a.version)
                 }
             }),
-            previous: h.previous.map(|a| a.version),
+            previous: h.previous.filter(|a| a.launch.is_some()).map(|a| a.version),
             pinned: h.pinned,
             can_pin,
         }
@@ -343,10 +343,10 @@ impl Versions {
             VersionAction::Pin if view.can_pin => h.pinned = true,
             VersionAction::Unpin => h.pinned = false,
             VersionAction::Activate if !h.pinned && view.state == VersionState::Verified => {
-                h.previous = h.active.take();
+                h.previous = h.active.take().filter(|a| a.launch.is_some());
                 h.active = h.candidate.take();
             }
-            VersionAction::Rollback if view.can_pin && h.previous.is_some() => {
+            VersionAction::Rollback if view.can_pin && view.previous.is_some() => {
                 let old = h.active.take();
                 h.active = h.previous.take();
                 if old.as_ref().is_some_and(|c| c.version == view.target) {
@@ -450,6 +450,26 @@ mod tests {
             serde_json::json!({"version": version, "bin": "index.js"}).to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn activating_a_candidate_does_not_offer_an_unverified_launch_for_rollback() {
+        let home = tempfile::tempdir().unwrap();
+        let old = crate::providers::builtin().remove(0);
+        let new = at(&old, "9.9.9");
+        let defs = std::slice::from_ref(&new);
+        let mut v = Versions::default();
+        assert!(v.record(&old, &old, report(&old), "yesterday"));
+        assert!(v.record(&new, &new, report(&new), "yesterday"));
+        v.save(home.path()).unwrap();
+        install_adapter(home.path(), &old);
+        let mut v = Versions::load(home.path(), defs, None).unwrap();
+        assert!(v.view(&new).active.is_none());
+        assert_eq!(v.view(&new).state, VersionState::Verified);
+        v.change(&new, Activate).unwrap();
+        assert!(v.view(&new).previous.is_none());
+        assert!(v.change(&new, Rollback).is_err());
+        assert_eq!(v.snapshot(defs).1.unwrap().providers, [report(&new)]);
     }
 
     #[test]

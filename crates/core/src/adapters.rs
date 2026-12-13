@@ -130,13 +130,26 @@ pub fn install(home: &Path, package: &str, version: &str) -> Result<PathBuf, Str
 
 /// Installs the npm adapters that are not installed yet. Run it off the UI thread: npm takes a
 /// while. A provider whose install fails keeps starting through npx.
-pub fn install_missing(home: &Path, providers: &[ProviderDefinition]) -> Vec<String> {
-    providers
-        .iter()
-        .filter_map(npm_package)
-        .filter(|(package, version)| entry(home, package, version).is_none())
-        .filter_map(|(package, version)| install(home, &package, &version).err())
-        .collect()
+pub fn install_missing(
+    home: &Path,
+    providers: &[ProviderDefinition],
+    install_one: impl Fn(&Path, &str, &str) -> Result<PathBuf, String>,
+    mut installed: impl FnMut(String),
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    for provider in providers {
+        let Some((package, version)) = npm_package(provider) else {
+            continue;
+        };
+        if entry(home, &package, &version).is_some() {
+            continue;
+        }
+        match install_one(home, &package, &version) {
+            Ok(_) => installed(provider.id.clone()),
+            Err(error) => problems.push(error),
+        }
+    }
+    problems
 }
 
 #[cfg(test)]

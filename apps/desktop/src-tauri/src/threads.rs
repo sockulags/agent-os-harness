@@ -223,11 +223,12 @@ fn read_probe() -> Option<CapabilityMatrix> {
 
 impl Threads {
     /// Starts Harness's MCP server and reads what threads need.
-    pub async fn start(app: AppHandle, settings: Settings) -> Result<Self, String> {
+    pub async fn start(app: AppHandle, settings: Settings) -> Result<Arc<Self>, String> {
         let home = paths::harness_home().ok_or("no home folder for Harness")?;
         let mcp = McpServer::start(&settings.mcp)
             .await
             .map_err(|error| format!("could not start the MCP server: {error}"))?;
+        let install_app = app.clone();
         let live_app = app.clone();
         let notify: session::Notify = Arc::new(move |id: &str| {
             let _ = app.emit(CHANGED, id.to_owned());
@@ -254,14 +255,7 @@ impl Threads {
                 .filter(|def| !providers.contains(def) && !versions.view(def).pinned)
                 .cloned(),
         );
-        tauri::async_runtime::spawn_blocking(move || {
-            for problem in
-                harness_core::adapters::install_missing(&install_home, &install_providers)
-            {
-                eprintln!("{problem}");
-            }
-        });
-        Ok(Self::new(
+        let threads = Arc::new(Self::new(
             SessionDeps {
                 providers,
                 home,
@@ -273,7 +267,31 @@ impl Threads {
             },
             targets,
             versions,
-        ))
+        ));
+        let service = threads.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let installed = |id| {
+                let service = service.clone();
+                let app = install_app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = service
+                        .update_versions(&app, Some(id), Some(VersionAction::Background))
+                        .await
+                    {
+                        eprintln!("Could not check the installed adapter: {error}");
+                    }
+                });
+            };
+            for problem in harness_core::adapters::install_missing(
+                &install_home,
+                &install_providers,
+                harness_core::adapters::install,
+                installed,
+            ) {
+                eprintln!("{problem}");
+            }
+        });
+        Ok(threads)
     }
 
     fn new(deps: SessionDeps, targets: Vec<ProviderDefinition>, versions: Versions) -> Self {
@@ -1461,10 +1479,14 @@ impl Threads {
         provider: Option<String>,
         action: Option<VersionAction>,
     ) -> Result<Option<CapabilityMatrix>, String> {
-        let _guard = self
-            .probing
-            .try_lock()
-            .map_err(|_| "a probe is already running")?;
+        let _guard = if action == Some(VersionAction::Background) {
+            // Installation can finish during a probe. Recheck the latest catalog when it finishes.
+            self.probing.lock().await
+        } else {
+            self.probing
+                .try_lock()
+                .map_err(|_| "a probe is already running")?
+        };
         let deps = self.deps();
         let mut catalog = self
             .catalog
@@ -1743,7 +1765,6 @@ pub fn install(app: &tauri::App, settings: Settings) {
     let handle = app.handle().clone();
     match tauri::async_runtime::block_on(Threads::start(handle, settings)) {
         Ok(threads) => {
-            let threads = Arc::new(threads);
             threads.watch_idle();
             threads.watch_clock(app.handle().clone());
             app.manage(threads);
@@ -1757,20 +1778,105 @@ mod queue_tests {
     use super::*;
     use harness_contracts::MediaKind;
 
+    fn ready(launch: &ProviderDefinition) -> ProviderReport {
+        serde_json::from_value(serde_json::json!({
+            "provider": launch.id, "launchId": harness_core::versions::launch_id(launch),
+            "command": launch.command, "status": "ready", "statusDetail": "",
+            "loadSession": false, "modes": [], "gateMode": "guarded",
+            "checks": [{"id":"mcpTool","title":"MCP","status":"pass","detail":""}]
+        }))
+        .unwrap()
+    }
+
+    fn install_fixture(
+        home: &std::path::Path,
+        package: &str,
+        version: &str,
+    ) -> Result<PathBuf, String> {
+        let root = harness_core::adapters::folder(home, package, version)
+            .join("node_modules")
+            .join(package);
+        std::fs::create_dir_all(&root).unwrap();
+        let entry = root.join("index.js");
+        std::fs::write(&entry, "").unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            serde_json::json!({"version":version,"bin":"index.js"}).to_string(),
+        )
+        .unwrap();
+        Ok(entry)
+    }
+
+    #[tokio::test]
+    async fn installation_after_first_background_pass_requests_a_node_check() {
+        use harness_core::adapters;
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let old = providers::builtin().remove(0);
+        let mut catalog = ProviderCatalog {
+            targets: vec![old.clone()],
+            versions: Versions::default(),
+        };
+        assert!(
+            catalog
+                .versions
+                .record(&old, &old, ready(&old), "yesterday")
+        );
+        let mut launches = Vec::new();
+        let mut probe = |launch: ProviderDefinition| {
+            let report = ready(&launch);
+            launches.push(launch);
+            std::future::ready(report)
+        };
+        catalog
+            .run_checks(
+                home,
+                None,
+                Some(VersionAction::Background),
+                &mut probe,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            catalog.versions.snapshot(&catalog.targets).0,
+            std::slice::from_ref(&old)
+        );
+
+        let mut pending = Vec::new();
+        let errors = adapters::install_missing(home, &catalog.targets, install_fixture, |id| {
+            pending.push(id)
+        });
+        assert!(errors.is_empty());
+        for id in pending {
+            catalog
+                .run_checks(
+                    home,
+                    Some(&id),
+                    Some(VersionAction::Background),
+                    &mut probe,
+                    |_| Ok(()),
+                )
+                .await
+                .unwrap();
+        }
+
+        let node = adapters::resolve(home, &[old]).remove(0);
+        assert_eq!(node.command, "node");
+        assert_eq!(launches, std::slice::from_ref(&node));
+        let (providers, matrix) = catalog.versions.snapshot(&catalog.targets);
+        assert_eq!(providers, std::slice::from_ref(&node));
+        assert_eq!(matrix.unwrap().providers, [ready(&node)]);
+        let errors = adapters::install_missing(home, &catalog.targets, install_fixture, |_| {
+            panic!("already installed")
+        });
+        assert!(errors.is_empty());
+    }
+
     #[tokio::test]
     async fn background_checks_installation_after_catalog_load_before_pending_upgrade() {
         use harness_contracts::VersionState;
         use harness_core::adapters;
-
-        fn ready(launch: &ProviderDefinition) -> ProviderReport {
-            serde_json::from_value(serde_json::json!({
-                "provider": launch.id, "launchId": harness_core::versions::launch_id(launch),
-                "command": launch.command, "status": "ready", "statusDetail": "",
-                "loadSession": false, "modes": [], "gateMode": "guarded",
-                "checks": [{"id":"mcpTool","title":"MCP","status":"pass","detail":""}]
-            }))
-            .unwrap()
-        }
 
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
@@ -1785,17 +1891,7 @@ mod queue_tests {
         let targets = vec![new.clone()];
         let versions = Versions::load(home, &targets, None).unwrap();
         let mut catalog = ProviderCatalog { targets, versions };
-        let root = adapters::folder(home, &package, &version)
-            .join("node_modules")
-            .join(&package);
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join("index.js"), "").unwrap();
-        std::fs::write(
-            root.join("package.json"),
-            serde_json::json!({"version":version,"bin":"index.js"}).to_string(),
-        )
-        .unwrap();
-
+        install_fixture(home, &package, &version).unwrap();
         let node = adapters::resolve(home, &[old]).remove(0);
         assert_eq!(node.command, "node");
         for expected in [vec![node.clone(), new.clone()], Vec::new()] {
