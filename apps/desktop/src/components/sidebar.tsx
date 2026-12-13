@@ -1,6 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import {
+  IconLayoutDashboard,
   IconArchive,
   IconRepeat,
   IconChevronRight,
@@ -41,6 +42,7 @@ interface Props {
   page: SidebarPage;
   version: string | null;
   onNew(): void;
+  onOverview(): void;
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
@@ -283,7 +285,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 }
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
+export function Sidebar({ rows, current, page, version, onNew, onOverview, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
@@ -303,6 +305,10 @@ export function Sidebar({ rows, current, page, version, onNew, settingsOpen, onS
           <IconPlus className="size-4.5" />
         </button>
       </div>
+      <button type="button" onClick={onOverview} className="mb-2 flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-foreground/5">
+        <IconLayoutDashboard className="size-4 text-teal-700 dark:text-teal-300" />
+        Mission Control
+      </button>
       <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {SECTIONS.map((section) => (
           <Section

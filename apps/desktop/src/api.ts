@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
@@ -13,6 +14,13 @@ import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { QueueAction } from "./contracts/QueueAction";
+import type { QueueView } from "./contracts/QueueView";
+import type { CheckpointAction } from "./contracts/CheckpointAction";
+import type { CheckpointView } from "./contracts/CheckpointView";
+import type { PathConflict } from "./contracts/PathConflict";
+import type { MemoryChange } from "./contracts/MemoryChange";
+import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { ProjectContext } from "./contracts/ProjectContext";
 import type { Role } from "./contracts/Role";
 import type { ThreadReview } from "./contracts/ThreadReview";
@@ -44,8 +52,13 @@ export interface Api {
   openWebLink?(url: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
+  workQueue?(id: string, action: QueueAction): Promise<QueueView>;
+  checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
+  conflicts?(): Promise<PathConflict[]>;
+  projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
+  reviewArtifact?(id: string, run: string, path: string): Promise<ArtifactPreview>;
   threadReview?(id: string, includeDiff?: boolean): Promise<ThreadReview>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
@@ -159,8 +172,13 @@ export const tauriApi: Api = {
   openWebLink: (url) => call<void>("open_web_link", { url }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
+  workQueue: (id, action) => call<QueueView>("work_queue", { id, action }),
+  checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
+  conflicts: () => call<PathConflict[]>("conflicts"),
+  projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
+  reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
   threadReview: (id, includeDiff = true) => call<ThreadReview>("thread_review", { id, includeDiff }),
   defaultTrust: () => call<Trust>("default_trust"),
   listFolders: (path) => call<FolderListing>("list_folders", { path }),

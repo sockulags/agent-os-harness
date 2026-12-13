@@ -1,7 +1,10 @@
 import { IconFolder, IconFolderOpen, IconRoute, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { WorkQueue } from "./WorkQueue";
+import { Checkpoints } from "./Checkpoints";
 import type { Api } from "@/api";
+import type { ProjectMemory } from "@/contracts/ProjectMemory";
 import type { ProjectContext } from "@/contracts/ProjectContext";
 import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
@@ -9,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "workQueue" | "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -82,7 +85,7 @@ function RouteDetails({
           : "Open the session to choose providers."}
       </p>
       <div className="divide-y divide-border">
-        {data.routes.map(({ role, assignment, overrideProvider, reason }) => (
+        {data.routes.map(({ role, assignment, overrideProvider, reason, recommendation }) => (
           <div className="flex items-center justify-between gap-3 py-2.5" key={role}>
             <div className="min-w-0">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
@@ -92,6 +95,11 @@ function RouteDetails({
                   : <span className="text-xs text-destructive">Unavailable</span>}
               </div>
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{reason}</p>
+              {recommendation && (
+                <p className="mt-1 break-words rounded-lg bg-muted/60 p-2 text-xs">
+                  Suggested for this role · {recommendation.model} completed {recommendation.completed} of {recommendation.attempts} tasks, compared with {recommendation.alternative} at {recommendation.otherCompleted} of {recommendation.otherAttempts}. Based on project history. Selection unchanged.
+                </p>
+              )}
             </div>
             {data.canOverride && (
               <select
@@ -135,6 +143,77 @@ function ProjectNotes({ data }: { data: ProjectContext }) {
       ))}
       {!checks.length && !files.length && (
         <p className="text-xs text-muted-foreground">No checks or project instructions found.</p>
+      )}
+    </section>
+  );
+}
+
+function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api["projectMemory"]> }) {
+  const [data, setData] = useState<ProjectMemory>();
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    memory(id, null).then(
+      result => { if (current) setData(result); },
+      reason => { if (current) setError(String(reason)); },
+    );
+    return () => { current = false; };
+  }, [id, memory]);
+
+  async function save(index: number | null, text: string | null) {
+    if (!data || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      setData(await memory(id, { revision: data.revision, index, text }));
+      setDraft("");
+      setEditing(null);
+      setRemoving(null);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-label="Project memory" className="space-y-2 border-t pt-4 text-sm">
+      <h3 className="font-medium">Project memory</h3>
+      <p className="text-xs text-muted-foreground">Approved decisions go to the main agent on its next turn in this folder, including after a provider change.</p>
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {data && (
+        <fieldset disabled={saving} className="min-w-0 space-y-3">
+          {!data.entries.length && <p className="text-xs text-muted-foreground">No approved decisions yet.</p>}
+          {data.entries.map((entry, index) => (
+            <div key={index} className="space-y-1 rounded-xl bg-muted/50 p-3">
+              <p className="whitespace-pre-wrap break-words">{entry.text}</p>
+              <p className="break-all text-xs text-muted-foreground">{entry.date.slice(0, 10)} · {entry.source}</p>
+              <div className="flex flex-wrap gap-2">
+                {removing === index ? (
+                  <>
+                    <Button size="xs" variant="destructive" onClick={() => void save(index, null)}>Confirm removal</Button>
+                    <Button size="xs" variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button size="xs" variant="outline" disabled={!!draft || editing !== null} onClick={() => { setEditing(index); setDraft(entry.text); setRemoving(null); }}>Edit decision</Button>
+                    <Button size="xs" variant="ghost" disabled={!!draft || editing !== null} onClick={() => setRemoving(index)}>Remove decision</Button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+          <textarea aria-label="Project decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border p-3 text-sm" placeholder="What should future agents remember?" value={draft} onChange={event => setDraft(event.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" disabled={!draft.trim()} onClick={() => void save(editing, draft.trim())}>Approve and save</Button>
+            {editing !== null && <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setDraft(""); }}>Cancel edit</Button>}
+          </div>
+        </fieldset>
       )}
     </section>
   );
@@ -212,6 +291,9 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
             {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading project context…</p>}
             {data && (
               <>
+                {open && meta.project && api.workQueue && <WorkQueue key={"queue-" + meta.id} id={meta.id} load={api.workQueue} />}
+                {open && meta.project && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
+                {open && meta.project && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && <ProjectNotes data={data} />}
               </>

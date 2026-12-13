@@ -1077,6 +1077,21 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     session.send("say second").await.unwrap();
     session.close().await;
 
+    let decision = |revision, index, text: &str| {
+        harness_core::memory::change(
+            &deps.home,
+            &world.project,
+            &id,
+            harness_contracts::MemoryChange {
+                revision,
+                index,
+                text: Some(text.into()),
+            },
+        )
+        .unwrap()
+    };
+    decision(0, None, "Retired value A1");
+    decision(1, Some(0), "Current value B2");
     let mut session =
         ThreadSession::switch_main_agent(deps.clone(), &id, "other", Some("strong".into()))
             .unwrap();
@@ -1096,6 +1111,12 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
         })
         .collect();
     assert!(said.contains(&"model: strong".to_owned()));
+    let sent = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect::<String>();
+    assert!(sent.contains("Current value B2"));
+    assert!(!sent.contains("Retired value A1"));
     let read = said.last().unwrap();
     assert!(read.contains("Messages #1 to #2 of"), "{read}");
     assert!(read.contains("#1 Lucas: say first"), "{read}");

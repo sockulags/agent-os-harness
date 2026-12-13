@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadReview } from "./contracts/ThreadReview";
 import type { ThreadView } from "./contracts/ThreadView";
 import { SAMPLE_THREAD } from "./fixtures/sample-thread";
-import { ReviewDialog, useThreadReview, type LoadReview } from "./pages/ThreadReview";
+import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./pages/ThreadReview";
 import { WorkCard } from "./pages/WorkCard";
 
 const snapshot: ThreadReview = {
@@ -14,16 +14,16 @@ const snapshot: ThreadReview = {
   diff: "-old\n+new",
   summary: "Submitted and read back the address.",
   claims: [
-    { claim: "Keeps postal codes", verdict: "VERIFIED", check: "read saved order", artifacts: ["after/order.txt"] },
-    { claim: "Faster than before", verdict: "INCONCLUSIVE", check: "no baseline", artifacts: [] },
+    { claim: "Keeps postal codes", verdict: "VERIFIED", check: "read saved order", artifacts: [{ path: "before.txt", side: "before" }, { path: "after/order.txt", side: "after" }] },
+    { claim: "Faster than before", verdict: "NOT VERIFIED", check: "no baseline", artifacts: [{ path: "missing.txt", side: "after" }] },
   ],
   decisions: ["Kept the original column order."],
   reviews: ["Separate review found one edge case."],
   warnings: ["May contain other edits."],
 };
 
-function Panel({ view = SAMPLE_THREAD, load }: { view?: ThreadView; load: LoadReview }) {
-  const review = useThreadReview(view, load);
+function Panel({ view = SAMPLE_THREAD, load, artifact }: { view?: ThreadView; load: LoadReview; artifact?: LoadArtifact }) {
+  const review = useThreadReview(view, load, artifact);
   return (
     <>
       <WorkCard view={view} review={review} Item={() => null} onStop={() => {}} />
@@ -59,13 +59,34 @@ describe("Thread review", () => {
     expect(load).toHaveBeenLastCalledWith(SAMPLE_THREAD.meta.id, true);
     expect(dialog.getByText("May contain other edits.")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Verification" }));
-    expect(dialog.getByText("INCONCLUSIVE")).toBeTruthy();
+    expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
     expect(dialog.getByText("after/order.txt")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Review" }));
     expect(dialog.getByText(snapshot.reviews[0]!)).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Decisions" }));
     expect(dialog.getByText(snapshot.decisions[0]!)).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows before and after beside the right claim and keeps unavailable evidence visible", async () => {
+    const load = vi.fn(async () => snapshot);
+    const artifact = vi.fn(async (_id: string, _run: string, path: string) => {
+      if (path === "missing.txt") throw new Error("Missing file");
+      return { kind: "text" as const, content: path.startsWith("before") ? "150" : "0150" };
+    });
+    render(<Panel load={load} artifact={artifact} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^Verification/ }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(artifact).not.toHaveBeenCalled();
+    fireEvent.click(await dialog.findByRole("button", { name: /Before.*before.txt/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /After.*after\/order.txt/ }));
+    expect(await dialog.findByText("0150")).toBeTruthy();
+    expect(dialog.getByText("150")).toBeTruthy();
+    expect(artifact).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, snapshot.run, "after/order.txt");
+    fireEvent.click(dialog.getByRole("button", { name: /After.*missing.txt/ }));
+    expect(await dialog.findByText(/Missing file/)).toBeTruthy();
+    expect(dialog.getByText("0150")).toBeTruthy();
+    expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
   });
 
   it("ignores an older thread's late response", async () => {

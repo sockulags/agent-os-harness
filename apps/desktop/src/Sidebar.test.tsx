@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import { previewApi } from "./preview";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
@@ -79,6 +80,195 @@ const titles = (name: string) =>
     .map((item) => item.querySelector("[aria-current]")?.getAttribute("aria-label"));
 
 describe("sidebar (spec 61)", () => {
+  it("shows a shared contract and clears the warning after a fresh scan", async () => {
+    const scan = vi.fn().mockResolvedValueOnce([{ path: "crates/contracts/src/lib.rs", contract: true, threads: [
+      { id: "t1", title: "Build" }, { id: "t2", title: "Review" },
+    ] }]).mockResolvedValue([]);
+    render(<App api={api({ conflicts: scan })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByText("Shared contract")).toBeTruthy();
+    expect(panel.getByText("crates/contracts/src/lib.rs")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Rescan files" }));
+    await waitFor(() => expect(panel.queryByText("Shared contract")).toBeNull());
+  });
+
+  it("rescans when one of two builders in the same thread finishes", async () => {
+    const listeners = new Set<(id: string) => void>();
+    let ids = ["w1", "w2"];
+    const client = api({
+      listThreads: async () => [{
+        meta: SAMPLE_META, status: "running", questions: 0, lastActivity: SAMPLE_META.createdAt, older: false,
+        activeWorkers: ids.map(id => ({ id, title: null, provider: "codex", model: null, state: "running" })),
+      }],
+      conflicts: async () => ids.length === 2 ? [{
+        contract: true, path: "shared.proto", threads: ids.map(id => ({ id: SAMPLE_META.id, title: "Build · " + id })),
+      }] : [],
+      onThreadChanged: listener => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    render(<App api={client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByRole("button", { name: "Build · w1" })).toBeTruthy();
+    expect(panel.getByRole("button", { name: "Build · w2" })).toBeTruthy();
+    await act(async () => {
+      ids = ["w2"];
+      listeners.forEach(listener => listener(SAMPLE_META.id));
+    });
+    expect(await panel.findByText("No overlapping files detected")).toBeTruthy();
+    expect(panel.queryByText("shared.proto")).toBeNull();
+  });
+
+  it("opens a project from Mission Control without loading other transcripts", async () => {
+    const threadView = vi.fn(async () => SAMPLE_THREAD);
+    const rows = [...SAMPLE_ROWS, { status: "running" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false, meta: { ...SAMPLE_META, id: "scratch", project: null, title: "Scratch task" } }];
+    render(<App api={api({ threadView, listThreads: async () => rows })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByText("No project")).toBeTruthy();
+    expect(panel.getAllByText("2 questions").length).toBeGreaterThan(0);
+    expect(panel.getAllByText("C:\\code\\billing").length).toBeGreaterThan(0);
+    expect(threadView).not.toHaveBeenCalled();
+    fireEvent.click(panel.getByRole("button", { name: SAMPLE_META.title }));
+    expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+
+  it("opens the preview migration plan in its own checkout thread", async () => {
+    const view = await previewApi.threadView("t1");
+    expect(view.meta.id).toBe("t1");
+    expect(view.meta.title).toBe("Let customers save addresses at checkout");
+    expect(view.items).toContainEqual(expect.objectContaining({
+      type: "card", id: "c2", question: "Review the address migration plan before changes begin.",
+      steps: expect.arrayContaining([expect.any(String)]), answer: null,
+    }));
+    render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
+    const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
+    expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
+    expect(plan.getByRole("button", { name: "Run it" })).toBeTruthy();
+  });
+
+  it("answers only the intended thread when two decisions share a card ID", async () => {
+    const decision = { id: "c1", question: "Which layout?", options: ["Compact", "Roomy"], recommended: "Compact", reviewInThread: false };
+    const rows = ["orders", "billing"].map(id => ({
+      meta: { ...SAMPLE_META, id, title: id }, status: "waiting" as const, lastActivity: SAMPLE_META.createdAt,
+      questions: 1, older: false, decisions: [decision],
+    }));
+    const answerCard = vi.fn(async (_thread: string, _card: string, _answer: string) => undefined);
+    render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    const billing = within(await panel.findByRole("group", { name: "billing" }));
+    expect(billing.getByText("Recommended")).toBeTruthy();
+    expect(answerCard).not.toHaveBeenCalled();
+    fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
+    expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
+    await waitFor(() => expect(panel.queryByRole("group", { name: "billing" })).toBeNull());
+    expect(panel.getByRole("group", { name: "orders" })).toBeTruthy();
+  });
+
+  it("keeps a failed reply editable and routes approval to the original thread", async () => {
+    const base = { meta: SAMPLE_META, status: "waiting" as const, lastActivity: SAMPLE_META.createdAt, questions: 2, older: false };
+    const rows = [{ ...base, decisions: [
+      { id: "c1", question: "Which file?", options: [], recommended: null, reviewInThread: false },
+      { id: "c2", question: "Run the plan?", options: ["Run it"], recommended: null, reviewInThread: true },
+    ] }];
+    const answerCard = vi.fn(async () => { throw new Error("Thread paused"); });
+    const threadView = vi.fn(async () => SAMPLE_THREAD);
+    render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decision inbox" }));
+    expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
+    const input = await panel.findByRole("textbox", { name: "Your answer" });
+    fireEvent.change(input, { target: { value: "  ledger.rs  " } });
+    fireEvent.click(panel.getByRole("button", { name: "Answer" }));
+    expect((await panel.findByRole("alert")).textContent).toBe("Thread paused");
+    expect(input).toHaveProperty("value", "  ledger.rs  ");
+    expect(answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "c1", "ledger.rs");
+    fireEvent.click(panel.getByRole("button", { name: "Review in thread" }));
+    expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
+    expect(answerCard).toHaveBeenCalledTimes(1);
+  });
+
+  it("finds an untitled worker by its displayed ID", async () => {
+    const rows = SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? {
+      ...row, activeWorkers: [{ id: "w42", title: null, provider: "codex", model: null, state: "running" as const }],
+    } : row);
+    render(<App api={api({ listThreads: async () => rows })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByText(/w42/)).toBeTruthy();
+    fireEvent.change(panel.getByRole("searchbox"), { target: { value: "w42" } });
+    expect(panel.getByRole("button", { name: SAMPLE_META.title })).toBeTruthy();
+    expect(panel.queryByText("Nightly import fails on empty rows")).toBeNull();
+  });
+
+  it("updates a background project live and restores the original draft after a round trip", async () => {
+    const listeners = new Set<(id: string) => void>();
+    const other = { ...SAMPLE_META, id: "billing", project: "C:\\code\\billing", title: "Check invoices" };
+    const background = { meta: other, status: "running" as const, questions: 0, lastActivity: other.createdAt, older: false };
+    let waiting = false;
+    const client = api({
+      listThreads: async () => [
+        { ...background, meta: SAMPLE_META },
+        waiting ? { ...background, status: "waiting", questions: 1 } : background,
+      ],
+      onThreadChanged: listener => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      threadView: async id => ({ ...SAMPLE_THREAD, meta: id === other.id ? other : SAMPLE_META }),
+    });
+    render(<App api={client} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    const composer = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(composer, { target: { value: "Finish the address form" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByRole("button", { name: other.title })).toBeTruthy();
+    expect(panel.queryByText("Waiting for you")).toBeNull();
+    await act(async () => {
+      waiting = true;
+      listeners.forEach(listener => listener(other.id));
+    });
+    expect(panel.getByText("Waiting for you")).toBeTruthy();
+    const updated = panel.getByRole("button", { name: other.title });
+    expect(within(updated).getByText("1 question")).toBeTruthy();
+    fireEvent.click(updated);
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement).value).toBe(""));
+    expect(screen.queryByDisplayValue("Finish the address form")).toBeNull();
+    expect(within(section("Waiting for you")).getByRole("button", { name: other.title }).getAttribute("aria-current")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const back = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.click(back.getByRole("button", { name: SAMPLE_META.title }));
+    const restored = await screen.findByDisplayValue("Finish the address form");
+    fireEvent.change(restored, { target: { value: "" } });
+  });
+
+  it("keeps the draft while filtering active workers and closing the overview", async () => {
+    const rows = SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? {
+      ...row, activeWorkers: [{ id: "w", title: "Verify forms", provider: "worker-provider", model: null, state: "running" as const }],
+    } : row);
+    render(<App api={api({ listThreads: async () => rows })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    const message = await screen.findByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "Keep my draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    fireEvent.change(panel.getByRole("searchbox"), { target: { value: "worker-provider" } });
+    expect(panel.getByText(/Verify forms/)).toBeTruthy();
+    expect(panel.queryByText("Nightly import fails on empty rows")).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Close overview" }));
+    expect(await screen.findByDisplayValue("Keep my draft")).toBe(message);
+    fireEvent.change(message, { target: { value: "" } });
+  });
+
   it("groups threads by where they stand and folds old done threads", async () => {
     render(<App api={api()} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     await screen.findByRole("region", { name: "Waiting for you" });

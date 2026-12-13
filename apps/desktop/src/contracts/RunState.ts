@@ -65,7 +65,7 @@ deliveredReview?: string, reviewRequiresChanges?: boolean,
 /**
  * Spec 71: Lucas approved the plan the agent proposed in this run.
  */
-planApproved: boolean, 
+planApproved: boolean, planRevision: number, 
 /**
  * Follow-up prompts sent in a row for unmet rules.
  */

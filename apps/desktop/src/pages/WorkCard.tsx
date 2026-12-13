@@ -115,8 +115,11 @@ interface StepProps extends Steering {
 }
 
 /** Spec 71: Run again, on the same model or another the provider offers. */
-function RunAgain({ worker, models, onRestart }: { worker: WorkerRow; models?: MainAgentChoice[]; onRestart(worker: string, model: string | null): void }) {
-  const offered = models?.find((choice) => choice.provider === worker.provider)?.models ?? [];
+function RunAgain({ worker, onRestart }: { worker: WorkerRow; onRestart(worker: string, model: string | null): void }) {
+  const provider = worker.restartProvider ?? worker.provider;
+  const switched = provider !== worker.provider;
+  const offered = worker.restartModels.filter(model => switched || model.id !== worker.model);
+  if (!worker.canRestart && offered.length === 0) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Run ${worker.id} again`} />}>
@@ -126,20 +129,22 @@ function RunAgain({ worker, models, onRestart }: { worker: WorkerRow; models?: M
       <DropdownMenuContent align="end" className="w-auto min-w-48">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Run this task again{worker.state === "running" ? "; this one stops" : ""}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => onRestart(worker.id, null)}>Same model</DropdownMenuItem>
+          {worker.canRestart && (
+            <DropdownMenuItem onClick={() => onRestart(worker.id, null)}>
+              {switched ? `Run on ${providerName(provider)}` : "Same model"}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         {offered.length > 0 && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLabel>On another model</DropdownMenuLabel>
-              {offered
-                .filter((model) => model.id !== worker.model)
-                .map((model) => (
-                  <DropdownMenuItem key={model.id} onClick={() => onRestart(worker.id, model.id)}>
-                    {model.name}
-                  </DropdownMenuItem>
-                ))}
+              {offered.map((model) => (
+                <DropdownMenuItem key={model.id} onClick={() => onRestart(worker.id, model.id)}>
+                  {model.name}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuGroup>
           </>
         )}
@@ -217,7 +222,7 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
                   Message
                 </Button>
               )}
-              {worker.state !== "queued" && onRestart && <RunAgain worker={worker} models={models} onRestart={onRestart} />}
+              {onRestart && <RunAgain worker={worker} onRestart={onRestart} />}
               {live && (
                 <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
                   Stop
@@ -373,13 +378,42 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
           ))}
         </ul>
       )}
-      {plan.length > 0 && <TaskList plan={plan} open={!working} />}
+      {view.graph ? <ExecutionGraph graph={view.graph} onRestart={steering.onRestart} /> : plan.length > 0 && <TaskList plan={plan} open={!working} />}
       {review && <ReviewLinks review={review} />}
     </section>
   );
 }
 
 /** The main agent's plan as quiet rows: a dot per step, the playbook as a label above them. */
+function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["graph"]>; onRestart?: Steering["onRestart"] }) {
+  return (
+    <section aria-label="Execution graph" className="mt-2 border-t px-2.5 py-3">
+      <h3 className="font-medium">Execution graph</h3>
+      <ol className="space-y-2 pt-2">
+        {graph.map(({ task, status, owner, waiting, retry }) => (
+          <li key={task.id} className="min-w-0 wrap-anywhere">
+            {task.dependsOn.length > 0 && (
+              <div className="mb-1 border-l border-current/20 pl-2 text-muted-foreground">
+                {waiting.length ? "Waiting for " + waiting.join(", ") : "After " + task.dependsOn.join(", ")} ↓
+              </div>
+            )}
+            <div className={cn("rounded-lg border p-2", status === "failed" && "border-amber-500/60 bg-amber-500/5")}>
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <strong className="font-mono">{task.id}</strong>
+                <span className="text-muted-foreground">{owner ?? "Lead"} · {status.replaceAll("_", " ")}</span>
+              </div>
+              <p className="mt-1">{task.text}</p>
+              {retry && owner && onRestart && (
+                <Button className="mt-2" size="xs" variant="outline" onClick={() => onRestart(owner, null)}>Retry {task.id}</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const steps = plan.filter((step) => playbookOf(step) === null);

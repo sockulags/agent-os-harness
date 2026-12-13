@@ -7,6 +7,126 @@ use ts_rs::TS;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectDecision {
+    pub text: String,
+    pub source: String,
+    pub date: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ProjectMemory {
+    pub revision: u32,
+    pub entries: Vec<ProjectDecision>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MemoryChange {
+    pub revision: u32,
+    pub index: Option<u32>,
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CheckpointAction {
+    List,
+    Save,
+    Compare { point: String, latest: String },
+    Fork { point: String, latest: String },
+    Restore { point: String, latest: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckpointView {
+    pub points: Vec<String>,
+    pub diff: String,
+    pub folder: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueTask {
+    pub brief: String,
+    pub role: Role,
+    pub after: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum QueueAction {
+    Show,
+    Start {
+        token: String,
+        minutes: u32,
+        parallel: u32,
+        tasks: Vec<QueueTask>,
+    },
+    Decline {
+        token: String,
+        worker: String,
+    },
+    Accept {
+        token: String,
+        worker: String,
+    },
+    Revoke {
+        token: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum QueueState {
+    Idle,
+    Running,
+    Revoked,
+    Expired,
+    Finished,
+    Blocked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum JobState {
+    Declined,
+    Accepted,
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    Blocked,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct QueueJob {
+    pub task: QueueTask,
+    pub state: JobState,
+    pub worker: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueView {
+    pub token: String,
+    pub state: QueueState,
+    pub jobs: Vec<QueueJob>,
+    pub max_parallel: u32,
+    pub message: String,
+}
+
 /// How to start one provider's ACP agent. Only the command line is provider specific.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -178,11 +298,54 @@ pub enum ThreadStatus {
     Done,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveWorker {
+    pub id: String,
+    pub title: Option<String>,
+    pub provider: String,
+    pub model: Option<String>,
+    pub state: WorkerState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingDecision {
+    pub id: String,
+    pub question: String,
+    pub options: Vec<String>,
+    pub recommended: Option<String>,
+    pub review_in_thread: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConflictThread {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PathConflict {
+    pub path: String,
+    pub contract: bool,
+    pub threads: Vec<ConflictThread>,
+}
+
 /// One row of the sidebar (spec 61).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadRow {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decisions: Option<Vec<PendingDecision>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub active_workers: Option<Vec<ActiveWorker>>,
     pub meta: ThreadMeta,
     pub status: ThreadStatus,
     /// Questions without an answer, for the waiting count.
@@ -516,6 +679,8 @@ pub struct ThreadsSettings {
     #[serde(default = "default_stall_minutes")]
     #[ts(type = "number")]
     pub stall_minutes: u64,
+    #[serde(default = "default_failure_warning_count")]
+    pub failure_warning_count: u32,
     /// Spec 73: characters of the thread a new main agent reads first (hand-over, Compact or a
     /// fresh session); `handoverMessages` still caps how many messages that is.
     #[serde(default = "default_handover_chars")]
@@ -548,6 +713,10 @@ fn default_handover_chars() -> u64 {
 
 fn default_fresh_at_percent() -> u32 {
     85
+}
+
+fn default_failure_warning_count() -> u32 {
+    3
 }
 
 fn default_stall_minutes() -> u64 {
@@ -585,6 +754,7 @@ impl Default for ThreadsSettings {
             notify_buttons: default_notify_buttons(),
             handover_messages: default_handover_messages(),
             stall_minutes: default_stall_minutes(),
+            failure_warning_count: default_failure_warning_count(),
             handover_chars: default_handover_chars(),
             follow_up: FollowUp::default(),
             fresh_at_percent: default_fresh_at_percent(),
@@ -642,6 +812,12 @@ pub enum Decision {
     rename_all_fields = "camelCase"
 )]
 pub enum ThreadEvent {
+    TaskLinks {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
+        links: Vec<TaskLink>,
+    },
     Render {
         id: String,
         title: String,
@@ -689,6 +865,9 @@ pub enum ThreadEvent {
     },
     /// The agent's task list, as ACP plan entries.
     Plan {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
         entries: Vec<String>,
         /// Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
         /// empty in ledgers from before 0.4.2.
@@ -723,6 +902,9 @@ pub enum ThreadEvent {
         run: String,
     },
     Card {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
         id: String,
         question: String,
         options: Vec<String>,
@@ -1114,6 +1296,8 @@ impl RolesSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkersSettings {
+    #[serde(default = "default_recommendation_samples")]
+    pub recommendation_samples: u32,
     /// Workers running at once; more wait in a queue.
     #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
@@ -1124,6 +1308,10 @@ pub struct WorkersSettings {
     /// Keep builders' worktrees after the run ends.
     #[serde(default)]
     pub keep_worktrees: bool,
+}
+
+fn default_recommendation_samples() -> u32 {
+    5
 }
 
 fn default_max_parallel() -> u32 {
@@ -1137,6 +1325,7 @@ fn default_wait_seconds() -> u64 {
 impl Default for WorkersSettings {
     fn default() -> Self {
         Self {
+            recommendation_samples: default_recommendation_samples(),
             max_parallel: default_max_parallel(),
             wait_seconds: default_wait_seconds(),
             keep_worktrees: false,
@@ -1208,11 +1397,26 @@ pub struct RoleAssignment {
     pub thought_level: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRecommendation {
+    pub model: String,
+    pub completed: u32,
+    pub attempts: u32,
+    pub alternative: String,
+    pub other_completed: u32,
+    pub other_attempts: u32,
+}
+
 /// A role's next assignment in the open session. A blocked role has a reason and no assignment.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectRoute {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recommendation: Option<ModelRecommendation>,
     pub role: Role,
     pub assignment: Option<RoleAssignment>,
     pub reason: String,
@@ -1466,6 +1670,13 @@ pub enum ThreadItem {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
+    #[serde(default)]
+    pub can_restart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub restart_provider: Option<String>,
+    #[serde(default)]
+    pub restart_models: Vec<ModelOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub routing_reason: Option<String>,
@@ -1491,6 +1702,27 @@ pub struct WorkerRow {
     pub input_tokens: u64,
     #[ts(type = "number")]
     pub output_tokens: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskLink {
+    pub id: String,
+    pub text: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GraphNode {
+    pub task: TaskLink,
+    pub owner: Option<String>,
+    pub status: String,
+    pub waiting: Vec<String>,
+    pub retry: bool,
 }
 
 /// One step of the main agent's task list.
@@ -1532,6 +1764,14 @@ pub struct SubagentRow {
     pub status: StepStatus,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RepeatedFailure {
+    pub title: String,
+    pub count: u32,
+    pub worker: Option<String>,
+}
+
 /// Everything the thread view shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -1548,6 +1788,9 @@ pub struct ThreadView {
     pub items: Vec<ThreadItem>,
     /// The main agent's latest task list.
     pub plan: Vec<PlanStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub graph: Option<Vec<GraphNode>>,
     /// Helpers the main agent started with its own tool, outside Harness's workers.
     pub subagents: Vec<SubagentRow>,
     /// The workers of every run in the thread, in the order they were delegated.
@@ -1582,6 +1825,9 @@ pub struct ThreadView {
     pub last_activity_at: Option<String>,
     /// Spec 71: the thread runs but nothing happened for `threads.stallMinutes`.
     pub stalled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub repeated_failure: Option<RepeatedFailure>,
     /// Spec 73: what Send does while the turn runs (`threads.followUp`); Ctrl+Enter does the
     /// other.
     pub follow_up: FollowUp,
@@ -1765,6 +2011,9 @@ pub struct RunState {
     /// Spec 71: Lucas approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_revision: u64,
     /// Follow-up prompts sent in a row for unmet rules.
     pub follow_ups: u32,
 }
@@ -2075,7 +2324,31 @@ pub struct ReviewClaim {
     pub claim: String,
     pub verdict: String,
     pub check: String,
-    pub artifacts: Vec<String>,
+    pub artifacts: Vec<ReviewArtifact>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReviewArtifact {
+    pub path: String,
+    pub side: EvidenceSide,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum EvidenceSide {
+    Before,
+    After,
+    Log,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", content = "content", rename_all = "camelCase")]
+pub enum ArtifactPreview {
+    Text(String),
+    Image(String),
 }
 
 #[cfg(test)]

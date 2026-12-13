@@ -2,15 +2,14 @@
 
 use harness_contracts::{
     ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaGroup, MediaSettings, PlanStep,
-    Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta, ThreadView,
-    WorkerRow, WorkerState,
+    RepeatedFailure, Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta,
+    ThreadView, WorkerRow, WorkerState,
 };
 
-/// A transcript being folded: the items, the latest task list and the tokens spent.
+/// A transcript being folded: the items and the tokens spent.
 #[derive(Default)]
 struct Fold {
     items: Vec<ThreadItem>,
-    plan: Vec<PlanStep>,
     subagents: Vec<SubagentRow>,
     input_tokens: u64,
     output_tokens: u64,
@@ -285,14 +284,6 @@ impl Fold {
             ThreadEvent::UserMessage { text, attachments } => {
                 self.turn_start = Some(at.clone());
                 self.turn_tokens = (0, 0);
-                // Spec 74: a finished task list gives way to the next piece of work.
-                if self
-                    .plan
-                    .iter()
-                    .all(|step| step.status == StepStatus::Completed)
-                {
-                    self.plan.clear();
-                }
                 ThreadItem::User {
                     text,
                     attachments,
@@ -424,19 +415,7 @@ impl Fold {
                     },
                 }
             }
-            ThreadEvent::Plan { entries, statuses } => {
-                self.plan = entries
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, text)| PlanStep {
-                        text,
-                        status: statuses
-                            .get(index)
-                            .map_or(StepStatus::Pending, |status| StepStatus::from_acp(status)),
-                    })
-                    .collect();
-                return;
-            }
+            ThreadEvent::Plan { .. } => return,
             ThreadEvent::Gate {
                 decision: Decision::Blocked,
                 ..
@@ -477,6 +456,7 @@ impl Fold {
                 options,
                 recommended,
                 steps,
+                ..
             } => ThreadItem::Card {
                 id,
                 question,
@@ -556,6 +536,7 @@ impl Fold {
             }
             ThreadEvent::MainAgentChanged { from, to } => ThreadItem::AgentChanged { from, to },
             ThreadEvent::SessionStarted { .. }
+            | ThreadEvent::TaskLinks { .. }
             | ThreadEvent::Context { .. }
             | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }
@@ -575,6 +556,9 @@ impl Worker {
     fn new(id: String, role: Role, provider: String) -> Self {
         Self {
             row: WorkerRow {
+                can_restart: false,
+                restart_provider: None,
+                restart_models: Vec::new(),
                 routing_reason: None,
                 id,
                 role,
@@ -648,6 +632,9 @@ pub fn thread_view(
             } => {
                 let known = worker(&mut workers, &id);
                 known.row.role = role;
+                if known.row.provider != provider {
+                    known.row.routing_reason = None;
+                }
                 known.row.provider = provider;
                 known.row.model = model;
                 known.row.model_set = model_set;
@@ -706,6 +693,16 @@ pub fn thread_view(
             row
         })
         .collect();
+    let plan = crate::run_gate::PlanReplay::read(entries, run.plan_revision);
+    main.items.retain(|item| match item {
+        ThreadItem::Card {
+            id,
+            steps,
+            answer: None,
+            ..
+        } if !steps.is_empty() => plan.pending == Some(id.as_str()),
+        _ => true,
+    });
     if let Some(project) = &meta.project {
         crate::run_gate::restore_block(std::path::Path::new(project), &mut run);
     }
@@ -777,7 +774,14 @@ pub fn thread_view(
         undo_builder: None,
         meta,
         items: main.items,
-        plan: main.plan,
+        plan: plan
+            .steps()
+            .map(|(text, status)| PlanStep {
+                text: text.to_owned(),
+                status: StepStatus::from_acp(status),
+            })
+            .collect(),
+        graph: crate::graph::project(entries, run.plan_revision),
         subagents: main.subagents,
         workers,
         run,
@@ -796,7 +800,64 @@ pub fn thread_view(
         interrupted,
         last_activity_at: entries.last().map(|entry| entry.at.clone()),
         stalled: false,
+        repeated_failure: None,
         follow_up: FollowUp::default(),
+    }
+}
+
+fn repeated_failure(
+    items: &[ThreadItem],
+    threshold: u32,
+    worker: Option<&str>,
+) -> Option<RepeatedFailure> {
+    let mut previous = None;
+    let mut count = 0u32;
+    for item in items.iter().rev().flat_map(|item| match item {
+        ThreadItem::Activity { steps, .. } => steps.iter().rev(),
+        other => std::slice::from_ref(other).iter().rev(),
+    }) {
+        match item {
+            ThreadItem::Tool {
+                title,
+                kind,
+                status,
+                ..
+            } if status == "failed" => {
+                if title.trim().is_empty() || previous.is_some_and(|key| key != (kind, title)) {
+                    break;
+                }
+                previous = Some((kind, title));
+                count = count.saturating_add(1);
+            }
+            ThreadItem::Tool { status, .. } if status == "completed" => break,
+            ThreadItem::User { .. } | ThreadItem::Turn { .. } | ThreadItem::TurnEnded { .. } => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    let (_, title) = previous?;
+    (count >= threshold).then(|| RepeatedFailure {
+        title: title.clone(),
+        count,
+        worker: worker.map(str::to_owned),
+    })
+}
+
+pub fn mark_repeated_failures(view: &mut ThreadView, threshold: u32) {
+    view.repeated_failure = None;
+    if threshold == 0 {
+        return;
+    }
+    if view.turn_running {
+        view.repeated_failure = repeated_failure(&view.items, threshold, None);
+    }
+    if view.repeated_failure.is_none() {
+        view.repeated_failure = view
+            .workers
+            .iter()
+            .filter(|worker| worker.state == WorkerState::Running)
+            .find_map(|worker| repeated_failure(&worker.items, threshold, Some(&worker.id)));
     }
 }
 
@@ -944,6 +1005,51 @@ mod tests {
     }
 
     #[test]
+    fn repeated_failures_are_local_to_an_actor_and_clear_on_progress() {
+        let tool = |id: &str, status: &str| ThreadEvent::ToolCall {
+            id: id.into(),
+            title: "Check forms".into(),
+            kind: "execute".into(),
+            status: status.into(),
+            diffs: vec![],
+        };
+        let mut events = vec![
+            entry(1, said("go")),
+            entry(2, tool("a", "failed")),
+            entry(3, tool("b", "pending")),
+            entry(
+                4,
+                ThreadEvent::ToolCallUpdate {
+                    id: "b".into(),
+                    status: Some("failed".into()),
+                    title: None,
+                    diffs: vec![],
+                },
+            ),
+        ];
+        let check = |entries: &[LedgerEntry], threshold| {
+            let mut view = thread_view(meta(), entries, RunState::default(), true);
+            mark_repeated_failures(&mut view, threshold);
+            view.repeated_failure
+        };
+        assert_eq!(check(&events, 2).unwrap().count, 2);
+        assert!(check(&events, 0).is_none());
+        assert!(check(&events, 3).is_none());
+        assert!(check(&[], 2).is_none());
+        events.push(entry(5, tool("c", "completed")));
+        assert!(check(&events, 2).is_none());
+        events.push(entry(6, tool("d", "failed")));
+        assert!(check(&events, 2).is_none());
+        let mut view = thread_view(meta(), &events, RunState::default(), true);
+        let mut worker = Worker::new("w2".into(), Role::Builder, "fake".into()).row;
+        worker.state = WorkerState::Running;
+        worker.items = thread_view(meta(), &events[..4], RunState::default(), true).items;
+        view.workers.push(worker);
+        mark_repeated_failures(&mut view, 2);
+        assert_eq!(view.repeated_failure.unwrap().worker.as_deref(), Some("w2"));
+    }
+
+    #[test]
     fn spec_71_a_running_thread_with_nothing_new_for_a_while_seems_stuck() {
         let at = |seq, time: &str, event| LedgerEntry {
             seq,
@@ -970,6 +1076,7 @@ mod tests {
             2,
             "2026-12-08T10:00:01.000Z",
             ThreadEvent::Card {
+                plan_revision: None,
                 id: "c".into(),
                 question: "Which?".into(),
                 options: vec!["a".into(), "b".into()],
@@ -1000,6 +1107,68 @@ mod tests {
             card,
             ("2026-12-08T10:00:01.000Z".to_owned(), Some("a".to_owned()))
         );
+    }
+
+    #[test]
+    fn interrupted_proposal_hides_only_the_superseded_open_card() {
+        let plan = |revision| ThreadEvent::Plan {
+            plan_revision: Some(revision),
+            entries: vec!["Build".into()],
+            statuses: vec![],
+        };
+        let card = |id: &str, plan_revision: Option<u64>| ThreadEvent::Card {
+            id: id.into(),
+            question: id.into(),
+            options: vec![],
+            recommended: None,
+            plan_revision,
+            steps: if plan_revision.is_some() {
+                vec!["Build".into()]
+            } else {
+                vec![]
+            },
+        };
+        let mut entries = vec![
+            entry(1, card("ordinary", None)),
+            entry(2, plan(1)),
+            entry(3, card("old", Some(1))),
+            entry(
+                4,
+                ThreadEvent::TurnEnded {
+                    stop_reason: "end_turn".into(),
+                },
+            ),
+        ];
+        let open = |entries: &[LedgerEntry], revision| {
+            let run = RunState {
+                plan_revision: revision,
+                ..Default::default()
+            };
+            thread_view(meta(), entries, run, false)
+                .items
+                .into_iter()
+                .filter_map(|item| match item {
+                    ThreadItem::Card {
+                        id, answer: None, ..
+                    } => Some(id),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(open(&entries, 1), ["ordinary", "old"]);
+        entries.push(entry(5, plan(2)));
+        assert_eq!(open(&entries, 1), ["ordinary"]);
+        let row = crate::sidebar::row(meta(), &entries, 1, false, "");
+        let decisions = row.decisions.unwrap();
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(decisions[0].id, "ordinary");
+        entries.push(entry(6, card("current", Some(2))));
+        assert_eq!(open(&entries, 2), ["ordinary", "current"]);
+        assert_eq!(open(&entries, 3), ["ordinary"]);
+        let row = crate::sidebar::row(meta(), &entries, 3, false, "");
+        let decisions = row.decisions.unwrap();
+        assert_eq!(decisions.len(), 1);
+        assert_eq!(decisions[0].id, "ordinary");
     }
 
     #[test]
@@ -1047,6 +1216,7 @@ mod tests {
             entry(
                 4,
                 ThreadEvent::Card {
+                    plan_revision: None,
                     id: "k1".into(),
                     question: "Merge?".into(),
                     options: vec!["Allow".into(), "Refuse".into()],
@@ -1255,6 +1425,7 @@ mod tests {
                 attachments: Vec::new(),
             },
             ThreadEvent::Plan {
+                plan_revision: None,
                 entries: vec!["one".into()],
                 statuses: Vec::new(),
             },
@@ -1282,6 +1453,7 @@ mod tests {
                 diffs: Vec::new(),
             },
             ThreadEvent::Plan {
+                plan_revision: None,
                 entries: vec!["one".into(), "two".into()],
                 statuses: vec!["completed".into()],
             },
@@ -1335,6 +1507,7 @@ mod tests {
     fn a_finished_task_list_clears_when_lucas_starts_something_new() {
         let meta = meta();
         let plan = |statuses: &[&str]| ThreadEvent::Plan {
+            plan_revision: None,
             entries: vec!["one".into(), "two".into()],
             statuses: statuses.iter().map(|s| (*s).to_owned()).collect(),
         };
@@ -1611,6 +1784,7 @@ mod tests {
         entries.push(entry(
             4,
             ThreadEvent::Card {
+                plan_revision: None,
                 id: "q".into(),
                 question: "Which form?".into(),
                 options: Vec::new(),

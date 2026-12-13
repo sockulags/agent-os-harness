@@ -2,17 +2,22 @@
 
 pub mod adapters;
 pub mod agent_os;
+pub mod checkpoints;
 pub mod checks;
 pub mod clock;
 pub mod folders;
+pub mod graph;
 pub mod ledger;
 pub mod matrix;
 pub mod mcp;
 pub mod media;
+pub mod memory;
 pub mod paths;
 pub mod preferences;
 pub mod probe;
 pub mod providers;
+pub mod queue;
+pub mod recommendations;
 pub mod release;
 pub mod renders;
 pub mod resources;

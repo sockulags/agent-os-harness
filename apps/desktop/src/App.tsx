@@ -5,6 +5,7 @@ import type { Api } from "./api";
 import grain from "./assets/grain.svg";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
+import { MissionControl } from "./components/mission-control";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -52,6 +53,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
+  const [overview, setOverview] = useState(false);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
@@ -272,6 +274,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   };
 
   const open = (next: Page) => {
+    setOverview(false);
     setDrawer(false);
     setError(null);
     if (isSection(next)) {
@@ -374,6 +377,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             page={page.kind === "new" ? "new" : null}
             settingsOpen={dialog !== null}
             version={version}
+            onOverview={() => { setDrawer(false); setOverview(true); refreshList(); }}
             onNew={() => open({ kind: "new" })}
             onSettings={() => open({ kind: "settings" })}
             actions={actions}
@@ -425,6 +429,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
           }}>
           <ThreadPage
             onReview={api.threadReview}
+            onArtifact={api.reviewArtifact}
             onStartReview={api.startReview && (() => {
               setError(null);
               return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
@@ -501,6 +506,18 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       </main>
         </div>
       </div>
+      {overview && (
+        <MissionControl
+          scan={api.conflicts}
+          rows={threads}
+          onAnswer={async (thread, card, answer) => {
+            await api.answerCard(thread, card, answer);
+            refreshList();
+          }}
+          onClose={() => setOverview(false)}
+          onOpen={(id) => open({ kind: "thread", id })}
+        />
+      )}
       <SettingsDialog section={dialog} onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)}>
           {dialog === "providers" && (
             <MatrixPage

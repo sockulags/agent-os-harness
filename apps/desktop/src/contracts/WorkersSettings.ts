@@ -3,7 +3,7 @@
 /**
  * The `workers` settings section.
  */
-export type WorkersSettings = { 
+export type WorkersSettings = { recommendationSamples: number, 
 /**
  * Workers running at once; more wait in a queue.
  */

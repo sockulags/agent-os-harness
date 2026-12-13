@@ -38,12 +38,13 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 
 import { WorkCard, WorkChip } from "./WorkCard";
-import { ReviewDialog, useThreadReview, type LoadReview } from "./ThreadReview";
+import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
 interface Props {
   projectApi?: ProjectApi;
   view: ThreadView;
   onReview?: LoadReview;
+  onArtifact?: LoadArtifact;
   onStartReview?(): Promise<void>;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
@@ -740,6 +741,7 @@ export function ThreadPage({
   projectApi,
   view,
   onReview,
+  onArtifact,
   onStartReview,
   onSend,
   onAttach,
@@ -834,7 +836,7 @@ export function ThreadPage({
   }, [block, held, onStartReview, view.turnRunning]);
   const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
   const reviewed = !block?.refreshReview && block?.reviewState === "done";
-  const review = useThreadReview(view, onReview);
+  const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const itemsRef = useRef<HTMLDivElement>(null);
@@ -999,6 +1001,21 @@ export function ThreadPage({
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
               {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
+              {view.repeatedFailure && !held && (
+                <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+                  <span className="min-w-0 flex-1 break-words">
+                    {view.repeatedFailure.worker && <strong>{view.repeatedFailure.worker} · </strong>}
+                    {view.repeatedFailure.title} failed {view.repeatedFailure.count} times in a row.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => {
+                    const worker = view.repeatedFailure?.worker;
+                    if (worker) onStopWorker(worker);
+                    else if (view.turnRunning) void onStop().then(takeBack);
+                  }}>
+                    {view.repeatedFailure.worker ? "Stop worker" : "Stop turn"}
+                  </Button>
+                </div>
+              )}
               {view.stalled && !held && (
                 // Spec 71: running, but nothing new for a while.
                 <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm" role="status" aria-label="Seems stuck">

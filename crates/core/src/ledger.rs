@@ -423,6 +423,7 @@ mod tests {
                 attachments: Vec::new(),
             },
             ThreadEvent::Plan {
+                plan_revision: None,
                 entries: vec!["playbooks/investigation.md".into(), "Read the code".into()],
                 statuses: vec!["completed".into(), "in_progress".into()],
             },

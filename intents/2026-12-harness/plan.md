@@ -723,6 +723,80 @@ Ground truth: repository checks, including the parallel ACP, slot limit, Git iso
 provider policy and thread navigation tests.
 Dependencies: U57.
 
+## Coordinating work across threads
+
+Deliver in order. Phase one covers U61 through U64, phase two U65 through U68 and phase three U69 and U70. Each unit needs repository checks and independent review. Review interactions across all units before release.
+
+### U61 Mission Control
+
+- [ ] Start from the parallel thread baseline at 664d46f.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Open a live overview of projects, main agents, workers and unanswered questions. Open the correct thread from its row.
+- [ ] With two projects and a scratch thread, verify status changes and navigation without losing a draft.
+
+### U62 Decision inbox
+
+- [ ] Start after U61.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Answer pending questions across threads with context and recommendations. Keep approval actions distinct.
+- [ ] Answer one of two cards with the same local id in separate threads. Only the intended thread changes.
+
+### U63 Proof by criterion
+
+- [ ] Start after U62.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Connect each claim to its check, verdict and inspectable before and after evidence.
+- [ ] Open a failed criterion beside a passing one. Missing evidence stays visible and cannot open outside the run.
+
+### U64 Progress warnings
+
+- [ ] Start after U63.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Flag repeated failures without progress and offer explicit intervention.
+- [ ] Replay identical failures in one thread and a recovery. The warning clears on progress and never stops another thread.
+
+### U65 Project memory
+
+- [ ] Start after U64.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Share sourced, dated, user approved decisions across providers with correction and removal.
+- [ ] Restart and switch provider. Only approved current facts for the same project appear.
+
+### U66 Execution graph
+
+- [ ] Start after U65.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Show dependencies, owners, blockers and controlled retries.
+- [ ] A failed prerequisite blocks its dependents. Retrying preserves successful siblings and rejects cycles.
+
+### U67 Conflict detection
+
+- [ ] Start after U66.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Compare active worktrees for overlapping paths and changed contracts.
+- [ ] Two checkouts editing one contract trigger a warning that clears when resolved. Unrelated projects stay separate.
+
+### U68 Checkpoints
+
+- [ ] Start after U67.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Inspect snapshots, compare, branch and restore isolated changes.
+- [ ] Fork from a prior checkpoint. A later manual edit prevents unsafe restoration.
+
+### U69 Model recommendations
+
+- [ ] Start after U68.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Compare measured outcomes by task and suggest eligible models with enough evidence.
+- [ ] Sparse history yields no recommendation. Explicit provider selections and project restrictions always win.
+
+### U70 Bounded queue
+
+- [ ] Start after U69.
+- [ ] Limit edits to crates/contracts, crates/core, apps/desktop and the associated intent and tests.
+- [ ] Schedule approved work within time, resource, concurrency and action limits.
+- [ ] Replay expiry, restart, blocked dependencies and revocation. No duplicate starts or unauthorized actions occur.
+
 ### U60 Stop a blocked turn and request independent review
 
 Outcome: spec 84 and 85. Show why a run cannot finish and let Harness arrange the review.

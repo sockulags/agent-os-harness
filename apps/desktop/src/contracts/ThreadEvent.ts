@@ -5,12 +5,13 @@ import type { MediaFile } from "./MediaFile";
 import type { MediaGroup } from "./MediaGroup";
 import type { Role } from "./Role";
 import type { SettingChange } from "./SettingChange";
+import type { TaskLink } from "./TaskLink";
 import type { WorkerState } from "./WorkerState";
 
 /**
  * One thing that happened in a thread. The thread view is built from these and nothing else.
  */
-export type ThreadEvent = { "type": "render", id: string, title: string, height: number, } | { "type": "renderLog", id: string, lines: Array<string>, } | { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, 
+export type ThreadEvent = { "type": "taskLinks", planRevision?: number, links: Array<TaskLink>, } | { "type": "render", id: string, title: string, height: number, } | { "type": "renderLog", id: string, lines: Array<string>, } | { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, 
 /**
  * Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
  */
@@ -18,12 +19,12 @@ attachments: Array<MediaFile>, } | { "type": "agentMessage", text: string, } | {
 /**
  * Spec 68: the files the call changed, as the agent reported them.
  */
-diffs: Array<FileDiff>, } | { "type": "toolCallUpdate", id: string, status: string | null, title: string | null, diffs: Array<FileDiff>, } | { "type": "media", groups: Array<MediaGroup>, } | { "type": "plan", entries: Array<string>, 
+diffs: Array<FileDiff>, } | { "type": "toolCallUpdate", id: string, status: string | null, title: string | null, diffs: Array<FileDiff>, } | { "type": "media", groups: Array<MediaGroup>, } | { "type": "plan", planRevision?: number, entries: Array<string>, 
 /**
  * Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
  * empty in ledgers from before 0.4.2.
  */
-statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, 
+statuses: Array<string>, } | { "type": "subagent", id: string, title: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "toolUse", tool: string, arguments: string, result: string, } | { "type": "stageBegun", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", planRevision?: number, id: string, question: string, options: Array<string>, 
 /**
  * A suggestion only. Approval requires an explicit answer.
  */

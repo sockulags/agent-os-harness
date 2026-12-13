@@ -790,6 +790,44 @@ describe("spec 68: media in the thread", () => {
     expect(within(question).queryByLabelText("Answers itself")).toBeNull();
   });
 
+  it("hides both retry controls when the restored worker has no live task", async () => {
+    const calls = api({ ...SAMPLE_THREAD,
+      workers: SAMPLE_THREAD.workers.filter(worker => worker.id === "w1").map(worker => ({ ...worker, state: "failed", canRestart: false })),
+      graph: [{ task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: false }],
+    });
+    render(<App api={calls} initial={thread} />);
+    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    expect(graph.queryByRole("button", { name: "Retry build" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    expect(screen.getByRole("button", { name: /Show the change/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run w1 again" })).toBeNull();
+  });
+
+  it("shows blocked dependencies and retries only the failed worker", async () => {
+    const calls = api({ ...SAMPLE_THREAD, graph: [
+        { task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: true },
+        { task: { id: "docs", text: "Document the format", dependsOn: [], status: "completed" }, status: "completed", owner: null, waiting: [], retry: false },
+        { task: { id: "test", text: "Check saved addresses", dependsOn: ["build", "docs"], status: null }, status: "blocked", owner: null, waiting: ["build"], retry: false },
+      ] });
+    render(<App api={calls} initial={thread} />);
+    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    expect(graph.getByText(/Waiting for build/)).toBeTruthy();
+    expect(graph.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
+    expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
+  });
+
+  it("warns about repeated failures without stopping work until the user intervenes", async () => {
+    const calls = api({ ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
+    render(<App api={calls} initial={thread} />);
+    const line = await screen.findByRole("status", { name: "Repeated failures" });
+    expect(line.textContent).toContain("Check forms failed 3 times");
+    expect(calls.stopWorker).not.toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole("button", { name: "Stop worker" }));
+    expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+    expect(calls.stopTurn).not.toHaveBeenCalled();
+  });
+
   it("spec 71: Continue after Harness closed mid-turn, Nudge or Stop a thread that seems stuck", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false, interrupted: true });
     render(<App api={calls} initial={thread} />);
@@ -817,6 +855,50 @@ describe("spec 68: media in the thread", () => {
     expect(await screen.findByText(/84k of 200k tokens/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Compact" }));
     expect(calls.compactThread).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+
+  it("offers only approved alternatives when the previous model is excluded", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      workers: SAMPLE_THREAD.workers.map(worker => ({
+        ...worker, canRestart: false, restartModels: [{ id: "sonnet", name: "Sonnet 5.5" }],
+      })),
+    });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show reviewer w2 on claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run w2 again" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.queryByRole("menuitem", { name: /Opus|Same model/ })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: "Sonnet 5.5" }));
+    expect(calls.restartWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", "sonnet");
+  });
+
+  it("offers the new provider’s models when a failed worker runs again", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      workers: SAMPLE_THREAD.workers.map(worker => worker.id === "w2"
+        ? {
+            ...worker, state: "failed" as const, model: "standard", restartProvider: "codex",
+            restartModels: [{ id: "standard", name: "codex Standard" }, { id: "gpt-5.5-codex", name: "gpt-5.5-codex" }],
+          }
+        : worker),
+    }, {
+      mainAgents: async () => SAMPLE_CHOICES.map(choice => ({
+        ...choice,
+        models: [...choice.models, { id: "standard", name: choice.provider + " Standard" }],
+      })),
+    });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show reviewer w2 on claude" }));
+    expect(screen.getByText("claude Standard")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Run w2 again" }));
+    const menu = within(await screen.findByRole("menu"));
+    expect(menu.getByRole("menuitem", { name: "Run on Codex" })).toBeTruthy();
+    expect(menu.getByRole("menuitem", { name: "codex Standard" })).toBeTruthy();
+    expect(menu.queryByRole("menuitem", { name: /Opus|Sonnet|Same model/ })).toBeNull();
+    expect(menu.queryByRole("menuitem", { name: "gpt-5.5" })).toBeNull();
+    fireEvent.click(menu.getByRole("menuitem", { name: "gpt-5.5-codex" }));
+    expect(calls.restartWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", "gpt-5.5-codex");
   });
 
   it("spec 71: Lucas writes to a running worker and runs a task again on another model", async () => {
