@@ -2,6 +2,7 @@
 //! `~/.harness/adapters` and started with Node directly. `npx` resolves the package on every
 //! start, which costs seconds per agent on Windows and needs the network.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -133,19 +134,30 @@ pub fn install(home: &Path, package: &str, version: &str) -> Result<PathBuf, Str
 pub fn install_missing(
     home: &Path,
     providers: &[ProviderDefinition],
-    install_one: impl Fn(&Path, &str, &str) -> Result<PathBuf, String>,
+    mut install_one: impl FnMut(&Path, &str, &str) -> Result<PathBuf, String>,
     mut installed: impl FnMut(String),
 ) -> Vec<String> {
-    let mut problems = Vec::new();
+    let mut providers_by_adapter: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
     for provider in providers {
-        let Some((package, version)) = npm_package(provider) else {
-            continue;
-        };
+        if let Some(adapter) = npm_package(provider) {
+            providers_by_adapter
+                .entry(adapter)
+                .or_default()
+                .insert(&provider.id);
+        }
+    }
+
+    let mut problems = Vec::new();
+    for ((package, version), ids) in providers_by_adapter {
         if entry(home, &package, &version).is_some() {
             continue;
         }
         match install_one(home, &package, &version) {
-            Ok(_) => installed(provider.id.clone()),
+            Ok(_) => {
+                for id in ids {
+                    installed(id.clone());
+                }
+            }
             Err(error) => problems.push(error),
         }
     }
@@ -164,6 +176,26 @@ mod tests {
             env: Default::default(),
             login_hint: None,
         }
+    }
+
+    #[test]
+    fn installation_notifies_each_provider_once_and_only_for_its_successful_version() {
+        let home = tempfile::tempdir().unwrap();
+        let first = npx("@scope/adapter@1.2.3");
+        let mut other = npx("@scope/adapter@1.2.4");
+        other.id = "other".into();
+        let mut notified = Vec::new();
+        let errors = install_missing(
+            home.path(),
+            &[first.clone(), first, other.clone(), other],
+            |home, package, version| match version {
+                "1.2.3" => Ok(folder(home, package, version)),
+                _ => Err(format!("failed {version}")),
+            },
+            |id| notified.push(id),
+        );
+        assert_eq!(notified, ["claude"]);
+        assert_eq!(errors, ["failed 1.2.4"]);
     }
 
     #[test]

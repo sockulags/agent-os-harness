@@ -1808,20 +1808,18 @@ mod queue_tests {
     }
 
     #[tokio::test]
-    async fn installation_after_first_background_pass_requests_a_node_check() {
+    async fn shared_installation_after_first_background_pass_checks_both_providers() {
         use harness_core::adapters;
         let home = tempfile::tempdir().unwrap();
         let home = home.path();
-        let old = providers::builtin().remove(0);
+        let first = providers::builtin().remove(0);
+        let mut second = first.clone();
+        second.id = "claude-work".into();
+        second.args.push("--work".into());
         let mut catalog = ProviderCatalog {
-            targets: vec![old.clone()],
+            targets: vec![first, second],
             versions: Versions::default(),
         };
-        assert!(
-            catalog
-                .versions
-                .record(&old, &old, ready(&old), "yesterday")
-        );
         let mut launches = Vec::new();
         let mut probe = |launch: ProviderDefinition| {
             let report = ready(&launch);
@@ -1840,14 +1838,23 @@ mod queue_tests {
             .unwrap();
         assert_eq!(
             catalog.versions.snapshot(&catalog.targets).0,
-            std::slice::from_ref(&old)
+            catalog.targets
         );
 
         let mut pending = Vec::new();
-        let errors = adapters::install_missing(home, &catalog.targets, install_fixture, |id| {
-            pending.push(id)
-        });
+        let mut installs = 0;
+        let errors = adapters::install_missing(
+            home,
+            &catalog.targets,
+            |home, package, version| {
+                installs += 1;
+                install_fixture(home, package, version)
+            },
+            |id| pending.push(id),
+        );
         assert!(errors.is_empty());
+        assert_eq!(installs, 1);
+        assert_eq!(pending, ["claude", "claude-work"]);
         for id in pending {
             catalog
                 .run_checks(
@@ -1861,12 +1868,15 @@ mod queue_tests {
                 .unwrap();
         }
 
-        let node = adapters::resolve(home, &[old]).remove(0);
-        assert_eq!(node.command, "node");
-        assert_eq!(launches, std::slice::from_ref(&node));
+        let nodes = adapters::resolve(home, &catalog.targets);
+        assert!(nodes.iter().all(|launch| launch.command == "node"));
+        assert_eq!(launches, [catalog.targets.clone(), nodes.clone()].concat());
         let (providers, matrix) = catalog.versions.snapshot(&catalog.targets);
-        assert_eq!(providers, std::slice::from_ref(&node));
-        assert_eq!(matrix.unwrap().providers, [ready(&node)]);
+        assert_eq!(providers, nodes);
+        assert_eq!(
+            matrix.unwrap().providers,
+            nodes.iter().map(ready).collect::<Vec<_>>()
+        );
         let errors = adapters::install_missing(home, &catalog.targets, install_fixture, |_| {
             panic!("already installed")
         });
