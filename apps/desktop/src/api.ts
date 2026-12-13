@@ -14,6 +14,8 @@ import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { CheckpointAction } from "./contracts/CheckpointAction";
+import type { CheckpointView } from "./contracts/CheckpointView";
 import type { PathConflict } from "./contracts/PathConflict";
 import type { MemoryChange } from "./contracts/MemoryChange";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
@@ -47,6 +49,7 @@ export interface Api {
   undoBuilder?(id: string, worker: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
+  checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
   projectContext?(id: string): Promise<ProjectContext>;
@@ -163,6 +166,7 @@ export const tauriApi: Api = {
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
+  checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),

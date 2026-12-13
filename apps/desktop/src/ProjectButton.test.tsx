@@ -56,6 +56,22 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
+  it("requires a comparison and confirmation before restoring a checkpoint", async () => {
+    const checkpoints = vi.fn(async () => ({
+      points: ["new", "old"], diff: "-after\n+before", folder: null,
+    }));
+    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), checkpoints }} meta={SAMPLE_META} />);
+    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Checkpoints" }));
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Compare old" }));
+    expect(await screen.findByText(/after.*before/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(checkpoints).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm restore" }));
+    expect(checkpoints).toHaveBeenLastCalledWith(SAMPLE_META.id, { kind: "restore", point: "old", latest: "new" });
+  });
+
   it("only shares a decision after approval and supports correction and removal", async () => {
     const memory = vi.fn()
       .mockResolvedValueOnce({ revision: 0, entries: [] })

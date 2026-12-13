@@ -23,7 +23,11 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
     git_with_input(dir, args, None)
 }
 
-fn git_with_input(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
+pub(crate) fn git_with_input(
+    dir: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<String, String> {
     let mut child = harness_acp::no_window(&mut Command::new("git"))
         .arg("-C")
         .arg(dir)
@@ -57,7 +61,7 @@ fn git_with_input(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Str
     }
 }
 
-fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let output = harness_acp::no_window(&mut Command::new("git"))
         .arg("-C")
         .arg(dir)

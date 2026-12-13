@@ -723,6 +723,35 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 }
 
 #[tauri::command]
+pub async fn checkpoints(
+    threads: Shared<'_>,
+    id: String,
+    action: harness_contracts::CheckpointAction,
+) -> Result<harness_contracts::CheckpointView, String> {
+    use harness_contracts::CheckpointAction;
+    let writing = matches!(
+        action,
+        CheckpointAction::Save | CheckpointAction::Restore { .. }
+    );
+    let _admission = if writing {
+        Some(threads.admission.lock().await)
+    } else {
+        None
+    };
+    if writing && threads.running(&id) {
+        return Err("Pause the thread before changing checkpoints.".into());
+    }
+    let deps = threads.deps();
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = deps.store().meta(&id).map_err(|e| e.to_string())?;
+        let root = PathBuf::from(meta.project.ok_or("No project checkout.")?);
+        harness_core::checkpoints::handle(&deps.home, &root, &id, action)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn conflicts(
     threads: Shared<'_>,
 ) -> Result<Vec<harness_contracts::PathConflict>, String> {

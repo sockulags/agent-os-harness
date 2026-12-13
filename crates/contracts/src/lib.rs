@@ -30,6 +30,25 @@ pub struct MemoryChange {
     pub text: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum CheckpointAction {
+    List,
+    Save,
+    Compare { point: String, latest: String },
+    Fork { point: String, latest: String },
+    Restore { point: String, latest: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CheckpointView {
+    pub points: Vec<String>,
+    pub diff: String,
+    pub folder: Option<String>,
+}
+
 /// How to start one provider's ACP agent. Only the command line is provider specific.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

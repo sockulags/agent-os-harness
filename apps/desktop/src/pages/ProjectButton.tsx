@@ -1,6 +1,7 @@
 import { IconFolder, IconFolderOpen, IconRoute, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { Checkpoints } from "./Checkpoints";
 import type { Api } from "@/api";
 import type { ProjectMemory } from "@/contracts/ProjectMemory";
 import type { ProjectContext } from "@/contracts/ProjectContext";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -284,6 +285,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
             {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading project context…</p>}
             {data && (
               <>
+                {open && meta.project && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                 {open && meta.project && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && <ProjectNotes data={data} />}

@@ -54,6 +54,11 @@ export const previewApi: Api = {
     holdUpdates.forEach((refresh) => refresh(previewThread));
   },
   openThreadFolder: async () => undefined,
+  checkpoints: async (_id, action) => ({
+    points: ["20261213103000000-a-b", "20261213101000000-a-a"],
+    diff: action.kind === "compare" && action.point !== action.latest ? "-const zip = Number(code);\n+const zip = code;" : "",
+    folder: action.kind === "fork" ? "Example checkout" : null,
+  }),
   conflicts: async () => new URLSearchParams(window.location.search).has("conflicts") ? [{
     path: "crates/contracts/src/address.rs", contract: true, threads: [
       { id: SAMPLE_META.id, title: SAMPLE_META.title }, { id: "t4", title: "Move the PDF export to a background worker" },
