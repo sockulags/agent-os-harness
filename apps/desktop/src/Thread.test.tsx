@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -312,14 +312,54 @@ describe("thread view", () => {
     expect(card.textContent).toContain("1 of 3 steps done");
   });
 
-  it("takes a typed answer on a question without options", async () => {
+  it("opens a waiting worker's question directly and keeps its draft during streaming", async () => {
+    const question: ThreadItem = { type: "card", id: "worker-card", question: "Which test?", options: [], answer: null, dismissed: false, at: SAMPLE_META.createdAt, recommended: null, steps: [], auto: false };
+    const workers = SAMPLE_THREAD.workers.map(worker => worker.id === "w2" ? {
+      ...worker, items: [{ type: "activity", summary: "Checking", steps: [question] } satisfies ThreadItem],
+    } : worker);
+    const live = vi.fn<Api["onThreadLive"]>(() => () => undefined);
+    const calls = api({ ...SAMPLE_THREAD, workers }, { onThreadLive: live });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show reviewer w2 on claude" }));
+    const answer = screen.getByRole("textbox", { name: "Your answer" });
+    fireEvent.change(answer, { target: { value: "Address" } });
+    act(() => live.mock.calls.at(-1)?.[0]({ id: SAMPLE_META.id, live: { text: "Still checking", thought: false } }));
+    expect(screen.getByText("Still checking")).toBeTruthy();
+    expect(screen.getByDisplayValue("Address")).toBe(answer);
+    const worker = within(screen.getByRole("region", { name: "Workers" }));
+    fireEvent.click(worker.getByRole("button", { name: "Decide later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide reviewer w2 on claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show reviewer w2 on claude" }));
+    fireEvent.click(screen.getByRole("button", { name: /Deferred · Which test/ }));
+    expect(screen.getByDisplayValue("Address")).toBeTruthy();
+    expect(calls.answerCard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    expect(calls.answerCard).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "worker-card", "Address");
+  });
+
+  it("keeps a deferred answer with its question when the turn folds and another question appears", async () => {
     const card = { type: "card" as const, id: "card-9", question: "Which issue?", options: [], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false };
-    const calls = api({ ...SAMPLE_THREAD, items: [card] });
+    const changed = vi.fn<Api["onThreadChanged"]>(() => () => undefined);
+    const reply: ThreadItem = { type: "agent", text: "Working", media: [], diffs: [], at: SAMPLE_META.createdAt };
+    const view = { ...SAMPLE_THREAD, items: [reply, card] };
+    const calls = api(view, { onThreadChanged: changed });
     render(<App api={calls} initial={thread} />);
 
     const group = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.change(within(group).getByLabelText("Your answer"), { target: { value: "#14" } });
-    fireEvent.click(within(group).getByRole("button", { name: "Answer" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Decide later" }));
+    expect(calls.answerCard).not.toHaveBeenCalled();
+    calls.threadView = async () => ({ ...view, turnRunning: false, items: [card, reply, { type: "turnEnded", stopReason: "end_turn" }] });
+    await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
+    fireEvent.click(screen.getByRole("button", { name: /Deferred · Which issue/ }));
+    const restored = screen.getByDisplayValue("#14");
+    calls.threadView = async () => ({ ...view, items: [{ ...card, id: "another-card", question: "Which test?" }, card] });
+    await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
+    const [other, original] = screen.getAllByRole("group", { name: "Question for you" });
+    if (!other || !original) throw new Error("Missing questions");
+    expect(within(other).getByLabelText("Your answer").getAttribute("value")).toBe("");
+    expect(within(original).getByLabelText("Your answer")).toBe(restored);
+    fireEvent.click(within(original).getByRole("button", { name: "Answer" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-9", "#14");
   });
 

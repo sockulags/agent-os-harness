@@ -88,6 +88,7 @@ describe("sidebar (spec 61)", () => {
     fireEvent.change(message, { target: { value: "Keep this draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Open decision inbox" }));
     const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(panel.getAllByRole("button", { name: "Let customers save addresses at checkout" })).toHaveLength(1);
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
     expect(panel.getByRole("button", { name: "Review in thread" })).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();

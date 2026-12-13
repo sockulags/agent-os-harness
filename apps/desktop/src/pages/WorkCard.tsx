@@ -52,11 +52,11 @@ const ROLE_STEP: Record<WorkerRow["role"], string> = {
   judge: "Judge",
 };
 
-function asksLucas(items: ThreadItem[]): boolean {
+export function hasOpenQuestion(items: ThreadItem[]): boolean {
   return items.some((item) => {
     if (item.type === "card") return item.answer === null;
-    if (item.type === "turn") return asksLucas(item.items);
-    if (item.type === "activity") return asksLucas(item.steps);
+    if (item.type === "turn") return hasOpenQuestion(item.items);
+    if (item.type === "activity") return hasOpenQuestion(item.steps);
     return false;
   });
 }
@@ -71,7 +71,7 @@ export function dotOf(worker: WorkerRow): Dot {
     case "failed":
       return "stuck";
     case "running":
-      return asksLucas(worker.items) ? "needsYou" : "working";
+      return hasOpenQuestion(worker.items) ? "needsYou" : "working";
   }
 }
 
@@ -197,15 +197,18 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
         className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/5"
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Show"} ${label}`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open && dot === "needsYou") setDetail(true);
+          setOpen(!open);
+        }}
       >
         <DotMark dot={dot} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-start gap-1">
-            <span className={cn("flex-1 text-[13px] leading-5 font-medium", dot === "waiting" && "text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+            <span className={cn("flex-1 text-[13px] leading-5 font-medium", (dot === "waiting" || dot === "done" && !open) && "font-normal text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
             <IconChevronRight className={cn("mt-1 size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />
           </span>
-          <span className="flex flex-wrap items-baseline gap-x-1 leading-4 text-muted-foreground">
+          <span className={cn("flex flex-wrap items-baseline gap-x-1 leading-4 text-muted-foreground", dot === "done" && !open && "sr-only")}>
             <span className="first-letter:uppercase">{worker.role} · {providerName(worker.provider)}</span>
             <span className={cn(
               dot === "working" && "text-teal-800 dark:text-teal-300",
@@ -229,7 +232,7 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <button type="button" className="flex min-h-7 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
-              {worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
+              {detail ? "Hide details" : worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
             </button>
             <span className="-mr-1.5 ml-auto flex flex-wrap items-center">
               {worker.state === "running" && onMessage && (
@@ -258,7 +261,7 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
                 </ul>
               )}
               {worker.items.map((item, index) => (
-                <Item key={index} item={item} />
+                <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} />
               ))}
               <span className="text-muted-foreground">
                 {`${worker.provider} · ${worker.inputTokens.toLocaleString("en")} in / ${worker.outputTokens.toLocaleString("en")} out`}
@@ -337,7 +340,7 @@ function Subagent({ helper }: { helper: SubagentRow }) {
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">Helper · {DOT_LABEL[dot]}</span>
+      <span className="shrink-0 leading-5 text-muted-foreground">Helper{dot !== "done" && ` · ${DOT_LABEL[dot]}`}</span>
     </li>
   );
 }

@@ -28,6 +28,9 @@ and after session load. Probes run real turns and can consume provider usage.
 - Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
 - Open Inbox beside Mission Control when decisions are waiting. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
+- In a thread, choose Decide later to keep an unfinished reply while the thread stays open.
+  Select Review to continue typing. Switching threads or restarting clears the reply.
+- Open a waiting worker to see its question. Expand a finished worker to check its model and report.
 - Open Mission Control to search across threads, projects and workers. A warning about
   overlapping files links to each affected thread.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.

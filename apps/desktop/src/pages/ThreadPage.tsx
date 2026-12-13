@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -37,7 +37,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 
-import { WorkCard, WorkChip } from "./WorkCard";
+import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
 interface Props {
@@ -302,6 +302,20 @@ function MessageTools({ text, at, className, onEdit, author }: { text: string; a
 }
 
 type CardItem = Extract<ThreadItem, { type: "card" }>;
+type Reply = { text: string; deferred: boolean };
+
+const Replies = createContext<{
+  drafts: Map<string, Reply>;
+  update(id: string, reply: Reply): void;
+} | null>(null);
+
+function ThreadReplies({ children }: { children: ReactNode }) {
+  const [drafts, setDrafts] = useState(() => new Map<string, Reply>());
+  const update = (id: string, reply: Reply) => {
+    setDrafts(previous => new Map(previous).set(id, reply));
+  };
+  return <Replies.Provider value={{ drafts, update }}>{children}</Replies.Provider>;
+}
 
 /** Spec 71: a proposed plan's steps, numbered. */
 function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
@@ -323,7 +337,10 @@ function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
  */
 function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Props["onAnswer"]; onDismiss?: Props["onDismiss"] }) {
   const plan = item.steps.length > 0;
-  const [deferred, setDeferred] = useState<string | null>(null);
+  const replies = useContext(Replies);
+  if (!replies) throw new Error("Missing thread replies");
+  const { text, deferred } = replies.drafts.get(item.id) ?? { text: "", deferred: false };
+  const setDeferred = (next: boolean) => replies.update(item.id, { text, deferred: next });
   const permission = !plan && item.options.length === 2 && item.options[0] === "Allow" && item.options[1] === "Refuse";
   if (item.answer !== null) {
     const approved = plan && item.answer === "Run it";
@@ -361,9 +378,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
       </div>
     );
   }
-  if (deferred === item.id) {
+  if (deferred) {
     return (
-      <Button data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(null)}>
+      <Button data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(false)}>
         <span className="truncate">Deferred · {item.question}</span>
         <span className="ml-auto">Review</span>
       </Button>
@@ -376,7 +393,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
         if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
         if (event.key === "Escape") {
           event.preventDefault();
-          setDeferred(item.id);
+          setDeferred(true);
         } else if (!permission && !plan && /^[1-9]$/.test(event.key)) {
           const choice = item.options[Number(event.key) - 1];
           if (choice !== undefined) {
@@ -422,12 +439,14 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
           ))}
           <div className="flex flex-wrap items-center gap-2 self-start">
             {plan && <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>}
-            <Button variant="ghost" size="sm" onClick={() => setDeferred(item.id)}>Decide later</Button>
+            <Button variant="ghost" size="sm" onClick={() => setDeferred(true)}>Decide later</Button>
             {plan && <span className="text-xs text-muted-foreground">Requires your approval</span>}
           </div>
         </div>
         {!permission && (
           <FreeAnswer
+            text={text}
+            setText={next => replies.update(item.id, { text: next, deferred: false })}
             placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
             button={plan ? "Change" : "Answer"}
             onAnswer={(text) => onAnswer(item.id, plan && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text)}
@@ -449,9 +468,13 @@ function Chevron() {
 
 const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase";
 
-/** A question without options takes a typed answer. */
-function FreeAnswer({ onAnswer, placeholder, button = "Answer" }: { onAnswer(text: string): void; placeholder: string; button?: string }) {
-  const [text, setText] = useState("");
+function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
+  text: string;
+  setText(text: string): void;
+  onAnswer(text: string): void;
+  placeholder: string;
+  button: string;
+}) {
   const send = () => {
     if (text.trim()) onAnswer(text.trim());
   };
@@ -525,7 +548,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "activity":
       return (
-        <details className="group" data-kind="activity">
+        <details className="group" data-kind="activity" open={hasOpenQuestion(item.steps) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
             <span className="truncate" title={item.summary}>{item.summary}</span>
@@ -539,7 +562,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "turn":
       return (
-        <details className="group" data-kind="turn">
+        <details className="group" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
             <span className="truncate" title={item.summary}>{item.summary}</span>
@@ -903,6 +926,7 @@ export function ThreadPage({
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
     // The thread measures its own width, so the worker card folds the same beside any sidebar.
+    <ThreadReplies>
     <ProjectRouting id={threadId} api={projectApi}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
@@ -951,7 +975,7 @@ export function ThreadPage({
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
                   {view.items.map((item, index) => (
-                    <Item key={index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+                    <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
                   ))}
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
@@ -1259,5 +1283,6 @@ export function ThreadPage({
       </AnnotationContext.Provider>
     </MediaContext.Provider>
     </ProjectRouting>
+    </ThreadReplies>
   );
 }

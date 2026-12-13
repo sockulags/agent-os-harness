@@ -129,6 +129,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
 
   // Keep the displayed page and its actions together until the next thread is ready.
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const answerCard = useCallback((card: string, answer: string) => {
+    if (page.kind !== "thread") return;
+    setError(null);
+    api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
+  }, [api, page]);
+
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
@@ -463,10 +469,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             onStop={() => api.stopTurn(page.id)}
             onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
             onUnqueue={(index) => api.unqueueMessage(page.id, index)}
-            onAnswer={(card, answer) => {
-              setError(null);
-              api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
-            }}
+            onAnswer={answerCard}
             agents={choices}
             playbooks={playbooks}
             onRerun={() => actions.rerun(page.id)}
