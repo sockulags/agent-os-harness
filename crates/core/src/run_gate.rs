@@ -14,7 +14,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
-use harness_contracts::{Decision, GateSettings, RunPhase, RunState, ThreadEvent, Trust};
+use harness_contracts::{
+    Decision, GateSettings, LedgerEntry, RunPhase, RunState, TaskLink, ThreadEvent, Trust,
+};
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
 use serde_json::Value;
@@ -128,6 +130,7 @@ pub struct RunGate {
     project: PathBuf,
     patterns: Vec<Regex>,
     state: RunState,
+    queue_epoch: u64,
     /// Spec 72: the agent ended its turn to wait for Lucas's answer on a card; the turn's end
     /// sends no follow-up until his next message.
     awaiting_lucas: bool,
@@ -362,6 +365,86 @@ enum Place {
     Outside,
 }
 
+pub(crate) struct PlanReplay<'a> {
+    tasks: &'a [String],
+    statuses: &'a [String],
+    revision: u64,
+    pub(crate) pending: Option<&'a str>,
+    approved: bool,
+}
+
+impl<'a> PlanReplay<'a> {
+    pub(crate) fn read(entries: &'a [LedgerEntry], saved_revision: u64) -> Self {
+        let mut revision = 0;
+        let mut tasks: &[String] = &[];
+        let mut statuses: &[String] = &[];
+        let mut pending = None;
+        let mut approved = false;
+        for entry in entries.iter().filter(|entry| entry.worker.is_none()) {
+            match &entry.event {
+                ThreadEvent::Plan {
+                    plan_revision,
+                    entries,
+                    statuses: progress,
+                } => {
+                    let next = plan_revision.unwrap_or(revision);
+                    if next < revision {
+                        continue;
+                    }
+                    if next > revision {
+                        revision = next;
+                        pending = None;
+                        approved = false;
+                    }
+                    if next >= saved_revision {
+                        tasks = entries;
+                        statuses = progress;
+                    }
+                }
+                ThreadEvent::UserMessage { .. }
+                    if !tasks.is_empty()
+                        && statuses.len() >= tasks.len()
+                        && statuses[..tasks.len()]
+                            .iter()
+                            .all(|status| status == "completed") =>
+                {
+                    tasks = &[];
+                    statuses = &[];
+                }
+                ThreadEvent::Card {
+                    id,
+                    plan_revision,
+                    steps,
+                    ..
+                } if !steps.is_empty() => {
+                    pending =
+                        (revision != 0 && *plan_revision == Some(revision)).then_some(id.as_str());
+                    approved = false;
+                }
+                ThreadEvent::CardAnswer { id, answer, auto } if pending == Some(id.as_str()) => {
+                    approved = !auto && answer == PLAN_RUN;
+                    pending = None;
+                }
+                _ => {}
+            }
+        }
+        Self {
+            tasks,
+            statuses,
+            revision: saved_revision.max(revision),
+            pending: pending.filter(|_| revision >= saved_revision),
+            approved: approved && revision == saved_revision,
+        }
+    }
+
+    pub(crate) fn steps(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.tasks.iter().enumerate().map(|(index, task)| {
+            let status = self.statuses.get(index).map_or("pending", String::as_str);
+            (task.as_str(), status)
+        })
+    }
+}
+
 impl RunGate {
     /// Opens a run for a new piece of work. Nothing may change until it has begun.
     pub fn open(config: RunConfig) -> Result<Self, String> {
@@ -382,8 +465,23 @@ impl RunGate {
             project,
             patterns,
             state,
+            queue_epoch: 0,
             awaiting_lucas: false,
         })
+    }
+
+    pub(crate) fn restore_plan<'a>(&mut self, entries: &'a [LedgerEntry]) -> Option<&'a str> {
+        Self::replay_plan(&mut self.state, entries)
+    }
+
+    pub(crate) fn replay_plan<'a>(
+        state: &mut RunState,
+        entries: &'a [LedgerEntry],
+    ) -> Option<&'a str> {
+        let plan = PlanReplay::read(entries, state.plan_revision);
+        state.plan_approved &= plan.approved;
+        state.plan_revision = plan.revision;
+        plan.pending
     }
 
     /// Ask me adds plan, orchestration and approval rules. Quality applies at every trust level.
@@ -455,8 +553,12 @@ impl RunGate {
     }
 
     /// Lucas explicitly approved this plan.
-    pub fn plan_approved(&mut self) {
+    fn approve_plan(&mut self, revision: u64) -> bool {
+        if self.state.plan_revision != revision {
+            return false;
+        }
         self.state.plan_approved = true;
+        true
     }
 
     /// Spec 40, the beta's code rule, for a run that changed code.
@@ -763,6 +865,9 @@ impl RunGate {
         let interrupts = INTERRUPTS.contains(&stage.as_str()) && state.journey.is_some();
         if interrupts {
             state.paused = stage == "pause-safely";
+            if state.paused {
+                self.queue_epoch += 1;
+            }
         } else {
             state.journey = Some(journey.clone());
             state.stage = Some(stage.clone());
@@ -982,6 +1087,10 @@ impl RunGate {
 
     /// Spec 22: called when the agent's turn ends.
     pub fn turn_ended(&mut self) -> (TurnCheck, Vec<ThreadEvent>) {
+        self.check_turn(true)
+    }
+
+    fn check_turn(&mut self, can_finish: bool) -> (TurnCheck, Vec<ThreadEvent>) {
         // Spec 72: a turn that ended to wait for Lucas is not chased.
         if self.awaiting_lucas {
             self.state.follow_ups = 0;
@@ -993,7 +1102,11 @@ impl RunGate {
                 let begun = self.state.phase == RunPhase::Begun
                     && !self.state.paused
                     && (self.run_rules() || self.state.ending);
-                let events = if begun { self.finish() } else { Vec::new() };
+                let events = if begun && can_finish {
+                    self.finish()
+                } else {
+                    Vec::new()
+                };
                 self.state.follow_ups = 0;
                 (TurnCheck::Done, events)
             }
@@ -1079,11 +1192,30 @@ pub struct CardRequest {
     pub options: Vec<String>,
     pub recommended: Option<String>,
     pub steps: Vec<String>,
+    pub plan_revision: Option<u64>,
 }
 
 /// Spec 71: the answer on a plan card that approves it.
 pub const PLAN_RUN: &str = "Run it";
 const PLAN_LATE: &str = "Lucas has not answered yet; the plan card stays open in the thread. End your turn now: his answer arrives as his next message, and \"Run it\" there approves the plan.";
+#[derive(Clone, Copy)]
+pub(crate) enum PlanApproval {
+    NotRequired,
+    Pending,
+    Approved(u64),
+}
+
+impl PlanApproval {
+    pub(crate) fn for_role(self, role: &str) -> Result<Option<u64>, &'static str> {
+        match self {
+            _ if role == "reader" => Ok(None),
+            Self::NotRequired => Ok(None),
+            Self::Pending => Err(PLAN_FIRST),
+            Self::Approved(revision) => Ok(Some(revision)),
+        }
+    }
+}
+
 const PLAN_FIRST: &str = "Propose your plan with propose_plan first: no worker other than a reader starts until Lucas approved it (gate.planFirst).";
 
 pub type AskFuture = Pin<Box<dyn Future<Output = String> + Send>>;
@@ -1099,6 +1231,8 @@ const ALLOW: &str = "Allow";
 pub struct RunHub(Arc<HubInner>);
 
 struct HubInner {
+    queue: Arc<crate::queue::Queue>,
+    queue_changed: tokio::sync::watch::Sender<()>,
     gate: Mutex<RunGate>,
     work_skill: PathBuf,
     record: Recorder,
@@ -1107,7 +1241,23 @@ struct HubInner {
 
 impl RunHub {
     pub fn new(gate: RunGate, record: Recorder, asker: Arc<dyn Asker>) -> Self {
+        Self::with_queue(
+            gate,
+            record,
+            asker,
+            harness_contracts::WorkersSettings::default().max_parallel,
+        )
+    }
+
+    pub(crate) fn with_queue(
+        gate: RunGate,
+        record: Recorder,
+        asker: Arc<dyn Asker>,
+        max_parallel: u32,
+    ) -> Self {
         Self(Arc::new(HubInner {
+            queue: Arc::new(crate::queue::Queue::new(max_parallel)),
+            queue_changed: tokio::sync::watch::channel(()).0,
             work_skill: gate.config.work_skill.clone(),
             gate: Mutex::new(gate),
             record,
@@ -1115,12 +1265,38 @@ impl RunHub {
         }))
     }
 
+    pub fn work_queue(&self) -> Arc<crate::queue::Queue> {
+        Arc::clone(&self.0.queue)
+    }
+
+    pub fn plan_revision(&self) -> u64 {
+        self.0.lock().state.plan_revision
+    }
+
     pub fn state(&self) -> RunState {
         self.0.lock().state().clone()
     }
 
     pub fn hold(&self, paused: bool) {
-        self.0.lock().state.user_paused = paused.then_some(true);
+        let mut gate = self.0.lock();
+        if paused {
+            gate.queue_epoch += 1;
+            self.0.queue_changed.send_replace(());
+        }
+        gate.state.user_paused = paused.then_some(true);
+    }
+
+    pub(crate) fn queue_changes(&self) -> tokio::sync::watch::Receiver<()> {
+        self.0.queue_changed.subscribe()
+    }
+
+    pub(crate) fn queue_run(&self) -> Option<(String, u64)> {
+        let gate = self.0.lock();
+        let state = gate.state();
+        if state.phase != RunPhase::Begun || state.paused || state.user_paused == Some(true) {
+            return None;
+        }
+        Some((state.run.clone()?, gate.queue_epoch))
     }
 
     pub fn on_hold(&self) -> bool {
@@ -1134,7 +1310,12 @@ impl RunHub {
             return Err("The user paused this thread.".into());
         }
         let config = gate.config.clone();
+        let next_epoch = gate.queue_epoch + 1;
+        let next_plan = gate.state.plan_revision + 1;
         *gate = RunGate::open(config)?;
+        gate.queue_epoch = next_epoch;
+        gate.state.plan_revision = next_plan;
+        self.0.queue_changed.send_replace(());
         Ok(())
     }
 
@@ -1198,22 +1379,27 @@ impl RunHub {
 
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.
     pub fn plan_refusal(&self, role: &str) -> Option<&'static str> {
+        self.plan_approval().for_role(role).err()
+    }
+
+    pub(crate) fn plan_approval(&self) -> PlanApproval {
         let gate = self.0.lock();
-        (gate.run_rules()
-            && gate.config.settings.plan_first
-            && !gate.state().plan_approved
-            && role != "reader")
-            .then_some(PLAN_FIRST)
+        if !gate.run_rules() || !gate.config.settings.plan_first {
+            PlanApproval::NotRequired
+        } else if gate.state.plan_approved {
+            PlanApproval::Approved(gate.state.plan_revision)
+        } else {
+            PlanApproval::Pending
+        }
     }
 
     /// Spec 71: marks the plan approved, for a card answered after its tool call returned.
     /// Holds the gate weakly, since the cards it is handed to belong to the gate.
-    pub fn plan_approver(&self) -> Arc<dyn Fn() + Send + Sync> {
+    pub(crate) fn plan_approver(&self) -> Arc<dyn Fn(u64) -> bool + Send + Sync> {
         let hub = Arc::downgrade(&self.0);
-        Arc::new(move || {
-            if let Some(hub) = hub.upgrade() {
-                hub.lock().plan_approved();
-            }
+        Arc::new(move |revision| {
+            hub.upgrade()
+                .is_some_and(|hub| hub.lock().approve_plan(revision))
         })
     }
 
@@ -1223,13 +1409,18 @@ impl RunHub {
     }
 
     /// The agent sent its plan: that is the task list the beta asks for before a begin.
-    pub fn plan_written(&self) {
-        self.0.lock().task_list_written();
+    pub fn plan_written(&self) -> u64 {
+        let mut gate = self.0.lock();
+        gate.task_list_written();
+        gate.state.plan_revision
     }
 
     /// Spec 22, for the session loop. The events are recorded here.
     pub fn turn_ended(&self) -> TurnCheck {
-        let (check, events) = self.0.lock().turn_ended();
+        let (check, events) = self
+            .0
+            .queue
+            .with_session_check(|ready| self.0.lock().check_turn(ready.is_ok()));
         self.0.record_all(events);
         check
     }
@@ -1240,6 +1431,29 @@ impl HubInner {
         self.gate
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn replace_plan(
+        &self,
+        entries: Vec<String>,
+        statuses: Vec<String>,
+        links: Vec<TaskLink>,
+        plan_revision: Option<u64>,
+    ) {
+        let revision = {
+            let mut gate = self.lock();
+            gate.task_list_written();
+            plan_revision.unwrap_or(gate.state.plan_revision)
+        };
+        (self.record)(ThreadEvent::Plan {
+            entries,
+            statuses,
+            plan_revision: Some(revision),
+        });
+        (self.record)(ThreadEvent::TaskLinks {
+            links,
+            plan_revision: Some(revision),
+        });
     }
 
     fn record_all(&self, events: Vec<ThreadEvent>) {
@@ -1397,6 +1611,9 @@ impl ToolHandler for RunHub {
                     let args: BeginArgs =
                         serde_json::from_value(arguments.clone()).unwrap_or_default();
                     let outcome = hub.lock().begin_stage(args);
+                    if outcome.allowed {
+                        hub.queue_changed.send_replace(());
+                    }
                     hub.record_all(outcome.events);
                     if outcome.allowed {
                         ToolOutcome::ok(outcome.message)
@@ -1405,7 +1622,17 @@ impl ToolHandler for RunHub {
                     }
                 }
                 "end_run" => {
-                    let outcome = hub.lock().end_run();
+                    let outcome = hub.queue.with_session_check(|ready| match ready {
+                        Ok(()) => hub.lock().end_run(),
+                        Err(reason) => Outcome {
+                            allowed: false,
+                            events: vec![gate_event("end", "end_run", Decision::Refused, &reason)],
+                            message: reason,
+                        },
+                    });
+                    if outcome.allowed {
+                        hub.queue_changed.send_replace(());
+                    }
                     hub.record_all(outcome.events);
                     if outcome.allowed {
                         ToolOutcome::ok(outcome.message)
@@ -1438,11 +1665,7 @@ impl ToolHandler for RunHub {
                     if entries.is_empty() {
                         ToolOutcome::refused("the task list has no items")
                     } else {
-                        hub.lock().task_list_written();
-                        (hub.record)(ThreadEvent::Plan { entries, statuses });
-                        if !links.is_empty() {
-                            (hub.record)(ThreadEvent::TaskLinks { links });
-                        }
+                        hub.replace_plan(entries, statuses, links, None);
                         ToolOutcome::ok("task list written. Keep it current.")
                     }
                 }
@@ -1469,7 +1692,7 @@ impl ToolHandler for RunHub {
                         question,
                         options,
                         recommended,
-                        steps: Vec::new(),
+                        ..Default::default()
                     };
                     match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                         Ok(answer) => ToolOutcome::ok(answer),
@@ -1499,13 +1722,19 @@ impl ToolHandler for RunHub {
                         ToolOutcome::refused("the plan has no steps")
                     } else {
                         // A previous approval never covers a replacement plan.
-                        hub.lock().state.plan_approved = false;
+                        let revision = {
+                            let mut gate = hub.lock();
+                            gate.state.plan_revision += 1;
+                            gate.state.plan_approved = false;
+                            gate.state.plan_revision
+                        };
                         // The plan is the task list too, so Lucas sees it beside the thread.
-                        hub.lock().task_list_written();
-                        (hub.record)(ThreadEvent::Plan {
-                            entries: steps.clone(),
-                            statuses: vec!["pending".to_owned(); steps.len()],
-                        });
+                        hub.replace_plan(
+                            steps.clone(),
+                            vec!["pending".to_owned(); steps.len()],
+                            Vec::new(),
+                            Some(revision),
+                        );
                         let wait =
                             Duration::from_secs(hub.lock().config.settings.question_wait_seconds);
                         let card = CardRequest {
@@ -1516,11 +1745,13 @@ impl ToolHandler for RunHub {
                             },
                             options: vec![PLAN_RUN.to_owned()],
                             recommended: Some(PLAN_RUN.to_owned()),
+                            plan_revision: Some(revision),
                             steps,
                         };
                         match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
-                            Ok(answer) if answer == PLAN_RUN => {
-                                hub.lock().plan_approved();
+                            Ok(answer)
+                                if answer == PLAN_RUN && hub.lock().approve_plan(revision) =>
+                            {
                                 ToolOutcome::ok(
                                     "Lucas approved the plan. Go ahead with it, and keep the task list current.",
                                 )
@@ -1528,6 +1759,7 @@ impl ToolHandler for RunHub {
                             Ok(answer)
                                 if answer.is_empty()
                                     || crate::session::dismissed(&answer)
+                                    || answer == PLAN_RUN
                                     || answer == "Reject plan" =>
                             {
                                 ToolOutcome::ok(
@@ -1575,6 +1807,37 @@ mod tests {
         let ledger = Arc::clone(&events);
         let record: Recorder = Arc::new(move |event| ledger.lock().unwrap().push(event));
         (RunHub::new(gate(project), record, Arc::new(Silent)), events)
+    }
+
+    #[tokio::test]
+
+    async fn either_pause_invalidates_queue_approval_even_after_resume() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, _) = hub(dir.path());
+        std::fs::write(
+            dir.path().join("beta-work/playbooks/pause-safely.md"),
+            "pause",
+        )
+        .unwrap();
+        hub.set_trust(Trust::Full);
+        let begin = json!({"journey":"something-new","stage":"feature","run":"q"});
+        assert!(!hub.call("begin_stage", begin.clone()).await.is_error);
+        let initial = hub.queue_run().unwrap();
+        hub.hold(true);
+        assert!(hub.queue_run().is_none());
+        hub.hold(false);
+        let resumed = hub.queue_run().unwrap();
+        assert_ne!(initial, resumed);
+        let paused = hub
+            .call(
+                "begin_stage",
+                json!({"journey":"the-work-is-interrupted","stage":"pause-safely","run":"q"}),
+            )
+            .await;
+        assert!(!paused.is_error, "{}", paused.text);
+        assert!(hub.queue_run().is_none());
+        assert!(!hub.call("begin_stage", begin).await.is_error);
+        assert_ne!(resumed, hub.queue_run().unwrap());
     }
 
     #[tokio::test]
@@ -1636,6 +1899,99 @@ mod tests {
             event,
             ThreadEvent::Plan { entries, .. } if entries.len() == 2
         )));
+    }
+
+    #[test]
+    fn replay_requires_matching_plan_card_and_saved_revision() {
+        let saved = RunState {
+            plan_approved: true,
+            plan_revision: 1,
+            ..Default::default()
+        };
+        let mut legacy = serde_json::to_value(&saved).unwrap();
+        legacy.as_object_mut().unwrap().remove("planRevision");
+        let mut legacy: RunState = serde_json::from_value(legacy).unwrap();
+        RunGate::replay_plan(&mut legacy, &[]);
+        assert!(!legacy.plan_approved);
+
+        let entry = |seq, event| LedgerEntry {
+            seq,
+            at: String::new(),
+            worker: None,
+            event,
+        };
+        let plan = |revision| ThreadEvent::Plan {
+            plan_revision: Some(revision),
+            entries: vec!["Build".into()],
+            statuses: vec![],
+        };
+        let mut events = vec![
+            entry(1, plan(1)),
+            entry(
+                2,
+                ThreadEvent::Card {
+                    plan_revision: Some(1),
+                    id: "first".into(),
+                    question: "Build?".into(),
+                    options: vec![PLAN_RUN.into()],
+                    recommended: None,
+                    steps: vec!["Build".into()],
+                },
+            ),
+            entry(
+                3,
+                ThreadEvent::CardAnswer {
+                    id: "first".into(),
+                    answer: PLAN_RUN.into(),
+                    auto: false,
+                },
+            ),
+        ];
+        let mut state = saved.clone();
+        RunGate::replay_plan(&mut state, &events);
+        assert!(state.plan_approved);
+        events.push(entry(4, plan(2)));
+        assert_eq!(RunGate::replay_plan(&mut state, &events), None);
+        assert!(!state.plan_approved);
+        assert_eq!(state.plan_revision, 2);
+        let mut ahead = RunState {
+            plan_revision: 3,
+            ..saved
+        };
+        assert_eq!(RunGate::replay_plan(&mut ahead, &events), None);
+        assert!(!ahead.plan_approved);
+        assert_eq!(ahead.plan_revision, 3);
+    }
+
+    #[tokio::test]
+    async fn stale_plan_answer_cannot_approve_a_replacement_while_waiting() {
+        struct Questions(tokio::sync::mpsc::UnboundedSender<tokio::sync::oneshot::Sender<String>>);
+        impl Asker for Questions {
+            fn ask(&self, _: String, _: Vec<String>) -> AskFuture {
+                let (send, receive) = tokio::sync::oneshot::channel();
+                self.0.send(send).unwrap();
+                Box::pin(async move { receive.await.unwrap() })
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (send, mut questions) = tokio::sync::mpsc::unbounded_channel();
+        let hub = RunHub::new(
+            gate(dir.path()),
+            Arc::new(|_| {}),
+            Arc::new(Questions(send)),
+        );
+        let propose = || tokio::spawn(hub.call("propose_plan", json!({"steps":["Build"]})));
+        let first = propose();
+        let old = questions.recv().await.unwrap();
+        let second = propose();
+        let current = questions.recv().await.unwrap();
+        old.send(PLAN_RUN.into()).unwrap();
+        let reply = first.await.unwrap();
+        assert!(!hub.state().plan_approved, "{}", reply.text);
+        assert!(reply.text.contains("not approved"), "{}", reply.text);
+        current.send(PLAN_RUN.into()).unwrap();
+        assert!(second.await.unwrap().text.contains("Lucas approved"));
+        assert!(hub.state().plan_approved);
     }
 
     #[tokio::test]

@@ -129,6 +129,8 @@ export const SAMPLE_THREAD: ThreadView = {
   workers: [
     {
       id: "w1",
+      canRestart: true,
+      restartModels: [],
       role: "builder",
       provider: "codex",
       title: "Fix the form and add a test",
@@ -154,6 +156,8 @@ export const SAMPLE_THREAD: ThreadView = {
     },
     {
       id: "w2",
+      canRestart: true,
+      restartModels: [],
       role: "reviewer",
       provider: "claude",
       title: "Review the fix",
@@ -193,6 +197,7 @@ export const SAMPLE_THREAD: ThreadView = {
     read: [],
     reviewerStarted: false,
     planApproved: true,
+    planRevision: 1,
   },
   turnRunning: true,
   live: null,

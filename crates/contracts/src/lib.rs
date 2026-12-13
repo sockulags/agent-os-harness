@@ -68,6 +68,14 @@ pub enum QueueAction {
         parallel: u32,
         tasks: Vec<QueueTask>,
     },
+    Decline {
+        token: String,
+        worker: String,
+    },
+    Accept {
+        token: String,
+        worker: String,
+    },
     Revoke {
         token: String,
     },
@@ -89,6 +97,8 @@ pub enum QueueState {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum JobState {
+    Declined,
+    Accepted,
     Waiting,
     Running,
     Done,
@@ -800,6 +810,9 @@ pub enum Decision {
 )]
 pub enum ThreadEvent {
     TaskLinks {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
         links: Vec<TaskLink>,
     },
     Render {
@@ -849,6 +862,9 @@ pub enum ThreadEvent {
     },
     /// The agent's task list, as ACP plan entries.
     Plan {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
         entries: Vec<String>,
         /// Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
         /// empty in ledgers from before 0.4.2.
@@ -883,6 +899,9 @@ pub enum ThreadEvent {
         run: String,
     },
     Card {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional, type = "number")]
+        plan_revision: Option<u64>,
         id: String,
         question: String,
         options: Vec<String>,
@@ -1648,6 +1667,13 @@ pub enum ThreadItem {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerRow {
+    #[serde(default)]
+    pub can_restart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub restart_provider: Option<String>,
+    #[serde(default)]
+    pub restart_models: Vec<ModelOption>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub routing_reason: Option<String>,
@@ -1949,6 +1975,9 @@ pub struct RunState {
     /// Spec 71: Lucas approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
+    #[serde(default)]
+    #[ts(type = "number")]
+    pub plan_revision: u64,
     /// Follow-up prompts sent in a row for unmet rules.
     pub follow_ups: u32,
 }

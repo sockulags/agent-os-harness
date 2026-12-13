@@ -149,7 +149,9 @@ impl Scene {
         let mut reply = String::new();
         while let Ok(event) = self.events.try_recv() {
             match event.notification.update {
-                acp::SessionUpdate::Plan(_) => self.hub.plan_written(),
+                acp::SessionUpdate::Plan(_) => {
+                    self.hub.plan_written();
+                }
                 acp::SessionUpdate::AgentMessageChunk(chunk) => {
                     if let acp::ContentBlock::Text(text) = chunk.content {
                         reply.push_str(&text.text);

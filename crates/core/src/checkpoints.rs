@@ -86,8 +86,16 @@ pub fn handle(
     home: &Path,
     root: &Path,
     thread: &str,
+    active: &[std::path::PathBuf],
     action: CheckpointAction,
 ) -> Result<CheckpointView, String> {
+    if matches!(
+        action,
+        CheckpointAction::Save | CheckpointAction::Restore { .. }
+    ) {
+        let occupied = active.iter().map(|p| p.as_path()).collect::<Vec<_>>();
+        crate::worktree::thread_directory(root, &occupied, home, false)?;
+    }
     if thread.is_empty()
         || !thread
             .bytes()
@@ -216,7 +224,7 @@ mod tests {
         std::fs::write(&path, "base\n").unwrap();
         git(&root, &["add", "value"]).unwrap();
         git(&root, &["commit", "-qm", "base"]).unwrap();
-        let run = |action| handle(temp.path(), &root, "thread1", action);
+        let run = |action| handle(temp.path(), &root, "thread1", &[], action);
         std::fs::write(&path, "first\n").unwrap();
         let point = run(Save).unwrap().points[0].clone();
         std::fs::write(&path, "second\n").unwrap();
@@ -230,6 +238,24 @@ mod tests {
             .diff
             .contains("+first")
         );
+        for action in [
+            Save,
+            Restore {
+                point: point.clone(),
+                latest: latest.clone(),
+            },
+        ] {
+            let error = handle(
+                temp.path(),
+                &root,
+                "thread1",
+                &[temp.path().join("repo/.")],
+                action,
+            )
+            .unwrap_err();
+            assert!(error.contains("Another thread"), "{error}");
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "second");
         let fork = run(Fork {
             point: point.clone(),
             latest: latest.clone(),

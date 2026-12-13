@@ -58,7 +58,7 @@ export const previewApi: Api = {
   openThreadFolder: async () => undefined,
   workQueue: async (id, action) => {
     const queue: QueueView = previewQueues.get(id) ?? { token: "preview", state: "idle", maxParallel: 2, message: "", jobs: [] };
-    if (action.kind === "show") return queue;
+    if (action.kind === "show" || action.kind === "accept" || action.kind === "decline") return queue;
     const updated: QueueView = action.kind === "start" ? {
       ...queue, state: "running", message: "Preview only",
       jobs: action.tasks.map(task => ({ task, state: "waiting", worker: null, error: null })),
@@ -166,7 +166,7 @@ export const previewApi: Api = {
         })),
         run: {
           ...SAMPLE_THREAD.run, run: "address-migration", journey: "something-new",
-          stage: "feature", stages: ["feature"], tasks: false, planApproved: false, userPaused: sampleHolds.has(id),
+          stage: "feature", stages: ["feature"], tasks: false, planApproved: false, planRevision: 0, userPaused: sampleHolds.has(id),
         },
         plan: [], workers: [], subagents: [], queued: [], now: null, turnRunning: false,
         turnStartedAt: null, lastActivityAt: row.lastActivity, context: null, inputTokens: 0, outputTokens: 0,

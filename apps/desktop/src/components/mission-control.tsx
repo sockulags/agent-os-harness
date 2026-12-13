@@ -27,7 +27,8 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const active = JSON.stringify(rows.filter(row => row.activeWorkers).map(row => row.meta.id).sort());
+  const active = JSON.stringify(rows.filter(row => row.activeWorkers)
+    .map(row => [row.meta.id, row.activeWorkers?.map(({ id, state }) => [id, state])]).sort());
   useEffect(() => {
     const refresh = () => setVersion(value => value + 1);
     window.addEventListener("focus", refresh);
@@ -54,7 +55,7 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
           <strong className="text-amber-800 dark:text-amber-300">{file.contract ? "Shared contract" : "Shared file"}</strong>
           <code className="ml-2 break-all">{file.path}</code>
           <div className="mt-2 flex flex-wrap gap-2">
-            {file.threads.map(thread => <button key={thread.id} className="text-left underline underline-offset-2" onClick={() => onOpen(thread.id)}>{thread.title}</button>)}
+            {file.threads.map(thread => <button key={JSON.stringify([thread.id, thread.title])} className="text-left underline underline-offset-2" onClick={() => onOpen(thread.id)}>{thread.title}</button>)}
           </div>
         </div>
       ))}

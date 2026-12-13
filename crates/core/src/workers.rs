@@ -6,27 +6,63 @@
 //! to the thread's ledger tagged with its id. `delegate` returns at once; `wait_workers` waits a
 //! bounded time so no provider's tool call timeout cuts it off.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use harness_acp::schema as acp;
 use harness_acp::{AgentConnection, Gate, GateDecision, GateFuture, GateRequest};
 use harness_contracts::{
-    CapabilityMatrix, Decision, ModelOption, ProviderDefinition, Role, RoleAssignment, Settings,
-    ThreadEvent, WorkerState, WorkerStatus,
+    CapabilityMatrix, ConflictThread, Decision, GraphNode, ModelOption, ProviderDefinition, Role,
+    RoleAssignment, RunState, Settings, TaskLink, ThreadEvent, WorkerState, WorkerStatus,
 };
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
-use tokio::sync::{Notify, Semaphore, mpsc};
+use tokio::sync::{Notify, mpsc};
 
 /// Spec 63: a model the main agent asks for in `delegate`, over the role's.
 #[derive(Debug, Default, Clone)]
 pub struct Pick {
     pub provider: Option<String>,
     pub model: Option<String>,
+}
+
+#[derive(Clone)]
+pub(crate) enum Selection {
+    Task(Pick),
+    Retry {
+        plan_revision: Option<u64>,
+        previous_provider: String,
+        previous_model: Option<String>,
+        model: Option<String>,
+    },
+}
+
+fn restricted_models(settings: &Settings, provider: &str) -> bool {
+    settings
+        .pickers
+        .get(provider)
+        .is_some_and(|picker| !picker.models.is_empty())
+}
+
+impl Selection {
+    fn retry(previous: &WorkerStatus, model: Option<String>, plan_revision: Option<u64>) -> Self {
+        Self::Retry {
+            plan_revision,
+            previous_provider: previous.provider.clone(),
+            previous_model: previous.ran_on.clone().or_else(|| previous.model.clone()),
+            model,
+        }
+    }
+
+    fn explicit_model(&self) -> bool {
+        match self {
+            Self::Task(pick) => pick.model.is_some(),
+            Self::Retry { model, .. } => model.is_some(),
+        }
+    }
 }
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
@@ -38,6 +74,11 @@ pub type WorkerRecorder = Arc<dyn Fn(Option<&str>, ThreadEvent) + Send + Sync>;
 
 const NEVER: &str = "Workers never merge, deploy, delete data, force-push, push, open a pull request, write to a tracker, or message anyone. Your parent decides those. Say in your report what you wanted to do and why.";
 const NO_QUESTIONS: &str = "Never show a person a question. Make any choice you can undo, then say what you chose and why. Stop and report to your parent for product behavior, a public interface, a new dependency, or a system outside this repository.";
+
+type WorkerPlan = dyn Fn(Role) -> Result<Option<u64>, &'static str> + Send + Sync;
+
+const REPLACED_PLAN: &str =
+    "The plan for this task was replaced. Delegate a new task under the current plan.";
 
 /// What every worker of one thread shares.
 #[derive(Clone)]
@@ -57,19 +98,22 @@ pub struct WorkerContext {
     pub worktrees: PathBuf,
     pub mcp: Arc<McpServer>,
     pub record: WorkerRecorder,
+    pub worker_plan: Arc<WorkerPlan>,
+    pub check_group: Arc<GroupCheck>,
     /// Puts a worker's question to Lucas on a card in the thread; none in tests.
     pub asker: Option<Arc<dyn Asker>>,
 }
 
+type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
+
 struct Entry {
+    admitted: bool,
     permit: Option<crate::queue::Permit>,
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     /// The worker's agent process from its start to its end, for the resources page.
     process: Option<Arc<AgentConnection>>,
-    stop_asked: bool,
-    /// Wakes the worker's turn to cancel it. A stop asked before the prompt is sent waits here
-    /// as a stored permit: a cancel sent then would reach the agent with no turn to cancel.
+    stop_asked: Arc<AtomicBool>,
     stop_signal: Arc<Notify>,
     worktree: Option<Worktree>,
     accepted: bool,
@@ -84,10 +128,50 @@ struct Entry {
 
 #[derive(Clone)]
 struct Task {
+    plan_revision: Option<u64>,
     role: Role,
     brief: String,
     title: Option<String>,
-    group: Option<String>,
+    group: Option<TaskGroup>,
+}
+
+#[derive(Clone)]
+pub(crate) struct TaskGroup {
+    name: String,
+    definition: Option<TaskLink>,
+}
+
+impl TaskGroup {
+    pub(crate) fn label(name: String) -> Self {
+        Self {
+            name,
+            definition: None,
+        }
+    }
+
+    fn current(&self, id: &str, node: Option<&GraphNode>) -> bool {
+        match (&self.definition, node) {
+            (None, None) => true,
+            (Some(task), Some(node)) => {
+                node.owner.as_deref() == Some(id)
+                    && node.waiting.is_empty()
+                    && crate::graph::same_task(task, &node.task)
+            }
+            _ => false,
+        }
+    }
+
+    fn check(&self, id: &str, context: &WorkerContext) -> Result<(), String> {
+        let node = (context.check_group)(&self.name)?;
+        if self.current(id, node.as_ref()) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{id} no longer owns task {}. Refresh the task list.",
+                self.name
+            ))
+        }
+    }
 }
 
 struct Inner {
@@ -95,8 +179,8 @@ struct Inner {
     /// Spec 52: replaced when the settings change; read at each `delegate`.
     settings: Mutex<Settings>,
     overrides: Mutex<BTreeMap<String, String>>,
-    earlier_builders: Mutex<Vec<String>>,
-    slots: Arc<Semaphore>,
+    earlier_routes: Mutex<Vec<(Role, String)>>,
+    admission: tokio::sync::Mutex<()>,
     table: Mutex<BTreeMap<String, Entry>>,
     undo: Mutex<Option<(String, worktree::AcceptedEdit)>>,
     changed: Notify,
@@ -109,13 +193,12 @@ pub struct Workers(Arc<Inner>);
 
 impl Workers {
     pub fn new(context: WorkerContext) -> Self {
-        let parallel = context.settings.workers.max_parallel.max(1) as usize;
         Self(Arc::new(Inner {
             settings: Mutex::new(context.settings.clone()),
             overrides: Mutex::default(),
-            earlier_builders: Mutex::default(),
+            earlier_routes: Mutex::default(),
             context,
-            slots: Arc::new(Semaphore::new(parallel)),
+            admission: tokio::sync::Mutex::new(()),
             table: Mutex::default(),
             undo: Mutex::default(),
             changed: Notify::new(),
@@ -139,23 +222,35 @@ impl Workers {
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = settings;
+        self.0.changed.notify_waiters();
     }
 
-    pub(crate) fn restore_builders(&self, entries: &[harness_contracts::LedgerEntry]) {
+    pub(crate) fn restore_routes(&self, entries: &[harness_contracts::LedgerEntry]) {
         let mut earlier = self
             .0
-            .earlier_builders
+            .earlier_routes
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut seen = BTreeSet::new();
         for entry in entries.iter().rev() {
             match &entry.event {
                 ThreadEvent::RunEnded { .. } => break,
-                ThreadEvent::WorkerQueued {
-                    role: Role::Builder,
+                ThreadEvent::WorkerStarted {
+                    worker,
+                    role,
                     provider,
                     ..
-                } if !earlier.contains(provider) => {
-                    earlier.push(provider.clone());
+                }
+                | ThreadEvent::WorkerQueued {
+                    worker,
+                    role,
+                    provider,
+                    ..
+                } if matches!(role, Role::Builder | Role::Reviewer) && seen.insert(worker) => {
+                    let route = (*role, provider.clone());
+                    if !earlier.contains(&route) {
+                        earlier.push(route);
+                    }
                 }
                 _ => {}
             }
@@ -173,8 +268,9 @@ impl Workers {
     pub fn override_provider(&self, role: &str, provider: Option<String>) -> Result<(), String> {
         let role = Role::from_name(role).ok_or_else(|| format!("Unknown worker role: {role}"))?;
         if let Some(id) = &provider {
-            self.check_current_policy(id)?;
-            self.available(&self.settings(), role, id)?;
+            let settings = self.effective_settings()?;
+            self.available(&settings, role, id)?;
+            self.set_settings(settings);
         }
         let mut overrides = self
             .0
@@ -190,10 +286,52 @@ impl Workers {
     }
 
     pub fn route(&self, role: Role) -> Result<(RoleAssignment, String), String> {
-        let (assignment, reason, ..) = self.resolve(&self.settings(), role, Pick::default())?;
+        self.route_with_settings(role, &self.settings())
+    }
+
+    pub fn route_with_settings(
+        &self,
+        role: Role,
+        settings: &Settings,
+    ) -> Result<(RoleAssignment, String), String> {
+        let (assignment, reason, ..) =
+            self.resolve(settings, role, Selection::Task(Pick::default()))?;
         Ok((assignment, reason))
     }
 
+    fn check_separation(
+        &self,
+        settings: &Settings,
+        role: Role,
+        id: &str,
+        table: &BTreeMap<String, Entry>,
+    ) -> Result<(), String> {
+        if !settings.roles.reviewer_other_provider {
+            return Ok(());
+        }
+        let (opposite, action) = match role {
+            Role::Reviewer => (Role::Builder, "built"),
+            Role::Builder => (Role::Reviewer, "reviewed"),
+            _ => return Ok(()),
+        };
+        if table
+            .values()
+            .any(|entry| entry.status.role == opposite && entry.status.provider == id)
+            || self
+                .0
+                .earlier_routes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .any(|(other, provider)| *other == opposite && provider == id)
+        {
+            return Err(format!(
+                "a {} may not run on {id}, which {action} in this run. Choose another provider (roles.reviewerOtherProvider).",
+                role.name()
+            ));
+        }
+        Ok(())
+    }
     fn available(
         &self,
         settings: &Settings,
@@ -201,24 +339,7 @@ impl Workers {
         id: &str,
     ) -> Result<(ProviderDefinition, harness_contracts::MainAgentChoice), String> {
         crate::settings::check_provider(settings, id)?;
-        if role == Role::Reviewer
-            && settings.roles.reviewer_other_provider
-            && (self
-                .table()
-                .values()
-                .any(|entry| entry.status.role == Role::Builder && entry.status.provider == id)
-                || self
-                    .0
-                    .earlier_builders
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .iter()
-                    .any(|builder| builder == id))
-        {
-            return Err(format!(
-                "a reviewer may not run on {id}, which built in this run. Choose another provider."
-            ));
-        }
+        self.check_separation(settings, role, id, &self.table())?;
         let context = &self.0.context;
         let definition = context
             .providers
@@ -230,11 +351,9 @@ impl Workers {
                     role.name()
                 )
             })?;
-        let choice = crate::session::with_pickers(
-            crate::session::main_agent_choices(
-                context.probe.as_ref(),
-                std::slice::from_ref(definition),
-            ),
+        let choice = crate::session::worker_choices(
+            context.probe.as_ref(),
+            std::slice::from_ref(definition),
             &settings.pickers,
         )
         .pop()
@@ -249,11 +368,42 @@ impl Workers {
         &self,
         settings: &Settings,
         role: Role,
-        pick: Pick,
-    ) -> Result<(RoleAssignment, String, ProviderDefinition, Option<String>), String> {
+        selection: Selection,
+    ) -> Result<
+        (
+            RoleAssignment,
+            String,
+            ProviderDefinition,
+            harness_contracts::MainAgentChoice,
+        ),
+        String,
+    > {
         let mut assignment =
             crate::settings::role_assignment(settings, role, &self.0.context.main_provider);
         let manual = self.overrides().remove(role.name());
+        let explicit = selection.explicit_model();
+        let retry = matches!(selection, Selection::Retry { .. });
+        let pick = match selection {
+            Selection::Task(pick) => pick,
+            Selection::Retry {
+                previous_provider,
+                previous_model,
+                model,
+                ..
+            } => {
+                if manual.as_ref().is_some_and(|id| id != &previous_provider) {
+                    Pick {
+                        provider: None,
+                        model,
+                    }
+                } else {
+                    Pick {
+                        provider: Some(previous_provider),
+                        model: model.or(previous_model),
+                    }
+                }
+            }
+        };
         if let (Some(manual), Some(requested)) = (&manual, &pick.provider)
             && manual != requested
         {
@@ -307,27 +457,35 @@ impl Workers {
             }
             Err(error) => return Err(error),
         };
-        let kept_only = settings
-            .pickers
-            .get(&assignment.provider)
-            .is_some_and(|picker| !picker.models.is_empty());
-        if let Some(model) = &assignment.model
-            && kept_only
-            && !choice
-                .models
-                .iter()
-                .any(|kept| &kept.id == model || kept.name.eq_ignore_ascii_case(model))
+        let kept_only = restricted_models(settings, &assignment.provider);
+        if let Some(model) = &mut assignment.model
+            && (explicit || kept_only)
         {
-            let kept: Vec<&str> = choice.models.iter().map(|kept| kept.id.as_str()).collect();
-            return Err(format!(
-                "{} is not a model Lucas keeps for {}; use one of {}",
-                model,
-                assignment.provider,
-                kept.join(", ")
-            ));
+            let offered = choice.models.iter().find(|m| m.id == *model).or_else(|| {
+                choice
+                    .models
+                    .iter()
+                    .find(|m| !retry && m.name.eq_ignore_ascii_case(model))
+            });
+            if let Some(offered) = offered {
+                model.clone_from(&offered.id);
+            } else if kept_only {
+                let kept: Vec<&str> = choice.models.iter().map(|m| m.id.as_str()).collect();
+                return Err(format!(
+                    "{} is not a model Lucas keeps for {}; use one of {}",
+                    model,
+                    assignment.provider,
+                    kept.join(", ")
+                ));
+            } else {
+                return Err(format!(
+                    "Model {model} is not available on {}. No prompt sent.",
+                    assignment.provider
+                ));
+            }
         }
-        assignment.thought_level = choice.reasoning;
-        Ok((assignment, reason, definition, choice.mode))
+        assignment.thought_level.clone_from(&choice.reasoning);
+        Ok((assignment, reason, definition, choice))
     }
 
     /// Starts worker ids after the `count` workers a reopened thread already had.
@@ -350,7 +508,7 @@ impl Workers {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
         self.0
-            .earlier_builders
+            .earlier_routes
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
@@ -395,7 +553,14 @@ impl Workers {
         group: Option<String>,
         pick: Pick,
     ) -> Result<WorkerStatus, String> {
-        self.delegate_scoped(role, brief, title, group, pick, None)
+        let group = if let Some(name) = group {
+            let name = name.trim().to_owned();
+            let definition = (self.0.context.check_group)(&name)?.map(|node| node.task);
+            Some(TaskGroup { name, definition })
+        } else {
+            None
+        };
+        self.delegate_scoped(role, brief, title, group, Selection::Task(pick), None)
     }
 
     pub(crate) fn delegate_scoped(
@@ -403,10 +568,14 @@ impl Workers {
         role: &str,
         brief: &str,
         title: Option<String>,
-        group: Option<String>,
-        pick: Pick,
-        permit: Option<crate::queue::Permit>,
+        group: Option<TaskGroup>,
+        pick: Selection,
+        dispatch: Option<crate::queue::Dispatch<'_>>,
     ) -> Result<WorkerStatus, String> {
+        let stop_asked = Arc::new(AtomicBool::new(false));
+        let permit = dispatch
+            .as_ref()
+            .map(|queue| queue.permit(Arc::clone(&stop_asked)));
         if permit.as_ref().is_some_and(|allowed| !allowed()) {
             return Err("Queue approval expired.".into());
         }
@@ -417,8 +586,33 @@ impl Workers {
         if brief.trim().is_empty() {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
-        let settings = self.settings();
-        let (assignment, routing_reason, definition, mode) = self.resolve(&settings, role, pick)?;
+        let plan_revision = (context.worker_plan)(role)?;
+        if let Selection::Retry {
+            plan_revision: previous,
+            ..
+        } = &pick
+            && *previous != plan_revision
+        {
+            return Err(REPLACED_PLAN.into());
+        }
+        let cached;
+        let settings = if let Some(dispatch) = &dispatch {
+            if dispatch.plan_revision != plan_revision {
+                return Err(REPLACED_PLAN.into());
+            }
+            self.set_settings(dispatch.settings.clone());
+            dispatch.settings
+        } else {
+            cached = if matches!(pick, Selection::Retry { .. }) {
+                let current = self.effective_settings()?;
+                Self::worker_limit(&current)?;
+                current
+            } else {
+                self.settings()
+            };
+            &cached
+        };
+        let (assignment, routing_reason, ..) = self.resolve(settings, role, pick.clone())?;
         self.check_current_policy(&assignment.provider)?;
         crate::mcp::extra_servers(&settings.mcp_servers, role.into())?;
         let asks = context.asker.is_some() && settings.gate.worker_questions;
@@ -450,18 +644,21 @@ impl Workers {
             input_tokens: 0,
             output_tokens: 0,
         };
+        let stop_signal = Arc::new(Notify::new());
         self.table().insert(
             id.clone(),
             Entry {
+                admitted: false,
                 permit: permit.clone(),
                 status: status.clone(),
                 live: None,
                 process: None,
-                stop_asked: false,
-                stop_signal: Arc::new(Notify::new()),
+                stop_asked,
+                stop_signal: Arc::clone(&stop_signal),
                 worktree,
                 accepted: false,
                 task: Task {
+                    plan_revision,
                     role,
                     brief: brief.to_owned(),
                     title: title.clone(),
@@ -472,6 +669,9 @@ impl Workers {
                 stop_note: None,
             },
         );
+        if let Some(dispatch) = dispatch {
+            dispatch.register(&id);
+        }
         (context.record)(
             None,
             ThreadEvent::WorkerQueued {
@@ -480,14 +680,24 @@ impl Workers {
                 role,
                 provider: assignment.provider.clone(),
                 title,
-                group,
+                group: group.map(|group| group.name),
             },
         );
         let workers = self.clone();
         tokio::spawn(async move {
-            let slots = Arc::clone(&workers.0.slots);
-            let Ok(_slot) = slots.acquire_owned().await else {
-                return;
+            let current = tokio::select! {
+                biased;
+                () = stop_signal.notified() => {
+                    workers.finish_now(&id, WorkerState::Stopped, "stopped before it started".into());
+                    return;
+                }
+                result = workers.admit(&id, role) => match result {
+                    Ok(current) => current,
+                    Err(reason) => {
+                        workers.finish(&id, Err(reason)).await;
+                        return;
+                    }
+                },
             };
             if permit.as_ref().is_some_and(|allowed| !allowed()) {
                 workers.finish_now(&id, WorkerState::Stopped, "Queue approval expired.".into());
@@ -496,28 +706,57 @@ impl Workers {
             if workers.stopped_before_start(&id) {
                 return;
             }
-            if let Err(reason) = workers.check_current_policy(&assignment.provider) {
-                workers.finish(&id, Err(reason)).await;
-                return;
-            }
-            workers.set_state(&id, WorkerState::Running);
-            let result = workers
-                .run(&id, &definition, &assignment, mode, &cwd, &prompt)
-                .await;
+            let result = workers.run(&id, current, pick, &cwd, &prompt).await;
             workers.finish(&id, result).await;
         });
         Ok(status)
     }
 
-    fn check_current_policy(&self, provider: &str) -> Result<(), String> {
+    fn worker_limit(settings: &Settings) -> Result<usize, String> {
+        let limit = settings.workers.max_parallel as usize;
+        if limit == 0 {
+            return Err("workers.maxParallel is zero.".into());
+        }
+        Ok(limit)
+    }
+
+    async fn admit(&self, id: &str, role: Role) -> Result<crate::settings::WorkerSettings, String> {
+        let _turn = self.0.admission.lock().await;
+        loop {
+            let changed = self.0.changed.notified();
+            tokio::pin!(changed);
+            changed.as_mut().enable();
+            let occupied = self.table().values().filter(|entry| entry.admitted).count();
+            let context = &self.0.context;
+            let current =
+                crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
+            let limit = Self::worker_limit(&current.settings)?;
+            if occupied < limit {
+                let mut table = self.table();
+                let entry = table
+                    .get_mut(id)
+                    .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+                entry.admitted = true;
+                return Ok(current);
+            }
+            changed.await;
+        }
+    }
+
+    pub(crate) fn effective_settings(&self) -> Result<Settings, String> {
         let context = &self.0.context;
-        let current =
-            crate::settings::load_for_project(&context.global_settings, Some(&context.project))?;
-        crate::settings::check_provider(&current, provider)
+        crate::settings::load_for_project(&context.global_settings, Some(&context.project))
+    }
+
+    fn check_current_policy(&self, provider: &str) -> Result<(), String> {
+        crate::settings::check_provider(&self.effective_settings()?, provider)
     }
 
     fn stopped_before_start(&self, id: &str) -> bool {
-        let stopped = self.table().get(id).is_some_and(|entry| entry.stop_asked);
+        let stopped = self
+            .table()
+            .get(id)
+            .is_some_and(|entry| entry.stop_asked.load(Ordering::Acquire));
         if stopped {
             self.finish_now(id, WorkerState::Stopped, "stopped before it started".into());
         }
@@ -531,7 +770,7 @@ impl Workers {
         self.0.changed.notify_waiters();
     }
 
-    fn finish_now(&self, id: &str, state: WorkerState, report: String) {
+    fn finish_now(&self, id: &str, mut state: WorkerState, mut report: String) {
         let files = {
             let mut table = self.table();
             match table.get_mut(id) {
@@ -539,6 +778,14 @@ impl Workers {
                     if let Some(tree) = &entry.worktree {
                         entry.status.files = tree.changed_files().unwrap_or_default();
                     }
+                    if entry.stop_asked.load(Ordering::Acquire) && state != WorkerState::Stopped {
+                        state = WorkerState::Stopped;
+                        report = entry
+                            .stop_note
+                            .take()
+                            .unwrap_or_else(|| "stopped by the main agent or Lucas".into());
+                    }
+                    entry.admitted = false;
                     entry.status.state = state;
                     entry.status.report = Some(report.clone());
                     entry.live = None;
@@ -561,21 +808,14 @@ impl Workers {
     }
 
     async fn finish(&self, id: &str, result: Result<String, String>) {
-        let (live, stop_asked, note) = {
-            let mut table = self.table();
-            match table.get_mut(id) {
-                Some(entry) => (entry.live.take(), entry.stop_asked, entry.stop_note.take()),
-                None => (None, false, None),
-            }
-        };
-        if let Some((agent, _)) = live {
+        let process = self
+            .table()
+            .get_mut(id)
+            .and_then(|entry| entry.process.take());
+        if let Some(agent) = process {
             agent.stop().await;
         }
         let (state, report) = match result {
-            _ if stop_asked => (
-                WorkerState::Stopped,
-                note.unwrap_or_else(|| "stopped by the main agent or Lucas".into()),
-            ),
             Ok(report) => (WorkerState::Done, report),
             Err(reason) => (WorkerState::Failed, reason),
         };
@@ -585,18 +825,54 @@ impl Workers {
     async fn run(
         &self,
         id: &str,
-        definition: &ProviderDefinition,
-        assignment: &RoleAssignment,
-        mode: Option<String>,
+        current: crate::settings::WorkerSettings,
+        pick: Selection,
         cwd: &Path,
         prompt: &str,
     ) -> Result<String, String> {
         let context = &self.0.context;
-        let settings = self.settings();
+        let crate::settings::WorkerSettings {
+            settings,
+            project_model,
+        } = current;
+        let (role, plan_revision, group, permit) = {
+            let table = self.table();
+            let entry = table
+                .get(id)
+                .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+            (
+                entry.task.role,
+                entry.task.plan_revision,
+                entry.task.group.clone(),
+                entry.permit.clone(),
+            )
+        };
+        let (assignment, reason, definition, choice) =
+            self.resolve(&settings, role, pick.clone())?;
+        let restricted = restricted_models(&settings, &assignment.provider);
+        let confirm = project_model
+            || pick.explicit_model()
+            || matches!(
+                &pick,
+                Selection::Retry { previous_provider, previous_model: Some(_), .. }
+                    if previous_provider == &assignment.provider
+            );
+        if let Some(group) = &group {
+            group.check(id, context)?;
+        }
+        {
+            let mut table = self.table();
+            self.check_separation(&settings, role, &assignment.provider, &table)?;
+            let entry = table
+                .get_mut(id)
+                .ok_or_else(|| format!("no worker {id} in this run"))?;
+            entry.status.provider.clone_from(&assignment.provider);
+            entry.status.model.clone_from(&assignment.model);
+            entry.status.routing_reason = Some(reason);
+        }
         let record = Arc::clone(&context.record);
         let worker = id.to_owned();
         let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
-        let permit = self.table().get(id).and_then(|entry| entry.permit.clone());
         let mut gate = WorkerGate::new(
             assignment.role,
             &context.project,
@@ -608,6 +884,7 @@ impl Workers {
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
+                permit: permit.clone(),
                 work_skill: context.work_skill.clone(),
                 record: Arc::clone(&tagged),
                 asker: context
@@ -617,15 +894,29 @@ impl Workers {
                 label: format!("The {} ({id})", assignment.role.name()),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
-        let result = async {
+        let (stop_signal, message_signal) = self
+            .table()
+            .get(id)
+            .map(|entry| {
+                (
+                    Arc::clone(&entry.stop_signal),
+                    Arc::clone(&entry.message_signal),
+                )
+            })
+            .unwrap_or_default();
+        let task = async {
             let (sender, mut events) = mpsc::unbounded_channel();
+            if (context.worker_plan)(role)? != plan_revision {
+                return Err(REPLACED_PLAN.into());
+            }
             let agent = Arc::new(
-                AgentConnection::spawn(definition, Arc::new(gate), sender)
+                AgentConnection::spawn(&definition, Arc::new(gate), sender)
                     .map_err(|error| error.to_string())?,
             );
             if let Some(entry) = self.table().get_mut(id) {
                 entry.process = Some(Arc::clone(&agent));
             }
+            self.set_state(id, WorkerState::Running);
             agent
                 .initialize()
                 .await
@@ -642,10 +933,7 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let session = created.session_id.clone();
-            if let Some(entry) = self.table().get_mut(id) {
-                entry.live = Some((Arc::clone(&agent), session.clone()));
-            }
-            if let Some(mode) = &mode {
+            if let Some(mode) = &choice.mode {
                 let current = created
                     .modes
                     .as_ref()
@@ -657,14 +945,39 @@ impl Workers {
                         .map_err(|error| error.to_string())?;
                 }
             }
-            let (model, model_set, after) = choose_option(
-                &agent,
-                &session,
-                created.config_options.as_deref().unwrap_or_default(),
-                acp::SessionConfigOptionCategory::Model,
-                assignment.model.as_deref(),
-            )
-            .await;
+            let options = created.config_options.as_deref().unwrap_or_default();
+            let mut wanted = assignment.model.as_deref();
+            if restricted && wanted.is_none() {
+                let (offered, current) =
+                    select_options(options, acp::SessionConfigOptionCategory::Model);
+                let eligible = choice
+                    .models
+                    .iter()
+                    .find(|m| Some(&m.id) == current.as_ref())
+                    .or_else(|| {
+                        choice
+                            .models
+                            .iter()
+                            .find(|m| offered.iter().any(|live| live.id == m.id))
+                    })
+                    .ok_or("No configured model is available in this session. No prompt sent.")?;
+                wanted = Some(&eligible.id);
+            }
+            let (model, model_set, after) = if (confirm || restricted)
+                && let Some(wanted) = wanted
+            {
+                let updated = confirm_model(&agent, &session, options, wanted).await?;
+                (Some(wanted.to_owned()), true, updated)
+            } else {
+                choose_option(
+                    &agent,
+                    &session,
+                    options,
+                    acp::SessionConfigOptionCategory::Model,
+                    assignment.model.as_deref(),
+                )
+                .await
+            };
             // A new model can offer other levels, so the level is set from the options after it.
             if assignment.thought_level.is_some() {
                 let options = after
@@ -679,7 +992,31 @@ impl Workers {
                 )
                 .await;
             }
+            let current =
+                crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
+            crate::settings::check_provider(&current.settings, &assignment.provider)?;
+            let (latest, _, _, allowed) = self.resolve(&current.settings, role, pick)?;
+            if latest.provider != assignment.provider {
+                return Err("The worker provider changed during startup. No prompt sent.".into());
+            }
+            let limited = restricted_models(&current.settings, &latest.provider);
+            if (limited && !allowed.models.iter().any(|m| Some(&m.id) == model.as_ref()))
+                || ((current.project_model || limited)
+                    && latest.model.is_some()
+                    && latest.model != model)
+            {
+                return Err(
+                    "The session model no longer matches project settings. No prompt sent.".into(),
+                );
+            }
+            if let Some(group) = &group {
+                group.check(id, context)?;
+            }
+            if (context.worker_plan)(role)? != plan_revision {
+                return Err(REPLACED_PLAN.into());
+            }
             if let Some(entry) = self.table().get_mut(id) {
+                entry.live = Some((Arc::clone(&agent), session.clone()));
                 entry.status.ran_on = model.clone();
                 entry.status.model_set = model_set;
             }
@@ -691,44 +1028,31 @@ impl Workers {
                 model_set,
             });
             let mut transcript = Transcript::new(Arc::clone(&tagged));
-            let (stop_signal, message_signal) = self
-                .table()
-                .get(id)
-                .map(|entry| {
-                    (
-                        Arc::clone(&entry.stop_signal),
-                        Arc::clone(&entry.message_signal),
-                    )
-                })
-                .unwrap_or_default();
+            self.0.changed.notify_waiters();
             let mut text = prompt.to_owned();
             let response = loop {
                 let response = {
-                if permit.as_ref().is_some_and(|allowed| !allowed()) {
-                    return Err("Queue approval expired.".into());
-                }
-                let prompt_call = agent.prompt(&session, &text);
-                tokio::pin!(prompt_call);
-                loop {
-                    tokio::select! {
-                        biased;
-                        Some(event) = events.recv() => transcript.take(event.notification.update),
-                        response = &mut prompt_call => {
-                            while let Ok(event) = events.try_recv() {
-                                transcript.take(event.notification.update);
+                    if permit.as_ref().is_some_and(|allowed| !allowed()) {
+                        return Err("Queue approval expired.".into());
+                    }
+                    let prompt_call = agent.prompt(&session, &text);
+                    tokio::pin!(prompt_call);
+                    loop {
+                        tokio::select! {
+                            biased;
+                            Some(event) = events.recv() => transcript.take(event.notification.update),
+                            response = &mut prompt_call => {
+                                while let Ok(event) = events.try_recv() {
+                                    transcript.take(event.notification.update);
+                                }
+                                break response;
                             }
-                            break response;
-                        }
-                        // Polled after the prompt, so its request is already on the wire.
-                        () = stop_signal.notified() => {
-                            let _ = agent.cancel(&session);
-                        }
-                        // Spec 71: Lucas wrote to the worker: its turn stops and takes his words.
-                        () = message_signal.notified() => {
-                            let _ = agent.cancel(&session);
+                            // Spec 71: Lucas wrote to the worker: its turn stops and takes his words.
+                            () = message_signal.notified() => {
+                                let _ = agent.cancel(&session);
+                            }
                         }
                     }
-                }
                 };
                 transcript.flush();
                 let response = response.map_err(|error| error.to_string())?;
@@ -743,7 +1067,9 @@ impl Workers {
                     }
                 }
                 let words = match self.table().get_mut(id) {
-                    Some(entry) if !entry.stop_asked => std::mem::take(&mut entry.messages),
+                    Some(entry) if !entry.stop_asked.load(Ordering::Acquire) => {
+                        std::mem::take(&mut entry.messages)
+                    }
                     _ => Vec::new(),
                 };
                 if words.is_empty() {
@@ -771,8 +1097,20 @@ impl Workers {
                 return Err(format!("the worker's turn ended with {stop_reason}"));
             }
             Ok(transcript.last_message())
-        }
-        .await;
+        };
+        tokio::pin!(task);
+        let result = tokio::select! {
+            biased;
+            () = stop_signal.notified() => {
+                let live = self.table().get(id).and_then(|entry| entry.live.clone());
+                if let Some((agent,session)) = live && agent.cancel(&session).is_ok() {
+                    let grace = Duration::from_secs(settings.workers.wait_seconds);
+                    let _ = tokio::time::timeout(grace, &mut task).await;
+                }
+                Err("Worker stopped.".into())
+            }
+            result = &mut task => result,
+        };
         context.mcp.unregister(&tools);
         result
     }
@@ -819,6 +1157,90 @@ impl Workers {
             .collect()
     }
 
+    pub fn mark_restarts(&self, view: &mut harness_contracts::ThreadView) {
+        if view.workers.is_empty() {
+            return;
+        }
+        let overrides = self.overrides();
+        let graph = view.graph.as_deref_mut().unwrap_or_default();
+        let settings = self.effective_settings().ok();
+        for row in &mut view.workers {
+            row.restart_provider = overrides.get(row.role.name()).cloned();
+            row.can_restart = false;
+            row.restart_models.clear();
+            let Some(settings) = &settings else { continue };
+            if view.run.phase == harness_contracts::RunPhase::Ended
+                || view.run.user_paused == Some(true)
+                || Self::worker_limit(settings).is_err()
+            {
+                continue;
+            }
+            let Ok(plan_revision) = (self.0.context.worker_plan)(row.role) else {
+                continue;
+            };
+            let (provider, retry) = {
+                let table = self.table();
+                let Some(entry) = table.get(&row.id) else {
+                    continue;
+                };
+                if entry.permit.is_some()
+                    || entry.task.plan_revision != plan_revision
+                    || entry.status.state == WorkerState::Queued
+                    || entry.task.group.as_ref().is_some_and(|group| {
+                        let node = graph.iter().find(|node| node.task.id == group.name);
+                        !group.current(&row.id, node)
+                    })
+                {
+                    continue;
+                }
+                (
+                    row.restart_provider
+                        .as_ref()
+                        .unwrap_or(&entry.status.provider)
+                        .clone(),
+                    Selection::retry(&entry.status, None, plan_revision),
+                )
+            };
+            if let Ok((_, choice)) = self.available(settings, row.role, &provider) {
+                row.restart_models = choice.models;
+                row.can_restart = self.resolve(settings, row.role, retry).is_ok();
+            }
+        }
+        for node in graph {
+            node.retry = node.status == "failed"
+                && view
+                    .workers
+                    .iter()
+                    .any(|worker| worker.can_restart && node.owner.as_ref() == Some(&worker.id));
+        }
+    }
+
+    pub fn conflict_checkouts(
+        &self,
+        state: RunState,
+        thread: ConflictThread,
+    ) -> Vec<(PathBuf, RunState, ConflictThread)> {
+        let mut checkouts = vec![(self.0.context.project.clone(), state, thread.clone())];
+        for (worker, entry) in self.table().iter() {
+            if !entry.status.state.finished()
+                && let Some(tree) = &entry.worktree
+            {
+                checkouts.push((
+                    tree.path.clone(),
+                    RunState {
+                        base_commit: Some(tree.base.clone()),
+                        ..RunState::default()
+                    },
+                    ConflictThread {
+                        id: thread.id.clone(),
+                        title: format!("{} · {worker}", thread.title),
+                    },
+                ));
+            }
+        }
+        checkouts
+    }
+
     /// Every worker of the run, for the view and for `harness.json`.
     pub fn all(&self) -> Vec<WorkerStatus> {
         self.table()
@@ -828,11 +1250,14 @@ impl Workers {
     }
 
     /// Spec 32: brings a finished builder's changes into the project's working tree.
-    pub fn accept(&self, id: &str) -> Result<Vec<String>, String> {
+    pub(crate) fn accept(&self, id: &str, from_queue_ui: bool) -> Result<Vec<String>, String> {
         let mut table = self.table();
         let entry = table
             .get_mut(id)
             .ok_or_else(|| format!("no worker `{id}` in this run"))?;
+        if entry.permit.is_some() != from_queue_ui {
+            return Err("Queued changes must be applied manually from the work queue.".into());
+        }
         if entry.status.role != Role::Builder {
             return Err(format!(
                 "{id} is a {}, and only a builder's changes can be accepted",
@@ -971,15 +1396,16 @@ impl Workers {
             .get(id)
             .map(|entry| (entry.task.clone(), entry.status.clone()))
             .ok_or_else(|| format!("no worker `{id}` in this run"))?;
-        let again = self.delegate_task(
+        if let Some(group) = &task.group {
+            group.check(id, &self.0.context)?;
+        }
+        let again = self.delegate_scoped(
             task.role.name(),
             &task.brief,
             task.title,
             task.group,
-            Pick {
-                provider: Some(previous.provider),
-                model: model.clone().or(previous.ran_on).or(previous.model),
-            },
+            Selection::retry(&previous, model.clone(), task.plan_revision),
+            None,
         )?;
         let on = model
             .or_else(|| again.model.clone())
@@ -1004,16 +1430,19 @@ impl Workers {
     }
 
     pub fn stop(&self, id: &str) -> Result<(), String> {
+        self.stop_or_finished(id).map(|_| ())
+    }
+
+    pub(crate) fn stop_or_finished(&self, id: &str) -> Result<WorkerState, String> {
         let mut table = self.table();
         let entry = table
             .get_mut(id)
             .ok_or_else(|| format!("no worker `{id}` in this run"))?;
-        if entry.status.state.finished() {
-            return Ok(());
+        if !entry.status.state.finished() {
+            entry.stop_asked.store(true, Ordering::Release);
+            entry.stop_signal.notify_one();
         }
-        entry.stop_asked = true;
-        entry.stop_signal.notify_one();
-        Ok(())
+        Ok(entry.status.state)
     }
 
     /// The MCP calls of the main agent that work on workers.
@@ -1072,7 +1501,7 @@ impl Workers {
             }
             "accept_worker" => {
                 let id = arguments["id"].as_str().unwrap_or_default();
-                match self.accept(id) {
+                match self.accept(id, false) {
                     Ok(files) if files.is_empty() => {
                         ToolOutcome::ok(format!("{id} changed no file"))
                     }
@@ -1164,7 +1593,7 @@ pub fn select_options(
     (values, Some(select.current_value.0.to_string()))
 }
 
-/// A probe or an explicit main-agent choice must not spend a turn on a different model.
+/// A probe or an explicit choice must not spend a turn on a different model.
 pub(crate) async fn confirm_model(
     agent: &AgentConnection,
     session: &acp::SessionId,
@@ -1205,9 +1634,15 @@ pub(crate) async fn choose_option(
     let Some(wanted) = wanted else {
         return (Some(current), false, None);
     };
-    let found = values_of(select).into_iter().find(|option| {
-        option.value.0.as_ref() == wanted || option.name.eq_ignore_ascii_case(wanted)
-    });
+    let values = values_of(select);
+    let found = values
+        .iter()
+        .find(|option| option.value.0.as_ref() == wanted)
+        .or_else(|| {
+            values
+                .iter()
+                .find(|option| option.name.eq_ignore_ascii_case(wanted))
+        });
     let Some(found) = found else {
         return (Some(current), false, None);
     };
@@ -1301,6 +1736,7 @@ impl Transcript {
             acp::SessionUpdate::Plan(plan) => {
                 self.flush();
                 (self.record)(ThreadEvent::Plan {
+                    plan_revision: None,
                     statuses: plan
                         .entries
                         .iter()
@@ -1475,6 +1911,7 @@ impl Gate for WorkerGate {
 
 /// A worker's MCP tools.
 struct WorkerTools {
+    permit: Option<crate::queue::Permit>,
     work_skill: PathBuf,
     record: Tagged,
     /// None when Lucas turned worker questions off.
@@ -1488,6 +1925,9 @@ const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice yo
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
         let outcome = match tool {
+            _ if self.permit.as_ref().is_some_and(|allowed| !allowed()) => {
+                ToolOutcome::refused("Queue approval expired.")
+            }
             "read_playbook" => {
                 let path = arguments["path"].as_str().unwrap_or_default();
                 match mcp::read_playbook(&self.work_skill, path) {
@@ -1572,44 +2012,91 @@ mod tests {
             worktrees: dir.path().join("worktrees"),
             mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
             record: Arc::new(|_, _| {}),
+            worker_plan: Arc::new(|_| Ok(None)),
+            check_group: Arc::new(|_| Ok(None)),
             asker: None,
         });
         workers.table().insert(
             "w1".into(),
-            Entry {
-                permit: None,
-                status: WorkerStatus {
-                    routing_reason: None,
-                    id: "w1".into(),
-                    role: Role::Builder,
-                    provider: "claude".into(),
-                    model: None,
-                    ran_on: None,
-                    model_set: false,
-                    state: WorkerState::Done,
-                    report: None,
-                    files: Vec::new(),
-                    input_tokens: 0,
-                    output_tokens: 0,
-                },
-                live: None,
-                process: None,
-                stop_asked: false,
-                stop_signal: Arc::new(Notify::new()),
-                worktree: None,
-                accepted: false,
-                task: Task {
-                    role: Role::Builder,
-                    brief: "b".into(),
-                    title: None,
-                    group: None,
-                },
-                messages: Vec::new(),
-                message_signal: Arc::new(Notify::new()),
-                stop_note: None,
-            },
+            test_entry("w1", Role::Builder, WorkerState::Done),
         );
         (dir, workers)
+    }
+
+    fn test_entry(id: &str, role: Role, state: WorkerState) -> Entry {
+        Entry {
+            admitted: false,
+            permit: None,
+            status: WorkerStatus {
+                routing_reason: None,
+                id: id.into(),
+                role,
+                provider: "claude".into(),
+                model: None,
+                ran_on: None,
+                model_set: false,
+                state,
+                report: None,
+                files: Vec::new(),
+                input_tokens: 0,
+                output_tokens: 0,
+            },
+            live: None,
+            process: None,
+            stop_asked: Arc::default(),
+            stop_signal: Arc::new(Notify::new()),
+            worktree: None,
+            accepted: false,
+            task: Task {
+                plan_revision: None,
+                role,
+                brief: "b".into(),
+                title: None,
+                group: None,
+            },
+            messages: Vec::new(),
+            message_signal: Arc::new(Notify::new()),
+            stop_note: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn waiting_reader_rechecks_project_limit_when_each_slot_opens() {
+        let (dir, workers) = workers(false).await;
+        let folder = dir.path().join(".harness");
+        std::fs::create_dir(&folder).unwrap();
+        let file = folder.join("settings.json");
+        std::fs::write(&file, r#"{"workers":{"maxParallel":2}}"#).unwrap();
+        for id in ["w1", "w2", "w3"] {
+            workers
+                .table()
+                .insert(id.into(), test_entry(id, Role::Reader, WorkerState::Queued));
+        }
+        for id in ["w1", "w2"] {
+            workers.admit(id, Role::Reader).await.unwrap();
+            workers.set_state(id, WorkerState::Running);
+        }
+        let waiting = workers.admit("w3", Role::Reader);
+        tokio::pin!(waiting);
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("reader started with both slots occupied"),
+            () = std::future::ready(()) => {}
+        }
+        std::fs::write(&file, r#"{"workers":{"maxParallel":1}}"#).unwrap();
+        workers.finish_now("w1", WorkerState::Done, String::new());
+        tokio::select! {
+            biased;
+            _ = &mut waiting => panic!("reader started while w2 occupied the only slot"),
+            () = std::future::ready(()) => {}
+        }
+        assert!(!workers.table()["w3"].admitted);
+        workers.finish_now("w2", WorkerState::Done, String::new());
+        tokio::time::timeout(Duration::from_secs(5), waiting)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(workers.table()["w3"].admitted);
     }
 
     #[tokio::test]

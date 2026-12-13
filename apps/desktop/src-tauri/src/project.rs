@@ -60,95 +60,90 @@ pub async fn project_context(
 ) -> Result<ProjectContext, String> {
     let workers = threads.project_workers(&id);
     let deps = threads.deps();
-    tauri::async_runtime::spawn_blocking(move || {
-        let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
-        let project = meta.project.as_deref().map(Path::new);
-        let settings = match &workers {
-            Some(active) => active.settings(),
-            None => settings::load_for_project(&deps.home.join("settings.json"), project)?,
-        };
-        let choices = session::with_pickers(
-            session::main_agent_choices(deps.probe.as_ref(), &deps.providers),
-            &settings.pickers,
-        );
-        let history = meta
-            .project
-            .as_deref()
-            .filter(|_| settings.workers.recommendation_samples > 0)
-            .and_then(|path| {
-                harness_core::recommendations::History::load(&deps.store(), path).ok()
-            });
-        let available_providers = choices
-            .iter()
-            .filter(|choice| {
-                choice.available && settings::check_provider(&settings, &choice.provider).is_ok()
-            })
-            .map(|choice| choice.provider.clone())
-            .collect();
-        let overrides = workers
-            .as_ref()
-            .map(harness_core::workers::Workers::overrides)
-            .unwrap_or_default();
-        let routes = Role::ALL
-            .into_iter()
-            .map(|role| {
-                let (assignment, reason) = if let Some(active) = &workers {
-                    match active.route(role) {
-                        Ok((assignment, reason)) => (Some(assignment), reason),
-                        Err(reason) => (None, reason),
-                    }
-                } else {
-                    let configured = settings::role_assignment(&settings, role, &meta.provider);
-                    match settings::check_provider(&settings, &configured.provider) {
-                        Ok(()) => (
-                            Some(configured),
-                            "Configured default. Rechecked when the session opens.".into(),
-                        ),
-                        Err(reason) => (None, reason),
-                    }
-                };
-                let recommendation = assignment.as_ref().and_then(|route| {
-                    if route.model.is_some() || overrides.contains_key(role.name()) {
-                        return None;
-                    }
-                    let choice = choices
-                        .iter()
-                        .find(|c| c.available && c.provider == route.provider)?;
-                    settings::check_provider(&settings, &choice.provider).ok()?;
-                    let models = choice
-                        .models
-                        .iter()
-                        .map(|model| model.id.as_str())
-                        .collect::<Vec<_>>();
-                    history.as_ref()?.recommend(
-                        role,
-                        &choice.provider,
-                        &models,
-                        settings.workers.recommendation_samples,
-                    )
-                });
-                ProjectRoute {
-                    recommendation,
-                    role,
-                    assignment,
-                    reason,
-                    override_provider: overrides.get(role.name()).cloned(),
-                }
-            })
-            .collect();
-        Ok(ProjectContext {
-            allowed_providers: settings.roles.allowed_providers,
-            available_providers,
-            routes,
-            can_override: workers.is_some(),
-            checks: settings.checks.commands,
-            guidance: project
-                .map(|folder| guidance(folder, settings.threads.handover_chars))
-                .unwrap_or_default(),
+    tauri::async_runtime::spawn_blocking(move || read_context(&deps, &id, workers.as_ref()))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn read_context(
+    deps: &session::SessionDeps,
+    id: &str,
+    workers: Option<&harness_core::workers::Workers>,
+) -> Result<ProjectContext, String> {
+    let meta = deps.store().meta(id).map_err(|error| error.to_string())?;
+    let project = meta.project.as_deref().map(Path::new);
+    let settings = settings::load_for_project(&deps.home.join("settings.json"), project)?;
+    let choices = session::worker_choices(deps.probe.as_ref(), &deps.providers, &settings.pickers);
+    let history = meta
+        .project
+        .as_deref()
+        .filter(|_| settings.workers.recommendation_samples > 0)
+        .and_then(|path| harness_core::recommendations::History::load(&deps.store(), path).ok());
+    let available_providers = choices
+        .iter()
+        .filter(|choice| {
+            choice.available && settings::check_provider(&settings, &choice.provider).is_ok()
         })
+        .map(|choice| choice.provider.clone())
+        .collect();
+    let overrides = workers
+        .map(harness_core::workers::Workers::overrides)
+        .unwrap_or_default();
+    let routes = Role::ALL
+        .into_iter()
+        .map(|role| {
+            let route = match workers {
+                Some(active) => active.route_with_settings(role, &settings),
+                None => Ok((
+                    settings::role_assignment(&settings, role, &meta.provider),
+                    "Configured default. Rechecked when the session opens.".into(),
+                )),
+            };
+            let (assignment, reason) = match route.and_then(|(assignment, reason)| {
+                settings::check_provider(&settings, &assignment.provider)?;
+                Ok((assignment, reason))
+            }) {
+                Ok((assignment, reason)) => (Some(assignment), reason),
+                Err(reason) => (None, reason),
+            };
+            let recommendation = assignment.as_ref().and_then(|route| {
+                if route.model.is_some() || overrides.contains_key(role.name()) {
+                    return None;
+                }
+                let choice = choices
+                    .iter()
+                    .find(|c| c.available && c.provider == route.provider)?;
+                let models = choice
+                    .models
+                    .iter()
+                    .map(|model| model.id.as_str())
+                    .collect::<Vec<_>>();
+                history.as_ref()?.recommend(
+                    role,
+                    &choice.provider,
+                    &models,
+                    settings.workers.recommendation_samples,
+                )
+            });
+            ProjectRoute {
+                recommendation,
+                role,
+                assignment,
+                reason,
+                override_provider: overrides.get(role.name()).cloned(),
+            }
+        })
+        .collect();
+    Ok(ProjectContext {
+        allowed_providers: settings.roles.allowed_providers,
+        available_providers,
+        routes,
+        can_override: workers.is_some(),
+        checks: settings.checks.commands,
+        guidance: project
+            .map(|folder| guidance(folder, settings.threads.handover_chars))
+            .unwrap_or_default(),
     })
-    .await
-    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -161,13 +156,185 @@ pub fn override_route(
     threads
         .project_workers(&id)
         .ok_or("This session is no longer open. Reopen it before assigning workers.")?
-        .override_provider(role.name(), provider)
+        .override_provider(role.name(), provider)?;
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    #[tokio::test]
+    async fn live_recommendations_follow_project_provider_restrictions() {
+        use harness_contracts::{
+            CapabilityMatrix, CheckId, CheckResult, CheckStatus, ModelOption, ProviderDefinition,
+            ProviderReport, ProviderStatus, Settings, ThreadEvent, WorkerState,
+        };
+        use harness_core::mcp::McpServer;
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let project = temp.path().join("project");
+        fs::create_dir_all(project.join(".harness")).unwrap();
+        let policy = project.join(".harness/settings.json");
+        fs::write(&policy, r#"{"workers":{"recommendationSamples":1}}"#).unwrap();
+        let work = temp.path().join("skills/work");
+        fs::create_dir_all(&work).unwrap();
+        fs::write(work.join("SKILL.md"), "# Work").unwrap();
+        let mut settings = Settings::default();
+        settings.agent_os.path = Some(temp.path().display().to_string());
+        let provider = ProviderDefinition {
+            id: "fake".into(),
+            command: "unused".into(),
+            args: vec![],
+            env: Default::default(),
+            login_hint: None,
+        };
+        let report = ProviderReport {
+            provider: provider.id.clone(),
+            command: String::new(),
+            status: ProviderStatus::Ready,
+            status_detail: String::new(),
+            agent: None,
+            protocol_version: Some(1),
+            load_session: true,
+            modes: vec!["default".into()],
+            gate_mode: Some("default".into()),
+            models: ["a", "b"]
+                .into_iter()
+                .map(|name| ModelOption {
+                    id: name.into(),
+                    name: name.into(),
+                })
+                .collect(),
+            default_model: None,
+            thought_levels: vec![],
+            default_thought_level: None,
+            checks: vec![CheckResult {
+                id: CheckId::McpTool,
+                title: CheckId::McpTool.title().into(),
+                status: CheckStatus::Pass,
+                detail: String::new(),
+                ms: None,
+            }],
+            peak_memory_bytes: None,
+            cpu_time_ms: None,
+        };
+        let deps = session::SessionDeps {
+            home,
+            mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
+            settings,
+            providers: vec![provider],
+            probe: Some(CapabilityMatrix {
+                date: String::new(),
+                os: String::new(),
+                harness_version: String::new(),
+                providers: vec![report],
+            }),
+            notify: None,
+            live: None,
+        };
+        let mut thread = deps
+            .store()
+            .create("Routing", "fake", project.to_str())
+            .unwrap();
+        for (model, state) in [("a", WorkerState::Done), ("b", WorkerState::Failed)] {
+            thread
+                .append(ThreadEvent::WorkerStarted {
+                    worker: model.into(),
+                    role: Role::Reader,
+                    provider: "fake".into(),
+                    model: Some(model.into()),
+                    model_set: true,
+                })
+                .unwrap();
+            thread
+                .append(ThreadEvent::WorkerFinished {
+                    worker: model.into(),
+                    state,
+                    files: vec![],
+                    report: String::new(),
+                })
+                .unwrap();
+        }
+        let id = thread.meta().id.clone();
+        drop(thread);
+        let session = session::ThreadSession::open(deps.clone(), &id).unwrap();
+        let read = || read_context(&deps, &id, Some(session.workers())).unwrap();
+        let read_reader = || {
+            read()
+                .routes
+                .into_iter()
+                .find(|r| r.role == Role::Reader)
+                .unwrap()
+        };
+        let reader = read_reader();
+        assert_eq!(reader.recommendation.as_ref().unwrap().model, "a");
+        let keep = |models: &[&str]| {
+            fs::write(
+                &policy,
+                serde_json::json!({
+                    "workers":{"recommendationSamples":1},"pickers":{"fake":{"models":models}}
+                })
+                .to_string(),
+            )
+            .unwrap()
+        };
+        keep(&["gone"]);
+        for context in [read(), read_context(&deps, &id, None).unwrap()] {
+            let reader = context
+                .routes
+                .iter()
+                .find(|r| r.role == Role::Reader)
+                .unwrap();
+            assert!(
+                reader.recommendation.is_none(),
+                "recommendation: {:?}",
+                reader.recommendation
+            );
+            assert!(context.available_providers.is_empty());
+        }
+        keep(&["gone", "b"]);
+        assert!(read_reader().recommendation.is_none());
+        keep(&["gone", "a", "b"]);
+        assert_eq!(read_reader().recommendation.unwrap().model, "a");
+        keep(&[]);
+        assert_eq!(read_reader().recommendation.unwrap().model, "a");
+        fs::write(
+            &policy,
+            r#"{"workers":{"recommendationSamples":1},"roles":{"reader":{"model":"b"}}}"#,
+        )
+        .unwrap();
+        let reader = read_reader();
+        assert!(
+            reader.recommendation.is_none(),
+            "{:?}",
+            reader.recommendation
+        );
+        assert_eq!(
+            reader.assignment.as_ref().unwrap().model.as_deref(),
+            Some("b")
+        );
+        fs::write(&policy, r#"{"workers":{"recommendationSamples":1}}"#).unwrap();
+        assert_eq!(read_reader().recommendation.unwrap().model, "a");
+        fs::write(
+            &policy,
+            r#"{"workers":{"recommendationSamples":1},"roles":{"allowedProviders":["other"]}}"#,
+        )
+        .unwrap();
+        let after = read();
+        assert!(after.available_providers.is_empty());
+        assert!(
+            after
+                .routes
+                .iter()
+                .all(|route| route.assignment.is_none() && route.recommendation.is_none())
+        );
+        session.close().await;
+    }
 
     #[test]
     fn project_guidance_is_bounded_and_skips_duplicate_policy() {

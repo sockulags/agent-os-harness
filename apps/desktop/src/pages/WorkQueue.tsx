@@ -31,6 +31,7 @@ export function WorkQueue({ id, load }: { id: string; load: NonNullable<Api["wor
     }
   }
 
+  const pending = view?.jobs.some(job => job.state === "done" && job.task.role === "builder");
   const update = (index: number, patch: Partial<QueueTask>) =>
     setTasks(items => items.map((item, i) => index === i ? { ...item, ...patch } : item));
 
@@ -47,12 +48,24 @@ export function WorkQueue({ id, load }: { id: string; load: NonNullable<Api["wor
           {view.jobs.map((job, i) => (
             <li key={i} className="break-words rounded-lg bg-muted/50 p-2">
               <strong>{i + 1} · {job.state} {job.worker}</strong> · {job.task.brief}
+              {view.state !== "running" && job.state === "done" && job.task.role === "builder" && job.worker && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => job.worker && void act({ kind: "accept", token: view.token, worker: job.worker })}>
+                    Apply changes from {job.worker}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => job.worker && void act({ kind: "decline", token: view.token, worker: job.worker })}>
+                    Decline {job.worker}
+                  </Button>
+                </div>
+              )}
               {job.error && <p className="text-destructive">{job.error}</p>}
             </li>
           ))}
         </ol>
         {view.state === "running" ? (
           <Button size="sm" variant="destructive" onClick={() => void act({ kind: "revoke", token: view.token })}>Revoke and stop</Button>
+        ) : pending ? (
+          <p>Apply or decline each finished builder before starting a new queue.</p>
         ) : (
           <form className="space-y-3" onSubmit={event => {
             event.preventDefault();

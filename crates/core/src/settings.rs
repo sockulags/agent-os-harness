@@ -32,10 +32,39 @@ pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Setting
 /// `base` with the project's `.harness/settings.json` laid over it key by key.
 pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> {
     let local = project.join(".harness").join("settings.json");
+    merge_project(base, project, &local, read_value(&local)?)
+}
+
+pub(crate) struct WorkerSettings {
+    pub settings: Settings,
+    pub project_model: bool,
+}
+
+pub(crate) fn worker_settings(
+    global: &Path,
+    project: &Path,
+    role: Role,
+) -> Result<WorkerSettings, String> {
+    let local = project.join(".harness").join("settings.json");
+    let values = read_value(&local)?;
+    let project_model = values["roles"][role.name()]["model"].is_string();
+    let settings = merge_project(&load_from(global)?, project, &local, values)?;
+    Ok(WorkerSettings {
+        settings,
+        project_model,
+    })
+}
+
+fn merge_project(
+    base: &Settings,
+    project: &Path,
+    local: &Path,
+    values: Value,
+) -> Result<Settings, String> {
     let mut merged = serde_json::to_value(base)
         .map_err(|error| format!("could not encode the settings: {error}"))?;
-    overlay(&mut merged, read_value(&local)?);
-    let mut effective = parse(merged, &local)?;
+    overlay(&mut merged, values);
+    let mut effective = parse(merged, local)?;
     // A project may narrow the account's list, never widen it or clear it with null.
     let inherited = crate::worktree::thread_providers(project)?;
     for global in [base.roles.allowed_providers.as_ref(), inherited.as_ref()]

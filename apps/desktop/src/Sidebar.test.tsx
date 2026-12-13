@@ -93,6 +93,35 @@ describe("sidebar (spec 61)", () => {
     await waitFor(() => expect(panel.queryByText("Shared contract")).toBeNull());
   });
 
+  it("rescans when one of two builders in the same thread finishes", async () => {
+    const listeners = new Set<(id: string) => void>();
+    let ids = ["w1", "w2"];
+    const client = api({
+      listThreads: async () => [{
+        meta: SAMPLE_META, status: "running", questions: 0, lastActivity: SAMPLE_META.createdAt, older: false,
+        activeWorkers: ids.map(id => ({ id, title: null, provider: "codex", model: null, state: "running" })),
+      }],
+      conflicts: async () => ids.length === 2 ? [{
+        contract: true, path: "shared.proto", threads: ids.map(id => ({ id: SAMPLE_META.id, title: "Build · " + id })),
+      }] : [],
+      onThreadChanged: listener => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    render(<App api={client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByRole("button", { name: "Build · w1" })).toBeTruthy();
+    expect(panel.getByRole("button", { name: "Build · w2" })).toBeTruthy();
+    await act(async () => {
+      ids = ["w2"];
+      listeners.forEach(listener => listener(SAMPLE_META.id));
+    });
+    expect(await panel.findByText("No overlapping files detected")).toBeTruthy();
+    expect(panel.queryByText("shared.proto")).toBeNull();
+  });
+
   it("opens a project from Mission Control without loading other transcripts", async () => {
     const threadView = vi.fn(async () => SAMPLE_THREAD);
     const rows = [...SAMPLE_ROWS, { status: "running" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false, meta: { ...SAMPLE_META, id: "scratch", project: null, title: "Scratch task" } }];

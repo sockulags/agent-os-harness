@@ -189,7 +189,20 @@ fn evidence(project: &Path, run: &str, review: &mut ThreadReview) {
             serde_json::from_str::<RunRecord>(&json).map_err(|e| format!("harness.json: {e}"))
         }) {
             Ok(record) if record.run == run => {
+                let prefix = format!("{EVIDENCE}/{run}/");
                 for check in record.checks {
+                    let artifacts = match check.log.strip_prefix(&prefix) {
+                        Some(path) => vec![ReviewArtifact {
+                            path: path.to_owned(),
+                            side: EvidenceSide::Log,
+                        }],
+                        None => {
+                            review
+                                .warnings
+                                .push(format!("The log for {} is outside this run.", check.name));
+                            Vec::new()
+                        }
+                    };
                     let verdict = match check.exit_code {
                         Some(0) => "VERIFIED",
                         Some(_) => "NOT VERIFIED",
@@ -202,10 +215,7 @@ fn evidence(project: &Path, run: &str, review: &mut ThreadReview) {
                             Some(code) => format!("{} (exit {code})", check.command),
                             None => check.command,
                         },
-                        artifacts: vec![ReviewArtifact {
-                            path: check.log,
-                            side: EvidenceSide::Log,
-                        }],
+                        artifacts,
                     });
                 }
             }
@@ -338,11 +348,18 @@ fn changes(
         project,
         &["ls-files", "--others", "--exclude-standard", "-z"],
     )?;
+    append_untracked(review, &untracked, truncated)
+}
+
+fn append_untracked(
+    review: &mut ThreadReview,
+    untracked: &str,
+    truncated: bool,
+) -> Result<(), String> {
     if truncated {
-        review
-            .warnings
-            .push("Too many untracked files to list.".into());
-    } else if !untracked.is_empty() {
+        return Err("The untracked file list is too large. The scan is incomplete.".into());
+    }
+    if !untracked.is_empty() {
         review
             .warnings
             .push("Untracked files are listed by name only.".into());
@@ -455,6 +472,15 @@ mod tests {
     use crate::worktree::git;
 
     #[test]
+    fn truncated_untracked_paths_cannot_produce_a_clean_scan() {
+        let mut review = ThreadReview::default();
+        assert!(append_untracked(&mut review, "contracts/incomplete", true).is_err());
+        assert!(review.files.is_empty());
+        append_untracked(&mut review, "contracts/shared.schema.json\0", false).unwrap();
+        assert_eq!(review.files, ["contracts/shared.schema.json"]);
+    }
+
+    #[test]
     fn conflict_scan_compares_worktrees_but_not_unrelated_repositories() {
         let temp = tempfile::tempdir().unwrap();
         let init = |name| {
@@ -547,6 +573,7 @@ mod tests {
         let mut thread = store.create("Review", "test", project.to_str()).unwrap();
         thread
             .append(ThreadEvent::Card {
+                plan_revision: None,
                 id: "1".into(),
                 question: "Which?".into(),
                 options: vec![],
@@ -613,6 +640,58 @@ mod tests {
         assert!(full.diff.contains("+after"));
         assert!(!full.diff.contains("not staged"));
         assert!(git(&project, &["diff", "--cached"]).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn generated_check_log_opens_only_in_its_own_run() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = temp.path().join("project");
+        let store = ThreadStore::new(temp.path().join("threads"));
+        let thread = store.create("Review", "test", project.to_str()).unwrap();
+        let id = &thread.meta().id;
+        let dir = project.join(EVIDENCE).join("r1");
+        let mut settings = harness_contracts::ChecksSettings::default();
+        settings
+            .commands
+            .insert("pass".into(), "echo all good".into());
+        let checks = crate::checks::Checks::new(
+            settings,
+            project.clone(),
+            std::time::Duration::from_secs(30),
+        );
+        let result = checks.run("pass", &dir).await;
+        assert!(!result.is_error, "{}", result.text);
+        let mut record = RunRecord {
+            run: "r1".into(),
+            main_provider: "test".into(),
+            workers: vec![],
+            checks: checks.all(),
+        };
+        let save = |record: &RunRecord| {
+            std::fs::write(
+                dir.join("harness.json"),
+                serde_json::to_vec(record).unwrap(),
+            )
+            .unwrap();
+        };
+        save(&record);
+        let state = RunState {
+            run: Some("r1".into()),
+            ..Default::default()
+        };
+        let review = thread_review(&store, id, Some(state.clone()), false).unwrap();
+        let log = &review.claims[0].artifacts[0];
+        assert_eq!(log.side, EvidenceSide::Log);
+        let read = |path: &str| review_artifact(&store, id, Some(state.clone()), "r1", path);
+        let content = read(&log.path).unwrap();
+        assert_eq!(log.path, "checks/1-pass.log");
+        assert!(matches!(content, ArtifactPreview::Text(text) if text.trim() == "all good"));
+        assert!(read(&record.checks[0].log).is_err());
+        record.checks[0].log = ".agent-os/evidence/r10/checks/1-pass.log".into();
+        save(&record);
+        let mismatched = thread_review(&store, id, Some(state.clone()), false).unwrap();
+        assert!(mismatched.claims[0].artifacts.is_empty());
+        assert!(read(&log.path).is_err());
     }
 
     #[test]

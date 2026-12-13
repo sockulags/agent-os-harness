@@ -115,8 +115,11 @@ interface StepProps extends Steering {
 }
 
 /** Spec 71: Run again, on the same model or another the provider offers. */
-function RunAgain({ worker, models, onRestart }: { worker: WorkerRow; models?: MainAgentChoice[]; onRestart(worker: string, model: string | null): void }) {
-  const offered = models?.find((choice) => choice.provider === worker.provider)?.models ?? [];
+function RunAgain({ worker, onRestart }: { worker: WorkerRow; onRestart(worker: string, model: string | null): void }) {
+  const provider = worker.restartProvider ?? worker.provider;
+  const switched = provider !== worker.provider;
+  const offered = worker.restartModels.filter(model => switched || model.id !== worker.model);
+  if (!worker.canRestart && offered.length === 0) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Run ${worker.id} again`} />}>
@@ -126,20 +129,22 @@ function RunAgain({ worker, models, onRestart }: { worker: WorkerRow; models?: M
       <DropdownMenuContent align="end" className="w-auto min-w-48">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Run this task again{worker.state === "running" ? "; this one stops" : ""}</DropdownMenuLabel>
-          <DropdownMenuItem onClick={() => onRestart(worker.id, null)}>Same model</DropdownMenuItem>
+          {worker.canRestart && (
+            <DropdownMenuItem onClick={() => onRestart(worker.id, null)}>
+              {switched ? `Run on ${providerName(provider)}` : "Same model"}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         {offered.length > 0 && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLabel>On another model</DropdownMenuLabel>
-              {offered
-                .filter((model) => model.id !== worker.model)
-                .map((model) => (
-                  <DropdownMenuItem key={model.id} onClick={() => onRestart(worker.id, model.id)}>
-                    {model.name}
-                  </DropdownMenuItem>
-                ))}
+              {offered.map((model) => (
+                <DropdownMenuItem key={model.id} onClick={() => onRestart(worker.id, model.id)}>
+                  {model.name}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuGroup>
           </>
         )}
@@ -217,7 +222,7 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
                   Message
                 </Button>
               )}
-              {worker.state !== "queued" && onRestart && <RunAgain worker={worker} models={models} onRestart={onRestart} />}
+              {onRestart && <RunAgain worker={worker} onRestart={onRestart} />}
               {live && (
                 <Button variant="ghost" size="xs" className="h-5 px-1.5 text-muted-foreground" aria-label={`Stop ${label}`} onClick={onStop}>
                   Stop

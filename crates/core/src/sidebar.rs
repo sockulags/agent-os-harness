@@ -22,10 +22,11 @@ pub fn fold_before(now: SystemTime, hours: u64) -> String {
 pub fn row(
     meta: ThreadMeta,
     entries: &[LedgerEntry],
+    plan_revision: u64,
     running: bool,
     fold_before: &str,
 ) -> ThreadRow {
-    let decisions = open_questions(entries);
+    let decisions = open_questions(entries, plan_revision);
     let questions = u32::try_from(decisions.len()).unwrap_or(u32::MAX);
     let status = if questions > 0 {
         ThreadStatus::Waiting
@@ -100,7 +101,10 @@ fn active_workers(entries: &[LedgerEntry]) -> Vec<ActiveWorker> {
 }
 
 /// A normal turn may end while its question waits for a late reply.
-fn open_questions(entries: &[LedgerEntry]) -> Vec<PendingDecision> {
+fn open_questions(entries: &[LedgerEntry], plan_revision: u64) -> Vec<PendingDecision> {
+    let current_plan = std::cell::LazyCell::new(|| {
+        crate::run_gate::PlanReplay::read(entries, plan_revision).pending
+    });
     let mut answered = HashSet::new();
     let mut cancelled = false;
     let mut open = Vec::new();
@@ -116,7 +120,11 @@ fn open_questions(entries: &[LedgerEntry]) -> Vec<PendingDecision> {
                 options,
                 recommended,
                 steps,
-            } if !cancelled && !answered.contains(id) => {
+                ..
+            } if !cancelled
+                && !answered.contains(id)
+                && (steps.is_empty() || *current_plan == Some(id.as_str())) =>
+            {
                 let review_in_thread = !steps.is_empty() || options == &["Allow", "Refuse"];
                 open.push(PendingDecision {
                     id: id.clone(),
@@ -196,6 +204,7 @@ mod tests {
 
     fn card(id: &str) -> ThreadEvent {
         ThreadEvent::Card {
+            plan_revision: None,
             id: id.into(),
             question: "?".into(),
             options: vec![],
@@ -223,7 +232,7 @@ mod tests {
             ),
             at(2, T, card("q")),
         ];
-        let waiting = row(meta("t"), &entries, true, "");
+        let waiting = row(meta("t"), &entries, 0, true, "");
         assert_eq!(waiting.status, ThreadStatus::Waiting);
         assert_eq!(
             waiting.active_workers.unwrap()[0].state,
@@ -240,10 +249,16 @@ mod tests {
                 model_set: true,
             },
         ));
-        let workers = row(meta("t"), &entries, true, "").active_workers.unwrap();
+        let workers = row(meta("t"), &entries, 0, true, "")
+            .active_workers
+            .unwrap();
         assert_eq!(workers[0].title.as_deref(), Some("Build"));
         assert_eq!(workers[0].state, WorkerState::Running);
-        assert!(row(meta("t"), &entries, false, "").active_workers.is_none());
+        assert!(
+            row(meta("t"), &entries, 0, false, "")
+                .active_workers
+                .is_none()
+        );
         entries.push(at(
             4,
             T,
@@ -255,7 +270,7 @@ mod tests {
             },
         ));
         assert!(
-            row(meta("t"), &entries, true, "")
+            row(meta("t"), &entries, 0, true, "")
                 .active_workers
                 .unwrap()
                 .is_empty()
@@ -285,7 +300,7 @@ mod tests {
                 },
             ),
         ];
-        let row = row(meta("t"), &entries, true, "2026-12-08T11:00:00.000Z");
+        let row = row(meta("t"), &entries, 0, true, "2026-12-08T11:00:00.000Z");
         assert_eq!((row.status, row.questions), (ThreadStatus::Waiting, 1));
         assert_eq!(row.decisions.unwrap()[0].id, "b");
     }
@@ -293,6 +308,7 @@ mod tests {
     #[test]
     fn only_ordinary_questions_can_be_answered_in_the_inbox() {
         let make = |id: &str, options: Vec<String>, steps: Vec<String>| ThreadEvent::Card {
+            plan_revision: (!steps.is_empty()).then_some(1),
             id: id.into(),
             question: id.into(),
             recommended: options.first().cloned(),
@@ -300,6 +316,15 @@ mod tests {
             steps,
         };
         let entries = [
+            at(
+                2,
+                T,
+                ThreadEvent::Plan {
+                    plan_revision: Some(1),
+                    entries: vec!["Build".into()],
+                    statuses: vec![],
+                },
+            ),
             at(3, T, make("choose", vec!["Compact".into()], vec![])),
             at(
                 4,
@@ -312,7 +337,7 @@ mod tests {
                 make("plan", vec!["Run it".into()], vec!["Build".into()]),
             ),
         ];
-        let decisions = open_questions(&entries);
+        let decisions = open_questions(&entries, 0);
         assert_eq!(decisions.len(), 3);
         assert_eq!(decisions[0].recommended.as_deref(), Some("Compact"));
         assert!(!decisions[0].review_in_thread);
@@ -336,7 +361,7 @@ mod tests {
             at(3, T, end("end_turn")),
             at(4, T, reply("dismissed", crate::session::DISMISSED)),
         ];
-        let waiting = row(meta("t"), &entries, false, "");
+        let waiting = row(meta("t"), &entries, 0, false, "");
         assert_eq!(
             (waiting.status, waiting.questions),
             (ThreadStatus::Waiting, 1)
@@ -345,12 +370,12 @@ mod tests {
 
         entries.push(at(5, T, card("cancelled")));
         entries.push(at(6, T, end("cancelled")));
-        let remaining = open_questions(&entries);
+        let remaining = open_questions(&entries, 0);
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, "waiting");
 
         entries.push(at(7, T, reply("waiting", "Compact")));
-        let done = row(meta("t"), &entries, false, "");
+        let done = row(meta("t"), &entries, 0, false, "");
         assert_eq!((done.status, done.questions), (ThreadStatus::Done, 0));
         assert!(done.decisions.is_none());
     }
@@ -385,7 +410,7 @@ mod tests {
                 },
             ),
         ];
-        let waiting = row(meta("t"), &entries, false, "");
+        let waiting = row(meta("t"), &entries, 0, false, "");
         assert_eq!(
             (waiting.status, waiting.questions),
             (ThreadStatus::Waiting, 1)
@@ -406,7 +431,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            row(meta("t"), &entries, false, "").status,
+            row(meta("t"), &entries, 0, false, "").status,
             ThreadStatus::Done
         );
     }
@@ -431,11 +456,11 @@ mod tests {
             ),
         ];
         assert_eq!(
-            row(meta("t"), &entries, false, "").status,
+            row(meta("t"), &entries, 0, false, "").status,
             ThreadStatus::Stuck
         );
         assert_eq!(
-            row(meta("t"), &entries, true, "").status,
+            row(meta("t"), &entries, 0, true, "").status,
             ThreadStatus::Running
         );
         entries.push(at(
@@ -447,7 +472,7 @@ mod tests {
             },
         ));
         assert_eq!(
-            row(meta("t"), &entries, false, "").status,
+            row(meta("t"), &entries, 0, false, "").status,
             ThreadStatus::Done
         );
     }
@@ -467,6 +492,7 @@ mod tests {
                     attachments: Vec::new(),
                 },
             )],
+            0,
             false,
             &before,
         );
@@ -480,24 +506,26 @@ mod tests {
                     attachments: Vec::new(),
                 },
             )],
+            0,
             false,
             &before,
         );
         assert!(old.older);
         assert!(!new.older);
         assert_eq!(
-            row(meta("t"), &[], false, &before).last_activity,
+            row(meta("t"), &[], 0, false, &before).last_activity,
             "2026-12-09T10:00:00.000Z"
         );
     }
 
     #[test]
     fn pinned_first_then_latest_and_archived_left_out() {
-        let mut pinned = row(meta("p"), &[], false, "");
+        let mut pinned = row(meta("p"), &[], 0, false, "");
         pinned.meta.pinned = true;
         let mut archived = row(
             meta("a"),
             &[at(1, "2026-12-09T23:00:00.000Z", card("x"))],
+            0,
             false,
             "",
         );
@@ -512,6 +540,7 @@ mod tests {
                     attachments: Vec::new(),
                 },
             )],
+            0,
             false,
             "",
         );

@@ -116,6 +116,13 @@ impl Controls {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct RowKey {
+    length: u64,
+    running: bool,
+    plan_revision: u64,
+}
+
 pub struct Threads {
     deps: Mutex<SessionDeps>,
     probing: tokio::sync::Mutex<()>,
@@ -127,9 +134,7 @@ pub struct Threads {
     queued: Arc<Queues>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
-    /// Sidebar rows by thread, with the ledger size and running flag they were built from. A
-    /// ledger only grows, so only threads that changed are read again.
-    rows: Mutex<HashMap<String, (u64, bool, ThreadRow)>>,
+    rows: Mutex<HashMap<String, (RowKey, ThreadRow)>>,
     /// Spec 69: each thread's status as last seen, so a notification marks a change.
     notices: Mutex<HashMap<String, ThreadStatus>>,
 }
@@ -253,6 +258,30 @@ impl Threads {
         self.sessions().values().cloned().collect()
     }
 
+    fn check_session_change(&self, id: &str) -> Result<(), String> {
+        if let Some(controls) = self.controls(id) {
+            controls.work_queue.check_session_change()?;
+            if controls.active() {
+                return Err("Wait for this thread and its workers to finish.".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn sidebar_revision(
+        &self,
+        store: &harness_core::ledger::ThreadStore,
+        id: &str,
+    ) -> Result<u64, String> {
+        if let Some(controls) = self.controls(id) {
+            return Ok(controls.hub.plan_revision());
+        }
+        store
+            .run_state(id)
+            .map(|state| state.map_or(0, |run| run.plan_revision))
+            .map_err(|error| error.to_string())
+    }
+
     fn running(&self, id: &str) -> bool {
         self.controls(id).is_some_and(|c| c.active())
     }
@@ -288,9 +317,7 @@ impl Threads {
 
     async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
         let controls = Arc::new(Controls {
-            work_queue: Arc::new(harness_core::queue::Queue::new(
-                session.workers().settings().workers.max_parallel,
-            )),
+            work_queue: session.hub().work_queue(),
             directory: session.directory().to_owned(),
             scheduled: AtomicBool::new(false),
             id: session.id(),
@@ -478,6 +505,10 @@ pub fn default_trust(threads: Shared<'_>) -> Trust {
 /// Spec 61: the sidebar's rows, pinned first, then the latest activity first.
 #[tauri::command]
 pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
+    thread_rows(&threads)
+}
+
+fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
     let deps = threads.deps();
     let store = deps.store();
     let fold_before = sidebar::fold_before(
@@ -491,23 +522,23 @@ pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut rows = Vec::with_capacity(metas.len());
     for meta in metas {
-        let is_running = threads.running(&meta.id);
-        let length = store.ledger_len(&meta.id).unwrap_or(0);
+        let key = RowKey {
+            length: store.ledger_len(&meta.id).unwrap_or(0),
+            running: threads.running(&meta.id),
+            plan_revision: threads.sidebar_revision(&store, &meta.id)?,
+        };
         let row = match cache.get(&meta.id) {
-            Some((cached_length, cached_running, row))
-                if *cached_length == length && *cached_running == is_running =>
-            {
-                ThreadRow {
-                    older: row.status == ThreadStatus::Done
-                        && row.last_activity.as_str() < fold_before.as_str(),
-                    meta,
-                    ..row.clone()
-                }
-            }
+            Some((cached, row)) if *cached == key => ThreadRow {
+                older: row.status == ThreadStatus::Done
+                    && row.last_activity.as_str() < fold_before.as_str(),
+                meta,
+                ..row.clone()
+            },
             _ => {
                 let entries = store.entries(&meta.id).unwrap_or_default();
-                let row = sidebar::row(meta, &entries, is_running, &fold_before);
-                cache.insert(row.meta.id.clone(), (length, is_running, row.clone()));
+                let row =
+                    sidebar::row(meta, &entries, key.plan_revision, key.running, &fold_before);
+                cache.insert(row.meta.id.clone(), (key, row.clone()));
                 row
             }
         };
@@ -743,12 +774,26 @@ pub async fn work_queue(
         .controls(&id)
         .ok_or("Open the agent session before planning queued work.")?;
     match action {
-        QueueAction::Show => Ok(controls.work_queue.view()),
+        QueueAction::Show => controls
+            .work_queue
+            .current_view(&controls.workers, &controls.hub),
+        QueueAction::Decline { token, worker } => {
+            controls.work_queue.decline_builder(&token, &worker)
+        }
+        QueueAction::Accept { token, worker } => {
+            if controls.active() {
+                return Err("Wait for the thread to finish before applying changes.".into());
+            }
+            threads.admit_existing(&id)?;
+            controls
+                .work_queue
+                .accept_builder(&token, &worker, &controls.workers, &controls.hub)
+        }
         QueueAction::Revoke { token } => {
             controls
                 .work_queue
                 .revoke(&controls.workers, Some(&token))?;
-            Ok(controls.work_queue.view())
+            Ok(controls.work_queue.view(&controls.hub))
         }
         QueueAction::Start { .. } => {
             threads.check_hold(&id)?;
@@ -777,6 +822,16 @@ pub async fn checkpoints(
     } else {
         None
     };
+    let active = if writing {
+        threads
+            .all()
+            .into_iter()
+            .filter(|c| c.active())
+            .map(|c| c.directory.clone())
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     if writing && threads.running(&id) {
         return Err("Pause the thread before changing checkpoints.".into());
     }
@@ -784,7 +839,7 @@ pub async fn checkpoints(
     tauri::async_runtime::spawn_blocking(move || {
         let meta = deps.store().meta(&id).map_err(|e| e.to_string())?;
         let root = PathBuf::from(meta.project.ok_or("No project checkout.")?);
-        harness_core::checkpoints::handle(&deps.home, &root, &id, action)
+        harness_core::checkpoints::handle(&deps.home, &root, &id, &active, action)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -804,9 +859,8 @@ pub async fn conflicts(
         let mut projects = Vec::new();
         for control in active {
             let meta = store.meta(&control.id).map_err(|e| e.to_string())?;
-            if let Some(path) = meta.project {
-                projects.push((
-                    PathBuf::from(path),
+            if meta.project.is_some() {
+                projects.extend(control.workers.conflict_checkouts(
                     control.hub.state(),
                     harness_contracts::ConflictThread {
                         id: meta.id,
@@ -927,7 +981,6 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
     if let Some(controls) = threads.controls(&id) {
         let running = controls.busy();
         let queued = threads.queued.texts(&id);
-        // While a turn holds the session, the saved state is what the last turn left.
         if let Ok(session) = controls.session.try_lock()
             && let Some(session) = session.as_ref()
         {
@@ -940,13 +993,9 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
                 .map_err(|error| error.to_string());
         }
         let deps = threads.deps();
-        let mut view = session::stored_view(&deps, &id).map_err(|error| error.to_string())?;
-        view.turn_running = running;
-        harness_core::view::mark_stalled(
-            &mut view,
-            harness_core::clock::now_millis(),
-            deps.settings.threads.stall_minutes,
-        );
+        let mut view = session::ledger_view(&deps, &id, Some((&controls.hub, running)))
+            .map_err(|error| error.to_string())?;
+        controls.workers.mark_restarts(&mut view);
         harness_core::view::mark_repeated_failures(
             &mut view,
             deps.settings.threads.failure_warning_count,
@@ -1176,9 +1225,7 @@ pub async fn restart_worker(
 #[tauri::command]
 pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    if threads.running(&id) {
-        return Err("Compact when this thread and its workers have finished.".into());
-    }
+    threads.check_session_change(&id)?;
     let session = ThreadSession::compact(threads.deps(), &id).map_err(|error| error.to_string())?;
     threads.adopt(session).await;
     if let Some(notify) = &threads.deps().notify {
@@ -1321,9 +1368,7 @@ pub async fn switch_main_agent(
     model: Option<String>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    if threads.running(&id) {
-        return Err("Wait for this thread and its workers to finish.".into());
-    }
+    threads.check_session_change(&id)?;
     let session = ThreadSession::switch_main_agent(
         threads.deps(),
         &id,
@@ -1564,7 +1609,11 @@ fn notice(app: &AppHandle, id: &str) {
     };
     let running = threads.running(id);
     let entries = store.entries(id).unwrap_or_default();
-    let status = sidebar::row(meta.clone(), &entries, running, "").status;
+    let Ok(revision) = threads.sidebar_revision(&store, id) else {
+        return;
+    };
+    let row = sidebar::row(meta, &entries, revision, running, "");
+    let status = row.status;
     let before = threads
         .notices
         .lock()
@@ -1573,7 +1622,7 @@ fn notice(app: &AppHandle, id: &str) {
     if status == ThreadStatus::Running || before.is_none_or(|before| before == status) {
         return;
     }
-    let shown = Notice::of(id, &meta.title, status, &entries, buttons);
+    let shown = Notice::of(&row, &entries, buttons);
     shown.show(app);
 }
 
@@ -1588,13 +1637,7 @@ struct Notice {
 }
 
 impl Notice {
-    fn of(
-        thread: &str,
-        title: &str,
-        status: ThreadStatus,
-        entries: &[harness_contracts::LedgerEntry],
-        buttons: usize,
-    ) -> Self {
+    fn of(row: &ThreadRow, entries: &[harness_contracts::LedgerEntry], buttons: usize) -> Self {
         use harness_contracts::ThreadEvent;
         let main = || entries.iter().rev().filter(|entry| entry.worker.is_none());
         let short = |text: &str| -> String {
@@ -1610,28 +1653,12 @@ impl Notice {
                 line
             }
         };
-        let answered: Vec<&str> = entries
-            .iter()
-            .filter_map(|entry| match &entry.event {
-                ThreadEvent::CardAnswer { id, .. } => Some(id.as_str()),
-                _ => None,
-            })
-            .collect();
-        let open = entries.iter().rev().find_map(|entry| match &entry.event {
-            ThreadEvent::Card {
-                id,
-                question,
-                options,
-                ..
-            } if !answered.contains(&id.as_str()) => Some((id, question, options)),
-            _ => None,
-        });
-        let (body, card) = match status {
-            ThreadStatus::Waiting => match open {
-                Some((card, question, options)) => (
-                    short(question),
-                    (!options.is_empty() && options.len() <= buttons)
-                        .then(|| (card.clone(), options.clone())),
+        let (body, card) = match row.status {
+            ThreadStatus::Waiting => match row.decisions.as_ref().and_then(|cards| cards.last()) {
+                Some(decision) => (
+                    short(&decision.question),
+                    (!decision.options.is_empty() && decision.options.len() <= buttons)
+                        .then(|| (decision.id.clone(), decision.options.clone())),
                 ),
                 None => ("Has a question for you".to_owned(), None),
             },
@@ -1659,8 +1686,8 @@ impl Notice {
             ),
         };
         Self {
-            thread: thread.to_owned(),
-            title: title.to_owned(),
+            thread: row.meta.id.clone(),
+            title: row.meta.title.clone(),
             body,
             card,
         }
@@ -1786,8 +1813,7 @@ mod queue_tests {
         }
     }
 
-    #[tokio::test]
-    async fn parallel_sessions_share_a_limit_but_not_controls_or_locks() {
+    async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
         let home = tempfile::tempdir().unwrap();
         let work = home.path().join("skills/work");
         std::fs::create_dir_all(&work).unwrap();
@@ -1817,6 +1843,98 @@ mod queue_tests {
             live: None,
         };
         let threads = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
+        (home, deps, threads)
+    }
+
+    #[tokio::test]
+    async fn busy_view_uses_the_new_run_before_its_first_save() {
+        use harness_contracts::{RunPhase, RunState, ThreadEvent};
+        let (_home, deps, threads) = test_threads().await;
+        let mut thread = deps.store().create("busy", "fake", None).unwrap();
+        let id = thread.meta().id.clone();
+        let state = RunState {
+            phase: RunPhase::Ended,
+            plan_revision: 2,
+            ..Default::default()
+        };
+        thread.save_run_state(&state).unwrap();
+        thread
+            .append(ThreadEvent::Plan {
+                plan_revision: Some(2),
+                entries: vec!["Unfinished work".into()],
+                statuses: vec!["pending".into()],
+            })
+            .unwrap();
+        let controls = threads
+            .adopt(ThreadSession::open(deps.clone(), &id).unwrap())
+            .await;
+        assert_eq!(open_view(&threads, id.clone()).await.unwrap().plan.len(), 1);
+        controls.scheduled.store(true, Ordering::SeqCst);
+        let held = controls.session.lock().await;
+        controls.hub.open_new_run().unwrap();
+        let busy = open_view(&threads, id.clone()).await.unwrap();
+        assert!(busy.turn_running);
+        assert!(
+            busy.plan.is_empty(),
+            "busy view retained the ended task list"
+        );
+        assert_eq!(busy.run.phase, RunPhase::Open);
+        assert_eq!(busy.run.plan_revision, controls.hub.plan_revision());
+        assert_eq!(thread.run_state().unwrap().unwrap().plan_revision, 2);
+        drop(held);
+        let unlocked = open_view(&threads, id).await.unwrap();
+        assert_eq!(busy.plan, unlocked.plan);
+        assert_eq!(busy.run, unlocked.run);
+    }
+
+    #[tokio::test]
+    async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
+        use harness_contracts::{RunState, ThreadEvent};
+        let (_home, deps, threads) = test_threads().await;
+        let mut thread = deps.store().create("plan", "fake", None).unwrap();
+        let id = thread.meta().id.clone();
+        let mut state = RunState {
+            plan_revision: 2,
+            ..Default::default()
+        };
+        thread.save_run_state(&state).unwrap();
+        thread
+            .append(ThreadEvent::Plan {
+                plan_revision: Some(2),
+                entries: vec!["Build".into()],
+                statuses: vec![],
+            })
+            .unwrap();
+        thread
+            .append(ThreadEvent::Card {
+                id: "plan".into(),
+                plan_revision: Some(2),
+                question: "Build?".into(),
+                options: vec!["Run it".into()],
+                recommended: None,
+                steps: vec!["Build".into()],
+            })
+            .unwrap();
+        let entries = thread.replay().unwrap();
+        let before = thread_rows(&threads).unwrap().pop().unwrap();
+        assert_eq!(before.questions, 1);
+        assert!(Notice::of(&before, &entries, 2).card.is_some());
+        state.plan_revision = 3;
+        thread.save_run_state(&state).unwrap();
+        let view = session::stored_view(&deps, &id).unwrap();
+        assert!(!view.items.iter().any(|item| matches!(
+            item,
+            harness_contracts::ThreadItem::Card { answer: None, .. }
+        )));
+        let after = thread_rows(&threads).unwrap().pop().unwrap();
+        assert_eq!(after.questions, 0);
+        assert!(after.decisions.is_none());
+        assert!(Notice::of(&after, &entries, 2).card.is_none());
+    }
+
+    #[tokio::test]
+    async fn parallel_sessions_share_a_limit_but_not_controls_or_locks() {
+        let (_home, deps, threads) = test_threads().await;
         let open = |title| {
             let thread = deps.store().create(title, "fake", None).unwrap();
             ThreadSession::open(deps.clone(), &thread.meta().id).unwrap()

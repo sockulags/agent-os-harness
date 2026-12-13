@@ -300,6 +300,9 @@ impl Agent {
     }
 
     fn prompt(&mut self, id: Value, params: &Value) {
+        if let Some(path) = std::env::var_os("FAKE_ACP_PROMPT_MARKER") {
+            std::fs::write(path, "prompt").unwrap();
+        }
         let session = params["sessionId"].as_str().unwrap_or_default().to_owned();
         let text = params["prompt"][0]["text"]
             .as_str()
@@ -581,6 +584,10 @@ impl Agent {
             let cwd = PathBuf::from(params["cwd"].as_str().unwrap_or_default());
             match (message["method"].as_str(), id) {
                 (Some("initialize"), Some(id)) => {
+                    if let Ok(address) = std::env::var("FAKE_ACP_HOLD_INIT") {
+                        let mut gate = std::net::TcpStream::connect(address).unwrap();
+                        gate.read_exact(&mut [0]).unwrap();
+                    }
                     let steering = !self.no_steer;
                     self.respond(
                         id,
@@ -689,6 +696,25 @@ impl Agent {
                 }
                 (Some("session/prompt"), Some(id)) => self.prompt(id, &params),
                 (Some("session/cancel"), None) => {
+                    if let Some(marker) = std::env::var_os("FAKE_ACP_IGNORE_CANCEL") {
+                        let session = params["sessionId"].as_str().unwrap();
+                        let server = self.sessions[session]
+                            .mcp
+                            .iter()
+                            .find(|server| server.name == "harness")
+                            .unwrap();
+                        let reply = server
+                            .call_tool("ask_user", json!({"question":"Continue revoked work?"}))
+                            .unwrap();
+                        let path = self.sessions[session].cwd.join("README.md");
+                        let read = self.call(
+                            "fs/read_text_file",
+                            json!({"sessionId":session,"path":path}),
+                        );
+                        std::fs::write(marker, json!({"question":reply,"read":read}).to_string())
+                            .unwrap();
+                        continue;
+                    }
                     if let Some(id) = self.waiting.take() {
                         self.respond(id, json!({"stopReason": "cancelled"}));
                     }
@@ -704,6 +730,11 @@ impl Agent {
 
 /// The model choice the fake offers in `session/new`: `standard` or `strong`.
 fn config_options(model: &str, effort: &str) -> Value {
+    let mut models = vec![json!({"value":"standard","name":"Standard"})];
+    if !std::env::var_os("FAKE_ACP_RETIRE_STRONG").is_some_and(|path| PathBuf::from(path).exists())
+    {
+        models.push(json!({"value":"strong","name":"Strong"}));
+    }
     json!([
         {
             "id": "model",
@@ -711,10 +742,7 @@ fn config_options(model: &str, effort: &str) -> Value {
             "category": "model",
             "type": "select",
             "currentValue": model,
-            "options": [
-                {"value": "standard", "name": "Standard"},
-                {"value": "strong", "name": "Strong"},
-            ],
+            "options": models,
         },
         {
             "id": "effort",

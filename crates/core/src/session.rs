@@ -18,9 +18,9 @@ use harness_acp::schema as acp;
 use harness_acp::{AcpError, AgentConnection, AgentEvent};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckStatus, LedgerEntry, LiveText, MainAgentChoice, McpTarget,
-    MediaFile, MediaGroup, ModelOption, PlaybookCommand, ProviderDefinition, ProviderPicker,
-    ProviderStatus, RunPhase, RunRecord, RunState, SettingScope, Settings, ThreadChoice,
-    ThreadEvent, ThreadView, WorkerState,
+    MediaFile, MediaGroup, PlaybookCommand, ProviderDefinition, ProviderPicker, ProviderStatus,
+    RunPhase, RunRecord, RunState, SettingScope, Settings, ThreadChoice, ThreadEvent, ThreadView,
+    WorkerState,
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -114,6 +114,7 @@ fn clip_message(number: usize, text: &str, limit: usize) -> String {
 /// named, so the agent can read it with `read_thread`.
 fn handover(
     entries: &[LedgerEntry],
+    plan_revision: u64,
     agent: &str,
     limit: usize,
     budget: usize,
@@ -168,26 +169,13 @@ fn handover(
         }
     }
     lines.extend(kept);
-    let plan = entries
-        .iter()
-        .rev()
-        .filter(|entry| entry.worker.is_none())
-        .find_map(|entry| match &entry.event {
-            ThreadEvent::Plan { entries, statuses } => Some(
-                entries
-                    .iter()
-                    .enumerate()
-                    .map(|(index, step)| {
-                        let status = statuses.get(index).map_or("pending", String::as_str);
-                        format!("- [{status}] {step}")
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
-            _ => None,
-        })
-        .map(|plan| format!("\n\nThe task list as it stands:\n{plan}"))
-        .unwrap_or_default();
+    let mut plan = String::new();
+    for (task, status) in crate::run_gate::PlanReplay::read(entries, plan_revision).steps() {
+        if plan.is_empty() {
+            plan.push_str("\n\nThe task list as it stands:");
+        }
+        plan.push_str(&format!("\n- [{status}] {task}"));
+    }
     format!(
         "{intro} The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The thread so far, numbered, oldest first (Lucas's first message, then the latest):\n\n{}{plan}\n\nGo on from Lucas's next message below.",
         lines.join("\n\n")
@@ -281,13 +269,26 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
 }
 
 pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
-    let thread = deps.store().open(id)?;
-    let mut view = crate::view::thread_view(
-        thread.meta().clone(),
-        &thread.replay()?,
-        thread.run_state()?.unwrap_or_default(),
-        false,
-    );
+    ledger_view(deps, id, None)
+}
+
+pub fn ledger_view(
+    deps: &SessionDeps,
+    id: &str,
+    live: Option<(&RunHub, bool)>,
+) -> Result<ThreadView, SessionError> {
+    let store = deps.store();
+    let meta = store.meta(id)?;
+    let entries = store.entries(id)?;
+    let (state, running) = match live {
+        Some((hub, running)) => (hub.state(), running),
+        None => {
+            let mut state = store.run_state(id)?.unwrap_or_default();
+            RunGate::replay_plan(&mut state, &entries);
+            (state, false)
+        }
+    };
+    let mut view = crate::view::thread_view(meta, &entries, state, running);
     view.render_max_height = deps.settings.media.render_max_height;
     view.thumbnails = deps.settings.media.thumbnails;
     view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
@@ -447,29 +448,46 @@ pub fn with_pickers(
     pickers: &BTreeMap<String, ProviderPicker>,
 ) -> Vec<MainAgentChoice> {
     for choice in &mut choices {
-        let Some(picker) = pickers.get(&choice.provider) else {
-            continue;
-        };
-        if !picker.models.is_empty() {
-            let kept: Vec<ModelOption> = choice
-                .all_models
-                .iter()
-                .filter(|model| picker.models.contains(&model.id))
-                .cloned()
-                .collect();
-            // A list that matches nothing the probe saw would leave no model to pick.
-            if !kept.is_empty() {
-                choice.models = kept;
+        if let Some(picker) = pickers.get(&choice.provider) {
+            apply_picker(choice, picker);
+            if choice.models.is_empty() {
+                choice.models.clone_from(&choice.all_models);
             }
         }
-        choice.reasoning = picker.reasoning.clone().filter(|level| {
-            choice
-                .thought_levels
-                .iter()
-                .any(|offered| &offered.id == level)
-        });
     }
     choices
+}
+
+pub fn worker_choices(
+    probe: Option<&CapabilityMatrix>,
+    providers: &[ProviderDefinition],
+    pickers: &BTreeMap<String, ProviderPicker>,
+) -> Vec<MainAgentChoice> {
+    let mut choices = main_agent_choices(probe, providers);
+    for choice in &mut choices {
+        if let Some(picker) = pickers.get(&choice.provider) {
+            apply_picker(choice, picker);
+            if choice.available && !picker.models.is_empty() && choice.models.is_empty() {
+                choice.available = false;
+                choice.reason = Some("None of the configured models are available.".into());
+            }
+        }
+    }
+    choices
+}
+
+fn apply_picker(choice: &mut MainAgentChoice, picker: &ProviderPicker) {
+    if !picker.models.is_empty() {
+        choice
+            .models
+            .retain(|model| picker.models.contains(&model.id));
+    }
+    choice.reasoning = picker.reasoning.clone().filter(|level| {
+        choice
+            .thought_levels
+            .iter()
+            .any(|offered| &offered.id == level)
+    });
 }
 
 /// Spec 63: the reasoning level Lucas set for a provider, if any.
@@ -845,18 +863,6 @@ impl ToolHandler for ThreadTools {
                 });
                 return ToolOutcome::refused(reason);
             }
-            if tool == "delegate"
-                && let Some(group) = arguments["group"].as_str()
-            {
-                let store = crate::ledger::ThreadStore::new(settings.home.join("threads"));
-                let entries = match store.entries(&settings.thread) {
-                    Ok(entries) => entries,
-                    Err(error) => return ToolOutcome::refused(error.to_string()),
-                };
-                if let Err(reason) = crate::graph::check_group(&entries, group.trim()) {
-                    return ToolOutcome::refused(reason);
-                }
-            }
             // Accepting a builder's work changes the project, which the run must allow first.
             if tool == "accept_worker" && hub.run_rules() && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";
@@ -895,14 +901,14 @@ impl ToolHandler for ThreadTools {
 struct PendingCard {
     question: String,
     sender: Option<oneshot::Sender<String>>,
-    plan: bool,
+    plan_revision: Option<u64>,
 }
 
 struct Cards {
     record: Recorder,
     pending: Mutex<HashMap<String, PendingCard>>,
     next: AtomicU64,
-    approve_plan: std::sync::OnceLock<Arc<dyn Fn() + Send + Sync>>,
+    approve_plan: std::sync::OnceLock<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
 }
 
 /// Where Lucas's answer on a card went.
@@ -927,7 +933,7 @@ pub fn dismissed(answer: &str) -> bool {
 
 impl Cards {
     // Restore only outstanding questions. Their replies go to the coordinator after restart.
-    fn restore(&self, entries: &[LedgerEntry]) {
+    fn restore(&self, entries: &[LedgerEntry], current_plan: Option<&str>) {
         let mut pending = lock(&self.pending);
         for entry in entries {
             match &entry.event {
@@ -935,14 +941,18 @@ impl Cards {
                     id,
                     question,
                     steps,
+                    plan_revision,
                     ..
                 } => {
+                    if !steps.is_empty() && current_plan != Some(id.as_str()) {
+                        continue;
+                    }
                     pending.insert(
                         id.clone(),
                         PendingCard {
                             question: question.clone(),
                             sender: None,
-                            plan: !steps.is_empty(),
+                            plan_revision: *plan_revision,
                         },
                     );
                 }
@@ -964,17 +974,22 @@ impl Cards {
             // A second click or a stale notification cannot start another turn.
             return Answered::Delivered;
         };
+        let answer = if answer == PLAN_RUN
+            && let Some(revision) = card.plan_revision
+            && !self
+                .approve_plan
+                .get()
+                .is_some_and(|approve| approve(revision))
+        {
+            DISMISSED
+        } else {
+            answer
+        };
         (self.record)(ThreadEvent::CardAnswer {
             id: id.to_owned(),
             answer: answer.to_owned(),
             auto: false,
         });
-        if card.plan
-            && answer == PLAN_RUN
-            && let Some(approve) = self.approve_plan.get()
-        {
-            approve();
-        }
         if card
             .sender
             .is_some_and(|sender| sender.send(answer.to_owned()).is_ok())
@@ -1005,12 +1020,13 @@ impl Asker for Arc<Cards> {
             options,
             recommended,
             steps,
+            plan_revision,
         } = card;
-        if !steps.is_empty() {
+        if plan_revision.is_some() {
             // A notification about a superseded plan cannot approve its replacement.
             let previous: Vec<_> = lock(&self.pending)
                 .iter()
-                .filter(|(_, pending)| pending.plan)
+                .filter(|(_, pending)| pending.plan_revision.is_some())
                 .map(|(id, _)| id.clone())
                 .collect();
             for id in previous {
@@ -1031,10 +1047,11 @@ impl Asker for Arc<Cards> {
                 PendingCard {
                     question: question.clone(),
                     sender: Some(sender),
-                    plan: !steps.is_empty(),
+                    plan_revision,
                 },
             );
         (self.record)(ThreadEvent::Card {
+            plan_revision,
             id,
             question,
             options,
@@ -1133,6 +1150,11 @@ struct Pending {
     text: String,
 }
 
+enum FirstPrompt {
+    Start(String),
+    Handover { from: String, intro: String },
+}
+
 pub struct ThreadSession {
     deps: SessionDeps,
     thread: Arc<Mutex<Thread>>,
@@ -1151,8 +1173,7 @@ pub struct ThreadSession {
     /// Spec 69: `pending` as the view sees it, and when it was last sent out.
     words: LiveSlot,
     words_sent: Option<Instant>,
-    /// The preamble and work skill, until the first message goes out.
-    first_prompt: Option<String>,
+    first_prompt: Option<FirstPrompt>,
     /// Spec 72: whether the run rules held when the agent was last told (trust Ask me).
     rules_told: Option<bool>,
     running: Arc<AtomicBool>,
@@ -1319,6 +1340,12 @@ fn plain<T: serde::Serialize>(value: &T) -> String {
         .unwrap_or_default()
 }
 
+impl Drop for ThreadSession {
+    fn drop(&mut self) {
+        self.hub.work_queue().shutdown(&self.workers);
+    }
+}
+
 impl ThreadSession {
     /// Starts a thread with Lucas's first message and runs its first turn.
     pub async fn start(
@@ -1403,7 +1430,7 @@ impl ThreadSession {
         .map_err(SessionError::Gate)?;
         let mut session =
             Self::assemble(deps, thread, gate, definition, choice.mode, cwd, work_skill)?;
-        session.first_prompt = Some(format!("{}\n\n{skill}", preamble()));
+        session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
         Ok(session)
     }
 
@@ -1485,9 +1512,11 @@ impl ThreadSession {
         intro: &str,
     ) -> Result<Self, SessionError> {
         let mut session = Self::open(deps, id)?;
-        let entries = lock(&session.thread).replay()?;
         session.record(event)?;
-        session.first_prompt = Some(session.fresh_prompt(&entries, from, intro)?);
+        session.first_prompt = Some(FirstPrompt::Handover {
+            from: from.to_owned(),
+            intro: intro.to_owned(),
+        });
         Ok(session)
     }
 
@@ -1505,6 +1534,7 @@ impl ThreadSession {
             preamble(),
             handover(
                 entries,
+                self.hub.plan_revision(),
                 from,
                 threads.handover_messages as usize,
                 threads.handover_chars as usize,
@@ -1526,7 +1556,6 @@ impl ThreadSession {
 
     /// Spec 73: Compact without Lucas asking, because the context was full when he sent.
     async fn start_afresh(&mut self) -> Result<(), SessionError> {
-        let entries = lock(&self.thread).replay()?;
         self.stop_agent().await;
         lock(&self.thread).forget_session()?;
         self.context_sent = None;
@@ -1535,11 +1564,10 @@ impl ThreadSession {
             provider: provider.clone(),
             auto: true,
         })?;
-        self.first_prompt = Some(self.fresh_prompt(
-            &entries,
-            &provider,
-            "You continue this thread in a fresh session: the earlier session's context was nearly full.",
-        )?);
+        self.first_prompt = Some(FirstPrompt::Handover {
+            from: provider,
+            intro: "You continue this thread in a fresh session: the earlier session's context was nearly full.".into(),
+        });
         Ok(())
     }
 
@@ -1566,18 +1594,19 @@ impl ThreadSession {
             settings: deps.settings.gate.clone(),
             trust: meta.trust,
         };
-        let gate = match thread.run_state()? {
+        let entries = thread.replay()?;
+        let mut gate = match thread.run_state()? {
             Some(state) => RunGate::resume(config, state),
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
+        let current_plan = gate.restore_plan(&entries);
         let mut thread = thread;
-        let entries = thread.replay()?;
         let first_worker = close_orphan_workers(&mut thread, &entries)?;
         let session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
-        session.cards.restore(&entries);
+        session.cards.restore(&entries, current_plan);
         session.workers.skip_ids(first_worker);
-        session.workers.restore_builders(&entries);
+        session.workers.restore_routes(&entries);
         Ok(session)
     }
 
@@ -1607,12 +1636,26 @@ impl ThreadSession {
             next: AtomicU64::new(1),
             approve_plan: std::sync::OnceLock::new(),
         });
-        let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
+        let hub = RunHub::with_queue(
+            gate,
+            record,
+            Arc::new(Arc::clone(&cards)),
+            deps.settings.workers.max_parallel,
+        );
         let _ = cards.approve_plan.set(hub.plan_approver());
         let worker_ledger = Arc::clone(&thread);
         let worker_notify = deps.notify.clone();
         let worker_id = lock(&thread).meta().id.clone();
+        let graph_store = deps.store();
+        let graph_id = worker_id.clone();
+        let graph_hub = hub.clone();
+        let plan_hub = hub.clone();
         let workers = Workers::new(WorkerContext {
+            worker_plan: Arc::new(move |role| plan_hub.plan_approval().for_role(role.name())),
+            check_group: Arc::new(move |group| {
+                let entries = graph_store.entries(&graph_id).map_err(|e| e.to_string())?;
+                crate::graph::check_group(&entries, group, graph_hub.plan_revision())
+            }),
             global_settings: deps.home.join("settings.json"),
             providers: deps.providers.clone(),
             probe: deps.probe.clone(),
@@ -1837,10 +1880,16 @@ impl ThreadSession {
             .transpose()
             .map_err(SessionError::Settings)?;
         let fresh = self.first_prompt.is_some();
-        let mut prompt = match self.first_prompt.take() {
-            Some(first) => format!("{first}\n\n{asked}"),
+        let mut prompt = match &self.first_prompt {
+            Some(FirstPrompt::Start(first)) => format!("{first}\n\n{asked}"),
+            Some(FirstPrompt::Handover { from, intro }) => {
+                let entries = lock(&self.thread).replay()?;
+                let first = self.fresh_prompt(&entries, from, intro)?;
+                format!("{first}\n\n{asked}")
+            }
             None => asked,
         };
+        self.first_prompt = None;
         let rules = self.hub.trust() == harness_contracts::Trust::Ask;
         if self.rules_told != Some(rules) {
             prompt = format!("{}\n\n{prompt}", trust_line(rules));
@@ -1920,6 +1969,7 @@ impl ThreadSession {
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
         );
+        self.workers.mark_restarts(&mut view);
         view.undo_builder = self.workers.undoable_builder();
         view.render_max_height = self.deps.settings.media.render_max_height;
         view.thumbnails = self.deps.settings.media.thumbnails;
@@ -1964,6 +2014,7 @@ impl ThreadSession {
 
     /// Stops the agent and closes the thread's MCP access.
     pub async fn close(mut self) {
+        self.hub.work_queue().shutdown(&self.workers);
         self.stop_agent().await;
         self.deps.mcp.unregister(&self.mcp_session);
     }
@@ -2226,21 +2277,19 @@ impl ThreadSession {
                     .unwrap_or_default(),
                 title: update.fields.title,
             },
-            acp::SessionUpdate::Plan(plan) => {
-                self.hub.plan_written();
-                ThreadEvent::Plan {
-                    statuses: plan
-                        .entries
-                        .iter()
-                        .map(|entry| plain(&entry.status))
-                        .collect(),
-                    entries: plan
-                        .entries
-                        .into_iter()
-                        .map(|entry| entry.content)
-                        .collect(),
-                }
-            }
+            acp::SessionUpdate::Plan(plan) => ThreadEvent::Plan {
+                plan_revision: Some(self.hub.plan_written()),
+                statuses: plan
+                    .entries
+                    .iter()
+                    .map(|entry| plain(&entry.status))
+                    .collect(),
+                entries: plan
+                    .entries
+                    .into_iter()
+                    .map(|entry| entry.content)
+                    .collect(),
+            },
             acp::SessionUpdate::UsageUpdate(usage) => {
                 // A step of a hundredth of the window is enough to move the meter.
                 let moved = self.context_sent.is_none_or(|(used, size)| {
@@ -2431,16 +2480,16 @@ mod handover_tests {
 
     #[test]
     fn spec_73_the_first_message_and_the_latest_fit_and_the_rest_is_named() {
-        let text = handover(&thread(40), "claude", 30, 1_000, "Take over.");
+        let text = handover(&thread(40), 0, "claude", 30, 1_000, "Take over.");
         assert!(text.contains("#1 Lucas: message 0"));
         assert!(text.contains("#40 Main agent (claude): message 39"));
         assert!(text.contains("are left out here; read_thread gives them."));
         assert!(!text.contains("#20 "));
         // Everything fits in a large budget, and nothing is said to be left out.
-        let all = handover(&thread(6), "claude", 30, 100_000, "Take over.");
+        let all = handover(&thread(6), 0, "claude", 30, 100_000, "Take over.");
         assert!(all.contains("#2 Main agent (claude)") && !all.contains("left out"));
         // The message count still caps it.
-        let few = handover(&thread(10), "claude", 3, 100_000, "Take over.");
+        let few = handover(&thread(10), 0, "claude", 3, 100_000, "Take over.");
         assert!(few.contains("#8 ") && !few.contains("#7 "));
     }
 
@@ -2453,7 +2502,7 @@ mod handover_tests {
                 attachments: Vec::new(),
             },
         )];
-        let text = handover(&long, "codex", 30, 2_000, "Take over.");
+        let text = handover(&long, 0, "codex", 30, 2_000, "Take over.");
         assert!(text.contains("(cut; read_thread with from 1 gives all of it)"));
     }
 
@@ -2520,6 +2569,7 @@ mod handover_tests {
 #[cfg(test)]
 mod picker_tests {
     use super::*;
+    use harness_contracts::ModelOption;
 
     fn options(ids: &[&str]) -> Vec<ModelOption> {
         ids.iter()

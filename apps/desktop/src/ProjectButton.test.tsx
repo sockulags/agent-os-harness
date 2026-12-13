@@ -56,6 +56,27 @@ describe("thread project context", () => {
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
 
+  it.each([
+    ["Apply changes from w2", "accept", "accepted"],
+    ["Decline w2", "decline", "declined"],
+  ])("holds the next queue until the user selects %s", async (label, kind, state) => {
+    const job = { task: { brief: "Fix forms", role: "builder", after: null }, state: "done", worker: "w2", error: null };
+    const view = { token: "current", state: "finished", jobs: [job], maxParallel: 2, message: "" };
+    const workQueue = vi.fn().mockResolvedValueOnce(view)
+      .mockResolvedValueOnce({ ...view, jobs: [{ ...job, state }] });
+    render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), workQueue }} meta={SAMPLE_META} />);
+    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Work queue" }));
+    const decision = await screen.findByRole("button", { name: label });
+    expect(screen.queryByRole("button", { name: "Approve and start" })).toBeNull();
+    expect(workQueue).toHaveBeenCalledTimes(1);
+    fireEvent.click(decision);
+    expect(workQueue).toHaveBeenLastCalledWith(SAMPLE_META.id, { kind, token: "current", worker: "w2" });
+    await screen.findByText(new RegExp(`${state} w2`));
+    expect(screen.getByRole("button", { name: "Approve and start" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Apply changes/ })).toBeNull();
+  });
+
   it("requires explicit approval of the queue and supports revocation", async () => {
     const initial = { token: "run-token", state: "idle", jobs: [], maxParallel: 2, message: "" };
     const workQueue = vi.fn().mockResolvedValueOnce(initial)
