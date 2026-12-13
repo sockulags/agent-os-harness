@@ -1415,7 +1415,10 @@ impl ToolHandler for RunHub {
                 }
                 "gate_status" => ToolOutcome::ok(hub.lock().status()),
                 "write_task_list" => {
-                    // Each item is a string, or {text, status} once steps get done.
+                    let links = match crate::graph::links(&arguments["items"]) {
+                        Ok(links) => links,
+                        Err(reason) => return ToolOutcome::refused(reason),
+                    };
                     let (entries, statuses): (Vec<String>, Vec<String>) = arguments["items"]
                         .as_array()
                         .into_iter()
@@ -1437,6 +1440,9 @@ impl ToolHandler for RunHub {
                     } else {
                         hub.lock().task_list_written();
                         (hub.record)(ThreadEvent::Plan { entries, statuses });
+                        if !links.is_empty() {
+                            (hub.record)(ThreadEvent::TaskLinks { links });
+                        }
                         ToolOutcome::ok("task list written. Keep it current.")
                     }
                 }
@@ -1597,6 +1603,21 @@ mod tests {
         assert_eq!(
             hub.0.clone().command("echo hello".into()).await,
             GateDecision::Allow
+        );
+    }
+
+    #[tokio::test]
+    async fn graph_rejects_cycles_before_recording_a_plan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (hub, events) = hub(dir.path());
+        let cycle = json!({"items":[{"id":"a","text":"Build","dependsOn":["b"]},{"id":"b","text":"Check","dependsOn":["a"]}]});
+        assert!(hub.call("write_task_list", cycle).await.is_error);
+        let valid = json!({"items":[{"id":"a","text":"Build"},{"id":"b","text":"Check","dependsOn":["a"]}]});
+        assert!(!hub.call("write_task_list", valid).await.is_error);
+        assert!(
+            events.lock().unwrap().iter().any(
+                |event| matches!(event, ThreadEvent::Plan { entries, .. } if entries.len() == 2)
+            )
         );
     }
 

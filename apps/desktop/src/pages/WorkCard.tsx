@@ -373,13 +373,42 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
           ))}
         </ul>
       )}
-      {plan.length > 0 && <TaskList plan={plan} open={!working} />}
+      {view.graph ? <ExecutionGraph graph={view.graph} onRestart={steering.onRestart} /> : plan.length > 0 && <TaskList plan={plan} open={!working} />}
       {review && <ReviewLinks review={review} />}
     </section>
   );
 }
 
 /** The main agent's plan as quiet rows: a dot per step, the playbook as a label above them. */
+function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["graph"]>; onRestart?: Steering["onRestart"] }) {
+  return (
+    <section aria-label="Execution graph" className="mt-2 border-t px-2.5 py-3">
+      <h3 className="font-medium">Execution graph</h3>
+      <ol className="space-y-2 pt-2">
+        {graph.map(({ task, status, owner, waiting, retry }) => (
+          <li key={task.id} className="min-w-0 wrap-anywhere">
+            {task.dependsOn.length > 0 && (
+              <div className="mb-1 border-l border-current/20 pl-2 text-muted-foreground">
+                {waiting.length ? "Waiting for " + waiting.join(", ") : "After " + task.dependsOn.join(", ")} ↓
+              </div>
+            )}
+            <div className={cn("rounded-lg border p-2", status === "failed" && "border-amber-500/60 bg-amber-500/5")}>
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <strong className="font-mono">{task.id}</strong>
+                <span className="text-muted-foreground">{owner ?? "Lead"} · {status.replaceAll("_", " ")}</span>
+              </div>
+              <p className="mt-1">{task.text}</p>
+              {retry && owner && onRestart && (
+                <Button className="mt-2" size="xs" variant="outline" onClick={() => onRestart(owner, null)}>Retry {task.id}</Button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }) {
   const [open, setOpen] = useState(startOpen);
   const steps = plan.filter((step) => playbookOf(step) === null);

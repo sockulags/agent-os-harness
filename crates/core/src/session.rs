@@ -845,6 +845,18 @@ impl ToolHandler for ThreadTools {
                 });
                 return ToolOutcome::refused(reason);
             }
+            if tool == "delegate"
+                && let Some(group) = arguments["group"].as_str()
+            {
+                let store = crate::ledger::ThreadStore::new(settings.home.join("threads"));
+                let entries = match store.entries(&settings.thread) {
+                    Ok(entries) => entries,
+                    Err(error) => return ToolOutcome::refused(error.to_string()),
+                };
+                if let Err(reason) = crate::graph::check_group(&entries, group.trim()) {
+                    return ToolOutcome::refused(reason);
+                }
+            }
             // Accepting a builder's work changes the project, which the run must allow first.
             if tool == "accept_worker" && hub.run_rules() && hub.state().phase != RunPhase::Begun {
                 let reason = "Accepting a builder's changes edits the project, so the run must have begun. Read the stage's playbook with read_playbook, then call begin_stage, then accept_worker again.";

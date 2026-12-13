@@ -732,6 +732,20 @@ describe("spec 68: media in the thread", () => {
     expect(within(question).queryByLabelText("Answers itself")).toBeNull();
   });
 
+  it("shows blocked dependencies and retries only the failed worker", async () => {
+    const calls = api({ ...SAMPLE_THREAD, graph: [
+        { task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: true },
+        { task: { id: "docs", text: "Document the format", dependsOn: [], status: "completed" }, status: "completed", owner: null, waiting: [], retry: false },
+        { task: { id: "test", text: "Check saved addresses", dependsOn: ["build", "docs"], status: null }, status: "blocked", owner: null, waiting: ["build"], retry: false },
+      ] });
+    render(<App api={calls} initial={thread} />);
+    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    expect(graph.getByText(/Waiting for build/)).toBeTruthy();
+    expect(graph.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
+    expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
+  });
+
   it("warns about repeated failures without stopping work until the user intervenes", async () => {
     const calls = api({ ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
     render(<App api={calls} initial={thread} />);

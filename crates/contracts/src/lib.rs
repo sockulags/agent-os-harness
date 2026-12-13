@@ -697,6 +697,9 @@ pub enum Decision {
     rename_all_fields = "camelCase"
 )]
 pub enum ThreadEvent {
+    TaskLinks {
+        links: Vec<TaskLink>,
+    },
     Render {
         id: String,
         title: String,
@@ -1548,6 +1551,27 @@ pub struct WorkerRow {
     pub output_tokens: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskLink {
+    pub id: String,
+    pub text: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    pub status: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GraphNode {
+    pub task: TaskLink,
+    pub owner: Option<String>,
+    pub status: String,
+    pub waiting: Vec<String>,
+    pub retry: bool,
+}
+
 /// One step of the main agent's task list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -1611,6 +1635,9 @@ pub struct ThreadView {
     pub items: Vec<ThreadItem>,
     /// The main agent's latest task list.
     pub plan: Vec<PlanStep>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub graph: Option<Vec<GraphNode>>,
     /// Helpers the main agent started with its own tool, outside Harness's workers.
     pub subagents: Vec<SubagentRow>,
     /// The workers of every run in the thread, in the order they were delegated.

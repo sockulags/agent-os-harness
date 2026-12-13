@@ -552,6 +552,7 @@ impl Fold {
             }
             ThreadEvent::MainAgentChanged { from, to } => ThreadItem::AgentChanged { from, to },
             ThreadEvent::SessionStarted { .. }
+            | ThreadEvent::TaskLinks { .. }
             | ThreadEvent::Context { .. }
             | ThreadEvent::WorkerQueued { .. }
             | ThreadEvent::WorkerStarted { .. }
@@ -717,6 +718,7 @@ pub fn thread_view(
         meta,
         items: main.items,
         plan: main.plan,
+        graph: crate::graph::project(entries),
         subagents: main.subagents,
         workers,
         run,

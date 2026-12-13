@@ -340,13 +340,15 @@ pub fn tools() -> Value {
         },
         {
             "name": "write_task_list",
-            "description": "Write or replace your task list and show it beside the thread. At Ask me, write the list before begin_stage. Keep each step under 80 characters and update its status as work proceeds.",
+            "description": "Write or replace your task list and show it beside the thread. At Ask me, write the list before begin_stage. For a dependency graph give every step a unique id, list prerequisites first in dependsOn, and use that id as the delegated worker group. Keep steps under 80 characters.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"items": {"type": "array", "items": {
                     "type": "object",
                     "properties": {
                         "text": {"type": "string"},
+                        "id": {"type": "string"},
+                        "dependsOn": {"type": "array", "items": {"type": "string"}},
                         "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
                     },
                     "required": ["text"],

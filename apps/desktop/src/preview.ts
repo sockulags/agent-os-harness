@@ -156,6 +156,14 @@ export const previewApi: Api = {
     };
     const query = new URLSearchParams(window.location.search);
     if (query.has("visual")) return visualThread(id);
+    if (query.has("graph")) return {
+      ...SAMPLE_THREAD, workers: SAMPLE_THREAD.workers.slice(0, 1).map(worker => ({ ...worker, state: "failed", title: "Save postal codes as text", group: "build" })),
+      subagents: [], graph: [
+        { task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: true },
+        { task: { id: "docs", text: "Document the format", dependsOn: [], status: "completed" }, status: "completed", owner: null, waiting: [], retry: false },
+        { task: { id: "test", text: "Check saved addresses", dependsOn: ["build", "docs"], status: null }, status: "blocked", owner: null, waiting: ["build"], retry: false },
+      ],
+    };
     if (query.has("failures")) return {
       ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" },
     };
