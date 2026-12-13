@@ -89,7 +89,7 @@ fn key(def: &ProviderDefinition) -> String {
     hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub(crate) fn launch_id(def: &ProviderDefinition) -> String {
+pub fn launch_id(def: &ProviderDefinition) -> String {
     format!("{}:{}", key(def), version(def))
 }
 

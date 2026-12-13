@@ -11,7 +11,7 @@ use harness_contracts::{
     ResourceKind, Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow,
     ThreadStatus, ThreadView, Trust,
 };
-use harness_contracts::{ProviderVersion, VersionAction};
+use harness_contracts::{ProviderReport, ProviderVersion, VersionAction};
 use harness_core::mcp::McpServer;
 use harness_core::resources::{self, Target};
 use harness_core::run_gate::RunHub;
@@ -122,6 +122,52 @@ struct ProviderCatalog {
 }
 
 impl ProviderCatalog {
+    async fn run_checks<F: Future<Output = ProviderReport>>(
+        &mut self,
+        home: &std::path::Path,
+        provider: Option<&str>,
+        action: Option<VersionAction>,
+        mut probe: impl FnMut(ProviderDefinition) -> F,
+        mut publish: impl FnMut(&Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if action == Some(VersionAction::Sync) {
+            self.reload(home, provider)?;
+            publish(self)?;
+        }
+        let selected = match provider {
+            Some(id) => std::slice::from_ref(
+                self.targets
+                    .iter()
+                    .find(|def| def.id == id)
+                    .ok_or("Unknown provider")?,
+            ),
+            None => self.targets.as_slice(),
+        };
+        for def in selected {
+            if action == Some(VersionAction::Background) {
+                // Installation can finish after startup or while another provider is checked.
+                self.versions.revalidate(home, std::slice::from_ref(def));
+            }
+            let targets = match action {
+                Some(action) => self.versions.check_targets(def, action),
+                None => vec![self.versions.active_launch(def)],
+            };
+            for checked in targets {
+                let launch =
+                    harness_core::adapters::resolve(home, std::slice::from_ref(&checked)).remove(0);
+                let report = probe(launch.clone()).await;
+                let passed =
+                    self.versions
+                        .record(&checked, &launch, report, &harness_core::matrix::today());
+                publish(self)?;
+                if !passed {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn reload(&mut self, home: &std::path::Path, provider: Option<&str>) -> Result<(), String> {
         let fresh = read_providers(home)?;
         if let Some(id) = provider {
@@ -1425,54 +1471,32 @@ impl Threads {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        if action == Some(VersionAction::Sync) {
-            catalog.reload(&deps.home, provider.as_deref())?;
-            self.publish(app, &catalog, &deps.home)?;
-        }
-        let selected = catalog
-            .targets
-            .iter()
-            .filter(|def| provider.as_ref().is_none_or(|id| id == &def.id));
         if let Some(action) = action
             && !matches!(action, VersionAction::Sync | VersionAction::Background)
         {
-            let def = selected
-                .clone()
-                .next()
-                .filter(|_| provider.is_some())
+            let def = catalog
+                .targets
+                .iter()
+                .find(|def| Some(&def.id) == provider.as_ref())
                 .ok_or("Select one provider")?;
             catalog.versions.change(def, action)?;
             self.publish(app, &catalog, &deps.home)?;
         } else {
-            if selected.clone().next().is_none() {
-                return Err("Unknown provider".into());
-            }
-            for def in selected {
-                let targets = match action {
-                    Some(action) => catalog.versions.check_targets(def, action),
-                    None => vec![catalog.versions.active_launch(def)],
-                };
-                let log = |line: &str| {
-                    let _ = app.emit(PROBE_PROGRESS, line.to_owned());
-                };
-                for checked in targets {
-                    let launch =
-                        harness_core::adapters::resolve(&deps.home, std::slice::from_ref(&checked))
-                            .remove(0);
-                    let report =
-                        probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await;
-                    let passed = catalog.versions.record(
-                        &checked,
-                        &launch,
-                        report,
-                        &harness_core::matrix::today(),
-                    );
-                    self.publish(app, &catalog, &deps.home)?;
-                    if !passed {
-                        break;
-                    }
-                }
-            }
+            let log = |line: &str| {
+                let _ = app.emit(PROBE_PROGRESS, line.to_owned());
+            };
+            let deps = &deps;
+            catalog
+                .run_checks(
+                    &deps.home,
+                    provider.as_deref(),
+                    action,
+                    |launch| async move {
+                        probe::probe_provider(&launch, &deps.settings.probe, &deps.mcp, &log).await
+                    },
+                    |catalog| self.publish(app, catalog, &deps.home),
+                )
+                .await?;
         }
         Ok(self.deps().probe)
     }
@@ -1732,6 +1756,72 @@ pub fn install(app: &tauri::App, settings: Settings) {
 mod queue_tests {
     use super::*;
     use harness_contracts::MediaKind;
+
+    #[tokio::test]
+    async fn background_checks_installation_after_catalog_load_before_pending_upgrade() {
+        use harness_contracts::VersionState;
+        use harness_core::adapters;
+
+        fn ready(launch: &ProviderDefinition) -> ProviderReport {
+            serde_json::from_value(serde_json::json!({
+                "provider": launch.id, "launchId": harness_core::versions::launch_id(launch),
+                "command": launch.command, "status": "ready", "statusDetail": "",
+                "loadSession": false, "modes": [], "gateMode": "guarded",
+                "checks": [{"id":"mcpTool","title":"MCP","status":"pass","detail":""}]
+            }))
+            .unwrap()
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let old = providers::builtin().remove(0);
+        let (package, version) = adapters::npm_package(&old).unwrap();
+        let mut new = old.clone();
+        new.args[1] = format!("{package}@9.9.9");
+        let mut saved = Versions::default();
+        assert!(saved.record(&old, &old, ready(&old), "yesterday"));
+        saved.save(home).unwrap();
+
+        let targets = vec![new.clone()];
+        let versions = Versions::load(home, &targets, None).unwrap();
+        let mut catalog = ProviderCatalog { targets, versions };
+        let root = adapters::folder(home, &package, &version)
+            .join("node_modules")
+            .join(&package);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("index.js"), "").unwrap();
+        std::fs::write(
+            root.join("package.json"),
+            serde_json::json!({"version":version,"bin":"index.js"}).to_string(),
+        )
+        .unwrap();
+
+        let node = adapters::resolve(home, &[old]).remove(0);
+        assert_eq!(node.command, "node");
+        for expected in [vec![node.clone(), new.clone()], Vec::new()] {
+            let mut launches = Vec::new();
+            catalog
+                .run_checks(
+                    home,
+                    None,
+                    Some(VersionAction::Background),
+                    |launch| {
+                        let report = ready(&launch);
+                        launches.push(launch);
+                        std::future::ready(report)
+                    },
+                    |_| Ok(()),
+                )
+                .await
+                .unwrap();
+            assert_eq!(launches, expected);
+            assert_eq!(
+                catalog.versions.snapshot(&catalog.targets).0,
+                std::slice::from_ref(&node)
+            );
+            assert_eq!(catalog.versions.view(&new).state, VersionState::Verified);
+        }
+    }
 
     #[test]
     fn sync_reloads_one_or_all_targets_without_losing_the_last_valid_configuration() {
