@@ -1,0 +1,29 @@
+title: Save a Harness message
+url: &thread http://127.0.0.1:15173/?thread=t20261208091500-a1b2c3d4&theme=light
+viewport: { width: 1280, height: 900 }
+server:
+  command: pnpm --dir apps/desktop dev --host 127.0.0.1 --port 15173 --strictPort
+  cwd: .
+  url: http://127.0.0.1:15173/
+  reuseExisting: false
+setup:
+  module: ./login.mjs
+  with: { user: preview }
+hide: ["script[src*='@vite/client']"]
+voice: { provider: none }
+steps:
+  - say: The postcode reply has an empty bookmark.
+    do:
+      - hover: '[data-thread-entry="result"] button[aria-label="Bookmark message"]'
+      - expect: '[data-thread-entry="result"] button[aria-label="Bookmark message"][aria-pressed="false"]'
+      - highlight: '[data-thread-entry="result"] button[aria-label="Bookmark message"][aria-pressed="false"]'
+  - say: Clicking the bookmark fills it in.
+    do:
+      - click: '[data-thread-entry="result"] button[aria-label="Bookmark message"]'
+      - expect: '[data-thread-entry="result"] button[aria-label="Remove bookmark"][aria-pressed="true"]'
+      - highlight: '[data-thread-entry="result"] button[aria-label="Remove bookmark"][aria-pressed="true"]'
+  - say: The same message stays bookmarked when the thread opens again.
+    do:
+      - goto: *thread
+      - expect: '[data-thread-entry="result"] button[aria-label="Remove bookmark"][aria-pressed="true"]'
+      - highlight: '[data-thread-entry="result"] button[aria-label="Remove bookmark"][aria-pressed="true"]'
