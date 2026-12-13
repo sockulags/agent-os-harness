@@ -144,9 +144,8 @@ impl ProviderCatalog {
             None => self.targets.as_slice(),
         };
         for def in selected {
-            // Installation can finish after startup or while another provider is checked.
-            let changed = action == Some(VersionAction::Background)
-                && self.versions.revalidate(home, std::slice::from_ref(def));
+            // An adapter can change while Harness is open or another provider is checked.
+            let changed = self.versions.revalidate(home, std::slice::from_ref(def));
             let targets = match action {
                 Some(action) => self.versions.check_targets(def, action),
                 None => vec![self.versions.active_launch(def)],
@@ -1801,6 +1800,60 @@ mod queue_tests {
         )
         .unwrap();
         Ok(entry)
+    }
+
+    #[tokio::test]
+    async fn manual_probe_keeps_the_pin_when_the_installed_launch_disappears() {
+        use harness_core::adapters;
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let selected = providers::builtin().remove(0);
+        let (package, version) = adapters::npm_package(&selected).unwrap();
+        let entry = install_fixture(home, &package, &version).unwrap();
+        let node = adapters::resolve(home, std::slice::from_ref(&selected)).remove(0);
+        assert_eq!(node.command, "node");
+        let mut versions = Versions::default();
+        assert!(versions.record(&selected, &node, ready(&node), "today"));
+        versions.change(&selected, VersionAction::Pin).unwrap();
+        let mut upgrade = selected.clone();
+        upgrade.args[1] = format!("{package}@9.9.9");
+        let desktop = ProviderCatalog {
+            targets: vec![upgrade.clone()],
+            versions,
+        };
+        std::fs::rename(entry, home.join("uninstalled.js")).unwrap();
+
+        for provider in [Some(selected.id.as_str()), None] {
+            let mut published = None;
+            desktop
+                .clone()
+                .run_checks(
+                    home,
+                    provider,
+                    None,
+                    |launch| {
+                        assert_eq!(launch, selected);
+                        let mut failed = ready(&launch);
+                        failed.gate_mode = None;
+                        std::future::ready(failed)
+                    },
+                    |catalog| {
+                        published = Some(catalog.clone());
+                        Ok(())
+                    },
+                )
+                .await
+                .unwrap();
+            let catalog = published.unwrap();
+            let view = catalog.versions.view(&upgrade);
+            assert!(view.pinned);
+            assert!(view.active.is_none());
+            assert!(view.problem.is_some());
+            assert_eq!(
+                catalog.versions.installation_targets(&catalog.targets),
+                std::slice::from_ref(&selected)
+            );
+        }
     }
 
     #[tokio::test]

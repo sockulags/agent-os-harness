@@ -243,7 +243,10 @@ impl Versions {
                     a.report.agent.as_ref().unwrap_or(&a.version).clone()
                 }
             }),
-            previous: h.previous.filter(|a| a.launch.is_some()).map(|a| a.version),
+            previous: h
+                .previous
+                .filter(|a| can_pin && a.launch.is_some())
+                .map(|a| a.version),
             pinned: h.pinned,
             can_pin,
         }
@@ -370,7 +373,7 @@ impl Versions {
                 h.previous = h.active.take().filter(|a| a.launch.is_some());
                 h.active = h.candidate.take();
             }
-            VersionAction::Rollback if view.can_pin && view.previous.is_some() => {
+            VersionAction::Rollback if view.previous.is_some() => {
                 let old = h.active.take();
                 h.active = h.previous.take();
                 if old.as_ref().is_some_and(|c| c.version == view.target) {
@@ -507,6 +510,31 @@ mod tests {
         v.revalidate(home.path(), defs);
         assert_eq!(v.snapshot(defs).0, [node]);
         assert!(v.check_targets(&new, Background).is_empty());
+    }
+
+    #[test]
+    fn rollback_is_hidden_until_the_changed_active_launch_is_verified() {
+        let home = tempfile::tempdir().unwrap();
+        let old = crate::providers::builtin().remove(0);
+        let new = at(&old, "9.9.9");
+        let defs = std::slice::from_ref(&new);
+        let mut v = Versions::default();
+        assert!(v.record(&old, &old, report(&old), "yesterday"));
+        assert!(v.record(&new, &new, report(&new), "yesterday"));
+        v.change(&new, Activate).unwrap();
+        assert_eq!(v.view(&new).previous, Some(version(&old)));
+
+        install_adapter(home.path(), &new);
+        v.revalidate(home.path(), defs);
+        assert!(v.view(&new).active.is_none());
+        assert!(v.view(&new).previous.is_none());
+        assert!(v.change(&new, Rollback).is_err());
+
+        let node = adapters::resolve(home.path(), defs).remove(0);
+        assert!(v.record(&new, &node, report(&node), "today"));
+        assert_eq!(v.view(&new).previous, Some(version(&old)));
+        v.change(&new, Rollback).unwrap();
+        assert_eq!(v.active_launch(&new), old);
     }
 
     #[test]
