@@ -122,6 +122,26 @@ struct ProviderCatalog {
 }
 
 impl ProviderCatalog {
+    fn change_version(
+        &mut self,
+        home: &std::path::Path,
+        provider: Option<&str>,
+        action: VersionAction,
+        publish: impl FnOnce(&Self) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let def = self
+            .targets
+            .iter()
+            .find(|def| Some(def.id.as_str()) == provider)
+            .ok_or("Select one provider")?;
+        let changed = self.versions.revalidate(home, std::slice::from_ref(def));
+        let result = self.versions.change(def, action);
+        if changed || result.is_ok() {
+            publish(self)?;
+        }
+        result
+    }
+
     async fn run_checks<F: Future<Output = ProviderReport>>(
         &mut self,
         home: &std::path::Path,
@@ -1491,13 +1511,9 @@ impl Threads {
         if let Some(action) = action
             && !matches!(action, VersionAction::Sync | VersionAction::Background)
         {
-            let def = catalog
-                .targets
-                .iter()
-                .find(|def| Some(&def.id) == provider.as_ref())
-                .ok_or("Select one provider")?;
-            catalog.versions.change(def, action)?;
-            self.publish(app, &catalog, &deps.home)?;
+            catalog.change_version(&deps.home, provider.as_deref(), action, |state| {
+                self.publish(app, state, &deps.home)
+            })?;
         } else {
             let log = |line: &str| {
                 let _ = app.emit(PROBE_PROGRESS, line.to_owned());
@@ -1800,6 +1816,71 @@ mod queue_tests {
         )
         .unwrap();
         Ok(entry)
+    }
+
+    #[test]
+    fn activation_rejects_a_missing_candidate_and_publishes_the_current_launch() {
+        check_missing_destination(VersionAction::Activate);
+    }
+
+    #[test]
+    fn rollback_rejects_a_missing_previous_version_and_publishes_the_current_launch() {
+        check_missing_destination(VersionAction::Rollback);
+    }
+
+    fn check_missing_destination(action: VersionAction) {
+        use harness_contracts::VersionState;
+        use harness_core::adapters;
+
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let old = providers::builtin().remove(0);
+        let (package, version) = adapters::npm_package(&old).unwrap();
+        let mut new = old.clone();
+        new.args[1] = format!("{package}@9.9.9");
+        let old_entry = install_fixture(home, &package, &version).unwrap();
+        let new_entry = install_fixture(home, &package, "9.9.9").unwrap();
+        let mut catalog = ProviderCatalog {
+            targets: vec![new.clone()],
+            versions: Versions::default(),
+        };
+        let launches = adapters::resolve(home, &[old.clone(), new.clone()]);
+        for (def, launch) in [&old, &new].into_iter().zip(&launches) {
+            assert_eq!(launch.command, "node");
+            assert!(catalog.versions.record(def, launch, ready(launch), "today"));
+        }
+        let (missing, active) = if action == VersionAction::Rollback {
+            catalog
+                .change_version(home, Some(&new.id), VersionAction::Activate, |_| Ok(()))
+                .unwrap();
+            assert_eq!(catalog.versions.view(&new).previous, Some(version));
+            (old_entry, &launches[1])
+        } else {
+            assert_eq!(catalog.versions.view(&new).state, VersionState::Verified);
+            (new_entry, &launches[0])
+        };
+        std::fs::rename(missing, home.join("uninstalled.js")).unwrap();
+        let mut published = None;
+        let result = catalog.change_version(home, Some(&new.id), action, |state| {
+            published = Some(state.clone());
+            Ok(())
+        });
+        assert!(result.is_err());
+        let desktop = published.expect("a refused switch must publish the corrected state");
+        let view = desktop.versions.view(&new);
+        assert!(view.previous.is_none());
+        assert!(!view.pinned);
+        assert_eq!(
+            view.state,
+            if action == VersionAction::Rollback {
+                VersionState::Current
+            } else {
+                VersionState::Pending
+            }
+        );
+        let (providers, matrix) = desktop.versions.snapshot(&desktop.targets);
+        assert_eq!(providers, std::slice::from_ref(active));
+        assert_eq!(matrix.unwrap().providers, [ready(active)]);
     }
 
     #[tokio::test]
