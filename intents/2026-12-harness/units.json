@@ -68,5 +68,6 @@
   ["U60", "Stop a blocked turn and request independent review"],
   ["U71", "Continue after independent review"],
   ["U72", "Check the resolved adapter launch"],
-  ["U73", "Audit agent guidance and enforce repository boundaries"]
+  ["U73", "Audit agent guidance and enforce repository boundaries"],
+  ["U74", "Clarify decisions, worker progress and recovery across the desktop"]
 ]

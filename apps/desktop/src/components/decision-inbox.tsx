@@ -30,21 +30,21 @@ function Decision({ row, card, onOpen, onAnswer }: Omit<Props, "rows"> & { row: 
   }
 
   return (
-    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-5 text-sm">
+    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 rounded-2xl border bg-card p-4 text-sm shadow-xs sm:p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
         <button type="button" className="break-words text-left font-medium text-teal-700 hover:underline dark:text-teal-300" onClick={() => onOpen(meta.id)}>
           {meta.title}
         </button>
         <span className="break-all">{meta.project ?? "No project"} · {meta.provider}</span>
       </div>
-      <p className="mb-3 whitespace-pre-wrap break-words font-medium">{card.question}</p>
+      <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>
       {card.reviewInThread ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
             {card.options.map(option => (
-              <Button key={option} variant="outline" className="h-auto max-w-full flex-wrap whitespace-normal break-words py-2" onClick={() => void send(option)}>
+              <Button key={option} variant="outline" className="h-auto max-w-full flex-wrap rounded-lg whitespace-normal wrap-anywhere py-2" onClick={() => void send(option)}>
                 {option}
                 {option === card.recommended && <span className="text-xs text-teal-700 dark:text-teal-300">Recommended</span>}
               </Button>
@@ -53,7 +53,7 @@ function Decision({ row, card, onOpen, onAnswer }: Omit<Props, "rows"> & { row: 
           {card.recommended && !card.options.includes(card.recommended) && (
             <p className="break-words text-xs text-muted-foreground">Recommended · {card.recommended}</p>
           )}
-          <form className="mt-3 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
+          <form className="mt-4 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
             <input aria-label="Your answer" placeholder="Your answer" value={draft} onChange={event => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2" />
             <Button type="submit" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
           </form>
@@ -67,10 +67,10 @@ function Decision({ row, card, onOpen, onAnswer }: Omit<Props, "rows"> & { row: 
 export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
   const pending = rows.filter(row => row.decisions?.length);
   return (
-    <div className="px-6 pb-6">
+    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
       {!pending.length && <p className="py-6 text-sm text-muted-foreground">No pending decisions</p>}
       {pending.map(row => (
-        <div key={row.meta.id}>
+        <div key={row.meta.id} className="flex flex-col gap-3">
           {row.decisions?.map(card => (
             <Decision key={card.id} row={row} card={card} onOpen={onOpen} onAnswer={onAnswer} />
           ))}

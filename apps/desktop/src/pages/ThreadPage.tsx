@@ -370,7 +370,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
     );
   }
   return (
-    <Card data-thread-entry="question" data-thread-at={item.at} size="sm" className="ring-primary/30" role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+    <Card data-thread-entry="question" data-thread-at={item.at} size="sm" className={permission ? "rounded-2xl ring-amber-500/50 dark:ring-amber-400/40" : "ring-primary/30"} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
@@ -390,7 +390,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
             {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
-            <p className="font-medium">{item.question}</p>
+            {permission && <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires your approval</span>}
+            <p className="font-medium wrap-anywhere">{item.question}</p>
           </div>
           {onDismiss && (
             <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>
@@ -400,32 +401,30 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: Pro
         </div>
         {plan && <PlanSteps steps={item.steps} />}
         {plan && <PlanRouting revise={(message) => onAnswer(item.id, message)} />}
-        {item.options.length > 0 && (
-          <div className={cn("flex flex-col gap-1.5", plan && "flex-row flex-wrap")}>
-            {item.options.map((option, index) => (
-              <Button
-                key={option}
-                variant={plan ? "default" : "outline"}
-                className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "w-fit" : "w-full")}
-                onClick={() => onAnswer(item.id, option)}
-              >
-                {plan ? (
-                  <IconPlayerPlay data-icon="inline-start" />
-                ) : permission ? null : (
-                  <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
-                    {index + 1}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">{option}</span>
-                {!plan && option === item.recommended && <span className="shrink-0 text-[0.7rem] text-muted-foreground">Recommended</span>}
-              </Button>
-            ))}
+        <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center" : "flex-col")}>
+          {item.options.map((option, index) => (
+            <Button
+              key={option}
+              variant={plan ? "default" : "outline"}
+              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "w-fit" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full")}
+              onClick={() => onAnswer(item.id, option)}
+            >
+              {plan ? (
+                <IconPlayerPlay data-icon="inline-start" />
+              ) : permission ? null : (
+                <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
+                  {index + 1}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">{option}</span>
+              {!plan && option === item.recommended && <span className="shrink-0 text-[0.7rem] text-muted-foreground">Recommended</span>}
+            </Button>
+          ))}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            {plan && <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>}
+            <Button variant="ghost" size="sm" onClick={() => setDeferred(item.id)}>Decide later</Button>
+            {plan && <span className="text-xs text-muted-foreground">Requires your approval</span>}
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-2">
-          {plan && <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>}
-          <Button variant="ghost" size="sm" onClick={() => setDeferred(item.id)}>Decide later</Button>
-          {(plan || permission) && <span className="text-xs text-muted-foreground">Requires your approval</span>}
         </div>
         {!permission && (
           <FreeAnswer
@@ -448,7 +447,7 @@ function Chevron() {
   return <IconChevronRight className="size-3 shrink-0 transition-transform [[open]>summary>&]:rotate-90" aria-hidden />;
 }
 
-const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground/70 uppercase";
+const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase";
 
 /** A question without options takes a typed answer. */
 function FreeAnswer({ onAnswer, placeholder, button = "Answer" }: { onAnswer(text: string): void; placeholder: string; button?: string }) {
@@ -476,7 +475,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   switch (item.type) {
     case "user": {
       const bubble = item.text && (
-        <div className="rounded-3xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{item.text}</div>
+        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.text}</div>
       );
       // Spec 68: what Lucas attached sits above his bubble, on the same side.
       return (
@@ -507,8 +506,8 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       return (
         <div className="flex items-baseline gap-2 text-xs text-muted-foreground" data-kind="tool" data-thread-entry="tool">
           <span className={kindClass}>{item.kind || "tool"}</span>
-          <span className="min-w-0 flex-1 truncate font-mono">{short(item.title)}</span>
-          <span className="shrink-0 text-muted-foreground/70">{item.status}</span>
+          <span className="min-w-0 flex-1 truncate font-mono" title={item.title}>{short(item.title)}</span>
+          <span className="shrink-0 text-muted-foreground">{item.status}</span>
         </div>
       );
     case "harnessTool":
@@ -529,7 +528,7 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group" data-kind="activity">
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate">{item.summary}</span>
+            <span className="truncate" title={item.summary}>{item.summary}</span>
           </summary>
           <div className={foldBody}>
             {item.steps.map((step, index) => (
@@ -543,10 +542,10 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group" data-kind="turn">
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate">{item.summary}</span>
+            <span className="truncate" title={item.summary}>{item.summary}</span>
             {/* Spec 70: how long the turn ran and what it spent. */}
             {item.seconds !== null && (
-              <span className="shrink-0 text-muted-foreground/70 tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
+              <span className="ml-auto shrink-0 pl-1 text-muted-foreground tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
                 · {elapsed(item.seconds)}
                 {item.inputTokens + item.outputTokens > 0 && ` · ${compact(item.inputTokens)} in / ${compact(item.outputTokens)} out`}
               </span>
@@ -601,17 +600,18 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "error":
       return (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert" data-thread-entry="result">
-          {item.message}
+        <div className="flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-thread-entry="result">
+          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" aria-hidden />
+          <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{item.message}</p>
         </div>
       );
     case "setting": {
       const { change, undoneBy } = item;
       return (
-        <div className="rounded-2xl bg-muted/60 px-3 py-2 text-xs" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
+        <div className="rounded-xl border-l-2 border-foreground/15 bg-muted/40 px-3 py-2 text-xs" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
           <div className="flex items-center gap-2">
             <span className={kindClass}>setting</span>
-            <span className="min-w-0 flex-1 truncate">
+            <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
                   <span title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
@@ -656,12 +656,12 @@ function Working({ startedAt, now }: { startedAt: string | null; now: string | n
   return (
     <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" aria-live="polite" aria-label="Working">
       <span className="relative flex size-2 shrink-0">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" />
+        <span className="absolute inline-flex size-full motion-safe:animate-pulse rounded-full bg-primary/40 ring-2 ring-primary/20" />
         <span className="relative inline-flex size-2 rounded-full bg-primary" />
       </span>
       <span className="shrink-0">Working</span>
-      {!Number.isNaN(started) && <span className="shrink-0 tabular-nums">· {elapsed((clock - started) / 1000)}</span>}
-      {now && <span className="min-w-0 truncate font-mono text-[0.7rem]">· {now}</span>}
+      {!Number.isNaN(started) && <span aria-live="off" className="shrink-0 tabular-nums">· {elapsed((clock - started) / 1000)}</span>}
+      {now && <span className="min-w-0 truncate font-mono text-xs" title={now}>· {now}</span>}
     </div>
   );
 }
@@ -836,6 +836,11 @@ export function ThreadPage({
   }, [block, held, onStartReview, view.turnRunning]);
   const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
   const reviewed = !block?.refreshReview && block?.reviewState === "done";
+  const blockTitle = block?.reviewState === "queued" ? "Independent review queued"
+    : block?.reviewState === "running" ? "Independent review in progress"
+    : reviewed ? "Review returned"
+    : block?.needsReview ? "Waiting for review"
+    : "Verification blocked";
   const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
@@ -902,14 +907,15 @@ export function ThreadPage({
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-black/[0.06] pl-12 pr-2 dark:border-white/[0.06]", headerInset && "pr-36")} data-tauri-drag-region>
+      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:pt-2 @max-[34rem]:pb-2", headerInset && "pr-36")} data-tauri-drag-region>
         <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold"
+          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:order-last @max-[34rem]:-ml-8 @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-2rem)]"
           title={[
             view.meta.project ?? "no project",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
             view.run.run ? `${status(view.run)} (run ${view.run.run}, ${view.run.journey ?? "no journey"}, ${view.run.stage ?? "no stage"})` : null,
+            view.meta.title,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -917,7 +923,7 @@ export function ThreadPage({
           {view.meta.title}
         </h2>
         {view.isolatedWorktree && (
-          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground"
+          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:-ml-8"
             title={`Changes stay in this checkout until you integrate them.\n${view.meta.project}`}>
             Separate worktree
           </span>
@@ -933,7 +939,7 @@ export function ThreadPage({
           <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />
           {/* The conversation fades out under the composer instead of ending at a hard line. */}
           <div
-            className={cn("min-h-0 flex-1 overflow-y-auto px-8", !pinned && "fade-bottom")}
+            className={cn("min-h-0 flex-1 overflow-y-auto px-4 sm:px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
             onScroll={(event) => {
               const items = event.currentTarget;
@@ -941,7 +947,7 @@ export function ThreadPage({
               setShowJump(!atBottom.current);
             }}
           >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-2 [&_[data-thread-match]]:outline-primary/60" ref={contentRef}>
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
                   {view.items.map((item, index) => (
@@ -950,31 +956,37 @@ export function ThreadPage({
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {failed && !held && (
-                <Button variant="outline" size="sm" className="w-fit" onClick={() => onSend(lastSent.text, [])}>
-                  Try again
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => onSend(lastSent.text, [])}>
+                    Try again
+                  </Button>
+                  {lastSent.attachments.length > 0 && <span className="text-xs text-muted-foreground">Only the text will be sent again.</span>}
+                </div>
               )}
               {view.interrupted && !block && !view.turnRunning && !held && (
-                // Spec 71: Harness closed mid-turn; Continue picks the work up.
-                <div className="flex items-center gap-3 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="status" aria-label="Interrupted">
-                  <span className="min-w-0 flex-1 text-muted-foreground">Harness closed before this turn finished.</span>
-                  <Button size="sm" variant="outline" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-600/25 bg-teal-500/5 px-4 py-3 text-sm" role="status" aria-label="Interrupted">
+                  <span className="flex-auto basis-48">Harness closed before this turn finished.</span>
+                  <Button size="sm" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
                     <IconPlayerPlay data-icon="inline-start" />
                     Continue
                   </Button>
                 </div>
               )}
               {block && !view.turnRunning && (
-                <section role="status" aria-label="Run blocked" className="rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
-                  <h3 className="font-medium">
-                    {reviewing ? "Independent review in progress" : reviewed ? "Review returned" : block.needsReview ? "Waiting for review" : "Verification blocked"}
-                  </h3>
-                  <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-                    {reviewing ? "The reviewer is checking the changes in a separate session." : block.reason}
+                <section role="status" aria-label="Run blocked" className={cn(
+                  "rounded-xl border px-4 py-3 text-sm",
+                  reviewing ? "border-teal-600/25 bg-teal-500/5" : "border-amber-500/30 bg-amber-500/5",
+                )}>
+                  <h3 className="font-semibold">{blockTitle}</h3>
+                  <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">
+                    {block.reason}
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                  {reviewed && !held && (
+                    <p className="mt-2 text-xs text-muted-foreground">Continuing asks the agent to fix P1 and P2 findings and report P3 only.</p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 empty:hidden">
                     {block.needsReview && !reviewing && !held && onStartReview && (
-                      <Button size="sm" variant="outline" disabled={startingReview} onClick={() => {
+                      <Button size="sm" variant={reviewed ? "outline" : "default"} disabled={startingReview} onClick={() => {
                         setStartingReview(true);
                         void onStartReview().finally(() => setStartingReview(false));
                       }}>
@@ -987,7 +999,7 @@ export function ThreadPage({
                       </Button>
                     )}
                     {block.pullRequest && (
-                      <a className="text-primary underline-offset-4 hover:underline" href={block.pullRequest} target="_blank" rel="noreferrer">View PR</a>
+                      <a className="text-teal-800 underline underline-offset-4 dark:text-teal-300" href={block.pullRequest} target="_blank" rel="noreferrer">View PR</a>
                     )}
                   </div>
                 </section>
@@ -1002,9 +1014,9 @@ export function ThreadPage({
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
               {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
               {view.repeatedFailure && !held && (
-                <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
-                  <span className="min-w-0 flex-1 break-words">
-                    {view.repeatedFailure.worker && <strong>{view.repeatedFailure.worker} · </strong>}
+                <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+                  <span className="min-w-0 flex-auto basis-48 wrap-anywhere">
+                    {view.repeatedFailure.worker && <strong className="block text-xs font-medium text-amber-900 dark:text-amber-300">Worker {view.repeatedFailure.worker}</strong>}
                     {view.repeatedFailure.title} failed {view.repeatedFailure.count} times in a row.
                   </span>
                   <Button size="sm" variant="outline" onClick={() => {
@@ -1017,13 +1029,13 @@ export function ThreadPage({
                 </div>
               )}
               {view.stalled && !held && (
-                // Spec 71: running, but nothing new for a while.
-                <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-sm" role="status" aria-label="Seems stuck">
-                  <span className="min-w-0 flex-1 text-amber-700 dark:text-amber-400">
-                    {`Nothing new for ${minutesSince(view.lastActivityAt) ?? "a few"} min. It may be stuck.`}
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm" role="status" aria-label="Seems stuck">
+                  <span className="flex-auto basis-44">
+                    <strong className="font-medium">{`Nothing new for ${minutesSince(view.lastActivityAt) ?? "a few"} min`}</strong>
+                    <span className="block text-xs text-muted-foreground">The agent may be stuck. Nudge it for an update.</span>
                   </span>
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="outline"
                     onClick={() => {
                       onSend(NUDGE_MESSAGE, []);
@@ -1034,9 +1046,10 @@ export function ThreadPage({
                     Nudge
                   </Button>
                   <Button
-                    size="xs"
+                    size="sm"
                     variant="ghost"
-                    className="text-destructive"
+                    className="text-red-700 dark:text-red-300"
+                    title="Stop this thread’s active turn and all running or queued workers"
                     onClick={() => {
                       for (const worker of view.workers) if (worker.state === "running" || worker.state === "queued") onStopWorker(worker.id);
                       if (view.turnRunning) void onStop().then(takeBack);
@@ -1048,8 +1061,8 @@ export function ThreadPage({
               )}
               {view.queued.map((text, index) => (
                 <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
-                  <div className="rounded-3xl rounded-br-md bg-primary/40 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-primary-foreground">{text}</div>
-                  <div className="flex items-center gap-1 text-[0.7rem] text-muted-foreground">
+                  <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
+                  <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
                     <span className="mr-1">{held ? "Included when you resume" : "Sends when this turn ends"}</span>
                     {/* Spec 69: steer: stop the turn so this goes now. */}
                     <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing}>
@@ -1066,7 +1079,7 @@ export function ThreadPage({
               ))}
             </div>
           </div>
-          <footer className="relative px-8 pb-5">
+          <footer className="relative px-4 pb-5 sm:px-8">
             {showJump && (
               <Button
                 variant="secondary"
@@ -1084,9 +1097,9 @@ export function ThreadPage({
               </Button>
             )}
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
-              {error && <ErrorText>{error}</ErrorText>}
-              {pausing && !held && <p role="status" className="px-3 text-xs text-muted-foreground">Waiting for the agent, workers and active checks to stop before handing over.</p>}
-              {pauseError && <ErrorText>{pauseError}</ErrorText>}
+              {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
+              {pausing && !held && <p role="status" className="px-3 text-sm">Pausing. Wait for the agent, workers and checks to stop before editing.</p>}
+              {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}
               {held && onResume && (
                 <ThreadHold
                   key={threadId}
@@ -1115,8 +1128,8 @@ export function ThreadPage({
                   </Button>
                 </div>
               )}
-              {attachError && <ErrorText>{attachError}</ErrorText>}
-              {!held && <DropZone className={cn("relative flex flex-col rounded-3xl transition-shadow", RAISED)} onFiles={attach}>
+              {attachError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{attachError}</ErrorText>}
+              {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
                 {commands.length > 0 && (
                   // Spec 70: `/` offers the agent-os playbooks.
                   <div className={cn("absolute bottom-full left-0 z-20 mb-2 w-80 overflow-hidden rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Playbooks">
@@ -1141,7 +1154,7 @@ export function ThreadPage({
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}
-                  className="max-h-60 min-h-14 rounded-3xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
+                  className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message"
                   value={draft}
                   placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
@@ -1189,26 +1202,28 @@ export function ThreadPage({
                     }
                   }}
                 />
-                <div className="flex items-center gap-2 px-2.5 pb-2.5">
+                <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
                   <ContextMeter view={view} onCompact={onCompact} />
-                  <span className="ml-auto min-w-0 truncate text-[0.7rem] text-muted-foreground/70" title={sendHint(view)}>{sendHint(view)}</span>
-                  {onPause && (activeWork || view.undoBuilder) && (
-                    <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Pause and take over" title="Pause the agent and workers to edit the project yourself" disabled={pausing} onClick={() => void pause()}>
-                      <IconPlayerPause />
-                    </Button>
-                  )}
-                  {view.turnRunning && (
-                    <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
-                      <IconPlayerStopFilled />
-                    </Button>
-                  )}
-                  {(!view.turnRunning || ready) && (
-                    <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={() => send()} disabled={!ready}>
-                      <IconArrowUp />
-                    </Button>
-                  )}
+                  <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[32rem]/composer:order-last @max-[32rem]/composer:flex-none @max-[32rem]/composer:basis-full @max-[32rem]/composer:text-center" title={sendHint(view)}>{sendHint(view)}</span>
+                  <div className="ml-auto flex items-center gap-2">
+                    {onPause && (activeWork || view.undoBuilder) && (
+                      <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Pause and take over" title="Pause the agent and workers to edit the project yourself" disabled={pausing} onClick={() => void pause()}>
+                        <IconPlayerPause />
+                      </Button>
+                    )}
+                    {view.turnRunning && (
+                      <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
+                        <IconPlayerStopFilled />
+                      </Button>
+                    )}
+                    {(!view.turnRunning || ready) && (
+                      <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                        <IconArrowUp />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </DropZone>}
             </div>
@@ -1227,7 +1242,7 @@ export function ThreadPage({
         <aside
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
-            "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-300 ease-out motion-reduce:transition-none",
+            "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
             !pinned && "@min-[56rem]:flex",
             hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
           )}

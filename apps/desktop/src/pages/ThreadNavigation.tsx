@@ -53,7 +53,7 @@ export function MessageBookmark({ author, at, text }: { author: string; at: stri
   return (
     <Button variant="ghost" size="icon-xs" aria-label={label} title={label} aria-pressed={saved}
       data-bookmarked={saved || undefined} onClick={() => bookmarks.toggle(id)}>
-      {saved ? <IconBookmarkFilled className="text-primary" /> : <IconBookmark />}
+      {saved ? <IconBookmarkFilled className="text-teal-700 dark:text-teal-300" /> : <IconBookmark />}
     </Button>
   );
 }
@@ -88,9 +88,10 @@ export function useThreadNavigation(thread: string) {
     return () => window.removeEventListener("keydown", keyDown, true);
   }, [open]);
   const button = (
-    <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Find in thread" aria-expanded={open}
-      aria-keyshortcuts="Control+f" title="Find in thread (Ctrl+F)" onClick={() => setOpen(!open)}>
-      <IconSearch />
+    <Button variant="ghost" size="xs" className="size-7 rounded-lg text-muted-foreground aria-expanded:bg-teal-600/10 aria-expanded:text-teal-800 @min-[52rem]:w-auto dark:aria-expanded:text-teal-300" aria-label="Find in thread" aria-expanded={open}
+      aria-keyshortcuts="Control+f" title="Find messages and bookmarks (Ctrl+F)" onClick={() => setOpen(!open)}>
+      <IconSearch className="size-4" />
+      <span className="hidden @min-[52rem]:inline">Find</span>
     </Button>
   );
   return { button, open, input, bookmarks, setOpen };
@@ -157,30 +158,34 @@ function Find({ navigation, items, content, onNavigate }: Props) {
     if (count) setIndex((current + offset + count) % count);
   };
   return (
-    <div role="search" aria-label="Thread history" className="mx-auto flex w-full max-w-3xl shrink-0 flex-wrap items-center gap-1 px-4 py-2 text-xs">
-      <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="h-7 min-w-24 flex-1"
-        onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-          event.preventDefault();
-          move(event.shiftKey ? -1 : 1);
-        }}
-      />
-      <select aria-label="Filter thread" className="h-7 rounded-lg bg-background px-1 text-xs" value={filter}
-        onChange={(event) => { setFilter(event.target.value as Filter); setIndex(0); }}>
-        {filters.map((name) => <option key={name}>{name}</option>)}
-      </select>
-      <span className="px-1 text-muted-foreground tabular-nums" aria-live="polite">
-        {searching && (count ? `${current + 1} of ${count}` : "No matches")}
-      </span>
-      <Button variant="ghost" size="icon-xs" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Collapse activity" title="Collapse activity" onClick={() => {
-        setQuery("");
-        setFilter("All");
-        content.current?.querySelectorAll("details[open]").forEach((detail) => detail.removeAttribute("open"));
-      }}><IconFold /></Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Close search" onClick={() => navigation.setOpen(false)}><IconX /></Button>
+    <div role="search" aria-label="Thread history" className="@container/history mx-auto w-full max-w-3xl shrink-0 px-4 py-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="flex-1 rounded-lg border-border bg-background text-sm focus-visible:border-teal-600 focus-visible:ring-teal-600/15"
+          onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            move(event.shiftKey ? -1 : 1);
+          }}
+        />
+        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="h-8 rounded-lg border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
+          onChange={(event) => { setFilter(event.target.value as Filter); setIndex(0); }}>
+          {filters.map((name) => <option key={name} value={name}>{name === "All" ? "All types" : name}</option>)}
+        </select>
+        <div className="flex items-center gap-1 @max-[30rem]/history:basis-full">
+          <span className="mr-auto px-1 text-muted-foreground tabular-nums" aria-live="polite">
+            {searching && (count ? `${current + 1} of ${count}` : "No matches")}
+          </span>
+          <Button variant="ghost" size="icon-sm" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Collapse activity" title="Collapse activity" onClick={() => {
+            setQuery("");
+            setFilter("All");
+            content.current?.querySelectorAll("details[open]").forEach((detail) => detail.removeAttribute("open"));
+          }}><IconFold /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Close search" title="Close search (Esc)" onClick={() => navigation.setOpen(false)}><IconX /></Button>
+        </div>
+      </div>
     </div>
   );
 }

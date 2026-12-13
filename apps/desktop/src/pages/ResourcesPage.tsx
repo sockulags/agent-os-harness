@@ -36,7 +36,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="font-heading text-2xl font-semibold tabular-nums">{value}</span>
+      <span className="font-heading text-xl font-semibold tabular-nums @min-[28rem]:text-2xl">{value}</span>
     </div>
   );
 }
@@ -44,11 +44,13 @@ function Figure({ label, value }: { label: string; value: string }) {
 function Process({ row, onStop }: { row: ResourceRow; onStop(row: ResourceRow): void }) {
   const label = row.kind === "worker" && row.worker ? `${what(row)} ${row.worker}` : what(row);
   return (
-    <li className="flex items-center gap-3 py-2 text-sm" aria-label={label}>
-      <span className="min-w-28">{what(row)}</span>
-      <span className="text-muted-foreground">{row.provider ? providerName(row.provider) : ""}</span>
-      <span className="ml-auto w-20 text-right tabular-nums">{memory(row.memoryBytes)}</span>
-      <span className="w-12 text-right text-muted-foreground tabular-nums">{cpu(row.cpuPercent)}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 py-2 text-sm @min-[28rem]:gap-4" aria-label={label}>
+      <span className="flex flex-col @min-[28rem]:flex-row @min-[28rem]:items-center">
+        <span className="font-medium @min-[28rem]:min-w-28">{what(row)}</span>
+        <span className="text-xs text-muted-foreground @min-[28rem]:text-sm">{row.provider ? providerName(row.provider) : ""}</span>
+      </span>
+      <span className="text-right tabular-nums whitespace-nowrap">{memory(row.memoryBytes)}</span>
+      <span className="w-12 text-right text-muted-foreground tabular-nums whitespace-nowrap">{cpu(row.cpuPercent)}</span>
       <Button variant="ghost" size="xs" aria-label={`Stop ${label}`} onClick={() => onStop(row)}>
         Stop
       </Button>
@@ -72,7 +74,7 @@ export function ResourcesPage({ resources, error, onStop }: Props) {
   return (
     <Page title="Resources">
       {error && <ErrorText>{error}</ErrorText>}
-      <Panel className="flex-row gap-10 px-5" aria-label="In total">
+      <Panel className="@container flex-row flex-wrap justify-between gap-3" aria-label="In total">
         <Figure label="Memory" value={memory(total)} />
         <Figure label="CPU" value={cpu(cpuTotal)} />
         <Figure label="Agents" value={String(agents.length)} />
@@ -83,8 +85,8 @@ export function ResourcesPage({ resources, error, onStop }: Props) {
         const title = rows[0]?.threadTitle ?? thread;
         return (
           <section key={thread} aria-label={title}>
-            <Panel className="gap-1 px-5">
-              <h3 className="truncate font-heading text-sm font-semibold">{title}</h3>
+            <Panel className="@container gap-2">
+              <h3 className="border-b pb-2 font-heading text-sm font-semibold">{title}</h3>
               <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
                 {rows.map((row) => (
                   <Process key={row.pid} row={row} onStop={onStop} />

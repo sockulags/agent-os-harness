@@ -102,13 +102,13 @@ function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: s
   };
   return (
     <li className="flex flex-col gap-1 py-2" aria-label={setting.key}>
-      <div className="flex min-h-8 items-center gap-3 text-sm">
-        <span className="min-w-48" title={setting.key}>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="min-w-0 flex-1 @max-[24rem]:basis-full" title={setting.key}>
           {label(setting.key)}
         </span>
         {draft === null ? (
           <>
-            <span className={`ml-auto max-w-96 truncate font-mono text-xs ${setting.inFile ? "" : "text-muted-foreground"}`} title={setting.inFile ? undefined : "Default"}>
+            <span className={`min-w-0 max-w-[65%] font-mono text-xs @max-[24rem]:mr-auto ${setting.inFile ? "" : "text-muted-foreground"}`} title={setting.inFile ? undefined : "Default"}>
               {shown(setting.value)}
             </span>
             <Button
@@ -122,7 +122,7 @@ function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: s
           </>
         ) : (
           <form
-            className="ml-auto flex items-center gap-1.5"
+            className="flex min-w-0 items-center gap-1.5 @max-[24rem]:w-full"
             onSubmit={(event) => {
               event.preventDefault();
               save();
@@ -131,7 +131,7 @@ function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: s
             <Input
               autoFocus
               aria-label={`Value of ${setting.key}`}
-              className="h-7 w-64 font-mono text-xs"
+              className="h-8 min-w-0 font-mono text-xs @min-[24rem]:w-52"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -174,7 +174,7 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
   return (
     <Page title="Settings">
       <section aria-label="Harness updates">
-        <Panel className="gap-2 px-5">
+        <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-heading text-base font-semibold">
               Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version ?? "Version unavailable"}</span>
@@ -194,7 +194,7 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
         </Panel>
       </section>
       <section aria-label="Agent OS version">
-        <Panel className="gap-3 px-5">
+        <Panel className="gap-3">
           <h3 className="font-heading text-base font-semibold">Agent OS version</h3>
           {source ? (
             <Source
@@ -219,7 +219,7 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
       {error && <ErrorText>{error}</ErrorText>}
       {sections.map((section) => (
         <section key={section} aria-label={settingWords(section)}>
-          <Panel className="gap-1 px-5">
+          <Panel className="@container gap-1">
             <h3 className="font-heading text-base font-semibold">{settingWords(section)}</h3>
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
               {shownValues
@@ -232,22 +232,22 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
         </section>
       ))}
       {page.log.length > 0 && (
-        <Panel className="px-5">
+        <Panel className="@container">
           <details>
             <summary className="cursor-pointer text-sm font-medium select-none">History ({page.log.length})</summary>
             <ul className="mt-3 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Settings log">
               {page.log.map((line) => (
-                <li key={line.change.id} className="flex items-center gap-3 py-2 text-sm">
-                  <span className="min-w-48" title={line.change.key}>
+                <li key={line.change.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+                  <span className="font-medium" title={line.change.key}>
                     {label(line.change.key) || line.change.key}
                   </span>
-                  <span className="truncate font-mono text-xs">
+                  <span className="font-mono text-xs">
                     {shown(line.change.before)} → {shown(line.change.after)}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground" title={line.change.reason}>
+                  <span className="col-span-full text-xs text-muted-foreground" title={line.change.reason}>
                     {who(line)} · {line.change.reason}
                   </span>
-                  <span className="ml-auto shrink-0">
+                  <span className="col-start-2 row-start-1 @min-[36rem]:col-start-3">
                     {line.canUndo ? (
                       <Button variant="ghost" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
                         Undo

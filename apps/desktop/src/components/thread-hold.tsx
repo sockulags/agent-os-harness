@@ -31,37 +31,41 @@ export function ThreadHold({ id, stopping, undoBuilder, files, onResume, onUndoB
     }
   };
   if (stopping) {
-    return <p role="status" className="px-3 py-1 text-sm text-muted-foreground">Pausing. Wait for the agent and workers to stop before editing.</p>;
+    return <p role="status" className="px-3 py-1 text-sm">Pausing. Wait for the agent and workers to stop before editing.</p>;
   }
   return (
-    <section aria-label="Paused thread" className="flex flex-col gap-2 rounded-2xl bg-muted/50 px-4 py-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <strong>Paused · You can edit the project</strong>
+    <section aria-label="Paused thread" className="flex flex-col gap-2 rounded-2xl border border-teal-600/25 bg-teal-500/5 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">Paused. You can edit the project.</h3>
         {undoBuilder && onUndoBuilder && !confirm && (
-          <Button size="xs" variant="ghost" onClick={() => setConfirm(true)} disabled={busy}>
+          <Button size="sm" variant="ghost" className="h-auto max-w-full py-1 whitespace-normal wrap-anywhere" onClick={() => setConfirm(true)} disabled={busy}>
             <IconRestore /> Undo {undoBuilder}’s edit
           </Button>
         )}
       </div>
       {confirm && undoBuilder && onUndoBuilder ? (
         <>
-          <p>Reverse the last accepted edit from {undoBuilder}? A later edit to an affected file blocks this action.</p>
-          {files?.length ? <p className="max-h-20 overflow-auto font-mono text-xs break-all">{files.join(", ")}</p> : null}
+          <p className="wrap-anywhere">Undo the last accepted edit from {undoBuilder}? Harness blocks the undo if an affected file has changed since then.</p>
+          {files?.length ? (
+            <ul aria-label="Affected files" className="max-h-20 overflow-auto rounded-lg bg-background/70 px-3 py-2 font-mono text-xs wrap-anywhere">
+              {files.map((file) => <li key={file}>{file}</li>)}
+            </ul>
+          ) : null}
           <div className="flex gap-2">
-            <Button size="xs" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
-            <Button size="xs" variant="destructive" disabled={busy} onClick={() => void run(() => onUndoBuilder(id, undoBuilder))}>Undo edit</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
+            <Button size="sm" variant="destructive" disabled={busy} onClick={() => void run(() => onUndoBuilder(id, undoBuilder))}>Undo edit</Button>
           </div>
         </>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">On resume, the agent will be asked to inspect your edits, update its plan and repeat affected checks.</p>
-          <div className="flex items-center gap-2">
-            <Input placeholder="What changed or should happen next? (optional)" aria-label="Resume instructions" value={guidance} onChange={(event) => setGuidance(event.target.value)} />
+          <p className="text-xs text-muted-foreground">Resume asks the agent to inspect your edits, update its plan and rerun affected checks.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input className="flex-auto basis-52 rounded-lg bg-background/70 text-sm" placeholder="Instructions (optional)" aria-label="Resume instructions" value={guidance} onChange={(event) => setGuidance(event.target.value)} />
             <Button size="sm" disabled={busy} onClick={() => void run(() => onResume(id, guidance))}><IconPlayerPlay /> Resume</Button>
           </div>
         </>
       )}
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorText className="max-h-24 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
     </section>
   );
 }

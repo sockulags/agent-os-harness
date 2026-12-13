@@ -76,18 +76,18 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
     ["Decisions", IconGitBranch, data?.decisions.length],
   ] as const;
   return (
-    <div className="mt-1 border-t pt-1.5">
-      <p className="px-2.5 py-1 text-[0.7rem] text-muted-foreground">Last snapshot</p>
+    <div className="mt-1 border-t pt-2">
+      <p className="px-2.5 py-1 font-medium text-muted-foreground">Last snapshot</p>
       {links.map(([name, Icon, count]) => (
-        <button key={name} type="button" className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left hover:bg-muted" onClick={() => review.show(name)}>
+        <button key={name} type="button" className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/5" onClick={() => review.show(name)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
-          <span className={cn("ml-auto text-[0.7rem] text-muted-foreground tabular-nums", name === "Verification" && verified !== data?.claims.length && "text-amber-800 dark:text-amber-300")}>{count}</span>
+          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && verified !== data?.claims.length && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
           <IconChevronRight className="size-3 text-muted-foreground" />
         </button>
       ))}
       <div className="mt-1 flex items-center gap-1">
-        <Button size="sm" variant="secondary" className="grow text-xs" onClick={() => review.show("Report")}>
+        <Button size="sm" variant="secondary" className={cn("grow rounded-lg text-xs", review.error ? "text-destructive" : data?.warnings.length && "text-amber-800 dark:text-amber-300")} onClick={() => review.show("Report")}>
           {review.error ? "Review unavailable" : data?.warnings.length ? "Open report with warnings" : "Open report"}
         </Button>
         <Button size="icon-sm" variant="ghost" aria-label="Refresh review" title="Refresh review" disabled={review.loading} onClick={review.refresh}>
@@ -164,7 +164,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
         {data.claims.map((claim, index) => (
           <li key={index} className="space-y-2 py-4 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
-              <strong className={cn("text-xs", claim.verdict === "VERIFIED" ? "text-emerald-700 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300")}>{claim.verdict}</strong>
+              <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/15 text-amber-900 dark:text-amber-200")}>{claim.verdict}</strong>
               <span className="font-medium">{claim.claim}</span>
             </div>
             {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
@@ -194,30 +194,30 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
       <DialogContent
         finalFocus={() => review.chip.current?.offsetWidth ? review.chip.current : true}
-        className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-3xl border bg-popover text-popover-foreground shadow-xl"
+        className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
       >
         <div className="flex items-center gap-2 px-5 pt-4">
-          <DialogTitle className="min-w-0 flex-1 truncate" title={title}>Review · {title}</DialogTitle>
-          <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh /></Button>
+          <DialogTitle className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={title}>Review · {title}</DialogTitle>
+          <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh className={cn(loading && "motion-safe:animate-spin")} /></Button>
           <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
         <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
           {sections.map((name) => (
-            <Button key={name} variant={section === name ? "secondary" : "ghost"} size="sm" aria-pressed={section === name} onClick={() => review.show(name)}>
+            <Button key={name} variant="ghost" size="sm" className="rounded-lg text-muted-foreground aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
               {name}
             </Button>
           ))}
         </div>
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
           {loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
-            <div role="alert">
+            <div role="alert" className="rounded-xl bg-red-500/10 p-4">
               <p>{error}</p>
               <Button variant="outline" className="mt-3" onClick={review.refresh}>Try again</Button>
             </div>
           ) : section && data ? (
             <>
               <p className="mb-3 text-xs text-muted-foreground">{data.scope} Results reflect saved checks. Opening the report does not rerun them.</p>
-              {data.warnings.map((text, i) => <p key={i} className="mb-3 text-amber-800 dark:text-amber-300">{text}</p>)}
+              {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">{text}</p>)}
               <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />
             </>
           ) : null}

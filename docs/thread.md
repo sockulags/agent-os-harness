@@ -26,6 +26,10 @@ and after session load. Probes run real turns and can consume provider usage.
 ## Stay oriented
 
 - Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
+- Open Inbox beside Mission Control when decisions are waiting. Answer a question there
+  or choose Review in thread to inspect a plan or permission request in context.
+- Open Mission Control to search across threads, projects and workers. A warning about
+  overlapping files links to each affected thread.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   Attachments and pending messages are not saved across an application restart.
 - Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
