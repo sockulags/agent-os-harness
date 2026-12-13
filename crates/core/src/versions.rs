@@ -337,8 +337,7 @@ impl Versions {
             .as_ref()
             .is_some_and(|a| a.version == checked.version);
         if problem(def, &checked).is_some() {
-            let restoring_pin = h.pinned && h.active.as_ref().is_some_and(|a| a.launch.is_none());
-            if current && !restoring_pin {
+            if current && h.active.as_ref().is_some_and(|a| a.launch.is_some()) {
                 h.active = h.previous.take();
                 h.pinned = false;
             }

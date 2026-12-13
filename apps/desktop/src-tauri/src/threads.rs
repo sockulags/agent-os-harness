@@ -1947,33 +1947,85 @@ mod queue_tests {
         check_pinned_restart(true).await;
     }
 
-    async fn check_pinned_restart(fail_fallback: bool) {
+    fn restart_without_installation(
+        home: &std::path::Path,
+        pinned: bool,
+    ) -> (ProviderDefinition, ProviderCatalog) {
         use harness_core::adapters;
 
-        let home = tempfile::tempdir().unwrap();
-        let home = home.path();
         let selected = providers::builtin().remove(0);
         let (package, version) = adapters::npm_package(&selected).unwrap();
         let mut upgrade = selected.clone();
         upgrade.args[1] = format!("{package}@9.9.9");
-        let targets = vec![upgrade.clone()];
+        let targets = vec![upgrade];
 
         let entry = install_fixture(home, &package, &version).unwrap();
         let node = adapters::resolve(home, std::slice::from_ref(&selected)).remove(0);
         assert_eq!(node.command, "node");
         let mut saved = Versions::default();
         assert!(saved.record(&selected, &node, ready(&node), "yesterday"));
-        saved.change(&selected, VersionAction::Pin).unwrap();
+        if pinned {
+            saved.change(&selected, VersionAction::Pin).unwrap();
+        }
         saved.save(home).unwrap();
         std::fs::rename(entry, home.join("uninstalled.js")).unwrap();
 
         let versions = Versions::load(home, &targets, None).unwrap();
-        let install = versions.installation_targets(&targets);
+        (selected, ProviderCatalog { targets, versions })
+    }
+
+    #[tokio::test]
+    async fn unpinned_restart_retries_the_selected_version_after_a_failed_fallback() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let (selected, mut catalog) = restart_without_installation(home, false);
+        let upgrade = catalog.targets[0].clone();
+        let mut checked = Vec::new();
+        for fail in [true, false] {
+            catalog
+                .run_checks(
+                    home,
+                    None,
+                    Some(VersionAction::Background),
+                    |launch| {
+                        let mut report = ready(&launch);
+                        if fail {
+                            report.gate_mode = None;
+                        }
+                        checked.push(launch);
+                        std::future::ready(report)
+                    },
+                    |state| state.versions.save(home),
+                )
+                .await
+                .unwrap();
+            catalog.versions = Versions::load(home, &catalog.targets, None).unwrap();
+            let view = catalog.versions.view(&upgrade);
+            assert!(!view.pinned);
+            if fail {
+                assert!(view.active.is_none());
+                assert_eq!(catalog.versions.active_launch(&upgrade), selected);
+            }
+        }
+        assert_eq!(checked, [selected.clone(), selected.clone(), upgrade]);
+        let (launches, matrix) = catalog.versions.snapshot(&catalog.targets);
+        assert_eq!(matrix.unwrap().providers, [ready(&selected)]);
+        assert_eq!(launches, [selected]);
+    }
+
+    async fn check_pinned_restart(fail_fallback: bool) {
+        use harness_core::adapters;
+
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let (selected, mut catalog) = restart_without_installation(home, true);
+        let upgrade = catalog.targets[0].clone();
+        let (package, version) = adapters::npm_package(&selected).unwrap();
+        let install = catalog.versions.installation_targets(&catalog.targets);
         assert_eq!(install, std::slice::from_ref(&selected));
-        let (launches, matrix) = versions.snapshot(&targets);
+        let (launches, matrix) = catalog.versions.snapshot(&catalog.targets);
         assert_eq!(launches, std::slice::from_ref(&selected));
         assert!(matrix.is_none());
-        let mut catalog = ProviderCatalog { targets, versions };
         let mut desktop = catalog.clone();
         let mut checked = Vec::new();
         let mut probe = |launch: ProviderDefinition| {
@@ -2007,6 +2059,8 @@ mod queue_tests {
             adapters::install_missing(home, &install, install_fixture, |id| pending.push(id));
         assert!(errors.is_empty());
         assert_eq!(pending, std::slice::from_ref(&selected.id));
+        let node = adapters::resolve(home, std::slice::from_ref(&selected)).remove(0);
+        assert_eq!(node.command, "node");
         desktop
             .clone()
             .run_checks(
