@@ -203,16 +203,20 @@ impl Versions {
     pub fn view(&self, def: &ProviderDefinition) -> ProviderVersion {
         let h = self.0.get(&key(def)).cloned().unwrap_or_default();
         let target = version(def);
-        let active = h.active.filter(|a| a.launch.is_some());
+        let selected = h.active.as_ref();
+        let active = selected.filter(|a| a.launch.is_some());
         let candidate = h.candidate.filter(|c| c.version == target);
         let problem = h
             .failed
             .as_ref()
-            .filter(|c| c.version == target)
+            .filter(|c| {
+                c.version == target
+                    || (h.pinned && selected.is_some_and(|a| a.version == c.version))
+            })
             .and_then(|c| problem(def, c));
         let state = if problem.is_some() {
             VersionState::Failed
-        } else if active.as_ref().is_some_and(|a| a.version == target) {
+        } else if active.is_some_and(|a| a.version == target) {
             VersionState::Current
         } else if candidate.is_some() {
             VersionState::Verified
@@ -228,9 +232,9 @@ impl Versions {
             problem,
             active: active.map(|a| {
                 if managed {
-                    a.version
+                    a.version.clone()
                 } else {
-                    a.report.agent.unwrap_or(a.version)
+                    a.report.agent.as_ref().unwrap_or(&a.version).clone()
                 }
             }),
             previous: h.previous.filter(|a| a.launch.is_some()).map(|a| a.version),
@@ -246,6 +250,20 @@ impl Versions {
             .map_or_else(|| def.clone(), |a| at(def, &a.version))
     }
 
+    pub fn installation_targets(&self, defs: &[ProviderDefinition]) -> Vec<ProviderDefinition> {
+        let mut install = Vec::new();
+        for def in defs {
+            let selected = self.active_launch(def);
+            let include_upgrade =
+                selected != *def && !self.0.get(&key(def)).is_some_and(|h| h.pinned);
+            install.push(selected);
+            if include_upgrade {
+                install.push(def.clone());
+            }
+        }
+        install
+    }
+
     pub fn snapshot(
         &self,
         defs: &[ProviderDefinition],
@@ -255,17 +273,16 @@ impl Versions {
         let mut launches = Vec::new();
         for def in defs {
             let h = self.0.get(&key(def));
-            let active = h
-                .and_then(|h| h.active.as_ref())
-                .filter(|a| a.launch.is_some());
-            launches.push(
-                active
-                    .and_then(|a| a.launch.clone())
-                    .unwrap_or_else(|| def.clone()),
+            let selected = h.and_then(|h| h.active.as_ref());
+            let active = selected.filter(|a| a.launch.is_some());
+            let launch = selected.map_or_else(
+                || def.clone(),
+                |a| a.launch.clone().unwrap_or_else(|| at(def, &a.version)),
             );
             let failed = h
                 .and_then(|h| h.failed.as_ref())
-                .filter(|c| c.version == version(def));
+                .filter(|c| c.version == version(&launch));
+            launches.push(launch);
             if let Some(c) = active.or(failed) {
                 date = date.max(c.date.clone());
                 matrix = Some(probe::with_report(matrix, c.report.clone(), defs));
@@ -311,7 +328,8 @@ impl Versions {
             .as_ref()
             .is_some_and(|a| a.version == checked.version);
         if problem(def, &checked).is_some() {
-            if current {
+            let restoring_pin = h.pinned && h.active.as_ref().is_some_and(|a| a.launch.is_none());
+            if current && !restoring_pin {
                 h.active = h.previous.take();
                 h.pinned = false;
             }
@@ -409,7 +427,15 @@ mod tests {
         v.change(&new, Pin).unwrap();
         assert!(v.check_targets(&new, Background).is_empty());
         assert!(v.check_targets(&new, Sync).is_empty());
+        assert_eq!(
+            v.installation_targets(std::slice::from_ref(&new)),
+            std::slice::from_ref(&old)
+        );
         v.change(&new, Unpin).unwrap();
+        assert_eq!(
+            v.installation_targets(std::slice::from_ref(&new)),
+            [old.clone(), new.clone()]
+        );
         v.save(home.path()).unwrap();
         let defs = std::slice::from_ref(&new);
         let mut v = Versions::load(home.path(), defs, None).unwrap();
@@ -450,6 +476,31 @@ mod tests {
             serde_json::json!({"version": version, "bin": "index.js"}).to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_failed_fallback_does_not_unpin_a_missing_installation() {
+        let home = tempfile::tempdir().unwrap();
+        let old = crate::providers::builtin().remove(0);
+        let new = at(&old, "9.9.9");
+        let defs = std::slice::from_ref(&new);
+        let mut v = Versions::default();
+        install_adapter(home.path(), &old);
+        let node = adapters::resolve(home.path(), std::slice::from_ref(&old)).remove(0);
+        assert!(v.record(&old, &node, report(&node), "yesterday"));
+        v.change(&old, Pin).unwrap();
+        let missing = tempfile::tempdir().unwrap();
+        v.revalidate(missing.path(), defs);
+        let mut failed = report(&old);
+        failed.gate_mode = None;
+        assert!(!v.record(&old, &old, failed, "today"));
+        assert!(v.view(&new).pinned);
+        assert!(v.view(&new).problem.is_some());
+        assert!(v.view(&new).active.is_none());
+        assert_eq!(v.installation_targets(defs), std::slice::from_ref(&old));
+        v.revalidate(home.path(), defs);
+        assert_eq!(v.snapshot(defs).0, [node]);
+        assert!(v.check_targets(&new, Background).is_empty());
     }
 
     #[test]

@@ -248,13 +248,7 @@ impl Threads {
         let (providers, probe) = versions.snapshot(&targets);
         // Spec 72: npm adapters are installed once, in the background; until then npx runs them.
         let install_home = home.clone();
-        let mut install_providers = providers.clone();
-        install_providers.extend(
-            targets
-                .iter()
-                .filter(|def| !providers.contains(def) && !versions.view(def).pinned)
-                .cloned(),
-        );
+        let install_providers = versions.installation_targets(&targets);
         let threads = Arc::new(Self::new(
             SessionDeps {
                 providers,
@@ -1805,6 +1799,76 @@ mod queue_tests {
         )
         .unwrap();
         Ok(entry)
+    }
+
+    #[tokio::test]
+    async fn restart_reinstalls_the_missing_pinned_version_instead_of_the_configured_upgrade() {
+        use harness_core::adapters;
+
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path();
+        let selected = providers::builtin().remove(0);
+        let (package, version) = adapters::npm_package(&selected).unwrap();
+        let mut upgrade = selected.clone();
+        upgrade.args[1] = format!("{package}@9.9.9");
+        let targets = vec![upgrade.clone()];
+
+        let entry = install_fixture(home, &package, &version).unwrap();
+        let node = adapters::resolve(home, std::slice::from_ref(&selected)).remove(0);
+        assert_eq!(node.command, "node");
+        let mut saved = Versions::default();
+        assert!(saved.record(&selected, &node, ready(&node), "yesterday"));
+        saved.change(&selected, VersionAction::Pin).unwrap();
+        saved.save(home).unwrap();
+        std::fs::rename(entry, home.join("uninstalled.js")).unwrap();
+
+        let versions = Versions::load(home, &targets, None).unwrap();
+        let install = versions.installation_targets(&targets);
+        assert_eq!(install, std::slice::from_ref(&selected));
+        let (launches, matrix) = versions.snapshot(&targets);
+        assert_eq!(launches, std::slice::from_ref(&selected));
+        assert!(matrix.is_none());
+        let mut catalog = ProviderCatalog { targets, versions };
+        let mut checked = Vec::new();
+        let mut probe = |launch: ProviderDefinition| {
+            let report = ready(&launch);
+            checked.push(launch);
+            std::future::ready(report)
+        };
+        catalog
+            .run_checks(
+                home,
+                None,
+                Some(VersionAction::Background),
+                &mut probe,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
+
+        let mut pending = Vec::new();
+        let errors =
+            adapters::install_missing(home, &install, install_fixture, |id| pending.push(id));
+        assert!(errors.is_empty());
+        assert_eq!(pending, std::slice::from_ref(&selected.id));
+        catalog
+            .run_checks(
+                home,
+                Some(&pending[0]),
+                Some(VersionAction::Background),
+                &mut probe,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(checked, [selected, node.clone()]);
+        assert!(adapters::entry(home, &package, "9.9.9").is_none());
+        let view = catalog.versions.view(&upgrade);
+        assert!(view.pinned);
+        assert_eq!(view.active, Some(version));
+        let (launches, matrix) = catalog.versions.snapshot(&catalog.targets);
+        assert_eq!(launches, std::slice::from_ref(&node));
+        assert_eq!(matrix.unwrap().providers, [ready(&node)]);
     }
 
     #[tokio::test]
