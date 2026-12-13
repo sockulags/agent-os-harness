@@ -476,6 +476,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       </div>
       {overview && (
         <MissionControl
+          scan={api.conflicts}
           rows={threads}
           onAnswer={async (thread, card, answer) => {
             await api.answerCard(thread, card, answer);

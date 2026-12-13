@@ -1,9 +1,10 @@
 //! On-demand review of the thread's current run. Never apply or stage a change here.
 
-use std::collections::HashMap;
+use harness_contracts::{ConflictThread, PathConflict};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -352,6 +353,58 @@ fn changes(
     Ok(())
 }
 
+pub fn conflicts(
+    active: Vec<(PathBuf, RunState, ConflictThread)>,
+) -> Result<Vec<PathConflict>, String> {
+    let mut repos = BTreeMap::<PathBuf, Vec<_>>::new();
+    if active.len() < 2 {
+        return Ok(Vec::new());
+    }
+    for (project, state, thread) in active {
+        let Some(root) = project.ancestors().find(|p| p.join(".git").exists()) else {
+            continue;
+        };
+        let common = crate::worktree::git(
+            root,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        )?;
+        let repo = Path::new(common.trim_end())
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        repos
+            .entry(repo)
+            .or_default()
+            .push((root.to_owned(), state, thread));
+    }
+    let mut result = Vec::new();
+    for projects in repos.into_values().filter(|list| list.len() > 1) {
+        let mut files = BTreeMap::<String, Vec<ConflictThread>>::new();
+        for (root, state, thread) in projects {
+            let mut review = ThreadReview::default();
+            changes(&root, &state, false, &mut review)?;
+            for path in review.files.into_iter().collect::<BTreeSet<_>>() {
+                files.entry(path).or_default().push(thread.clone());
+            }
+        }
+        for (path, threads) in files {
+            if threads.len() < 2 {
+                continue;
+            }
+            let contract = path
+                .split('/')
+                .any(|part| matches!(part, "contracts" | "schemas"))
+                || path.ends_with(".proto")
+                || path.ends_with(".schema.json");
+            result.push(PathConflict {
+                path,
+                threads,
+                contract,
+            });
+        }
+    }
+    Ok(result)
+}
+
 pub fn thread_review(
     store: &ThreadStore,
     id: &str,
@@ -400,6 +453,71 @@ pub fn thread_review(
 mod tests {
     use super::*;
     use crate::worktree::git;
+
+    #[test]
+    fn conflict_scan_compares_worktrees_but_not_unrelated_repositories() {
+        let temp = tempfile::tempdir().unwrap();
+        let init = |name| {
+            let root = temp.path().join(name);
+            std::fs::create_dir_all(root.join("crates/contracts")).unwrap();
+            git(&root, &["init", "-q"]).unwrap();
+            std::fs::write(root.join("crates/contracts/types.rs"), "base").unwrap();
+            git(&root, &["add", "."]).unwrap();
+            git(
+                &root,
+                &[
+                    "-c",
+                    "user.name=Harness",
+                    "-c",
+                    "user.email=harness@localhost",
+                    "commit",
+                    "-qm",
+                    "base",
+                ],
+            )
+            .unwrap();
+            root
+        };
+        let a = init("first");
+        let b = temp.path().join("second");
+        git(
+            &a,
+            &["worktree", "add", "--detach", b.to_str().unwrap(), "HEAD"],
+        )
+        .unwrap();
+        let c = init("unrelated");
+        let scan = || {
+            conflicts(
+                [&a, &b, &c]
+                    .into_iter()
+                    .map(|root| {
+                        let id = root.file_name().unwrap().to_string_lossy().to_string();
+                        (
+                            root.join("crates"),
+                            RunState::default(),
+                            ConflictThread {
+                                title: id.clone(),
+                                id,
+                            },
+                        )
+                    })
+                    .collect(),
+            )
+            .unwrap()
+        };
+        for root in [&a, &c] {
+            std::fs::write(root.join("crates/contracts/types.rs"), "one").unwrap();
+        }
+        assert!(scan().is_empty());
+        std::fs::write(b.join("crates/contracts/types.rs"), "two").unwrap();
+        let shared = scan();
+        assert_eq!(shared.len(), 1);
+        assert!(shared[0].contract);
+        assert_eq!(shared[0].threads.len(), 2);
+        assert_eq!(shared[0].path, "crates/contracts/types.rs");
+        std::fs::write(b.join("crates/contracts/types.rs"), "base").unwrap();
+        assert!(scan().is_empty());
+    }
 
     #[test]
     fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {

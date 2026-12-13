@@ -80,6 +80,19 @@ const titles = (name: string) =>
     .map((item) => item.querySelector("[aria-current]")?.getAttribute("aria-label"));
 
 describe("sidebar (spec 61)", () => {
+  it("shows a shared contract and clears the warning after a fresh scan", async () => {
+    const scan = vi.fn().mockResolvedValueOnce([{ path: "crates/contracts/src/lib.rs", contract: true, threads: [
+      { id: "t1", title: "Build" }, { id: "t2", title: "Review" },
+    ] }]).mockResolvedValue([]);
+    render(<App api={api({ conflicts: scan })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mission Control" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Mission Control" }));
+    expect(await panel.findByText("Shared contract")).toBeTruthy();
+    expect(panel.getByText("crates/contracts/src/lib.rs")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Rescan files" }));
+    await waitFor(() => expect(panel.queryByText("Shared contract")).toBeNull());
+  });
+
   it("opens a project from Mission Control without loading other transcripts", async () => {
     const threadView = vi.fn(async () => SAMPLE_THREAD);
     const rows = [...SAMPLE_ROWS, { status: "running" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false, meta: { ...SAMPLE_META, id: "scratch", project: null, title: "Scratch task" } }];

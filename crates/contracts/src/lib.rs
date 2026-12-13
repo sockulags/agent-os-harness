@@ -221,6 +221,21 @@ pub struct PendingDecision {
     pub review_in_thread: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConflictThread {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PathConflict {
+    pub path: String,
+    pub contract: bool,
+    pub threads: Vec<ConflictThread>,
+}
+
 /// One row of the sidebar (spec 61).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

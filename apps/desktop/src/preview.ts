@@ -54,6 +54,11 @@ export const previewApi: Api = {
     holdUpdates.forEach((refresh) => refresh(previewThread));
   },
   openThreadFolder: async () => undefined,
+  conflicts: async () => new URLSearchParams(window.location.search).has("conflicts") ? [{
+    path: "crates/contracts/src/address.rs", contract: true, threads: [
+      { id: SAMPLE_META.id, title: SAMPLE_META.title }, { id: "t4", title: "Move the PDF export to a background worker" },
+    ],
+  }] : [],
   projectMemory: async (id, change) => {
     const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
     if (!folder) throw new Error("No project");

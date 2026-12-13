@@ -723,6 +723,37 @@ fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
 }
 
 #[tauri::command]
+pub async fn conflicts(
+    threads: Shared<'_>,
+) -> Result<Vec<harness_contracts::PathConflict>, String> {
+    let active = threads
+        .all()
+        .into_iter()
+        .filter(|c| c.active())
+        .collect::<Vec<_>>();
+    let store = threads.deps().store();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut projects = Vec::new();
+        for control in active {
+            let meta = store.meta(&control.id).map_err(|e| e.to_string())?;
+            if let Some(path) = meta.project {
+                projects.push((
+                    PathBuf::from(path),
+                    control.hub.state(),
+                    harness_contracts::ConflictThread {
+                        id: meta.id,
+                        title: meta.title,
+                    },
+                ));
+            }
+        }
+        harness_core::review::conflicts(projects)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn project_memory(
     threads: Shared<'_>,
     id: String,

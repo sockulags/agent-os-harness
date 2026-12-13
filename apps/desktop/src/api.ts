@@ -14,6 +14,7 @@ import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
+import type { PathConflict } from "./contracts/PathConflict";
 import type { MemoryChange } from "./contracts/MemoryChange";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { ProjectContext } from "./contracts/ProjectContext";
@@ -46,6 +47,7 @@ export interface Api {
   undoBuilder?(id: string, worker: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
+  conflicts?(): Promise<PathConflict[]>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
@@ -161,6 +163,7 @@ export const tauriApi: Api = {
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
   threadView: (id) => call<ThreadView>("thread_view", { id }),
+  conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
