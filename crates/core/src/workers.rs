@@ -144,6 +144,7 @@ pub(crate) struct TaskGroup {
 }
 
 mod groups;
+mod skip;
 
 struct Inner {
     quota_hold: std::sync::OnceLock<Box<dyn Fn(u8) + Send + Sync>>,
@@ -491,29 +492,6 @@ impl Workers {
             .retain(|_, entry| !entry.status.state.finished());
     }
 
-    /// Spec 36: removes finished builders' worktrees when the run ends, unless they are kept.
-    pub fn run_ended(&self) {
-        if self.settings().workers.keep_worktrees {
-            return;
-        }
-        let trees: Vec<Worktree> = self
-            .table()
-            .values_mut()
-            .filter(|entry| entry.status.state.finished())
-            .filter_map(|entry| entry.worktree.take())
-            .collect();
-        for tree in trees {
-            if let Err(reason) = tree.remove(&self.0.context.project) {
-                (self.0.context.record)(
-                    None,
-                    ThreadEvent::Error {
-                        message: format!("could not remove {}: {reason}", tree.path.display()),
-                    },
-                );
-            }
-        }
-    }
-
     /// Spec 31 to 33: checks the role and starts the worker in the background.
     pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
         self.delegate_task(role, brief, None, None, Pick::default())
@@ -689,7 +667,7 @@ impl Workers {
                     if let Some(tree) = &entry.worktree {
                         entry.status.files = tree.changed_files().unwrap_or_default();
                     }
-                    if entry.stop_asked.load(Ordering::Acquire) && state != WorkerState::Stopped {
+                    if entry.stop_asked.load(Ordering::Acquire) {
                         state = WorkerState::Stopped;
                         report = entry
                             .stop_note

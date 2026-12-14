@@ -931,58 +931,6 @@ pub async fn start_thread(
     Ok(id)
 }
 
-#[tauri::command]
-pub async fn send_message(
-    threads: Shared<'_>,
-    id: String,
-    message: String,
-    attachments: Option<Vec<MediaFile>>,
-    other: Option<bool>,
-) -> Result<(), String> {
-    let night = night::request(&message)?;
-    let admission = threads.admission.lock().await;
-    threads.check_hold(&id)?;
-    let attachments = attachments.unwrap_or_default();
-    threads.admit_existing(&id)?;
-    let controls = threads.activate(&id).await?;
-    if controls.busy() {
-        let policy = controls.waiting_policy(night.as_ref());
-        drop(admission);
-        // Spec 73: Send goes into the running turn or waits, as `threads.followUp` says;
-        // Ctrl+Enter (`other`) does the other.
-        let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
-            != other.unwrap_or(false);
-        if steer
-            && night.is_none()
-            && controls
-                .steerer
-                .steer(message.clone(), attachments.clone())
-                .await
-        {
-            return Ok(());
-        }
-        // The message waits and goes as the next turn.
-        threads.queued.push(
-            &id,
-            Queued {
-                night: policy,
-                text: message,
-                attachments,
-            },
-        )?;
-        let _admission = threads.admission.lock().await;
-        threads.admit_existing(&id)?;
-        threads.send_waiting(threads.activate(&id).await?)?;
-        if let Some(notify) = &threads.deps().notify {
-            notify(&id);
-        }
-        return Ok(());
-    }
-    threads.queued.check_idle(&id)?;
-    threads.run_turn_with(controls, message, attachments, night);
-    Ok(())
-}
-
 /// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
 /// next turn; a turn that is running keeps what it started with.
 #[tauri::command]

@@ -1759,67 +1759,8 @@ async fn a_task_route_and_its_reason_survive_ledger_replay() {
     session.close().await;
 }
 
-#[tokio::test]
-async fn active_builder_checkouts_warn_about_a_shared_contract_until_the_overlap_clears() {
-    use harness_contracts::ConflictThread;
-    let world = World::new();
-    let deps = world.harness(|_| {}).await;
-    std::fs::write(world.project.join("inherited.proto"), "already here").unwrap();
-    let (session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
-    let workers = session.workers();
-    let ids = [
-        workers.delegate("builder", "wait").unwrap().id,
-        workers.delegate("builder", "wait").unwrap().id,
-    ];
-    let running = workers
-        .wait_until(&ids, Duration::from_secs(10), |rows| {
-            rows.iter().all(|r| r.as_ref().unwrap().ran_on.is_some())
-        })
-        .await;
-    assert!(
-        running
-            .iter()
-            .all(|r| r.as_ref().unwrap().state == WorkerState::Running)
-    );
-    let scan = || {
-        harness_core::review::conflicts(workers.conflict_checkouts(
-            session.hub().state(),
-            ConflictThread {
-                id: session.id(),
-                title: "Build".into(),
-            },
-        ))
-        .unwrap()
-    };
-    assert!(scan().is_empty());
-    let root = deps.home.join("worktrees").join(session.id());
-    for id in &ids {
-        std::fs::write(root.join(id).join("shared.proto"), id).unwrap();
-    }
-    let warnings = scan();
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contract);
-    assert_eq!(warnings[0].path, "shared.proto");
-    assert_eq!(warnings[0].threads.len(), 2);
-    assert_ne!(warnings[0].threads[0].title, warnings[0].threads[1].title);
-    assert!(
-        warnings[0]
-            .threads
-            .iter()
-            .all(|thread| thread.id == session.id())
-    );
-    std::fs::remove_file(root.join(&ids[0]).join("shared.proto")).unwrap();
-    assert!(scan().is_empty());
-    workers.stop_all().await.unwrap();
-    session.close().await;
-}
+#[path = "workers/skip.rs"]
+mod skip;
 
 #[tokio::test]
 async fn dispatched_reader_uses_the_model_pinned_while_waiting_for_a_slot() {

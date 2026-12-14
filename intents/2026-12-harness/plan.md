@@ -1017,3 +1017,9 @@ Ground truth: reload the example workspace in a browser and inspect the view, sc
 Open Git from the sidebar using a project and a visible target thread. Keep the current composer untouched during review. Prepare issue text as a draft and only send review notes on explicit submission.
 
 Ground truth: open a different project, preserve the current view, read and prepare an issue, and check the addressed thread.
+
+### U100 Set aside a named assignment without stopping its siblings
+
+A plain request to skip one current task stops its workers and keeps builder changes isolated. Do not select ambiguous matches or questions. An unrelated request to stop must never approve, close or delete pending work.
+
+Ground truth: scripted parallel workers, cancellation, preserved worktree and unrelated task completion.
