@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
+
+### U132 Show approval actions in Windows notifications
+
+Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
+
+Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
