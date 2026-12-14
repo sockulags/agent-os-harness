@@ -1,5 +1,5 @@
 import { read, write } from "./localDraft";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconFold, IconSearch, IconX } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,10 @@ export function useDraft(thread: string) {
     window.addEventListener(draftEvent, refresh);
     return () => window.removeEventListener(draftEvent, refresh);
   }, [key]);
-  const setDraft = (text: string) => {
+  const setDraft = useCallback((text: string) => {
     write(key, text);
     update(text);
-  };
+  }, [key]);
   const restoreDraft = (text: string) => setDraft([text, read(key)].filter(Boolean).join("\n\n"));
   return [draft, setDraft, restoreDraft] as const;
 }
@@ -239,4 +239,11 @@ export function ThreadNavigation(props: Props) {
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
     </div>
   );
+}
+
+export function useHistoryActions(items: ThreadItem[]) {
+  return useMemo(() => ({
+    lastSent: [...items].reverse().find((item): item is Extract<ThreadItem, { type: "user" }> => item.type === "user"),
+    hasTurn: items.some(item => item.type === "turn"),
+  }), [items]);
 }

@@ -9,8 +9,8 @@ import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
-import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmarks, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
+import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Bookmarks, ThreadNavigation, appendDraft, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -662,13 +662,13 @@ export function ThreadPage({
   const [attachError, setAttachError] = useState<string | null>(null);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
   // Spec 68: each file is saved as it is added, so sending only names files already on disk.
-  const save = async (file: File, note = "") => {
+  const save = useCallback(async (file: File, note = "") => {
     setAttachError(null);
     const saved = await onAttach(file);
     const preview = URL.createObjectURL(file);
     setPending((known) => [...known, { file: saved, preview }]);
-    if (note) setDraft([draft, note].filter(Boolean).join("\n\n"));
-  };
+    if (note) appendDraft(threadId, note);
+  }, [onAttach, threadId]);
   const attach = (files: File[]) => {
     for (const file of files) {
       save(file).catch((failure: unknown) => setAttachError(failure instanceof Error ? failure.message : String(failure)));
@@ -721,17 +721,19 @@ export function ThreadPage({
     setEditing(null);
     toBottom();
   });
-  const edit = (text: string) => {
+  const edit = useCallback((text: string) => {
     setEditing(text);
     setDraft(text);
     composerRef.current?.focus();
-  };
-  // Text taken back from the queue or a stopped turn goes before what Lucas has typed.
+  }, [composerRef, setDraft]);
+  const history = useMemo(() => view.items.map((item, index) => (
+    <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+  )), [view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (texts: string[]) => {
     const back = texts.filter(Boolean);
     if (back.length) setDraft([...back, draft].filter(Boolean).join("\n\n"));
   };
-  const lastSent = [...view.items].reverse().find((item): item is Extract<ThreadItem, { type: "user" }> => item.type === "user");
+  const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
@@ -793,9 +795,7 @@ export function ThreadPage({
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  {view.items.map((item, index) => (
-                    <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-                  ))}
+                  {history}
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {failed && !held && !view.uncertain && (
@@ -847,7 +847,7 @@ export function ThreadPage({
                   </div>
                 </section>
               )}
-              {!block && !view.turnRunning && onRerun && view.items.some((item) => item.type === "turn") && (
+              {!block && !view.turnRunning && onRerun && hasTurn && (
                 // Spec 70: the same work again in a fresh thread, for runs Lucas repeats.
                 <Button variant="ghost" size="xs" className="-mt-1 w-fit text-muted-foreground" onClick={onRerun} title="A new thread with the same project and first message">
                   <IconRepeat data-icon="inline-start" />
