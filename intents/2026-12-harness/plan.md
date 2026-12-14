@@ -1065,3 +1065,9 @@ Ground truth: restore merged entries after reopening the project. Exclude other 
 Carry undelivered results over worker wait intervals and user replies without integrating paused work or replaying an already delivered result.
 
 Ground truth: scripted delayed completion, interrupted integration and once-only delivery tests.
+
+### U108 Resolve GitHub from the project remote
+
+Use the current branch's configured remote, then origin, then a sole remote. Resolve Git URL rewrites. Route GitHub reads and merges to the selected host, retaining the reviewed repository identity. Require a known GitHub CLI host before contacting a custom server. Leave the app updater unchanged.
+
+Ground truth: temporary repositories with multiple remotes, detached branches, URL rewrites, enterprise and public GitHub URLs, and refusal to merge after a host change.

@@ -1,6 +1,8 @@
 mod assignments;
+mod remote;
 use crate::threads::Threads;
 use harness_contracts::{IssueHit, ProjectGit, ProjectIssue, ProjectPull, ReviewedPull};
+use remote::{github, target};
 use serde_json::Value;
 use std::{path::PathBuf, process::Command, sync::Arc};
 use tauri::State;
@@ -10,37 +12,9 @@ type Result<T> = std::result::Result<T, String>;
 
 const FIELDS: &str = "number,state,title,body,baseRefName,headRefName,headRefOid,isDraft,mergeStateStatus,reviewDecision,closingIssuesReferences,statusCheckRollup,isCrossRepository";
 
-fn repository(remote: &str) -> Result<String> {
-    let path = [
-        "https://github.com/",
-        "git@github.com:",
-        "ssh://git@github.com/",
-    ]
-    .into_iter()
-    .find_map(|prefix| remote.trim().strip_prefix(prefix))
-    .ok_or("This view needs a github.com origin.")?
-    .trim_end_matches('/');
-    let name = path.strip_suffix(".git").unwrap_or(path);
-    let valid = |part: &str| {
-        !part.is_empty()
-            && !matches!(part, "." | "..")
-            && part
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
-    };
-    if !name
-        .split_once('/')
-        .is_some_and(|(a, b)| valid(a) && valid(b))
-    {
-        return Err("Invalid GitHub origin.".into());
-    }
-    Ok(name.into())
-}
-
 fn output(mut command: Command) -> Result<String> {
     let out = harness_acp::no_window(&mut command)
         .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_HOST", "github.com")
         .env("GH_PAGER", "cat")
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::null())
@@ -53,10 +27,11 @@ fn output(mut command: Command) -> Result<String> {
 }
 
 fn gh(repo: &str, args: &[&str]) -> Result<String> {
-    let mut command = Command::new("gh");
+    let (host, slug) = target(repo);
+    let mut command = github(host);
     command
         .args(args)
-        .args(["--repo", &format!("github.com/{repo}")]);
+        .args(["--repo", &format!("{host}/{slug}")]);
     output(command)
 }
 
@@ -76,10 +51,8 @@ async fn project<T: Send + 'static>(
             .map_err(|e| e.to_string())?
             .project
             .ok_or("No project")?;
-        let mut git = Command::new("git");
-        git.current_dir(&path)
-            .args(["config", "--get", "remote.origin.url"]);
-        task(repository(&output(git)?)?, path.into())
+        let path = PathBuf::from(path);
+        task(remote::resolve(&path)?, path)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -195,9 +168,10 @@ pub async fn git_project(
         cmd.current_dir(&path).args(["branch", "--show-current"]);
         let branch = output(cmd)?.trim().to_string();
         // The CLI defaults to the latest thirty. Omitting parents would change merge order.
-        let (owner, name) = repository.split_once('/').ok_or("Missing repository")?;
-        let mut count = Command::new("gh");
-        count.args(["api", "graphql", "--hostname", "github.com", "-f",
+        let (host,slug) = target(&repository);
+        let (owner, name) = slug.split_once('/').ok_or("Missing repository")?;
+        let mut count = github(host);
+        count.args(["api", "graphql", "--hostname", host, "-f",
             "query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){pullRequests(states:OPEN){totalCount}}}",
             "-f", &format!("owner={owner}"), "-f", &format!("name={name}"),
             "--jq", ".data.repository.pullRequests.totalCount"]);
@@ -325,14 +299,15 @@ pub async fn git_compare(
         {
             return Err("Invalid comparison.".into());
         }
-        let mut cmd = Command::new("gh");
+        let (host, slug) = target(&repo);
+        let mut cmd = github(host);
         cmd.args([
             "api",
             "--hostname",
-            "github.com",
+            host,
             "-H",
             "Accept: application/vnd.github.diff",
-            &format!("repos/{repo}/compare/{previous}...{}", pull.head),
+            &format!("repos/{slug}/compare/{previous}...{}", pull.head),
         ]);
         output(cmd)
     })
@@ -348,14 +323,15 @@ pub async fn git_merge(threads: Shared<'_>, id: String, pull: ReviewedPull) -> R
         if let Some(reason) = current.blocked {
             return Err(reason);
         }
-        let mut cmd = Command::new("gh");
+        let (host, slug) = target(&repo);
+        let mut cmd = github(host);
         cmd.args([
             "api",
             "--hostname",
-            "github.com",
+            host,
             "--method",
             "PUT",
-            &format!("repos/{repo}/pulls/{number}/merge"),
+            &format!("repos/{slug}/pulls/{number}/merge"),
             "-f",
             &format!("sha={}", current.head),
         ]);
@@ -373,7 +349,8 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
-    fn exact_origin_and_reviewed_version_only() {
+    fn exact_remote_and_reviewed_version_only() {
+        let repository = |url: &str| remote::identity(url, |_| false);
         assert_eq!(repository("git@github.com:org/app.git").unwrap(), "org/app");
         for bad in [
             "https://github.com.example/org/app",
@@ -394,6 +371,7 @@ mod tests {
         };
         assert!(verify("org/app", &reviewed, &rows[0]).is_ok());
         assert!(verify("other/app", &reviewed, &rows[0]).is_err());
+        assert!(verify("git.example.com/org/app", &reviewed, &rows[0]).is_err());
         reviewed.base = "release".into();
         assert!(verify("org/app", &reviewed, &rows[0]).is_err());
         reviewed.base = "main".into();
