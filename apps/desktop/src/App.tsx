@@ -1,3 +1,4 @@
+import { refreshQueue, reuseHistory } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
@@ -65,13 +66,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useThreadMedia(api, setError);
-  const listRequest = useRef(0);
-  const refreshList = useCallback(() => {
-    const request = ++listRequest.current;
-    api.listThreads().then((rows) => {
-      if (request === listRequest.current) setThreads(rows);
-    }, (failure: unknown) => setError(message(failure)));
-  }, [api]);
+  const refreshList = useMemo(() => refreshQueue(
+    () => api.listThreads(), setThreads, failure => setError(message(failure)),
+  ), [api]);
+  useEffect(() => refreshList.cancel, [refreshList]);
 
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
@@ -100,6 +98,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   // Keep the displayed page and its actions together until the next thread is ready.
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const dismissCard = useCallback((card: string) => {
+    if (page.kind !== "thread") return;
+    setError(null);
+    api.dismissCard(page.id, card).catch((failure: unknown) => setError(message(failure)));
+  }, [api, page]);
+  const undoSetting = useCallback((change: number) => {
+    if (page.kind !== "thread") return;
+    setError(null);
+    api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));
+  }, [api, page]);
   const answerCard = useCallback((card: string, answer: string) => {
     if (page.kind !== "thread") return;
     setError(null);
@@ -110,46 +118,37 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     if (page.kind === "thread" && view?.meta.id !== page.id) return;
     write("harness.lastThread", page.kind === "thread" ? page.id : "");
   }, [page, view?.meta.id]);
+  const reload = useRef<{ id: string; load(): void } | null>(null);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
-    let current = true;
-    let latest = 0;
-    const load = () => {
-      const request = ++latest;
-      return api.threadView(openId).then(
-        (loaded) => {
-          if (!current || request !== latest) return;
-          if (loaded.meta.archived) {
-            setPage({ kind: "new" });
-            setView(null);
-            setPendingId(null);
-            return;
-          }
-          setView(loaded);
-          setPage((shown) => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
-          setPendingId(null);
-        },
-        (failure: unknown) => {
-          if (!current || request !== latest) return;
-          setPendingId(null);
-          if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
-          setError(message(failure));
-        },
-      );
-    };
-    void load();
-    const stop = api.onThreadChanged((id) => {
-      if (id === openId) void load();
-    });
-    // Spec 69: the words a turn is writing arrive between two ledger changes.
-    const stopLive = api.onThreadLive(({ id, live }) => {
-      if (id === openId && current) setView((known) => (known && known.meta.id === id ? { ...known, live } : known));
+    const load = refreshQueue(
+      () => api.threadView(openId),
+      loaded => {
+        if (loaded.meta.archived) {
+          setPage({ kind: "new" });
+          setView(null);
+        } else {
+          setView(known => reuseHistory(known, loaded));
+          setPage(shown => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
+        }
+        setPendingId(null);
+      },
+      failure => {
+        setPendingId(null);
+        if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
+        setError(message(failure));
+      },
+    );
+    reload.current = { id: openId, load };
+    load();
+    const stop = api.onThreadChanged(id => {
+      if (id === openId) load();
     });
     return () => {
-      current = false;
+      reload.current = null;
+      load.cancel();
       stop();
-      stopLive();
     };
   }, [api, openId]);
 
@@ -280,7 +279,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     open: (id) => open({ kind: "thread", id }),
     rename: (id, title) => {
       void act(api.renameThread(id, title)).then(() => {
-        if (openId === id) void api.threadView(id).then((loaded) => setView((known) => known?.meta.id === loaded.meta.id ? loaded : known));
+        if (reload.current?.id === id) reload.current.load();
       });
     },
     pin: (id, pinned) => void act(api.pinThread(id, pinned)),
@@ -413,7 +412,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             onChoice={(picked) => {
               setError(null);
               api.changeChoice(page.id, picked).then(
-                () => api.threadView(page.id).then((loaded) => setView((known) => known?.meta.id === loaded.meta.id ? loaded : known)),
+                () => { if (reload.current?.id === page.id) reload.current.load(); },
                 (failure: unknown) => setError(message(failure)),
               );
             }}
@@ -425,7 +424,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                 return false;
               });
             }}
-            onAttach={(file) => api.saveAttachment(file)}
+            onAttach={api.saveAttachment}
             media={media}
             onStop={() => api.stopTurn(page.id)}
             onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
@@ -440,10 +439,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                 setError(message(failure)),
               );
             }}
-            onDismiss={(card) => {
-              setError(null);
-              api.dismissCard(page.id, card).catch((failure: unknown) => setError(message(failure)));
-            }}
+            onDismiss={dismissCard}
             onStopWorker={(worker) => {
               setError(null);
               api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
@@ -460,10 +456,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               setError(null);
               api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
             }}
-            onUndoSetting={(change) => {
-              setError(null);
-              api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));
-            }}
+            onUndoSetting={undoSetting}
           />
           </RenderContext.Provider>
         )}

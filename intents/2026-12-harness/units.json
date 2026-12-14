@@ -105,5 +105,7 @@
   ["U107", "Collect late builder results across turns"],
   ["U108", "Resolve GitHub from the project remote"],
   ["U109", "Keep typing responsive in long threads"],
+  ["U111", "Keep the window responsive during agent activity"],
+  ["U125", "Keep approval actions reachable beside Latest"],
   ["U128", "Verify that stopping an agent stops its child"]
 ]

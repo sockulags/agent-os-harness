@@ -1,3 +1,6 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { Api } from "../api";
+import { Working } from "./Working";
 import { Markdown } from "@/components/markdown";
 import type { ThreadView } from "../contracts/ThreadView";
 
@@ -12,4 +15,26 @@ export function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
       <Markdown text={live.text} />
     </div>
   );
+}
+
+// Keep token updates local to the running turn. A new snapshot supersedes streamed words.
+export function RunningTurn({ view, subscribe, children }: {
+  view: ThreadView;
+  subscribe?: Api["onThreadLive"];
+  children: ReactNode;
+}) {
+  const [stream, setStream] = useState({ view, live: view.live });
+  if (stream.view !== view) setStream({ view, live: view.live });
+  const thread = view.meta.id;
+  useEffect(() => subscribe?.(({ id, live }) => {
+    if (id === thread) setStream(previous => ({ ...previous, live }));
+  }), [thread, subscribe]);
+  const { live } = stream;
+  return <>
+    {live && <LiveWords live={live} />}
+    <div className="flex items-center gap-1">
+      <Working startedAt={view.turnStartedAt} now={live && !live.thought ? null : view.now} />
+      {children}
+    </div>
+  </>;
 }

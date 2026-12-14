@@ -520,48 +520,15 @@ pub fn default_trust(threads: Shared<'_>) -> Trust {
 
 /// Spec 61: the sidebar's rows, pinned first, then the latest activity first.
 #[tauri::command]
-pub fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
-    thread_rows(&threads)
+pub async fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
+    let threads = Arc::clone(threads.inner());
+    tauri::async_runtime::spawn_blocking(move || thread_rows(&threads))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
-fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
-    let deps = threads.deps();
-    let store = deps.store();
-    let fold_before = sidebar::fold_before(
-        std::time::SystemTime::now(),
-        deps.settings.threads.fold_done_after_hours,
-    );
-    let metas = store.list().map_err(|error| error.to_string())?;
-    let mut cache = threads
-        .rows
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut rows = Vec::with_capacity(metas.len());
-    for meta in metas {
-        let key = RowKey {
-            length: store.ledger_len(&meta.id).unwrap_or(0),
-            running: threads.running(&meta.id),
-            plan_revision: threads.sidebar_revision(&store, &meta.id)?,
-        };
-        let row = match cache.get(&meta.id) {
-            Some((cached, row)) if *cached == key => ThreadRow {
-                older: row.status == ThreadStatus::Done
-                    && row.last_activity.as_str() < fold_before.as_str(),
-                meta,
-                ..row.clone()
-            },
-            _ => {
-                let entries = store.entries(&meta.id).unwrap_or_default();
-                let row =
-                    sidebar::row(meta, &entries, key.plan_revision, key.running, &fold_before);
-                cache.insert(row.meta.id.clone(), (key, row.clone()));
-                row
-            }
-        };
-        rows.push(row);
-    }
-    Ok(sidebar::sorted(rows))
-}
+mod rows;
+use rows::thread_rows;
 
 fn change_meta(
     threads: &Threads,
