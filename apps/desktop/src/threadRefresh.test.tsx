@@ -13,8 +13,8 @@ it("streams into the running turn without rendering the window again", async () 
   const title = vi.fn(() => SAMPLE_META.title);
   const view = { ...SAMPLE_THREAD, meta: { ...SAMPLE_META, get title() { return title(); } } };
   const client = api(view, { onThreadLive: listen });
-  render(<App api={client} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
-  await screen.findByRole("textbox", { name: "Message" });
+  await act(async () => { render(<App api={client} initial={{ kind: "thread", id: SAMPLE_META.id }} />); });
+  expect(listen).toHaveBeenCalledTimes(1);
   expect(title).toHaveBeenCalled();
   title.mockClear();
   const stream = listen.mock.calls.at(-1)![0];
