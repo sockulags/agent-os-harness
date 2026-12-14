@@ -1084,6 +1084,14 @@ Keep streaming updates local to the running turn. Reuse unchanged conversation r
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
 
+### U121 Keep a bounded goal through restart (#141)
+
+Register one project run with `Bounded goal: outcome | criterion | criterion` in the first stage check. Use one or more distinct criteria. Each criterion needs a matching verified claim and current treatment. The existing review rules still apply.
+
+Keep the prior check with each user decision. A new acceptance list separates criteria with `|`. Reuse evidence only for criteria present through every revision since capture. Goal, scope and checkout changes require fresh checks.
+
+Restart after replacing one criterion. Check the history, reject a missing, stale or failed result and finish only with current evidence and review.
+
 ### U125 Keep approval actions reachable beside Latest
 
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
