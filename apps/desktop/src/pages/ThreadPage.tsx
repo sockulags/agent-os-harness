@@ -1,3 +1,4 @@
+import { ThreadPreview } from "./ThreadPreview";
 import { MessageTools } from "./MessageTools";
 import { loadFiles, saveFiles } from "./composeState";
 import { useReadingPosition } from "./useReadingPosition";
@@ -11,7 +12,6 @@ import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, ThreadNavigation, appendDraft, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
-
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -21,7 +21,6 @@ import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
-
 import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
@@ -101,9 +100,7 @@ interface Props {
   headerInset?: boolean;
 }
 
-
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
-
 const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 const chip = "font-normal data-popup-open:bg-muted";
@@ -632,6 +629,7 @@ export function ThreadPage({
   const [pinned, pin] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
+  const [previewOpen, showPreview] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState("");
   const held = Boolean(view.run.userPaused);
@@ -773,6 +771,7 @@ export function ThreadPage({
             send={async text => (await onSend(text, [])) !== false} />
         )}
         {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+        <Button size="sm" variant="ghost" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
         {hasWork && !view.turnRunning && (
           <Button size="icon-sm" variant="ghost" className="ml-auto hidden @min-[56rem]:inline-flex"
@@ -1060,6 +1059,7 @@ export function ThreadPage({
             </div>
           </footer>
         </div>
+        {previewOpen && <ThreadPreview key={threadId} thread={threadId} items={view.items} send={async text => (await onSend(text, [])) !== false} />}
         {pinned && (
           <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
             <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
