@@ -987,3 +987,9 @@ Ground truth: Git view tests cover delayed results, selection and direct numbers
 Preserve unsent messages and attachments across a restart. Claim each batch before dispatch. Never infer permission to repeat a dispatched turn. Keep holds and deadlines.
 
 Ground truth: restart, concurrent claim, failure and pause tests plus repository checks.
+
+### U95 Reject recordings that predate a clean checkout
+
+Apply the checkout time even when verification starts after the branch change. Preserve before images.
+
+Ground truth: compare older recording and baseline against a clean Git checkout.

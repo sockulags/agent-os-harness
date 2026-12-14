@@ -126,3 +126,37 @@ fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
         assert!(gate.state().quality_issue.is_none());
     }
 }
+
+#[test]
+fn verification_on_an_already_clean_checkout_excludes_an_older_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]).unwrap();
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture",
+        ],
+    )
+    .unwrap();
+    let tree = snapshot(root).unwrap();
+    let newest = check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").unwrap();
+    let video = root.join("old.mp4");
+    let file = std::fs::File::create(&video).unwrap();
+    file.set_len(1).unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+        .unwrap();
+    drop(file);
+    assert!(!current_artifact(root, "old.mp4", newest, u64::MAX, false));
+    assert!(current_artifact(root, "old.mp4", newest, u64::MAX, true));
+}

@@ -402,8 +402,8 @@ fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<
     let project = &tree.root;
     let committed = tree.commit.as_deref() != base;
     let mut newest = tree.newest;
-    if committed {
-        // The reflog records local checkout time even for commits with old author dates.
+    if tree.commit.is_some() {
+        // A verification-only run can begin after switching away from the recorded revision.
         if let Some(log) = git(project, &["rev-parse", "--git-path", "logs/HEAD"])
             && let Some(time) = mtime_ms(&project.join(log.trim_end()))
         {
