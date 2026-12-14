@@ -154,7 +154,7 @@ impl Threads {
         &self,
         controls: Arc<Controls>,
         mut input: Option<Vec<Queued>>,
-        mut policy: Option<Night>,
+        policy: Option<Night>,
     ) {
         controls.stopped.store(false, Ordering::SeqCst);
         controls.scheduled.store(true, Ordering::SeqCst);
@@ -168,10 +168,10 @@ impl Threads {
             let Some(session) = guard.as_mut() else {
                 return;
             };
+            let night = policy.as_ref();
+            let _awake = night.map(|_| power::during_work(interval));
             loop {
                 let next = input.take();
-                let night = policy.take();
-                let _awake = night.as_ref().map(|_| power::during_work(interval));
                 if let Some(deadline) = night.as_ref().and_then(|request| request.stop) {
                     if deadline <= Local::now() {
                         controls.stopped.store(true, Ordering::SeqCst);
@@ -191,7 +191,6 @@ impl Threads {
                 } else {
                     execute(session, &controls, next).await;
                 }
-                drop(_awake);
                 // Decide whether to release the slot under the same lock as enqueue.
                 let waiting = {
                     let mut queues = queued.lock();

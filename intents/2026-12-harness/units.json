@@ -86,5 +86,6 @@
   ["U88", "Show only actionable information in chat"],
   ["U89", "Recover from a busy ACP session before sending"],
   ["U90", "Bound overnight work and prevent idle sleep on AC"],
-  ["U91", "Match local verification to the reviewed revision"]
+  ["U91", "Match local verification to the reviewed revision"],
+  ["U92", "Retain the original deadline through queued follow ups"]
 ]

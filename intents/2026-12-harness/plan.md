@@ -969,3 +969,9 @@ Ground truth: deterministic request, cutoff and power tests plus repository chec
 Keep the reviewed Git stamp and local media from the active verified report.
 Label records from a different revision or working diff as outdated. Files stay local.
 Ground truth: report, file replacement, branch and UI tests plus repository checks.
+
+### U92 Retain the original deadline through queued follow ups
+
+Keep the admitted deadline when more instructions arrive during a night assignment.
+Prevent work from silently rolling into tomorrow after expiry.
+Ground truth: cutoff tests, native smoke check and repository checks.
