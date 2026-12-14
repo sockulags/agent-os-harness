@@ -157,6 +157,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, defa
 
       <FolderPicker
         value={project}
+        composer={composer}
         recent={recentFolders}
         chooseProject={chooseProject}
         listFolders={listFolders}
