@@ -106,5 +106,6 @@
   ["U108", "Resolve GitHub from the project remote"],
   ["U109", "Keep typing responsive in long threads"],
   ["U111", "Keep the window responsive during agent activity"],
+  ["U117", "Explore in the composer (#138)"],
   ["U125", "Keep approval actions reachable beside Latest"]
 ]

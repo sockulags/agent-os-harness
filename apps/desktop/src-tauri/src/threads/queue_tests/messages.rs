@@ -457,3 +457,5 @@ async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
     assert!(deps.store().entries(&id).unwrap().is_empty());
     assert!(threads.queued.uncertain(&id).unwrap().is_none());
 }
+
+mod choices;

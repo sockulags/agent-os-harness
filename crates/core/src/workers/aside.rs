@@ -34,6 +34,10 @@ impl Workers {
         let Some(question) = question(text) else {
             return Ok(None);
         };
+        // Leave the message for steering or queueing when the thread cannot start a reader.
+        if (self.0.context.worker_plan)(Role::Reader).is_err() {
+            return Ok(None);
+        }
         let current = serde_json::json!({"goal":run.acceptance, "stage":run.stage,
             "workers":self.all().into_iter().map(|worker| (worker.id, worker.state)).collect::<Vec<_>>()});
         let prompt = format!(

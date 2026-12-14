@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
+
+### U117 Explore in the composer (#138)
+
+Rust owns the thread mode. Work remains the default. Keep the discussion when switching. Block project writes and unsafe delegation in Explore. Require an explicit switch before implementation.
+
+Check switching in an existing thread and refusing direct and delegated writes. Document editing and branching follow separately.

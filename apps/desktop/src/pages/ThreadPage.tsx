@@ -5,6 +5,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
 import { elapsed } from "./Working";
+import { ModePicker, TRUST, TRUST_LABEL, TRUST_ORDER } from "./ModePicker";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
@@ -101,14 +102,8 @@ interface Props {
   headerInset?: boolean;
 }
 
-
-const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
-
-const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
-
 const chip = "font-normal data-popup-open:bg-muted";
 
-/** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
 function ChoiceMenus({
   meta,
   choice,
@@ -116,14 +111,15 @@ function ChoiceMenus({
   agents = [],
   onSwitchAgent,
   busy = false,
+  activeWork,
 }: {
   meta: ThreadView["meta"];
   choice: MainAgentChoice | null;
   onChoice(choice: ThreadChoice): void;
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
-  /** A turn runs, so another provider can take over only after it. */
   busy?: boolean;
+  activeWork: boolean;
 }) {
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
@@ -172,7 +168,8 @@ function ChoiceMenus({
         </DropdownMenuContent>
       </DropdownMenu>
       <Reasoning choice={choice} level={meta.thoughtLevel} />
-      <DropdownMenu>
+      <ModePicker mode={meta.mode} busy={activeWork} supported={choice?.available === true && choice.mode === "read-only"} onChange={(mode) => onChoice({ ...current, mode })} />
+      {meta.mode === "work" && <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
         >
@@ -194,16 +191,10 @@ function ChoiceMenus({
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
     </>
   );
 }
-
-const TRUST: Record<ThreadView["meta"]["trust"], string> = {
-  ask: "follows every Agent OS step and asks before every change",
-  standard: "runs on its own; asks only before merge, deploy, force-push, deleting data or sending messages",
-  full: "asks nothing",
-};
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -1038,7 +1029,7 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} activeWork={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex items-center gap-2">
