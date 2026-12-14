@@ -11,11 +11,14 @@ use tauri::{Manager, State};
 
 use crate::threads::Threads;
 
+pub(crate) mod review;
+
 pub const SCHEME: &str = "media";
 
 /// The paths the webview may load or open.
 #[derive(Default)]
 pub struct Allowed {
+    review: Mutex<review::Review>,
     proof: Mutex<(String, HashSet<PathBuf>)>,
     shown: Mutex<HashSet<PathBuf>>,
     attached: Mutex<HashSet<PathBuf>>,
@@ -33,8 +36,10 @@ impl Allowed {
             .proof
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let paths = files.map(|file| PathBuf::from(&file.path)).collect();
+        self.review_proof(id, &paths);
         if current.0 == id {
-            current.1 = files.map(|file| PathBuf::from(&file.path)).collect();
+            current.1 = paths;
         }
     }
 
@@ -48,7 +53,7 @@ impl Allowed {
             if current.1.contains(&path) && path.canonicalize().ok().as_ref() == Some(&path) {
                 return Ok(path);
             }
-            Err(error)
+            self.review_playable(&path).ok_or(error)
         })
     }
 

@@ -30,6 +30,7 @@ async function start() {
 
   const restore = inTauri() || new URLSearchParams(location.search).has("restore");
   const last = restore ? read("harness.lastThread") : "";
+  if (restore) await api.restoreNewFiles?.().catch(() => undefined);
   const root = document.getElementById("root");
   if (root) {
     createRoot(root).render(

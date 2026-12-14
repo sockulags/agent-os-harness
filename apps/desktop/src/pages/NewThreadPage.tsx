@@ -92,7 +92,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, defa
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
-  const [trust, setTrust] = useState<Trust | null>(null);
+  const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
@@ -102,8 +102,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, defa
   const level = trust ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
-    if (restore) saveNew({ message, project, provider, models, files: pending.map(entry => entry.file) });
-  }, [restore, message, project, provider, models, pending]);
+    if (restore) saveNew({ trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
+  }, [restore, message, project, provider, models, pending, level]);
   const [saving, setSaving] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const previews = useRef(new Set<string>());

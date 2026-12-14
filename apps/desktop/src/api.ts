@@ -1,3 +1,4 @@
+import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
 import type { IssueHit } from "./contracts/IssueHit";
 import type { ProjectGit } from "./contracts/ProjectGit";
@@ -55,6 +56,9 @@ export interface Api {
   undoBuilder?(id: string, worker: string): Promise<void>;
   openWebLink?(url: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
+  gitReviewView?(id: string, token: string): Promise<ThreadView>;
+  closeGitReview?(token: string): Promise<void>;
+  restoreNewFiles?(): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
   checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
@@ -182,7 +186,17 @@ export const tauriApi: Api = {
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openWebLink: (url) => call<void>("open_web_link", { url }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
-  threadView: (id) => call<ThreadView>("thread_view", { id }),
+  gitReviewView: (id, token) => call<ThreadView>("git_review_view", { id, token }),
+  closeGitReview: token => call<void>("close_git_review", { token }),
+  restoreNewFiles: async () => {
+    const files = recoverNew()?.files ?? [];
+    if (files.length) await call<void>("restore_attachments", { files });
+  },
+  threadView: async id => {
+    const files = loadFiles(id, () => "").map(entry => entry.file);
+    if (files.length) await call<void>("restore_attachments", { files });
+    return call<ThreadView>("thread_view", { id });
+  },
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),

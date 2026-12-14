@@ -3,7 +3,7 @@ import { clearNew, loadFiles, recoverNew, saveFiles, saveNew } from "./pages/com
 
 afterEach(() => localStorage.clear());
 
-const draft = { project: { name: "Forms", path: "C:/forms", repo: true, branch: "main" },
+const draft = { trust: "ask" as const, project: { name: "Forms", path: "C:/forms", repo: true, branch: "main" },
   message: "Fix the draft", provider: "fake", models: { fake: "standard" },
   files: [{ path: "a.png", bytes: 42, kind: "image" as const }] };
 

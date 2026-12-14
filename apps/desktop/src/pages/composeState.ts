@@ -1,9 +1,11 @@
+import type { Trust } from "../contracts/Trust";
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { Pending } from "@/components/media";
 import { read, write } from "./localDraft";
 
 type NewDraft = {
+  trust: Trust;
   project: FolderEntry | null;
   message: string;
   provider: string | null;
@@ -28,6 +30,7 @@ export function recoverNew(): NewDraft | null {
       !Array.isArray(files) || !files.every(isFile)) return null;
     if (project !== null && (typeof project.name !== "string" || typeof project.path !== "string" ||
       typeof project.repo !== "boolean" || !nullable(project.branch))) return null;
+    if (!["standard", "ask", "full"].includes(data.trust)) data.trust = "ask";
     return data;
   } catch {
     return null;

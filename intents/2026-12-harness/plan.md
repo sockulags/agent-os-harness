@@ -1029,3 +1029,9 @@ Ground truth: scripted parallel workers, cancellation, preserved worktree and un
 Route explicit side questions and independent read requests through a reader with no write, command or project MCP access. Keep the main assignment and thread focus intact. Render answers in place, including after reload.
 
 Ground truth: scripted parallel reader and simultaneous active builder, role restrictions, negative intents and view replay.
+
+### U102 Keep draft permissions and review media separate
+
+Restore draft trust and validate saved attachment paths on restart. A Git review for another project may play its own media while the active conversation refreshes. Release access on close.
+
+Ground truth: scoped media and draft recovery tests and repository checks.

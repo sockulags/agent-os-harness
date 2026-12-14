@@ -96,5 +96,6 @@
   ["U98", "Restore the last view and reading position"],
   ["U99", "Review a project without leaving the active thread"],
   ["U100", "Set aside a named assignment without stopping its siblings"],
-  ["U101", "Answer side questions in the active conversation"]
+  ["U101", "Answer side questions in the active conversation"],
+  ["U102", "Keep draft permissions and review media separate"]
 ]

@@ -36,13 +36,16 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
     setView(undefined);
     if (!selected) return;
     let active = true;
-    api.threadView(selected).then(next => {
-      if (!active) return;
+    const token = crypto.randomUUID();
+    const release = () => { void api.closeGitReview?.(token).catch(() => undefined); };
+    const load = api.gitReviewView ? api.gitReviewView(selected, token) : api.threadView(selected);
+    load.then(next => {
+      if (!active) { release(); return; }
       if (next.meta.archived || next.meta.id !== selected || !next.meta.project) {
         setError("This project is no longer available.");
       } else setView(next);
     }, e => { if (active) setError(String(e)); });
-    return () => { active = false; };
+    return () => { active = false; release(); };
   }, [selected, api, restore]);
 
   if (!api.gitProject || (!projects.size && !selected)) return null;
