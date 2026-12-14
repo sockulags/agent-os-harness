@@ -6,9 +6,23 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
 
+const draftEvent = "harness-draft-appended";
+export function appendDraft(thread: string, text: string) {
+  const key = "harness.thread." + thread + ".draft";
+  write(key, [read(key), text].filter(Boolean).join("\n\n"));
+  window.dispatchEvent(new CustomEvent(draftEvent, { detail: key }));
+}
+
 export function useDraft(thread: string) {
   const key = `harness.thread.${thread}.draft`;
   const [draft, update] = useState(() => read(key));
+  useEffect(() => {
+    const refresh = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail === key) update(read(key));
+    };
+    window.addEventListener(draftEvent, refresh);
+    return () => window.removeEventListener(draftEvent, refresh);
+  }, [key]);
   const setDraft = (text: string) => {
     write(key, text);
     update(text);

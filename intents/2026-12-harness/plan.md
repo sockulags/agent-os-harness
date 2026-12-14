@@ -1011,3 +1011,9 @@ Ground truth: check approval and cancellation, deadline and reserve parsing, mis
 Preserve the sidebar, active section, draft selection, reading position and open Git review on restart. Refresh mutable data and leave newer changes unreviewed.
 
 Ground truth: reload the example workspace in a browser and inspect the view, scroll, draft and selection. Check closing the review clears the saved dialog.
+
+### U99 Review a project without leaving the active thread
+
+Open Git from the sidebar using a project and a visible target thread. Keep the current composer untouched during review. Prepare issue text as a draft and only send review notes on explicit submission.
+
+Ground truth: open a different project, preserve the current view, read and prepare an issue, and check the addressed thread.

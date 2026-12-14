@@ -12,6 +12,7 @@ import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "./ProjectButton";
 
 export type GitViewProps = {
+  standalone?(): void;
   api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare">;
   view: ThreadView;
   src(path: string): string;
@@ -28,9 +29,10 @@ export function GitView(props: GitViewProps) {
 function ThreadGit(props: GitViewProps) {
   const { api, view } = props;
   const { id } = view.meta;
-  const [open, setOpen] = useState(() => read("harness.activeGit") === id);
+  const [open, setOpen] = useState(() => Boolean(props.standalone) || read("harness.activeGit") === id);
   const positionKey = "harness.git." + id;
   useEffect(() => {
+    if (props.standalone) return;
     if (open) write("harness.activeGit", id);
     else if (read("harness.activeGit") === id) write("harness.activeGit", "");
   }, [id, open]);
@@ -113,7 +115,7 @@ function ThreadGit(props: GitViewProps) {
 
   return (
     <>
-      <Button
+      {!props.standalone && <Button
         size="icon-sm"
         variant="ghost"
         aria-label="Project Git"
@@ -121,15 +123,16 @@ function ThreadGit(props: GitViewProps) {
         onClick={() => setOpen(true)}
       >
         <IconBrandGithub />
-      </Button>
+      </Button>}
       <Dialog open={open} onOpenChange={(next) => {
-        if (!next) clearSearch();
+        if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);
       }}>
         <DialogContent className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
           <header className="flex items-center gap-2 border-b px-5 py-3">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
               {data?.repository ?? "Project Git"}
+              {props.standalone && <span className="block truncate text-xs font-normal text-muted-foreground" title={view.meta.title}>{view.meta.title}</span>}
             </DialogTitle>
             <form
               onSubmit={(e) => {

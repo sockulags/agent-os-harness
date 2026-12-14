@@ -38,6 +38,7 @@ export interface ThreadActions {
 }
 
 interface Props {
+  git?: ReactNode;
   rows: ThreadRow[];
   /** The open thread, raised as a glass card. */
   current: string | null;
@@ -291,7 +292,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 }
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ rows, current, page, version, onNew, onOverview, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
+export function Sidebar({ git, rows, current, page, version, onNew, onOverview, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
@@ -317,6 +318,7 @@ export function Sidebar({ rows, current, page, version, onNew, onOverview, setti
           <IconLayoutDashboard className="size-4 text-teal-700 dark:text-teal-300" />
           Mission Control
         </button>
+        {git}
         {hasDecisions && (
           <button type="button" onClick={() => onOverview("inbox")} aria-label="Open decision inbox"
             className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">

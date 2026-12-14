@@ -1,3 +1,4 @@
+import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
@@ -15,7 +16,7 @@ import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
-import type { Resources } from "./contracts/Resources";
+import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
@@ -58,7 +59,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
-  const [resources, setResources] = useState<Resources | null>(null);
+  const { resources, sampleResources } = useResources(api, dialog === "resources", setError);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
@@ -179,37 +180,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
-
-  // Spec 56: samples only while the resources page is open.
-  const onResources = dialog === "resources";
-  const sampleResources = useCallback(
-    () =>
-      api.resources().then(
-        (loaded) => {
-          setResources(loaded);
-          return loaded.sampleSeconds;
-        },
-        (failure: unknown) => {
-          setError(message(failure));
-          return null;
-        },
-      ),
-    [api],
-  );
-  useEffect(() => {
-    if (!onResources) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let current = true;
-    const next = () =>
-      void sampleResources().then((seconds) => {
-        if (current && seconds) timer = setTimeout(next, seconds * 1000);
-      });
-    next();
-    return () => {
-      current = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [onResources, sampleResources]);
 
   const refreshVersions = useCallback(() => {
     api.providerVersions?.().then(setVersions, (failure: unknown) =>
@@ -359,6 +329,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
         <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
           <Sidebar
+            git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
             rows={threads}
             current={openId}
             page={page.kind === "new" ? "new" : null}
