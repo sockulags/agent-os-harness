@@ -85,6 +85,13 @@ export const previewApi: Api = {
       body: "Keep the current address when the country changes. Validate it when the user leaves the field.",
       checks: ["Windows · SUCCESS", "Linux · SUCCESS"] }],
   }),
+  gitSearchIssues: async (_, query) =>
+    "Preserve the address".toLowerCase().includes(query.toLowerCase())
+      ? [{ number: 32, title: "Preserve the address" }]
+      : [],
+  gitMerge: async () => {
+    throw new Error("Merging is unavailable in the sample project.");
+  },
   gitIssue: async (_, number) => ({ number, title: "Preserve the address", body: "Switching country clears the postcode.", comments: [] }),
   gitDiff: async () => "diff --git a/address.ts b/address.ts\n@@ -12 +12 @@\n-resetAddress()\n+validatePostcode()",
   projectContext: async (id) => ({

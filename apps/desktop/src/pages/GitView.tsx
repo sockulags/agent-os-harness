@@ -21,6 +21,10 @@ export type GitViewProps = {
 const note = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function GitView(props: GitViewProps) {
+  return <ThreadGit key={props.view.meta.id} {...props} />;
+}
+
+function ThreadGit(props: GitViewProps) {
   const { api, view } = props;
   const { id } = view.meta;
   const [open, setOpen] = useState(false);
@@ -105,7 +109,10 @@ export function GitView(props: GitViewProps) {
       >
         <IconBrandGithub />
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (!next) clearSearch();
+        setOpen(next);
+      }}>
         <DialogContent className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
           <header className="flex items-center gap-2 border-b px-5 py-3">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
@@ -122,7 +129,10 @@ export function GitView(props: GitViewProps) {
                 placeholder={api.gitSearchIssues ? "Find issue" : "Issue #"}
                 aria-label="Find issue"
                 value={lookup}
-                onChange={(e) => { clearSearch(); setLookup(e.target.value); }}
+                onChange={(e) => {
+                  clearSearch();
+                  setLookup(e.target.value);
+                }}
               />
             </form>
             <Button
