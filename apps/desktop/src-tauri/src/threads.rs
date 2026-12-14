@@ -259,6 +259,8 @@ impl Threads {
         let notify: session::Notify = Arc::new(move |id: &str| {
             let _ = app.emit(CHANGED, id.to_owned());
             notice(&app, id);
+            #[cfg(windows)]
+            crate::background::schedule(&app);
         });
         let live: session::LiveNotify = Arc::new(move |id: &str, words: &LiveText| {
             let _ = live_app.emit(
@@ -1921,18 +1923,8 @@ fn stalled_notice(app: &AppHandle, view: &ThreadView) {
     .show(app);
 }
 
-/// Starts the thread service; the app runs without threads if it cannot.
-pub fn install(app: &tauri::App, settings: Settings) {
-    let handle = app.handle().clone();
-    match tauri::async_runtime::block_on(Threads::start(handle, settings)) {
-        Ok(threads) => {
-            threads.watch_idle();
-            threads.watch_clock(app.handle().clone());
-            app.manage(threads);
-        }
-        Err(error) => eprintln!("threads are unavailable: {error}"),
-    }
-}
+mod install;
+pub use install::install;
 
 #[cfg(test)]
 mod queue_tests;

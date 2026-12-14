@@ -1,6 +1,8 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+#[cfg(windows)]
+mod background;
 mod media;
 mod project;
 mod render;
@@ -280,6 +282,10 @@ pub fn run() {
                 Mode::Window => {
                     threads::install(app, settings.clone());
                     main_window(app, shell)?;
+                    #[cfg(windows)]
+                    if let Err(error) = background::install(handle) {
+                        eprintln!("Background mode unavailable: {error}");
+                    }
                     updates::start_background(handle, settings.updates.clone());
                 }
                 Mode::SelfCheck(file) => {

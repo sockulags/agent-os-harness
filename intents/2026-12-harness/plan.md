@@ -923,3 +923,9 @@ Ground truth: scripted conversation and plan progression tests plus repository c
 Default to four active workers across projects using the same Harness home.
 Honor smaller project limits and release capacity on cancellation and termination.
 Ground truth: competing admissions across independent pools and repository checks.
+
+### U84 Keep active work running when the Windows window closes
+
+Hide the main window on close during active work. Keep an accessible tray icon until restored.
+Do not prevent normal exit when idle. Restore the same webview and draft.
+Ground truth: tray lifecycle tests and desktop build.

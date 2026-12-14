@@ -78,5 +78,6 @@
   ["U80", "Let the user revise or close work"],
   ["U81", "Keep handwritten source files readable"],
   ["U82", "Separate conversation from work and continue active plans"],
-  ["U83", "Share worker capacity across threads"]
+  ["U83", "Share worker capacity across threads"],
+  ["U84", "Keep active work running when the Windows window closes"]
 ]
