@@ -299,6 +299,7 @@ fn bounded_goal_requires_every_current_criterion_after_restart() {
     save("exports", "VERIFIED", "new.txt");
     assert!(!gate.end_run().allowed);
     assert!(gate.state.blocked.as_ref().unwrap().needs_review);
+    gate.reviewer_started();
     gate.state.reviewer_completed = Some(true);
     save("saves", "VERIFIED", "new.txt");
     assert!(!gate.end_run().allowed);
