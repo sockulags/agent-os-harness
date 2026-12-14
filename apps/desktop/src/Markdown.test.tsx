@@ -54,3 +54,16 @@ it("spec 76a: wide tables scroll locally and copy plain TSV and HTML", async () 
     vi.unstubAllGlobals();
   }
 });
+
+it("leaves decisions closed while showing the action needed", async () => {
+  await import("./components/rich-markdown");
+  await act(async () => {
+    render(<Markdown text={"Choose a branch.\n\n<details><summary>Decisions</summary>\n\n* Used local storage.\n\n</details>"} />);
+  });
+  const details = screen.getByText("Decisions").closest("details");
+  expect(details?.open).toBe(false);
+  expect(screen.getByText("Choose a branch.").closest("details")).toBeNull();
+  fireEvent.click(screen.getByText("Decisions"));
+  expect(details?.open).toBe(true);
+  expect(details?.textContent).toContain("Used local storage.");
+});

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) const CONTINUE: &str = "The active plan advanced and still has unfinished steps. Continue the next authorized step now. Keep the agreed scope and permissions. If a decision is required, ask once and work on independent steps. Do not retry a blocked step or repeat completed work. Update the plan and verify the result.";
+pub(super) const CONTINUE: &str = "The active plan advanced and still has unfinished steps. Continue the next authorized step now. Keep the agreed scope and permissions. If a decision is required, ask once and work on independent steps. Leave steps the user has paused untouched. Do not retry a blocked step or repeat completed work. Update the plan and verify the result.";
 
 #[derive(Default)]
 pub(super) struct Progress {
@@ -8,6 +8,30 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
+    pub(crate) fn builder_follow_up(&self, consume: bool) -> Option<u64> {
+        let mut gate = self.0.lock();
+        let state = &gate.state;
+        if state.phase != RunPhase::Begun
+            || state.run.is_none()
+            || state.acceptance.is_none()
+            || (gate.run_rules() && !state.plan_approved)
+            || gate.awaiting_lucas
+            || state.paused
+            || state.interrupted == Some(true)
+            || state.user_paused == Some(true)
+            || state.ending
+            || closing(state)
+            || state.blocked.is_some()
+            || state.follow_ups >= gate.config.settings.follow_up_limit
+        {
+            return None;
+        }
+        if consume {
+            gate.state.follow_ups += 1;
+        }
+        Some(gate.state.plan_revision)
+    }
+
     pub fn hold(&self, paused: bool) {
         let mut gate = self.0.lock();
         gate.state.user_paused = paused.then_some(true);
@@ -113,8 +137,7 @@ impl RunGate {
         }
         let state = &self.state;
         advanced
-            && remaining > 0
-            && state.held_tasks.is_none()
+            && remaining as usize > state.held_tasks.as_ref().map_or(0, Vec::len)
             && state.phase == RunPhase::Begun
             && state.run.is_some()
             && state.acceptance.is_some()

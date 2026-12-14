@@ -181,3 +181,59 @@ async fn quota_refusal_for_an_aside_keeps_the_main_assignment_active() {
     assert_eq!(result[0].as_ref().unwrap().state, WorkerState::Failed);
     assert!(!session.hub().on_hold());
 }
+
+#[tokio::test]
+async fn overnight_lead_receives_builder_changes_without_replaying_user_input() {
+    check_overnight_delivery(false).await;
+}
+
+#[tokio::test]
+async fn overnight_lead_leaves_a_queued_correction_ahead_of_integration() {
+    check_overnight_delivery(true).await;
+}
+
+async fn check_overnight_delivery(waiting: bool) {
+    let world = World::new();
+    let mut deps = world
+        .harness(|settings| {
+            settings.threads.default_trust = harness_contracts::Trust::Standard;
+        })
+        .await;
+    deps.providers[0].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        json!([{"contains":"New builder results are ready for","reply":"say inspected"}])
+            .to_string(),
+    );
+    let (mut session, _) =
+        ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
+            .await
+            .unwrap();
+    let input = [
+        call("begin_stage",json!({"journey":"something-new","stage":"feature","run":"night","check":"Create a file"})),
+        call("delegate",json!({"role":"builder","brief":"Create a file named built.txt containing exactly the text: built"})),
+    ].join("\n");
+    session.watch_overnight(Arc::default(), move || waiting);
+    let (send, receipt) = tokio::sync::oneshot::channel();
+    session.on_delivery(move || {
+        send.send(()).unwrap();
+    });
+    session.send(&input).await.unwrap();
+    receipt.await.unwrap();
+    session.workers().wait(&["w1".into()]).await;
+    let entries = world.entries(&session);
+    let replies = agent_text(&entries, None);
+    assert_eq!(
+        replies.iter().filter(|s| s.contains("inspected")).count(),
+        usize::from(!waiting),
+        "{replies:?} {:?}",
+        session.workers().all()
+    );
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|e| matches!(&e.event, ThreadEvent::UserMessage{text,..} if text==&input))
+            .count(),
+        1
+    );
+    assert!(!world.project.join("built.txt").exists());
+}

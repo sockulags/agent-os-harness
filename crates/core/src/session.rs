@@ -1148,6 +1148,8 @@ pub struct ThreadSession {
     mcp_session: McpSession,
     live: Live,
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
+    overnight: Option<follow::NightQueue>,
+    receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
     pending: Option<Pending>,
     /// Spec 69: `pending` as the view sees it, and when it was last sent out.
@@ -1686,6 +1688,8 @@ impl ThreadSession {
             mcp_session,
             live: Live::default(),
             events: None,
+            overnight: None,
+            receipt: None,
             last_turn: Instant::now(),
             pending: None,
             words: LiveSlot::default(),
@@ -1852,39 +1856,6 @@ impl ThreadSession {
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
         self.send_input(Some(messages), attachments).await
-    }
-
-    async fn send_input(
-        &mut self,
-        messages: Option<&[String]>,
-        attachments: Vec<MediaFile>,
-    ) -> Result<TurnOutcome, SessionError> {
-        // The desktop marks a turn busy before scheduling it. Refusals during preparation
-        // must release it and reach the ledger just like an error from the provider.
-        self.running.store(true, Ordering::SeqCst);
-        if let Err(error) = self.own_thread() {
-            self.running.store(false, Ordering::SeqCst);
-            return Err(error);
-        }
-        let outcome = self.prepare_and_turn(messages, attachments).await;
-        self.running.store(false, Ordering::SeqCst);
-        // Spec 73: a message that came too late for the turn waits for the next one.
-        if let Some(steering) = self.steering.as_mut() {
-            while let Ok(request) = steering.try_recv() {
-                let _ = request.reply.send(false);
-            }
-        }
-        if let Err(error) = &outcome {
-            self.hub.interrupted();
-            lock(&self.thread).save_run_state(&self.hub.state())?;
-            let _ = self.record(ThreadEvent::Error {
-                message: error.to_string(),
-            });
-        } else if let Some(notify) = &self.deps.notify {
-            // The sidebar shows the turn running until it hears it stopped.
-            notify(&self.id());
-        }
-        outcome
     }
 
     async fn apply_instruction(&self, text: &str) -> Result<(), SessionError> {
@@ -2420,96 +2391,6 @@ impl ThreadSession {
         }
         let _ = request.reply.send(injected);
         Ok(())
-    }
-
-    async fn turn(
-        &mut self,
-        message: Option<&str>,
-        first_prompt: String,
-        attachments: Vec<MediaFile>,
-        mut delivered: Option<String>,
-    ) -> Result<TurnOutcome, SessionError> {
-        // Read and mark the boundary together so a late frame error belongs to the next turn.
-        let mut prompt = {
-            let mut thread = lock(&self.thread);
-            let prompt = crate::renders::with_logs(&thread.replay()?, first_prompt);
-            if let Some(message) = message {
-                thread.append(ThreadEvent::UserMessage {
-                    text: message.to_owned(),
-                    attachments: attachments.clone(),
-                })?;
-            }
-            prompt
-        };
-        if let Some(notify) = &self.deps.notify {
-            notify(&self.id());
-        }
-        self.hub.lucas_wrote();
-        // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
-        let mut attached = attachments;
-        let outcome = loop {
-            let response = self
-                .prompt_once(&prompt, &std::mem::take(&mut attached))
-                .await?;
-            if let Some(usage) = &response.usage {
-                self.record(ThreadEvent::Usage {
-                    input_tokens: usage.input_tokens,
-                    output_tokens: usage.output_tokens,
-                })?;
-            }
-            let stop_reason = plain(&response.stop_reason);
-            self.record(ThreadEvent::TurnEnded {
-                stop_reason: stop_reason.clone(),
-            })?;
-            if self.hub.on_hold() || response.stop_reason != acp::StopReason::EndTurn {
-                self.hub.interrupted();
-                break TurnOutcome {
-                    stop_reason,
-                    missing: None,
-                };
-            }
-            if let Some(worker) = delivered.take() {
-                self.hub.delivered_review(&worker);
-            }
-            self.hub.sync_review(&self.workers);
-            match self.hub.turn_ended() {
-                TurnCheck::Blocked(reason) => {
-                    let state = self.hub.state();
-                    if state
-                        .blocked
-                        .as_ref()
-                        .is_some_and(|block| block.needs_review)
-                        && (!state.reviewer_started || self.review_is_stale(&state))
-                    {
-                        self.next_review();
-                    }
-                    break TurnOutcome {
-                        stop_reason,
-                        missing: Some(reason),
-                    };
-                }
-                TurnCheck::Done => {
-                    break TurnOutcome {
-                        stop_reason,
-                        missing: None,
-                    };
-                }
-                TurnCheck::FollowUp(text) => prompt = text,
-                TurnCheck::GiveUp(missing) => {
-                    break TurnOutcome {
-                        stop_reason,
-                        missing: Some(missing),
-                    };
-                }
-            }
-        };
-        if self.hub.state().phase == RunPhase::Ended {
-            self.record_run()?;
-            self.workers.run_ended();
-        }
-        lock(&self.thread).save_run_state(&self.hub.state())?;
-        self.last_turn = Instant::now();
-        Ok(outcome)
     }
 }
 

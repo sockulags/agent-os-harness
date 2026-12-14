@@ -96,17 +96,20 @@ async fn execute(session: &mut ThreadSession, controls: &Controls, input: Option
                 }
                 return;
             }
+            let inbox = controls.inbox.clone();
+            let id = controls.id.clone();
+            let batch = next.clone();
+            session.on_delivery(move || {
+                if let Err(error) = inbox.acknowledge(&id, &batch) {
+                    eprintln!("Delivery receipt: {error}");
+                }
+            });
             let result = session
                 .send_batch(
                     &next.iter().map(|m| m.text.clone()).collect::<Vec<_>>(),
                     next.iter().flat_map(|m| m.attachments.clone()).collect(),
                 )
                 .await;
-            if result.is_ok()
-                && let Err(error) = controls.inbox.acknowledge(&controls.id, &next)
-            {
-                eprintln!("Delivery receipt: {error}");
-            }
             result
                 .is_ok_and(|outcome| outcome.stop_reason == "end_turn" && outcome.missing.is_some())
         }
@@ -131,7 +134,20 @@ async fn overnight(session: &mut ThreadSession, controls: &Controls, input: Opti
         if ids.is_empty() {
             break;
         }
-        controls.workers.wait(&ids).await;
+        let changed = controls.inbox.changed.notified();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        if !controls
+            .inbox
+            .texts(&controls.id)
+            .is_ok_and(|rows| rows.is_empty())
+        {
+            return;
+        }
+        tokio::select! {
+            _=controls.workers.wait(&ids)=>{},
+            ()=&mut changed=>{},
+        }
     }
     session.drain_checks().await;
 }
@@ -226,6 +242,13 @@ impl Threads {
                 if night.is_some() && awake.is_none() {
                     awake = power::during_work(interval);
                 }
+                if night.is_some() {
+                    let inbox = controls.inbox.clone();
+                    let id = controls.id.clone();
+                    session.watch_overnight(inbox.changed.clone(), move || {
+                        !inbox.texts(&id).is_ok_and(|rows| rows.is_empty())
+                    });
+                }
                 let next = input.take();
                 if let Some(deadline) = night.as_ref().and_then(|request| request.stop) {
                     if deadline <= Local::now() {
@@ -246,6 +269,7 @@ impl Threads {
                 } else {
                     execute(session, &controls, next).await;
                 }
+                session.clear_delivery();
                 // Decide whether to release the slot under the same lock as enqueue.
                 let waiting = {
                     let waiting = queued.next_batch(&controls).unwrap_or_else(|error| {

@@ -5,6 +5,7 @@ use std::fs;
 pub(super) struct Queues {
     root: PathBuf,
     access: Mutex<()>,
+    pub(super) changed: Arc<tokio::sync::Notify>,
 }
 
 impl Queues {
@@ -12,6 +13,7 @@ impl Queues {
         Self {
             root: home.join("threads"),
             access: Mutex::new(()),
+            changed: Arc::default(),
         }
     }
 
@@ -102,7 +104,9 @@ impl Queues {
     }
 
     pub(super) fn push(&self, id: &str, message: Queued) -> Result<(), String> {
-        self.change(id, |q| q.pending.push(message))
+        self.change(id, |q| q.pending.push(message))?;
+        self.changed.notify_waiters();
+        Ok(())
     }
 
     pub(super) fn prepend(&self, id: &str, batch: Vec<Queued>) -> Result<(), String> {

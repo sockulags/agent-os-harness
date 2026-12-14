@@ -158,7 +158,41 @@ fn no_automatic_prompt_for_held_tasks() {
     hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
     assert!(!hub.0.lock().continue_plan());
     assert!(hub.check_held("b").is_err());
+    hub.plan_progress(
+        [
+            "completed".into(),
+            "pending".into(),
+            "completed".into(),
+            "pending".into(),
+        ]
+        .into_iter(),
+    );
+    assert!(hub.0.lock().continue_plan());
+    assert!(hub.builder_follow_up(false).is_some());
     let saved: RunState =
         serde_json::from_slice(&serde_json::to_vec(&hub.state()).unwrap()).unwrap();
     assert_eq!(saved.held_tasks.unwrap()[0].id, "b");
+}
+
+#[test]
+fn overnight_builder_follow_up_obeys_pauses_questions_and_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub(dir.path());
+    assert_eq!(hub.builder_follow_up(false), None);
+    {
+        let mut gate = hub.0.lock();
+        gate.state.phase = RunPhase::Begun;
+        gate.state.run = Some("work".into());
+        gate.state.acceptance = Some("test the change".into());
+        gate.state.plan_approved = true;
+        gate.config.settings.follow_up_limit = 1;
+    }
+    hub.hold(true);
+    assert_eq!(hub.builder_follow_up(false), None);
+    hub.hold(false);
+    hub.0.lock().awaiting_lucas();
+    assert_eq!(hub.builder_follow_up(false), None);
+    hub.lucas_wrote();
+    assert_eq!(hub.builder_follow_up(true), Some(hub.plan_revision()));
+    assert_eq!(hub.builder_follow_up(false), None);
 }

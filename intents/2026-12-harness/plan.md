@@ -1047,3 +1047,9 @@ Ground truth: shared Swedish and English examples across Harness and Beta, inclu
 Expose unfinished tasks when paused. Retain prerequisites and relay explicit exclusions to the lead.
 
 Ground truth: selective resume tests, including dependent work.
+
+### U105 Continue overnight work after a builder finishes
+
+Return new builder results to the lead during an active approved night run. Avoid repeated notifications, paused tasks and user decisions. Report reversible decisions in collapsed details.
+
+Ground truth: check continuation eligibility, limits and stop conditions. Verify the decision disclosure.
