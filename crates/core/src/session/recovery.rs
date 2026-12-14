@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // A forked child can keep the file description alive until exec.
+        let _ = self.0.unlock();
+    }
+}
+
 impl ThreadSession {
     pub fn deadline_pause(&self) -> impl Fn() -> Result<(), SessionError> + use<> {
         let hub = self.hub.clone();
@@ -91,7 +100,7 @@ impl ThreadSession {
     }
 
     fn fresh(
-        lease: std::fs::File,
+        lease: Lease,
         deps: SessionDeps,
         id: &str,
         from: &str,
@@ -130,17 +139,13 @@ impl ThreadSession {
         Self::open_leased(deps, id, lease)
     }
 
-    fn open_leased(
-        deps: SessionDeps,
-        id: &str,
-        lease: std::fs::File,
-    ) -> Result<Self, SessionError> {
+    fn open_leased(deps: SessionDeps, id: &str, lease: Lease) -> Result<Self, SessionError> {
         let mut session = Self::open(deps, id)?;
         session.owner = Some(lease);
         Ok(session)
     }
 
-    pub(super) fn lease(deps: &SessionDeps, id: &str) -> Result<std::fs::File, SessionError> {
+    pub(super) fn lease(deps: &SessionDeps, id: &str) -> Result<Lease, SessionError> {
         if id.is_empty()
             || !id
                 .bytes()
@@ -161,7 +166,7 @@ impl ThreadSession {
                 "Another Harness session may still own this thread. No prompt sent. {error}"
             ))
         })?;
-        Ok(file)
+        Ok(Lease(file))
     }
 
     fn recover_for_prompt(&mut self) -> Result<(), SessionError> {
@@ -399,4 +404,22 @@ pub(super) fn guard_quota(
             eprintln!("Could not save quota pause: {error}");
         }
     });
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn closing_the_session_unlocks_even_with_an_inherited_descriptor() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("thread");
+    let lease = Lease(std::fs::File::create(&path).unwrap());
+    lease.0.try_lock().unwrap();
+    let inherited = lease.0.try_clone().unwrap();
+    let next = std::fs::File::open(path).unwrap();
+    assert!(matches!(
+        next.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    drop(lease);
+    next.try_lock().unwrap();
+    drop(inherited);
 }

@@ -1153,7 +1153,7 @@ enum FirstPrompt {
 }
 
 pub struct ThreadSession {
-    owner: Option<std::fs::File>,
+    owner: Option<recovery::Lease>,
     recovery: Option<String>,
     deps: SessionDeps,
     thread: Arc<Mutex<Thread>>,
