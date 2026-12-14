@@ -65,6 +65,10 @@ fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
             gate.check_change(&[dir.path().join("src.txt")], "edit")
                 .allowed
         );
+        // Compare file times on the same clock even on coarse Linux filesystems.
+        let source = dir.path().join("src.txt");
+        std::fs::write(&source, "change").unwrap();
+        gate.state.last_change_ms = Some(mtime_ms(&source).unwrap());
         assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
         let begin = |check: Option<&str>| BeginArgs {
             journey: Some("something-new".into()),
