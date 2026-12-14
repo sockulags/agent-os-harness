@@ -14,58 +14,11 @@ use harness_core::mcp::McpServer;
 use harness_core::session::{Answered, SessionDeps, ThreadSession};
 use serde_json::{Value, json};
 
-fn fake(id: &str, state: &Path) -> ProviderDefinition {
-    ProviderDefinition {
-        id: id.into(),
-        command: env!("CARGO_BIN_EXE_harness-fake-agent").into(),
-        args: Vec::new(),
-        env: [("FAKE_ACP_STATE".to_owned(), state.display().to_string())]
-            .into_iter()
-            .collect(),
-        login_hint: None,
-    }
-}
-
-fn ready(provider: &str) -> ProviderReport {
-    ProviderReport {
-        provider: provider.into(),
-        launch_id: None,
-        command: String::new(),
-        status: ProviderStatus::Ready,
-        status_detail: String::new(),
-        agent: None,
-        protocol_version: Some(1),
-        load_session: true,
-        modes: vec!["default".into()],
-        gate_mode: Some("default".into()),
-        models: ["standard", "strong"]
-            .into_iter()
-            .map(|model| ModelOption {
-                id: model.into(),
-                name: model.into(),
-            })
-            .collect(),
-        default_model: Some("standard".into()),
-        // As the fake agent offers them, so reasoning has levels to pick from.
-        thought_levels: ["low", "medium", "high"]
-            .into_iter()
-            .map(|level| ModelOption {
-                id: level.into(),
-                name: level.into(),
-            })
-            .collect(),
-        default_thought_level: Some("medium".into()),
-        checks: vec![CheckResult {
-            id: CheckId::McpTool,
-            title: CheckId::McpTool.title().into(),
-            status: CheckStatus::Pass,
-            detail: String::new(),
-            ms: None,
-        }],
-        peak_memory_bytes: None,
-        cpu_time_ms: None,
-    }
-}
+#[path = "workers/providers.rs"]
+mod providers;
+use providers::{fake, ready};
+#[path = "workers/reserve.rs"]
+mod reserve;
 
 const WORKER_RULES: &str = "# Worker rules\nNever push.";
 
@@ -1806,67 +1759,8 @@ async fn a_task_route_and_its_reason_survive_ledger_replay() {
     session.close().await;
 }
 
-#[tokio::test]
-async fn active_builder_checkouts_warn_about_a_shared_contract_until_the_overlap_clears() {
-    use harness_contracts::ConflictThread;
-    let world = World::new();
-    let deps = world.harness(|_| {}).await;
-    std::fs::write(world.project.join("inherited.proto"), "already here").unwrap();
-    let (session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
-    let workers = session.workers();
-    let ids = [
-        workers.delegate("builder", "wait").unwrap().id,
-        workers.delegate("builder", "wait").unwrap().id,
-    ];
-    let running = workers
-        .wait_until(&ids, Duration::from_secs(10), |rows| {
-            rows.iter().all(|r| r.as_ref().unwrap().ran_on.is_some())
-        })
-        .await;
-    assert!(
-        running
-            .iter()
-            .all(|r| r.as_ref().unwrap().state == WorkerState::Running)
-    );
-    let scan = || {
-        harness_core::review::conflicts(workers.conflict_checkouts(
-            session.hub().state(),
-            ConflictThread {
-                id: session.id(),
-                title: "Build".into(),
-            },
-        ))
-        .unwrap()
-    };
-    assert!(scan().is_empty());
-    let root = deps.home.join("worktrees").join(session.id());
-    for id in &ids {
-        std::fs::write(root.join(id).join("shared.proto"), id).unwrap();
-    }
-    let warnings = scan();
-    assert_eq!(warnings.len(), 1);
-    assert!(warnings[0].contract);
-    assert_eq!(warnings[0].path, "shared.proto");
-    assert_eq!(warnings[0].threads.len(), 2);
-    assert_ne!(warnings[0].threads[0].title, warnings[0].threads[1].title);
-    assert!(
-        warnings[0]
-            .threads
-            .iter()
-            .all(|thread| thread.id == session.id())
-    );
-    std::fs::remove_file(root.join(&ids[0]).join("shared.proto")).unwrap();
-    assert!(scan().is_empty());
-    workers.stop_all().await.unwrap();
-    session.close().await;
-}
+#[path = "workers/skip.rs"]
+mod skip;
 
 #[tokio::test]
 async fn dispatched_reader_uses_the_model_pinned_while_waiting_for_a_slot() {

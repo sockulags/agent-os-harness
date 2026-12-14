@@ -1,3 +1,7 @@
+import { recoverNew, saveNew, pendingFiles } from "./composeState";
+import { useNightBrief } from "./NightBrief";
+import { NightOptions } from "./NightOptions";
+import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -26,6 +30,8 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
+  restore?: boolean;
+  mediaSrc?(path: string): string;
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
   defaultTrust: Trust;
@@ -67,8 +73,9 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
-  const [project, setProject] = useState<FolderEntry | null>(null);
+export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+  const [saved] = useState(() => restore ? recoverNew() : null);
+  const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
   const path = project?.path;
   useEffect(() => {
@@ -83,17 +90,20 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   const current = scope?.path === path ? scope : null;
   const offered = (current?.providers ?? choices).filter((choice) => choice.installed);
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
-  const [provider, setProvider] = useState<string | null>(null);
-  const [models, setModels] = useState<Record<string, string>>({});
-  const [trust, setTrust] = useState<Trust | null>(null);
+  const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
+  const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
+  const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
+  useEffect(() => {
+    if (restore) saveNew({ trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
+  }, [restore, message, project, provider, models, pending, level]);
   const [saving, setSaving] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const previews = useRef(new Set<string>());
@@ -130,21 +140,24 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   const ready = saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
-  const start = () => {
+  const night = useNightBrief(message, (text) => {
     if (ready)
-      onStart(chosen, project?.path ?? null, message.trim(), {
+      onStart(chosen, project?.path ?? null, text, {
         model: model || null,
         // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
         thoughtLevel: null,
         trust: level,
       }, pending.map(({ file }) => file));
-  };
+  });
+  const start = () => { if (ready) night.submit(); };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
+      {night.dialog}
       <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
 
       <FolderPicker
         value={project}
+        composer={composer}
         recent={recentFolders}
         chooseProject={chooseProject}
         listFolders={listFolders}
@@ -175,6 +188,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
+          <NightOptions text={message} update={setMessage} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
             onPaste={(event) => {
@@ -233,6 +247,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <Reasoning choice={choice} />
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}

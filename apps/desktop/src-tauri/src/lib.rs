@@ -1,8 +1,11 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+#[cfg(windows)]
+mod background;
 mod media;
 mod project;
+mod project_git;
 mod render;
 mod settings_page;
 mod threads;
@@ -209,6 +212,12 @@ pub fn run() {
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             app_version,
+            project_git::git_project,
+            project_git::git_issue,
+            project_git::git_search_issues,
+            project_git::git_diff,
+            project_git::git_compare,
+            project_git::git_merge,
             open_web_link,
             window_shell,
             list_folders,
@@ -223,9 +232,9 @@ pub fn run() {
             threads::rename_thread,
             threads::pin_thread,
             threads::archive_thread,
-            threads::stop_thread,
-            threads::pause_thread,
-            threads::resume_thread,
+            threads::pausing::stop_thread,
+            threads::pausing::pause_thread,
+            threads::pausing::resume_thread,
             threads::undo_builder,
             threads::open_thread_folder,
             project::project_context,
@@ -237,7 +246,7 @@ pub fn run() {
             threads::project_memory,
             threads::review_artifact,
             threads::start_thread,
-            threads::send_message,
+            threads::inbox::send_message,
             threads::change_choice,
             threads::stop_turn,
             threads::default_trust,
@@ -257,11 +266,15 @@ pub fn run() {
             updates::restart_to_update,
             threads::steer_turn,
             threads::unqueue_message,
+            threads::inbox::dismiss_delivery,
             threads::run_probe,
             threads::resources,
             threads::stop_process,
             threads::render_log,
             render::render_source,
+            media::review::git_review_view,
+            media::review::close_git_review,
+            media::review::restore_attachments,
             media::save_attachment,
             media::open_media,
             media::preview_html,
@@ -280,6 +293,10 @@ pub fn run() {
                 Mode::Window => {
                     threads::install(app, settings.clone());
                     main_window(app, shell)?;
+                    #[cfg(windows)]
+                    if let Err(error) = background::install(handle) {
+                        eprintln!("Background mode unavailable: {error}");
+                    }
                     updates::start_background(handle, settings.updates.clone());
                 }
                 Mode::SelfCheck(file) => {

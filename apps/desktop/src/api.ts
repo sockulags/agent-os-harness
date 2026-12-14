@@ -1,3 +1,9 @@
+import { loadFiles, recoverNew } from "./pages/composeState";
+import type { WaitingMessage } from "./contracts/WaitingMessage";
+import type { IssueHit } from "./contracts/IssueHit";
+import type { ProjectGit } from "./contracts/ProjectGit";
+import type { ProjectIssue } from "./contracts/ProjectIssue";
+import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
@@ -46,14 +52,23 @@ export interface Api {
   /** Stops a thread's turn, its workers and its agent. */
   stopThread(id: string): Promise<void>;
   pauseThread?(id: string): Promise<void>;
-  resumeThread?(id: string, guidance: string): Promise<void>;
+  resumeThread?(id: string, guidance: string, releaseReserve?: number, excluded?: import("@/contracts/TaskLink").TaskLink[]): Promise<void>;
   undoBuilder?(id: string, worker: string): Promise<void>;
   openWebLink?(url: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
+  gitReviewView?(id: string, token: string): Promise<ThreadView>;
+  closeGitReview?(token: string): Promise<void>;
+  restoreNewFiles?(): Promise<void>;
   threadView(id: string): Promise<ThreadView>;
   checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
+  gitProject?(id: string): Promise<ProjectGit>;
+  gitSearchIssues?(id: string, query: string): Promise<IssueHit[]>;
+  gitIssue?(id: string, number: number): Promise<ProjectIssue>;
+  gitCompare?(id: string, pull: ReviewedPull, previous: string): Promise<string>;
+  gitDiff?(id: string, pull: ReviewedPull): Promise<string>;
+  gitMerge?(id: string, pull: ReviewedPull): Promise<void>;
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
   reviewArtifact?(id: string, run: string, path: string): Promise<ArtifactPreview>;
@@ -86,7 +101,8 @@ export interface Api {
   /** Spec 69: stops the running turn so the waiting messages go at once. */
   steerTurn(id: string): Promise<void>;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
-  unqueueMessage(id: string, index: number): Promise<string | null>;
+  dismissDelivery?(id: string, items: WaitingMessage[]): Promise<void>;
+  unqueueMessage(id: string, index: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
   /** Spec 70: the playbooks `/` offers in the composer. */
@@ -166,14 +182,30 @@ export const tauriApi: Api = {
   archiveThread: (id) => call<void>("archive_thread", { id }),
   stopThread: (id) => call<void>("stop_thread", { id }),
   pauseThread: (id) => call<void>("pause_thread", { id }),
-  resumeThread: (id, guidance) => call<void>("resume_thread", { id, guidance }),
+  resumeThread: (id, guidance, releaseReserve, excluded) => call<void>("resume_thread", { id, guidance, releaseReserve, excluded }),
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openWebLink: (url) => call<void>("open_web_link", { url }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),
-  threadView: (id) => call<ThreadView>("thread_view", { id }),
+  gitReviewView: (id, token) => call<ThreadView>("git_review_view", { id, token }),
+  closeGitReview: token => call<void>("close_git_review", { token }),
+  restoreNewFiles: async () => {
+    const files = recoverNew()?.files ?? [];
+    if (files.length) await call<void>("restore_attachments", { files });
+  },
+  threadView: async id => {
+    const files = loadFiles(id, () => "").map(entry => entry.file);
+    if (files.length) await call<void>("restore_attachments", { files });
+    return call<ThreadView>("thread_view", { id });
+  },
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
+  gitProject: id => call<ProjectGit>("git_project", { id }),
+  gitSearchIssues: (id, query) => call<IssueHit[]>("git_search_issues", { id, query }),
+  gitIssue: (id, number) => call<ProjectIssue>("git_issue", { id, number }),
+  gitCompare: (id, pull, previous) => call<string>("git_compare", { id, pull, previous }),
+  gitDiff: (id, pull) => call<string>("git_diff", { id, pull }),
+  gitMerge: (id, pull) => call<void>("git_merge", { id, pull }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
   reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
@@ -202,7 +234,8 @@ export const tauriApi: Api = {
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
   stopTurn: (id) => call<string[]>("stop_turn", { id }),
   steerTurn: (id) => call<void>("steer_turn", { id }),
-  unqueueMessage: (id, index) => call<string | null>("unqueue_message", { id, index }),
+  dismissDelivery: (id, items) => call<void>("dismiss_delivery", { id, items }),
+  unqueueMessage: (id, index) => call<WaitingMessage | null>("unqueue_message", { id, index }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
   rerunThread: (id) => call<string>("rerun_thread", { id }),

@@ -15,3 +15,10 @@ pub enum AcpError {
     #[error("no provider named `{0}`")]
     UnknownProvider(String),
 }
+
+impl AcpError {
+    pub fn session_busy(&self) -> bool {
+        matches!(self, Self::Rpc { code: -32600, message }
+            if message.to_lowercase().contains("session is in use by another"))
+    }
+}

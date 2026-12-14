@@ -6,6 +6,10 @@ import type { RoleSetting } from "./RoleSetting";
  */
 export type RolesSettings = { 
 /**
+ * Optional reserve models, keyed by role and approved in the user's global settings.
+ */
+reserveModels?: { [key in string]: RoleSetting }, 
+/**
  * An explicit list also defines fallback order. Empty blocks all providers.
  */
 allowedProviders: Array<string> | null, reader: RoleSetting | null, builder: RoleSetting | null, verifier: RoleSetting | null, reviewer: RoleSetting | null, judge: RoleSetting | null, 

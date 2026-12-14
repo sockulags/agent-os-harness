@@ -1,0 +1,72 @@
+use super::*;
+
+impl RunGate {
+    pub(super) fn decision_status(&self) -> Vec<String> {
+        let state = &self.state;
+        let mut lines = Vec::new();
+        if let Some(decisions) = &state.decisions {
+            lines.push(format!("Decision revision: {}", decisions.len()));
+            for entry in decisions {
+                lines.push(format!("User {:?}: {}", entry.action, entry.instruction));
+            }
+            if closing(state) {
+                lines.push(
+                    "Stopped by user. Preserve all incomplete verdicts. Do not claim verification."
+                        .into(),
+                );
+            } else {
+                lines.push("Use the current decisionRevision and acceptance in evidence.json. Recheck the revised task.".into());
+            }
+        }
+        if let Some(check) = &state.acceptance {
+            lines.push(format!("Acceptance check: {check}"));
+        }
+        lines
+    }
+
+    pub fn status(&self) -> String {
+        let state = &self.state;
+        let mut lines = self.decision_status();
+        if !self.run_rules() {
+            lines.push("Direct edits need no plan approval. Code changes require verified evidence and review. Use end_run when finished.".into());
+        }
+        match (&state.phase, &state.run) {
+            (RunPhase::Begun, Some(run)) => lines.push(format!(
+                "Run {run}: journey {}, stage {}{}. Stages so far: {}.",
+                state.journey.as_deref().unwrap_or("none"),
+                state.stage.as_deref().unwrap_or("none"),
+                if state.paused { ", paused" } else { "" },
+                state.stages.join(", ")
+            )),
+            (RunPhase::Ended, Some(run)) => lines.push(format!("Run {run} has ended.")),
+            _ => lines.push("A run is open and has not begun.".into()),
+        }
+        match state.phase {
+            RunPhase::Open | RunPhase::Ended if self.run_rules() => {
+                lines.push(format!(
+                    "File changes are refused until the run has begun. {HOW_TO_BEGIN}"
+                ));
+                if !state.tasks {
+                    lines.push(format!("begin_stage is refused for now: {TASK_LIST_FIRST}"));
+                }
+            }
+            _ => match self.missing(&mut None, &mut false) {
+                Some(missing) => lines.push(format!("When the turn ends: {missing}")),
+                None => lines.push("Nothing is missing for the turn to end.".into()),
+            },
+        }
+        lines.push(match self.trust() {
+            Trust::Ask => "Every command and edit waits for Lucas.".into(),
+            Trust::Full => "Commands can run without a confirmation.".into(),
+            Trust::Standard => format!(
+                "Shell commands that match these patterns wait for Lucas's yes: {}.",
+                self.patterns
+                    .iter()
+                    .map(Regex::as_str)
+                    .collect::<Vec<_>>()
+                    .join("  ")
+            ),
+        });
+        lines.join("\n")
+    }
+}

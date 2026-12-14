@@ -1,17 +1,22 @@
+import { ProjectGit } from "./pages/ProjectGit";
+import { clearNew } from "./pages/composeState";
+import { useWorkspace } from "./pages/useWorkspace";
+import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
-import grain from "./assets/grain.svg";
+import { SoftLight } from "./SoftLight";
+import { read, write } from "./pages/localDraft";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
-import { MissionControl, type MissionView } from "./components/mission-control";
+import { MissionControl } from "./components/mission-control";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { AgentOsSource } from "./contracts/AgentOsSource";
-import type { Resources } from "./contracts/Resources";
+import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
@@ -36,64 +41,30 @@ const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Spec 62, "soft light": a faint teal glow from the top-left corner and a light grain, no lines. */
-function SoftLight() {
-  return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
-      {/* Lucas: the glass looked flat on a calm wallpaper, so the window carries its own light:
-          teal from the top left, a warm glow on the right, a cool one at the bottom. */}
-      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.045),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.035),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)]" />
-      <div className="absolute inset-0 opacity-[0.05] dark:opacity-[0.03]" style={{ backgroundImage: `url(${grain})` }} />
-    </div>
-  );
-}
-
-export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
+export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
   const [versions, setVersions] = useState<ProviderVersion[]>([]);
   const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
-  const [mission, setMission] = useState<MissionView | null>(null);
+  const { mission, setMission, dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
+    useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
-  const [compact, setCompact] = useState(() => window.innerWidth < 820);
-  const [collapsed, setCollapsed] = useState(false);
-  const [drawer, setDrawer] = useState(false);
-  const sidebarVisible = compact ? drawer : !collapsed;
-  useEffect(() => {
-    const resize = () => {
-      setCompact(window.innerWidth < 820);
-      setDrawer(false);
-    };
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  const toggleSidebar = () => compact ? setDrawer(value => !value) : setCollapsed(value => !value);
   const [page, setPage] = useState<Main>(isSection(initial) ? { kind: "new" } : initial);
-  const [dialog, setDialog] = useState<SettingsSection | null>(isSection(initial) ? initial.kind : null);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
   const [fetching, setFetching] = useState(false);
-  const [resources, setResources] = useState<Resources | null>(null);
+  const { resources, sampleResources } = useResources(api, dialog === "resources", setError);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
-  const media = useMemo(
-    () => ({
-      src: (path: string) => api.mediaSrc(path),
-      previewHtml: (thread: string, path: string) => api.previewHtml(thread, path),
-      open: (path: string) => void api.openMedia(path).catch((failure: unknown) => setError(message(failure))),
-      reveal: (path: string) => void api.revealMedia(path).catch((failure: unknown) => setError(message(failure))),
-    }),
-    [api],
-  );
-
+  const media = useThreadMedia(api, setError);
   const listRequest = useRef(0);
   const refreshList = useCallback(() => {
     const request = ++listRequest.current;
@@ -135,6 +106,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
   }, [api, page]);
 
+  useEffect(() => {
+    if (page.kind === "thread" && view?.meta.id !== page.id) return;
+    write("harness.lastThread", page.kind === "thread" ? page.id : "");
+  }, [page, view?.meta.id]);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
@@ -145,6 +120,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       return api.threadView(openId).then(
         (loaded) => {
           if (!current || request !== latest) return;
+          if (loaded.meta.archived) {
+            setPage({ kind: "new" });
+            setView(null);
+            setPendingId(null);
+            return;
+          }
           setView(loaded);
           setPage((shown) => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
           setPendingId(null);
@@ -152,6 +133,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         (failure: unknown) => {
           if (!current || request !== latest) return;
           setPendingId(null);
+          if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
           setError(message(failure));
         },
       );
@@ -198,37 +180,6 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
-
-  // Spec 56: samples only while the resources page is open.
-  const onResources = dialog === "resources";
-  const sampleResources = useCallback(
-    () =>
-      api.resources().then(
-        (loaded) => {
-          setResources(loaded);
-          return loaded.sampleSeconds;
-        },
-        (failure: unknown) => {
-          setError(message(failure));
-          return null;
-        },
-      ),
-    [api],
-  );
-  useEffect(() => {
-    if (!onResources) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let current = true;
-    const next = () =>
-      void sampleResources().then((seconds) => {
-        if (current && seconds) timer = setTimeout(next, seconds * 1000);
-      });
-    next();
-    return () => {
-      current = false;
-      if (timer) clearTimeout(timer);
-    };
-  }, [onResources, sampleResources]);
 
   const refreshVersions = useCallback(() => {
     api.providerVersions?.().then(setVersions, (failure: unknown) =>
@@ -378,6 +329,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
         <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
           <Sidebar
+            git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
             rows={threads}
             current={openId}
             page={page.kind === "new" ? "new" : null}
@@ -406,6 +358,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       >
         {page.kind === "new" && (
           <NewThreadPage
+            restore={restore}
+            mediaSrc={api.mediaSrc}
             choices={choices}
             projectChoices={api.mainAgents}
             recentFolders={recentFolders}
@@ -417,11 +371,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             saveAttachment={api.saveAttachment}
             onStart={(provider, project, text, choice, attachments) => {
               setError(null);
+              const original = read("harness.new.draft");
               const start = attachments.length
                 ? api.startThread(provider, project, text, choice, attachments)
                 : api.startThread(provider, project, text, choice);
               start.then(
                 (id) => {
+                  if (restore) clearNew(original);
                   refreshList();
                   open({ kind: "thread", id });
                 },

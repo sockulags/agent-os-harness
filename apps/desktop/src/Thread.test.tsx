@@ -1,3 +1,4 @@
+import { api } from "./fixtures/threadApi";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,80 +10,24 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_MEDIA_THREAD, SAMPLE_SHOTS } from "./fixtures/sample-media";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
-function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = {}): Api {
-  return {
-    appVersion: async () => "1.2.3",
-    probeMatrix: async () => null,
-    themeOverride: async () => null,
-    defaultTrust: async () => "standard",
-    mainAgents: async () => SAMPLE_CHOICES,
-    windowShell: async () => ({ glass: false, customFrame: false }),
-    renameThread: async () => undefined,
-    pinThread: async () => undefined,
-    archiveThread: async () => undefined,
-    stopThread: async () => undefined,
-    openThreadFolder: async () => undefined,
-    listThreads: async () => [{ meta: SAMPLE_META, status: "running", questions: 0, lastActivity: SAMPLE_META.createdAt, older: false }],
-    threadView: async () => view,
-    listFolders: sampleListFolders,
-    startThread: vi.fn(async () => SAMPLE_META.id),
-    sendMessage: vi.fn(async () => undefined),
-    saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
-    renderSrc: (id: string) => `render://localhost/${id}`,
-    renderLog: async () => undefined,
-    mediaSrc: (path: string) => `media://${path}`,
-    previewHtml: vi.fn(async () => "preview-id"),
-    openMedia: vi.fn(async () => undefined),
-    revealMedia: vi.fn(async () => undefined),
-    changeChoice: vi.fn(async () => undefined),
-    stopTurn: vi.fn(async () => []),
-    steerTurn: vi.fn(async () => undefined),
-    unqueueMessage: vi.fn(async () => "Also check the tests"),
-    dismissCard: vi.fn(async () => undefined),
-    stopWorker: vi.fn(async () => undefined),
-    messageWorker: vi.fn(async () => undefined),
-    restartWorker: vi.fn(async () => undefined),
-    compactThread: vi.fn(async () => undefined),
-    undoSetting: vi.fn(async () => undefined),
-    preferences: async () => "",
-    savePreferences: async () => undefined,
-    settingsPage: async () => {
-      throw new Error("no settings in this test");
-    },
-    changeSetting: async () => undefined,
-    undoSettingChange: async () => undefined,
-    agentOsSource: async () => {
-      throw new Error("no agent-os in this test");
-    },
-    fetchAgentOs: async () => {
-      throw new Error("no agent-os in this test");
-    },
-    resources: async () => ({ rows: [], sampleSeconds: 2 }),
-    stopProcess: async () => undefined,
-    answerCard: vi.fn(async () => undefined),
-    onThreadChanged: () => () => undefined,
-    onThreadLive: () => () => undefined,
-    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
-    rerunThread: vi.fn(async () => "t-new"),
-    switchMainAgent: vi.fn(async () => undefined),
-    checkForUpdates: async () => null,
-    updateReady: async () => null,
-    restartToUpdate: async () => undefined,
-    onUpdateReady: () => () => undefined,
-    onOpenThread: () => () => undefined,
-    runProbe: vi.fn(async () => {
-      throw new Error("no probe in this test");
-    }),
-    onProbeProgress: () => () => undefined,
-    ...overrides,
-  };
-}
-
 const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 
 afterEach(cleanup);
 
 describe("thread view", () => {
+  it("keeps details closed by default and pauses the entire thread from Stop", async () => {
+    const pauseThread = vi.fn(async () => {});
+    const calls = api(SAMPLE_THREAD, { pauseThread });
+    render(<App api={calls} initial={thread} />);
+    const details = await screen.findByRole("button", { name: "Details" });
+    expect(details.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(details);
+    expect(details.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(pauseThread).toHaveBeenCalledWith(SAMPLE_META.id);
+    expect(calls.stopTurn).not.toHaveBeenCalled();
+  });
+
   it("pins a live visual without remounting it, restores the open worker and clears the pin on thread change", async () => {
     const items: ThreadItem[] = [
       { type: "render", id: "forecast", title: "Sales by month", height: 320, at: SAMPLE_META.createdAt },
@@ -165,7 +110,7 @@ describe("thread view", () => {
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("asks only before merge");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
-    // The running thread sits under In progress in the sidebar, with its project below the title.
+    // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });
     expect(within(section).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
     expect(within(section).getByText("e-forms")).toBeTruthy();

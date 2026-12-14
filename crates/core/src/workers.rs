@@ -32,6 +32,7 @@ pub struct Pick {
 #[derive(Clone)]
 pub(crate) enum Selection {
     Task(Pick),
+    Aside,
     Retry {
         plan_revision: Option<u64>,
         previous_provider: String,
@@ -40,12 +41,7 @@ pub(crate) enum Selection {
     },
 }
 
-fn restricted_models(settings: &Settings, provider: &str) -> bool {
-    settings
-        .pickers
-        .get(provider)
-        .is_some_and(|picker| !picker.models.is_empty())
-}
+use options::restricted_models;
 
 impl Selection {
     fn retry(previous: &WorkerStatus, model: Option<String>, plan_revision: Option<u64>) -> Self {
@@ -60,6 +56,7 @@ impl Selection {
     fn explicit_model(&self) -> bool {
         match self {
             Self::Task(pick) => pick.model.is_some(),
+            Self::Aside => false,
             Self::Retry { model, .. } => model.is_some(),
         }
     }
@@ -106,8 +103,11 @@ pub struct WorkerContext {
 
 type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
 
+mod capacity;
+mod quota;
+
 struct Entry {
-    admitted: bool,
+    slot: Option<capacity::Slot>,
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     /// The worker's agent process from its start to its end, for the resources page.
@@ -127,6 +127,7 @@ struct Entry {
 
 #[derive(Clone)]
 struct Task {
+    aside: bool,
     plan_revision: Option<u64>,
     role: Role,
     brief: String,
@@ -140,33 +141,12 @@ pub(crate) struct TaskGroup {
     definition: Option<TaskLink>,
 }
 
-impl TaskGroup {
-    fn current(&self, id: &str, node: Option<&GraphNode>) -> bool {
-        match (&self.definition, node) {
-            (None, None) => true,
-            (Some(task), Some(node)) => {
-                node.owner.as_deref() == Some(id)
-                    && node.waiting.is_empty()
-                    && crate::graph::same_task(task, &node.task)
-            }
-            _ => false,
-        }
-    }
-
-    fn check(&self, id: &str, context: &WorkerContext) -> Result<(), String> {
-        let node = (context.check_group)(&self.name)?;
-        if self.current(id, node.as_ref()) {
-            Ok(())
-        } else {
-            Err(format!(
-                "{id} no longer owns task {}. Refresh the task list.",
-                self.name
-            ))
-        }
-    }
-}
+mod groups;
+mod skip;
 
 struct Inner {
+    quota_hold: std::sync::OnceLock<Box<dyn Fn(u8) + Send + Sync>>,
+    reserve: std::sync::atomic::AtomicU8,
     context: WorkerContext,
     /// Spec 52: replaced when the settings change; read at each `delegate`.
     settings: Mutex<Settings>,
@@ -186,6 +166,8 @@ pub struct Workers(Arc<Inner>);
 impl Workers {
     pub fn new(context: WorkerContext) -> Self {
         Self(Arc::new(Inner {
+            quota_hold: Default::default(),
+            reserve: Default::default(),
             settings: Mutex::new(context.settings.clone()),
             overrides: Mutex::default(),
             earlier_routes: Mutex::default(),
@@ -377,6 +359,7 @@ impl Workers {
         let retry = matches!(selection, Selection::Retry { .. });
         let pick = match selection {
             Selection::Task(pick) => pick,
+            Selection::Aside => Pick::default(),
             Selection::Retry {
                 previous_provider,
                 previous_model,
@@ -508,29 +491,6 @@ impl Workers {
             .retain(|_, entry| !entry.status.state.finished());
     }
 
-    /// Spec 36: removes finished builders' worktrees when the run ends, unless they are kept.
-    pub fn run_ended(&self) {
-        if self.settings().workers.keep_worktrees {
-            return;
-        }
-        let trees: Vec<Worktree> = self
-            .table()
-            .values_mut()
-            .filter(|entry| entry.status.state.finished())
-            .filter_map(|entry| entry.worktree.take())
-            .collect();
-        for tree in trees {
-            if let Err(reason) = tree.remove(&self.0.context.project) {
-                (self.0.context.record)(
-                    None,
-                    ThreadEvent::Error {
-                        message: format!("could not remove {}: {reason}", tree.path.display()),
-                    },
-                );
-            }
-        }
-    }
-
     /// Spec 31 to 33: checks the role and starts the worker in the background.
     pub fn delegate(&self, role: &str, brief: &str) -> Result<WorkerStatus, String> {
         self.delegate_task(role, brief, None, None, Pick::default())
@@ -624,7 +584,7 @@ impl Workers {
         self.table().insert(
             id.clone(),
             Entry {
-                admitted: false,
+                slot: None,
                 status: status.clone(),
                 live: None,
                 process: None,
@@ -633,6 +593,7 @@ impl Workers {
                 worktree,
                 accepted: false,
                 task: Task {
+                    aside: matches!(pick, Selection::Aside),
                     plan_revision,
                     role,
                     brief: brief.to_owned(),
@@ -680,46 +641,6 @@ impl Workers {
         Ok(status)
     }
 
-    fn worker_limit(settings: &Settings) -> Result<usize, String> {
-        let limit = settings.workers.max_parallel as usize;
-        if limit == 0 {
-            return Err("workers.maxParallel is zero.".into());
-        }
-        Ok(limit)
-    }
-
-    async fn admit(&self, id: &str, role: Role) -> Result<crate::settings::WorkerSettings, String> {
-        let _turn = self.0.admission.lock().await;
-        loop {
-            let changed = self.0.changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            let occupied = self.table().values().filter(|entry| entry.admitted).count();
-            let context = &self.0.context;
-            let current =
-                crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
-            let limit = Self::worker_limit(&current.settings)?;
-            if occupied < limit {
-                let mut table = self.table();
-                let entry = table
-                    .get_mut(id)
-                    .ok_or_else(|| format!("no worker `{id}` in this run"))?;
-                entry.admitted = true;
-                return Ok(current);
-            }
-            changed.await;
-        }
-    }
-
-    pub(crate) fn effective_settings(&self) -> Result<Settings, String> {
-        let context = &self.0.context;
-        crate::settings::load_for_project(&context.global_settings, Some(&context.project))
-    }
-
-    fn check_current_policy(&self, provider: &str) -> Result<(), String> {
-        crate::settings::check_provider(&self.effective_settings()?, provider)
-    }
-
     fn stopped_before_start(&self, id: &str) -> bool {
         let stopped = self
             .table()
@@ -746,14 +667,14 @@ impl Workers {
                     if let Some(tree) = &entry.worktree {
                         entry.status.files = tree.changed_files().unwrap_or_default();
                     }
-                    if entry.stop_asked.load(Ordering::Acquire) && state != WorkerState::Stopped {
+                    if entry.stop_asked.load(Ordering::Acquire) {
                         state = WorkerState::Stopped;
                         report = entry
                             .stop_note
                             .take()
                             .unwrap_or_else(|| "stopped by the main agent or Lucas".into());
                     }
-                    entry.admitted = false;
+                    entry.slot = None;
                     entry.status.state = state;
                     entry.status.report = Some(report.clone());
                     entry.live = None;
@@ -839,14 +760,23 @@ impl Workers {
         }
         let record = Arc::clone(&context.record);
         let worker = id.to_owned();
-        let tagged: Tagged = Arc::new(move |event| record(Some(&worker), event));
-        let gate = WorkerGate::new(
+        let activity = Arc::new(AtomicBool::new(false));
+        let observed = activity.clone();
+        let tagged: Tagged = Arc::new(move |event| {
+            if !matches!(event, ThreadEvent::WorkerStarted { .. }) {
+                observed.store(true, Ordering::SeqCst);
+            }
+            record(Some(&worker), event);
+        });
+        let aside = matches!(pick, Selection::Aside);
+        let mut gate = WorkerGate::new(
             assignment.role,
             &context.project,
             cwd,
             &settings,
             Arc::clone(&tagged),
         )?;
+        gate.aside = aside;
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
@@ -855,7 +785,7 @@ impl Workers {
                 asker: context
                     .asker
                     .clone()
-                    .filter(|_| settings.gate.worker_questions),
+                    .filter(|_| !aside && settings.gate.worker_questions),
                 label: format!("The {} ({id})", assignment.role.name()),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
@@ -887,10 +817,12 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
-            servers.extend(crate::mcp::extra_servers(
-                &settings.mcp_servers,
-                assignment.role.into(),
-            )?);
+            if !aside {
+                servers.extend(crate::mcp::extra_servers(
+                    &settings.mcp_servers,
+                    assignment.role.into(),
+                )?);
+            }
             let created = agent
                 .new_session(cwd, servers)
                 .await
@@ -941,6 +873,7 @@ impl Workers {
                 )
                 .await
             };
+            let model_options = after.clone().unwrap_or_else(|| options.to_vec());
             // A new model can offer other levels, so the level is set from the options after it.
             if assignment.thought_level.is_some() {
                 let options = after
@@ -958,7 +891,7 @@ impl Workers {
             let current =
                 crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
             crate::settings::check_provider(&current.settings, &assignment.provider)?;
-            let (latest, _, _, allowed) = self.resolve(&current.settings, role, pick)?;
+            let (latest, _, _, allowed) = self.resolve(&current.settings, role, pick.clone())?;
             if latest.provider != assignment.provider {
                 return Err("The worker provider changed during startup. No prompt sent.".into());
             }
@@ -987,22 +920,51 @@ impl Workers {
                 worker: id.to_owned(),
                 role: assignment.role,
                 provider: assignment.provider.clone(),
-                model,
+                model: model.clone(),
                 model_set,
             });
+            let (_, live_model) =
+                select_options(&model_options, acp::SessionConfigOptionCategory::Model);
+            let mut reserve_allowed = !confirm
+                && model.is_some()
+                && live_model == model
+                && (assignment.model.is_none() || model_set);
             let mut transcript = Transcript::new(Arc::clone(&tagged));
             self.0.changed.notify_waiters();
             let mut text = prompt.to_owned();
             let response = loop {
                 let response = {
+                    if self.quota_reserve() > 0 {
+                        if let Err(reason) = self.check_quota(&definition).await {
+                            if !aside {
+                                self.hold_for_quota();
+                            }
+                            return Err(reason);
+                        }
+                        self.recheck_route(id, &assignment, &pick, model.as_deref())?;
+                    }
+                    if (context.worker_plan)(role)? != plan_revision {
+                        return Err(REPLACED_PLAN.into());
+                    }
+                    if self
+                        .table()
+                        .get(id)
+                        .is_none_or(|entry| entry.stop_asked.load(Ordering::Acquire))
+                    {
+                        return Err("Worker stopped before dispatch.".into());
+                    }
                     let prompt_call = agent.prompt(&session, &text);
                     tokio::pin!(prompt_call);
                     loop {
                         tokio::select! {
                             biased;
-                            Some(event) = events.recv() => transcript.take(event.notification.update),
+                            Some(event) = events.recv() => {
+                                reserve_allowed=false;
+                                transcript.take(event.notification.update);
+                            },
                             response = &mut prompt_call => {
                                 while let Ok(event) = events.try_recv() {
+                                    reserve_allowed=false;
                                     transcript.take(event.notification.update);
                                 }
                                 break response;
@@ -1015,6 +977,38 @@ impl Workers {
                     }
                 };
                 transcript.flush();
+                if let Err(error) = &response
+                    && reserve_allowed
+                    && !activity.load(Ordering::SeqCst)
+                    && reserve::quota_rejection(error)
+                {
+                    let backup = self.approved_reserve(&assignment, model.as_deref(), &pick)?;
+                    let updated = confirm_model(&agent, &session, &model_options, &backup).await?;
+                    if let Some(level) = assignment.thought_level.as_deref() {
+                        choose_option(
+                            &agent,
+                            &session,
+                            updated.as_deref().unwrap_or_default(),
+                            acp::SessionConfigOptionCategory::ThoughtLevel,
+                            Some(level),
+                        )
+                        .await;
+                    }
+                    if self.approved_reserve(&assignment, model.as_deref(), &pick)? != backup
+                        || (context.worker_plan)(role)? != plan_revision
+                        || activity.load(Ordering::SeqCst)
+                        || !events.is_empty()
+                    {
+                        return Err("Work or settings changed before switching models.".into());
+                    }
+                    if let Some(group) = &group {
+                        group.check(id, context)?;
+                    }
+                    self.record_reserve(id, &assignment, &backup, &tagged)?;
+                    reserve_allowed = false;
+                    continue;
+                }
+                reserve_allowed = false;
                 let response = response.map_err(|error| error.to_string())?;
                 if let Some(usage) = &response.usage {
                     tagged(ThreadEvent::Usage {
@@ -1159,7 +1153,8 @@ impl Workers {
                 let Some(entry) = table.get(&row.id) else {
                     continue;
                 };
-                if entry.task.plan_revision != plan_revision
+                if entry.task.aside
+                    || entry.task.plan_revision != plan_revision
                     || entry.status.state == WorkerState::Queued
                     || entry.task.group.as_ref().is_some_and(|group| {
                         let node = graph.iter().find(|node| node.task.id == group.name);
@@ -1361,6 +1356,9 @@ impl Workers {
         if let Some(group) = &task.group {
             group.check(id, &self.0.context)?;
         }
+        if task.aside {
+            return Err("Ask this side question again in chat.".into());
+        }
         let again = self.delegate_scoped(
             task.role.name(),
             &task.brief,
@@ -1488,251 +1486,21 @@ impl Workers {
 
 type Tagged = Arc<dyn Fn(ThreadEvent) + Send + Sync>;
 
-/// The worker's first prompt: the beta's rules for every worker and for its role, then the
-/// brief, so the rules reach any provider.
-fn worker_prompt(work_skill: &Path, role: Role, brief: &str, asks: bool) -> Result<String, String> {
-    let read = |relative: &str| {
-        mcp::read_playbook(work_skill, relative)
-            .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))
-    };
-    let rules = read("worker.md")?;
-    let mut role_rules = read(&format!("workers/{}.md", role.name()))?;
-    if role == Role::Reviewer {
-        role_rules.push_str("\nStart each finding on its own line with P1 for high priority, P2 for a required correction, or P3 for optional polish. End with CHANGES_REQUESTED for any P1 or P2, otherwise APPROVED. When a review cannot run, explain why and end with INCONCLUSIVE.");
-    }
-    // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
-    let asking = if asks {
-        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
-    } else {
-        ""
-    };
-    Ok(format!(
-        "You are a {} worker in a Harness thread. Files the rules name under skills/work/ are read with the read_playbook tool of the MCP server named {}.{asking}\n\n{rules}\n\n{role_rules}\n\nYour brief follows.\n\n{brief}",
-        role.name(),
-        mcp::SERVER_NAME
-    ))
-}
+mod brief;
+use brief::worker_prompt;
+mod aside;
 
-/// The select option of one category (model, thought level) a session offers.
-fn select_of(
-    options: &[acp::SessionConfigOption],
-    category: acp::SessionConfigOptionCategory,
-) -> Option<(&acp::SessionConfigId, &acp::SessionConfigSelect)> {
-    options
-        .iter()
-        .find_map(|option| match (&option.kind, &option.category) {
-            (acp::SessionConfigKind::Select(select), Some(found)) if *found == category => {
-                Some((&option.id, select))
-            }
-            _ => None,
-        })
-}
+mod options;
+pub use options::select_options;
+pub(crate) use options::{choose_option, confirm_model};
+mod reserve;
 
-fn values_of(select: &acp::SessionConfigSelect) -> Vec<&acp::SessionConfigSelectOption> {
-    match &select.options {
-        acp::SessionConfigSelectOptions::Ungrouped(options) => options.iter().collect(),
-        acp::SessionConfigSelectOptions::Grouped(groups) => groups
-            .iter()
-            .flat_map(|group| group.options.iter())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-/// The values a session offers in one category, and the current one.
-pub fn select_options(
-    options: &[acp::SessionConfigOption],
-    category: acp::SessionConfigOptionCategory,
-) -> (Vec<ModelOption>, Option<String>) {
-    let Some((_, select)) = select_of(options, category) else {
-        return (Vec::new(), None);
-    };
-    let values = values_of(select)
-        .into_iter()
-        .map(|option| ModelOption {
-            id: option.value.0.to_string(),
-            name: option.name.clone(),
-        })
-        .collect();
-    (values, Some(select.current_value.0.to_string()))
-}
-
-/// A probe or an explicit choice must not spend a turn on a different model.
-pub(crate) async fn confirm_model(
-    agent: &AgentConnection,
-    session: &acp::SessionId,
-    options: &[acp::SessionConfigOption],
-    wanted: &str,
-) -> Result<Option<Vec<acp::SessionConfigOption>>, String> {
-    let category = acp::SessionConfigOptionCategory::Model;
-    let (models, current) = select_options(options, category.clone());
-    if current.as_deref() == Some(wanted) {
-        return Ok(None);
-    }
-    if !models.iter().any(|m| m.id == wanted) {
-        return Err(format!("Model {wanted} is not available. No prompt sent."));
-    }
-    let (_, _, updated) =
-        choose_option(agent, session, options, category.clone(), Some(wanted)).await;
-    let (_, selected) = select_options(updated.as_deref().unwrap_or_default(), category);
-    if selected.as_deref() != Some(wanted) {
-        return Err(format!("Could not confirm model {wanted}. No prompt sent."));
-    }
-    Ok(updated)
-}
-
-/// Sets the value `wanted` names in one category, when the agent offers it. Returns the value
-/// the session runs on, if the agent says, whether it is the one wanted, and the session's
-/// options after the change (a new model can offer other thought levels).
-pub(crate) async fn choose_option(
-    agent: &AgentConnection,
-    session: &acp::SessionId,
-    options: &[acp::SessionConfigOption],
-    category: acp::SessionConfigOptionCategory,
-    wanted: Option<&str>,
-) -> (Option<String>, bool, Option<Vec<acp::SessionConfigOption>>) {
-    let Some((config, select)) = select_of(options, category) else {
-        return (None, false, None);
-    };
-    let current = select.current_value.0.to_string();
-    let Some(wanted) = wanted else {
-        return (Some(current), false, None);
-    };
-    let values = values_of(select);
-    let found = values
-        .iter()
-        .find(|option| option.value.0.as_ref() == wanted)
-        .or_else(|| {
-            values
-                .iter()
-                .find(|option| option.name.eq_ignore_ascii_case(wanted))
-        });
-    let Some(found) = found else {
-        return (Some(current), false, None);
-    };
-    let value = found.value.0.to_string();
-    match agent.set_config_option(session, &config.0, &value).await {
-        Ok(response) => (Some(value), true, Some(response.config_options)),
-        Err(_) => (Some(current), false, None),
-    }
-}
-
-/// The worker's streamed updates, joined into messages for the ledger. The last message is the
-/// report.
-struct Transcript {
-    record: Tagged,
-    text: String,
-    thought: bool,
-    last: String,
-}
-
-impl Transcript {
-    fn new(record: Tagged) -> Self {
-        Self {
-            record,
-            text: String::new(),
-            thought: false,
-            last: String::new(),
-        }
-    }
-
-    fn flush(&mut self) {
-        if self.text.is_empty() {
-            return;
-        }
-        let text = std::mem::take(&mut self.text);
-        if self.thought {
-            (self.record)(ThreadEvent::AgentThought { text });
-        } else {
-            self.last = text.clone();
-            (self.record)(ThreadEvent::AgentMessage { text });
-        }
-    }
-
-    fn chunk(&mut self, thought: bool, text: &str) {
-        if thought != self.thought {
-            self.flush();
-            self.thought = thought;
-        }
-        self.text.push_str(text);
-    }
-
-    fn take(&mut self, update: acp::SessionUpdate) {
-        let text_of = |block: &acp::ContentBlock| match block {
-            acp::ContentBlock::Text(text) => Some(text.text.clone()),
-            _ => None,
-        };
-        match update {
-            acp::SessionUpdate::AgentMessageChunk(chunk) => {
-                if let Some(text) = text_of(&chunk.content) {
-                    self.chunk(false, &text);
-                }
-            }
-            acp::SessionUpdate::AgentThoughtChunk(chunk) => {
-                if let Some(text) = text_of(&chunk.content) {
-                    self.chunk(true, &text);
-                }
-            }
-            acp::SessionUpdate::ToolCall(call) => {
-                self.flush();
-                (self.record)(ThreadEvent::ToolCall {
-                    id: call.tool_call_id.0.to_string(),
-                    diffs: crate::media::diffs_of(&call.content, None),
-                    title: call.title,
-                    kind: plain(&call.kind),
-                    status: plain(&call.status),
-                });
-            }
-            acp::SessionUpdate::ToolCallUpdate(update) => {
-                self.flush();
-                (self.record)(ThreadEvent::ToolCallUpdate {
-                    id: update.tool_call_id.0.to_string(),
-                    status: update.fields.status.as_ref().map(plain),
-                    diffs: update
-                        .fields
-                        .content
-                        .as_deref()
-                        .map(|content| crate::media::diffs_of(content, None))
-                        .unwrap_or_default(),
-                    title: update.fields.title,
-                });
-            }
-            acp::SessionUpdate::Plan(plan) => {
-                self.flush();
-                (self.record)(ThreadEvent::Plan {
-                    plan_revision: None,
-                    statuses: plan
-                        .entries
-                        .iter()
-                        .map(|entry| plain(&entry.status))
-                        .collect(),
-                    entries: plan
-                        .entries
-                        .into_iter()
-                        .map(|entry| entry.content)
-                        .collect(),
-                });
-            }
-            _ => {}
-        }
-    }
-
-    fn last_message(&mut self) -> String {
-        self.flush();
-        std::mem::take(&mut self.last)
-    }
-}
-
-/// An enum's wire name, such as `edit` for a tool kind.
-fn plain<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
+mod transcript;
+use transcript::Transcript;
 
 /// Spec 37 and 38: what a worker may change and run.
 struct WorkerGate {
+    aside: bool,
     role: Role,
     evidence: PathBuf,
     /// Where the worker works: a builder's worktree, else the project.
@@ -1764,6 +1532,7 @@ impl WorkerGate {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             role,
+            aside: false,
             evidence: real(&project.join(EVIDENCE)),
             cwd: real(cwd),
             refuse,
@@ -1840,6 +1609,21 @@ impl Gate for WorkerGate {
             GateRequest::Permission(request) => {
                 let fields = &request.tool_call.fields;
                 match fields.kind {
+                    _ if self.aside
+                        && !matches!(
+                            fields.kind,
+                            Some(acp::ToolKind::Read | acp::ToolKind::Search)
+                        ) =>
+                    {
+                        self.decide(
+                            "side-question",
+                            "permission",
+                            Some(
+                                "Only reading and searching are allowed for a side question."
+                                    .into(),
+                            ),
+                        )
+                    }
                     Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
                         let paths: Vec<PathBuf> = fields
                             .locations
@@ -1929,139 +1713,4 @@ impl ToolHandler for WorkerTools {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn provider(id: &str) -> ProviderDefinition {
-        ProviderDefinition {
-            id: id.into(),
-            command: "unused".into(),
-            args: Vec::new(),
-            env: Default::default(),
-            login_hint: None,
-        }
-    }
-
-    async fn workers(reviewer_other_provider: bool) -> (tempfile::TempDir, Workers) {
-        let dir = tempfile::tempdir().unwrap();
-        let mut settings = Settings::default();
-        settings.roles.reviewer_other_provider = reviewer_other_provider;
-        let workers = Workers::new(WorkerContext {
-            global_settings: dir.path().join("settings.json"),
-            providers: vec![provider("claude")],
-            probe: None,
-            settings,
-            main_provider: "claude".into(),
-            project: dir.path().to_path_buf(),
-            work_skill: dir.path().to_path_buf(),
-            worktrees: dir.path().join("worktrees"),
-            mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
-            record: Arc::new(|_, _| {}),
-            worker_plan: Arc::new(|_| Ok(None)),
-            check_group: Arc::new(|_| Ok(None)),
-            asker: None,
-        });
-        workers.table().insert(
-            "w1".into(),
-            test_entry("w1", Role::Builder, WorkerState::Done),
-        );
-        (dir, workers)
-    }
-
-    fn test_entry(id: &str, role: Role, state: WorkerState) -> Entry {
-        Entry {
-            admitted: false,
-            status: WorkerStatus {
-                routing_reason: None,
-                id: id.into(),
-                role,
-                provider: "claude".into(),
-                model: None,
-                ran_on: None,
-                model_set: false,
-                state,
-                report: None,
-                files: Vec::new(),
-                input_tokens: 0,
-                output_tokens: 0,
-            },
-            live: None,
-            process: None,
-            stop_asked: Arc::default(),
-            stop_signal: Arc::new(Notify::new()),
-            worktree: None,
-            accepted: false,
-            task: Task {
-                plan_revision: None,
-                role,
-                brief: "b".into(),
-                title: None,
-                group: None,
-            },
-            messages: Vec::new(),
-            message_signal: Arc::new(Notify::new()),
-            stop_note: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn waiting_reader_rechecks_project_limit_when_each_slot_opens() {
-        let (dir, workers) = workers(false).await;
-        let folder = dir.path().join(".harness");
-        std::fs::create_dir(&folder).unwrap();
-        let file = folder.join("settings.json");
-        std::fs::write(&file, r#"{"workers":{"maxParallel":2}}"#).unwrap();
-        for id in ["w1", "w2", "w3"] {
-            workers
-                .table()
-                .insert(id.into(), test_entry(id, Role::Reader, WorkerState::Queued));
-        }
-        for id in ["w1", "w2"] {
-            workers.admit(id, Role::Reader).await.unwrap();
-            workers.set_state(id, WorkerState::Running);
-        }
-        let waiting = workers.admit("w3", Role::Reader);
-        tokio::pin!(waiting);
-        tokio::select! {
-            biased;
-            _ = &mut waiting => panic!("reader started with both slots occupied"),
-            () = std::future::ready(()) => {}
-        }
-        std::fs::write(&file, r#"{"workers":{"maxParallel":1}}"#).unwrap();
-        workers.finish_now("w1", WorkerState::Done, String::new());
-        tokio::select! {
-            biased;
-            _ = &mut waiting => panic!("reader started while w2 occupied the only slot"),
-            () = std::future::ready(()) => {}
-        }
-        assert!(!workers.table()["w3"].admitted);
-        workers.finish_now("w2", WorkerState::Done, String::new());
-        tokio::time::timeout(Duration::from_secs(5), waiting)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(workers.table()["w3"].admitted);
-    }
-
-    #[tokio::test]
-    async fn a_reviewer_may_not_run_on_a_builders_provider() {
-        let (_dir, strict) = workers(true).await;
-        let refusal = strict.delegate("reviewer", "review it").unwrap_err();
-        assert!(
-            refusal.contains("may not run on claude, which built"),
-            "{refusal}"
-        );
-
-        // With the rule off, the next check is the probe, which has not seen claude.
-        let (_dir, relaxed) = workers(false).await;
-        let refusal = relaxed.delegate("reviewer", "review it").unwrap_err();
-        assert!(refusal.contains("probe has not checked it"), "{refusal}");
-
-        strict.new_run();
-        let refusal = strict.delegate("reviewer", "review it").unwrap_err();
-        assert!(
-            refusal.contains("probe has not checked it"),
-            "a new run forgets the last run's builders: {refusal}"
-        );
-    }
-}
+mod tests;

@@ -1,5 +1,29 @@
 # Working in one thread
 
+## Overnight work
+
+Start an idle thread with `/night until 08:00 Run the agreed tests and report the results`.
+The cutoff uses the next occurrence of that local time. Use `/night` without a time
+to stop when the assignment finishes. Starting with “Jag går och lägger mig.”
+also shows a time picker. The ordinary permissions still apply.
+
+On Windows the close button hides the window while work is active. Click the tray
+icon to return. During night work Harness requests that Windows stay awake when
+mains power is adequate. The screen may turn off. A cutoff pauses the thread,
+cancels the turn, workers and checks, and retains waiting messages in memory.
+After exiting the application, review interrupted work before continuing.
+
+## Change or stop a task
+
+Send a direct instruction such as “Change the goal to documenting the CPU load”,
+“New scope: editor only” or “Replace the acceptance check with a CPU log. Reason: the freeze is gone”.
+Harness saves the message and the previous check, stops workers and requires fresh evidence.
+Questions and quoted examples leave the check in place.
+
+“Close without verification” ends the task and keeps incomplete results visible.
+“Cancel this run” records an interruption. “Arbetet klart, arkivera tråden” closes the
+task and archives the thread after the reply when no more messages are waiting.
+
 Choose a project and describe the result. The project name opens its guidance, checks and role
 assignments. Choose an override there to change the next worker in this session. Running workers
 keep their assignment. A plan records what the agent proposed at the time. Check the current

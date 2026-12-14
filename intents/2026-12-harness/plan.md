@@ -896,3 +896,172 @@ Acceptance: A chosen folder survives restart with empty thread history. Searchin
 or path and selecting a project leaves the draft intact. Opening the menu leaves the
 composer in place. Only attachments still shown at submission reach the first turn.
 Ground truth: Desktop tests, browser layout and restart checks, and repository CI.
+
+### U80 Let the user revise or close work
+
+Only direct user instructions may replace a registered check. Keep the previous
+check and instruction, retire affected workers and require current evidence.
+An explicit closure preserves incomplete results. Archive after the reply.
+Ground truth: `cargo test user_decisions` and repository checks.
+Dependencies: U78.
+
+### U81 Keep handwritten source files readable
+
+Limit new handwritten files to 500 physical lines. Existing larger files must not grow.
+Generated TypeScript bindings are excluded. Split by responsibility.
+Ground truth: node --test .github/policy.test.mjs and repository checks.
+
+### U82 Separate conversation from work and continue active plans
+
+Answer questions without a run. Refresh idle chat baselines before a new message.
+Continue a current partially completed plan only on actual progress and within the
+follow-up budget. Never continue paused, blocked or unapproved work.
+Ground truth: scripted conversation and plan progression tests plus repository checks.
+
+### U83 Share worker capacity across threads
+
+Default to four active workers across projects using the same Harness home.
+Honor smaller project limits and release capacity on cancellation and termination.
+Ground truth: competing admissions across independent pools and repository checks.
+
+### U84 Keep active work running when the Windows window closes
+
+Hide the main window on close during active work. Keep an accessible tray icon until restored.
+Do not prevent normal exit when idle. Restore the same webview and draft.
+Ground truth: tray lifecycle tests and desktop build.
+
+### U86 Keep unfinished plans open across turns
+
+Remember progress by revision and keep partial work open across idle turns.
+Ground truth: replay and exhausted-budget tests and repository checks.
+
+### U87 Enforce lower project limits across sessions
+
+Count existing reservations after reducing capacity. Share the local ceiling across parallel threads.
+Ground truth: slot contention and reduced capacity tests and repository checks.
+
+### U85 Review project pull requests and linked issues in Harness
+
+Read GitHub PRs, changes, linked issues and checks from the active project.
+Bind explicit merge to the reviewed repository, target and head. Keep drafts local.
+Ground truth: repository parsing, ordering, stale merge and UI tests. No live merge in tests.
+
+### U88 Show only actionable information in chat
+
+Collapse work details by default and keep controls, approvals and drafts accessible.
+Use the thread pause action for Stop and keep model, reasoning and trust controls visible.
+Ground truth: chat interaction tests, wide and narrow previews, repository checks.
+
+### U89 Recover from a busy ACP session before sending
+
+Open a fresh provider session with a bounded handover only on an explicit load conflict.
+Never retry a prompt or replay a side effect. Keep manually paused work paused.
+Ground truth: scripted busy load, handover and pause tests plus repository checks.
+
+### U90 Bound overnight work and prevent idle sleep on AC
+
+Recognize a night request and optionally a local stop time. Pause the thread on expiry.
+Prevent idle sleep only during requested work with adequate mains power. Release on completion.
+Ground truth: deterministic request, cutoff and power tests plus repository checks.
+
+### U91 Match local verification to the reviewed revision
+
+Keep the reviewed Git stamp and local media from the active verified report.
+Label records from a different revision or working diff as outdated. Files stay local.
+Ground truth: report, file replacement, branch and UI tests plus repository checks.
+
+### U92 Retain the original deadline through queued follow ups
+
+Keep the admitted deadline when more instructions arrive during a night assignment.
+Prevent work from silently rolling into tomorrow after expiry.
+Ground truth: cutoff tests, native smoke check and repository checks.
+
+### U93 Find project issues by text
+
+Search on submit, keep number lookup direct and read the selected issue before preparing a task. Keep search results scoped to the current project.
+
+Ground truth: Git view tests cover delayed results, selection and direct numbers. Run repository checks.
+
+### U94 Recover waiting messages without replaying a sent turn
+
+Preserve unsent messages and attachments across a restart. Claim each batch before dispatch. Never infer permission to repeat a dispatched turn. Keep holds and deadlines.
+
+Ground truth: restart, concurrent claim, failure and pause tests plus repository checks.
+
+### U95 Reject recordings that predate a clean checkout
+
+Apply the checkout time even when verification starts after the branch change. Preserve before images.
+
+Ground truth: compare older recording and baseline against a clean Git checkout.
+
+### U96 Use an approved reserve model on a rejected worker request
+
+Honor role and provider specific user approvals. Switch once on a quota refusal before any action, check picker limits and live model, and leave other work alone.
+
+Ground truth: scripted ACP rejection, unapproved and partially started turns, model and provider restrictions.
+
+### U97 Approve a night assignment and reserve account quota
+
+Before a night assignment, edit the brief, confirm a stopping condition and optionally keep a percentage of the active account quota. Check reported quota before each prompt. Preserve the stricter limit through queued work.
+
+Ground truth: check approval and cancellation, deadline and reserve parsing, missing quota, account windows and automatic hold with a scripted provider.
+
+### U98 Restore the last view and reading position
+
+Preserve the sidebar, active section, draft selection, reading position and open Git review on restart. Refresh mutable data and leave newer changes unreviewed.
+
+Ground truth: reload the example workspace in a browser and inspect the view, scroll, draft and selection. Check closing the review clears the saved dialog.
+
+### U99 Review a project without leaving the active thread
+
+Open Git from the sidebar using a project and a visible target thread. Keep the current composer untouched during review. Prepare issue text as a draft and only send review notes on explicit submission.
+
+Ground truth: open a different project, preserve the current view, read and prepare an issue, and check the addressed thread.
+
+### U100 Set aside a named assignment without stopping its siblings
+
+A plain request to skip one current task stops its workers and keeps builder changes isolated. Do not select ambiguous matches or questions. An unrelated request to stop must never approve, close or delete pending work.
+
+Ground truth: scripted parallel workers, cancellation, preserved worktree and unrelated task completion.
+
+### U101 Answer side questions in the active conversation
+
+Route explicit side questions and independent read requests through a reader with no write, command or project MCP access. Keep the main assignment and thread focus intact. Render answers in place, including after reload.
+
+Ground truth: scripted parallel reader and simultaneous active builder, role restrictions, negative intents and view replay.
+
+### U102 Keep draft permissions and review media separate
+
+Restore draft trust and validate saved attachment paths on restart. A Git review for another project may play its own media while the active conversation refreshes. Release access on close.
+
+Ground truth: scoped media and draft recovery tests and repository checks.
+
+### U103 Distinguish a direct close from quoted or conditional examples
+
+Only explicit closure or cancellation may supersede a live assignment. Recognise a direct status update and reason alongside closure, preserving existing outcomes.
+
+Ground truth: shared Swedish and English examples across Harness and Beta, including quoted, negative and conditional messages.
+
+### U104 Choose the work to resume
+
+Expose unfinished tasks when paused. Retain prerequisites and relay explicit exclusions to the lead.
+
+Ground truth: selective resume tests, including dependent work.
+
+### U105 Continue overnight work after a builder finishes
+
+Return new builder results to the lead during an active approved night run. Avoid repeated notifications, paused tasks and user decisions. Report reversible decisions in collapsed details.
+
+Ground truth: check continuation eligibility, limits and stop conditions. Verify the decision disclosure.
+
+### U106 Remember merges and surface active issue assignments
+
+Keep a compact per-repository record of merges performed here. Include issues delegated from Git across unfinished project threads without uploading their contents.
+
+Ground truth: restore merged entries after reopening the project. Exclude other repositories, closed work, and unsubmitted issue drafts.
+
+### U107 Collect late builder results across turns
+
+Carry undelivered results over worker wait intervals and user replies without integrating paused work or replaying an already delivered result.
+
+Ground truth: scripted delayed completion, interrupted integration and once-only delivery tests.

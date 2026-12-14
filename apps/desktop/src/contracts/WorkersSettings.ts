@@ -5,7 +5,7 @@
  */
 export type WorkersSettings = { 
 /**
- * Workers running at once; more wait in a queue.
+ * Global worker capacity. Project settings may further limit a thread.
  */
 maxParallel: number, 
 /**

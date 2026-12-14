@@ -21,6 +21,7 @@ harness-contracts = { path = "../../../crates/contracts" }
 harness-core = { path = "../../../crates/core" }
 harness-acp = { path = "../../../crates/acp" }
 serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tauri = { version = "2", features = [] }
 tauri-plugin-snap-layout = "1.0.9"
 tauri-plugin-notification = "2"
@@ -28,9 +29,12 @@ tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 rfd = { version = "0.15", default-features = false }
 tauri-winrt-notification = "0.8"
 windows-version = "0.1"
+keepawake = { version = "0.6.1", default-features = false }
+windows = { version = "0.62", features = ["System_Power"] }
 
 [dev-dependencies]
 tempfile = "3"

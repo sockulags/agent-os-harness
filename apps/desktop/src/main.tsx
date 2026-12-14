@@ -1,3 +1,4 @@
+import { read } from "./pages/localDraft";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -7,13 +8,14 @@ import { applyTheme, followColorScheme } from "./theme/tokens";
 import "./index.css";
 
 /** `?page=providers`, `settings`, `resources` or `?thread=<id>` opens that page first, for previews and screenshots. */
-function initialPage() {
+function initialPage(last: string) {
   const query = new URLSearchParams(window.location.search);
   const thread = query.get("thread");
   if (thread) return { kind: "thread" as const, id: thread };
   if (query.get("page") === "providers") return { kind: "providers" as const };
   if (query.get("page") === "settings") return { kind: "settings" as const };
   if (query.get("page") === "resources") return { kind: "resources" as const };
+  if (last) return { kind: "thread" as const, id: last };
   return { kind: "new" as const };
 }
 
@@ -26,11 +28,14 @@ async function start() {
   applyTheme(await api.themeOverride().catch(() => null));
   followColorScheme(new URLSearchParams(window.location.search).get("theme"));
 
+  const restore = inTauri() || new URLSearchParams(location.search).has("restore");
+  const last = restore ? read("harness.lastThread") : "";
+  if (restore) await api.restoreNewFiles?.().catch(() => undefined);
   const root = document.getElementById("root");
   if (root) {
     createRoot(root).render(
       <StrictMode>
-        <App api={api} initial={initialPage()} />
+        <App api={api} restore={restore} initial={initialPage(last)} />
       </StrictMode>,
     );
   }

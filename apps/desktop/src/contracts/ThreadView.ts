@@ -9,12 +9,13 @@ import type { RunState } from "./RunState";
 import type { SubagentRow } from "./SubagentRow";
 import type { ThreadItem } from "./ThreadItem";
 import type { ThreadMeta } from "./ThreadMeta";
+import type { WaitingMessage } from "./WaitingMessage";
 import type { WorkerRow } from "./WorkerRow";
 
 /**
  * Everything the thread view shows.
  */
-export type ThreadView = { 
+export type ThreadView = { uncertain?: Array<WaitingMessage>, 
 /**
  * This thread works in its own persistent checkout.
  */

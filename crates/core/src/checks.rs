@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use crate::mcp::ToolOutcome;
 
 struct Running {
+    cancel: Arc<tokio::sync::Notify>,
     index: usize,
     done: watch::Receiver<bool>,
 }
@@ -21,6 +22,21 @@ struct Running {
 struct Inner {
     runs: Vec<CheckRun>,
     running: HashMap<String, Running>,
+    /// Bumped when a user decision starts a new run, so a check from the old run cannot write into it.
+    generation: u64,
+    /// Log numbers never repeat, so a new run never truncates an old run's log.
+    logs: usize,
+}
+
+impl Inner {
+    fn finished(&mut self, generation: u64, index: usize, code: Option<i32>) {
+        if self.generation != generation {
+            return;
+        }
+        if let Some(run) = self.runs.get_mut(index) {
+            run.exit_code = code;
+        }
+    }
 }
 
 /// One thread's checks in the current run. Clones share them.
@@ -102,11 +118,21 @@ impl Checks {
         }
     }
 
+    pub(crate) fn cancel(&self) {
+        for active in self.lock().running.values() {
+            active.cancel.notify_one();
+        }
+    }
+
     /// Forgets the last run's checks.
     pub fn new_run(&self) {
         let mut inner = self.lock();
         inner.runs.clear();
+        for active in inner.running.values() {
+            active.cancel.notify_one();
+        }
         inner.running.clear();
+        inner.generation += 1;
     }
 
     /// Spec 32: starts the named check, or keeps waiting for it when it runs already, and
@@ -139,8 +165,18 @@ impl Checks {
         let finished = tokio::time::timeout(wait, done.wait_for(|done| *done))
             .await
             .is_ok();
-        let index = self.lock().running.get(name).map(|running| running.index);
-        let run = index.and_then(|index| self.lock().runs.get(index).cloned());
+        let run = {
+            let mut inner = self.lock();
+            let index = inner
+                .running
+                .get(name)
+                .filter(|running| running.done.same_channel(&done))
+                .map(|running| running.index);
+            if finished && index.is_some() {
+                inner.running.remove(name);
+            }
+            index.and_then(|index| inner.runs.get(index).cloned())
+        };
         let run = match run {
             Some(run) => run,
             None => return ToolOutcome::refused(format!("the check `{name}` was forgotten")),
@@ -151,7 +187,6 @@ impl Checks {
                 run.log
             ));
         }
-        self.lock().running.remove(name);
         let lines = settings.tail_lines as usize;
         let text = format!(
             "`{name}` ({}) exited with {}. Full output: {}\n{}",
@@ -177,7 +212,6 @@ impl Checks {
         let folder = evidence.join("checks");
         std::fs::create_dir_all(&folder)
             .map_err(|error| format!("could not create {}: {error}", folder.display()))?;
-        let index = self.lock().runs.len();
         let file_name: String = name
             .chars()
             .map(|c| {
@@ -188,7 +222,20 @@ impl Checks {
                 }
             })
             .collect();
-        let path = folder.join(format!("{}-{file_name}.log", index + 1));
+        let mut inner = self.lock();
+        if let Some(active) = inner.running.get(name) {
+            return Ok(active.done.clone());
+        }
+        let (index, generation, path) = {
+            let path = loop {
+                inner.logs += 1;
+                let path = folder.join(format!("{}-{file_name}.log", inner.logs));
+                if !path.exists() {
+                    break path;
+                }
+            };
+            (inner.runs.len(), inner.generation, path)
+        };
         let log = path
             .strip_prefix(&self.project)
             .unwrap_or(&path)
@@ -199,16 +246,18 @@ impl Checks {
         let err = out
             .try_clone()
             .map_err(|error| format!("could not share {}: {error}", path.display()))?;
-        let child = shell(command)
+        let mut process = shell(command);
+        harness_acp::own_group(&mut process);
+        let child = process
             .current_dir(&self.project)
             .stdin(Stdio::null())
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(err))
             .kill_on_drop(true)
             .spawn();
+        let cancel = Arc::new(tokio::sync::Notify::new());
         let (sender, receiver) = watch::channel(false);
         {
-            let mut inner = self.lock();
             inner.runs.push(CheckRun {
                 name: name.to_owned(),
                 command: command.to_owned(),
@@ -219,11 +268,13 @@ impl Checks {
             inner.running.insert(
                 name.to_owned(),
                 Running {
+                    cancel: cancel.clone(),
                     index,
                     done: receiver.clone(),
                 },
             );
         }
+        drop(inner);
         let mut child = match child {
             Ok(child) => child,
             Err(error) => {
@@ -234,15 +285,21 @@ impl Checks {
         };
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
-            let code = child.wait().await.ok().and_then(|status| status.code());
-            if let Some(run) = inner
+            let code = tokio::select! {
+                biased;
+                status = child.wait() => status.ok().and_then(|status| status.code()),
+                () = cancel.notified() => {
+                    if let Some(pid) = child.id() {
+                        let _ = tokio::task::spawn_blocking(move || harness_acp::kill_group(pid)).await;
+                    }
+                    let _ = child.kill().await;
+                    None
+                }
+            };
+            inner
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .runs
-                .get_mut(index)
-            {
-                run.exit_code = code;
-            }
+                .finished(generation, index, code);
             let _ = sender.send(true);
         });
         Ok(receiver)
@@ -307,6 +364,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_new_run_keeps_old_logs_and_ignores_old_exit_codes() {
+        let dir = tempfile::tempdir().unwrap();
+        let evidence = dir.path().join("evidence");
+        let checks = checks(dir.path(), Duration::from_secs(60));
+        checks.run("pass", &evidence).await;
+        let old = checks.all()[0].log.clone();
+        checks.new_run();
+        let stale = checks.lock().generation - 1;
+        checks.run("pass", &evidence).await;
+        let new = checks.all()[0].log.clone();
+        assert_ne!(old, new);
+        assert!(
+            std::fs::read_to_string(dir.path().join(&old))
+                .unwrap()
+                .contains("all good")
+        );
+        checks.lock().finished(stale, 0, Some(3));
+        assert_eq!(checks.all()[0].exit_code, Some(0));
+    }
+
+    #[tokio::test]
     async fn a_long_check_answers_that_it_still_runs() {
         let dir = tempfile::tempdir().unwrap();
         let evidence = dir.path().join("evidence");
@@ -316,5 +394,8 @@ mod tests {
         let again = checks.run("slow", &evidence).await;
         assert!(again.text.contains("still running"), "{}", again.text);
         assert_eq!(checks.all().len(), 1, "asking again waits for the same run");
+        checks.cancel();
+        checks.drain().await;
+        assert_eq!(checks.all()[0].exit_code, None);
     }
 }

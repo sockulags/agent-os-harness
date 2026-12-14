@@ -112,57 +112,8 @@ fn summary(steps: &[ThreadItem]) -> String {
     }
 }
 
-/// Spec 45 rev 6: a finished turn keeps its last message, open cards, errors and settings in
-/// view; the rest goes under one line.
-fn fold_turn(turn: Vec<ThreadItem>, stats: TurnStats) -> Vec<ThreadItem> {
-    let last = turn
-        .iter()
-        .rposition(|item| matches!(item, ThreadItem::Agent { .. }));
-    let mut folded = Vec::new();
-    let mut kept = Vec::new();
-    let mut reply = None;
-    for (index, item) in turn.into_iter().enumerate() {
-        match item {
-            _ if Some(index) == last => reply = Some(item),
-            ThreadItem::Card { answer: None, .. }
-            | ThreadItem::User { steered: true, .. }
-            | ThreadItem::Error { .. }
-            | ThreadItem::Render { .. }
-            | ThreadItem::Setting { .. } => kept.push(item),
-            other => folded.push(other),
-        }
-    }
-    // Spec 75: what the turn showed stays in view under its reply, not inside the fold.
-    let mut shown: Vec<MediaGroup> = Vec::new();
-    for item in &mut folded {
-        if let ThreadItem::Agent { media, .. } = item {
-            shown.append(media);
-        }
-    }
-    folded.retain(|item| !matches!(item, ThreadItem::Agent { text, .. } if text.is_empty()));
-    if let Some(ThreadItem::Agent { media, .. }) = &mut reply
-        && !shown.is_empty()
-    {
-        shown.append(media);
-        *media = shown;
-    }
-    let mut items = Vec::new();
-    if !folded.is_empty() {
-        items.push(ThreadItem::Turn {
-            summary: turn_summary(&folded),
-            items: folded,
-            seconds: stats.seconds,
-            input_tokens: stats.input_tokens,
-            output_tokens: stats.output_tokens,
-        });
-    }
-    items.extend(kept);
-    if let Some(ThreadItem::Agent { diffs, .. }) = &mut reply {
-        *diffs = turn_diffs(&items);
-    }
-    items.extend(reply);
-    items
-}
+mod turn;
+use turn::fold_turn;
 
 /// Spec 68: the files a turn changed, one entry per file in first-change order.
 fn turn_diffs(items: &[ThreadItem]) -> Vec<FileDiff> {
@@ -281,6 +232,12 @@ impl Fold {
     fn take(&mut self, event: ThreadEvent, at: &str) {
         let at = at.to_owned();
         let item = match event {
+            ThreadEvent::SideQuestion { worker, text } => ThreadItem::Aside {
+                worker,
+                question: text,
+                answer: None,
+                at,
+            },
             ThreadEvent::UserMessage { text, attachments } => {
                 self.turn_start = Some(at.clone());
                 self.turn_tokens = (0, 0);
@@ -693,6 +650,13 @@ pub fn thread_view(
             row
         })
         .collect();
+    for item in &mut main.items {
+        if let ThreadItem::Aside { worker, answer, .. } = item
+            && let Some(status) = workers.iter().find(|row| row.id == *worker)
+        {
+            *answer = status.report.clone();
+        }
+    }
     let plan = crate::run_gate::PlanReplay::read(entries, run.plan_revision);
     main.items.retain(|item| match item {
         ThreadItem::Card {
@@ -766,6 +730,7 @@ pub fn thread_view(
         .as_ref()
         .and_then(|_| current_step(&main.items));
     ThreadView {
+        uncertain: None,
         isolated_worktree: meta
             .project
             .as_deref()
@@ -896,31 +861,8 @@ pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
         && quiet_since.is_some_and(|since| now_ms.saturating_sub(since) >= minutes * 60_000);
 }
 
-/// Spec 70: the first line of a worker's latest message, when it is between steps.
-fn latest_words(items: &[ThreadItem]) -> Option<String> {
-    items.iter().rev().find_map(|item| match item {
-        ThreadItem::Agent { text, .. } => text
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(120).collect()),
-        _ => None,
-    })
-}
-
-/// Spec 69: the step an unfinished turn is on, as the "working" line names it.
-fn current_step(items: &[ThreadItem]) -> Option<String> {
-    let ThreadItem::Activity { steps, .. } = items.last()? else {
-        return None;
-    };
-    match steps.last()? {
-        ThreadItem::Tool { title, .. } if !title.is_empty() => Some(title.clone()),
-        ThreadItem::Tool { kind, .. } => Some(kind.clone()),
-        ThreadItem::HarnessTool { tool, .. } => Some(tool.clone()),
-        ThreadItem::Thought { .. } => Some("thinking".to_owned()),
-        _ => None,
-    }
-}
+mod activity;
+use activity::{current_step, latest_words};
 
 #[cfg(test)]
 mod tests {

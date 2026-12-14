@@ -5,30 +5,13 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+mod project_git;
+pub use project_git::*;
+
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct ProjectDecision {
-    pub text: String,
-    pub source: String,
-    pub date: String,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct ProjectMemory {
-    pub revision: u32,
-    pub entries: Vec<ProjectDecision>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct MemoryChange {
-    pub revision: u32,
-    pub index: Option<u32>,
-    pub text: Option<String>,
-}
+mod project_memory;
+pub use project_memory::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -49,21 +32,8 @@ pub struct CheckpointView {
     pub folder: Option<String>,
 }
 
-/// How to start one provider's ACP agent. Only the command line is provider specific.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderDefinition {
-    pub id: String,
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: BTreeMap<String, String>,
-    /// Shown when the agent says it is not signed in.
-    #[serde(default)]
-    pub login_hint: Option<String>,
-}
+mod provider;
+pub use provider::*;
 
 /// The `agents` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -722,200 +692,8 @@ pub enum Decision {
     Asked,
 }
 
-/// One thing that happened in a thread. The thread view is built from these and nothing else.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(
-    tag = "type",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum ThreadEvent {
-    TaskLinks {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional, type = "number")]
-        plan_revision: Option<u64>,
-        links: Vec<TaskLink>,
-    },
-    Render {
-        id: String,
-        title: String,
-        height: u32,
-    },
-    RenderLog {
-        id: String,
-        lines: Vec<String>,
-    },
-    SessionStarted {
-        session_id: String,
-        mode: Option<String>,
-    },
-    UserMessage {
-        text: String,
-        /// Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
-        #[serde(default)]
-        attachments: Vec<MediaFile>,
-    },
-    AgentMessage {
-        text: String,
-    },
-    AgentThought {
-        text: String,
-    },
-    ToolCall {
-        id: String,
-        title: String,
-        kind: String,
-        status: String,
-        /// Spec 68: the files the call changed, as the agent reported them.
-        #[serde(default)]
-        diffs: Vec<FileDiff>,
-    },
-    ToolCallUpdate {
-        id: String,
-        status: Option<String>,
-        title: Option<String>,
-        #[serde(default)]
-        diffs: Vec<FileDiff>,
-    },
-    /// Spec 68: images, videos and files the agent's last message named or sent.
-    Media {
-        groups: Vec<MediaGroup>,
-    },
-    /// The agent's task list, as ACP plan entries.
-    Plan {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional, type = "number")]
-        plan_revision: Option<u64>,
-        entries: Vec<String>,
-        /// Each entry's ACP status (`pending`, `in_progress`, `completed`), in the same order;
-        /// empty in ledgers from before 0.4.2.
-        #[serde(default)]
-        statuses: Vec<String>,
-    },
-    /// The agent started a helper of its own (Claude's Agent tool) rather than a Harness worker.
-    /// Its status follows the tool call with the same id.
-    Subagent {
-        id: String,
-        title: String,
-    },
-    /// A permission request, client file access or MCP call the gate decided.
-    Gate {
-        rule: String,
-        subject: String,
-        decision: Decision,
-        reason: String,
-    },
-    /// A Harness MCP tool call and a short account of its result.
-    ToolUse {
-        tool: String,
-        arguments: String,
-        result: String,
-    },
-    StageBegun {
-        run: String,
-        journey: String,
-        stage: String,
-    },
-    RunEnded {
-        run: String,
-    },
-    Card {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional, type = "number")]
-        plan_revision: Option<u64>,
-        id: String,
-        question: String,
-        options: Vec<String>,
-        /// A suggestion only. Approval requires an explicit answer.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        recommended: Option<String>,
-        /// Spec 71: a plan the agent proposes, one step per line, before any worker starts.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        steps: Vec<String>,
-    },
-    CardAnswer {
-        id: String,
-        answer: String,
-        /// Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        auto: bool,
-    },
-    TurnEnded {
-        stop_reason: String,
-    },
-    /// Spec 71: how full the agent's context is, as its `usage_update` says.
-    Context {
-        #[ts(type = "number")]
-        used: u64,
-        #[ts(type = "number")]
-        size: u64,
-    },
-    /// Spec 71: Lucas compacted the thread: the main agent goes on in a fresh session that
-    /// reads the latest messages first.
-    Compacted {
-        provider: String,
-        /// Spec 73: Harness did it because the context was full when Lucas sent.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        auto: bool,
-    },
-    Usage {
-        #[ts(type = "number")]
-        input_tokens: u64,
-        #[ts(type = "number")]
-        output_tokens: u64,
-    },
-    Error {
-        message: String,
-    },
-    /// The main agent delegated work; the worker waits for a free place.
-    WorkerQueued {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        routing_reason: Option<String>,
-        worker: String,
-        role: Role,
-        provider: String,
-        /// Spec 59: what the worker does, in plain words, as the main agent named it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        title: Option<String>,
-        /// Spec 59: the issue or plan unit the worker belongs to, if any.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        group: Option<String>,
-    },
-    /// A worker's session is up. `model` is what it runs on when the agent says so.
-    WorkerStarted {
-        worker: String,
-        role: Role,
-        provider: String,
-        model: Option<String>,
-        /// Whether Harness could set the model the role asks for.
-        model_set: bool,
-    },
-    WorkerFinished {
-        worker: String,
-        state: WorkerState,
-        report: String,
-        /// Files a builder changed in its worktree, relative to the project.
-        #[serde(default)]
-        files: Vec<String>,
-    },
-    /// Spec 51: a setting changed from this thread, by its main agent or by Lucas's Undo.
-    SettingChanged {
-        change: SettingChange,
-    },
-    /// Spec 70: Lucas gave the thread another main agent; it starts a new session.
-    MainAgentChanged {
-        from: String,
-        to: String,
-    },
-    /// Spec 73: a message Lucas sent into the running turn.
-    Steered {
-        text: String,
-        #[serde(default)]
-        attachments: Vec<MediaFile>,
-    },
-}
+mod events;
+pub use events::ThreadEvent;
 
 /// Where a worker is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1145,69 +923,11 @@ impl Role {
     }
 }
 
-/// Where one role runs. Both fields are optional: no provider means the main agent's provider,
-/// no model means the provider's default.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RoleSetting {
-    #[serde(default)]
-    pub provider: Option<String>,
-    #[serde(default)]
-    pub model: Option<String>,
-}
-
-/// The `roles` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RolesSettings {
-    /// An explicit list also defines fallback order. Empty blocks all providers.
-    #[serde(default)]
-    pub allowed_providers: Option<Vec<String>>,
-    #[serde(default)]
-    pub reader: Option<RoleSetting>,
-    #[serde(default)]
-    pub builder: Option<RoleSetting>,
-    #[serde(default)]
-    pub verifier: Option<RoleSetting>,
-    #[serde(default)]
-    pub reviewer: Option<RoleSetting>,
-    #[serde(default)]
-    pub judge: Option<RoleSetting>,
-    /// A reviewer may not run on the provider of a builder in the same run.
-    #[serde(default = "yes")]
-    pub reviewer_other_provider: bool,
-}
+mod roles;
+pub use roles::{RoleSetting, RolesSettings};
 
 fn yes() -> bool {
     true
-}
-
-impl Default for RolesSettings {
-    fn default() -> Self {
-        Self {
-            allowed_providers: None,
-            reader: None,
-            builder: None,
-            verifier: None,
-            reviewer: None,
-            judge: None,
-            reviewer_other_provider: true,
-        }
-    }
-}
-
-impl RolesSettings {
-    pub fn get(&self, role: Role) -> Option<&RoleSetting> {
-        match role {
-            Role::Reader => self.reader.as_ref(),
-            Role::Builder => self.builder.as_ref(),
-            Role::Verifier => self.verifier.as_ref(),
-            Role::Reviewer => self.reviewer.as_ref(),
-            Role::Judge => self.judge.as_ref(),
-        }
-    }
 }
 
 /// The `workers` settings section.
@@ -1215,7 +935,7 @@ impl RolesSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkersSettings {
-    /// Workers running at once; more wait in a queue.
+    /// Global worker capacity. Project settings may further limit a thread.
     #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
     /// Longest wait inside one `wait_workers` call. Below the shortest provider tool timeout.
@@ -1228,7 +948,7 @@ pub struct WorkersSettings {
 }
 
 fn default_max_parallel() -> u32 {
-    2
+    4
 }
 
 fn default_wait_seconds() -> u64 {
@@ -1290,6 +1010,9 @@ pub struct CheckRun {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decisions: Option<Vec<RunDecision>>,
     pub run: String,
     pub main_provider: String,
     pub workers: Vec<WorkerStatus>,
@@ -1462,6 +1185,12 @@ impl Default for GateSettings {
     rename_all_fields = "camelCase"
 )]
 pub enum ThreadItem {
+    Aside {
+        worker: String,
+        question: String,
+        answer: Option<String>,
+        at: String,
+    },
     Render {
         id: String,
         title: String,
@@ -1684,6 +1413,9 @@ pub struct RepeatedFailure {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub uncertain: Option<Vec<WaitingMessage>>,
     /// This thread works in its own persistent checkout.
     pub isolated_worktree: bool,
     /// Only available while the accepted patch still belongs to the open session.
@@ -1820,110 +1552,8 @@ pub struct ProviderPicker {
     pub reasoning: Option<String>,
 }
 
-/// Where a thread's run stands, as the gate sees it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum RunPhase {
-    /// The thread started a run that has not begun: no file may change yet.
-    #[default]
-    Open,
-    Begun,
-    Ended,
-}
-
-/// A turn may stop without approving or ending its run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RunBlock {
-    /// A legacy review requested changes without recording the reviewed scope.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub refresh_review: Option<bool>,
-    pub reason: String,
-    pub needs_review: bool,
-    pub worker: Option<String>,
-    pub review_state: Option<WorkerState>,
-    pub pull_request: Option<String>,
-}
-
-/// The gate's state for one thread. It is saved with the thread so a restart continues it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RunState {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub blocked: Option<RunBlock>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_stamp: Option<String>,
-    /// A user hold survives process restarts and is separate from the pause playbook.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub user_paused: Option<bool>,
-    pub phase: RunPhase,
-    /// Observable outcome supplied to begin_stage, preserved across handovers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub acceptance: Option<String>,
-    /// The latest reason this run could not finish verification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub quality_issue: Option<String>,
-    /// Commit before the first change in this run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub base_commit: Option<String>,
-    pub run: Option<String>,
-    pub journey: Option<String>,
-    pub stage: Option<String>,
-    pub stages: Vec<String>,
-    pub baseline: Option<String>,
-    pub paused: bool,
-    /// The agent has written its task list.
-    pub tasks: bool,
-    /// The working tree's stamp when the run opened, and when it began.
-    pub opened_stamp: Option<String>,
-    pub begun_stamp: Option<String>,
-    /// A file edit the gate let through after the run began.
-    pub edited: bool,
-    /// Milliseconds since the epoch of the last change the gate saw.
-    #[ts(type = "number | null")]
-    pub last_change_ms: Option<u64>,
-    /// The agent asked to end the run.
-    pub ending: bool,
-    /// Work skill files read with `read_playbook` in this run.
-    #[serde(default)]
-    pub read: Vec<String>,
-    /// A reviewer worker was started in this run.
-    #[serde(default)]
-    pub reviewer_started: bool,
-    /// An independent worker returned a review in this run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub reviewer_completed: Option<bool>,
-    /// The latest reviewer owns the verdict until a fresh review replaces it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_worker: Option<String>,
-    /// A report is input to the lead once, even across a restart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub delivered_review: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_requires_changes: Option<bool>,
-    /// Spec 71: Lucas approved the plan the agent proposed in this run.
-    #[serde(default)]
-    pub plan_approved: bool,
-    #[serde(default)]
-    #[ts(type = "number")]
-    pub plan_revision: u64,
-    /// Follow-up prompts sent in a row for unmet rules.
-    pub follow_ups: u32,
-}
+mod run_decision;
+pub use run_decision::*;
 
 /// The `mcp` settings section: Harness's own MCP server for agents.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -1,0 +1,32 @@
+use super::{PathBuf, Value, json};
+
+/// The model choice the fake offers in `session/new`: `standard` or `strong`.
+pub(super) fn config_options(model: &str, effort: &str) -> Value {
+    let mut models = vec![json!({"value":"standard","name":"Standard"})];
+    if !std::env::var_os("FAKE_ACP_RETIRE_STRONG").is_some_and(|path| PathBuf::from(path).exists())
+    {
+        models.push(json!({"value":"strong","name":"Strong"}));
+    }
+    json!([
+        {
+            "id": "model",
+            "name": "Model",
+            "category": "model",
+            "type": "select",
+            "currentValue": model,
+            "options": models,
+        },
+        {
+            "id": "effort",
+            "name": "Effort",
+            "category": "thought_level",
+            "type": "select",
+            "currentValue": effort,
+            "options": [
+                {"value": "low", "name": "Low"},
+                {"value": "medium", "name": "Medium"},
+                {"value": "high", "name": "High"},
+            ],
+        },
+    ])
+}

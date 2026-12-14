@@ -26,6 +26,7 @@ function savedProjects(): string[] {
 interface Props {
   /** The chosen folder; none runs the thread in a scratch folder. */
   value: FolderEntry | null;
+  composer: React.RefObject<HTMLTextAreaElement | null>;
   onChange(folder: FolderEntry | null): void;
   /** Project folders of earlier threads, newest first. */
   recent: string[];
@@ -44,7 +45,7 @@ function GitBadge({ folder }: { folder: FolderEntry }) {
 }
 
 /** Spec 13, rev 6: pick the project from recent ones or by browsing, without typing a path. */
-export function FolderPicker({ value, onChange, recent, listFolders, chooseProject }: Props) {
+export function FolderPicker({ value, composer, onChange, recent, listFolders, chooseProject }: Props) {
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState<FolderListing | null>(null);
 
@@ -149,7 +150,7 @@ export function FolderPicker({ value, onChange, recent, listFolders, chooseProje
           align="start"
           sideOffset={8}
           initialFocus={search}
-          finalFocus={() => !picked.current}
+          finalFocus={() => picked.current ? composer.current : true}
           aria-label="Projects"
           className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl"
         >
