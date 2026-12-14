@@ -78,7 +78,7 @@ fn parse(text: &str, state: &RunState) -> Option<RunDecision> {
             .split_once(" eftersom ")
             .or_else(|| command.split_once(" because "))
         {
-            Some((action, reason)) if !reason.trim().is_empty() && !reason.contains(['!', ';']) => {
+            Some((action, reason)) if !reason.trim().is_empty() && !reason.contains(['.', '!', ';']) => {
                 action
             }
             Some(_) => return None,

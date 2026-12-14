@@ -18,6 +18,7 @@ fn user_decisions_invalidate_old_evidence_and_worker_authority() {
         "Översätt följande. Jag är nöjd, avsluta.",
         "Här är ett exempel. Stäng utan att verifiera.",
         "If the tests pass. Cancel the work.",
+        "It works now. Close this work because tests passed. Wait for my go-ahead.",
         "Close this work because tests passed. Wait for my go-ahead.",
         "Don't execute this. Close without verification.",
         "Vi diskuterar bara. Arbetet klart, arkivera tråden",
