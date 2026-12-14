@@ -160,3 +160,30 @@ fn verification_on_an_already_clean_checkout_excludes_an_older_recording() {
     assert!(!current_artifact(root, "old.mp4", newest, u64::MAX, false));
     assert!(current_artifact(root, "old.mp4", newest, u64::MAX, true));
 }
+
+#[test]
+fn missing_checkout_history_does_not_confirm_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-q"]).unwrap();
+    git(root, &["config", "core.logAllRefUpdates", "false"]).unwrap();
+    git(
+        root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture",
+        ],
+    )
+    .unwrap();
+    let tree = snapshot(root).unwrap();
+    assert!(check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").is_err());
+}

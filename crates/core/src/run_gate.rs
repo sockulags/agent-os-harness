@@ -404,11 +404,10 @@ fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<
     let mut newest = tree.newest;
     if tree.commit.is_some() {
         // A verification-only run can begin after switching away from the recorded revision.
-        if let Some(log) = git(project, &["rev-parse", "--git-path", "logs/HEAD"])
-            && let Some(time) = mtime_ms(&project.join(log.trim_end()))
-        {
-            newest = newest.max(time);
-        }
+        let time = git(project, &["rev-parse", "--git-path", "logs/HEAD"])
+            .and_then(|log| mtime_ms(&project.join(log.trim_end())))
+            .ok_or("Checkout time unavailable. Verify in a checkout with a HEAD reflog.")?;
+        newest = newest.max(time);
     }
     let stamp = summary.lines().rev().find_map(|line| {
         line.strip_prefix("<!-- agent-os-evidence: ")?

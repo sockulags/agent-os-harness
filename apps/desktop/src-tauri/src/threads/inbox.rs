@@ -208,3 +208,18 @@ pub async fn dismiss_delivery(
     }
     Ok(())
 }
+
+impl Threads {
+    pub(super) fn send_waiting(&self, controls: Arc<Controls>) -> Result<(), String> {
+        let id = &controls.id;
+        if controls.busy() || controls.hub.on_hold() || controls.stopped.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let waiting = self.queued.claim_pending(id)?;
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        self.schedule(controls, Some(waiting), None);
+        Ok(())
+    }
+}

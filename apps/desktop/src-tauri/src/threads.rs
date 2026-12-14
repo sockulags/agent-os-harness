@@ -427,19 +427,6 @@ impl Threads {
         controls
     }
 
-    fn send_waiting(&self, controls: Arc<Controls>) -> Result<(), String> {
-        let id = &controls.id;
-        if controls.busy() || controls.hub.on_hold() || controls.stopped.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        let waiting = self.queued.claim_pending(id)?;
-        if waiting.is_empty() {
-            return Ok(());
-        }
-        self.schedule(controls, Some(waiting), None);
-        Ok(())
-    }
-
     /// Alert once per stall. A timeout never answers a question.
     pub fn watch_clock(self: &Arc<Self>, app: AppHandle) {
         let threads = Arc::clone(self);
@@ -1123,6 +1110,7 @@ pub async fn start_review(threads: Shared<'_>, id: String) -> Result<(), String>
     }
     threads.admit_existing(&id)?;
     let controls = threads.activate(&id).await?;
+    threads.queued.check_idle(&id)?;
     let mut session = controls
         .session
         .try_lock()
@@ -1372,6 +1360,9 @@ async fn answer_card_in(
     threads.check_hold(&id)?;
     threads.admit_existing(&id)?;
     let controls = threads.activate(&id).await?;
+    if !controls.busy() {
+        threads.queued.check_idle(&id)?;
+    }
     if let session::Answered::AsMessage(message) = controls.cards.answer(&card, &answer) {
         threads.queued.push(
             &id,
