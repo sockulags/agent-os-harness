@@ -11,6 +11,7 @@ impl Workers {
         &self,
         assignment: &RoleAssignment,
         current: Option<&str>,
+        pick: &Selection,
     ) -> Result<String, String> {
         let context = &self.0.context;
         let role = assignment.role;
@@ -28,7 +29,10 @@ impl Workers {
             .and_then(|item| item.model.as_deref())
             .filter(|model| !model.is_empty() && Some(*model) != current)
             .ok_or("Usage limit reached. No approved reserve model for this role and provider.")?;
-        let (_, allowed) = self.available(settings, role, &assignment.provider)?;
+        let (now, _, _, allowed) = self.resolve(settings, role, pick.clone())?;
+        if now != *assignment {
+            return Err("The worker route changed during quota recovery.".into());
+        }
         if !allowed.models.iter().any(|m| m.id == backup) {
             return Err(
                 "Usage limit reached. Reserve model unavailable or excluded by project.".into(),

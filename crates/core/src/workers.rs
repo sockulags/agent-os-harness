@@ -977,7 +977,12 @@ impl Workers {
                 model: model.clone(),
                 model_set,
             });
-            let mut reserve_allowed = !pick.explicit_model() && !project_model;
+            let (_, live_model) =
+                select_options(&model_options, acp::SessionConfigOptionCategory::Model);
+            let mut reserve_allowed = !confirm
+                && model.is_some()
+                && live_model == model
+                && (assignment.model.is_none() || model_set);
             let mut transcript = Transcript::new(Arc::clone(&tagged));
             self.0.changed.notify_waiters();
             let mut text = prompt.to_owned();
@@ -1012,7 +1017,7 @@ impl Workers {
                     && !activity.load(Ordering::SeqCst)
                     && reserve::quota_rejection(error)
                 {
-                    let backup = self.approved_reserve(&assignment, model.as_deref())?;
+                    let backup = self.approved_reserve(&assignment, model.as_deref(), &pick)?;
                     let updated = confirm_model(&agent, &session, &model_options, &backup).await?;
                     if let Some(level) = assignment.thought_level.as_deref() {
                         choose_option(
@@ -1024,7 +1029,7 @@ impl Workers {
                         )
                         .await;
                     }
-                    if self.approved_reserve(&assignment, model.as_deref())? != backup
+                    if self.approved_reserve(&assignment, model.as_deref(), &pick)? != backup
                         || (context.worker_plan)(role)? != plan_revision
                         || activity.load(Ordering::SeqCst)
                         || !events.is_empty()

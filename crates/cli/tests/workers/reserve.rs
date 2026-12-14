@@ -8,6 +8,12 @@ async fn rejected_worker(
     let world = World::new();
     let mut deps = world
         .harness(|settings| {
+            if mode == "invalid" {
+                settings.roles.reader = Some(RoleSetting {
+                    provider: None,
+                    model: Some("gone".into()),
+                });
+            }
             if let Some(provider) = approval {
                 settings.roles.reserve_models = Some(
                     [(
@@ -45,6 +51,7 @@ async fn reserve_after_quota_requires_global_approval_and_a_clean_rejection() {
     assert!(ok.report.unwrap().contains("model: strong"));
     for (mode, approval, local) in [
         ("partial", Some("fake"), json!({})),
+        ("invalid", Some("fake"), json!({})),
         ("reject", Some("other"), json!({})),
         (
             "reject",
