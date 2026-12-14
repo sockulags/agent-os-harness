@@ -88,5 +88,6 @@
   ["U90", "Bound overnight work and prevent idle sleep on AC"],
   ["U91", "Match local verification to the reviewed revision"],
   ["U92", "Retain the original deadline through queued follow ups"],
-  ["U93", "Find project issues by text"]
+  ["U93", "Find project issues by text"],
+  ["U94", "Recover waiting messages without replaying a sent turn"]
 ]

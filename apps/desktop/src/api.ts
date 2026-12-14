@@ -1,3 +1,4 @@
+import type { WaitingMessage } from "./contracts/WaitingMessage";
 import type { IssueHit } from "./contracts/IssueHit";
 import type { ProjectGit } from "./contracts/ProjectGit";
 import type { ProjectIssue } from "./contracts/ProjectIssue";
@@ -96,7 +97,8 @@ export interface Api {
   /** Spec 69: stops the running turn so the waiting messages go at once. */
   steerTurn(id: string): Promise<void>;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
-  unqueueMessage(id: string, index: number): Promise<string | null>;
+  dismissDelivery?(id: string, items: WaitingMessage[]): Promise<void>;
+  unqueueMessage(id: string, index: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
   /** Spec 70: the playbooks `/` offers in the composer. */
@@ -218,7 +220,8 @@ export const tauriApi: Api = {
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
   stopTurn: (id) => call<string[]>("stop_turn", { id }),
   steerTurn: (id) => call<void>("steer_turn", { id }),
-  unqueueMessage: (id, index) => call<string | null>("unqueue_message", { id, index }),
+  dismissDelivery: (id, items) => call<void>("dismiss_delivery", { id, items }),
+  unqueueMessage: (id, index) => call<WaitingMessage | null>("unqueue_message", { id, index }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
   rerunThread: (id) => call<string>("rerun_thread", { id }),

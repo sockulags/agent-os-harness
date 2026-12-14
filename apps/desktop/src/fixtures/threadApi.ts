@@ -32,7 +32,7 @@ export function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = 
     changeChoice: vi.fn(async () => undefined),
     stopTurn: vi.fn(async () => []),
     steerTurn: vi.fn(async () => undefined),
-    unqueueMessage: vi.fn(async () => "Also check the tests"),
+    unqueueMessage: vi.fn(async () => ({ text: "Also check the tests", attachments: [] })),
     dismissCard: vi.fn(async () => undefined),
     stopWorker: vi.fn(async () => undefined),
     messageWorker: vi.fn(async () => undefined),

@@ -2,6 +2,7 @@ use super::*;
 
 fn message(text: &str) -> Queued {
     Queued {
+        night: None,
         text: text.into(),
         attachments: Vec::new(),
     }
@@ -214,41 +215,60 @@ async fn parallel_sessions_share_a_limit_but_not_controls_or_locks() {
 
 #[test]
 fn first_resume_prompt_carries_worker_reply_messages_and_attachments_in_order() {
-    let queues = Queues::default();
+    let folder = tempfile::tempdir().unwrap();
+    let queues = Queues::new(folder.path());
+    for id in ["form", "work", "home"] {
+        std::fs::create_dir_all(folder.path().join("threads").join(id)).unwrap();
+    }
     let file = MediaFile {
         path: "form.png".into(),
         kind: MediaKind::Image,
         bytes: 42,
     };
-    queues.push("form", message("Worker answer: leave the database alone."));
-    queues.push(
-        "form",
-        Queued {
-            text: "Use this layout.".into(),
-            attachments: vec![file.clone()],
-        },
-    );
-    let first = queues.resume("form", "Keep my header.");
+    queues
+        .push("form", message("Worker answer: leave the database alone."))
+        .unwrap();
+    queues
+        .push(
+            "form",
+            Queued {
+                night: None,
+                text: "Use this layout.".into(),
+                attachments: vec![file.clone()],
+            },
+        )
+        .unwrap();
+    let first = queues.resume("form", "Keep my header.").unwrap();
     assert_eq!(first.len(), 4);
     assert_eq!(first[1].text, "Worker answer: leave the database alone.");
     assert_eq!(first[2].text, "Use this layout.");
     assert_eq!(first[3].text, "Keep my header.");
     assert_eq!(first[2].attachments, [file]);
-    assert!(queues.take("form").is_empty());
+    assert!(queues.take("form").unwrap().is_empty());
 }
 
 #[test]
 fn switching_threads_preserves_paused_messages_without_crossing_projects() {
-    let queues = Queues::default();
-    queues.push("work", message("Do not publish the report."));
-    queues.push("home", message("Check the theme."));
-    assert_eq!(queues.texts("work"), ["Do not publish the report."]);
-    let home = queues.resume("home", "");
+    let folder = tempfile::tempdir().unwrap();
+    let queues = Queues::new(folder.path());
+    for id in ["form", "work", "home"] {
+        std::fs::create_dir_all(folder.path().join("threads").join(id)).unwrap();
+    }
+    queues
+        .push("work", message("Do not publish the report."))
+        .unwrap();
+    queues.push("home", message("Check the theme.")).unwrap();
+    assert_eq!(
+        queues.texts("work").unwrap(),
+        ["Do not publish the report."]
+    );
+    let home = queues.resume("home", "").unwrap();
     assert!(home[1].text.ends_with("Check the theme."));
     assert!(home.iter().all(|m| !m.text.contains("report")));
-    let work = queues.resume("work", "");
+    let work = queues.resume("work", "").unwrap();
     assert!(work[1].text.ends_with("Do not publish the report."));
-    assert_eq!(queues.resume("work", "").len(), 1);
+    queues.acknowledge("work", &work).unwrap();
+    assert_eq!(queues.resume("work", "").unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -274,7 +294,7 @@ async fn expired_assignment_stays_queued_and_does_not_roll_over_to_tomorrow() {
     assert!(controls.hub.on_hold());
     assert!(!controls.busy());
     assert!(!controls.running.load(Ordering::SeqCst));
-    assert_eq!(threads.queued.texts(&id), ["unsent"]);
+    assert_eq!(threads.queued.texts(&id).unwrap(), ["unsent"]);
     assert_eq!(
         deps.store().run_state(&id).unwrap().unwrap().user_paused,
         Some(true)
@@ -296,4 +316,137 @@ async fn another_owner_rejects_activation_before_scheduling() {
     assert!(threads.controls(&id).is_none());
     owner.close().await;
     assert!(threads.activate(&id).await.is_ok());
+}
+
+#[tokio::test]
+async fn restart_claims_an_unsent_assignment_once_and_honours_the_original_cutoff() {
+    let (_home, deps, threads) = test_threads().await;
+    let mut thread = deps.store().create("night", "fake", None).unwrap();
+    let id = thread.meta().id.clone();
+    thread
+        .append(harness_contracts::ThreadEvent::TurnEnded {
+            stop_reason: "end_turn".into(),
+        })
+        .unwrap();
+    let mut task = message("do not replay yesterday");
+    task.night = Some(harness_contracts::WaitingNight { stop: Some(1) });
+    threads.queued.push(&id, task).unwrap();
+    drop(thread);
+    drop(threads);
+    let next = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
+    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
+    next.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
+        let _ = sent.send(());
+    }));
+    assert!(next.recover_one(&id).await.unwrap());
+    done.recv().await.unwrap();
+    assert!(next.controls(&id).unwrap().hub.on_hold());
+    assert_eq!(next.queued.texts(&id).unwrap(), ["do not replay yesterday"]);
+    assert_eq!(deps.store().entries(&id).unwrap().len(), 1);
+    drop(next);
+    let reopened = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
+    assert!(reopened.recover_one(&id).await.is_err());
+    assert!(reopened.controls(&id).is_none());
+    assert_eq!(
+        reopened.queued.texts(&id).unwrap(),
+        ["do not replay yesterday"]
+    );
+}
+
+#[tokio::test]
+async fn two_windows_cannot_claim_the_same_saved_message() {
+    let (_home, deps, threads) = test_threads().await;
+    let id = deps
+        .store()
+        .create("other", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let mut row = message("keep the attachment");
+    row.attachments.push(MediaFile {
+        path: "a.png".into(),
+        kind: MediaKind::Image,
+        bytes: 5,
+    });
+    row.night = Some(harness_contracts::WaitingNight { stop: None });
+    threads.queued.push(&id, row.clone()).unwrap();
+    assert!(!threads.recover_one(&id).await.unwrap());
+    assert!(threads.queued.check_idle(&id).is_err());
+    assert_eq!(threads.queued.texts(&id).unwrap(), ["keep the attachment"]);
+    let a = Queues::new(&deps.home);
+    let b = Queues::new(&deps.home);
+    let mut results = std::thread::scope(|scope| {
+        let first = scope.spawn(|| a.claim_night(&id).unwrap());
+        let second = b.claim_night(&id).unwrap();
+        [first.join().unwrap(), second].concat()
+    });
+    assert_eq!(results.pop(), Some(row));
+    assert!(results.is_empty());
+    assert!(threads.queued.take(&id).unwrap().is_empty());
+    let file = deps.home.join("threads").join(&id).join("waiting.json");
+    std::fs::write(&file, b"{").unwrap();
+    assert!(threads.queued.push(&id, message("lost")).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{");
+    assert!(threads.queued.take("../other").is_err());
+}
+
+#[tokio::test]
+async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay() {
+    let (_home, deps, threads) = test_threads().await;
+    let id = deps
+        .store()
+        .create("recovery", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let mut row = message("review this image");
+    row.attachments.push(MediaFile {
+        path: "missing.png".into(),
+        kind: MediaKind::Image,
+        bytes: 15,
+    });
+    threads.queued.push(&id, row.clone()).unwrap();
+    let controls = threads.activate(&id).await.unwrap();
+    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
+    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
+        let _ = sent.send(());
+    }));
+    threads.send_waiting(controls).unwrap();
+    done.recv().await.unwrap();
+    drop(threads);
+    let next = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
+    let view = open_view(&next, id.clone()).await.unwrap();
+    assert_eq!(view.uncertain, Some(vec![row.clone()]));
+    assert!(next.queued.claim_pending(&id).unwrap().is_empty());
+    assert!(!next.recover_one(&id).await.unwrap());
+    next.queued.acknowledge(&id, &[row]).unwrap();
+    assert!(next.queued.uncertain(&id).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
+    let (_home, deps, threads) = test_threads().await;
+    let id = deps
+        .store()
+        .create("stop", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let controls = threads.activate(&id).await.unwrap();
+    let guard = controls.session.lock().await;
+    threads.queued.push(&id, message("do not run")).unwrap();
+    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
+    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
+        let _ = sent.send(());
+    }));
+    threads.send_waiting(controls.clone()).unwrap();
+    controls.stopped.store(true, Ordering::SeqCst);
+    drop(guard);
+    done.recv().await.unwrap();
+    assert_eq!(threads.queued.texts(&id).unwrap(), ["do not run"]);
+    assert!(deps.store().entries(&id).unwrap().is_empty());
+    assert!(threads.queued.uncertain(&id).unwrap().is_none());
 }

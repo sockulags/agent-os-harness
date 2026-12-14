@@ -153,3 +153,24 @@ pub struct RunState {
     /// Follow-up prompts sent in a row for unmet rules.
     pub follow_ups: u32,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingNight {
+    pub stop: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WaitingMessage {
+    #[serde(default)]
+    #[ts(skip)]
+    pub night: Option<WaitingNight>,
+    pub text: String,
+    pub attachments: Vec<MediaFile>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingInbox {
+    pub pending: Vec<WaitingMessage>,
+    pub claimed: Vec<WaitingMessage>,
+}

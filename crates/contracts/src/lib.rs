@@ -1128,69 +1128,11 @@ impl Role {
     }
 }
 
-/// Where one role runs. Both fields are optional: no provider means the main agent's provider,
-/// no model means the provider's default.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RoleSetting {
-    #[serde(default)]
-    pub provider: Option<String>,
-    #[serde(default)]
-    pub model: Option<String>,
-}
-
-/// The `roles` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RolesSettings {
-    /// An explicit list also defines fallback order. Empty blocks all providers.
-    #[serde(default)]
-    pub allowed_providers: Option<Vec<String>>,
-    #[serde(default)]
-    pub reader: Option<RoleSetting>,
-    #[serde(default)]
-    pub builder: Option<RoleSetting>,
-    #[serde(default)]
-    pub verifier: Option<RoleSetting>,
-    #[serde(default)]
-    pub reviewer: Option<RoleSetting>,
-    #[serde(default)]
-    pub judge: Option<RoleSetting>,
-    /// A reviewer may not run on the provider of a builder in the same run.
-    #[serde(default = "yes")]
-    pub reviewer_other_provider: bool,
-}
+mod roles;
+pub use roles::{RoleSetting, RolesSettings};
 
 fn yes() -> bool {
     true
-}
-
-impl Default for RolesSettings {
-    fn default() -> Self {
-        Self {
-            allowed_providers: None,
-            reader: None,
-            builder: None,
-            verifier: None,
-            reviewer: None,
-            judge: None,
-            reviewer_other_provider: true,
-        }
-    }
-}
-
-impl RolesSettings {
-    pub fn get(&self, role: Role) -> Option<&RoleSetting> {
-        match role {
-            Role::Reader => self.reader.as_ref(),
-            Role::Builder => self.builder.as_ref(),
-            Role::Verifier => self.verifier.as_ref(),
-            Role::Reviewer => self.reviewer.as_ref(),
-            Role::Judge => self.judge.as_ref(),
-        }
-    }
 }
 
 /// The `workers` settings section.
@@ -1670,6 +1612,9 @@ pub struct RepeatedFailure {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadView {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub uncertain: Option<Vec<WaitingMessage>>,
     /// This thread works in its own persistent checkout.
     pub isolated_worktree: bool,
     /// Only available while the accepted patch still belongs to the open session.
@@ -1807,9 +1752,7 @@ pub struct ProviderPicker {
 }
 
 mod run_decision;
-pub use run_decision::{PlanProgress, RunBlock, RunDecision, RunPhase, UserAction};
-
-pub use run_decision::RunState;
+pub use run_decision::*;
 
 /// The `mcp` settings section: Harness's own MCP server for agents.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

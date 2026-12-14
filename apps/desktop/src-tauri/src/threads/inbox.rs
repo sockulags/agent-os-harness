@@ -1,0 +1,210 @@
+use super::*;
+use harness_contracts::WaitingInbox;
+use std::fs;
+
+pub(super) struct Queues {
+    root: PathBuf,
+    access: Mutex<()>,
+}
+
+impl Queues {
+    pub(super) fn new(home: &std::path::Path) -> Self {
+        Self {
+            root: home.join("threads"),
+            access: Mutex::new(()),
+        }
+    }
+
+    fn folder(&self, id: &str) -> Result<PathBuf, String> {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return Err("Invalid thread id".into());
+        }
+        Ok(self.root.join(id))
+    }
+
+    fn load(&self, id: &str) -> Result<WaitingInbox, String> {
+        match fs::read(self.folder(id)?.join("waiting.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|e| format!("Cannot read waiting messages: {e}")),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                Ok(WaitingInbox::default())
+            }
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    // One writer across windows. Publish a complete replacement before returning a batch.
+    fn change<T>(&self, id: &str, edit: impl FnOnce(&mut WaitingInbox) -> T) -> Result<T, String> {
+        let _access = self
+            .access
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let folder = self.folder(id)?;
+        let lock = fs::File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(folder.join("waiting.lock"))
+            .map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        let mut queue = self.load(id)?;
+        let original = queue.clone();
+        let result = edit(&mut queue);
+        if original != queue {
+            let tmp = folder.join("waiting.tmp");
+            let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            serde_json::to_writer(&mut file, &queue).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            drop(file);
+            fs::rename(tmp, folder.join("waiting.json")).map_err(|e| e.to_string())?;
+        }
+        Ok(result)
+    }
+
+    pub(super) fn has_night(&self, id: &str) -> Result<bool, String> {
+        let q = self.load(id)?;
+        Ok(q.claimed.is_empty() && q.pending.first().is_some_and(|item| item.night.is_some()))
+    }
+
+    fn claim(q: &mut WaitingInbox) -> Vec<Queued> {
+        if !q.claimed.is_empty() {
+            return Vec::new();
+        }
+        q.claimed = std::mem::take(&mut q.pending);
+        q.claimed.clone()
+    }
+
+    pub(super) fn claim_night(&self, id: &str) -> Result<Vec<Queued>, String> {
+        self.change(id, |q| {
+            if q.pending.first().is_some_and(|row| row.night.is_some()) {
+                Self::claim(q)
+            } else {
+                Vec::new()
+            }
+        })
+    }
+
+    pub(super) fn claim_pending(&self, id: &str) -> Result<Vec<Queued>, String> {
+        self.change(id, Self::claim)
+    }
+
+    pub(super) fn acknowledge(&self, id: &str, batch: &[Queued]) -> Result<(), String> {
+        self.change(id, |q| {
+            if q.claimed == batch {
+                q.claimed.clear();
+            }
+        })
+    }
+
+    pub(super) fn push(&self, id: &str, message: Queued) -> Result<(), String> {
+        self.change(id, |q| q.pending.push(message))
+    }
+
+    pub(super) fn prepend(&self, id: &str, batch: Vec<Queued>) -> Result<(), String> {
+        self.change(id, |q| {
+            if q.claimed == batch {
+                q.claimed.clear();
+            }
+            q.pending.splice(0..0, batch);
+        })
+    }
+
+    pub(super) fn take(&self, id: &str) -> Result<Vec<Queued>, String> {
+        self.change(id, |q| std::mem::take(&mut q.pending))
+    }
+
+    pub(super) fn next_batch(&self, controls: &Controls) -> Result<Vec<Queued>, String> {
+        self.change(&controls.id, |q| {
+            if controls.hub.on_hold()
+                || controls.stopped.load(Ordering::SeqCst)
+                || q.pending.is_empty()
+                || !q.claimed.is_empty()
+            {
+                controls.scheduled.store(false, Ordering::SeqCst);
+                Vec::new()
+            } else {
+                Self::claim(q)
+            }
+        })
+    }
+
+    pub(super) fn remove(&self, id: &str, index: usize) -> Result<Option<Queued>, String> {
+        self.change(id, |q| {
+            (index < q.pending.len()).then(|| q.pending.remove(index))
+        })
+    }
+
+    pub(super) fn check_idle(&self, id: &str) -> Result<(), String> {
+        let q = self.load(id)?;
+        if !q.claimed.is_empty() {
+            return Err("Review the unconfirmed delivery first.".into());
+        }
+        if !q.pending.is_empty() {
+            return Err(
+                "Choose Send now, edit or remove waiting messages first. Your draft is saved."
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
+    pub(super) fn texts(&self, id: &str) -> Result<Vec<String>, String> {
+        Ok(self
+            .load(id)?
+            .pending
+            .into_iter()
+            .map(|message| message.text)
+            .collect())
+    }
+
+    pub(super) fn uncertain(&self, id: &str) -> Result<Option<Vec<Queued>>, String> {
+        let q = self.load(id)?;
+        Ok((!q.claimed.is_empty()).then_some(q.claimed))
+    }
+
+    pub(super) fn resume(&self, id: &str, guidance: &str) -> Result<Vec<Queued>, String> {
+        self.change(id,|q|{
+            if !q.claimed.is_empty() {return Err("Review the unconfirmed delivery first.".into());}
+            for row in &mut q.pending {row.night=None;}
+            q.pending.insert(0,Queued { night:None,text:"Resume after my pause. Re-read the current files and diff, preserve my edits, and check worker status. Reconcile the plan with all the following messages before continuing. Repeat checks affected by changes since the pause.".into(),attachments:vec![]});
+            if !guidance.trim().is_empty() {
+                q.pending.push(Queued{night:None,text:guidance.trim().to_owned(),attachments:vec![]});
+            }
+            Ok(Self::claim(q))
+        })?
+    }
+}
+
+#[tauri::command]
+pub async fn dismiss_delivery(
+    threads: Shared<'_>,
+    id: String,
+    items: Vec<Queued>,
+) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    let controls = threads.activate(&id).await?;
+    if controls.busy() {
+        return Err("Wait for this turn to finish.".into());
+    }
+    let Some(batch) = threads.queued.uncertain(&id)? else {
+        return Ok(());
+    };
+    if batch.len() != items.len()
+        || batch
+            .iter()
+            .zip(&items)
+            .any(|(a, b)| a.text != b.text || a.attachments != b.attachments)
+    {
+        return Err("The waiting messages changed.".into());
+    }
+    threads.queued.acknowledge(&id, &batch)?;
+    if let Some(notify) = threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
+}

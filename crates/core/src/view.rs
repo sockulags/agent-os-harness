@@ -766,6 +766,7 @@ pub fn thread_view(
         .as_ref()
         .and_then(|_| current_step(&main.items));
     ThreadView {
+        uncertain: None,
         isolated_worktree: meta
             .project
             .as_deref()
@@ -896,31 +897,8 @@ pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
         && quiet_since.is_some_and(|since| now_ms.saturating_sub(since) >= minutes * 60_000);
 }
 
-/// Spec 70: the first line of a worker's latest message, when it is between steps.
-fn latest_words(items: &[ThreadItem]) -> Option<String> {
-    items.iter().rev().find_map(|item| match item {
-        ThreadItem::Agent { text, .. } => text
-            .lines()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .map(|line| line.chars().take(120).collect()),
-        _ => None,
-    })
-}
-
-/// Spec 69: the step an unfinished turn is on, as the "working" line names it.
-fn current_step(items: &[ThreadItem]) -> Option<String> {
-    let ThreadItem::Activity { steps, .. } = items.last()? else {
-        return None;
-    };
-    match steps.last()? {
-        ThreadItem::Tool { title, .. } if !title.is_empty() => Some(title.clone()),
-        ThreadItem::Tool { kind, .. } => Some(kind.clone()),
-        ThreadItem::HarnessTool { tool, .. } => Some(tool.clone()),
-        ThreadItem::Thought { .. } => Some("thinking".to_owned()),
-        _ => None,
-    }
-}
+mod activity;
+use activity::{current_step, latest_words};
 
 #[cfg(test)]
 mod tests {

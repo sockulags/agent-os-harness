@@ -1,8 +1,10 @@
 use super::*;
+mod restart;
 use chrono::{DateTime, Local, NaiveTime, TimeZone};
 
 #[cfg(windows)]
 mod power;
+
 #[cfg(not(windows))]
 mod power {
     pub fn during_work(_: std::time::Duration) -> Option<()> {
@@ -54,13 +56,28 @@ fn parse(text: &str, now: DateTime<Local>) -> Result<Option<Night>, String> {
 
 async fn execute(session: &mut ThreadSession, controls: &Controls, input: Option<Vec<Queued>>) {
     let follow = match input {
-        Some(next) => session
-            .send_batch(
-                &next.iter().map(|m| m.text.clone()).collect::<Vec<_>>(),
-                next.into_iter().flat_map(|m| m.attachments).collect(),
-            )
-            .await
-            .is_ok_and(|outcome| outcome.stop_reason == "end_turn" && outcome.missing.is_some()),
+        Some(next) => {
+            if controls.stopped.load(Ordering::SeqCst) || controls.hub.on_hold() {
+                controls.running.store(false, Ordering::SeqCst);
+                if let Err(error) = controls.inbox.prepend(&controls.id, next) {
+                    eprintln!("Waiting messages: {error}");
+                }
+                return;
+            }
+            let result = session
+                .send_batch(
+                    &next.iter().map(|m| m.text.clone()).collect::<Vec<_>>(),
+                    next.iter().flat_map(|m| m.attachments.clone()).collect(),
+                )
+                .await;
+            if result.is_ok()
+                && let Err(error) = controls.inbox.acknowledge(&controls.id, &next)
+            {
+                eprintln!("Delivery receipt: {error}");
+            }
+            result
+                .is_ok_and(|outcome| outcome.stop_reason == "end_turn" && outcome.missing.is_some())
+        }
         None => true,
     };
     if follow {
@@ -143,6 +160,7 @@ impl Threads {
         self.schedule(
             controls,
             Some(vec![Queued {
+                night: night.as_ref().map(Night::saved),
                 text: message,
                 attachments,
             }]),
@@ -156,6 +174,8 @@ impl Threads {
         mut input: Option<Vec<Queued>>,
         policy: Option<Night>,
     ) {
+        let mut policy = policy;
+        controls.apply_policy(&mut policy, input.as_deref().unwrap_or_default());
         controls.stopped.store(false, Ordering::SeqCst);
         controls.scheduled.store(true, Ordering::SeqCst);
         controls.running.store(input.is_some(), Ordering::SeqCst);
@@ -168,9 +188,12 @@ impl Threads {
             let Some(session) = guard.as_mut() else {
                 return;
             };
-            let night = policy.as_ref();
-            let _awake = night.map(|_| power::during_work(interval));
+            let mut awake = None;
             loop {
+                let night = policy.as_ref();
+                if night.is_some() && awake.is_none() {
+                    awake = power::during_work(interval);
+                }
                 let next = input.take();
                 if let Some(deadline) = night.as_ref().and_then(|request| request.stop) {
                     if deadline <= Local::now() {
@@ -180,9 +203,9 @@ impl Threads {
                         if let Err(error) = session.save_hold(true) {
                             eprintln!("Night pause: {error}");
                         }
-                        let mut queues = queued.lock();
-                        let queue = queues.entry(controls.id.clone()).or_default();
-                        queue.splice(0..0, next.unwrap_or_default());
+                        if let Err(error) = queued.prepend(&controls.id, next.unwrap_or_default()) {
+                            eprintln!("Night queue: {error}");
+                        }
                     } else {
                         timed(session, &controls, next, deadline, interval).await;
                     }
@@ -193,23 +216,22 @@ impl Threads {
                 }
                 // Decide whether to release the slot under the same lock as enqueue.
                 let waiting = {
-                    let mut queues = queued.lock();
-                    let waiting = if session.hub().on_hold() {
+                    let waiting = queued.next_batch(&controls).unwrap_or_else(|error| {
+                        eprintln!("Waiting messages: {error}");
+                        controls.scheduled.store(false, Ordering::SeqCst);
                         Vec::new()
-                    } else {
-                        queues.remove(&controls.id).unwrap_or_default()
-                    };
+                    });
                     if waiting.is_empty() {
                         if !controls.stopped.load(Ordering::SeqCst)
                             && let Err(error) = session.archive_after_reply()
                         {
                             eprintln!("Could not archive thread: {error}");
                         }
-                        controls.scheduled.store(false, Ordering::SeqCst);
                         break;
                     }
                     waiting
                 };
+                controls.apply_policy(&mut policy, &waiting);
                 input = Some(waiting);
             }
             drop(guard);

@@ -981,3 +981,9 @@ Ground truth: cutoff tests, native smoke check and repository checks.
 Search on submit, keep number lookup direct and read the selected issue before preparing a task. Keep search results scoped to the current project.
 
 Ground truth: Git view tests cover delayed results, selection and direct numbers. Run repository checks.
+
+### U94 Recover waiting messages without replaying a sent turn
+
+Preserve unsent messages and attachments across a restart. Claim each batch before dispatch. Never infer permission to repeat a dispatched turn. Keep holds and deadlines.
+
+Ground truth: restart, concurrent claim, failure and pause tests plus repository checks.

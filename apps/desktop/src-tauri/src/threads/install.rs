@@ -7,7 +7,8 @@ pub fn install(app: &tauri::App, settings: Settings) {
         Ok(threads) => {
             threads.watch_idle();
             threads.watch_clock(app.handle().clone());
-            app.manage(threads);
+            app.manage(threads.clone());
+            tauri::async_runtime::spawn(threads.recover_waiting());
         }
         Err(error) => eprintln!("threads are unavailable: {error}"),
     }

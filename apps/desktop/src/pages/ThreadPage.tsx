@@ -1,3 +1,4 @@
+import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
 import { Working, elapsed } from "./Working";
 import { Reasoning } from "./Reasoning";
@@ -67,7 +68,7 @@ interface Props {
   /** Spec 69: stops the turn so the waiting messages go now. */
   onSteer(): void;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
-  onUnqueue(index: number): Promise<string | null>;
+  onUnqueue(index: number): Promise<WaitingMessage | null>;
   onAnswer(card: string, answer: string): void;
   /** Spec 69: closes a question without answering it. */
   onDismiss(card: string): void;
@@ -912,7 +913,7 @@ export function ThreadPage({
                   ))}
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
-              {failed && !held && (
+              {failed && !held && !view.uncertain && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => onSend(lastSent.text, [])}>
                     Try again
@@ -920,7 +921,7 @@ export function ThreadPage({
                   {lastSent.attachments.length > 0 && <span className="text-xs text-muted-foreground">Only the text will be sent again.</span>}
                 </div>
               )}
-              {view.interrupted && !block && !view.turnRunning && !held && (
+              {view.interrupted && !view.uncertain && !block && !view.turnRunning && !held && (
                 <div className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-600/25 bg-teal-500/5 px-4 py-3 text-sm" role="status" aria-label="Interrupted">
                   <span className="flex-auto basis-48">Harness closed before this turn finished.</span>
                   <Button size="sm" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
@@ -1022,24 +1023,11 @@ export function ThreadPage({
                   </Button>
                 </div>
               )}
-              {view.queued.map((text, index) => (
-                <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
-                  <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
-                  <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
-                    <span className="mr-1">{held ? "Included when you resume" : "Sends when this turn ends"}</span>
-                    {/* Spec 69: steer: stop the turn so this goes now. */}
-                    <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing}>
-                      Send now
-                    </Button>
-                    <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={() => void onUnqueue(index).then((back) => takeBack(back ? [back] : []))}>
-                      Edit
-                    </Button>
-                    <Button variant="ghost" size="icon-xs" className="size-5" aria-label="Remove waiting message" onClick={() => void onUnqueue(index)}>
-                      <IconX />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+              <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
+                onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
+                restore={(files) => setPending(known => [...known, ...files
+                  .filter(file => !known.some(entry => entry.file.path === file.path))
+                  .map(file => ({ file, preview: media.src(file.path) }))])} />
             </div>
           </div>
           <footer className="relative px-4 pb-5 sm:px-8">
