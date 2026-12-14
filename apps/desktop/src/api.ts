@@ -1,3 +1,6 @@
+import type { ProjectGit } from "./contracts/ProjectGit";
+import type { ProjectIssue } from "./contracts/ProjectIssue";
+import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
@@ -54,6 +57,11 @@ export interface Api {
   checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
+  gitProject?(id: string): Promise<ProjectGit>;
+  gitIssue?(id: string, number: number): Promise<ProjectIssue>;
+  gitCompare?(id: string, pull: ReviewedPull, previous: string): Promise<string>;
+  gitDiff?(id: string, pull: ReviewedPull): Promise<string>;
+  gitMerge?(id: string, pull: ReviewedPull): Promise<void>;
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
   reviewArtifact?(id: string, run: string, path: string): Promise<ArtifactPreview>;
@@ -174,6 +182,11 @@ export const tauriApi: Api = {
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
+  gitProject: id => call<ProjectGit>("git_project", { id }),
+  gitIssue: (id, number) => call<ProjectIssue>("git_issue", { id, number }),
+  gitCompare: (id, pull, previous) => call<string>("git_compare", { id, pull, previous }),
+  gitDiff: (id, pull) => call<string>("git_diff", { id, pull }),
+  gitMerge: (id, pull) => call<void>("git_merge", { id, pull }),
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
   reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),

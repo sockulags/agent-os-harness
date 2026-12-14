@@ -78,6 +78,15 @@ export const previewApi: Api = {
     previewMemory.set(folder, next);
     return next;
   },
+  gitProject: async () => ({
+    repository: "studio/e-forms", branch: "address",
+    pulls: [{ number: 42, title: "Keep the postcode when changing country", branch: "address",
+      head: "a".repeat(40), base: "main", fork: false, blocked: null, dependsOn: null, issues: [32],
+      body: "Keep the current address when the country changes. Validate it when the user leaves the field.",
+      checks: ["Windows · SUCCESS", "Linux · SUCCESS"] }],
+  }),
+  gitIssue: async (_, number) => ({ number, title: "Preserve the address", body: "Switching country clears the postcode.", comments: [] }),
+  gitDiff: async () => "diff --git a/address.ts b/address.ts\n@@ -12 +12 @@\n-resetAddress()\n+validatePostcode()",
   projectContext: async (id) => ({
     allowedProviders: ["claude", "codex"],
     availableProviders: ["claude", "codex"],

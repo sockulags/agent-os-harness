@@ -5,6 +5,7 @@
 mod background;
 mod media;
 mod project;
+mod project_git;
 mod render;
 mod settings_page;
 mod threads;
@@ -211,6 +212,11 @@ pub fn run() {
         .manage(shell)
         .invoke_handler(tauri::generate_handler![
             app_version,
+            project_git::git_project,
+            project_git::git_issue,
+            project_git::git_diff,
+            project_git::git_compare,
+            project_git::git_merge,
             open_web_link,
             window_shell,
             list_folders,

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "gitProject" | "gitIssue" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;

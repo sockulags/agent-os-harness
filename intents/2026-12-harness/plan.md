@@ -939,3 +939,9 @@ Ground truth: replay and exhausted-budget tests and repository checks.
 
 Count existing reservations after reducing capacity. Share the local ceiling across parallel threads.
 Ground truth: slot contention and reduced capacity tests and repository checks.
+
+### U85 Review project pull requests and linked issues in Harness
+
+Read GitHub PRs, changes, linked issues and checks from the active project.
+Bind explicit merge to the reviewed repository, target and head. Keep drafts local.
+Ground truth: repository parsing, ordering, stale merge and UI tests. No live merge in tests.

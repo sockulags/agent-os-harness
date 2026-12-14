@@ -1,3 +1,5 @@
+import { GitView } from "./GitView";
+import { short, compact, argumentsLine } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
@@ -90,35 +92,6 @@ interface Props {
   headerInset?: boolean;
 }
 
-
-/** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
-function short(text: string, length = 140): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > length ? `${line.slice(0, length - 1)}…` : line;
-}
-
-/** `{"path":"a.md"}` reads as `a.md`: the values, without the JSON around them. */
-function argumentsLine(text: string): string {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return short(
-        Object.values(parsed as Record<string, unknown>)
-          .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
-          .join(" · "),
-        80,
-      );
-    }
-  } catch {
-    // Not JSON: shown as it is.
-  }
-  return short(text, 80);
-}
-
-/** 18200 reads as 18.2k. */
-function compact(count: number): string {
-  return count < 1000 ? String(count) : `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-}
 
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
 
@@ -930,6 +903,11 @@ export function ThreadPage({
             title={`Changes stay in this checkout until you integrate them.\n${view.meta.project}`}>
             Separate worktree
           </span>
+        )}
+        {view.meta.project && projectApi?.gitProject && (
+          <GitView key={threadId} api={projectApi} view={view} src={media.src}
+            prepare={text => setDraft([draft, text].filter(Boolean).join("\n\n"))}
+            send={async text => (await onSend(text, [])) !== false} />
         )}
         {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
         {navigation.button}

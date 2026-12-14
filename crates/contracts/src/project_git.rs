@@ -1,0 +1,47 @@
+use super::*;
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPull {
+    pub number: u32,
+    pub title: String,
+    pub base: String,
+    pub fork: bool,
+    pub branch: String,
+    pub head: String,
+    pub body: String,
+    pub blocked: Option<String>,
+    pub depends_on: Option<u32>,
+    pub issues: Vec<u32>,
+    pub checks: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectGit {
+    pub repository: String,
+    pub branch: String,
+    pub pulls: Vec<ProjectPull>,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectIssue {
+    pub number: u32,
+    pub title: String,
+    pub body: String,
+    pub comments: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewedPull {
+    pub repository: String,
+    pub number: u32,
+    pub head: String,
+    pub base: String,
+}

@@ -1,30 +1,10 @@
+import { read, write } from "./localDraft";
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconFold, IconSearch, IconX } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
-
-// Keep editing possible if the WebView denies persistence or runs out of space.
-const memory = new Map<string, string>();
-function read(key: string) {
-  if (memory.has(key)) return memory.get(key) ?? "";
-  try {
-    return localStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function write(key: string, value: string) {
-  try {
-    if (value) localStorage.setItem(key, value);
-    else localStorage.removeItem(key);
-    memory.delete(key);
-  } catch {
-    memory.set(key, value);
-  }
-}
 
 export function useDraft(thread: string) {
   const key = `harness.thread.${thread}.draft`;

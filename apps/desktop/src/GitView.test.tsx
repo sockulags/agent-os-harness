@@ -1,0 +1,98 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { GitView } from "./pages/GitView";
+import type { ProjectPull } from "./contracts/ProjectPull";
+
+const pull: ProjectPull = {
+  head: "a".repeat(40), title: "Handle a paused thread", base: "main", branch: "topic",
+  body: "Preserve the draft", blocked: null, dependsOn: null, fork: false, number: 7,
+  issues: [4], checks: ["Windows · SUCCESS"],
+};
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+async function open() {
+  const data = { repository: "team/project", branch: "topic", pulls: [pull] };
+  const gitProject = vi.fn(async () => data);
+  const gitMerge = vi.fn(async () => {});
+  const gitDiff = vi.fn(async () => "diff --git a/file b/file\n@@ -1 +1 @@\n-old\n+new");
+  const gitIssue = vi.fn(async () => ({ number: 4, title: "Typing", body: "A draft disappears", comments: ["Lucas · Example"] }));
+  const send = vi.fn(async () => true);
+  const prepare = vi.fn();
+  const api = { gitProject, gitMerge, gitDiff, gitIssue };
+  const { meta } = SAMPLE_THREAD;
+  render(<GitView api={api} send={send} prepare={prepare} src={p => p}
+    view={{...SAMPLE_THREAD, items: [{ type: "agent", text: "clip", at: "", diffs: [], media: [{ folder: null, total: 1,
+      files: [{ path: "demo.mp4", kind: "video", bytes: 42 }] }] }] }} />);
+  expect(gitProject).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Project Git"));
+  fireEvent.click(await screen.findByText(pull.title));
+  return { gitMerge, gitProject, send, prepare, data, meta };
+}
+
+it("only merges the displayed head and moves the result to history", async () => {
+  const { gitMerge, gitProject, data, meta } = await open();
+  expect(gitMerge).not.toHaveBeenCalled();
+  gitProject.mockResolvedValue({ ...data, pulls: [] });
+  fireEvent.click(screen.getByText("Merge into main"));
+  expect(gitMerge).toHaveBeenCalledWith(meta.id, { number: 7, head: pull.head, base: "main", repository: "team/project" });
+  expect(await screen.findByText("Merged here")).toBeTruthy();
+});
+
+it("keeps line and video feedback local until explicitly sent", async () => {
+  const { send, gitMerge } = await open();
+  fireEvent.click(screen.getByText("Diff"));
+  fireEvent.click(await screen.findByText("+new"));
+  const video = document.querySelector("video")!;
+  video.currentTime = 14;
+  vi.spyOn(video, "pause").mockImplementation(() => {});
+  fireEvent.click(screen.getByText("Comment on demo.mp4"));
+  const editor = screen.getByLabelText("Local review draft") as HTMLTextAreaElement;
+  expect(editor.value).toContain("file:1");
+  expect(editor.value).toContain("14.00s");
+  expect(send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("Send to agent"));
+  await waitFor(() => expect(editor.value).toBe(""));
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(gitMerge).not.toHaveBeenCalled();
+});
+
+it("prepares issue context in the composer without posting a comment", async () => {
+  const { prepare, send } = await open();
+  fireEvent.click(screen.getByText("Issue #4"));
+  fireEvent.click(await screen.findByText("Prepare task"));
+  expect(prepare).toHaveBeenCalledWith(expect.stringContaining("Lucas · Example"));
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps a changed revision blocked until reviewed again", async () => {
+  const { gitProject, data } = await open();
+  fireEvent.click(screen.getByText("Mark reviewed"));
+  gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "b".repeat(40) }] });
+  fireEvent.click(screen.getByLabelText("Refresh pull requests"));
+  await screen.findByText(/Earlier evidence is outdated/);
+  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("keeps a review draft bound to its original target across retargeting", async () => {
+  const { gitProject, data } = await open();
+  fireEvent.change(screen.getByLabelText("Local review draft"), { target: { value: "Please fix" } });
+  gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, base: "release" }] });
+  fireEvent.click(screen.getByLabelText("Refresh pull requests"));
+  await screen.findByText(/Notes from/);
+  expect(screen.queryByText("Send to agent")).toBeNull();
+  expect((screen.getByText("Merge into release") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("a refresh after viewing a PR requires a new review even without a saved approval", async () => {
+  const { gitProject, data } = await open();
+  gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "c".repeat(40) }] });
+  fireEvent.click(screen.getByLabelText("Refresh pull requests"));
+  await screen.findByText(/Earlier evidence is outdated/);
+  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(true);
+});
