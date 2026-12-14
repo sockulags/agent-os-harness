@@ -1,3 +1,5 @@
+import { clearNew } from "./pages/composeState";
+import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -7,7 +9,7 @@ import { SoftLight } from "./SoftLight";
 import { read, write } from "./pages/localDraft";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
-import { MissionControl, type MissionView } from "./components/mission-control";
+import { MissionControl } from "./components/mission-control";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -38,31 +40,18 @@ const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
+export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
   const [versions, setVersions] = useState<ProviderVersion[]>([]);
   const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
-  const [mission, setMission] = useState<MissionView | null>(null);
+  const { mission, setMission, dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
+    useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
-  const [compact, setCompact] = useState(() => window.innerWidth < 820);
-  const [collapsed, setCollapsed] = useState(false);
-  const [drawer, setDrawer] = useState(false);
-  const sidebarVisible = compact ? drawer : !collapsed;
-  useEffect(() => {
-    const resize = () => {
-      setCompact(window.innerWidth < 820);
-      setDrawer(false);
-    };
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  const toggleSidebar = () => compact ? setDrawer(value => !value) : setCollapsed(value => !value);
   const [page, setPage] = useState<Main>(isSection(initial) ? { kind: "new" } : initial);
-  const [dialog, setDialog] = useState<SettingsSection | null>(isSection(initial) ? initial.kind : null);
   const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
@@ -398,6 +387,8 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       >
         {page.kind === "new" && (
           <NewThreadPage
+            restore={restore}
+            mediaSrc={api.mediaSrc}
             choices={choices}
             projectChoices={api.mainAgents}
             recentFolders={recentFolders}
@@ -409,11 +400,13 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
             saveAttachment={api.saveAttachment}
             onStart={(provider, project, text, choice, attachments) => {
               setError(null);
+              const original = read("harness.new.draft");
               const start = attachments.length
                 ? api.startThread(provider, project, text, choice, attachments)
                 : api.startThread(provider, project, text, choice);
               start.then(
                 (id) => {
+                  if (restore) clearNew(original);
                   refreshList();
                   open({ kind: "thread", id });
                 },

@@ -22,6 +22,8 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const reviewed = { number, base, head, repository };
   const key = "harness:review:" + repository + ":" + number;
   const version = head + ":" + base;
+  const disclosure = key + ":expanded:" + id;
+  const [expanded, setExpanded] = useState(() => read(disclosure) === "1");
   const [original, setOriginal] = useState(() => read(key + ":origin"));
   const staleDraft = Boolean(original && original !== version);
   const [last, setLast] = useState(() => read(key));
@@ -66,7 +68,12 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
     }
   }
   return (
-    <details className="border-b py-1">
+    <details className="border-b py-1" open={expanded} onToggle={event => {
+      if (event.target !== event.currentTarget) return;
+      const next = event.currentTarget.open;
+      setExpanded(next);
+      save(disclosure, next ? "1" : "");
+    }}>
       <summary
         className="cursor-pointer py-3"
         onClick={() => {

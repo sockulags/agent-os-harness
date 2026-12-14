@@ -1,0 +1,72 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { read, write } from "./localDraft";
+
+export function useReadingPosition(thread: string, count: number, draft: string) {
+  const key = "harness.thread." + thread;
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const [details, setDetails] = useState(() => read(key + ".details") === "1");
+  const [showJump, setShowJump] = useState(false);
+  const atBottom = useRef(true);
+  const readHistory = useCallback(() => { atBottom.current = false; }, []);
+  const toBottom = useCallback(() => {
+    const items = itemsRef.current;
+    if (items) items.scrollTop = items.scrollHeight;
+    atBottom.current = true;
+    setShowJump(false);
+    write(key + ".top", "");
+  }, [key]);
+  useEffect(() => write(key + ".details", details ? "1" : ""), [key, details]);
+  useLayoutEffect(() => {
+    const items = itemsRef.current;
+    const saved = read(key + ".top");
+    if (items && saved && Number.isFinite(Number(saved))) {
+      atBottom.current = false;
+      items.scrollTop = Number(saved);
+      setShowJump(true);
+    }
+    const input = composerRef.current;
+    const [start, end] = read(key + ".selection").split(",").map(Number);
+    if (input && start !== undefined && end !== undefined && start >= 0 && end <= input.value.length) {
+      input.setSelectionRange(start, end);
+    }
+    if (!items || !saved || !document.fonts) return;
+    let active = true;
+    const cancel = () => { active = false; };
+    const gestures = ["wheel", "pointerdown", "touchstart", "keydown"];
+    for (const gesture of gestures) items.addEventListener(gesture, cancel);
+    void document.fonts.ready.then(() => {
+      if (active && !atBottom.current && Number.isFinite(Number(saved))) items.scrollTop = Number(saved);
+    });
+    return () => {
+      active = false;
+      for (const gesture of gestures) items.removeEventListener(gesture, cancel);
+    };
+  }, [key]);
+  useEffect(() => {
+    if (!draft) write(key + ".selection", "");
+  }, [key, draft]);
+  useLayoutEffect(() => {
+    if (atBottom.current) toBottom();
+  }, [count, toBottom]);
+  useEffect(() => {
+    const items = itemsRef.current;
+    const content = contentRef.current;
+    if (!items || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) items.scrollTop = items.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+  function rememberPosition(items: HTMLDivElement) {
+    atBottom.current = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
+    setShowJump(!atBottom.current);
+    write(key + ".top", atBottom.current ? "" : String(items.scrollTop));
+  }
+  function rememberSelection(input: HTMLTextAreaElement) {
+    write(key + ".selection", input.selectionStart + "," + input.selectionEnd);
+  }
+  return { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection };
+}

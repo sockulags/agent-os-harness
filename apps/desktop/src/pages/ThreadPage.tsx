@@ -1,3 +1,5 @@
+import { loadFiles, saveFiles } from "./composeState";
+import { useReadingPosition } from "./useReadingPosition";
 import { LiveWords } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
@@ -6,7 +8,7 @@ import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
-import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -653,7 +655,6 @@ export function ThreadPage({
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
-  const [details, setDetails] = useState(false);
   const [pinned, pin] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
@@ -675,18 +676,17 @@ export function ThreadPage({
   };
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
-  const [showJump, setShowJump] = useState(false);
   // Spec 70: the earlier message being changed, and the highlighted `/` command.
   const [editing, setEditing] = useState<string | null>(null);
   const [pick, setPick] = useState(0);
-  const composerRef = useRef<HTMLTextAreaElement>(null);
   const slash = /^\/[\w-]*$/.test(draft) ? draft.slice(1).toLowerCase() : null;
   const commands = slash === null ? [] : playbooks.filter((command) => command.name.toLowerCase().startsWith(slash));
   const complete = (command: PlaybookCommand) => {
     setDraft(`/${command.name} `);
     setPick(0);
   };
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = useState<Pending[]>(() => loadFiles(threadId, media.src));
+  useEffect(() => saveFiles(threadId, pending), [threadId, pending]);
   const [attachError, setAttachError] = useState<string | null>(null);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
   // Spec 68: each file is saved as it is added, so sending only names files already on disk.
@@ -729,32 +729,9 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
-  const itemsRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
-  // Follows the bottom while Lucas is there; scrolling up to read leaves him where he is.
-  const atBottom = useRef(true);
-  const readHistory = useCallback(() => { atBottom.current = false; }, []);
-  const toBottom = () => {
-    const items = itemsRef.current;
-    if (items) items.scrollTop = items.scrollHeight;
-    atBottom.current = true;
-    setShowJump(false);
-  };
-  // New entries arrive at the bottom; keep them in sight, unless Lucas has scrolled up to read.
-  useLayoutEffect(() => {
-    if (atBottom.current) toBottom();
-  }, [view.items.length, view.queued.length]);
-  // Images load after their message is in place and make it taller.
-  useEffect(() => {
-    const items = itemsRef.current;
-    const content = contentRef.current;
-    if (!items || !content || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      if (atBottom.current) items.scrollTop = items.scrollHeight;
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, []);
+  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom,
+    readHistory, rememberPosition, rememberSelection } =
+    useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
     if (held || pausing) return;
     if (!typed && pending.length === 0) return;
@@ -839,11 +816,7 @@ export function ThreadPage({
           <div
             className={cn("min-h-0 flex-1 overflow-y-auto px-4 sm:px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
-            onScroll={(event) => {
-              const items = event.currentTarget;
-              atBottom.current = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
-              setShowJump(!atBottom.current);
-            }}
+            onScroll={event => rememberPosition(event.currentTarget)}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
               <Bookmarks.Provider value={navigation.bookmarks}>
@@ -976,12 +949,7 @@ export function ThreadPage({
                 variant="secondary"
                 size="xs"
                 className={cn("absolute -top-9 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-sm", RAISED)}
-                onClick={() => {
-                  const items = itemsRef.current;
-                  items?.scrollTo({ top: items.scrollHeight, behavior: "smooth" });
-                  atBottom.current = true;
-                  setShowJump(false);
-                }}
+                onClick={toBottom}
               >
                 <IconArrowDown data-icon="inline-start" />
                 Latest
@@ -1047,6 +1015,7 @@ export function ThreadPage({
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}
+                  onSelect={event => rememberSelection(event.currentTarget)}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
                   value={draft}

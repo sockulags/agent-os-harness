@@ -92,5 +92,6 @@
   ["U94", "Recover waiting messages without replaying a sent turn"],
   ["U95", "Reject recordings that predate a clean checkout"],
   ["U96", "Use an approved reserve model on a rejected worker request"],
-  ["U97", "Approve a night assignment and reserve account quota"]
+  ["U97", "Approve a night assignment and reserve account quota"],
+  ["U98", "Restore the last view and reading position"]
 ]

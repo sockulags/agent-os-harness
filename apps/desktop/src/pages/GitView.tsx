@@ -1,3 +1,4 @@
+import { read, write } from "./localDraft";
 import type { IssueHit } from "@/contracts/IssueHit";
 import { Pull } from "./PullReview";
 import { IconBrandGithub, IconRefresh, IconX } from "@tabler/icons-react";
@@ -27,7 +28,12 @@ export function GitView(props: GitViewProps) {
 function ThreadGit(props: GitViewProps) {
   const { api, view } = props;
   const { id } = view.meta;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => read("harness.activeGit") === id);
+  const positionKey = "harness.git." + id;
+  useEffect(() => {
+    if (open) write("harness.activeGit", id);
+    else if (read("harness.activeGit") === id) write("harness.activeGit", "");
+  }, [id, open]);
   const [data, setData] = useState<ProjectGit>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +52,10 @@ function ThreadGit(props: GitViewProps) {
     api
       .gitProject(id)
       .then((next) => {
-        if (current) setData(next);
+        if (!current) return;
+        setData(next);
+        const saved = read(positionKey + ".issue." + next.repository);
+        if (saved && !refresh && !issue) void loadIssue(Number(saved));
       })
       .catch((e) => {
         if (current) setError(note(e));
@@ -70,6 +79,7 @@ function ThreadGit(props: GitViewProps) {
     if (/^#?\d+$/.test(term)) return loadIssue(Number(term.replace(/^#/, "")));
     if (!term || !api.gitSearchIssues) return;
     const token = ++request.current;
+    if (data) write(positionKey + ".issue." + data.repository, "");
     setIssue(undefined);
     setHits(undefined);
     setError("");
@@ -92,7 +102,10 @@ function ThreadGit(props: GitViewProps) {
     setError("");
     try {
       const item = await api.gitIssue(id, number);
-      if (token === request.current) setIssue(item);
+      if (token === request.current) {
+        setIssue(item);
+        if (data) write(positionKey + ".issue." + data.repository, String(number));
+      }
     } catch (e) {
       if (token === request.current) setError(note(e));
     }
@@ -198,7 +211,7 @@ function ThreadGit(props: GitViewProps) {
                 >
                   Prepare task
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setIssue(undefined)}>
+                <Button variant="ghost" size="sm" onClick={() => { if (data) write(positionKey + ".issue." + data.repository, ""); setIssue(undefined); }}>
                   Dismiss
                 </Button>
               </article>

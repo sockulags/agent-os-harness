@@ -28,12 +28,13 @@ async function start() {
   applyTheme(await api.themeOverride().catch(() => null));
   followColorScheme(new URLSearchParams(window.location.search).get("theme"));
 
-  const last = inTauri() ? read("harness.lastThread") : "";
+  const restore = inTauri() || new URLSearchParams(location.search).has("restore");
+  const last = restore ? read("harness.lastThread") : "";
   const root = document.getElementById("root");
   if (root) {
     createRoot(root).render(
       <StrictMode>
-        <App api={api} initial={initialPage(last)} />
+        <App api={api} restore={restore} initial={initialPage(last)} />
       </StrictMode>,
     );
   }

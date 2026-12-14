@@ -1,8 +1,8 @@
 {
   "apps/desktop/src-tauri/src/threads.rs": 1720,
-  "apps/desktop/src/App.tsx": 596,
+  "apps/desktop/src/App.tsx": 589,
   "apps/desktop/src/Thread.test.tsx": 1160,
-  "apps/desktop/src/pages/ThreadPage.tsx": 1154,
+  "apps/desktop/src/pages/ThreadPage.tsx": 1123,
   "apps/desktop/src/pages/WorkCard.tsx": 526,
   "crates/acp/src/bin/fake-acp-agent.rs": 801,
   "crates/acp/src/connection.rs": 536,

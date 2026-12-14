@@ -1,3 +1,4 @@
+import { recoverNew, saveNew, pendingFiles } from "./composeState";
 import { useNightBrief } from "./NightBrief";
 import { NightOptions } from "./NightOptions";
 import { Reasoning } from "./Reasoning";
@@ -29,6 +30,8 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
+  restore?: boolean;
+  mediaSrc?(path: string): string;
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
   defaultTrust: Trust;
@@ -70,8 +73,9 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
-  const [project, setProject] = useState<FolderEntry | null>(null);
+export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+  const [saved] = useState(() => restore ? recoverNew() : null);
+  const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
   const path = project?.path;
   useEffect(() => {
@@ -86,17 +90,20 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   const current = scope?.path === path ? scope : null;
   const offered = (current?.providers ?? choices).filter((choice) => choice.installed);
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
-  const [provider, setProvider] = useState<string | null>(null);
-  const [models, setModels] = useState<Record<string, string>>({});
+  const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
+  const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
   const [trust, setTrust] = useState<Trust | null>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
+  useEffect(() => {
+    if (restore) saveNew({ message, project, provider, models, files: pending.map(entry => entry.file) });
+  }, [restore, message, project, provider, models, pending]);
   const [saving, setSaving] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const previews = useRef(new Set<string>());
