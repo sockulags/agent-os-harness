@@ -351,37 +351,41 @@ async fn a_dead_agent_fails_requests_instead_of_hanging() {
 
 #[tokio::test]
 async fn stopping_an_agent_stops_the_processes_it_started() {
+    use std::io::Read;
+    use std::net::TcpListener;
+
     let state = tempfile::tempdir().unwrap();
-    let pid_file = state.path().join("child.pid");
+
+    let timeout = Duration::from_secs(10);
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let mut provider = fake_provider(state.path());
-    provider
-        .env
-        .insert("FAKE_ACP_CHILD".into(), pid_file.display().to_string());
+    provider.env.insert(
+        "FAKE_ACP_CHILD".into(),
+        listener.local_addr().unwrap().to_string(),
+    );
     let (events, _received) = mpsc::unbounded_channel();
     let settings = AgentsSettings {
         idle_stop_seconds: 60,
     };
     let mut supervisor = Supervisor::new([provider], &settings, allow_all(), events);
     supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let child: u32 = std::fs::read_to_string(&pid_file)
-        .unwrap()
-        .trim()
-        .parse()
+
+    let (ready, connected) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = ready.send(listener.accept());
+    });
+    let (mut child, _) = connected
+        .recv_timeout(timeout)
+        .expect("the agent's child connects before shutdown")
         .unwrap();
-    let running = |pid: u32| {
-        let pid = sysinfo::Pid::from_u32(pid);
-        let mut system = sysinfo::System::new().unwrap();
-        system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-        system.process(pid).is_some_and(|process| {
-            !matches!(
-                process.status(),
-                sysinfo::ProcessStatus::Zombie | sysinfo::ProcessStatus::Dead
-            )
-        })
-    };
-    assert!(running(child), "the agent's own child starts");
+    child.set_read_timeout(Some(timeout)).unwrap();
 
     supervisor.stop_all().await;
 
-    assert!(!running(child), "the agent's child stops with it");
+    // The supervisor waits for the agent. Only its child owns the other socket.
+    match child.read(&mut [0]) {
+        Ok(0) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => {}
+        result => panic!("expected the child socket to close, got {result:?}"),
+    }
 }

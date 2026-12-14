@@ -1077,3 +1077,9 @@ Ground truth: temporary repositories with multiple remotes, detached branches, U
 Reuse unchanged conversation rows while editing a draft. Keep new replies, bookmarks, editing and attachments live.
 
 Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.
+
+### U128 Verify that stopping an agent stops its child
+
+Have the fake agent's child connect to a loopback listener and hold the connection open.
+
+Ground truth: wait for the connection before stopping the supervisor. Require EOF within the read timeout. A surviving child keeps the socket open and fails the test.
