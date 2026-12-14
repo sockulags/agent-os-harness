@@ -1083,3 +1083,9 @@ Ground truth: change a draft without reading an existing reply again, append a r
 Keep streaming updates local to the running turn. Reuse unchanged conversation rows across snapshots. Bound overlapping reads, keep the latest changes visible and read the sidebar off the window thread.
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
+
+### U125 Keep approval actions reachable beside Latest
+
+Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
+
+At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
