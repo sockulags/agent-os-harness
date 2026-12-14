@@ -1,6 +1,6 @@
 {
-  "apps/desktop/src-tauri/src/threads.rs": 1668,
-  "apps/desktop/src/App.tsx": 560,
+  "apps/desktop/src-tauri/src/threads.rs": 1635,
+  "apps/desktop/src/App.tsx": 553,
   "apps/desktop/src/Thread.test.tsx": 1160,
   "apps/desktop/src/pages/ThreadPage.tsx": 1095,
   "apps/desktop/src/pages/WorkCard.tsx": 526,
