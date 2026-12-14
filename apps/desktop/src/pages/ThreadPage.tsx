@@ -1,6 +1,8 @@
+import { PlanSteps } from "./PlanSteps";
 import { MessageTools } from "./MessageTools";
 import { loadFiles, saveFiles } from "./composeState";
 import { useReadingPosition } from "./useReadingPosition";
+import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
@@ -101,7 +103,6 @@ interface Props {
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
-
 
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
 
@@ -239,19 +240,6 @@ function ThreadReplies({ children }: { children: ReactNode }) {
   return <Replies.Provider value={{ drafts, update }}>{children}</Replies.Provider>;
 }
 
-/** Spec 71: a proposed plan's steps, numbered. */
-function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
-  return (
-    <ol className={cn("flex flex-col gap-1 text-sm", muted && "text-muted-foreground")} aria-label="Plan steps">
-      {steps.map((step, index) => (
-        <li key={index} className="flex gap-2.5">
-          <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums">{index + 1}.</span>
-          <span className="min-w-0 flex-1 leading-5">{step}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 /**
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
@@ -730,9 +718,10 @@ export function ThreadPage({
     setDraft(text);
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
-  const history = useMemo(() => view.items.map((item, index) => (
-    <HistoryItem key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-  )), [view.items, onAnswer, onDismiss, onUndoSetting, edit]);
+  const { first, earlier, sentinel } = useHistoryWindow(view, navigation.open, itemsRef);
+  const history = useMemo(() => view.items.slice(first).map((item, index) => (
+    <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+  )), [first, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (texts: string[]) => {
     const back = texts.filter(Boolean);
     if (back.length) setDraft([...back, draft].filter(Boolean).join("\n\n"));
@@ -797,6 +786,8 @@ export function ThreadPage({
             onScroll={event => rememberPosition(event.currentTarget)}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
+              {first > 0 && <button type="button" ref={sentinel} onClick={earlier}
+                className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
                   {history}
@@ -1048,7 +1039,12 @@ export function ThreadPage({
                     {(view.turnRunning || (activeWork && onPause)) && !held && (
                       <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
-                        onClick={() => onPause ? void pause() : void onStop().then(takeBack)}>
+                        onClick={event => {
+                          if (!onPause) return void onStop().then(takeBack);
+                          const button = event.currentTarget;
+                          button.disabled = true;
+                          void pause().finally(() => { button.disabled = false; });
+                        }}>
                         <IconPlayerStopFilled />
                       </Button>
                     )}

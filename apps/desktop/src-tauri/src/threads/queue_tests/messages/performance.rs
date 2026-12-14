@@ -1,0 +1,136 @@
+use super::*;
+
+#[tokio::test]
+async fn preparing_threads_keep_their_slot_and_folder_until_release() {
+    let (home, _, threads) = test_threads().await;
+    let threads = Arc::new(threads);
+    let folder = home.path().to_owned();
+    let first = threads.reserve_start(Some(folder.clone())).await.unwrap();
+    assert!(
+        threads
+            .admit(Some("another"), Some(folder.clone()))
+            .is_err()
+    );
+    let second = threads.reserve_start(None).await.unwrap();
+    assert!(threads.reserve_start(None).await.is_err());
+    drop(first);
+    assert_eq!(
+        threads
+            .admit(Some("another"), Some(folder.clone()))
+            .unwrap(),
+        Some(folder)
+    );
+    drop(second);
+    assert!(
+        threads
+            .prepare_start("unknown".into(), None, "start".into(), Default::default())
+            .await
+            .is_err()
+    );
+    assert!(threads.preparing.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn targeted_sidebar_refresh_matches_a_full_read_after_pin_and_archive() {
+    let (_home, deps, threads) = test_threads().await;
+    let store = deps.store();
+    let a = store.create("one", "fake", None).unwrap().meta().id.clone();
+    let b = store.create("two", "fake", None).unwrap().meta().id.clone();
+    assert_eq!(
+        rows::changed_rows(&threads, std::slice::from_ref(&a))
+            .unwrap()
+            .len(),
+        2
+    );
+    store.update_meta(&a, |m| m.pinned = true).unwrap();
+    store.update_meta(&b, |m| m.archived = true).unwrap();
+    let changed = rows::changed_rows(&threads, &[a, b]).unwrap();
+    assert_eq!(changed.len(), 1);
+    assert!(changed[0].meta.pinned);
+    assert_eq!(changed, thread_rows(&threads).unwrap());
+}
+
+#[tokio::test]
+#[ignore = "manual timing on a local Git fixture"]
+async fn isolated_thread_latency() {
+    for width in [1, 3] {
+        time_launches(width).await;
+    }
+}
+
+async fn time_launches(width: usize) {
+    let (home, mut deps, _) = test_threads().await;
+    deps.settings.threads.max_parallel = 3;
+    std::fs::write(
+        home.path().join("settings.json"),
+        serde_json::to_vec(&deps.settings).unwrap(),
+    )
+    .unwrap();
+    deps.probe = Some(CapabilityMatrix {
+        date: String::new(),
+        os: String::new(),
+        harness_version: String::new(),
+        providers: vec![ready(&deps.providers[0])],
+    });
+    let threads = Arc::new(Threads::new(
+        deps.clone(),
+        deps.providers.clone(),
+        Default::default(),
+    ));
+    let project = home.path().join("repo");
+    assert!(
+        std::process::Command::new("git")
+            .args(["clone", "--quiet", "--local"])
+            .arg(std::env::var_os("STUDY_FIXTURE").unwrap())
+            .arg(&project)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut waiting = deps
+        .store()
+        .create("busy", "fake", Some(&project.display().to_string()))
+        .unwrap();
+    waiting
+        .append(harness_contracts::ThreadEvent::Card {
+            id: "q".into(),
+            plan_revision: None,
+            question: "Which layout?".into(),
+            options: vec!["A".into(), "B".into()],
+            recommended: None,
+            steps: vec![],
+        })
+        .unwrap();
+    for i in 0..23 {
+        let start = Instant::now();
+        let mut jobs = tokio::task::JoinSet::new();
+        for _ in 0..width {
+            let owner = threads.clone();
+            let folder = project.clone();
+            jobs.spawn(async move {
+                let (session, _, _slot) = owner
+                    .prepare_start(
+                        "fake".into(),
+                        Some(folder),
+                        "Start".into(),
+                        Default::default(),
+                    )
+                    .await
+                    .unwrap();
+                let _guard = owner.admission.lock().await;
+                owner.adopt(session).await.directory.clone()
+            });
+        }
+        let mut copies = std::collections::HashSet::new();
+        while let Some(result) = jobs.join_next().await {
+            assert!(copies.insert(result.unwrap()));
+        }
+        let elapsed = start.elapsed();
+        assert_eq!(copies.len(), width);
+        for copy in copies {
+            assert_ne!(copy, project);
+            assert!(copy.join("README.md").is_file());
+        }
+        println!("WORKSPACE {width} {i} {}", elapsed.as_secs_f64() * 1000.);
+    }
+}

@@ -4,9 +4,38 @@ import { App } from "./App";
 import type { Api } from "./api";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { api } from "./fixtures/threadApi";
-import { refreshQueue, reuseHistory } from "./threadRefresh";
+import { refreshQueue, reuseHistory, reuseRows } from "./threadRefresh";
+import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 
 afterEach(cleanup);
+
+it("keeps unchanged sidebar rows by id when a different thread moves", () => {
+  const rows = structuredClone(SAMPLE_ROWS);
+  expect(reuseRows(SAMPLE_ROWS, rows)).toBe(SAMPLE_ROWS);
+  rows[0]!.meta.title = "Renamed";
+  const changed = reuseRows(SAMPLE_ROWS, rows.reverse());
+  expect(changed.at(-1)).not.toBe(SAMPLE_ROWS[0]);
+  expect(changed[0]).toBe(SAMPLE_ROWS.at(-1));
+});
+
+it("coalesces sidebar notifications without dropping distinct thread ids", async () => {
+  const listen = vi.fn<Api["onThreadChanged"]>(() => () => undefined);
+  const listThreads = vi.fn<Api["listThreads"]>(async () => []);
+  await act(async () => { render(<App api={api(SAMPLE_THREAD, { listThreads, onThreadChanged: listen })} />); });
+  const change = listen.mock.calls[0]![0];
+  await act(async () => { change("a"); change("b"); change("c"); change("b"); });
+  expect(listThreads.mock.calls).toEqual([[undefined], [["a"]], [["b", "c"]]]);
+});
+
+it("falls back to a full snapshot after a failed partial read during a burst", async () => {
+  const listen = vi.fn<Api["onThreadChanged"]>(() => () => undefined);
+  const listThreads = vi.fn<Api["listThreads"]>(async () => []);
+  await act(async () => { render(<App api={api(SAMPLE_THREAD, { listThreads, onThreadChanged: listen })} />); });
+  listThreads.mockRejectedValueOnce(new Error("read failed"));
+  const change = listen.mock.calls[0]![0];
+  await act(async () => { change("a"); change("b"); });
+  expect(listThreads.mock.calls).toEqual([[undefined], [["a"]], [undefined]]);
+});
 
 it("streams into the running turn without rendering the window again", async () => {
   const listen = vi.fn<Api["onThreadLive"]>(() => () => undefined);

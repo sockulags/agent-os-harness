@@ -1,6 +1,68 @@
 use super::*;
 
+// The reservation travels with the blocking job, even if its caller is cancelled.
+pub(super) struct Slot {
+    owner: Arc<Threads>,
+    directory: Arc<Option<PathBuf>>,
+    occupied: Vec<PathBuf>,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.owner
+            .preparing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .retain(|path| !Arc::ptr_eq(path, &self.directory));
+    }
+}
+
 impl Threads {
+    pub(super) async fn reserve_start(
+        self: &Arc<Self>,
+        project: Option<PathBuf>,
+    ) -> Result<Slot, String> {
+        let _admission = self.admission.lock().await;
+        let occupied = self.occupied(None, &self.deps())?.unwrap_or_default();
+        let directory = Arc::new(project);
+        self.preparing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Arc::clone(&directory));
+        Ok(Slot {
+            owner: Arc::clone(self),
+            directory,
+            occupied,
+        })
+    }
+
+    pub(super) async fn prepare_start(
+        self: &Arc<Self>,
+        provider: String,
+        project: Option<PathBuf>,
+        message: String,
+        choice: ThreadChoice,
+    ) -> Result<(ThreadSession, String, Slot), String> {
+        let mut slot = self.reserve_start(project).await?;
+        tokio::task::spawn_blocking(move || {
+            let owner = &slot.owner;
+            let occupied = std::mem::take(&mut slot.occupied);
+            let project = owner.checkout(
+                &owner.deps(),
+                slot.directory.as_ref().clone(),
+                occupied,
+                true,
+            )?;
+            let mut session =
+                ThreadSession::create(owner.deps(), &provider, project, &message, choice)
+                    .map_err(|error| error.to_string())?;
+            session.own_thread().map_err(|error| error.to_string())?;
+            Ok((session, message, slot))
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
     pub(super) fn check_hold(&self, id: &str) -> Result<(), String> {
         let open = self.controls(id).map(|c| c.hub.on_hold());
         let held = match open {
@@ -42,5 +104,117 @@ impl Threads {
             .map_err(|e| e.to_string())?
             .project;
         self.admit(Some(id), project.map(PathBuf::from)).map(|_| ())
+    }
+}
+
+impl Threads {
+    pub(super) fn admit(
+        &self,
+        id: Option<&str>,
+        project: Option<PathBuf>,
+    ) -> Result<Option<PathBuf>, String> {
+        let deps = self.deps();
+        let Some(directories) = self.occupied(id, &deps)? else {
+            return Ok(project);
+        };
+        self.checkout(&deps, project, directories, id.is_none())
+    }
+
+    fn occupied(
+        &self,
+        id: Option<&str>,
+        deps: &SessionDeps,
+    ) -> Result<Option<Vec<PathBuf>>, String> {
+        let active = self
+            .all()
+            .into_iter()
+            .filter(|c| c.active())
+            .collect::<Vec<_>>();
+        if active.iter().any(|c| Some(c.id.as_str()) == id) {
+            return Ok(None);
+        }
+        let limit = deps.settings.threads.max_parallel.max(1);
+        let preparing = self
+            .preparing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if active.len() + preparing.len() >= limit as usize {
+            return Err(format!(
+                "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
+            ));
+        }
+        let directories = active
+            .iter()
+            .map(|c| c.directory.clone())
+            .chain(preparing.iter().filter_map(|path| path.as_ref().clone()))
+            .collect::<Vec<_>>();
+        Ok(Some(directories))
+    }
+
+    fn checkout(
+        &self,
+        deps: &SessionDeps,
+        project: Option<PathBuf>,
+        mut directories: Vec<PathBuf>,
+        new_thread: bool,
+    ) -> Result<Option<PathBuf>, String> {
+        let Some(project) = project else {
+            return Ok(None);
+        };
+        // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
+        // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
+        // older threads may already share one folder.
+        if new_thread && !directories.contains(&project) {
+            directories.extend(self.held_directories(&project)?);
+        }
+        let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
+        let concurrent = self
+            .preparing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|path| path.is_some())
+            .count();
+        let mut settings = deps.settings.threads.clone();
+        if settings.checkout_workers == 0
+            && concurrent > 1
+            && let Ok(cores) = std::thread::available_parallelism()
+        {
+            settings.checkout_workers = (cores.get() / concurrent).max(1) as u32;
+        }
+        harness_core::worktree::thread_directory_with_settings(
+            &project, &occupied, &deps.home, new_thread, &settings,
+        )
+        .map(Some)
+    }
+
+    fn held_directories(&self, project: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+        let store = self.deps().store();
+        let mut held = std::collections::HashSet::new();
+        rows::visit_rows(
+            self,
+            |meta| !meta.archived && meta.project.is_some(),
+            |row| {
+                let Some(path) = row.meta.project.map(PathBuf::from) else {
+                    return true;
+                };
+                if !held.contains(&path)
+                    && (row.status != ThreadStatus::Done
+                        || store
+                            .run_state(&row.meta.id)
+                            .ok()
+                            .flatten()
+                            .is_some_and(|run| run.user_paused == Some(true)))
+                    && path.is_dir()
+                {
+                    held.insert(path);
+                }
+                !held.contains(project)
+            },
+        )?;
+        if held.contains(project) {
+            return Ok(vec![project.to_owned()]);
+        }
+        Ok(held.into_iter().collect())
     }
 }

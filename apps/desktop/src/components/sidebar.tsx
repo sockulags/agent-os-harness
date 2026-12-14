@@ -15,7 +15,7 @@ import {
   IconPlus,
   IconSettings,
 } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { MissionView } from "./mission-control";
 import type { ThreadRow } from "@/contracts/ThreadRow";
@@ -141,7 +141,7 @@ function RenameField({ title, onDone }: { title: string; onDone(title: string | 
   );
 }
 
-function Row({ row, current, actions }: { row: ThreadRow; current: boolean; actions: ThreadActions }) {
+const Row = memo(function Row({ row, current, actions }: { row: ThreadRow; current: boolean; actions: ThreadActions }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = menuItems(row, actions, () => setRenaming(true));
@@ -240,7 +240,7 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
       </ContextMenu.Root>
     </li>
   );
-}
+});
 
 function Section({ label, rows, current, actions }: { label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);

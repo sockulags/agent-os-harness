@@ -41,65 +41,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
     (home, deps, threads)
 }
 
-#[tokio::test]
-#[ignore = "manual timing on a local Git fixture"]
-async fn isolated_thread_latency() {
-    let (home, mut deps, _) = test_threads().await;
-    deps.probe = Some(CapabilityMatrix {
-        date: String::new(),
-        os: String::new(),
-        harness_version: String::new(),
-        providers: vec![ready(&deps.providers[0])],
-    });
-    let threads = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
-    let project = home.path().join("repo");
-    assert!(
-        std::process::Command::new("git")
-            .args(["clone", "--quiet", "--local"])
-            .arg(std::env::var_os("STUDY_FIXTURE").unwrap())
-            .arg(&project)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let mut waiting = deps
-        .store()
-        .create("busy", "fake", Some(&project.display().to_string()))
-        .unwrap();
-    waiting
-        .append(harness_contracts::ThreadEvent::Card {
-            id: "q".into(),
-            plan_revision: None,
-            question: "Which layout?".into(),
-            options: vec!["A".into(), "B".into()],
-            recommended: None,
-            steps: vec![],
-        })
-        .unwrap();
-    for i in 0..23 {
-        let start = Instant::now();
-        let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
-        let checkout = start.elapsed();
-        let mut session = ThreadSession::create(
-            threads.deps(),
-            "fake",
-            Some(copy.clone()),
-            "Start",
-            Default::default(),
-        )
-        .unwrap();
-        session.own_thread().unwrap();
-        let _controls = threads.adopt(session).await;
-        let elapsed = start.elapsed();
-        assert_ne!(copy, project);
-        assert!(copy.join("README.md").is_file());
-        println!(
-            "MEASURE {i} {} {}",
-            checkout.as_secs_f64() * 1000.,
-            elapsed.as_secs_f64() * 1000.
-        );
-    }
-}
+mod performance;
 
 #[tokio::test]
 async fn busy_view_uses_the_new_run_before_its_first_save() {

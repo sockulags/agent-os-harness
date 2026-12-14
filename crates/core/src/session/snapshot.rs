@@ -1,0 +1,36 @@
+use super::*;
+
+pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
+    ledger_view(deps, id, None)
+}
+
+pub fn ledger_view(
+    deps: &SessionDeps,
+    id: &str,
+    live: Option<(&RunHub, bool)>,
+) -> Result<ThreadView, SessionError> {
+    let store = deps.store();
+    let meta = store.meta(id)?;
+    let entries = store.entries(id)?;
+    let (state, running) = match live {
+        Some((hub, running)) => (hub.state(), running),
+        None => {
+            let mut state = store.run_state(id)?.unwrap_or_default();
+            RunGate::replay_plan(&mut state, &entries);
+            (state, false)
+        }
+    };
+    let mut view = crate::view::thread_view(meta, &entries, state, running);
+    view.render_max_height = deps.settings.media.render_max_height;
+    view.history_page_size = deps.settings.threads.history_page_size;
+    view.thumbnails = deps.settings.media.thumbnails;
+    view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
+    view.table_rows = deps.settings.media.table_rows;
+    crate::view::mark_stalled(
+        &mut view,
+        crate::clock::now_millis(),
+        deps.settings.threads.stall_minutes,
+    );
+    view.follow_up = deps.settings.threads.follow_up;
+    Ok(view)
+}

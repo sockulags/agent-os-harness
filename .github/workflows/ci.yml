@@ -16,6 +16,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Tauri system libraries
         if: runner.os == 'Linux'
         run: |
@@ -33,6 +35,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: node --test .github/policy.test.mjs
+      - run: node --test .agent-os/verify/thread-limits.test.mjs
       - uses: Swatinem/rust-cache@v2
       - run: pnpm --dir apps/desktop install --frozen-lockfile
       # The Tauri crate embeds the built UI, so it must exist before cargo runs.
@@ -54,3 +57,20 @@ jobs:
       - name: whitespace check over the whole tree
         shell: bash
         run: git diff --check $(git hash-object -t tree /dev/null) HEAD
+      - name: Compare thread flows with the pinned T3 Code reference
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_ROOT = Join-Path $env:RUNNER_TEMP "thread-browser"
+          npm install --prefix $env:PLAYWRIGHT_ROOT --ignore-scripts --no-audit --no-fund playwright@1.64.1
+          if ($LASTEXITCODE) { exit 1 }
+          node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
+          if ($LASTEXITCODE) { exit 1 }
+          node .agent-os/verify/thread-performance.mjs
+      - name: Keep thread timings
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: thread-performance
+          path: target/thread-performance.json
+          if-no-files-found: ignore

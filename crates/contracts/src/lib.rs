@@ -259,29 +259,8 @@ pub struct WindowShell {
     pub custom_frame: bool,
 }
 
-/// What Lucas picks when he starts a thread (spec 46, 47).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ThreadChoice {
-    pub model: Option<String>,
-    pub thought_level: Option<String>,
-    pub trust: Trust,
-}
-
-/// How much the main agent may do before Lucas says yes (spec 47).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum Trust {
-    /// Every change and every command waits for a yes.
-    Ask,
-    /// Commands matching `gate.confirmPatterns` wait.
-    #[default]
-    Standard,
-    /// Nothing waits; the run rules still hold.
-    Full,
-}
+mod choice;
+pub use choice::{ThreadChoice, Trust};
 
 /// The `settings` settings section: what changes to settings may touch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -544,6 +523,9 @@ pub struct ThreadsSettings {
     /// Git checkout workers for isolated threads. Zero selects the available cores.
     #[serde(default)]
     pub checkout_workers: u32,
+    /// Conversation entries to mount at a time when opening the latest messages.
+    #[serde(default = "default_history_page_size")]
+    pub history_page_size: u32,
     /// The trust level the new-thread page preselects.
     #[serde(default)]
     pub default_trust: Trust,
@@ -631,6 +613,10 @@ fn default_fold_done_after_hours() -> u64 {
     24
 }
 
+fn default_history_page_size() -> u32 {
+    12
+}
+
 fn default_parallel_threads() -> u32 {
     3
 }
@@ -640,6 +626,7 @@ impl Default for ThreadsSettings {
         Self {
             max_parallel: default_parallel_threads(),
             checkout_workers: 0,
+            history_page_size: default_history_page_size(),
             default_trust: Trust::default(),
             fold_done_after_hours: default_fold_done_after_hours(),
             live_refresh_ms: default_live_refresh_ms(),
@@ -1426,6 +1413,8 @@ pub struct ThreadView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub undo_builder: Option<String>,
+    #[serde(default = "default_history_page_size")]
+    pub history_page_size: u32,
     pub render_max_height: u32,
     pub meta: ThreadMeta,
     pub items: Vec<ThreadItem>,

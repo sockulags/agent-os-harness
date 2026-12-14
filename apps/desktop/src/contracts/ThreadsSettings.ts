@@ -15,6 +15,10 @@ maxParallel: number,
  */
 checkoutWorkers: number, 
 /**
+ * Conversation entries to mount at a time when opening the latest messages.
+ */
+historyPageSize: number, 
+/**
  * The trust level the new-thread page preselects.
  */
 defaultTrust: Trust, 

@@ -1,4 +1,4 @@
-import { refreshQueue, reuseHistory } from "./threadRefresh";
+import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
-import { read, write } from "./pages/localDraft";
+import { read } from "./pages/localDraft";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { MissionControl } from "./components/mission-control";
@@ -21,7 +21,7 @@ import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
-import type { ThreadView } from "./contracts/ThreadView";
+import { useThreadSnapshot, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn } from "./lib/utils";
@@ -29,14 +29,13 @@ import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
-import { LaunchSurface, type Launch, type LaunchHandle } from "./pages/LaunchSurface";
+import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { RenderContext } from "./components/render-frame";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
-type Main = { kind: "new" } | { kind: "thread"; id: string };
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
@@ -54,9 +53,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
-  const [page, setPage] = useState<Main>(isSection(initial) ? { kind: "new" } : initial);
-  const [view, setView] = useState<ThreadView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { page, setPage, view, setView, pendingId, setPendingId, surface, launch, focusThread, setFocusThread, openId, reload } =
+    useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
@@ -67,9 +66,23 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useThreadMedia(api, setError);
-  const refreshList = useMemo(() => refreshQueue(
-    () => api.listThreads(), setThreads, failure => setError(message(failure)),
-  ), [api]);
+  const refreshList = useMemo(() => {
+    const changed = new Set<string>();
+    let full = true;
+    const refresh = refreshQueue(() => {
+      const ids = full ? undefined : [...changed];
+      changed.clear();
+      full = false;
+      return api.listThreads(ids).catch(error => {
+        full = true;
+        throw error;
+      });
+    }, rows => setThreads(known => reuseRows(known, rows)), failure => { full = true; setError(message(failure)); });
+    return Object.assign(() => { full = true; refresh(); }, {
+      changed: (id: string) => { changed.add(id); refresh(); },
+      cancel: refresh.cancel,
+    });
+  }, [api]);
   useEffect(() => refreshList.cancel, [refreshList]);
 
   useEffect(() => {
@@ -90,18 +103,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   useEffect(() => api.onUpdateReady(setUpdate), [api]);
 
   // Any thread's ledger can move it to another section, so the list follows every change.
-  useEffect(() => api.onThreadChanged(() => refreshList()), [api, refreshList]);
+  useEffect(() => api.onThreadChanged(id => {
+    if (reload.current?.id === id) reload.current.load();
+    refreshList.changed(id);
+  }), [api, refreshList, reload]);
 
   // The see-through window needs the page behind the app to be see-through too.
   useEffect(() => {
     document.documentElement.classList.toggle("glass", shell.glass);
   }, [shell.glass]);
 
-  // Keep the displayed page and its actions together until the next thread is ready.
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const surface = useRef<LaunchHandle>(null);
-  const launch = useRef<(Launch & { id?: string }) | null>(null);
-  const [focusThread, setFocusThread] = useState<string | null>(null);
   const dismissCard = useCallback((card: string) => {
     if (page.kind !== "thread") return;
     setError(null);
@@ -117,54 +128,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     setError(null);
     api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
   }, [api, page]);
-
-  useEffect(() => {
-    if (page.kind === "thread" && view?.meta.id !== page.id) return;
-    write("harness.lastThread", page.kind === "thread" ? page.id : "");
-  }, [page, view?.meta.id]);
-  const reload = useRef<{ id: string; load(): void } | null>(null);
-  const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
-  useEffect(() => {
-    if (!openId) return;
-    const load = refreshQueue(
-      () => api.threadView(openId),
-      loaded => {
-        if (launch.current?.id === openId) {
-          if (launch.current.focused()) setFocusThread(openId);
-          launch.current = null;
-          surface.current?.clear();
-        }
-        if (loaded.meta.archived) {
-          setPage({ kind: "new" });
-          setView(null);
-        } else {
-          setView(known => reuseHistory(known, loaded));
-          setPage(shown => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
-        }
-        setPendingId(null);
-      },
-      failure => {
-        if (launch.current?.id === openId) {
-          launch.current = null;
-          surface.current?.clear();
-          setPage({ kind: "new" });
-        }
-        setPendingId(null);
-        if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
-        setError(message(failure));
-      },
-    );
-    reload.current = { id: openId, load };
-    load();
-    const stop = api.onThreadChanged(id => {
-      if (id === openId) load();
-    });
-    return () => {
-      reload.current = null;
-      load.cancel();
-      stop();
-    };
-  }, [api, openId]);
 
   const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
 
@@ -289,13 +252,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     return () => window.removeEventListener("keydown", onKey);
   }, [compact]);
 
-  const act = (run: Promise<void>) =>
+  const selected = useRef(openId);
+  selected.current = openId;
+  const act = useCallback((run: Promise<void>) =>
     run.then(
       () => refreshList(),
       (failure: unknown) => setError(message(failure)),
-    );
-  const actions: ThreadActions = {
-    open: (id) => open({ kind: "thread", id }),
+    ), [refreshList]);
+  const actions = useMemo<ThreadActions>(() => ({
+    open: (id) => openRef.current({ kind: "thread", id }),
     rename: (id, title) => {
       void act(api.renameThread(id, title)).then(() => {
         if (reload.current?.id === id) reload.current.load();
@@ -304,7 +269,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     pin: (id, pinned) => void act(api.pinThread(id, pinned)),
     archive: (id) => {
       void act(api.archiveThread(id)).then(() => {
-        if (openId === id) open({ kind: "new" });
+        if (selected.current === id) openRef.current({ kind: "new" });
       });
     },
     stop: (id) => void act(api.stopThread(id)),
@@ -313,13 +278,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       api.rerunThread(id).then(
         (started) => {
           refreshList();
-          open({ kind: "thread", id: started });
+          openRef.current({ kind: "thread", id: started });
         },
         (failure: unknown) => setError(message(failure)),
       );
     },
     openFolder: (id) => void act(api.openThreadFolder(id)),
-  };
+  }), [act, api, refreshList, reload]);
 
   return (
     <div

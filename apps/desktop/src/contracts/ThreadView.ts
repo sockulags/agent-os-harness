@@ -23,7 +23,7 @@ isolatedWorktree: boolean,
 /**
  * Only available while the accepted patch still belongs to the open session.
  */
-undoBuilder?: string, renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 
+undoBuilder?: string, historyPageSize: number, renderMaxHeight: number, meta: ThreadMeta, items: Array<ThreadItem>, 
 /**
  * The main agent's latest task list.
  */

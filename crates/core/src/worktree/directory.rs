@@ -1,0 +1,98 @@
+use super::*;
+
+/// A second thread starts at HEAD. Copying a live checkout could capture half an edit.
+/// Persist the actual folder in thread metadata so reopening never redirects edits.
+pub fn thread_directory(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+) -> Result<PathBuf, String> {
+    thread_directory_with_settings(project, occupied, home, new_thread, &Default::default())
+}
+
+pub fn thread_directory_with_settings(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    threads: &harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
+    if occupied.is_empty() {
+        return Ok(project.to_owned());
+    }
+    let resolve = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
+    };
+    let folder = resolve(project)?;
+    let root = git(project, &["rev-parse", "--show-toplevel"])
+        .ok()
+        .map(|path| PathBuf::from(path.trim_end()));
+    let boundary = match &root {
+        Some(path) => resolve(path)?,
+        None => folder.clone(),
+    };
+    let mut shared = false;
+    for path in occupied {
+        let other = resolve(path)?;
+        if other.starts_with(&boundary) || boundary.starts_with(&other) {
+            shared = true;
+            break;
+        }
+    }
+    if !shared {
+        return Ok(project.to_owned());
+    }
+    if !new_thread {
+        return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
+    }
+    let root = root.ok_or("This folder is in use. Parallel work in the same folder needs a Git repository with a commit.")?;
+    let relative = folder.strip_prefix(&boundary).map_err(|e| e.to_string())?;
+    if !relative.as_os_str().is_empty() {
+        let object = format!("HEAD:{}", relative.to_string_lossy().replace('\\', "/"));
+        git(&root, &["cat-file", "-e", &object])
+            .map_err(|_| "The selected subfolder is not in HEAD.")?;
+    }
+    let parent = home.join("thread-worktrees");
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    if resolve(&parent)?.starts_with(&boundary) {
+        return Err("Cannot place a worktree inside the active project.".into());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let suffix = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let target = parent.join(format!(
+        "thread-{stamp:x}-{:x}-{suffix:x}",
+        std::process::id()
+    ));
+    // The local provider policy may be ignored by Git. Keep it outside the checkout.
+    let base = harness_contracts::Settings {
+        threads: threads.clone(),
+        ..Default::default()
+    };
+    let settings = crate::settings::for_project(&base, project)?;
+    let allowed = settings.roles.allowed_providers;
+    if let Some(allowed) = allowed {
+        let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
+        std::fs::write(target.with_extension("providers.json"), policy)
+            .map_err(|e| e.to_string())?;
+    }
+    git(
+        &root,
+        &[
+            "-c",
+            &format!("checkout.workers={}", settings.threads.checkout_workers),
+            "worktree",
+            "add",
+            "--detach",
+            "--quiet",
+            &target.to_string_lossy(),
+            "HEAD",
+        ],
+    )?;
+    Ok(target.join(relative))
+}

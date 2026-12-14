@@ -1,0 +1,41 @@
+# Thread orchestration and regression limits
+
+The Windows job compares Harness with [T3 Code 7e935590](https://github.com/pingdotgg/t3code/tree/7e935590a054924f9ce4268e4defa0440c9135b8). The fixed [reference samples](../.agent-os/verify/thread-reference.json) are observations from that revision. Running the check writes only the Harness report. It never updates the limits.
+
+The job fails when either the median or p95 exceeds the corresponding T3 Code value, or a required series is missing or incomplete. The tenfold goal requires both percentiles to be at most one tenth of the reference. Timings are in milliseconds. Heap size is in MiB. Comparisons use unrounded summary values. Each series discards three warmups and keeps twenty observations. The median averages observations ten and eleven in sorted order. The nineteenth gives p95.
+
+## What changed
+
+| Flow | T3 Code | Harness |
+|---|---|---|
+| Start | A local draft receives a prompt before asynchronous setup. Command receipts identify duplicate launches. | The pending composer accepts text during setup. A slot reserves capacity and the folder while Git and session creation run outside the admission lock. |
+| Switch | The shell and thread projections have separate subscriptions. Running local threads stay subscribed across visits. | A single notification invalidates the appropriate list rows and the selected view. The Rust cache keeps sorting, pinning and folding authoritative. An explicit refresh or a failed lookup rebuilds the list. |
+| Long conversation | The client maintains incremental timeline entries and supports paginated projections. | The first render mounts recent entries. The top sentinel loads earlier pages. Search expands the history. Unanswered questions and unseen updates extend the initial page. Rust still reads the ledger and sends the full snapshot. |
+| Send, stop, resume | The command layer dispatches messages and interruptions. A stop has its own pending state. | Follow-ups use the current thread. Stop disables immediately and pauses the thread and its workers. Continue resumes an interrupted conversation. |
+| Three starts | Separate preparations can run concurrently. A workspace hold precedes background work. | Admission reserves slots before releasing the lock. Other starts see those folders. Concurrent automatic checkouts share the host's available cores. Dropping the reservation releases capacity on errors. |
+
+Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. Neither benchmark prebuilds worktrees. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
+
+## Reproduce
+
+Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job prepares Playwright under the runner's temporary directory. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
+
+```powershell
+pnpm --dir apps/desktop build
+node --test .agent-os/verify/thread-limits.test.mjs
+node .agent-os/verify/thread-performance.mjs
+```
+
+The report is `target/thread-performance.json`. The Windows job uploads it even when a limit fails. A local checkout with competing builds or a different disk can give different times. Record the workload and retain failed runs. Make a change to the reference a separate explicit decision.
+
+## Measurement boundaries
+
+The original [thread study](thread-latency.md) supplies the launch and single workspace observations. Additional browser measurements used T3 Code's ChatView browser fixture, a fake environment and Chromium 156. Harness uses its Vite preview with simulated IPC. The browser scripts run in development mode. The test does not log in to any provider.
+
+* Launch runs from Enter to the submitted prompt in the DOM and then to the next animation frame callback. The first launch stays pending while a follow-up is typed. An animation callback precedes paint.
+* Switches alternate between one and 200 turns. Each turn contains a user line and a Markdown response. Timing starts at navigation and ends when the last answer appears in the DOM and at the following animation frame callback. The larger scenario adds 300 idle conversations. Typing measures a keydown to the next frame in the long thread. Display refresh rate limits these observations.
+* Send and resume end at the simulated command boundary. T3 Code records the fake environment's dispatch. Harness records the preview API invocation. An empty Enter resumes in T3 Code while Harness uses Continue. Stop ends at the pending UI indication in both apps. The fake T3 Code stop did not confirm delivery. Submillisecond command observations are subject to clock resolution. None of these measure a provider's response or cancellation.
+* Task duration is the change in Chromium's main thread TaskDuration counter over one long and short switch cycle including typing. Heap is JSHeapUsedSize after the cycle. Both include test infrastructure and exclude native Rust, provider processes and the T3 Code server. The smaller scenario is used for these counters.
+* Rust uses a temporary clone of the same 495 file repository and the existing fake provider. It records admission through adoption. T3 Code uses the launch service fixture through the starting projection with a worktree path. Three concurrent launches must produce three different paths. The endpoint excludes application transport and the first model response.
+
+The checks cover the listed intervals. They cannot establish a tenfold speedup for the complete desktop session. Native window paint, actual agent work, remote sessions, application restarts, cleanup after crashes, dirty builder snapshots and very large repositories require separate measurements.

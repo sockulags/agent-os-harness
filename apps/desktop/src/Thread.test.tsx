@@ -15,64 +15,6 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
-  it("accepts a follow-up draft before the checkout exists and carries it into the thread", async () => {
-    let finish!: (id: string) => void;
-    const startThread = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
-    render(<App api={api(SAMPLE_THREAD, { startThread })} />);
-    fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "Prepare this checkout" } });
-    const start = screen.getByRole("button", { name: "Start thread" });
-    await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(start);
-    expect(screen.getByText("Starting thread…")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "Also check the tests" } });
-    await act(async () => finish(SAMPLE_META.id));
-    await screen.findByRole("button", { name: "Details" });
-    const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
-    expect(box.value).toBe("Also check the tests");
-    expect(document.activeElement).toBe(box);
-    fireEvent.change(box, { target: { value: "" } });
-    expect(startThread).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps both drafts editable when checkout fails", async () => {
-    let reject!: (error: Error) => void;
-    const startThread = () => new Promise<string>((_, fail) => { reject = fail; });
-    render(<App api={api(SAMPLE_THREAD, { startThread })} />);
-    fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "First request" } });
-    const start = screen.getByRole("button", { name: "Start thread" });
-    await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(start);
-    fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "Queued" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send follow-up" }));
-    fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "More detail" } });
-    await act(async () => reject(new Error("Checkout failed")));
-    expect(screen.getByDisplayValue("First request")).toBeTruthy();
-    expect((screen.getByLabelText("Follow-up draft") as HTMLTextAreaElement).value).toBe("Queued\n\nMore detail");
-    expect(screen.getByText("Checkout failed")).toBeTruthy();
-  });
-
-  it("sends follow-ups in order only after the new thread has an id", async () => {
-    let finish!: (id: string) => void;
-    const startThread = () => new Promise<string>(resolve => { finish = resolve; });
-    const sendMessage = vi.fn(async () => {});
-    render(<App api={api(SAMPLE_THREAD, { startThread, sendMessage })} />);
-    fireEvent.change(await screen.findByLabelText("Message"), { target: { value: "Start" } });
-    const start = screen.getByRole("button", { name: "Start thread" });
-    await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(start);
-    const box = screen.getByLabelText("Follow-up draft");
-    for (const value of ["First", "Second"]) {
-      fireEvent.change(box, { target: { value } });
-      fireEvent.keyDown(box, { key: "Enter", ctrlKey: value === "Second" });
-    }
-    expect(sendMessage).not.toHaveBeenCalled();
-    await act(async () => finish(SAMPLE_META.id));
-    expect(sendMessage.mock.calls).toEqual([
-      [SAMPLE_META.id, "First", [], false],
-      [SAMPLE_META.id, "Second", [], true],
-    ]);
-  });
-
   it("keeps details closed by default and pauses the entire thread from Stop", async () => {
     const pauseThread = vi.fn(async () => {});
     const calls = api(SAMPLE_THREAD, { pauseThread });

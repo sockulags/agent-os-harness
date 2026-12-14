@@ -1101,3 +1101,9 @@ Ground truth: wait for the connection before stopping the supervisor. Require EO
 Show the submitted message and let the user draft or submit follow-ups during checkout. Deliver them in order once the thread has an ID. Keep checkout ownership and parallel limits intact. Avoid unnecessary history reads and use parallel Git checkout for isolated threads.
 
 Ground truth: hold launch open, edit a follow-up, resolve or reject launch and verify both drafts. Verify isolation for held folders and simultaneous threads. Measure interactive feedback and workspace readiness separately against T3 Code. Report unmeasured stages and do not infer a tenfold improvement from a Git microbenchmark.
+
+### U131 Compare thread orchestration with T3 Code
+
+Depends on U130. Measure new and existing conversations, navigation, input, stop, resume, renderer load and single and parallel workspace preparation. Keep the T3 Code measurements fixed. Aim for one tenth of the reference on every measured interval.
+
+Ground truth: run the Windows performance check and the repository checks. Fail the performance check if a flow exceeds its reference median or p95 or lacks enough samples. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
