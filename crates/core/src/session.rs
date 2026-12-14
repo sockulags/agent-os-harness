@@ -29,6 +29,7 @@ use crate::ledger::{LedgerError, Thread, ThreadStore};
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{
     AskFuture, Asker, CardRequest, PLAN_RUN, Recorder, RunConfig, RunGate, RunHub, TurnCheck,
+    evidence_dir,
 };
 use crate::settings_change::{ChangeRequest, SettingsFiles};
 use crate::workers::{WorkerContext, Workers};
@@ -794,11 +795,10 @@ impl ToolHandler for ThreadTools {
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
                 let state = hub.state();
-                let evidence = project.join(crate::run_gate::EVIDENCE);
+                let evidence = project.join(evidence_dir(&project));
                 let outcome = match (&state.phase, &state.run) {
                     (RunPhase::Begun, Some(run)) => checks.run(name, &evidence.join(run)).await,
-                    // Spec 72: without the run rules a check needs no run; its output goes to
-                    // the evidence folder's own checks/.
+                    // Spec 72: checks outside a run write to the checkout's evidence/checks/.
                     _ if !hub.run_rules() => {
                         let _ = std::fs::create_dir_all(&evidence);
                         let ignore = evidence.join(".gitignore");
@@ -1624,9 +1624,8 @@ impl ThreadSession {
         let worker_id = lock(&thread).meta().id.clone();
         let graph_store = deps.store();
         let graph_id = worker_id.clone();
-        let graph_hub = hub.clone();
-        let plan_hub = hub.clone();
-        let workers = Workers::new(WorkerContext {
+        let (graph_hub, plan_hub) = (hub.clone(), hub.clone());
+        let worker_context = WorkerContext {
             worker_plan: Arc::new(move |role| {
                 if plan_hub.on_hold() {
                     return Err("Thread paused.");
@@ -1654,7 +1653,8 @@ impl ThreadSession {
                 }
             }),
             asker: Some(Arc::new(Arc::clone(&cards))),
-        });
+        };
+        let workers = Workers::with_hub(worker_context, Some(hub.clone()));
         let checks = Checks::new(
             deps.settings.checks.clone(),
             cwd.clone(),
@@ -1775,7 +1775,7 @@ impl ThreadSession {
         );
         let brief = format!(
             "Follow tools/check.md. Independently review HEAD {head} and the current working diff. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
-            crate::run_gate::EVIDENCE
+            evidence_dir(&self.cwd)
         );
         let worker = self.workers.delegate("reviewer", &brief)?;
         self.hub.reviewer_started();
@@ -2121,7 +2121,7 @@ impl ThreadSession {
             workers,
             checks,
         };
-        let folder = self.cwd.join(crate::run_gate::EVIDENCE).join(&run);
+        let folder = self.cwd.join(evidence_dir(&self.cwd)).join(&run);
         std::fs::create_dir_all(&folder)?;
         let json = serde_json::to_string_pretty(&record).map_err(std::io::Error::other)?;
         std::fs::write(folder.join("harness.json"), json + "\n")?;

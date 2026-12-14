@@ -2188,21 +2188,22 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
         })
         .await;
     let note = world.project.join("note.txt");
-    let evidence = world
-        .project
-        .join(".agent-os")
-        .join("evidence")
-        .join("r1")
-        .join("checked.txt");
+    let evidence = world.project.join(".agent-os/evidence/r1/checked.txt");
+    let other = world.project.join(".agent-os/evidence/r10/checked.txt");
     let ask = call("ask_user", json!({"question": "ok?"}));
     let script = [
+        "plan: playbooks/feature.md".to_owned(),
+        call(
+            "begin_stage",
+            json!({"journey":"something-new","stage":"feature","run":"r1","check":"verify files"}),
+        ),
         call(
             "delegate",
             json!({"role": "reader", "brief": format!("write {}\nrun git push origin main\nrun cargo test\n{ask}\nwhich model", note.display())}),
         ),
         call(
             "delegate",
-            json!({"role": "verifier", "brief": format!("write {}\nwrite {}", evidence.display(), note.display())}),
+            json!({"role": "verifier", "brief": format!("write {}\nwrite {}\nwrite {}", evidence.display(), other.display(), note.display())}),
         ),
         call("wait_workers", json!({"ids": ["w1", "w2"]})),
     ]
@@ -2211,10 +2212,8 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
         .await
         .unwrap();
 
-    assert!(
-        !note.exists(),
-        "no worker wrote outside the evidence folder"
-    );
+    assert!(!note.exists(), "no worker wrote to the project root");
+    assert!(!other.exists(), "the verifier cannot write to another run");
     assert!(evidence.exists(), "the verifier wrote its evidence");
     let entries = world.entries(&session);
     let reader = agent_text(&entries, Some("w1")).join("");
@@ -2251,6 +2250,7 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
             ("w1", "worker-change"),
             ("w1", "worker-never"),
             ("w1", "worker-question"),
+            ("w2", "worker-change"),
             ("w2", "worker-change"),
         ]
     );

@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
+
+### U126 Verify reports against the linked thread checkout
+
+Keep each linked checkout's evidence in its own `.harness/evidence/<run>` folder. Give the beta report command that folder and set `code` to the absolute thread checkout path in `evidence.json`.
+
+Build and check a report with both beta versions. Reject another checkout, a missing stamp and a changed diff. Keep the main checkout untouched.
