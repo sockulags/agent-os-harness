@@ -38,6 +38,10 @@ fn documented_obstacles_stop_follow_ups_but_never_approve_the_run() {
         }]
     ));
     assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+    gate.state.review_requires_changes = Some(true);
+    assert!(matches!(gate.turn_ended().0, TurnCheck::Blocked(_)));
+    assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+    gate.state.review_requires_changes = None;
     assert_eq!(gate.state.phase, RunPhase::Begun);
     assert_eq!(gate.state.follow_ups, 0);
     for (verdict, missing, path) in [
@@ -186,4 +190,68 @@ fn missing_checkout_history_does_not_confirm_evidence() {
     .unwrap();
     let tree = snapshot(root).unwrap();
     assert!(check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").is_err());
+}
+
+#[test]
+fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("main");
+    let other = dir.path().join("linked checkout");
+    std::fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-q"]).unwrap();
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture",
+        ],
+    )
+    .unwrap();
+    git(
+        &root,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            other.to_str().unwrap(),
+            "HEAD",
+        ],
+    )
+    .unwrap();
+    let mut gate = gate(&root);
+    gate.state.run = Some("scope".into());
+    let folder = gate.folder("scope");
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |unit: &str, path: &Path, missing: &str| {
+        let data = json!({"claims":[{
+            "claim": format!("Independent review of {unit}"),
+            "check": format!("Run checks\nWorktree: {}", path.display()),
+            "missing": missing
+        }]});
+        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+    };
+    save("U129", &other, "Review pending");
+    let local = tree_stamp(&root).unwrap();
+    gate.reviewer_started();
+    save("U129", &other, "");
+    assert!(!ReviewScope::stale(&root, gate.state()));
+    save("U127", &other, "");
+    assert!(ReviewScope::stale(&root, gate.state()));
+    save("U129", dir.path(), "");
+    assert!(ReviewScope::read(&root, gate.state()).is_err());
+    save("U129", &other, "");
+    std::fs::write(other.join("repair.txt"), "corrected").unwrap();
+    assert_eq!(tree_stamp(&root).unwrap(), local);
+    assert!(ReviewScope::stale(&root, gate.state()));
+    gate.reviewer_started();
+    assert!(!ReviewScope::stale(&root, gate.state()));
 }

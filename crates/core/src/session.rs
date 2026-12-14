@@ -1746,6 +1746,7 @@ impl ThreadSession {
             return Err(reason.into());
         }
         let run = state.run.as_deref().ok_or("No run to review.")?;
+        let scope = crate::run_gate::ReviewScope::read(&self.cwd, &state)?;
         let goal = state
             .acceptance
             .unwrap_or_else(|| lock(&self.thread).meta().title.clone());
@@ -1753,32 +1754,21 @@ impl ThreadSession {
             .base_commit
             .as_deref()
             .unwrap_or("the initial project state");
-        let head = crate::worktree::git(&self.cwd, &["rev-parse", "HEAD"]).unwrap_or_default();
+        let head =
+            crate::worktree::git(&scope.checkout, &["rev-parse", "HEAD"]).unwrap_or_default();
         let head = head.trim();
-        let scope = crate::review::read_evidence(&self.cwd, run, "evidence.json")
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|data| {
-                data["claims"]
-                    .as_array()?
-                    .iter()
-                    .find(|claim| crate::run_gate::review_claim(claim))
-                    .map(|claim| {
-                        format!("{} {} {}", claim["claim"], claim["check"], claim["missing"])
-                    })
-            })
-            .unwrap_or_default();
+        let checkout = scope.checkout.display();
         let target = format!(
             "{}\n{}",
-            review_target(&goal, base, &scope),
+            review_target(&goal, base, &scope.description),
             self.hub.decision_context()
         );
         let brief = format!(
-            "Follow tools/check.md. Independently review HEAD {head} and the current working diff. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
+            "Follow tools/check.md. Independently review HEAD {head} and the working diff in {checkout}. Inspect that exact worktree even if your session started elsewhere. If unavailable, report the blocker without a verdict. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
             crate::run_gate::EVIDENCE
         );
         let worker = self.workers.delegate("reviewer", &brief)?;
-        self.hub.reviewer_started();
+        self.hub.started_scope(scope.stamp);
         self.hub.review_attempt(Ok(worker.id));
         lock(&self.thread)
             .save_run_state(&self.hub.state())
@@ -1913,9 +1903,11 @@ impl ThreadSession {
         }
         let joined = messages.map(|parts| parts.join("\n\n"));
         let message = joined.as_deref();
+        let state = self.hub.state();
         let asked = match (message,self.deps.work_skill()) {
             (Some(message),Ok(work_skill)) => expand_command(message, &work_skill),
             (Some(message),Err(_)) => message.to_owned(),
+            (None,_) if state.review_requires_changes == Some(true) && state.delivered_review.is_some() && state.delivered_review == state.review_worker => "Finish the outstanding corrections from the delivered review within the authorized scope. Verify the fixes. If working elsewhere, include a separate line Worktree: <absolute Git worktree path> in the independent review check in evidence.json. Keep the claim and check stable when recording the verdict. Leave paused work alone. If blocked, record a separate INCONCLUSIVE claim with the blocker in missing and stop. Harness schedules the review.".into(),
             (None,_) => "Continue this run using the review above. Do not ask for approval to handle findings. Keep existing permissions and scope. Do not start paused or deferred work. Refresh evidence and call end_run when all required checks pass.".into(),
         };
         let project = lock(&self.thread).meta().project.clone();
@@ -1935,7 +1927,6 @@ impl ThreadSession {
             None => asked,
         };
         self.first_prompt = None;
-        let state = self.hub.state();
         let mut delivered = None;
         if let Some(worker) = state
             .blocked
@@ -1955,7 +1946,7 @@ impl ThreadSession {
             delivered = Some(worker.clone());
             let instruction = match crate::review::action(&report) {
                 crate::review::ReviewAction::Fix => {
-                    "Fix every P1 and P2 finding in scope, including any more severe issues, then run the relevant checks. Report P3 only in the summary, never as an unresolved acceptance claim. Do not start another reviewer yourself. Harness will request a fresh review after the fixes. If a fix is impossible, explain the blocker."
+                    "Fix every P1 and P2 finding in scope, including any more severe issues, then run the relevant checks. Report P3 only in the summary, never as an unresolved acceptance claim. Do not start another reviewer yourself. Harness will request a fresh review after the fixes. If a fix is impossible, record a separate INCONCLUSIVE claim with the blocker in missing. If working in another checkout, include a separate line Worktree: <absolute Git worktree path> in the independent review check. Keep the claim and check stable when recording the verdict."
                 }
                 crate::review::ReviewAction::Proceed => {
                     "No required fixes remain in this review. Report any P3 findings as information only. Do not edit for P3, ask for approval, or request another review for P3. Update stale review claims and continue the run."

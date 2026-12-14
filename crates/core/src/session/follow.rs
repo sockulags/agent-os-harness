@@ -50,15 +50,45 @@ impl ThreadSession {
     }
 
     pub(super) fn review_is_stale(&self, state: &RunState) -> bool {
-        state.review_stamp.as_ref().is_some_and(|stamp| {
-            crate::run_gate::review_stamp(&self.cwd, state.last_change_ms).as_ref() != Some(stamp)
-        })
+        crate::run_gate::ReviewScope::stale(&self.cwd, state)
     }
 
-    /// The desktop keeps the same thread slot while the reviewer and lead take
-    /// turns. A completed report is consumed at most once in this chain.
+    fn review_ready(&self, stopped: &AtomicBool) -> bool {
+        !stopped.load(Ordering::SeqCst)
+            && self.hub.review_ready()
+            && self.hub.plan_refusal("reviewer").is_none()
+            && lock(&self.cards.pending).is_empty()
+            && !self
+                .overnight
+                .as_ref()
+                .is_some_and(|queue| (queue.waiting)())
+    }
+
+    // The receipt survives another call to follow_reviews, including after a restart.
+    fn reserve_correction(&self, worker: &str) -> bool {
+        let Ok(entries) = lock(&self.thread).replay() else {
+            return false;
+        };
+        if entries.iter().any(|entry| {
+            matches!(
+                &entry.event, ThreadEvent::Gate { rule, subject, .. }
+                    if rule == "review-correction" && subject == worker
+            )
+        }) {
+            return false;
+        }
+        self.record(crate::run_gate::gate_event(
+            "review-correction",
+            worker,
+            harness_contracts::Decision::Asked,
+            "Finish the corrections and identify the worktree containing the fixes.",
+        ))
+        .is_ok()
+    }
+
     pub async fn follow_reviews(&mut self, stopped: &AtomicBool) {
         let mut rounds = 0;
+        let mut refreshes = 0;
         loop {
             let state = self.hub.state();
             let Some(worker) = state
@@ -69,18 +99,23 @@ impl ThreadSession {
             else {
                 return;
             };
-            if self.hub.on_hold()
-                || stopped.load(Ordering::SeqCst)
-                || state.delivered_review.as_ref() == Some(&worker)
-            {
+            if !self.review_ready(stopped) {
                 return;
             }
             let Some(row) = self.workers.review_result(&worker).await else {
                 return;
             };
+            let current = self.hub.state();
             if row.state != WorkerState::Done
-                || self.hub.on_hold()
-                || stopped.load(Ordering::SeqCst)
+                || !self.review_ready(stopped)
+                || current.plan_revision != state.plan_revision
+                || current.review_stamp != state.review_stamp
+                || current
+                    .blocked
+                    .as_ref()
+                    .filter(|block| block.needs_review)
+                    .and_then(|block| block.worker.as_ref())
+                    != Some(&worker)
             {
                 return;
             }
@@ -89,11 +124,24 @@ impl ThreadSession {
             if action == crate::review::ReviewAction::Unclassified {
                 return;
             }
+            let state = current;
+            let delivered = state.delivered_review.as_ref() == Some(&worker);
             if self.review_is_stale(&state) {
-                if !self.next_review() {
+                if refreshes >= self.hub.review_rounds()
+                    || !self.review_ready(stopped)
+                    || !self.next_review()
+                {
                     return;
                 }
+                refreshes += 1;
                 continue;
+            }
+            if delivered
+                && (action != crate::review::ReviewAction::Fix
+                    || state.review_requires_changes != Some(true)
+                    || state.review_worker.as_ref() != Some(&worker))
+            {
+                return;
             }
             if rounds >= self.hub.review_rounds() {
                 let reason = format!(
@@ -110,20 +158,14 @@ impl ThreadSession {
                 }
                 return;
             }
+            if !self.review_ready(stopped) || (delivered && !self.reserve_correction(&worker)) {
+                return;
+            }
             rounds += 1;
             let Ok(outcome) = self.send_input(None, Vec::new()).await else {
                 return;
             };
-            if outcome.stop_reason != "end_turn"
-                || outcome.missing.is_none()
-                || self
-                    .hub
-                    .state()
-                    .blocked
-                    .as_ref()
-                    .and_then(|b| b.worker.as_ref())
-                    == Some(&worker)
-            {
+            if outcome.stop_reason != "end_turn" || outcome.missing.is_none() {
                 return;
             }
         }
