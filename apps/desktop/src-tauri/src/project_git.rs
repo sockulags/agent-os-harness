@@ -1,5 +1,5 @@
 use crate::threads::Threads;
-use harness_contracts::{ProjectGit, ProjectIssue, ProjectPull, ReviewedPull};
+use harness_contracts::{IssueHit, ProjectGit, ProjectIssue, ProjectPull, ReviewedPull};
 use serde_json::Value;
 use std::{path::PathBuf, process::Command, sync::Arc};
 use tauri::State;
@@ -225,6 +225,35 @@ pub async fn git_project(
             .flat_map(|proof| proof.files.iter()),
     );
     Ok(data)
+}
+
+#[tauri::command]
+pub async fn git_search_issues(
+    threads: Shared<'_>,
+    id: String,
+    query: String,
+) -> Result<Vec<IssueHit>> {
+    project(threads, id, move |repo, _| {
+        let term = query.trim();
+        if term.is_empty() || term.contains([':', '"']) || term.chars().any(char::is_control) {
+            return Err("Enter words or an issue number.".into());
+        }
+        let items = gh(
+            &repo,
+            &[
+                "issue",
+                "list",
+                "--state",
+                "all",
+                "--search",
+                &format!("\"{term}\""),
+                "--json",
+                "number,title",
+            ],
+        )?;
+        serde_json::from_str(&items).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]

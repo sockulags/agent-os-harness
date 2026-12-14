@@ -37,7 +37,8 @@ async function open(row: ProjectPull = pull) {
   }));
   const send = vi.fn(async () => true);
   const prepare = vi.fn();
-  const api = { gitProject, gitMerge, gitDiff, gitIssue };
+  const gitSearchIssues = vi.fn(async () => [{ number: 4, title: "Keep typing" }]);
+  const api = { gitSearchIssues, gitProject, gitMerge, gitDiff, gitIssue };
   const { meta } = SAMPLE_THREAD;
   render(
     <GitView
@@ -62,7 +63,7 @@ async function open(row: ProjectPull = pull) {
   expect(gitProject).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("Project Git"));
   fireEvent.click(await screen.findByText(pull.title));
-  return { gitMerge, gitProject, send, prepare, data, meta };
+  return { gitSearchIssues, gitIssue, gitMerge, gitProject, send, prepare, data, meta };
 }
 
 it("only merges the displayed head and moves the result to history", async () => {
@@ -139,4 +140,32 @@ it("warns about outdated local evidence without overruling GitHub", async () => 
   });
   expect(screen.getByText("Local evidence is not current for this revision.")).toBeTruthy();
   expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("searches on submit and opens the selected issue", async () => {
+  const { gitSearchIssues, gitIssue, meta } = await open();
+  const field = screen.getByLabelText("Find issue");
+  fireEvent.change(field, { target: { value: "typing" } });
+  expect(gitSearchIssues).not.toHaveBeenCalled();
+  fireEvent.submit(field.closest("form")!);
+  fireEvent.click(await screen.findByText("#4 Keep typing"));
+  expect(gitSearchIssues).toHaveBeenCalledWith(meta.id, "typing");
+  expect(gitIssue).toHaveBeenCalledWith(meta.id, 4);
+  expect(await screen.findByText("A draft disappears")).toBeTruthy();
+});
+
+it("ignores an older search when a number opens directly", async () => {
+  const { gitSearchIssues, gitIssue, meta } = await open();
+  let resolve!: (hits: { number: number; title: string }[]) => void;
+  gitSearchIssues.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+  const field = screen.getByLabelText("Find issue");
+  for (const value of ["typing", "#4"]) {
+    fireEvent.change(field, { target: { value } });
+    fireEvent.submit(field.closest("form")!);
+  }
+  resolve([{ number: 8, title: "Old" }]);
+  expect(await screen.findByText("A draft disappears")).toBeTruthy();
+  expect(gitIssue).toHaveBeenCalledWith(meta.id, 4);
+  expect(gitSearchIssues).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText("#8 Old")).toBeNull();
 });

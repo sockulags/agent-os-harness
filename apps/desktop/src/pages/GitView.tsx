@@ -1,3 +1,4 @@
+import type { IssueHit } from "@/contracts/IssueHit";
 import { Pull } from "./PullReview";
 import { IconBrandGithub, IconRefresh, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +11,7 @@ import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "./ProjectButton";
 
 export type GitViewProps = {
-  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitMerge" | "gitDiff" | "gitCompare">;
+  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare">;
   view: ThreadView;
   src(path: string): string;
   prepare(text: string): void;
@@ -27,6 +28,8 @@ export function GitView(props: GitViewProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [issue, setIssue] = useState<ProjectIssue>();
+  const [hits, setHits] = useState<IssueHit[]>();
+  const [searching, setSearching] = useState(false);
   const [lookup, setLookup] = useState("");
   const [merged, setMerged] = useState<ProjectPull[]>([]);
   const [refresh, setRefresh] = useState(0);
@@ -52,7 +55,33 @@ export function GitView(props: GitViewProps) {
     };
   }, [open, refresh, api, id]);
 
+  function clearSearch() {
+    request.current++;
+    setSearching(false);
+    setHits(undefined);
+  }
+
+  async function search() {
+    const term = lookup.trim();
+    if (/^#?\d+$/.test(term)) return loadIssue(Number(term.replace(/^#/, "")));
+    if (!term || !api.gitSearchIssues) return;
+    const token = ++request.current;
+    setIssue(undefined);
+    setHits(undefined);
+    setError("");
+    setSearching(true);
+    try {
+      const results = await api.gitSearchIssues(id, term);
+      if (token === request.current) setHits(results);
+    } catch (e) {
+      if (token === request.current) setError(note(e));
+    } finally {
+      if (token === request.current) setSearching(false);
+    }
+  }
+
   async function loadIssue(number: number) {
+    clearSearch();
     if (!api.gitIssue || !Number.isSafeInteger(number) || number < 1) return;
     const token = ++request.current;
     setIssue(undefined);
@@ -85,15 +114,15 @@ export function GitView(props: GitViewProps) {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                void loadIssue(Number(lookup.replace(/^#/, "")));
+                void search();
               }}
             >
               <input
-                className="w-24 rounded-md border bg-transparent px-2 py-1 text-sm"
-                placeholder="Issue #"
-                aria-label="Issue number"
+                className="w-32 rounded-md border bg-transparent px-2 py-1 text-sm"
+                placeholder={api.gitSearchIssues ? "Find issue" : "Issue #"}
+                aria-label="Find issue"
                 value={lookup}
-                onChange={(e) => setLookup(e.target.value)}
+                onChange={(e) => { clearSearch(); setLookup(e.target.value); }}
               />
             </form>
             <Button
@@ -120,6 +149,17 @@ export function GitView(props: GitViewProps) {
                 Checking GitHub…
               </p>
             )}
+            {searching && <p role="status">Finding issues…</p>}
+            {hits?.length === 0 && <p role="status">No matching issues</p>}
+            {hits?.map((hit) => (
+              <button
+                key={hit.number}
+                className="block w-full border-b py-2 text-left hover:underline"
+                onClick={() => void loadIssue(hit.number)}
+              >
+                #{hit.number} {hit.title}
+              </button>
+            ))}
             {issue && (
               <article className="space-y-3 border-b py-4">
                 <h3 className="font-semibold">

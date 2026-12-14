@@ -214,6 +214,7 @@ pub fn run() {
             app_version,
             project_git::git_project,
             project_git::git_issue,
+            project_git::git_search_issues,
             project_git::git_diff,
             project_git::git_compare,
             project_git::git_merge,

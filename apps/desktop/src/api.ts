@@ -1,3 +1,4 @@
+import type { IssueHit } from "./contracts/IssueHit";
 import type { ProjectGit } from "./contracts/ProjectGit";
 import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
@@ -58,6 +59,7 @@ export interface Api {
   conflicts?(): Promise<PathConflict[]>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
   gitProject?(id: string): Promise<ProjectGit>;
+  gitSearchIssues?(id: string, query: string): Promise<IssueHit[]>;
   gitIssue?(id: string, number: number): Promise<ProjectIssue>;
   gitCompare?(id: string, pull: ReviewedPull, previous: string): Promise<string>;
   gitDiff?(id: string, pull: ReviewedPull): Promise<string>;
@@ -183,6 +185,7 @@ export const tauriApi: Api = {
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
   gitProject: id => call<ProjectGit>("git_project", { id }),
+  gitSearchIssues: (id, query) => call<IssueHit[]>("git_search_issues", { id, query }),
   gitIssue: (id, number) => call<ProjectIssue>("git_issue", { id, number }),
   gitCompare: (id, pull, previous) => call<string>("git_compare", { id, pull, previous }),
   gitDiff: (id, pull) => call<string>("git_diff", { id, pull }),

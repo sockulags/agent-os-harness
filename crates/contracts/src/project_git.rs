@@ -58,3 +58,10 @@ pub struct LocalVerification {
     pub files: Vec<MediaFile>,
     pub claims: Vec<String>,
 }
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct IssueHit {
+    pub number: u32,
+    pub title: String,
+}

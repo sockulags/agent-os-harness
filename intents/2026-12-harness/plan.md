@@ -975,3 +975,9 @@ Ground truth: report, file replacement, branch and UI tests plus repository chec
 Keep the admitted deadline when more instructions arrive during a night assignment.
 Prevent work from silently rolling into tomorrow after expiry.
 Ground truth: cutoff tests, native smoke check and repository checks.
+
+### U93 Find project issues by text
+
+Search on submit, keep number lookup direct and read the selected issue before preparing a task. Keep search results scoped to the current project.
+
+Ground truth: Git view tests cover delayed results, selection and direct numbers. Run repository checks.
