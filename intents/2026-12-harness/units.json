@@ -90,5 +90,6 @@
   ["U92", "Retain the original deadline through queued follow ups"],
   ["U93", "Find project issues by text"],
   ["U94", "Recover waiting messages without replaying a sent turn"],
-  ["U95", "Reject recordings that predate a clean checkout"]
+  ["U95", "Reject recordings that predate a clean checkout"],
+  ["U96", "Use an approved reserve model on a rejected worker request"]
 ]

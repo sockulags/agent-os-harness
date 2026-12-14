@@ -17,6 +17,10 @@ pub struct RoleSetting {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RolesSettings {
+    /// Optional reserve models, keyed by role and approved in the user's global settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reserve_models: Option<std::collections::BTreeMap<String, RoleSetting>>,
     /// An explicit list also defines fallback order. Empty blocks all providers.
     #[serde(default)]
     pub allowed_providers: Option<Vec<String>>,
@@ -38,6 +42,7 @@ pub struct RolesSettings {
 impl Default for RolesSettings {
     fn default() -> Self {
         Self {
+            reserve_models: None,
             allowed_providers: None,
             reader: None,
             builder: None,

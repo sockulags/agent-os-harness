@@ -993,3 +993,9 @@ Ground truth: restart, concurrent claim, failure and pause tests plus repository
 Apply the checkout time even when verification starts after the branch change. Preserve before images.
 
 Ground truth: compare older recording and baseline against a clean Git checkout.
+
+### U96 Use an approved reserve model on a rejected worker request
+
+Honor role and provider specific user approvals. Switch once on a quota refusal before any action, check picker limits and live model, and leave other work alone.
+
+Ground truth: scripted ACP rejection, unapproved and partially started turns, model and provider restrictions.

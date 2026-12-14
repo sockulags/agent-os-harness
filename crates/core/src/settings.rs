@@ -72,6 +72,10 @@ fn merge_project(
         .map_err(|error| format!("could not encode the settings: {error}"))?;
     overlay(&mut merged, values);
     let mut effective = parse(merged, local)?;
+    effective
+        .roles
+        .reserve_models
+        .clone_from(&base.roles.reserve_models);
     // A project may narrow the account's list, never widen it or clear it with null.
     let inherited = crate::worktree::thread_providers(project)?;
     for global in [base.roles.allowed_providers.as_ref(), inherited.as_ref()]
@@ -110,6 +114,19 @@ fn parse(value: Value, path: &Path) -> Result<Settings, String> {
 }
 
 pub(crate) fn validate_routes(settings: &Settings) -> Result<(), String> {
+    for (role, reserve) in settings.roles.reserve_models.iter().flatten() {
+        let valid = |id: &String| !id.is_empty() && id.trim() == id;
+        if !matches!(
+            role.as_str(),
+            "builder" | "reader" | "reviewer" | "judge" | "verifier"
+        ) || !reserve.provider.as_ref().is_some_and(valid)
+            || !reserve.model.as_ref().is_some_and(valid)
+        {
+            return Err(
+                "roles.reserveModels needs a provider and model ID for each worker role.".into(),
+            );
+        }
+    }
     if let Some(ids) = &settings.roles.allowed_providers {
         for (index, id) in ids.iter().enumerate() {
             if id.is_empty() || id.trim() != id || ids[..index].contains(id) {

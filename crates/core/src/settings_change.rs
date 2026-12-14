@@ -178,6 +178,8 @@ impl SettingsFiles {
             .map_err(|error| format!("could not encode the settings: {error}"))?;
         let mut keys = Vec::new();
         leaves(&effective, "", &mut keys);
+        keys.retain(|key| key != "roles.reserveModels" && !key.starts_with("roles.reserveModels."));
+        keys.push("roles.reserveModels".into());
         let mut locked = settings.settings.locked_keys.clone();
         locked.push(LOCK_LIST.into());
         let values = keys
@@ -242,7 +244,10 @@ impl SettingsFiles {
         let settings = crate::settings::load_from(&self.global())?;
         let mut locked = settings.settings.agent_locked_keys;
         locked.push(AGENT_LOCK_LIST.into());
-        locked.push("roles.allowedProviders".into());
+        locked.extend([
+            "roles.allowedProviders".into(),
+            "roles.reserveModels".into(),
+        ]);
         match locked.iter().find(|lock| {
             key == lock.as_str()
                 || key.starts_with(&format!("{lock}."))
@@ -422,22 +427,7 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
-    #[test]
-    fn agent_cannot_clear_parent_or_replace_provider_policy() {
-        let home = tempfile::tempdir().unwrap();
-        let files = SettingsFiles::new(home.path());
-        for key in ["roles", "roles.allowedProviders"] {
-            let error = files.change(request(key, Value::Null)).unwrap_err();
-            assert!(error.contains("only Lucas"), "{error}");
-        }
-        let mut edit = request(
-            "roles.allowedProviders",
-            serde_json::json!(["codex", "codex"]),
-        );
-        edit.thread = None;
-        assert!(files.change(edit).is_err());
-        assert!(!files.global().exists());
-    }
+    mod reserve;
 
     #[test]
     fn a_change_is_checked_written_logged_and_undone() {
