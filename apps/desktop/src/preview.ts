@@ -12,6 +12,7 @@ import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
+const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
 const sampleRoutes = new Map<string, string>();
 const sampleHolds = new Set<string>();
@@ -64,6 +65,13 @@ export const previewApi: Api = {
       { id: SAMPLE_META.id, title: SAMPLE_META.title }, { id: "t4", title: "Move the PDF export to a background worker" },
     ],
   }] : [],
+  projectMap: async (id, choice) => {
+    const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
+    if (!folder) throw new Error("No project");
+    if (choice === "Enable") previewMaps.set(folder, "Enabled");
+    if (choice === "Decline" && !previewMaps.has(folder)) previewMaps.set(folder, "Declined");
+    return previewMaps.get(folder) ?? "Ask";
+  },
   projectMemory: async (id, change) => {
     const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
     if (!folder) throw new Error("No project");

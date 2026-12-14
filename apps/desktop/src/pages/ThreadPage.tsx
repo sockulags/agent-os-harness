@@ -19,6 +19,7 @@ import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
+import { MapControl } from "./ProjectMap";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
@@ -737,10 +738,9 @@ export function ThreadPage({
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
-    // The thread measures its own width, so the worker card folds the same beside any sidebar.
     <ThreadReplies>
     {nightDialog}
-    <ProjectRouting id={threadId} api={projectApi}>
+    <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
@@ -786,7 +786,7 @@ export function ThreadPage({
       <div className="flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />
-          {/* The conversation fades out under the composer instead of ending at a hard line. */}
+          <MapControl />
           <div
             className={cn("min-h-0 flex-1 overflow-y-auto px-4 sm:px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
