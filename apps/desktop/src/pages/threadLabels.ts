@@ -1,3 +1,4 @@
+import type { ThreadView } from "../contracts/ThreadView";
 export function short(text: string, length = 140): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > length ? `${line.slice(0, length - 1)}…` : line;
@@ -24,4 +25,10 @@ export function argumentsLine(text: string): string {
 /** 18200 reads as 18.2k. */
 export function compact(count: number): string {
   return count < 1000 ? String(count) : `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+}
+
+/** Spec 73: what Enter and Ctrl+Enter do now. */
+export function sendHint(view: ThreadView): string {
+  if (!view.turnRunning) return "Enter sends · Shift+Enter new line";
+  return view.followUp === "steer" ? "Enter adds to this turn · Ctrl+Enter after it" : "Enter sends after this turn · Ctrl+Enter adds to it";
 }

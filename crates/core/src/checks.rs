@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use crate::mcp::ToolOutcome;
 
 struct Running {
+    cancel: Arc<tokio::sync::Notify>,
     index: usize,
     done: watch::Receiver<bool>,
 }
@@ -117,10 +118,19 @@ impl Checks {
         }
     }
 
+    pub(crate) fn cancel(&self) {
+        for active in self.lock().running.values() {
+            active.cancel.notify_one();
+        }
+    }
+
     /// Forgets the last run's checks.
     pub fn new_run(&self) {
         let mut inner = self.lock();
         inner.runs.clear();
+        for active in inner.running.values() {
+            active.cancel.notify_one();
+        }
         inner.running.clear();
         inner.generation += 1;
     }
@@ -236,13 +246,16 @@ impl Checks {
         let err = out
             .try_clone()
             .map_err(|error| format!("could not share {}: {error}", path.display()))?;
-        let child = shell(command)
+        let mut process = shell(command);
+        harness_acp::own_group(&mut process);
+        let child = process
             .current_dir(&self.project)
             .stdin(Stdio::null())
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(err))
             .kill_on_drop(true)
             .spawn();
+        let cancel = Arc::new(tokio::sync::Notify::new());
         let (sender, receiver) = watch::channel(false);
         {
             inner.runs.push(CheckRun {
@@ -255,6 +268,7 @@ impl Checks {
             inner.running.insert(
                 name.to_owned(),
                 Running {
+                    cancel: cancel.clone(),
                     index,
                     done: receiver.clone(),
                 },
@@ -271,7 +285,17 @@ impl Checks {
         };
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
-            let code = child.wait().await.ok().and_then(|status| status.code());
+            let code = tokio::select! {
+                biased;
+                status = child.wait() => status.ok().and_then(|status| status.code()),
+                () = cancel.notified() => {
+                    if let Some(pid) = child.id() {
+                        let _ = tokio::task::spawn_blocking(move || harness_acp::kill_group(pid)).await;
+                    }
+                    let _ = child.kill().await;
+                    None
+                }
+            };
             inner
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -370,5 +394,8 @@ mod tests {
         let again = checks.run("slow", &evidence).await;
         assert!(again.text.contains("still running"), "{}", again.text);
         assert_eq!(checks.all().len(), 1, "asking again waits for the same run");
+        checks.cancel();
+        checks.drain().await;
+        assert_eq!(checks.all()[0].exit_code, None);
     }
 }

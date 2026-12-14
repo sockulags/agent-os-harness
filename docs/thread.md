@@ -1,5 +1,18 @@
 # Working in one thread
 
+## Overnight work
+
+Start an idle thread with `/night until 08:00 Run the agreed tests and report the results`.
+The cutoff uses the next occurrence of that local time. Use `/night` without a time
+to stop when the assignment finishes. Starting with “Jag går och lägger mig.”
+also shows a time picker. The ordinary permissions still apply.
+
+On Windows the close button hides the window while work is active. Click the tray
+icon to return. During night work Harness requests that Windows stay awake when
+mains power is adequate. The screen may turn off. A cutoff pauses the thread,
+cancels the turn, workers and checks, and retains waiting messages in memory.
+After exiting the application, review interrupted work before continuing.
+
 ## Change or stop a task
 
 Send a direct instruction such as “Change the goal to documenting the CPU load”,

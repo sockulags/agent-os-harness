@@ -1,3 +1,4 @@
+import { NightOptions } from "./NightOptions";
 import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -176,6 +177,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
+          <NightOptions text={message} update={setMessage} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
             onPaste={(event) => {

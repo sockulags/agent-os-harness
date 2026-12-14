@@ -1,25 +1,57 @@
 use super::*;
 
 impl ThreadSession {
-    pub(super) fn own_thread(&mut self) -> Result<(), SessionError> {
+    pub fn deadline_pause(&self) -> impl Fn() -> Result<(), SessionError> + use<> {
+        let hub = self.hub.clone();
+        let thread = self.thread.clone();
+        let checks = self.checks.clone();
+        move || {
+            hub.hold(true);
+            checks.cancel();
+            let state = hub.state();
+            lock(&thread).save_run_state(&state)?;
+            Ok(())
+        }
+    }
+
+    pub fn own_thread(&mut self) -> Result<(), SessionError> {
         if self.owner.is_some() {
             return Ok(());
         }
-        let folder = self.deps.home.join("session-locks");
+        self.owner = Some(Self::lease(&self.deps, &self.id())?);
+        Ok(())
+    }
+
+    pub fn open_owned(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
+        // Acquire before replay can mark another instance's workers as orphaned.
+        let lease = Self::lease(&deps, id)?;
+        let mut session = Self::open(deps, id)?;
+        session.owner = Some(lease);
+        Ok(session)
+    }
+
+    fn lease(deps: &SessionDeps, id: &str) -> Result<std::fs::File, SessionError> {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+        {
+            return Err(SessionError::Gate("Invalid thread id".into()));
+        }
+        let folder = deps.home.join("session-locks");
         std::fs::create_dir_all(&folder)?;
         let file = std::fs::File::options()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(folder.join(self.id()))?;
+            .open(folder.join(id))?;
         file.try_lock().map_err(|error| {
             SessionError::Gate(format!(
                 "Another Harness session may still own this thread. No prompt sent. {error}"
             ))
         })?;
-        self.owner = Some(file);
-        Ok(())
+        Ok(file)
     }
 
     fn recover_for_prompt(&mut self) -> Result<(), SessionError> {

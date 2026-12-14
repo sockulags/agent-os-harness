@@ -467,71 +467,6 @@ impl Threads {
         controls
     }
 
-    fn run_turn_with(&self, controls: Arc<Controls>, message: String, attachments: Vec<MediaFile>) {
-        self.schedule(
-            controls,
-            Some(vec![Queued {
-                text: message,
-                attachments,
-            }]),
-        );
-    }
-
-    fn schedule(&self, controls: Arc<Controls>, mut input: Option<Vec<Queued>>) {
-        controls.stopped.store(false, Ordering::SeqCst);
-        controls.scheduled.store(true, Ordering::SeqCst);
-        controls.running.store(input.is_some(), Ordering::SeqCst);
-        let queued = Arc::clone(&self.queued);
-        let notify = self.deps().notify;
-        tauri::async_runtime::spawn(async move {
-            let mut guard = controls.session.lock().await;
-            let Some(session) = guard.as_mut() else {
-                return;
-            };
-            loop {
-                let follow = match input.take() {
-                    Some(next) => session
-                        .send_batch(
-                            &next.iter().map(|m| m.text.clone()).collect::<Vec<_>>(),
-                            next.into_iter().flat_map(|m| m.attachments).collect(),
-                        )
-                        .await
-                        .is_ok_and(|outcome| {
-                            outcome.stop_reason == "end_turn" && outcome.missing.is_some()
-                        }),
-                    None => true,
-                };
-                if follow {
-                    session.follow_reviews(&controls.stopped).await;
-                }
-                // Decide whether to release the slot under the same lock as enqueue.
-                let waiting = {
-                    let mut queues = queued.lock();
-                    let waiting = if session.hub().on_hold() {
-                        Vec::new()
-                    } else {
-                        queues.remove(&controls.id).unwrap_or_default()
-                    };
-                    if waiting.is_empty() {
-                        if !controls.stopped.load(Ordering::SeqCst)
-                            && let Err(error) = session.archive_after_reply()
-                        {
-                            eprintln!("Could not archive thread: {error}");
-                        }
-                        controls.scheduled.store(false, Ordering::SeqCst);
-                        break;
-                    }
-                    waiting
-                };
-                input = Some(waiting);
-            }
-            drop(guard);
-            if let Some(notify) = notify {
-                notify(&controls.id);
-            }
-        });
-    }
-
     fn send_waiting(&self, controls: Arc<Controls>) {
         let id = &controls.id;
         if controls.busy() || controls.hub.on_hold() {
@@ -541,7 +476,7 @@ impl Threads {
         if waiting.is_empty() {
             return;
         }
-        self.schedule(controls, Some(waiting));
+        self.schedule(controls, Some(waiting), None);
     }
 
     /// Alert once per stall. A timeout never answers a question.
@@ -762,42 +697,7 @@ pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> 
     Ok(())
 }
 
-impl Threads {
-    fn check_hold(&self, id: &str) -> Result<(), String> {
-        let open = self.controls(id).map(|c| c.hub.on_hold());
-        let held = match open {
-            Some(value) => value,
-            None => self
-                .deps()
-                .store()
-                .run_state(id)
-                .map_err(|error| error.to_string())?
-                .is_some_and(|run| run.user_paused == Some(true)),
-        };
-        if held {
-            return Err("Resume this thread before continuing.".into());
-        }
-        Ok(())
-    }
-
-    async fn activate(&self, id: &str) -> Result<Arc<Controls>, String> {
-        if let Some(active) = self.controls(id) {
-            return Ok(active);
-        }
-        let session = ThreadSession::open(self.deps(), id).map_err(|e| e.to_string())?;
-        Ok(self.adopt(session).await)
-    }
-
-    fn admit_existing(&self, id: &str) -> Result<(), String> {
-        let project = self
-            .deps()
-            .store()
-            .meta(id)
-            .map_err(|e| e.to_string())?
-            .project;
-        self.admit(Some(id), project.map(PathBuf::from)).map(|_| ())
-    }
-}
+mod admission;
 
 #[tauri::command]
 pub async fn pause_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
@@ -863,7 +763,7 @@ pub async fn resume_thread(
     }
     active.save_hold(false).map_err(|e| e.to_string())?;
     let message = threads.queued.resume(&id, &guidance);
-    threads.schedule(controls.clone(), Some(message));
+    threads.schedule(controls.clone(), Some(message), None);
     Ok(())
 }
 
@@ -1143,6 +1043,7 @@ pub async fn start_thread(
     attachments: Option<Vec<MediaFile>>,
 ) -> Result<String, String> {
     let _admission = threads.admission.lock().await;
+    let night = night::request(&message)?;
     let project = project
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from);
@@ -1152,11 +1053,12 @@ pub async fn start_thread(
         return Err(format!("{} is not a folder", project.display()));
     }
     let project = threads.admit(None, project)?;
-    let session = ThreadSession::create(threads.deps(), &provider, project, &message, choice)
+    let mut session = ThreadSession::create(threads.deps(), &provider, project, &message, choice)
         .map_err(|error| error.to_string())?;
     let id = session.id();
+    session.own_thread().map_err(|error| error.to_string())?;
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default());
+    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night);
     Ok(id)
 }
 
@@ -1168,12 +1070,16 @@ pub async fn send_message(
     attachments: Option<Vec<MediaFile>>,
     other: Option<bool>,
 ) -> Result<(), String> {
+    let night = night::request(&message)?;
     let admission = threads.admission.lock().await;
     threads.check_hold(&id)?;
     let attachments = attachments.unwrap_or_default();
     threads.admit_existing(&id)?;
     let controls = threads.activate(&id).await?;
     if controls.busy() {
+        if night.is_some() {
+            return Err("A night assignment needs an idle thread. The draft is preserved.".into());
+        }
         drop(admission);
         // Spec 73: Send goes into the running turn or waits, as `threads.followUp` says;
         // Ctrl+Enter (`other`) does the other.
@@ -1203,7 +1109,7 @@ pub async fn send_message(
         }
         return Ok(());
     }
-    threads.run_turn_with(controls, message, attachments);
+    threads.run_turn_with(controls, message, attachments, night);
     Ok(())
 }
 
@@ -1335,7 +1241,7 @@ pub async fn start_review(threads: Shared<'_>, id: String) -> Result<(), String>
         .map_err(|_| "The thread is busy.")?;
     session.as_mut().ok_or("Thread changed.")?.start_review()?;
     drop(session);
-    threads.schedule(controls, None);
+    threads.schedule(controls, None, None);
     if let Some(notify) = threads.deps().notify {
         notify(&id);
     }
@@ -1495,11 +1401,14 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
     };
     let project = meta.project.map(PathBuf::from);
     let project = threads.admit(None, project)?;
-    let session = ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
-        .map_err(|error| error.to_string())?;
+    let night = night::request(&message)?;
+    let mut session =
+        ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
+            .map_err(|error| error.to_string())?;
     let new_id = session.id();
+    session.own_thread().map_err(|error| error.to_string())?;
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments);
+    threads.run_turn_with(controls, message, attachments, night);
     Ok(new_id)
 }
 
@@ -1924,6 +1833,7 @@ fn stalled_notice(app: &AppHandle, view: &ThreadView) {
 }
 
 mod install;
+mod night;
 pub use install::install;
 
 #[cfg(test)]

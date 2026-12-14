@@ -957,3 +957,9 @@ Ground truth: chat interaction tests, wide and narrow previews, repository check
 Open a fresh provider session with a bounded handover only on an explicit load conflict.
 Never retry a prompt or replay a side effect. Keep manually paused work paused.
 Ground truth: scripted busy load, handover and pause tests plus repository checks.
+
+### U90 Bound overnight work and prevent idle sleep on AC
+
+Recognize a night request and optionally a local stop time. Pause the thread on expiry.
+Prevent idle sleep only during requested work with adequate mains power. Release on completion.
+Ground truth: deterministic request, cutoff and power tests plus repository checks.

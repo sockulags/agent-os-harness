@@ -1,7 +1,8 @@
+import { NightOptions } from "./NightOptions";
 import { Working, elapsed } from "./Working";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
-import { short, compact, argumentsLine } from "./threadLabels";
+import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
@@ -98,12 +99,6 @@ interface Props {
 const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
 
 const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
-
-/** Spec 73: what Enter and Ctrl+Enter do now. */
-function sendHint(view: ThreadView): string {
-  if (!view.turnRunning) return "Enter sends · Shift+Enter new line";
-  return view.followUp === "steer" ? "Enter adds to this turn · Ctrl+Enter after it" : "Enter sends after this turn · Ctrl+Enter adds to it";
-}
 
 const chip = "font-normal data-popup-open:bg-muted";
 
@@ -1119,6 +1114,7 @@ export function ThreadPage({
                     ))}
                   </div>
                 )}
+                <NightOptions text={draft} update={setDraft} />
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}

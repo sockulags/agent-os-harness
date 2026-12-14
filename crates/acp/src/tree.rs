@@ -33,7 +33,7 @@ pub fn no_window_async(command: &mut Command) -> &mut Command {
 
 /// Puts the agent in a process group of its own, so the whole group can be stopped (Unix).
 /// On Windows `taskkill /T` follows the parent links instead.
-pub(crate) fn own_group(command: &mut Command) {
+pub fn own_group(command: &mut Command) {
     #[cfg(unix)]
     command.process_group(0);
     #[cfg(not(unix))]
@@ -41,7 +41,7 @@ pub(crate) fn own_group(command: &mut Command) {
 }
 
 /// Stops the process with this id and every process it started, without waiting.
-pub(crate) fn kill(pid: u32) {
+pub fn kill(pid: u32) {
     #[cfg(windows)]
     let mut command = {
         let mut command = StdCommand::new("taskkill");

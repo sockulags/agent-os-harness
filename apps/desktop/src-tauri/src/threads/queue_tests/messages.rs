@@ -250,3 +250,50 @@ fn switching_threads_preserves_paused_messages_without_crossing_projects() {
     assert!(work[1].text.ends_with("Do not publish the report."));
     assert_eq!(queues.resume("work", "").len(), 1);
 }
+
+#[tokio::test]
+async fn expired_assignment_stays_queued_and_does_not_roll_over_to_tomorrow() {
+    let (_home, deps, threads) = test_threads().await;
+    let id = deps
+        .store()
+        .create("night", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let controls = threads.activate(&id).await.unwrap();
+    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
+    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
+        let _ = sent.send(());
+    }));
+    let night = super::super::night::Night {
+        stop: Some(chrono::Local::now() - chrono::Duration::minutes(1)),
+    };
+    threads.run_turn_with(controls.clone(), "unsent".into(), vec![], Some(night));
+    done.recv().await.unwrap();
+    assert!(controls.hub.on_hold());
+    assert!(!controls.busy());
+    assert!(!controls.running.load(Ordering::SeqCst));
+    assert_eq!(threads.queued.texts(&id), ["unsent"]);
+    assert_eq!(
+        deps.store().run_state(&id).unwrap().unwrap().user_paused,
+        Some(true)
+    );
+}
+
+#[tokio::test]
+async fn another_owner_rejects_activation_before_scheduling() {
+    let (_home, deps, threads) = test_threads().await;
+    let id = deps
+        .store()
+        .create("owned", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let owner = ThreadSession::open_owned(deps, &id).unwrap();
+    assert!(threads.activate(&id).await.is_err());
+    assert!(threads.controls(&id).is_none());
+    owner.close().await;
+    assert!(threads.activate(&id).await.is_ok());
+}
