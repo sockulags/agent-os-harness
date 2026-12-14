@@ -1,0 +1,158 @@
+use super::*;
+
+impl ThreadSession {
+    pub(super) fn own_thread(&mut self) -> Result<(), SessionError> {
+        if self.owner.is_some() {
+            return Ok(());
+        }
+        let folder = self.deps.home.join("session-locks");
+        std::fs::create_dir_all(&folder)?;
+        let file = std::fs::File::options()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(folder.join(self.id()))?;
+        file.try_lock().map_err(|error| {
+            SessionError::Gate(format!(
+                "Another Harness session may still own this thread. No prompt sent. {error}"
+            ))
+        })?;
+        self.owner = Some(file);
+        Ok(())
+    }
+
+    fn recover_for_prompt(&mut self) -> Result<(), SessionError> {
+        let mut entries = lock(&self.thread).replay()?;
+        // The current message is already in the ledger and will be sent in full below.
+        if matches!(
+            entries.last().map(|e| &e.event),
+            Some(ThreadEvent::UserMessage { .. })
+        ) {
+            entries.pop();
+        }
+        let context = self.fresh_prompt(&entries, &self.provider.id,
+            "The previous provider session was busy. Continue from the recorded thread. Check the current files, workers and evidence first. Do not repeat external actions or assume earlier requests are still pending.")?;
+        lock(&self.thread).forget_session()?;
+        self.recovery = Some(context);
+        self.context_sent = None;
+        self.record(ThreadEvent::Compacted {
+            provider: self.provider.id.clone(),
+            auto: true,
+        })?;
+        Ok(())
+    }
+
+    /// Starts the agent if it is not running: a new session the first time, `session/load`
+    /// after that.
+    pub(super) async fn agent(
+        &mut self,
+    ) -> Result<(Arc<AgentConnection>, acp::SessionId), SessionError> {
+        if let Some(live) = self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+        {
+            return Ok(live);
+        }
+        let (sender, mut events) = mpsc::unbounded_channel();
+        let agent = Arc::new(AgentConnection::spawn(
+            &self.provider,
+            Arc::new(self.hub.clone()),
+            sender,
+        )?);
+        let initialized = agent.initialize().await?;
+        self.images = initialized.agent_capabilities.prompt_capabilities.image;
+        self.steers
+            .store(harness_acp::steers(&initialized), Ordering::SeqCst);
+        let known = lock(&self.thread).meta().session_id.clone();
+        let (session, current, options) = match known {
+            Some(id) => {
+                let session = acp::SessionId::new(id);
+                let loaded = match agent
+                    .load_session(&session, &self.cwd, self.mcp_servers()?)
+                    .await
+                {
+                    Ok(response) => response,
+                    Err(error) if error.session_busy() && !self.hub.on_hold() => {
+                        // Only session/load failed. No prompt or side effect may be retried.
+                        agent.stop().await;
+                        self.recover_for_prompt()?;
+                        return Box::pin(self.agent()).await;
+                    }
+                    Err(error) => {
+                        agent.stop().await;
+                        return Err(error.into());
+                    }
+                };
+                // The agent replays the conversation; the ledger has it already.
+                while events.try_recv().is_ok() {}
+                (
+                    session,
+                    loaded.modes.map(|modes| modes.current_mode_id),
+                    loaded.config_options,
+                )
+            }
+            None => {
+                let created = agent.new_session(&self.cwd, self.mcp_servers()?).await?;
+                lock(&self.thread).set_session(&created.session_id.0)?;
+                self.record(ThreadEvent::SessionStarted {
+                    session_id: created.session_id.0.to_string(),
+                    mode: self.mode.clone(),
+                })?;
+                (
+                    created.session_id,
+                    created.modes.map(|modes| modes.current_mode_id),
+                    created.config_options,
+                )
+            }
+        };
+        let (model, thought_level) = {
+            let thread = lock(&self.thread);
+            let meta = thread.meta();
+            // Spec 63: with no level of its own the main agent runs on the provider's reasoning.
+            let level = meta
+                .thought_level
+                .clone()
+                .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
+            (meta.model.clone(), level)
+        };
+        let mut options = options.unwrap_or_default();
+        if let Some(wanted) = model {
+            match crate::workers::confirm_model(&agent, &session, &options, &wanted).await {
+                Ok(Some(updated)) => options = updated,
+                Ok(None) => {}
+                Err(reason) => {
+                    agent.stop().await;
+                    return Err(SessionError::NotPickable {
+                        provider: self.provider.id.clone(),
+                        reason,
+                    });
+                }
+            }
+        }
+        if thought_level.is_some() {
+            crate::workers::choose_option(
+                &agent,
+                &session,
+                &options,
+                acp::SessionConfigOptionCategory::ThoughtLevel,
+                thought_level.as_deref(),
+            )
+            .await;
+        }
+        if let Some(mode) = &self.mode
+            && current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str())
+        {
+            agent.set_mode(&session, mode).await?;
+        }
+        *self
+            .live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((Arc::clone(&agent), session.clone()));
+        self.events = Some(events);
+        Ok((agent, session))
+    }
+}

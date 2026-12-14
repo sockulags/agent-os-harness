@@ -951,3 +951,9 @@ Ground truth: repository parsing, ordering, stale merge and UI tests. No live me
 Collapse work details by default and keep controls, approvals and drafts accessible.
 Use the thread pause action for Stop and keep model, reasoning and trust controls visible.
 Ground truth: chat interaction tests, wide and narrow previews, repository checks.
+
+### U89 Recover from a busy ACP session before sending
+
+Open a fresh provider session with a bounded handover only on an explicit load conflict.
+Never retry a prompt or replay a side effect. Keep manually paused work paused.
+Ground truth: scripted busy load, handover and pause tests plus repository checks.

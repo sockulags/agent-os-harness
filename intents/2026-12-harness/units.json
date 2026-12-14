@@ -83,5 +83,6 @@
   ["U86", "Keep unfinished plans open across turns"],
   ["U87", "Enforce lower project limits across sessions"],
   ["U85", "Review project pull requests and linked issues in Harness"],
-  ["U88", "Show only actionable information in chat"]
+  ["U88", "Show only actionable information in chat"],
+  ["U89", "Recover from a busy ACP session before sending"]
 ]

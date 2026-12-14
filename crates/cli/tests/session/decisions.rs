@@ -93,3 +93,44 @@ async fn idle_chat_does_not_claim_unrelated_checkout_changes() {
     assert!(session.hub().state().run.is_none());
     session.close().await;
 }
+
+#[tokio::test]
+async fn busy_load_recovers_before_dispatch_and_never_resends_the_new_message() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say original context",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    let mut competing = ThreadSession::open(deps.clone(), &id).unwrap();
+    assert!(competing.send("say do not send").await.is_err());
+    competing.close().await;
+    session.close().await;
+    deps.providers[0]
+        .env
+        .insert("FAKE_ACP_LOAD_IN_USE".into(), "1".into());
+    let mut resumed = ThreadSession::open(deps.clone(), &id).unwrap();
+    resumed.send("say fresh message").await.unwrap();
+    let entries = deps.store().entries(&id).unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .filter(|e| matches!(e.event, ThreadEvent::SessionStarted { .. }))
+            .count(),
+        2
+    );
+    assert_eq!(entries.iter().filter(|e| matches!(&e.event, ThreadEvent::UserMessage {text,..} if text == "say fresh message")).count(), 1);
+    let sent = std::fs::read_dir(&world.agent_state)
+        .unwrap()
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .collect::<String>();
+    assert!(sent.contains("previous provider session was busy"));
+    assert_eq!(sent.matches("say fresh message").count(), 1);
+    assert!(!sent.contains("say do not send"));
+    resumed.close().await;
+}

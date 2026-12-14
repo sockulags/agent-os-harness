@@ -516,6 +516,7 @@ fn review_target(goal: &str, base: &str, scope: &str) -> String {
 }
 
 mod prompt;
+mod recovery;
 pub use prompt::{preamble, trust_line};
 
 /// The main agent's MCP tools: the gate's, and those that run workers.
@@ -1171,6 +1172,8 @@ enum FirstPrompt {
 }
 
 pub struct ThreadSession {
+    owner: Option<std::fs::File>,
+    recovery: Option<String>,
     deps: SessionDeps,
     thread: Arc<Mutex<Thread>>,
     hub: RunHub,
@@ -1719,6 +1722,8 @@ impl ThreadSession {
             words: LiveSlot::default(),
             words_sent: None,
             first_prompt: None,
+            owner: None,
+            recovery: None,
             rules_told: None,
             running: Arc::default(),
             settings_access,
@@ -1990,6 +1995,10 @@ impl ThreadSession {
         // The desktop marks a turn busy before scheduling it. Refusals during preparation
         // must release it and reach the ledger just like an error from the provider.
         self.running.store(true, Ordering::SeqCst);
+        if let Err(error) = self.own_thread() {
+            self.running.store(false, Ordering::SeqCst);
+            return Err(error);
+        }
         let outcome = self.prepare_and_turn(messages, attachments).await;
         self.running.store(false, Ordering::SeqCst);
         // Spec 73: a message that came too late for the turn waits for the next one.
@@ -2324,104 +2333,6 @@ impl ThreadSession {
         Ok(servers)
     }
 
-    /// Starts the agent if it is not running: a new session the first time, `session/load`
-    /// after that.
-    async fn agent(&mut self) -> Result<(Arc<AgentConnection>, acp::SessionId), SessionError> {
-        if let Some(live) = self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-        {
-            return Ok(live);
-        }
-        let (sender, mut events) = mpsc::unbounded_channel();
-        let agent = Arc::new(AgentConnection::spawn(
-            &self.provider,
-            Arc::new(self.hub.clone()),
-            sender,
-        )?);
-        let initialized = agent.initialize().await?;
-        self.images = initialized.agent_capabilities.prompt_capabilities.image;
-        self.steers
-            .store(harness_acp::steers(&initialized), Ordering::SeqCst);
-        let known = lock(&self.thread).meta().session_id.clone();
-        let (session, current, options) = match known {
-            Some(id) => {
-                let session = acp::SessionId::new(id);
-                let loaded = agent
-                    .load_session(&session, &self.cwd, self.mcp_servers()?)
-                    .await?;
-                // The agent replays the conversation; the ledger has it already.
-                while events.try_recv().is_ok() {}
-                (
-                    session,
-                    loaded.modes.map(|modes| modes.current_mode_id),
-                    loaded.config_options,
-                )
-            }
-            None => {
-                let created = agent.new_session(&self.cwd, self.mcp_servers()?).await?;
-                lock(&self.thread).set_session(&created.session_id.0)?;
-                self.record(ThreadEvent::SessionStarted {
-                    session_id: created.session_id.0.to_string(),
-                    mode: self.mode.clone(),
-                })?;
-                (
-                    created.session_id,
-                    created.modes.map(|modes| modes.current_mode_id),
-                    created.config_options,
-                )
-            }
-        };
-        let (model, thought_level) = {
-            let thread = lock(&self.thread);
-            let meta = thread.meta();
-            // Spec 63: with no level of its own the main agent runs on the provider's reasoning.
-            let level = meta
-                .thought_level
-                .clone()
-                .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
-            (meta.model.clone(), level)
-        };
-        let mut options = options.unwrap_or_default();
-        if let Some(wanted) = model {
-            match crate::workers::confirm_model(&agent, &session, &options, &wanted).await {
-                Ok(Some(updated)) => options = updated,
-                Ok(None) => {}
-                Err(reason) => {
-                    agent.stop().await;
-                    return Err(SessionError::NotPickable {
-                        provider: self.provider.id.clone(),
-                        reason,
-                    });
-                }
-            }
-        }
-        if thought_level.is_some() {
-            crate::workers::choose_option(
-                &agent,
-                &session,
-                &options,
-                acp::SessionConfigOptionCategory::ThoughtLevel,
-                thought_level.as_deref(),
-            )
-            .await;
-        }
-        if let Some(mode) = &self.mode
-            && current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str())
-        {
-            agent.set_mode(&session, mode).await?;
-        }
-        *self
-            .live
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-            Some((Arc::clone(&agent), session.clone()));
-        self.events = Some(events);
-        Ok((agent, session))
-    }
-
     fn flush(&mut self) -> Result<(), SessionError> {
         // Cleared before the ledger grows, so the refreshed view never shows the words twice.
         *lock_words(&self.words) = None;
@@ -2587,7 +2498,15 @@ impl ThreadSession {
         if self.hub.on_hold() {
             return Err(SessionError::Gate("The user paused this thread.".into()));
         }
-        let blocks = prompt_blocks(text, attachments, self.images);
+        let recovered = self
+            .recovery
+            .take()
+            .map(|context| format!("{context}\n\n{text}"));
+        let blocks = prompt_blocks(
+            recovered.as_deref().unwrap_or(text),
+            attachments,
+            self.images,
+        );
         let mut events = self.events.take().expect("a running agent has its events");
         let mut steering = self
             .steering
