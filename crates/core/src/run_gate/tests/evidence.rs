@@ -1,0 +1,128 @@
+use super::*;
+
+#[test]
+fn documented_obstacles_stop_follow_ups_but_never_approve_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gate = gate(dir.path());
+    gate.set_trust(Trust::Full);
+    assert!(
+        gate.begin_stage(BeginArgs {
+            journey: Some("something-new".into()),
+            stage: Some("feature".into()),
+            run: Some("blocked".into()),
+            ..Default::default()
+        })
+        .allowed
+    );
+    gate.state.edited = true;
+    let folder = gate.folder("blocked");
+    let save = |verdict: &str, missing: &str, path: &str| {
+        let data = json!({
+            "claims":[{"claim":"Server responds","check":"health check","verdict":verdict,
+                "missing":missing,"treatment":{"text":path}}],
+            "review":{"mode":"self","result":"checked the response"}
+        });
+        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "Health check").unwrap();
+    };
+    std::fs::write(folder.join("result.txt"), "Test server offline").unwrap();
+    save("INCONCLUSIVE", "Test server offline", "result.txt");
+    assert!(!gate.end_run().allowed);
+    let (check, events) = gate.turn_ended();
+    assert!(matches!(check, TurnCheck::Blocked(_)));
+    assert!(matches!(
+        events.as_slice(),
+        [ThreadEvent::Gate {
+            decision: Decision::Blocked,
+            ..
+        }]
+    ));
+    assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+    assert_eq!(gate.state.phase, RunPhase::Begun);
+    assert_eq!(gate.state.follow_ups, 0);
+    for (verdict, missing, path) in [
+        ("INCONCLUSIVE", "", "result.txt"),
+        ("NOT VERIFIED", "failed", "result.txt"),
+        ("INCONCLUSIVE", "Test server offline", "absent.txt"),
+    ] {
+        save(verdict, missing, path);
+        assert!(!gate.end_run().allowed);
+        assert!(gate.state.blocked.is_none());
+    }
+    save("VERIFIED", "", "result.txt");
+    assert!(gate.end_run().allowed);
+    assert_eq!(gate.turn_ended().0, TurnCheck::Done);
+    assert_eq!(gate.state.phase, RunPhase::Ended);
+}
+
+#[test]
+fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
+    for trust in [Trust::Standard, Trust::Full] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut gate = gate(dir.path());
+        gate.set_trust(trust);
+        assert!(
+            gate.check_change(&[dir.path().join("src.txt")], "edit")
+                .allowed
+        );
+        assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
+        let begin = |check: Option<&str>| BeginArgs {
+            journey: Some("something-new".into()),
+            stage: Some("feature".into()),
+            run: Some("direct".into()),
+            check: check.map(str::to_owned),
+            ..BeginArgs::default()
+        };
+        assert!(
+            gate.begin_stage(begin(Some("The saved address survives restart")))
+                .allowed
+        );
+        assert!(!gate.begin_stage(begin(Some("Different goal"))).allowed);
+        assert!(gate.begin_stage(begin(None)).allowed);
+        assert!(gate.status().contains("The saved address survives restart"));
+        let folder = gate.folder("direct");
+        let save = |verdict: &str, path: &str, mode: &str| {
+            let data = json!({
+                "claims": [{"claim": "address survives", "check": "restart and read address",
+                    "verdict": verdict, "treatment":{"text":path}}],
+                "review": {"mode":mode, "result":"read back the address after restarting"}
+            });
+            std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+            std::fs::write(folder.join("summary.md"), "Address was saved").unwrap();
+        };
+        std::fs::write(folder.join("summary.md"), "unsubstantiated").unwrap();
+        assert!(!gate.end_run().allowed);
+        std::fs::write(folder.join("output.txt"), "Street 1").unwrap();
+        for verdict in ["INCONCLUSIVE", "NOT VERIFIED"] {
+            save(verdict, "output.txt", "self");
+            assert!(!gate.end_run().allowed);
+        }
+        save("VERIFIED", "missing.txt", "self");
+        assert!(!gate.end_run().allowed);
+        save("VERIFIED", "../direct/output.txt", "self");
+        assert!(!gate.end_run().allowed);
+        save("VERIFIED", "output.txt", "independent");
+        assert!(!gate.end_run().allowed);
+        save("VERIFIED", "output.txt", "self");
+        assert!(gate.end_run().allowed);
+        std::fs::File::options()
+            .write(true)
+            .open(folder.join("summary.md"))
+            .unwrap()
+            .set_modified(UNIX_EPOCH)
+            .unwrap();
+        assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
+        assert!(gate.state().quality_issue.is_some());
+        save("VERIFIED", "output.txt", "self");
+        gate.state.stages.push("deliver-units".into());
+        assert!(!gate.end_run().allowed);
+        gate.reviewer_started();
+        save("VERIFIED", "output.txt", "independent");
+        assert!(!gate.end_run().allowed);
+        gate.state.reviewer_completed = Some(true);
+        assert!(gate.end_run().allowed);
+        assert_eq!(gate.turn_ended().0, TurnCheck::Done);
+        assert_eq!(gate.state().phase, RunPhase::Ended);
+        assert!(gate.state().quality_issue.is_none());
+    }
+}

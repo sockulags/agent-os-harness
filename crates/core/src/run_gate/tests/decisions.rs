@@ -74,3 +74,33 @@ fn user_decisions_invalidate_old_evidence_and_worker_authority() {
         harness_contracts::UserAction::Interrupt
     );
 }
+
+#[test]
+fn active_plan_only_continues_on_progress_with_current_authority() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub(dir.path());
+    {
+        let mut gate = hub.0.lock();
+        gate.state.phase = RunPhase::Begun;
+        gate.state.run = Some("work".into());
+        gate.state.acceptance = Some("test the change".into());
+        gate.state.plan_approved = true;
+    }
+    let report = || hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
+    report();
+    assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
+    report();
+    assert!(!hub.0.lock().continue_plan());
+    hub.lucas_wrote();
+    report();
+    hub.0.lock().state.plan_revision += 1;
+    assert!(!hub.0.lock().continue_plan());
+    hub.lucas_wrote();
+    report();
+    hub.0.lock().awaiting_lucas();
+    assert!(matches!(hub.turn_ended(), TurnCheck::Done));
+    hub.lucas_wrote();
+    report();
+    hub.0.lock().state.paused = true;
+    assert!(!hub.0.lock().continue_plan());
+}

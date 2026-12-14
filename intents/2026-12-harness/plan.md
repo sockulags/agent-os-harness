@@ -910,3 +910,10 @@ Dependencies: U78.
 Limit new handwritten files to 500 physical lines. Existing larger files must not grow.
 Generated TypeScript bindings are excluded. Split by responsibility.
 Ground truth: node --test .github/policy.test.mjs and repository checks.
+
+### U82 Separate conversation from work and continue active plans
+
+Answer questions without a run. Refresh idle chat baselines before a new message.
+Continue a current partially completed plan only on actual progress and within the
+follow-up budget. Never continue paused, blocked or unapproved work.
+Ground truth: scripted conversation and plan progression tests plus repository checks.

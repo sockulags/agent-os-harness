@@ -72,3 +72,24 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
     assert_eq!(std::fs::read_to_string(report).unwrap(), evidence);
     session.close().await;
 }
+
+#[tokio::test]
+async fn idle_chat_does_not_claim_unrelated_checkout_changes() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (mut session, first) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say hello",
+    )
+    .await
+    .unwrap();
+    assert!(first.missing.is_none());
+    std::fs::write(world.project.join("README.md"), "edited outside the chat").unwrap();
+    let answer = session.send("say just discussing").await.unwrap();
+    assert!(answer.missing.is_none());
+    assert_eq!(session.hub().state().phase, RunPhase::Open);
+    assert!(session.hub().state().run.is_none());
+    session.close().await;
+}
