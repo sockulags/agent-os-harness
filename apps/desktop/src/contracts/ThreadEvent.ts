@@ -11,7 +11,7 @@ import type { WorkerState } from "./WorkerState";
 /**
  * One thing that happened in a thread. The thread view is built from these and nothing else.
  */
-export type ThreadEvent = { "type": "taskLinks", planRevision?: number, links: Array<TaskLink>, } | { "type": "render", id: string, title: string, height: number, } | { "type": "renderLog", id: string, lines: Array<string>, } | { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, 
+export type ThreadEvent = { "type": "sideQuestion", worker: string, text: string, } | { "type": "taskLinks", planRevision?: number, links: Array<TaskLink>, } | { "type": "render", id: string, title: string, height: number, } | { "type": "renderLog", id: string, lines: Array<string>, } | { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, 
 /**
  * Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
  */

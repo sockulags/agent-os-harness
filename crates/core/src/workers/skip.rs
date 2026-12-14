@@ -9,11 +9,8 @@ impl Workers {
         let trees: Vec<Worktree> = self
             .table()
             .values_mut()
-            .filter(|entry| {
-                entry.accepted
-                    || (entry.status.state == WorkerState::Done && entry.status.files.is_empty())
-            })
-            .filter(|entry| entry.status.state.finished())
+            // A missing file list can also mean the index could not be read.
+            .filter(|entry| entry.accepted && entry.status.state.finished())
             .filter_map(|entry| entry.worktree.take())
             .collect();
         for tree in trees {

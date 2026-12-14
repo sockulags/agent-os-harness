@@ -1023,3 +1023,9 @@ Ground truth: open a different project, preserve the current view, read and prep
 A plain request to skip one current task stops its workers and keeps builder changes isolated. Do not select ambiguous matches or questions. An unrelated request to stop must never approve, close or delete pending work.
 
 Ground truth: scripted parallel workers, cancellation, preserved worktree and unrelated task completion.
+
+### U101 Answer side questions in the active conversation
+
+Route explicit side questions and independent read requests through a reader with no write, command or project MCP access. Keep the main assignment and thread focus intact. Render answers in place, including after reload.
+
+Ground truth: scripted parallel reader and simultaneous active builder, role restrictions, negative intents and view replay.

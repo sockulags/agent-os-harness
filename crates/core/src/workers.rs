@@ -32,6 +32,7 @@ pub struct Pick {
 #[derive(Clone)]
 pub(crate) enum Selection {
     Task(Pick),
+    Aside,
     Retry {
         plan_revision: Option<u64>,
         previous_provider: String,
@@ -40,12 +41,7 @@ pub(crate) enum Selection {
     },
 }
 
-fn restricted_models(settings: &Settings, provider: &str) -> bool {
-    settings
-        .pickers
-        .get(provider)
-        .is_some_and(|picker| !picker.models.is_empty())
-}
+use options::restricted_models;
 
 impl Selection {
     fn retry(previous: &WorkerStatus, model: Option<String>, plan_revision: Option<u64>) -> Self {
@@ -60,6 +56,7 @@ impl Selection {
     fn explicit_model(&self) -> bool {
         match self {
             Self::Task(pick) => pick.model.is_some(),
+            Self::Aside => false,
             Self::Retry { model, .. } => model.is_some(),
         }
     }
@@ -130,6 +127,7 @@ struct Entry {
 
 #[derive(Clone)]
 struct Task {
+    aside: bool,
     plan_revision: Option<u64>,
     role: Role,
     brief: String,
@@ -361,6 +359,7 @@ impl Workers {
         let retry = matches!(selection, Selection::Retry { .. });
         let pick = match selection {
             Selection::Task(pick) => pick,
+            Selection::Aside => Pick::default(),
             Selection::Retry {
                 previous_provider,
                 previous_model,
@@ -594,6 +593,7 @@ impl Workers {
                 worktree,
                 accepted: false,
                 task: Task {
+                    aside: matches!(pick, Selection::Aside),
                     plan_revision,
                     role,
                     brief: brief.to_owned(),
@@ -768,13 +768,15 @@ impl Workers {
             }
             record(Some(&worker), event);
         });
-        let gate = WorkerGate::new(
+        let aside = matches!(pick, Selection::Aside);
+        let mut gate = WorkerGate::new(
             assignment.role,
             &context.project,
             cwd,
             &settings,
             Arc::clone(&tagged),
         )?;
+        gate.aside = aside;
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
@@ -783,7 +785,7 @@ impl Workers {
                 asker: context
                     .asker
                     .clone()
-                    .filter(|_| settings.gate.worker_questions),
+                    .filter(|_| !aside && settings.gate.worker_questions),
                 label: format!("The {} ({id})", assignment.role.name()),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
@@ -815,10 +817,12 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
-            servers.extend(crate::mcp::extra_servers(
-                &settings.mcp_servers,
-                assignment.role.into(),
-            )?);
+            if !aside {
+                servers.extend(crate::mcp::extra_servers(
+                    &settings.mcp_servers,
+                    assignment.role.into(),
+                )?);
+            }
             let created = agent
                 .new_session(cwd, servers)
                 .await
@@ -932,7 +936,9 @@ impl Workers {
                 let response = {
                     if self.quota_reserve() > 0 {
                         if let Err(reason) = self.check_quota(&definition).await {
-                            self.hold_for_quota();
+                            if !aside {
+                                self.hold_for_quota();
+                            }
                             return Err(reason);
                         }
                         self.recheck_route(id, &assignment, &pick, model.as_deref())?;
@@ -1147,7 +1153,8 @@ impl Workers {
                 let Some(entry) = table.get(&row.id) else {
                     continue;
                 };
-                if entry.task.plan_revision != plan_revision
+                if entry.task.aside
+                    || entry.task.plan_revision != plan_revision
                     || entry.status.state == WorkerState::Queued
                     || entry.task.group.as_ref().is_some_and(|group| {
                         let node = graph.iter().find(|node| node.task.id == group.name);
@@ -1349,6 +1356,9 @@ impl Workers {
         if let Some(group) = &task.group {
             group.check(id, &self.0.context)?;
         }
+        if task.aside {
+            return Err("Ask this side question again in chat.".into());
+        }
         let again = self.delegate_scoped(
             task.role.name(),
             &task.brief,
@@ -1476,152 +1486,21 @@ impl Workers {
 
 type Tagged = Arc<dyn Fn(ThreadEvent) + Send + Sync>;
 
-/// The worker's first prompt: the beta's rules for every worker and for its role, then the
-/// brief, so the rules reach any provider.
-fn worker_prompt(work_skill: &Path, role: Role, brief: &str, asks: bool) -> Result<String, String> {
-    let read = |relative: &str| {
-        mcp::read_playbook(work_skill, relative)
-            .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))
-    };
-    let rules = read("worker.md")?;
-    let mut role_rules = read(&format!("workers/{}.md", role.name()))?;
-    if role == Role::Reviewer {
-        role_rules.push_str("\nStart each finding on its own line with P1 for high priority, P2 for a required correction, or P3 for optional polish. End with CHANGES_REQUESTED for any P1 or P2, otherwise APPROVED. When a review cannot run, explain why and end with INCONCLUSIVE.");
-    }
-    // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
-    let asking = if asks {
-        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
-    } else {
-        ""
-    };
-    Ok(format!(
-        "You are a {} worker in a Harness thread. Files the rules name under skills/work/ are read with the read_playbook tool of the MCP server named {}.{asking}\n\n{rules}\n\n{role_rules}\n\nYour brief follows.\n\n{brief}",
-        role.name(),
-        mcp::SERVER_NAME
-    ))
-}
+mod brief;
+use brief::worker_prompt;
+mod aside;
 
 mod options;
 pub use options::select_options;
 pub(crate) use options::{choose_option, confirm_model};
 mod reserve;
 
-/// The worker's streamed updates, joined into messages for the ledger. The last message is the
-/// report.
-struct Transcript {
-    record: Tagged,
-    text: String,
-    thought: bool,
-    last: String,
-}
-
-impl Transcript {
-    fn new(record: Tagged) -> Self {
-        Self {
-            record,
-            text: String::new(),
-            thought: false,
-            last: String::new(),
-        }
-    }
-
-    fn flush(&mut self) {
-        if self.text.is_empty() {
-            return;
-        }
-        let text = std::mem::take(&mut self.text);
-        if self.thought {
-            (self.record)(ThreadEvent::AgentThought { text });
-        } else {
-            self.last = text.clone();
-            (self.record)(ThreadEvent::AgentMessage { text });
-        }
-    }
-
-    fn chunk(&mut self, thought: bool, text: &str) {
-        if thought != self.thought {
-            self.flush();
-            self.thought = thought;
-        }
-        self.text.push_str(text);
-    }
-
-    fn take(&mut self, update: acp::SessionUpdate) {
-        let text_of = |block: &acp::ContentBlock| match block {
-            acp::ContentBlock::Text(text) => Some(text.text.clone()),
-            _ => None,
-        };
-        match update {
-            acp::SessionUpdate::AgentMessageChunk(chunk) => {
-                if let Some(text) = text_of(&chunk.content) {
-                    self.chunk(false, &text);
-                }
-            }
-            acp::SessionUpdate::AgentThoughtChunk(chunk) => {
-                if let Some(text) = text_of(&chunk.content) {
-                    self.chunk(true, &text);
-                }
-            }
-            acp::SessionUpdate::ToolCall(call) => {
-                self.flush();
-                (self.record)(ThreadEvent::ToolCall {
-                    id: call.tool_call_id.0.to_string(),
-                    diffs: crate::media::diffs_of(&call.content, None),
-                    title: call.title,
-                    kind: plain(&call.kind),
-                    status: plain(&call.status),
-                });
-            }
-            acp::SessionUpdate::ToolCallUpdate(update) => {
-                self.flush();
-                (self.record)(ThreadEvent::ToolCallUpdate {
-                    id: update.tool_call_id.0.to_string(),
-                    status: update.fields.status.as_ref().map(plain),
-                    diffs: update
-                        .fields
-                        .content
-                        .as_deref()
-                        .map(|content| crate::media::diffs_of(content, None))
-                        .unwrap_or_default(),
-                    title: update.fields.title,
-                });
-            }
-            acp::SessionUpdate::Plan(plan) => {
-                self.flush();
-                (self.record)(ThreadEvent::Plan {
-                    plan_revision: None,
-                    statuses: plan
-                        .entries
-                        .iter()
-                        .map(|entry| plain(&entry.status))
-                        .collect(),
-                    entries: plan
-                        .entries
-                        .into_iter()
-                        .map(|entry| entry.content)
-                        .collect(),
-                });
-            }
-            _ => {}
-        }
-    }
-
-    fn last_message(&mut self) -> String {
-        self.flush();
-        std::mem::take(&mut self.last)
-    }
-}
-
-/// An enum's wire name, such as `edit` for a tool kind.
-fn plain<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
+mod transcript;
+use transcript::Transcript;
 
 /// Spec 37 and 38: what a worker may change and run.
 struct WorkerGate {
+    aside: bool,
     role: Role,
     evidence: PathBuf,
     /// Where the worker works: a builder's worktree, else the project.
@@ -1653,6 +1532,7 @@ impl WorkerGate {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             role,
+            aside: false,
             evidence: real(&project.join(EVIDENCE)),
             cwd: real(cwd),
             refuse,
@@ -1729,6 +1609,21 @@ impl Gate for WorkerGate {
             GateRequest::Permission(request) => {
                 let fields = &request.tool_call.fields;
                 match fields.kind {
+                    _ if self.aside
+                        && !matches!(
+                            fields.kind,
+                            Some(acp::ToolKind::Read | acp::ToolKind::Search)
+                        ) =>
+                    {
+                        self.decide(
+                            "side-question",
+                            "permission",
+                            Some(
+                                "Only reading and searching are allowed for a side question."
+                                    .into(),
+                            ),
+                        )
+                    }
                     Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
                         let paths: Vec<PathBuf> = fields
                             .locations
@@ -1881,6 +1776,7 @@ mod tests {
             worktree: None,
             accepted: false,
             task: Task {
+                aside: false,
                 plan_revision: None,
                 role,
                 brief: "b".into(),

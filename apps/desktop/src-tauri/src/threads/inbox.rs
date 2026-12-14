@@ -253,6 +253,15 @@ pub async fn send_message(
     }
     if night.is_none() && attachments.is_empty() {
         controls.workers.set_aside(&message);
+        if controls.active()
+            && !other.unwrap_or(false)
+            && controls
+                .workers
+                .answer_aside(&message, &controls.hub.state())?
+                .is_some()
+        {
+            return Ok(());
+        }
     }
     if controls.busy() {
         let policy = controls.waiting_policy(night.as_ref());

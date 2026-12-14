@@ -103,3 +103,10 @@ pub(crate) async fn choose_option(
         Err(_) => (Some(current), false, None),
     }
 }
+
+pub(super) fn restricted_models(settings: &Settings, provider: &str) -> bool {
+    settings
+        .pickers
+        .get(provider)
+        .is_some_and(|picker| !picker.models.is_empty())
+}

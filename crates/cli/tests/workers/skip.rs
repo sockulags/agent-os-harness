@@ -109,7 +109,10 @@ async fn skipping_a_named_builder_preserves_its_files_and_only_stops_that_task()
     assert!(workers.set_aside("Skippa exporten?").is_empty());
     assert!(workers.set_aside("Kan vi skippa exporten").is_empty());
     assert!(workers.set_aside("Skippa inte exporten").is_empty());
-    assert_eq!(workers.set_aside("Skippa exporten."), [a.clone()]);
+    assert_eq!(
+        workers.set_aside("Skippa exporten."),
+        std::slice::from_ref(&a)
+    );
     let rows = workers.wait(&[a]).await;
     assert_eq!(rows[0].as_ref().unwrap().state, WorkerState::Stopped);
     assert!(
@@ -124,4 +127,57 @@ async fn skipping_a_named_builder_preserves_its_files_and_only_stops_that_task()
     workers.run_ended();
     assert_eq!(std::fs::read_to_string(path).unwrap(), "unfinished");
     assert!(!world.project.join("export.txt").exists());
+}
+
+#[tokio::test]
+async fn side_answer_stays_in_chat_while_builder_continues() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    let workers = session.workers();
+    let builder = workers.delegate("builder", "wait").unwrap();
+    let before = session.hub().state();
+    let id = workers
+        .answer_aside("Sidofråga: varför?", &before)
+        .unwrap()
+        .unwrap();
+    let answer = workers.wait(std::slice::from_ref(&id)).await;
+    let row = answer[0].as_ref().unwrap();
+    assert_eq!(row.state, WorkerState::Done);
+    assert!(workers.restart(&id, None).is_err());
+    let saved = harness_core::session::stored_view(&deps, &session.id()).unwrap();
+    assert!(saved.items.iter().any(|item| matches!(item,harness_contracts::ThreadItem::Aside{worker,answer:Some(_),..} if worker==&id)));
+    assert_eq!(session.hub().state().plan_revision, before.plan_revision);
+    assert!(
+        workers
+            .all()
+            .iter()
+            .any(|w| w.id == builder.id && !w.state.finished())
+    );
+    workers.stop_all().await.unwrap();
+}
+
+#[tokio::test]
+async fn quota_refusal_for_an_aside_keeps_the_main_assignment_active() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
+        .await
+        .unwrap();
+    let workers = session.workers();
+    workers.set_quota_reserve(10);
+    let id = workers
+        .answer_aside("Side question: why?", &session.hub().state())
+        .unwrap()
+        .unwrap();
+    let result = workers.wait(&[id]).await;
+    assert_eq!(result[0].as_ref().unwrap().state, WorkerState::Failed);
+    assert!(!session.hub().on_hold());
 }

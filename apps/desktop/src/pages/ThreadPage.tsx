@@ -1,3 +1,4 @@
+import { MessageTools } from "./MessageTools";
 import { loadFiles, saveFiles } from "./composeState";
 import { useReadingPosition } from "./useReadingPosition";
 import { LiveWords } from "./LiveWords";
@@ -9,7 +10,7 @@ import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
+import { Bookmarks, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -19,7 +20,7 @@ import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconArrowDown, IconArrowUp, IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 
 import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
@@ -219,43 +220,6 @@ interface ItemProps {
   onUndo?: Props["onUndoSetting"];
 }
 
-/** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in Lucas's own zone. */
-function clockTime(at: string): string | null {
-  const when = new Date(at);
-  if (!at || Number.isNaN(when.getTime())) return null;
-  const time = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
-}
-
-/** Spec 69: a message's time and a copy button, shown while the pointer is on the message. */
-function MessageTools({ text, at, className, onEdit, author }: { text: string; at: string; className?: string; onEdit?(): void; author: "user" | "agent" }) {
-  const [copied, setCopied] = useState(false);
-  const time = clockTime(at);
-  return (
-    <div className={cn("flex h-6 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
-      {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
-      <MessageBookmark author={author} at={at} text={text} />
-      {onEdit && (
-        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>
-          <IconPencil />
-        </Button>
-      )}
-      {text && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
-          aria-label={copied ? "Copied" : "Copy message"}
-          onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}
-          onMouseLeave={() => setCopied(false)}
-        >
-          {copied ? <IconCheck /> : <IconCopy />}
-        </Button>
-      )}
-    </div>
-  );
-}
-
 type CardItem = Extract<ThreadItem, { type: "card" }>;
 type Reply = { text: string; deferred: boolean };
 
@@ -451,6 +415,14 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
 
 function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   switch (item.type) {
+    case "aside":
+      return (
+        <div className="flex flex-col gap-3 text-[15px]" data-thread-entry="result" data-thread-at={item.at}>
+          <div className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2.5 whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.question}</div>
+          {item.answer === null ? <span role="status" className="text-sm text-muted-foreground">Reading…</span>
+            : <Markdown text={item.answer || "No answer returned."} />}
+        </div>
+      );
     case "user": {
       const bubble = item.text && (
         <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.text}</div>
