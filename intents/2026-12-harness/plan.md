@@ -1077,3 +1077,9 @@ Ground truth: temporary repositories with multiple remotes, detached branches, U
 Reuse unchanged conversation rows while editing a draft. Keep new replies, bookmarks, editing and attachments live.
 
 Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.
+
+### U111 Keep the window responsive during agent activity
+
+Keep streaming updates local to the running turn. Reuse unchanged conversation rows across snapshots. Bound overlapping reads, keep the latest changes visible and read the sidebar off the window thread.
+
+Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.

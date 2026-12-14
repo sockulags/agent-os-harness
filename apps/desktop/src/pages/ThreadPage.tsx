@@ -1,15 +1,15 @@
 import { MessageTools } from "./MessageTools";
 import { loadFiles, saveFiles } from "./composeState";
 import { useReadingPosition } from "./useReadingPosition";
-import { LiveWords } from "./LiveWords";
+import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
-import { Working, elapsed } from "./Working";
+import { elapsed } from "./Working";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
-import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, ThreadNavigation, appendDraft, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -53,7 +53,7 @@ import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
 interface Props {
-  projectApi?: ProjectApi;
+  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive">>;
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
@@ -210,6 +210,8 @@ function settingValue(json: string | null): string {
   if (json === null) return "unset";
   return short(json.startsWith('"') ? (JSON.parse(json) as string) : json, 60);
 }
+
+const HistoryItem = memo(Item);
 
 interface ItemProps {
   item: ThreadItem;
@@ -727,7 +729,7 @@ export function ThreadPage({
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
   const history = useMemo(() => view.items.map((item, index) => (
-    <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+    <HistoryItem key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
   )), [view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (texts: string[]) => {
     const back = texts.filter(Boolean);
@@ -854,14 +856,12 @@ export function ThreadPage({
                   Run again in a new thread
                 </Button>
               )}
-              {view.turnRunning && view.live && <LiveWords live={view.live} />}
-              {view.turnRunning && <div className="flex items-center gap-1">
-                <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />
+              {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive}>
                 {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
                   aria-expanded={details && !pinned} onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
                   {details && !pinned ? "Hide details" : "Details"}
                 </Button>}
-              </div>}
+              </RunningTurn>}
               {view.repeatedFailure && !held && (
                 <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
                   <span className="min-w-0 flex-auto basis-48 wrap-anywhere">
