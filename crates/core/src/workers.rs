@@ -106,8 +106,10 @@ pub struct WorkerContext {
 
 type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
 
+mod capacity;
+
 struct Entry {
-    admitted: bool,
+    slot: Option<capacity::Slot>,
     status: WorkerStatus,
     live: Option<(Arc<AgentConnection>, acp::SessionId)>,
     /// The worker's agent process from its start to its end, for the resources page.
@@ -624,7 +626,7 @@ impl Workers {
         self.table().insert(
             id.clone(),
             Entry {
-                admitted: false,
+                slot: None,
                 status: status.clone(),
                 live: None,
                 process: None,
@@ -688,29 +690,6 @@ impl Workers {
         Ok(limit)
     }
 
-    async fn admit(&self, id: &str, role: Role) -> Result<crate::settings::WorkerSettings, String> {
-        let _turn = self.0.admission.lock().await;
-        loop {
-            let changed = self.0.changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            let occupied = self.table().values().filter(|entry| entry.admitted).count();
-            let context = &self.0.context;
-            let current =
-                crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
-            let limit = Self::worker_limit(&current.settings)?;
-            if occupied < limit {
-                let mut table = self.table();
-                let entry = table
-                    .get_mut(id)
-                    .ok_or_else(|| format!("no worker `{id}` in this run"))?;
-                entry.admitted = true;
-                return Ok(current);
-            }
-            changed.await;
-        }
-    }
-
     pub(crate) fn effective_settings(&self) -> Result<Settings, String> {
         let context = &self.0.context;
         crate::settings::load_for_project(&context.global_settings, Some(&context.project))
@@ -753,7 +732,7 @@ impl Workers {
                             .take()
                             .unwrap_or_else(|| "stopped by the main agent or Lucas".into());
                     }
-                    entry.admitted = false;
+                    entry.slot = None;
                     entry.status.state = state;
                     entry.status.report = Some(report.clone());
                     entry.live = None;
@@ -1970,7 +1949,7 @@ mod tests {
 
     fn test_entry(id: &str, role: Role, state: WorkerState) -> Entry {
         Entry {
-            admitted: false,
+            slot: None,
             status: WorkerStatus {
                 routing_reason: None,
                 id: id.into(),
@@ -2034,13 +2013,13 @@ mod tests {
             _ = &mut waiting => panic!("reader started while w2 occupied the only slot"),
             () = std::future::ready(()) => {}
         }
-        assert!(!workers.table()["w3"].admitted);
+        assert!(workers.table()["w3"].slot.is_none());
         workers.finish_now("w2", WorkerState::Done, String::new());
         tokio::time::timeout(Duration::from_secs(5), waiting)
             .await
             .unwrap()
             .unwrap();
-        assert!(workers.table()["w3"].admitted);
+        assert!(workers.table()["w3"].slot.is_some());
     }
 
     #[tokio::test]

@@ -1215,7 +1215,7 @@ impl RolesSettings {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkersSettings {
-    /// Workers running at once; more wait in a queue.
+    /// Global worker capacity. Project settings may further limit a thread.
     #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
     /// Longest wait inside one `wait_workers` call. Below the shortest provider tool timeout.
@@ -1228,7 +1228,7 @@ pub struct WorkersSettings {
 }
 
 fn default_max_parallel() -> u32 {
-    2
+    4
 }
 
 fn default_wait_seconds() -> u64 {

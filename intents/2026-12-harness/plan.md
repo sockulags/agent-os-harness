@@ -917,3 +917,9 @@ Answer questions without a run. Refresh idle chat baselines before a new message
 Continue a current partially completed plan only on actual progress and within the
 follow-up budget. Never continue paused, blocked or unapproved work.
 Ground truth: scripted conversation and plan progression tests plus repository checks.
+
+### U83 Share worker capacity across threads
+
+Default to four active workers across projects using the same Harness home.
+Honor smaller project limits and release capacity on cancellation and termination.
+Ground truth: competing admissions across independent pools and repository checks.

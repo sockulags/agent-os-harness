@@ -21,6 +21,6 @@
   "crates/core/src/sidebar.rs": 566,
   "crates/core/src/versions.rs": 744,
   "crates/core/src/view.rs": 1886,
-  "crates/core/src/workers.rs": 2067,
+  "crates/core/src/workers.rs": 2046,
   "crates/core/src/worktree.rs": 641
 }
