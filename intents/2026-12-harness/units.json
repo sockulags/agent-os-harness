@@ -104,5 +104,6 @@
   ["U106", "Remember merges and surface active issue assignments"],
   ["U107", "Collect late builder results across turns"],
   ["U108", "Resolve GitHub from the project remote"],
-  ["U109", "Keep typing responsive in long threads"]
+  ["U109", "Keep typing responsive in long threads"],
+  ["U125", "Keep approval actions reachable beside Latest"]
 ]

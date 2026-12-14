@@ -920,7 +920,7 @@ export function ThreadPage({
               <Button
                 variant="secondary"
                 size="xs"
-                className={cn("absolute -top-9 left-1/2 z-10 -translate-x-1/2 rounded-full shadow-sm", RAISED)}
+                className={cn("mx-auto mb-2 flex w-fit rounded-full shadow-sm", RAISED)}
                 onClick={toBottom}
               >
                 <IconArrowDown data-icon="inline-start" />

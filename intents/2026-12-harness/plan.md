@@ -1077,3 +1077,9 @@ Ground truth: temporary repositories with multiple remotes, detached branches, U
 Reuse unchanged conversation rows while editing a draft. Keep new replies, bookmarks, editing and attachments live.
 
 Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.
+
+### U125 Keep approval actions reachable beside Latest
+
+Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
+
+At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
