@@ -1083,3 +1083,9 @@ Ground truth: change a draft without reading an existing reply again, append a r
 Keep streaming updates local to the running turn. Reuse unchanged conversation rows across snapshots. Bound overlapping reads, keep the latest changes visible and read the sidebar off the window thread.
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
+
+### U112 Keep local Rust builds small across worktrees
+
+Limit debug information and incremental files for local development and tests. Retain the release profile, keep the target directory isolated, and allow explicit debugging overrides.
+
+Ground truth: compare clean Clippy and test compilation output sizes with the old settings. Verify a repeated unchanged build reuses outputs and run the complete repository checks.

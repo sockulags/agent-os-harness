@@ -1,3 +1,8 @@
 [env]
 # ts-rs writes the UI's types from crates/contracts here when the contracts tests run.
 TS_RS_EXPORT_DIR = { value = "apps/desktop/src/contracts", relative = true }
+
+# Each worktree has its own build directory. Keep local check and test output small.
+[profile.dev]
+debug = 0
+incremental = false
