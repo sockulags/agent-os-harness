@@ -5,9 +5,17 @@ import { GitView } from "./pages/GitView";
 import type { ProjectPull } from "./contracts/ProjectPull";
 
 const pull: ProjectPull = {
-  head: "a".repeat(40), title: "Handle a paused thread", base: "main", branch: "topic",
-  body: "Preserve the draft", blocked: null, dependsOn: null, fork: false, number: 7,
-  issues: [4], checks: ["Windows · SUCCESS"],
+  head: "a".repeat(40),
+  title: "Handle a paused thread",
+  base: "main",
+  branch: "topic",
+  body: "Preserve the draft",
+  blocked: null,
+  dependsOn: null,
+  fork: false,
+  number: 7,
+  issues: [4],
+  checks: ["Windows · SUCCESS"],
 };
 
 afterEach(() => {
@@ -16,19 +24,41 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open() {
-  const data = { repository: "team/project", branch: "topic", pulls: [pull] };
+async function open(row: ProjectPull = pull) {
+  const data = { repository: "team/project", branch: "topic", pulls: [row] };
   const gitProject = vi.fn(async () => data);
   const gitMerge = vi.fn(async () => {});
   const gitDiff = vi.fn(async () => "diff --git a/file b/file\n@@ -1 +1 @@\n-old\n+new");
-  const gitIssue = vi.fn(async () => ({ number: 4, title: "Typing", body: "A draft disappears", comments: ["Lucas · Example"] }));
+  const gitIssue = vi.fn(async () => ({
+    number: 4,
+    title: "Typing",
+    body: "A draft disappears",
+    comments: ["Lucas · Example"],
+  }));
   const send = vi.fn(async () => true);
   const prepare = vi.fn();
   const api = { gitProject, gitMerge, gitDiff, gitIssue };
   const { meta } = SAMPLE_THREAD;
-  render(<GitView api={api} send={send} prepare={prepare} src={p => p}
-    view={{...SAMPLE_THREAD, items: [{ type: "agent", text: "clip", at: "", diffs: [], media: [{ folder: null, total: 1,
-      files: [{ path: "demo.mp4", kind: "video", bytes: 42 }] }] }] }} />);
+  render(
+    <GitView
+      api={api}
+      send={send}
+      prepare={prepare}
+      src={(p) => p}
+      view={{
+        ...SAMPLE_THREAD,
+        items: [
+          {
+            type: "agent",
+            text: "clip",
+            at: "",
+            diffs: [],
+            media: [{ folder: null, total: 1, files: [{ path: "demo.mp4", kind: "video", bytes: 42 }] }],
+          },
+        ],
+      }}
+    />,
+  );
   expect(gitProject).not.toHaveBeenCalled();
   fireEvent.click(screen.getByLabelText("Project Git"));
   fireEvent.click(await screen.findByText(pull.title));
@@ -40,7 +70,12 @@ it("only merges the displayed head and moves the result to history", async () =>
   expect(gitMerge).not.toHaveBeenCalled();
   gitProject.mockResolvedValue({ ...data, pulls: [] });
   fireEvent.click(screen.getByText("Merge into main"));
-  expect(gitMerge).toHaveBeenCalledWith(meta.id, { number: 7, head: pull.head, base: "main", repository: "team/project" });
+  expect(gitMerge).toHaveBeenCalledWith(meta.id, {
+    number: 7,
+    head: pull.head,
+    base: "main",
+    repository: "team/project",
+  });
   expect(await screen.findByText("Merged here")).toBeTruthy();
 });
 
@@ -95,4 +130,13 @@ it("a refresh after viewing a PR requires a new review even without a saved appr
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Earlier evidence is outdated/);
   expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("warns about outdated local evidence without overruling GitHub", async () => {
+  await open({
+    ...pull,
+    verification: { current: false, revision: "b".repeat(40), files: [], claims: ["Draft saved"] },
+  });
+  expect(screen.getByText("Local evidence is not current for this revision.")).toBeTruthy();
+  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(false);
 });

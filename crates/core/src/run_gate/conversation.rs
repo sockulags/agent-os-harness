@@ -132,6 +132,8 @@ impl RunGate {
                 let events =
                     if begun && can_finish && (!self.unfinished_plan() || self.state.ending) {
                         self.state.verified = verified.then_some(true);
+                        self.state.report_digest =
+                            crate::proof::capture(&self.project, &self.state);
                         self.finish()
                     } else {
                         Vec::new()
@@ -152,4 +154,34 @@ impl RunGate {
             }
         }
     }
+}
+
+pub(super) fn current_artifact(
+    folder: &Path,
+    path: &str,
+    newest: u64,
+    written: u64,
+    baseline: bool,
+) -> bool {
+    let file = folder.join(path);
+    Path::new(path)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+        && real(&file).starts_with(real(folder))
+        && std::fs::metadata(&file).is_ok_and(|info| info.is_file() && info.len() > 0)
+        && mtime_ms(&file).is_some_and(|time| time <= written && (baseline || time >= newest))
+}
+
+#[test]
+fn recording_must_fall_between_latest_change_and_summary() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("demo.mp4");
+    std::fs::write(&file, "frame").unwrap();
+    let time = mtime_ms(&file).unwrap();
+    let valid = |after, before| current_artifact(dir.path(), "demo.mp4", after, before, false);
+    assert!(valid(time, time));
+    assert!(!valid(time + 1, time + 2));
+    assert!(!valid(0, time - 1));
+    std::fs::write(file, "").unwrap();
+    assert!(!valid(0, u64::MAX));
 }

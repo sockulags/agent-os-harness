@@ -7,7 +7,7 @@ import type { RunPhase } from "./RunPhase";
 /**
  * The gate's state for one thread. It is saved with the thread so a restart continues it.
  */
-export type RunState = { progress?: PlanProgress, decisions?: Array<RunDecision>, interrupted?: boolean, verified?: boolean, blocked?: RunBlock, reviewStamp?: string, 
+export type RunState = { reportDigest?: string, progress?: PlanProgress, decisions?: Array<RunDecision>, interrupted?: boolean, verified?: boolean, blocked?: RunBlock, reviewStamp?: string, 
 /**
  * A user hold survives process restarts and is separate from the pause playbook.
  */

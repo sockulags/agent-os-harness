@@ -16,6 +16,7 @@ pub const SCHEME: &str = "media";
 /// The paths the webview may load or open.
 #[derive(Default)]
 pub struct Allowed {
+    proof: Mutex<(String, HashSet<PathBuf>)>,
     shown: Mutex<HashSet<PathBuf>>,
     attached: Mutex<HashSet<PathBuf>>,
 }
@@ -27,7 +28,41 @@ impl Allowed {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    pub(crate) fn allow_proof<'a>(&self, id: &str, files: impl Iterator<Item = &'a MediaFile>) {
+        let mut current = self
+            .proof
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if current.0 == id {
+            current.1 = files.map(|file| PathBuf::from(&file.path)).collect();
+        }
+    }
+
+    fn playable(&self, path: &str) -> Result<PathBuf, String> {
+        self.check(path).or_else(|error| {
+            let path = PathBuf::from(path);
+            let current = self
+                .proof
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if current.1.contains(&path) && path.canonicalize().ok().as_ref() == Some(&path) {
+                return Ok(path);
+            }
+            Err(error)
+        })
+    }
+
     pub fn allow_view(&self, view: &ThreadView) {
+        {
+            let mut current = self
+                .proof
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if current.0 != view.meta.id {
+                current.0.clone_from(&view.meta.id);
+                current.1.clear();
+            }
+        }
         let mut paths = self.paths();
         paths.clear();
         let mut stack: Vec<&ThreadItem> = view.items.iter().collect();
@@ -115,14 +150,17 @@ pub fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>>
     let Some(path) = percent_decode(request.uri().path().trim_start_matches('/')) else {
         return status(StatusCode::BAD_REQUEST, "not a path");
     };
-    let path = match allowed.check(&path) {
+    let path = match allowed.playable(&path) {
         Ok(path) => path,
         Err(reason) => return status(StatusCode::FORBIDDEN, &reason),
     };
-    let Ok(bytes) = std::fs::read(&path) else {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut file) = std::fs::File::open(&path) else {
         return status(StatusCode::NOT_FOUND, "the file is gone");
     };
-    let length = bytes.len() as u64;
+    let Ok(length) = file.metadata().map(|m| m.len()) else {
+        return status(StatusCode::NOT_FOUND, "the file is gone");
+    };
     let mime = harness_core::media::mime_of(&path);
     let mut builder = Response::builder()
         .header(header::CONTENT_TYPE, mime)
@@ -150,17 +188,22 @@ pub fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>>
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| range(value, length));
+    let (offset, size) = wanted.map_or((0, length), |(start, end)| (start, end - start + 1));
+    let mut bytes = Vec::new();
+    if file.seek(SeekFrom::Start(offset)).is_err()
+        || file.take(size).read_to_end(&mut bytes).is_err()
+        || bytes.len() as u64 != size
+    {
+        return status(StatusCode::NOT_FOUND, "file changed during playback");
+    }
     let response = match wanted {
-        Some((start, end)) => {
-            let (from, to) = (start as usize, end as usize + 1);
-            builder
-                .status(StatusCode::PARTIAL_CONTENT)
-                .header(
-                    header::CONTENT_RANGE,
-                    format!("bytes {start}-{end}/{length}"),
-                )
-                .body(bytes[from..to].to_vec())
-        }
+        Some((start, end)) => builder
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(
+                header::CONTENT_RANGE,
+                format!("bytes {start}-{end}/{length}"),
+            )
+            .body(bytes),
         None => builder.status(StatusCode::OK).body(bytes),
     };
     response.unwrap_or_default()

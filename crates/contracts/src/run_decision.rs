@@ -69,6 +69,9 @@ pub struct PlanProgress {
 pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub report_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub progress: Option<PlanProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

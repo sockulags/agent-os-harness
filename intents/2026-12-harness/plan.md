@@ -963,3 +963,9 @@ Ground truth: scripted busy load, handover and pause tests plus repository check
 Recognize a night request and optionally a local stop time. Pause the thread on expiry.
 Prevent idle sleep only during requested work with adequate mains power. Release on completion.
 Ground truth: deterministic request, cutoff and power tests plus repository checks.
+
+### U91 Match local verification to the reviewed revision
+
+Keep the reviewed Git stamp and local media from the active verified report.
+Label records from a different revision or working diff as outdated. Files stay local.
+Ground truth: report, file replacement, branch and UI tests plus repository checks.

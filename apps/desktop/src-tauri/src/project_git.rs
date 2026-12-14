@@ -123,6 +123,7 @@ fn parse_pull(value: &Value) -> Result<ProjectPull> {
     }
     Ok(ProjectPull {
         number,
+        verification: None,
         fork: value["isCrossRepository"] != false,
         title: text(value, "title").into(),
         body: text(value, "body").into(),
@@ -181,10 +182,16 @@ fn ordered(values: &[Value]) -> Result<Vec<ProjectPull>> {
 }
 
 #[tauri::command]
-pub async fn git_project(threads: Shared<'_>, id: String) -> Result<ProjectGit> {
-    project(threads, id, |repository, path| {
+pub async fn git_project(
+    threads: Shared<'_>,
+    allowed: State<'_, crate::media::Allowed>,
+    id: String,
+) -> Result<ProjectGit> {
+    let store = threads.deps().store();
+    let thread = id.clone();
+    let data = project(threads, id.clone(), move |repository, path| {
         let mut cmd = Command::new("git");
-        cmd.current_dir(path).args(["branch", "--show-current"]);
+        cmd.current_dir(&path).args(["branch", "--show-current"]);
         let branch = output(cmd)?.trim().to_string();
         // The CLI defaults to the latest thirty. Omitting parents would change merge order.
         let (owner, name) = repository.split_once('/').ok_or("Missing repository")?;
@@ -198,14 +205,26 @@ pub async fn git_project(threads: Shared<'_>, id: String) -> Result<ProjectGit> 
             &repository,
             &["pr", "list", "--state", "open", "--limit", &limit.to_string(), "--json", FIELDS],
         )?;
-        let pulls = ordered(data.as_array().ok_or("Expected pull requests")?)?;
+        let mut pulls = ordered(data.as_array().ok_or("Expected pull requests")?)?;
+        if let Some(row) = pulls.iter_mut().find(|row| row.branch == branch && !row.fork)
+            && let Some(state) = store.run_state(&thread).map_err(|e| e.to_string())? {
+            row.verification = harness_core::proof::for_review(&path, &state, &row.head);
+        }
         Ok(ProjectGit {
             repository,
             branch,
             pulls,
         })
     })
-    .await
+    .await?;
+    allowed.allow_proof(
+        &id,
+        data.pulls
+            .iter()
+            .filter_map(|row| row.verification.as_ref())
+            .flat_map(|proof| proof.files.iter()),
+    );
+    Ok(data)
 }
 
 #[tauri::command]

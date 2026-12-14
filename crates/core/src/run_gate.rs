@@ -27,6 +27,7 @@ use crate::mcp::{self, ToolFuture, ToolHandler, ToolOutcome};
 pub const EVIDENCE: &str = ".agent-os/evidence";
 
 mod conversation;
+use conversation::current_artifact;
 mod decisions;
 mod status;
 pub(crate) use decisions::closing;
@@ -1029,6 +1030,11 @@ impl RunGate {
         let data: Value = serde_json::from_str(&report)
             .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
         self.check_revision(&data, &summary)?;
+        if let Some(video) = data["video"]["file"].as_str()
+            && !current_artifact(&folder, video, newest, written, false)
+        {
+            return Err("The video needs to be a current, nonempty file captured inside this run before writing the summary.".into());
+        }
         let claims = data["claims"]
             .as_array()
             .filter(|claims| !claims.is_empty())
@@ -1054,16 +1060,8 @@ impl RunGate {
                 let mut found = false;
                 for kind in ["image", "text"] {
                     if let Some(path) = claim[side][kind].as_str() {
-                        let file = folder.join(path);
-                        let valid = Path::new(path)
-                            .components()
-                            .all(|part| matches!(part, Component::Normal(_)))
-                            && real(&file).starts_with(real(&folder))
-                            && std::fs::metadata(&file)
-                                .is_ok_and(|info| info.is_file() && info.len() > 0)
-                            && mtime_ms(&file).is_some_and(|time| {
-                                time <= written && (side == "baseline" || time >= newest)
-                            });
+                        let valid =
+                            current_artifact(&folder, path, newest, written, side == "baseline");
                         if !valid {
                             return Err(format!(
                                 "Claim {number} needs a current, nonempty {side} artifact inside this run. Capture the treatment after the edit and before writing the summary."

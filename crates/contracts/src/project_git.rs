@@ -4,6 +4,9 @@ use super::*;
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPull {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub verification: Option<LocalVerification>,
     pub number: u32,
     pub title: String,
     pub base: String,
@@ -44,4 +47,14 @@ pub struct ReviewedPull {
     pub number: u32,
     pub head: String,
     pub base: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalVerification {
+    pub revision: String,
+    pub current: bool,
+    pub files: Vec<MediaFile>,
+    pub claims: Vec<String>,
 }

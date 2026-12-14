@@ -1,0 +1,300 @@
+import { read, write as save } from "./localDraft";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { ProjectGit } from "@/contracts/ProjectGit";
+import type { ProjectPull } from "@/contracts/ProjectPull";
+import type { GitViewProps as Props } from "./GitView";
+
+const note = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+type PullProps = Props & {
+  data: ProjectGit;
+  pull: ProjectPull;
+  busy: boolean;
+  loadIssue(n: number): void;
+  merged(): void;
+};
+
+export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send }: PullProps) {
+  const { repository } = data;
+  const { id } = view.meta;
+  const { number, base, head } = pull;
+  const reviewed = { number, base, head, repository };
+  const key = "harness:review:" + repository + ":" + number;
+  const version = head + ":" + base;
+  const [original, setOriginal] = useState(() => read(key + ":origin"));
+  const staleDraft = Boolean(original && original !== version);
+  const [last, setLast] = useState(() => read(key));
+  const [draft, setDraft] = useState(() => read(key + ":draft"));
+  const [compare, setCompare] = useState<string>();
+  const [diff, setDiff] = useState<string>();
+  const [pending, setPending] = useState("");
+  const [error, setError] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const prior = last || read(key + ":seen");
+  const changed = Boolean(prior && prior !== version);
+  const local = data.branch === pull.branch && !pull.fork;
+  const files =
+    pull.verification?.files ??
+    (local
+      ? view.items
+          .flatMap((item) => (item.type === "turn" ? item.items : [item]))
+          .flatMap((item) => (item.type === "agent" ? item.media.flatMap((group) => group.files) : []))
+          .filter((file) => file.kind === "video" || file.kind === "image")
+      : []);
+  function write(text: string) {
+    setDraft(text);
+    save(key + ":draft", text);
+    save(key + ":origin", text ? version : "");
+    setOriginal(text ? version : "");
+  }
+  function comment(where: string) {
+    if (pending || staleDraft) return;
+    write([draft, head.slice(0, 8) + " · " + where + " "].filter(Boolean).join("\n"));
+    editor.current?.focus();
+  }
+  async function act(action: string, fn: () => Promise<void>) {
+    if (pending) return;
+    setPending(action);
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError(note(e));
+    } finally {
+      setPending("");
+    }
+  }
+  return (
+    <details className="border-b py-1">
+      <summary
+        className="cursor-pointer py-3"
+        onClick={() => {
+          if (!read(key + ":seen")) save(key + ":seen", version);
+        }}
+      >
+        <span className="mr-2 text-muted-foreground">#{number}</span>
+        <strong className="font-medium">{pull.title}</strong>
+        <span className="ml-3 text-xs text-muted-foreground">
+          {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready")}
+        </span>
+      </summary>
+      <section className="space-y-4 pb-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <code>
+            {pull.branch} → {base} · {head.slice(0, 8)}
+          </code>
+          {pull.issues.map((n) => (
+            <Button key={n} size="sm" variant="outline" onClick={() => loadIssue(n)}>
+              Issue #{n}
+            </Button>
+          ))}
+        </div>
+        {changed && (
+          <div role="status">
+            Updated since {prior.slice(0, 8)} → {prior.slice(41)}. Earlier evidence is outdated.
+            {last && last.slice(41) === base && api.gitCompare && (
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={Boolean(pending)}
+                onClick={() =>
+                  void act("compare", async () => setCompare(await api.gitCompare!(id, reviewed, last.slice(0, 40))))
+                }
+              >
+                Changes since review
+              </Button>
+            )}
+            {compare && <Patch text={compare} comment={comment} />}
+          </div>
+        )}
+        {pull.blocked && pull.dependsOn && <p>{pull.blocked}</p>}
+        <p className="whitespace-pre-wrap">{pull.body}</p>
+        {pull.checks.length > 0 && (
+          <details>
+            <summary>Checks ({pull.checks.length})</summary>
+            {pull.checks.map((check, i) => (
+              <p key={i}>{check}</p>
+            ))}
+          </details>
+        )}
+        {pull.verification && (
+          <details>
+            <summary>Local verification · {pull.verification.current ? head.slice(0, 8) : "outdated"}</summary>
+            {pull.verification.claims.map((claim, index) => (
+              <p key={index}>{claim}</p>
+            ))}
+          </details>
+        )}
+        {files.length > 0 && (
+          <details>
+            <summary>Local files ({files.length})</summary>
+            {files.map((file, i) => (
+              <div key={i} className="py-2">
+                {file.kind === "video" ? (
+                  <video className="max-h-64 max-w-full" controls preload="none" src={src(file.path)} />
+                ) : (
+                  <img
+                    className="max-h-64 max-w-full"
+                    loading="lazy"
+                    src={src(file.path)}
+                    alt={file.path.split(/[\\/]/).pop() || file.path}
+                  />
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    const player = e.currentTarget.parentElement?.querySelector("video");
+                    player?.pause();
+                    comment(
+                      (file.path.split(/[\\/]/).pop() || file.path) +
+                        (player ? " @ " + player.currentTime.toFixed(2) + "s" : ""),
+                    );
+                  }}
+                >
+                  Comment on {file.path.split(/[\\/]/).pop() || file.path}
+                </Button>
+              </div>
+            ))}
+          </details>
+        )}
+        {api.gitDiff && (
+          <details
+            onToggle={(e) => {
+              if (e.currentTarget.open && diff === undefined && !pending)
+                void act("diff", async () => setDiff(await api.gitDiff!(id, reviewed)));
+            }}
+          >
+            <summary>Diff</summary>
+            {diff !== undefined && <Patch text={diff} comment={comment} />}
+          </details>
+        )}
+        {(pull.verification ? !pull.verification.current : files.length > 0) && (
+          <p className="text-xs text-amber-700 dark:text-amber-300">
+            Local evidence is not current for this revision.
+          </p>
+        )}
+        {staleDraft && (
+          <div role="status">
+            Notes from {original.slice(0, 8)} → {original.slice(41)}.
+            <Button size="sm" variant="outline" onClick={() => write(draft)}>
+              Carry notes forward
+            </Button>
+          </div>
+        )}
+        <textarea
+          ref={editor}
+          readOnly={staleDraft}
+          aria-label="Local review draft"
+          value={draft}
+          disabled={Boolean(pending)}
+          onChange={(e) => write(e.target.value)}
+          placeholder="Review notes"
+          rows={2}
+          className="w-full rounded-lg border bg-transparent p-3"
+        />
+        {error && (
+          <p role="alert" className="text-red-500">
+            {error}
+          </p>
+        )}
+        <footer className="flex flex-wrap items-center gap-2">
+          {draft.trim() && !staleDraft && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={Boolean(pending)}
+              onClick={() =>
+                void act("send", async () => {
+                  if (
+                    await send(
+                      "Review " +
+                        repository +
+                        " #" +
+                        number +
+                        " at " +
+                        head +
+                        ". Apply explicit corrections, answer questions and verify affected work within existing permissions.\n" +
+                        draft,
+                    )
+                  )
+                    write("");
+                })
+              }
+            >
+              Send to agent
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={last === version || busy}
+            onClick={() => {
+              save(key, version);
+              save(key + ":seen", version);
+              setLast(version);
+            }}
+          >
+            Mark reviewed
+          </Button>
+          {api.gitMerge && (
+            <Button
+              size="sm"
+              className="ml-auto"
+              disabled={Boolean(pull.blocked || pending || busy || changed || staleDraft || pull.dependsOn)}
+              onClick={() =>
+                void act("merge", async () => {
+                  await api.gitMerge!(id, reviewed);
+                  merged();
+                })
+              }
+            >
+              Merge into {base}
+            </Button>
+          )}
+        </footer>
+      </section>
+    </details>
+  );
+}
+
+function Patch({ text, comment }: { text: string; comment(where: string): void }) {
+  let path = "";
+  let old = 0;
+  let next = 0;
+  return (
+    <div className="max-h-80 overflow-auto rounded-md bg-muted p-2 font-mono text-xs">
+      {text.split("\n").map((line, i) => {
+        if (line.startsWith("diff --git ")) {
+          path = line.split(" b/").at(-1) ?? "";
+          next = old = 0;
+        }
+        const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+        if (match) {
+          old = Number(match[1]);
+          next = Number(match[2]);
+        }
+        const location = path + ":" + (line.startsWith("-") ? old + " (removed)" : next);
+        const code = path && (next || old) && /^[ +\-]/.test(line);
+        if (code && !line.startsWith("-")) next++;
+        if (code && !line.startsWith("+")) old++;
+        return code ? (
+          <button
+            type="button"
+            className="block min-w-full text-left whitespace-pre hover:bg-foreground/10"
+            key={i}
+            onClick={() => comment(location)}
+            title={"Comment on " + location}
+          >
+            {line}
+          </button>
+        ) : (
+          <div className="whitespace-pre" key={i}>
+            {line}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
