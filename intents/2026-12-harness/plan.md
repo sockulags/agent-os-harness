@@ -945,3 +945,9 @@ Ground truth: slot contention and reduced capacity tests and repository checks.
 Read GitHub PRs, changes, linked issues and checks from the active project.
 Bind explicit merge to the reviewed repository, target and head. Keep drafts local.
 Ground truth: repository parsing, ordering, stale merge and UI tests. No live merge in tests.
+
+### U88 Show only actionable information in chat
+
+Collapse work details by default and keep controls, approvals and drafts accessible.
+Use the thread pause action for Stop and keep model, reasoning and trust controls visible.
+Ground truth: chat interaction tests, wide and narrow previews, repository checks.

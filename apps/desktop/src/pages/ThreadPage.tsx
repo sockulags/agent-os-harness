@@ -1,3 +1,5 @@
+import { Working, elapsed } from "./Working";
+import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine } from "./threadLabels";
 import { status } from "./runStatus";
@@ -21,7 +23,7 @@ import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { ThreadHold } from "@/components/thread-hold";
-import { IconPlayerPause } from "@tabler/icons-react";
+import { IconLayoutSidebarRight } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -168,6 +170,7 @@ function ChoiceMenus({
             })}
         </DropdownMenuContent>
       </DropdownMenu>
+      <Reasoning choice={choice} level={meta.thoughtLevel} />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
@@ -611,36 +614,6 @@ function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   }
 }
 
-/** 75 reads as 1:15, an hour and more as 1:02:05. */
-function elapsed(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
-}
-
-/** Spec 69: the running line: how long the turn has run and the step it is on. */
-function Working({ startedAt, now }: { startedAt: string | null; now: string | null }) {
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const started = startedAt ? new Date(startedAt).getTime() : NaN;
-  return (
-    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" aria-live="polite" aria-label="Working">
-      <span className="relative flex size-2 shrink-0">
-        <span className="absolute inline-flex size-full motion-safe:animate-pulse rounded-full bg-primary/40 ring-2 ring-primary/20" />
-        <span className="relative inline-flex size-2 rounded-full bg-primary" />
-      </span>
-      <span className="shrink-0">Working</span>
-      {!Number.isNaN(started) && <span aria-live="off" className="shrink-0 tabular-nums">· {elapsed((clock - started) / 1000)}</span>}
-      {now && <span className="min-w-0 truncate font-mono text-xs" title={now}>· {now}</span>}
-    </div>
-  );
-}
-
 /** Spec 69: what the agent is writing or thinking, before it is a message. */
 function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
   if (live.thought) {
@@ -744,6 +717,7 @@ export function ThreadPage({
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
+  const [details, setDetails] = useState(false);
   const [pinned, pin] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
@@ -911,6 +885,13 @@ export function ThreadPage({
         )}
         {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
         {navigation.button}
+        {hasWork && !view.turnRunning && (
+          <Button size="icon-sm" variant="ghost" className="ml-auto hidden @min-[56rem]:inline-flex"
+            aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
+            onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
+            <IconLayoutSidebarRight />
+          </Button>
+        )}
         {hasWork && (
           <WorkChip view={view} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden" />
         )}
@@ -993,7 +974,13 @@ export function ThreadPage({
                 </Button>
               )}
               {view.turnRunning && view.live && <LiveWords live={view.live} />}
-              {view.turnRunning && <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />}
+              {view.turnRunning && <div className="flex items-center gap-1">
+                <Working startedAt={view.turnStartedAt} now={view.live && !view.live.thought ? null : view.now} />
+                {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
+                  aria-expanded={details && !pinned} onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
+                  {details && !pinned ? "Hide details" : "Details"}
+                </Button>}
+              </div>}
               {view.repeatedFailure && !held && (
                 <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
                   <span className="min-w-0 flex-auto basis-48 wrap-anywhere">
@@ -1136,7 +1123,7 @@ export function ThreadPage({
                 <Textarea
                   ref={composerRef}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
-                  aria-label="Message"
+                  aria-label="Message" title={sendHint(view)}
                   value={draft}
                   placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
                   onChange={(event) => setDraft(event.target.value)}
@@ -1187,15 +1174,12 @@ export function ThreadPage({
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
                   <ContextMeter view={view} onCompact={onCompact} />
-                  <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[32rem]/composer:order-last @max-[32rem]/composer:flex-none @max-[32rem]/composer:basis-full @max-[32rem]/composer:text-center" title={sendHint(view)}>{sendHint(view)}</span>
+                  <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex items-center gap-2">
-                    {onPause && (activeWork || view.undoBuilder) && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label="Pause and take over" title="Pause the agent and workers to edit the project yourself" disabled={pausing} onClick={() => void pause()}>
-                        <IconPlayerPause />
-                      </Button>
-                    )}
-                    {view.turnRunning && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop" onClick={() => void onStop().then(takeBack)}>
+                    {(view.turnRunning || (activeWork && onPause)) && !held && (
+                      <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
+                        title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
+                        onClick={() => onPause ? void pause() : void onStop().then(takeBack)}>
                         <IconPlayerStopFilled />
                       </Button>
                     )}
@@ -1214,7 +1198,7 @@ export function ThreadPage({
           <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
             <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>Pinned visual</span>
-              {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex" onClick={() => pin(null)}>Show work</Button>}
+              {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex" onClick={() => { setDetails(true); pin(null); }}>Show work</Button>}
             </div>
             <div ref={setPanel} className="pinned-content h-[var(--visual-height,28dvh)] max-h-[28dvh] min-h-0 @min-[56rem]:h-auto @min-[56rem]:max-h-none @min-[56rem]:flex-1" />
           </aside>
@@ -1224,7 +1208,7 @@ export function ThreadPage({
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
             "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
-            !pinned && "@min-[56rem]:flex",
+            details && !pinned && "@min-[56rem]:flex",
             hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >

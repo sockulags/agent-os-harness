@@ -1,8 +1,10 @@
+import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
-import grain from "./assets/grain.svg";
+import { SoftLight } from "./SoftLight";
+import { read, write } from "./pages/localDraft";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { MissionControl, type MissionView } from "./components/mission-control";
@@ -35,18 +37,6 @@ type Page = Main | { kind: SettingsSection };
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** Spec 62, "soft light": a faint teal glow from the top-left corner and a light grain, no lines. */
-function SoftLight() {
-  return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden>
-      {/* Lucas: the glass looked flat on a calm wallpaper, so the window carries its own light:
-          teal from the top left, a warm glow on the right, a cool one at the bottom. */}
-      <div className="absolute inset-0 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.045),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)] dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.035),transparent_70%),radial-gradient(50rem_30rem_at_45%_110%,rgb(99_102_241/0.05),transparent_70%)]" />
-      <div className="absolute inset-0 opacity-[0.05] dark:opacity-[0.03]" style={{ backgroundImage: `url(${grain})` }} />
-    </div>
-  );
-}
 
 export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Page }) {
   const [versions, setVersions] = useState<ProviderVersion[]>([]);
@@ -84,16 +74,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
-  const media = useMemo(
-    () => ({
-      src: (path: string) => api.mediaSrc(path),
-      previewHtml: (thread: string, path: string) => api.previewHtml(thread, path),
-      open: (path: string) => void api.openMedia(path).catch((failure: unknown) => setError(message(failure))),
-      reveal: (path: string) => void api.revealMedia(path).catch((failure: unknown) => setError(message(failure))),
-    }),
-    [api],
-  );
-
+  const media = useThreadMedia(api, setError);
   const listRequest = useRef(0);
   const refreshList = useCallback(() => {
     const request = ++listRequest.current;
@@ -135,6 +116,10 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
     api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
   }, [api, page]);
 
+  useEffect(() => {
+    if (page.kind === "thread" && view?.meta.id !== page.id) return;
+    write("harness.lastThread", page.kind === "thread" ? page.id : "");
+  }, [page, view?.meta.id]);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
@@ -145,6 +130,12 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
       return api.threadView(openId).then(
         (loaded) => {
           if (!current || request !== latest) return;
+          if (loaded.meta.archived) {
+            setPage({ kind: "new" });
+            setView(null);
+            setPendingId(null);
+            return;
+          }
           setView(loaded);
           setPage((shown) => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
           setPendingId(null);
@@ -152,6 +143,7 @@ export function App({ api, initial = { kind: "new" } }: { api: Api; initial?: Pa
         (failure: unknown) => {
           if (!current || request !== latest) return;
           setPendingId(null);
+          if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
           setError(message(failure));
         },
       );

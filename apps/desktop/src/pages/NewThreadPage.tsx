@@ -1,3 +1,4 @@
+import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -233,6 +234,7 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
+            <Reasoning choice={choice} />
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}

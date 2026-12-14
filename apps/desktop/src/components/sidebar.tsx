@@ -165,12 +165,12 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
               type="button"
               className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={row.meta.title}
-              title={compact ? `${row.meta.title} · ${row.meta.project ?? project}` : undefined}
+              title={row.meta.title + " · " + (row.meta.project ?? project)}
               aria-current={current}
               onClick={() => actions.open(row.meta.id)}
             />
           )}
-          <span className={cn("pointer-events-none flex min-w-0 flex-1", compact ? "items-center justify-between gap-2 text-muted-foreground" : "flex-col gap-0.5")}>
+          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && "text-muted-foreground")}>
             {renaming ? (
               <span className="pointer-events-auto">
                 <RenameField
@@ -182,15 +182,13 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
                 />
               </span>
             ) : (
-              <span className={cn("text-sm leading-5", attention || current ? "line-clamp-2 font-medium wrap-anywhere" : "truncate")} title={row.meta.title}>
+              <span className={cn("text-sm leading-5", attention || current ? "truncate font-medium" : "truncate")} title={row.meta.title}>
                 {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
                 {row.meta.title}
               </span>
             )}
             <span className={cn("flex h-4 items-center gap-1.5 text-xs text-muted-foreground", compact && "max-w-[40%] shrink-0")}>
-              <span className={cn("min-w-0 truncate", compact ? (menuOpen ? "hidden" : hideForActions) : "flex-1")} title={row.meta.project ?? undefined}>
-                {project}
-              </span>
+              <span className="sr-only">{project}</span>
               <span className={cn("flex items-center", menuOpen ? "hidden" : hideForActions)}>
                 <Mark row={row} current={current} />
               </span>
