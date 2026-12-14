@@ -138,6 +138,29 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
     Some(nodes)
 }
 
+pub(crate) fn validate_resume(nodes: &[GraphNode], excluded: &[TaskLink]) -> Result<(), String> {
+    let open = nodes
+        .iter()
+        .filter(|n| n.status != "completed")
+        .collect::<Vec<_>>();
+    let held = excluded.iter().map(|t| &t.id).collect::<BTreeSet<_>>();
+    if held.len() != excluded.len()
+        || held.len() >= open.len()
+        || excluded
+            .iter()
+            .any(|t| !open.iter().any(|n| same_task(&n.task, t)))
+    {
+        return Err("The task list changed. Review it before resuming.".into());
+    }
+    if open
+        .iter()
+        .any(|n| !held.contains(&n.task.id) && n.task.depends_on.iter().any(|id| held.contains(id)))
+    {
+        return Err("Resume the prerequisites first.".into());
+    }
+    Ok(())
+}
+
 pub fn check_group(
     entries: &[LedgerEntry],
     group: &str,
@@ -306,5 +329,30 @@ mod tests {
         events.push(entry(queued("w3", "a")));
         events.push(entry(finished("w3", WorkerState::Done)));
         assert!(check_group(&events, "c", 0).is_ok());
+    }
+
+    #[test]
+    fn selective_resume_respects_dependencies_and_rejects_stale_labels() {
+        let tasks = links(&serde_json::json!([
+            {"id":"a","text":"Build"}, {"id":"b","text":"Test","dependsOn":["a"]},
+            {"id":"c","text":"Docs"}
+        ]))
+        .unwrap();
+        let nodes = tasks
+            .iter()
+            .map(|task| GraphNode {
+                task: task.clone(),
+                owner: None,
+                status: "pending".into(),
+                waiting: vec![],
+                retry: false,
+            })
+            .collect::<Vec<_>>();
+        assert!(validate_resume(&nodes, &tasks[..1]).is_err());
+        assert!(validate_resume(&nodes, &tasks[..2]).is_ok());
+        assert!(validate_resume(&nodes, &tasks).is_err());
+        let mut stale = tasks[2].clone();
+        stale.text = "Old".into();
+        assert!(validate_resume(&nodes, &[stale]).is_err());
     }
 }

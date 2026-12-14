@@ -48,6 +48,7 @@ pub async fn resume_thread(
     id: String,
     guidance: String,
     release_reserve: Option<u8>,
+    excluded: Option<Vec<harness_contracts::TaskLink>>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
     threads.admit_existing(&id)?;
@@ -80,6 +81,7 @@ pub async fn resume_thread(
     } else {
         saved.unwrap_or_default()
     };
+    active.select_resume(excluded.unwrap_or_default())?;
     active.save_hold(false).map_err(|e| e.to_string())?;
     let message = threads.queued.resume(&id, &guidance).inspect_err(|_| {
         let _ = active.save_hold(true);

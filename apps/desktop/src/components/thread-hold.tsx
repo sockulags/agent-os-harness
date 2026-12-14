@@ -4,17 +4,21 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { ErrorText } from "./page";
 
+import { useResumeTasks, type ResumeView } from "./resume-tasks";
+
 interface HoldProps {
+  view?: ResumeView;
   id: string;
   stopping: boolean;
   reserve?: number;
   undoBuilder?: string;
   files?: string[];
-  onResume(id: string, guidance: string, releaseReserve?: number): Promise<void>;
+  onResume(id: string, guidance: string, releaseReserve?: number, excluded?: import("@/contracts/TaskLink").TaskLink[]): Promise<void>;
   onUndoBuilder?(id: string, worker: string): Promise<void>;
 }
 
-export function ThreadHold({ id, reserve, stopping, undoBuilder, files, onResume, onUndoBuilder }: HoldProps) {
+export function ThreadHold({ view, id, reserve, stopping, undoBuilder, files, onResume, onUndoBuilder }: HoldProps) {
+  const tasks = useResumeTasks(view);
   const [release, setRelease] = useState(false);
   const [guidance, setGuidance] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -31,6 +35,11 @@ export function ThreadHold({ id, reserve, stopping, undoBuilder, files, onResume
     } finally {
       setBusy(false);
     }
+  };
+  const resume = () => {
+    const choice = [guidance, tasks.instructions].filter(Boolean).join("\n\n");
+    if (tasks.excluded) return onResume(id, choice, release ? reserve : undefined, tasks.excluded);
+    return release && reserve ? onResume(id, choice, reserve) : onResume(id, choice);
   };
   if (stopping) {
     return <p role="status" className="px-3 py-1 text-sm">Pausing. Wait for the agent and workers to stop before editing.</p>;
@@ -61,10 +70,11 @@ export function ThreadHold({ id, reserve, stopping, undoBuilder, files, onResume
       ) : (
         <>
           <p className="text-xs text-muted-foreground">Resume asks the agent to inspect your edits, update its plan and rerun affected checks.</p>
+          {tasks.options}
           {reserve && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={release} onChange={event => setRelease(event.target.checked)} />Remove the {reserve}% quota reserve</label>}
           <div className="flex flex-wrap items-center gap-2">
             <Input className="flex-auto basis-52 rounded-lg bg-background/70 text-sm" placeholder="Instructions (optional)" aria-label="Resume instructions" value={guidance} onChange={(event) => setGuidance(event.target.value)} />
-            <Button size="sm" disabled={busy} onClick={() => void run(() => release && reserve ? onResume(id, guidance, reserve) : onResume(id, guidance))}><IconPlayerPlay /> Resume</Button>
+            <Button size="sm" disabled={busy || tasks.disabled} onClick={() => void run(resume)}><IconPlayerPlay /> Resume</Button>
           </div>
         </>
       )}

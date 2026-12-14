@@ -8,6 +8,25 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
+    pub fn hold_tasks(&self, tasks: Vec<harness_contracts::TaskLink>) {
+        self.0.lock().state.held_tasks = (!tasks.is_empty()).then_some(tasks);
+    }
+
+    pub(crate) fn check_held(&self, group: &str) -> Result<(), String> {
+        if self
+            .0
+            .lock()
+            .state
+            .held_tasks
+            .iter()
+            .flatten()
+            .any(|task| task.id == group)
+        {
+            return Err(format!("{group} remains paused by the user."));
+        }
+        Ok(())
+    }
+
     pub(crate) fn hold_with_reserve(&self, reserve: u8) {
         let mut gate = self.0.lock();
         gate.state.user_paused = Some(true);

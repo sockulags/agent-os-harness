@@ -68,7 +68,7 @@ interface Props {
   /** Stops the turn; the messages that waited for it come back for the composer. */
   onStop(): Promise<string[]>;
   onPause?(id: string): Promise<void>;
-  onResume?(id: string, guidance: string, releaseReserve?: number): Promise<void>;
+  onResume?(id: string, guidance: string, releaseReserve?: number, excluded?: import("@/contracts/TaskLink").TaskLink[]): Promise<void>;
   onUndoBuilder?(id: string, worker: string): Promise<void>;
   /** Spec 69: stops the turn so the waiting messages go now. */
   onSteer(): void;
@@ -933,7 +933,7 @@ export function ThreadPage({
               {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}
               {held && onResume && (
                 <ThreadHold
-                  key={threadId + ":" + String(view.run.quotaReserve)}
+                  key={JSON.stringify([threadId, view.run.quotaReserve, view.graph, view.plan])} view={view}
                   reserve={view.run.quotaReserve}
                   id={threadId}
                   stopping={activeWork || pausing}

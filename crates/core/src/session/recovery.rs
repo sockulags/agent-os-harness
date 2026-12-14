@@ -212,6 +212,24 @@ impl ThreadSession {
 }
 
 impl ThreadSession {
+    pub fn select_resume(&self, excluded: Vec<harness_contracts::TaskLink>) -> Result<(), String> {
+        if !self.hub.on_hold() {
+            return Err("Thread is no longer paused.".into());
+        }
+        if !excluded.is_empty() {
+            let entries = self
+                .deps
+                .store()
+                .entries(&self.id())
+                .map_err(|e| e.to_string())?;
+            let nodes =
+                crate::graph::project(&entries, self.hub.plan_revision()).unwrap_or_default();
+            crate::graph::validate_resume(&nodes, &excluded)?;
+        }
+        self.hub.hold_tasks(excluded);
+        Ok(())
+    }
+
     pub fn save_hold(&self, paused: bool) -> Result<(), SessionError> {
         if paused {
             self.hub.hold_with_reserve(self.workers.quota_reserve());

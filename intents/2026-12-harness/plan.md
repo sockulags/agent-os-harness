@@ -1041,3 +1041,9 @@ Ground truth: scoped media and draft recovery tests and repository checks.
 Only explicit closure or cancellation may supersede a live assignment. Recognise a direct status update and reason alongside closure, preserving existing outcomes.
 
 Ground truth: shared Swedish and English examples across Harness and Beta, including quoted, negative and conditional messages.
+
+### U104 Choose the work to resume
+
+Expose unfinished tasks when paused. Retain prerequisites and relay explicit exclusions to the lead.
+
+Ground truth: selective resume tests, including dependent work.

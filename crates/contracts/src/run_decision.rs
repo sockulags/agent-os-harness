@@ -69,6 +69,9 @@ pub struct PlanProgress {
 pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub held_tasks: Option<Vec<TaskLink>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub quota_reserve: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

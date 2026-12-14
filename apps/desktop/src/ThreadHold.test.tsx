@@ -35,3 +35,21 @@ it("keeps a reserve until its removal is explicit", () => {
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));
   expect(resume).toHaveBeenCalledWith("thread", "", 20);
 });
+
+it("keeps skipped prerequisites and dependents together but allows independent work", () => {
+  const resume = vi.fn(async () => undefined);
+  const graph = ["Build", "Test", "Docs"].map((text, index) => ({
+    task: { id: text, text, dependsOn: index === 1 ? ["Build"] : [], status: null },
+    status: "pending", retry: false, waiting: [], owner: null,
+  }));
+  render(<ThreadHold id="thread" view={{ graph, plan: [] }} stopping={false} onResume={resume} />);
+  fireEvent.click(screen.getByText("Resume 3 of 3 tasks"));
+  fireEvent.click(screen.getByLabelText("Build"));
+  expect(screen.getByText("Resume 1 of 3 tasks")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Docs"));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(resume).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Test"));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(resume).toHaveBeenCalledWith("thread", expect.stringContaining("Leave these paused"), undefined, [graph[2]!.task]);
+});
