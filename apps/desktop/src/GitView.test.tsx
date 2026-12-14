@@ -78,6 +78,16 @@ it("only merges the displayed head and moves the result to history", async () =>
     repository: "team/project",
   });
   expect(await screen.findByText("Merged here")).toBeTruthy();
+  cleanup();
+  const stored = JSON.parse(localStorage.getItem("harness.merged.team/project")!);
+  expect(stored).toEqual([{ number: pull.number, title: pull.title }]);
+  render(<GitView standalone={() => {}} api={{gitProject}} send={async () => false} prepare={() => {}} src={p => p} view={SAMPLE_THREAD} />);
+  expect(await screen.findByText("#7 Handle a paused thread")).toBeTruthy();
+  cleanup();
+  const other = {repository:"other/project", branch:"topic", pulls:[], assignedIssues:[{number:42,title:"Login"}]};
+  render(<GitView standalone={() => {}} api={{gitProject:async () => other}} send={async () => false} prepare={() => {}} src={p => p} view={SAMPLE_THREAD} />);
+  expect(await screen.findByText("#42 Login")).toBeTruthy();
+  expect(screen.queryByText("Merged here")).toBeNull();
 });
 
 it("keeps line and video feedback local until explicitly sent", async () => {

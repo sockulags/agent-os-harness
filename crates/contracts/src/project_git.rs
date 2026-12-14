@@ -24,6 +24,9 @@ pub struct ProjectPull {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectGit {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub assigned_issues: Option<Vec<IssueHit>>,
     pub repository: String,
     pub branch: String,
     pub pulls: Vec<ProjectPull>,

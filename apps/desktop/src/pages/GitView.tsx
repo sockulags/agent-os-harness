@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ProjectGit } from "@/contracts/ProjectGit";
-import type { ProjectPull } from "@/contracts/ProjectPull";
+import { mergedHere, recordMerge } from "./mergeHistory";
 import type { ProjectIssue } from "@/contracts/ProjectIssue";
 import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "./ProjectButton";
@@ -43,7 +43,7 @@ function ThreadGit(props: GitViewProps) {
   const [hits, setHits] = useState<IssueHit[]>();
   const [searching, setSearching] = useState(false);
   const [lookup, setLookup] = useState("");
-  const [merged, setMerged] = useState<ProjectPull[]>([]);
+  const [merged, setMerged] = useState<ReturnType<typeof mergedHere>>([]);
   const [refresh, setRefresh] = useState(0);
   const request = useRef(0);
   useEffect(() => {
@@ -56,6 +56,7 @@ function ThreadGit(props: GitViewProps) {
       .then((next) => {
         if (!current) return;
         setData(next);
+        setMerged(mergedHere(next.repository));
         const saved = read(positionKey + ".issue." + next.repository);
         if (saved && !refresh && !issue) void loadIssue(Number(saved));
       })
@@ -177,7 +178,7 @@ function ThreadGit(props: GitViewProps) {
             )}
             {searching && <p role="status">Finding issues…</p>}
             {hits?.length === 0 && <p role="status">No matching issues</p>}
-            {hits?.map((hit) => (
+            {(hits ?? (!searching && !issue && !lookup ? data?.assignedIssues : undefined))?.map((hit) => (
               <button
                 key={hit.number}
                 className="block w-full border-b py-2 text-left hover:underline"
@@ -231,7 +232,7 @@ function ThreadGit(props: GitViewProps) {
                 busy={busy || Boolean(error)}
                 loadIssue={loadIssue}
                 merged={() => {
-                  setMerged((list) => [pull, ...list]);
+                  setMerged(recordMerge(data.repository, pull));
                   setData(
                     (current) =>
                       current && { ...current, pulls: current.pulls.filter((row) => row.number !== pull.number) },

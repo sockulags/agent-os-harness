@@ -1053,3 +1053,9 @@ Ground truth: selective resume tests, including dependent work.
 Return new builder results to the lead during an active approved night run. Avoid repeated notifications, paused tasks and user decisions. Report reversible decisions in collapsed details.
 
 Ground truth: check continuation eligibility, limits and stop conditions. Verify the decision disclosure.
+
+### U106 Remember merges and surface active issue assignments
+
+Keep a compact per-repository record of merges performed here. Include issues delegated from Git across unfinished project threads without uploading their contents.
+
+Ground truth: restore merged entries after reopening the project. Exclude other repositories, closed work, and unsubmitted issue drafts.

@@ -1,3 +1,4 @@
+mod assignments;
 use crate::threads::Threads;
 use harness_contracts::{IssueHit, ProjectGit, ProjectIssue, ProjectPull, ReviewedPull};
 use serde_json::Value;
@@ -210,7 +211,9 @@ pub async fn git_project(
             && let Some(state) = store.run_state(&thread).map_err(|e| e.to_string())? {
             row.verification = harness_core::proof::for_review(&path, &state, &row.head);
         }
+        let assigned_issues=assignments::active(&store,&path,&repository,&pulls);
         Ok(ProjectGit {
+            assigned_issues,
             repository,
             branch,
             pulls,

@@ -100,5 +100,6 @@
   ["U102", "Keep draft permissions and review media separate"],
   ["U103", "Distinguish a direct close from quoted or conditional examples"],
   ["U104", "Choose the work to resume"],
-  ["U105", "Continue overnight work after a builder finishes"]
+  ["U105", "Continue overnight work after a builder finishes"],
+  ["U106", "Remember merges and surface active issue assignments"]
 ]
