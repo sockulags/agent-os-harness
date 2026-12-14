@@ -1071,3 +1071,9 @@ Ground truth: scripted delayed completion, interrupted integration and once-only
 Use the current branch's configured remote, then origin, then a sole remote. Resolve Git URL rewrites. Route GitHub reads and merges to the selected host, retaining the reviewed repository identity. Require a known GitHub CLI host before contacting a custom server. Leave the app updater unchanged.
 
 Ground truth: temporary repositories with multiple remotes, detached branches, URL rewrites, enterprise and public GitHub URLs, and refusal to merge after a host change.
+
+### U109 Keep typing responsive in long threads
+
+Reuse unchanged conversation rows while editing a draft. Keep new replies, bookmarks, editing and attachments live.
+
+Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.

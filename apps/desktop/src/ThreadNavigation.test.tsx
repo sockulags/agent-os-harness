@@ -25,6 +25,20 @@ afterEach(() => {
 });
 
 describe("thread navigation", () => {
+  it("skips unchanged history while typing and renders new messages immediately", () => {
+    const row = SAMPLE_THREAD.items.find(item => item.type === "agent")!;
+    const text = vi.fn(() => "First reply");
+    const item = { ...row, get text() { return text(); } };
+    const { composer, refresh } = open("typing", [item]);
+    expect(screen.getByText("First reply")).toBeTruthy();
+    text.mockClear();
+    fireEvent.change(composer, { target: { value: "still typing" } });
+    expect(text).not.toHaveBeenCalled();
+    refresh([item, { ...row, text: "Next reply" }]);
+    expect(screen.getByText("Next reply")).toBeTruthy();
+    expect(composer.value).toBe("still typing");
+  });
+
   it("finds a tool in a folded turn, reveals both folds and leaves the composer and open card alone", () => {
     const { composer, onDismiss, container } = open();
     fireEvent.change(composer, { target: { value: "continue later" } });
