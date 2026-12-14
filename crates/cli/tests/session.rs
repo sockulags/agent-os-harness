@@ -279,6 +279,9 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
     session.close().await;
 }
 
+#[path = "session/decisions.rs"]
+mod decisions;
+
 #[tokio::test]
 async fn at_auto_a_begun_run_stays_open_without_follow_ups_until_it_ends() {
     let world = World::new();

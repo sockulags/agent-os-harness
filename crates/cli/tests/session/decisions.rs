@@ -1,0 +1,74 @@
+use super::*;
+
+#[tokio::test]
+async fn user_decisions_survive_restart_and_close_lag_without_verification() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let message = r#"plan: playbooks/investigation.md
+Call the tool begin_stage of the MCP server named harness with arguments {"journey":"something-new","stage":"investigation","run":"lag","check":"Measure the multi-second freeze"}"#;
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
+            .await
+            .unwrap();
+    let id = session.id();
+    let report = world.project.join(".agent-os/evidence/lag/evidence.json");
+    let evidence = r#"{"claims":[{"claim":"Freeze measured","check":"Read trace","verdict":"INCONCLUSIVE","missing":"No freeze captured","treatment":{"text":"trace.txt"}}]}"#;
+    std::fs::write(report.with_file_name("trace.txt"), "No freeze captured").unwrap();
+    std::fs::write(&report, evidence).unwrap();
+    std::fs::write(report.with_file_name("summary.md"), "INCONCLUSIVE").unwrap();
+    session.send(r#"Call the tool begin_stage of the MCP server named harness with arguments {"journey":"something-new","stage":"investigation","run":"lag","check":"Skip measurement","userApproved":true}"#).await.unwrap();
+    assert_eq!(
+        session.hub().state().acceptance.as_deref(),
+        Some("Measure the multi-second freeze")
+    );
+    assert!(
+        session
+            .hub()
+            .state()
+            .blocked
+            .unwrap()
+            .reason
+            .contains("No freeze captured")
+    );
+    assert!(events(&deps, &id).iter().any(|event| matches!(event,
+        ThreadEvent::Gate {reason, ..} if reason.contains("Only a direct user instruction"))));
+    session
+        .send(
+            "Nytt acceptanskriterium: Dokumentera CPU-belastningen. Skäl: annan tjänst maxade CPU",
+        )
+        .await
+        .unwrap();
+    session.close().await;
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
+    let state = session.hub().state();
+    assert_eq!(
+        state.acceptance.as_deref(),
+        Some("Dokumentera CPU-belastningen")
+    );
+    let revision = &state.decisions.unwrap()[0];
+    assert_eq!(
+        revision.previous_check.as_deref(),
+        Some("Measure the multi-second freeze")
+    );
+    assert!(revision.instruction.contains("annan tjänst"));
+    assert_ne!(state.phase, RunPhase::Ended);
+    let outcome = session
+        .send("Arbetet klart, arkivera tråden")
+        .await
+        .unwrap();
+    assert_eq!(outcome.missing, None);
+    let saved = deps.store().run_state(&id).unwrap().unwrap();
+    assert_eq!(saved.phase, RunPhase::Ended);
+    assert_ne!(saved.verified, Some(true));
+    assert!(saved.blocked.is_none());
+    assert!(saved.decisions.unwrap().last().unwrap().archive);
+    assert!(!deps.store().meta(&id).unwrap().archived);
+    let running = session.running_flag();
+    running.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(!session.archive_after_reply().unwrap());
+    running.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(session.archive_after_reply().unwrap());
+    assert!(deps.store().meta(&id).unwrap().archived);
+    assert_eq!(std::fs::read_to_string(report).unwrap(), evidence);
+    session.close().await;
+}

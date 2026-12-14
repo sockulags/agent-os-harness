@@ -1290,6 +1290,9 @@ pub struct CheckRun {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decisions: Option<Vec<RunDecision>>,
     pub run: String,
     pub main_provider: String,
     pub workers: Vec<WorkerStatus>,
@@ -1820,39 +1823,23 @@ pub struct ProviderPicker {
     pub reasoning: Option<String>,
 }
 
-/// Where a thread's run stands, as the gate sees it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum RunPhase {
-    /// The thread started a run that has not begun: no file may change yet.
-    #[default]
-    Open,
-    Begun,
-    Ended,
-}
-
-/// A turn may stop without approving or ending its run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RunBlock {
-    /// A legacy review requested changes without recording the reviewed scope.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub refresh_review: Option<bool>,
-    pub reason: String,
-    pub needs_review: bool,
-    pub worker: Option<String>,
-    pub review_state: Option<WorkerState>,
-    pub pull_request: Option<String>,
-}
+mod run_decision;
+pub use run_decision::{RunBlock, RunDecision, RunPhase, UserAction};
 
 /// The gate's state for one thread. It is saved with the thread so a restart continues it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct RunState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub decisions: Option<Vec<RunDecision>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub interrupted: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub verified: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub blocked: Option<RunBlock>,

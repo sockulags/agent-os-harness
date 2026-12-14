@@ -725,6 +725,14 @@ impl ToolHandler for ThreadTools {
             if hub.on_hold() {
                 return ToolOutcome::refused("The user paused this thread.");
             }
+            if crate::run_gate::closing(&hub.state())
+                && !matches!(
+                    tool.as_str(),
+                    "gate_status" | "end_run" | "read_thread" | "read_playbook"
+                )
+            {
+                return ToolOutcome::refused("The user stopped this work. Finish the reply.");
+            }
             if tool == "set_title" {
                 let outcome = settings.set_title(&arguments);
                 hub.record(ThreadEvent::ToolUse {
@@ -892,6 +900,17 @@ impl ToolHandler for ThreadTools {
             }
             if tool == "end_run" || tool == "gate_status" {
                 hub.sync_review(&workers);
+            }
+            let mut arguments = arguments;
+            if tool == "delegate"
+                && let Some(brief) = arguments["brief"].as_str()
+            {
+                let context = hub.decision_context();
+                if !context.is_empty() {
+                    arguments["brief"] = Value::String(format!(
+                        "{brief}\n\nCurrent user decisions override any older brief.\n{context}"
+                    ));
+                }
             }
             match workers.call(&tool, &arguments).await {
                 Some(outcome) => {
@@ -1214,7 +1233,7 @@ pub struct ThreadSession {
 
 /// Spec 73: a message for the running turn, and where to say whether it went in.
 struct SteerRequest {
-    text: String,
+    messages: Vec<String>,
     attachments: Vec<MediaFile>,
     reply: oneshot::Sender<bool>,
 }
@@ -1231,12 +1250,16 @@ impl Steerer {
     /// True when the running turn took the message. False when no turn runs, the agent cannot
     /// take it, or the turn ended first: the message then waits for the next turn.
     pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> bool {
+        self.steer_batch(vec![text], attachments).await
+    }
+
+    pub async fn steer_batch(&self, messages: Vec<String>, attachments: Vec<MediaFile>) -> bool {
         if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
             return false;
         }
         let (reply, answer) = oneshot::channel();
         let request = SteerRequest {
-            text,
+            messages,
             attachments,
             reply,
         };
@@ -1786,7 +1809,11 @@ impl ThreadSession {
                     })
             })
             .unwrap_or_default();
-        let target = review_target(&goal, base, &scope);
+        let target = format!(
+            "{}\n{}",
+            review_target(&goal, base, &scope),
+            self.hub.decision_context()
+        );
         let brief = format!(
             "Follow tools/check.md. Independently review HEAD {head} and the current working diff. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
             crate::run_gate::EVIDENCE
@@ -1873,7 +1900,15 @@ impl ThreadSession {
         message: &str,
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
-        self.send_input(Some(message), attachments).await
+        self.send_batch(&[message.to_owned()], attachments).await
+    }
+
+    pub async fn send_batch(
+        &mut self,
+        messages: &[String],
+        attachments: Vec<MediaFile>,
+    ) -> Result<TurnOutcome, SessionError> {
+        self.send_input(Some(messages), attachments).await
     }
 
     fn review_is_stale(&self, state: &RunState) -> bool {
@@ -1970,13 +2005,13 @@ impl ThreadSession {
 
     async fn send_input(
         &mut self,
-        message: Option<&str>,
+        messages: Option<&[String]>,
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
         // The desktop marks a turn busy before scheduling it. Refusals during preparation
         // must release it and reach the ledger just like an error from the provider.
         self.running.store(true, Ordering::SeqCst);
-        let outcome = self.prepare_and_turn(message, attachments).await;
+        let outcome = self.prepare_and_turn(messages, attachments).await;
         self.running.store(false, Ordering::SeqCst);
         // Spec 73: a message that came too late for the turn waits for the next one.
         if let Some(steering) = self.steering.as_mut() {
@@ -1985,6 +2020,8 @@ impl ThreadSession {
             }
         }
         if let Err(error) = &outcome {
+            self.hub.interrupted();
+            lock(&self.thread).save_run_state(&self.hub.state())?;
             let _ = self.record(ThreadEvent::Error {
                 message: error.to_string(),
             });
@@ -1995,9 +2032,31 @@ impl ThreadSession {
         outcome
     }
 
+    async fn apply_instruction(&self, text: &str) -> Result<(), SessionError> {
+        if self.hub.user_instruction(text) {
+            let state = self.hub.state();
+            lock(&self.thread).save_run_state(&state)?;
+            self.record(crate::run_gate::gate_event(
+                "user-decision",
+                text,
+                harness_contracts::Decision::Allowed,
+                &serde_json::to_string(&state.decisions.as_ref().and_then(|d| d.last()))
+                    .map_err(std::io::Error::other)?,
+            ))?;
+            self.workers.stop_all().await.map_err(SessionError::Gate)?;
+            if !crate::run_gate::closing(&state) {
+                let entries = lock(&self.thread).replay()?;
+                self.workers.new_run();
+                self.workers.restore_routes(&entries);
+                self.checks.new_run();
+            }
+        }
+        Ok(())
+    }
+
     async fn prepare_and_turn(
         &mut self,
-        message: Option<&str>,
+        messages: Option<&[String]>,
         attachments: Vec<MediaFile>,
     ) -> Result<TurnOutcome, SessionError> {
         if self.hub.on_hold() {
@@ -2030,6 +2089,11 @@ impl ThreadSession {
             self.workers.new_run();
             self.checks.new_run();
         }
+        for text in messages.unwrap_or_default() {
+            self.apply_instruction(text).await?;
+        }
+        let joined = messages.map(|parts| parts.join("\n\n"));
+        let message = joined.as_deref();
         let asked = match (message,self.deps.work_skill()) {
             (Some(message),Ok(work_skill)) => expand_command(message, &work_skill),
             (Some(message),Err(_)) => message.to_owned(),
@@ -2106,6 +2170,10 @@ impl ThreadSession {
         {
             prompt = format!("{context}\n\n{prompt}");
         }
+        let context = self.hub.decision_context();
+        if !context.is_empty() {
+            prompt = format!("{context}\n\n{prompt}");
+        }
         let outcome = self.turn(message, prompt, attachments, delivered).await?;
         self.memory_sent = memory.map(|m| m.revision);
         Ok(outcome)
@@ -2146,6 +2214,25 @@ impl ThreadSession {
     /// Spec 69: what the main agent is writing now, for a view built while the turn runs.
     pub fn live_slot(&self) -> LiveSlot {
         Arc::clone(&self.words)
+    }
+
+    pub fn archive_after_reply(&self) -> Result<bool, SessionError> {
+        let state = self.hub.state();
+        if self.running.load(Ordering::SeqCst)
+            || state.phase != RunPhase::Ended
+            || state.interrupted == Some(true)
+            || !state
+                .decisions
+                .as_ref()
+                .and_then(|d| d.last())
+                .is_some_and(|d| d.archive)
+        {
+            return Ok(false);
+        }
+        self.deps
+            .store()
+            .update_meta(&self.id(), |meta| meta.archived = true)?;
+        Ok(true)
     }
 
     pub fn running_flag(&self) -> Arc<AtomicBool> {
@@ -2218,15 +2305,17 @@ impl ThreadSession {
 
     /// Spec 42: `harness.json` in the ended run's evidence folder.
     fn record_run(&self) -> Result<(), SessionError> {
-        let Some(run) = self.hub.state().run else {
+        let state = self.hub.state();
+        let Some(run) = state.run else {
             return Ok(());
         };
         let workers = self.workers.all();
         let checks = self.checks.all();
-        if workers.is_empty() && checks.is_empty() {
+        if workers.is_empty() && checks.is_empty() && state.decisions.is_none() {
             return Ok(());
         }
         let record = RunRecord {
+            decisions: state.decisions,
             run: run.clone(),
             main_provider: self.provider.id.clone(),
             workers,
@@ -2561,14 +2650,18 @@ impl ThreadSession {
         }
         // The words so far belong before Lucas's message.
         self.flush()?;
-        let blocks = prompt_blocks(&request.text, &request.attachments, self.images);
+        let text = request.messages.join("\n\n");
+        let blocks = prompt_blocks(&text, &request.attachments, self.images);
         let injected = matches!(
             agent.steer(session, blocks).await,
             Ok(harness_acp::Steered::Injected)
         );
         if injected {
+            for message in &request.messages {
+                self.apply_instruction(message).await?;
+            }
             self.record(ThreadEvent::Steered {
-                text: request.text,
+                text,
                 attachments: request.attachments,
             })?;
         }
@@ -2616,6 +2709,7 @@ impl ThreadSession {
                 stop_reason: stop_reason.clone(),
             })?;
             if self.hub.on_hold() || response.stop_reason != acp::StopReason::EndTurn {
+                self.hub.interrupted();
                 break TurnOutcome {
                     stop_reason,
                     missing: None,
@@ -2667,189 +2761,6 @@ impl ThreadSession {
 }
 
 #[cfg(test)]
-mod handover_tests {
-    use super::*;
-
-    #[test]
-    fn reviewer_scope_excludes_deferred_features_but_keeps_general_acceptance() {
-        let goal = "All ten features work";
-        let target = review_target(
-            goal,
-            "base",
-            "Independent review of U61 only. Check 664d46f..01d7cbc.",
-        );
-        assert!(target.contains("U61 only"));
-        assert!(target.contains("664d46f..01d7cbc"));
-        assert!(!target.contains(goal));
-        assert!(review_target(goal, "base", "Independent review of the project").contains(goal));
-    }
-
-    fn entry(seq: u64, event: ThreadEvent) -> LedgerEntry {
-        LedgerEntry {
-            seq,
-            at: String::new(),
-            worker: None,
-            event,
-        }
-    }
-
-    fn thread(messages: usize) -> Vec<LedgerEntry> {
-        (0..messages)
-            .map(|index| {
-                let text = format!("message {index} {}", "x".repeat(80));
-                let event = if index % 2 == 0 {
-                    ThreadEvent::UserMessage {
-                        text,
-                        attachments: Vec::new(),
-                    }
-                } else {
-                    ThreadEvent::AgentMessage { text }
-                };
-                entry(index as u64 + 1, event)
-            })
-            .collect()
-    }
-
-    #[test]
-    fn spec_73_the_first_message_and_the_latest_fit_and_the_rest_is_named() {
-        let text = handover(&thread(40), 0, "claude", 30, 1_000, "Take over.");
-        assert!(text.contains("#1 Lucas: message 0"));
-        assert!(text.contains("#40 Main agent (claude): message 39"));
-        assert!(text.contains("are left out here; read_thread gives them."));
-        assert!(!text.contains("#20 "));
-        // Everything fits in a large budget, and nothing is said to be left out.
-        let all = handover(&thread(6), 0, "claude", 30, 100_000, "Take over.");
-        assert!(all.contains("#2 Main agent (claude)") && !all.contains("left out"));
-        // The message count still caps it.
-        let few = handover(&thread(10), 0, "claude", 3, 100_000, "Take over.");
-        assert!(few.contains("#8 ") && !few.contains("#7 "));
-    }
-
-    #[test]
-    fn spec_73_a_long_message_is_cut_with_a_pointer() {
-        let long = vec![entry(
-            1,
-            ThreadEvent::UserMessage {
-                text: "y".repeat(5_000),
-                attachments: Vec::new(),
-            },
-        )];
-        let text = handover(&long, 0, "codex", 30, 2_000, "Take over.");
-        assert!(text.contains("(cut; read_thread with from 1 gives all of it)"));
-    }
-
-    #[test]
-    fn spec_73_messages_name_who_wrote_them_across_a_hand_over() {
-        let entries = vec![
-            entry(
-                1,
-                ThreadEvent::AgentMessage {
-                    text: "from claude".into(),
-                },
-            ),
-            entry(
-                2,
-                ThreadEvent::MainAgentChanged {
-                    from: "claude".into(),
-                    to: "codex".into(),
-                },
-            ),
-            entry(
-                3,
-                ThreadEvent::AgentMessage {
-                    text: "from codex".into(),
-                },
-            ),
-            entry(
-                4,
-                ThreadEvent::Steered {
-                    text: "also this".into(),
-                    attachments: Vec::new(),
-                },
-            ),
-        ];
-        let messages: Vec<String> = thread_messages(&entries, "codex")
-            .into_iter()
-            .map(|(_, text)| text)
-            .collect();
-        assert_eq!(
-            messages,
-            vec![
-                "Main agent (claude): from claude",
-                "Main agent (codex): from codex",
-                "Lucas (during the turn): also this",
-            ]
-        );
-    }
-
-    #[test]
-    fn spec_73_the_context_counts_from_the_latest_fresh_session() {
-        let full = vec![entry(1, ThreadEvent::Context { used: 9, size: 10 })];
-        assert_eq!(context_now(&full), Some((9, 10)));
-        let mut fresh = full.clone();
-        fresh.push(entry(
-            2,
-            ThreadEvent::Compacted {
-                provider: "claude".into(),
-                auto: true,
-            },
-        ));
-        assert_eq!(context_now(&fresh), None);
-    }
-}
-
+mod handover_tests;
 #[cfg(test)]
-mod picker_tests {
-    use super::*;
-    use harness_contracts::ModelOption;
-
-    fn options(ids: &[&str]) -> Vec<ModelOption> {
-        ids.iter()
-            .map(|id| ModelOption {
-                id: (*id).into(),
-                name: id.to_uppercase(),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn pickers_keep_the_chosen_models_and_an_offered_reasoning_level() {
-        let choice = MainAgentChoice {
-            provider: "claude".into(),
-            installed: true,
-            available: true,
-            reason: None,
-            mode: None,
-            models: options(&["opus", "sonnet", "haiku"]),
-            default_model: None,
-            thought_levels: options(&["low", "high"]),
-            default_thought_level: None,
-            all_models: options(&["opus", "sonnet", "haiku"]),
-            reasoning: None,
-        };
-        let mut pickers = BTreeMap::new();
-        pickers.insert(
-            "claude".to_owned(),
-            ProviderPicker {
-                models: vec!["opus".into(), "haiku".into()],
-                reasoning: Some("high".into()),
-            },
-        );
-        let picked = with_pickers(vec![choice.clone()], &pickers);
-        let ids: Vec<&str> = picked[0]
-            .models
-            .iter()
-            .map(|model| model.id.as_str())
-            .collect();
-        assert_eq!(ids, ["opus", "haiku"]);
-        assert_eq!(picked[0].all_models.len(), 3);
-        assert_eq!(picked[0].reasoning.as_deref(), Some("high"));
-
-        let picker = pickers.get_mut("claude").unwrap();
-        picker.models = vec!["gone".into()];
-        picker.reasoning = Some("xhigh".into());
-        let picked = with_pickers(vec![choice], &pickers);
-        assert_eq!(picked[0].models.len(), 3);
-        assert_eq!(picked[0].reasoning, None);
-    }
-}
+mod picker_tests;

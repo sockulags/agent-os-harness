@@ -1,3 +1,4 @@
+import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, MessageBookmark, ThreadNavigation, useDraft, useThreadNavigation } from "./ThreadNavigation";
 
@@ -91,28 +92,6 @@ interface Props {
 
 
 /** What kind of work a journey is, in plain words; the journey's own name stays in the hover. */
-const WORK_KIND: Record<string, string> = {
-  "it-is-slow": "Speed",
-  "it-is-broken": "Bug fix",
-  "something-new": "New feature",
-  "the-work-is-large": "Large work",
-  "cleaner-code": "Cleanup",
-  "the-work-is-interrupted": "Picking up",
-  "the-beta-changes": "Beta change",
-};
-
-const PHASE: Record<ThreadView["run"]["phase"], string> = {
-  open: "planning",
-  begun: "working",
-  ended: "done",
-};
-
-function status(run: ThreadView["run"]): string {
-  const phase = run.paused ? "paused" : PHASE[run.phase];
-  const kind = run.journey ? WORK_KIND[run.journey] : undefined;
-  return kind ? `${kind} · ${phase}` : phase.charAt(0).toUpperCase() + phase.slice(1);
-}
-
 function short(text: string, length = 140): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > length ? `${line.slice(0, length - 1)}…` : line;

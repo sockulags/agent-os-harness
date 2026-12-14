@@ -25,6 +25,10 @@ use sha2::{Digest, Sha256};
 use crate::mcp::{self, ToolFuture, ToolHandler, ToolOutcome};
 
 pub const EVIDENCE: &str = ".agent-os/evidence";
+
+mod decisions;
+mod status;
+pub(crate) use decisions::closing;
 /// Plans and policy files: an edit there is not a change to the code.
 const PLAN_PATHS: [&str; 4] = ["intents", ".agent-os/work", "CLAUDE.md", "AGENTS.md"];
 
@@ -557,6 +561,7 @@ impl RunGate {
 
     /// Lucas wrote: the next turn's end is checked again.
     pub fn lucas_wrote(&mut self) {
+        self.state.interrupted = None;
         self.awaiting_lucas = false;
     }
 
@@ -664,6 +669,9 @@ impl RunGate {
             allowed,
             message: reason,
         };
+        if closing(&self.state) {
+            return decide(false, "The user stopped this work.".into());
+        }
         if !places.is_empty() && places.iter().all(|place| *place == Place::Evidence) {
             return decide(true, "evidence may be written at any time".into());
         }
@@ -747,6 +755,9 @@ impl RunGate {
 
     /// What is wrong with a begin, or None. Same checks and order as the beta's `judge`.
     fn judge_begin(&self, args: &BeginArgs) -> Option<String> {
+        if closing(&self.state) {
+            return Some("The user stopped this work.".into());
+        }
         let journeys = JOURNEYS
             .iter()
             .map(|(name, _)| *name)
@@ -831,7 +842,7 @@ impl RunGate {
                 .is_some_and(|original| original != check.trim())
             {
                 return Some(
-                    "Keep the original acceptance check. Omit check on later stages.".into(),
+                    "Only a direct user instruction can change the acceptance check. Read gate_status and omit check on later stages.".into(),
                 );
             }
         }
@@ -991,6 +1002,9 @@ impl RunGate {
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
         let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
         let mut newest = self.state.last_change_ms.unwrap_or(0);
+        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
+            newest = newest.max(last.at_ms);
+        }
         if let Some(tree) = tree {
             newest = newest.max(check_snapshot(
                 &tree,
@@ -1010,6 +1024,7 @@ impl RunGate {
         }
         let data: Value = serde_json::from_str(&report)
             .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
+        self.check_revision(&data, &summary)?;
         let claims = data["claims"]
             .as_array()
             .filter(|claims| !claims.is_empty())
@@ -1064,6 +1079,7 @@ impl RunGate {
             return Ok(blocked);
         }
         let independent = claims.iter().any(review_claim)
+            || self.state.decisions.is_some()
             || self.run_rules()
             || self.state.stages.iter().any(|stage| {
                 matches!(
@@ -1111,6 +1127,14 @@ impl RunGate {
 
     /// `end_run`: the beta's `gate.mjs end`.
     pub fn end_run(&mut self) -> Outcome {
+        if closing(&self.state) {
+            return Outcome {
+                allowed: true,
+                events: vec![],
+                message: "User decision recorded. Finish this reply without claiming verification."
+                    .into(),
+            };
+        }
         let refuse = |reason: String| Outcome {
             allowed: false,
             events: vec![gate_event("end", "end_run", Decision::Refused, &reason)],
@@ -1163,9 +1187,10 @@ impl RunGate {
     }
 
     /// An incomplete check may stop the turn, but cannot end the run.
-    fn assess(&mut self) {
+    fn assess(&mut self) -> bool {
         let mut blocked = None;
-        self.state.quality_issue = self.missing(&mut blocked);
+        let mut verified = false;
+        self.state.quality_issue = self.missing(&mut blocked, &mut verified);
         if let Some(next) = &mut blocked
             && next.needs_review
             && let Some(previous) = &self.state.blocked
@@ -1183,10 +1208,11 @@ impl RunGate {
             self.state.ending = false;
             self.state.follow_ups = 0;
         }
+        verified
     }
 
-    fn missing(&self, blocked: &mut Option<RunBlock>) -> Option<String> {
-        if self.state.phase == RunPhase::Ended || self.state.paused {
+    fn missing(&self, blocked: &mut Option<RunBlock>, verified: &mut bool) -> Option<String> {
+        if closing(&self.state) || self.state.phase == RunPhase::Ended || self.state.paused {
             return None;
         }
         if self.state.review_requires_changes == Some(true) {
@@ -1195,7 +1221,15 @@ impl RunGate {
             return Some(reason);
         }
         let (changed, tree) = self.changes();
-        if !changed {
+        let reported = self
+            .state
+            .run
+            .as_ref()
+            .is_some_and(|run| self.folder(run).join("evidence.json").exists());
+        if !changed
+            && !reported
+            && (self.state.decisions.is_none() || self.state.phase == RunPhase::Open)
+        {
             return None;
         }
         let Some(run) = self.state.run.as_deref() else {
@@ -1213,7 +1247,10 @@ impl RunGate {
                 *blocked = Some(block);
                 Some(reason)
             }
-            Ok(None) => code,
+            Ok(None) => {
+                *verified = code.is_none();
+                code
+            }
             Err(_) if code.is_some() => code,
             Err(problem) => Some(format!(
                 "This run changed files and has no current evidence report. {problem} {}",
@@ -1228,12 +1265,15 @@ impl RunGate {
     }
 
     fn check_turn(&mut self, can_finish: bool) -> (TurnCheck, Vec<ThreadEvent>) {
+        if closing(&self.state) {
+            return (TurnCheck::Done, self.finish());
+        }
         // Spec 72: a turn that ended to wait for Lucas is not chased.
         if self.awaiting_lucas {
             self.state.follow_ups = 0;
             return (TurnCheck::Done, Vec::new());
         }
-        self.assess();
+        let verified = self.assess();
         if let Some(block) = &self.state.blocked {
             let event = gate_event("turn-end", "turn end", Decision::Blocked, &block.reason);
             return (TurnCheck::Blocked(block.reason.clone()), vec![event]);
@@ -1244,6 +1284,7 @@ impl RunGate {
                     && !self.state.paused
                     && (self.run_rules() || self.state.ending);
                 let events = if begun && can_finish {
+                    self.state.verified = verified.then_some(true);
                     self.finish()
                 } else {
                     Vec::new()
@@ -1263,56 +1304,6 @@ impl RunGate {
                 }
             }
         }
-    }
-
-    /// `gate_status`: the run, its stages, and what the gate will refuse next and why.
-    pub fn status(&self) -> String {
-        let state = &self.state;
-        let mut lines = Vec::new();
-        if let Some(check) = &state.acceptance {
-            lines.push(format!("Acceptance check: {check}"));
-        }
-        if !self.run_rules() {
-            lines.push("Direct edits need no plan approval. Code changes require verified evidence and review. Use end_run when finished.".into());
-        }
-        match (&state.phase, &state.run) {
-            (RunPhase::Begun, Some(run)) => lines.push(format!(
-                "Run {run}: journey {}, stage {}{}. Stages so far: {}.",
-                state.journey.as_deref().unwrap_or("none"),
-                state.stage.as_deref().unwrap_or("none"),
-                if state.paused { ", paused" } else { "" },
-                state.stages.join(", ")
-            )),
-            (RunPhase::Ended, Some(run)) => lines.push(format!("Run {run} has ended.")),
-            _ => lines.push("A run is open and has not begun.".into()),
-        }
-        match state.phase {
-            RunPhase::Open | RunPhase::Ended if self.run_rules() => {
-                lines.push(format!(
-                    "File changes are refused until the run has begun. {HOW_TO_BEGIN}"
-                ));
-                if !state.tasks {
-                    lines.push(format!("begin_stage is refused for now: {TASK_LIST_FIRST}"));
-                }
-            }
-            _ => match self.missing(&mut None) {
-                Some(missing) => lines.push(format!("When the turn ends: {missing}")),
-                None => lines.push("Nothing is missing for the turn to end.".into()),
-            },
-        }
-        lines.push(match self.trust() {
-            Trust::Ask => "Every command and edit waits for Lucas.".into(),
-            Trust::Full => "Commands can run without a confirmation.".into(),
-            Trust::Standard => format!(
-                "Shell commands that match these patterns wait for Lucas's yes: {}.",
-                self.patterns
-                    .iter()
-                    .map(Regex::as_str)
-                    .collect::<Vec<_>>()
-                    .join("  ")
-            ),
-        });
-        lines.join("\n")
     }
 }
 
@@ -1341,6 +1332,7 @@ pub const PLAN_RUN: &str = "Run it";
 const PLAN_LATE: &str = "Lucas has not answered yet; the plan card stays open in the thread. End your turn now: his answer arrives as his next message, and \"Run it\" there approves the plan.";
 #[derive(Clone, Copy)]
 pub(crate) enum PlanApproval {
+    Closed,
     NotRequired,
     Pending,
     Approved(u64),
@@ -1349,6 +1341,7 @@ pub(crate) enum PlanApproval {
 impl PlanApproval {
     pub(crate) fn for_role(self, role: &str) -> Result<Option<u64>, &'static str> {
         match self {
+            Self::Closed => Err("The user stopped this work."),
             _ if role == "reader" => Ok(None),
             Self::NotRequired => Ok(None),
             Self::Pending => Err(PLAN_FIRST),
@@ -1521,7 +1514,9 @@ impl RunHub {
 
     pub(crate) fn plan_approval(&self) -> PlanApproval {
         let gate = self.0.lock();
-        if !gate.run_rules() || !gate.config.settings.plan_first {
+        if closing(&gate.state) {
+            PlanApproval::Closed
+        } else if !gate.run_rules() || !gate.config.settings.plan_first {
             PlanApproval::NotRequired
         } else if gate.state.plan_approved {
             PlanApproval::Approved(gate.state.plan_revision)
@@ -1694,6 +1689,13 @@ pub(crate) fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
 
 impl Gate for RunHub {
     fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
+        if closing(&self.0.lock().state) {
+            return Box::pin(async {
+                GateDecision::Refuse {
+                    reason: "The user stopped this work.".into(),
+                }
+            });
+        }
         let hub = Arc::clone(&self.0);
         match request {
             GateRequest::ReadFile { .. } => Box::pin(async { GateDecision::Allow }),
@@ -2144,6 +2146,8 @@ mod tests {
         hub.lucas_wrote();
         assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
     }
+
+    mod decisions;
 
     fn gate(project: &Path) -> RunGate {
         let work = project.join("beta-work");

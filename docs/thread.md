@@ -1,5 +1,16 @@
 # Working in one thread
 
+## Change or stop a task
+
+Send a direct instruction such as “Change the goal to documenting the CPU load”,
+“New scope: editor only” or “Replace the acceptance check with a CPU log. Reason: the freeze is gone”.
+Harness saves the message and the previous check, stops workers and requires fresh evidence.
+Questions and quoted examples leave the check in place.
+
+“Close without verification” ends the task and keeps incomplete results visible.
+“Cancel this run” records an interruption. “Arbetet klart, arkivera tråden” closes the
+task and archives the thread after the reply when no more messages are waiting.
+
 Choose a project and describe the result. The project name opens its guidance, checks and role
 assignments. Choose an override there to change the next worker in this session. Running workers
 keep their assignment. A plan records what the agent proposed at the time. Check the current

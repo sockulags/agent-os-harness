@@ -74,5 +74,6 @@
   ["U76", "Release the project memory lock when a save ends"],
   ["U77", "Review fixes before 1.0"],
   ["U78", "One way to run workers in 1.0"],
-  ["U79", "Reuse projects and attach files on the first turn"]
+  ["U79", "Reuse projects and attach files on the first turn"],
+  ["U80", "Let the user revise or close work"]
 ]

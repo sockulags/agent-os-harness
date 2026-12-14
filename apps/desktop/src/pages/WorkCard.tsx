@@ -370,6 +370,14 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
             Done when {run.acceptance}
           </p>
         )}
+        {run.decisions?.map((decision, index) => (
+          <div key={index} className="text-sm wrap-anywhere">
+            {decision.previousCheck && <div>Previous check · {decision.previousCheck}</div>}
+            <div>{decision.instruction}</div>
+            {decision.action === "close" && <div>Closed by user without verification</div>}
+            {decision.action === "interrupt" && <div>Interrupted</div>}
+          </div>
+        ))}
         {run.qualityIssue && !run.blocked && (
           <details className="rounded-lg bg-amber-500/10 px-2 py-1.5 leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
             <summary className="cursor-pointer">Verification needs attention</summary>

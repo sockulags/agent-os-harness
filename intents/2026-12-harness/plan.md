@@ -896,3 +896,11 @@ Acceptance: A chosen folder survives restart with empty thread history. Searchin
 or path and selecting a project leaves the draft intact. Opening the menu leaves the
 composer in place. Only attachments still shown at submission reach the first turn.
 Ground truth: Desktop tests, browser layout and restart checks, and repository CI.
+
+### U80 Let the user revise or close work
+
+Only direct user instructions may replace a registered check. Keep the previous
+check and instruction, retire affected workers and require current evidence.
+An explicit closure preserves incomplete results. Archive after the reply.
+Ground truth: `cargo test user_decisions` and repository checks.
+Dependencies: U78.
