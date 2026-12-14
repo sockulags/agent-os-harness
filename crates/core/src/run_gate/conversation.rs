@@ -8,6 +8,15 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
+    pub fn hold(&self, paused: bool) {
+        let mut gate = self.0.lock();
+        gate.state.user_paused = paused.then_some(true);
+    }
+
+    pub fn on_hold(&self) -> bool {
+        self.0.lock().state.user_paused == Some(true)
+    }
+
     pub fn hold_tasks(&self, tasks: Vec<harness_contracts::TaskLink>) {
         self.0.lock().state.held_tasks = (!tasks.is_empty()).then_some(tasks);
     }
@@ -105,6 +114,7 @@ impl RunGate {
         let state = &self.state;
         advanced
             && remaining > 0
+            && state.held_tasks.is_none()
             && state.phase == RunPhase::Begun
             && state.run.is_some()
             && state.acceptance.is_some()

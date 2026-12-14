@@ -137,3 +137,28 @@ fn a_status_turn_and_a_spent_budget_never_complete_an_unfinished_plan() {
     assert!(matches!(hub.turn_ended(), TurnCheck::Done));
     assert_eq!(hub.state().phase, RunPhase::Begun);
 }
+
+#[test]
+fn no_automatic_prompt_for_held_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub(dir.path());
+    {
+        let mut gate = hub.0.lock();
+        gate.state.phase = RunPhase::Begun;
+        gate.state.run = Some("work".into());
+        gate.state.acceptance = Some("test the change".into());
+        gate.state.plan_approved = true;
+    }
+    hub.hold_tasks(vec![harness_contracts::TaskLink {
+        id: "b".into(),
+        text: "Docs".into(),
+        status: None,
+        depends_on: vec![],
+    }]);
+    hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
+    assert!(!hub.0.lock().continue_plan());
+    assert!(hub.check_held("b").is_err());
+    let saved: RunState =
+        serde_json::from_slice(&serde_json::to_vec(&hub.state()).unwrap()).unwrap();
+    assert_eq!(saved.held_tasks.unwrap()[0].id, "b");
+}

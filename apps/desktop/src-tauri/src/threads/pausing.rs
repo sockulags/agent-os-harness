@@ -72,7 +72,11 @@ pub async fn resume_thread(
     {
         return Err("Wait for the workers to stop before resuming.".into());
     }
-    let saved = active.hub().state().quota_reserve;
+    if threads.queued.uncertain(&id)?.is_some() {
+        return Err("Review the unconfirmed delivery first.".into());
+    }
+    let previous = active.hub().state();
+    let saved = previous.quota_reserve;
     let reserve = if let Some(expected) = release_reserve {
         if saved != Some(expected) {
             return Err("The quota reserve changed. Review it before resuming.".into());
@@ -82,10 +86,19 @@ pub async fn resume_thread(
         saved.unwrap_or_default()
     };
     active.select_resume(excluded.unwrap_or_default())?;
-    active.save_hold(false).map_err(|e| e.to_string())?;
-    let message = threads.queued.resume(&id, &guidance).inspect_err(|_| {
-        let _ = active.save_hold(true);
-    })?;
+    let message = match active
+        .save_hold(false)
+        .map_err(|e| e.to_string())
+        .and_then(|_| threads.queued.resume(&id, &guidance))
+    {
+        Ok(message) => message,
+        Err(reason) => {
+            active
+                .restore_pause(previous)
+                .map_err(|e| format!("{reason} Failed to restore pause: {e}"))?;
+            return Err(reason);
+        }
+    };
     let policy = (reserve > 0).then_some(night::Night {
         reserve,
         stop: None,

@@ -78,7 +78,9 @@ fn parse(text: &str, state: &RunState) -> Option<RunDecision> {
             .split_once(" eftersom ")
             .or_else(|| command.split_once(" because "))
         {
-            Some((action, reason)) if !reason.trim().is_empty() && !reason.contains(['.', '!', ';']) => {
+            Some((action, reason))
+                if !reason.trim().is_empty() && !reason.contains(['.', '!', ';']) =>
+            {
                 action
             }
             Some(_) => return None,
@@ -154,6 +156,7 @@ impl RunHub {
         state.ending = false;
         state.follow_ups = 0;
         state.plan_revision += 1;
+        state.held_tasks = None;
         state.plan_approved = false;
         state.tasks = false;
         state.review_stamp = None;

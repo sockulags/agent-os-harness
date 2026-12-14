@@ -212,6 +212,14 @@ impl ThreadSession {
 }
 
 impl ThreadSession {
+    pub fn restore_pause(&self, previous: RunState) -> Result<(), SessionError> {
+        self.hub
+            .hold_with_reserve(previous.quota_reserve.unwrap_or_default());
+        self.hub.hold_tasks(previous.held_tasks.unwrap_or_default());
+        lock(&self.thread).save_run_state(&self.hub.state())?;
+        Ok(())
+    }
+
     pub fn select_resume(&self, excluded: Vec<harness_contracts::TaskLink>) -> Result<(), String> {
         if !self.hub.on_hold() {
             return Err("Thread is no longer paused.".into());
@@ -222,8 +230,26 @@ impl ThreadSession {
                 .store()
                 .entries(&self.id())
                 .map_err(|e| e.to_string())?;
-            let nodes =
-                crate::graph::project(&entries, self.hub.plan_revision()).unwrap_or_default();
+            let nodes = crate::graph::project(&entries, self.hub.plan_revision())
+                .filter(|g| !g.is_empty())
+                .unwrap_or_else(|| {
+                    crate::run_gate::PlanReplay::read(&entries, self.hub.plan_revision())
+                        .steps()
+                        .enumerate()
+                        .map(|(i, (text, status))| harness_contracts::GraphNode {
+                            task: harness_contracts::TaskLink {
+                                id: format!("step:{}", i + 1),
+                                text: text.into(),
+                                status: None,
+                                depends_on: vec![],
+                            },
+                            status: status.into(),
+                            owner: None,
+                            waiting: vec![],
+                            retry: false,
+                        })
+                        .collect()
+                });
             crate::graph::validate_resume(&nodes, &excluded)?;
         }
         self.hub.hold_tasks(excluded);

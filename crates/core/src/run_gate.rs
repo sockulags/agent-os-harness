@@ -1343,15 +1343,6 @@ impl RunHub {
         self.0.lock().state().clone()
     }
 
-    pub fn hold(&self, paused: bool) {
-        let mut gate = self.0.lock();
-        gate.state.user_paused = paused.then_some(true);
-    }
-
-    pub fn on_hold(&self) -> bool {
-        self.0.lock().state.user_paused == Some(true)
-    }
-
     /// Starts a fresh run after the last one ended, for Lucas's next piece of work.
     pub fn open_new_run(&self) -> Result<(), String> {
         let mut gate = self.0.lock();
@@ -1802,6 +1793,7 @@ impl ToolHandler for RunHub {
                         let revision = {
                             let mut gate = hub.lock();
                             gate.state.plan_revision += 1;
+                            gate.state.held_tasks = None;
                             gate.state.plan_approved = false;
                             gate.state.plan_revision
                         };

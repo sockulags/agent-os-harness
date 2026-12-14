@@ -53,3 +53,17 @@ it("keeps skipped prerequisites and dependents together but allows independent w
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));
   expect(resume).toHaveBeenCalledWith("thread", expect.stringContaining("Leave these paused"), undefined, [graph[2]!.task]);
 });
+
+it("restores a held step without graph metadata after the other step finishes", () => {
+  const resume = vi.fn(async () => undefined);
+  const heldTasks = [{ id: "step:2", text: "Docs", status: null, dependsOn: [] }];
+  const run = { heldTasks };
+  render(<ThreadHold id="thread" view={{ run, plan: [
+    { text: "Build", status: "completed" }, { text: "Docs", status: "pending" },
+  ] }} stopping={false} onResume={resume} />);
+  fireEvent.click(screen.getByText("Resume 0 of 1 tasks"));
+  expect((screen.getByLabelText("Docs") as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(screen.getByLabelText("Docs"));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(resume).toHaveBeenCalledWith("thread", "");
+});
