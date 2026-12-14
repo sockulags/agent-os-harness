@@ -1824,93 +1824,9 @@ pub struct ProviderPicker {
 }
 
 mod run_decision;
-pub use run_decision::{RunBlock, RunDecision, RunPhase, UserAction};
+pub use run_decision::{PlanProgress, RunBlock, RunDecision, RunPhase, UserAction};
 
-/// The gate's state for one thread. It is saved with the thread so a restart continues it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct RunState {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub decisions: Option<Vec<RunDecision>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub interrupted: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub verified: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub blocked: Option<RunBlock>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_stamp: Option<String>,
-    /// A user hold survives process restarts and is separate from the pause playbook.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub user_paused: Option<bool>,
-    pub phase: RunPhase,
-    /// Observable outcome supplied to begin_stage, preserved across handovers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub acceptance: Option<String>,
-    /// The latest reason this run could not finish verification.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub quality_issue: Option<String>,
-    /// Commit before the first change in this run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub base_commit: Option<String>,
-    pub run: Option<String>,
-    pub journey: Option<String>,
-    pub stage: Option<String>,
-    pub stages: Vec<String>,
-    pub baseline: Option<String>,
-    pub paused: bool,
-    /// The agent has written its task list.
-    pub tasks: bool,
-    /// The working tree's stamp when the run opened, and when it began.
-    pub opened_stamp: Option<String>,
-    pub begun_stamp: Option<String>,
-    /// A file edit the gate let through after the run began.
-    pub edited: bool,
-    /// Milliseconds since the epoch of the last change the gate saw.
-    #[ts(type = "number | null")]
-    pub last_change_ms: Option<u64>,
-    /// The agent asked to end the run.
-    pub ending: bool,
-    /// Work skill files read with `read_playbook` in this run.
-    #[serde(default)]
-    pub read: Vec<String>,
-    /// A reviewer worker was started in this run.
-    #[serde(default)]
-    pub reviewer_started: bool,
-    /// An independent worker returned a review in this run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub reviewer_completed: Option<bool>,
-    /// The latest reviewer owns the verdict until a fresh review replaces it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_worker: Option<String>,
-    /// A report is input to the lead once, even across a restart.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub delivered_review: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub review_requires_changes: Option<bool>,
-    /// Spec 71: Lucas approved the plan the agent proposed in this run.
-    #[serde(default)]
-    pub plan_approved: bool,
-    #[serde(default)]
-    #[ts(type = "number")]
-    pub plan_revision: u64,
-    /// Follow-up prompts sent in a row for unmet rules.
-    pub follow_ups: u32,
-}
+pub use run_decision::RunState;
 
 /// The `mcp` settings section: Harness's own MCP server for agents.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

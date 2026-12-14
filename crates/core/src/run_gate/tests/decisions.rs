@@ -104,3 +104,29 @@ fn active_plan_only_continues_on_progress_with_current_authority() {
     hub.0.lock().state.paused = true;
     assert!(!hub.0.lock().continue_plan());
 }
+
+#[test]
+fn a_status_turn_and_a_spent_budget_never_complete_an_unfinished_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let (hub, _) = hub(dir.path());
+    {
+        let mut gate = hub.0.lock();
+        gate.state.phase = RunPhase::Begun;
+        gate.state.run = Some("work".into());
+        gate.state.acceptance = Some("check".into());
+        gate.state.plan_approved = true;
+        gate.config.settings.follow_up_limit = 1;
+    }
+    let report = || hub.plan_progress(["completed".to_string(), "pending".to_string()].into_iter());
+    report();
+    assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
+    hub.plan_progress(["completed".into(), "completed".into(), "pending".into()].into_iter());
+    assert!(matches!(hub.turn_ended(), TurnCheck::Done));
+    assert_eq!(hub.state().phase, RunPhase::Begun);
+    let bytes = serde_json::to_vec(&hub.state()).unwrap();
+    hub.0.lock().state = serde_json::from_slice(&bytes).unwrap();
+    hub.lucas_wrote();
+    report();
+    assert!(matches!(hub.turn_ended(), TurnCheck::Done));
+    assert_eq!(hub.state().phase, RunPhase::Begun);
+}

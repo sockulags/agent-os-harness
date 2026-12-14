@@ -929,3 +929,8 @@ Ground truth: competing admissions across independent pools and repository check
 Hide the main window on close during active work. Keep an accessible tray icon until restored.
 Do not prevent normal exit when idle. Restore the same webview and draft.
 Ground truth: tray lifecycle tests and desktop build.
+
+### U86 Keep unfinished plans open across turns
+
+Remember progress by revision and keep partial work open across idle turns.
+Ground truth: replay and exhausted-budget tests and repository checks.

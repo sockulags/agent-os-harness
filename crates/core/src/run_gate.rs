@@ -1262,61 +1262,6 @@ impl RunGate {
             )),
         }
     }
-
-    /// Spec 22: called when the agent's turn ends.
-    pub fn turn_ended(&mut self) -> (TurnCheck, Vec<ThreadEvent>) {
-        self.check_turn(true)
-    }
-
-    fn check_turn(&mut self, can_finish: bool) -> (TurnCheck, Vec<ThreadEvent>) {
-        if closing(&self.state) {
-            return (TurnCheck::Done, self.finish());
-        }
-        // Spec 72: a turn that ended to wait for Lucas is not chased.
-        if self.awaiting_lucas {
-            self.state.follow_ups = 0;
-            return (TurnCheck::Done, Vec::new());
-        }
-        let continue_plan = self.continue_plan();
-        let verified = self.assess();
-        if let Some(block) = &self.state.blocked {
-            let event = gate_event("turn-end", "turn end", Decision::Blocked, &block.reason);
-            return (TurnCheck::Blocked(block.reason.clone()), vec![event]);
-        }
-        if continue_plan && !verified {
-            self.state.follow_ups += 1;
-            return (
-                TurnCheck::FollowUp(conversation::CONTINUE.into()),
-                Vec::new(),
-            );
-        }
-        match self.state.quality_issue.clone() {
-            None => {
-                let begun = self.state.phase == RunPhase::Begun
-                    && !self.state.paused
-                    && (self.run_rules() || self.state.ending);
-                let events = if begun && can_finish {
-                    self.state.verified = verified.then_some(true);
-                    self.finish()
-                } else {
-                    Vec::new()
-                };
-                self.state.follow_ups = 0;
-                (TurnCheck::Done, events)
-            }
-            Some(missing) => {
-                self.state.follow_ups += 1;
-                if self.state.follow_ups > self.config.settings.follow_up_limit {
-                    self.state.follow_ups = 0;
-                    let event = gate_event("turn-end", "turn end", Decision::Refused, &missing);
-                    (TurnCheck::GiveUp(missing), vec![event])
-                } else {
-                    let event = gate_event("turn-end", "turn end", Decision::Asked, &missing);
-                    (TurnCheck::FollowUp(missing), vec![event])
-                }
-            }
-        }
-    }
 }
 
 /// Shows Lucas a question on a card and waits for his answer.
