@@ -115,6 +115,63 @@ pub fn for_prompt(memory: &ProjectMemory) -> Option<String> {
     ))
 }
 
+pub fn map_status(
+    home: &Path,
+    project: &Path,
+    choice: Option<harness_contracts::MapChoice>,
+) -> Result<harness_contracts::MapStatus, String> {
+    use harness_contracts::{MapChoice, MapStatus};
+    let folder = location(home, project)?;
+    let preference = folder.join("map-choice.json");
+    let _guard = if choice.is_some() {
+        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        Some(project_lock(&folder)?)
+    } else {
+        None
+    };
+    let current = match File::open(&preference) {
+        Ok(file) => serde_json::from_reader(file).map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => MapStatus::Ask,
+        Err(e) => return Err(e.to_string()),
+    };
+    let next = match (current, choice) {
+        (MapStatus::Ask, Some(MapChoice::Decline)) => MapStatus::Declined,
+        (_, Some(MapChoice::Enable)) => MapStatus::Enabled,
+        _ => return Ok(current),
+    };
+    if next != current {
+        let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut file, &next).map_err(|e| e.to_string())?;
+        file.as_file().sync_all().map_err(|e| e.to_string())?;
+        file.persist(preference).map_err(|e| e.to_string())?;
+    }
+    Ok(next)
+}
+
+#[test]
+fn map_choice_is_local_and_an_old_prompt_cannot_disable_an_enabled_map() {
+    use harness_contracts::{MapChoice::*, MapStatus::*};
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let first = temp.path().join("a/app");
+    let other = temp.path().join("b/app");
+    for path in [&first, &other] {
+        std::fs::create_dir_all(path).unwrap();
+    }
+    let status = |choice| map_status(&home, &first, choice).unwrap();
+    assert_eq!(status(None), Ask);
+    assert!(!home.exists());
+    assert_eq!(status(Some(Decline)), Declined);
+    assert_eq!(status(None), Declined);
+    assert!(!home.join("project").exists());
+    assert_eq!(map_status(&home, &other, None).unwrap(), Ask);
+    assert_eq!(status(Some(Enable)), Enabled);
+    assert_eq!(status(Some(Decline)), Enabled);
+    assert_eq!(status(None), Enabled);
+    assert_eq!(read(&home, &first).unwrap(), ProjectMemory::default());
+    assert_eq!(first.read_dir().unwrap().count(), 0);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

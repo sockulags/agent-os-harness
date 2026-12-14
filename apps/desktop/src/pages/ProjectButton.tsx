@@ -1,6 +1,7 @@
 import { IconFolder, IconFolderOpen, IconRoute, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { MapControl, ProjectMap } from "./ProjectMap";
 import { Checkpoints } from "./Checkpoints";
 import type { Api } from "@/api";
 import type { ProjectMemory } from "@/contracts/ProjectMemory";
@@ -11,21 +12,23 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
   changed: () => void;
 } | null>(null);
 
-export function ProjectRouting({ id, api, children }: { id: string; api?: ProjectApi; children: ReactNode }) {
+export function ProjectRouting({ id, api, children, project }: { project?: string | null; id: string; api?: ProjectApi; children: ReactNode }) {
   const [revision, setRevision] = useState(0);
   const fetchContext = api?.projectContext;
   const value = useMemo(() => fetchContext ? {
     load: () => fetchContext(id),
     changed: () => setRevision((value) => value + 1),
   } : null, [fetchContext, id, revision]);
-  return <Routing.Provider value={value}>{children}</Routing.Provider>;
+  return <Routing.Provider value={value}>
+    <ProjectMap id={id} request={project ? api?.projectMap : undefined}>{children}</ProjectMap>
+  </Routing.Provider>;
 }
 
 export function PlanRouting({ revise }: { revise: (message: string) => void }) {
@@ -291,6 +294,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && (
                   <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
+                    <MapControl menu />
                     <ProjectNotes data={data} />
                     {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                     {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}

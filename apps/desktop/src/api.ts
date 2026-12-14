@@ -25,6 +25,8 @@ import type { CheckpointAction } from "./contracts/CheckpointAction";
 import type { CheckpointView } from "./contracts/CheckpointView";
 import type { PathConflict } from "./contracts/PathConflict";
 import type { MemoryChange } from "./contracts/MemoryChange";
+import type { MapChoice } from "./contracts/MapChoice";
+import type { MapStatus } from "./contracts/MapStatus";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { ProjectContext } from "./contracts/ProjectContext";
 import type { Role } from "./contracts/Role";
@@ -62,6 +64,7 @@ export interface Api {
   threadView(id: string): Promise<ThreadView>;
   checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
+  projectMap?(id: string, choice: MapChoice | null): Promise<MapStatus>;
   projectMemory?(id: string, change: MemoryChange | null): Promise<ProjectMemory>;
   gitProject?(id: string): Promise<ProjectGit>;
   gitSearchIssues?(id: string, query: string): Promise<IssueHit[]>;
@@ -199,6 +202,7 @@ export const tauriApi: Api = {
   },
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
+  projectMap: (id, choice) => call<MapStatus>("project_map", { id, choice }),
   projectMemory: (id, change) => call<ProjectMemory>("project_memory", { id, change }),
   gitProject: id => call<ProjectGit>("git_project", { id }),
   gitSearchIssues: (id, query) => call<IssueHit[]>("git_search_issues", { id, query }),

@@ -1078,6 +1078,13 @@ Reuse unchanged conversation rows while editing a draft. Keep new replies, bookm
 
 Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.
 
+### U110 Remember the project map choice
+
+Outcome: #137 first use. A thread stays usable while Harness offers local project mapping.
+Boundaries: project preference, thread prompt and project menu. Indexing and map browsing follow separately.
+Ground truth: decline, reopen and enable later. Check no map files on decline, no write on open,
+independent same-named folders, and a stale decline after another thread opted in.
+
 ### U111 Keep the window responsive during agent activity
 
 Keep streaming updates local to the running turn. Reuse unchanged conversation rows across snapshots. Bound overlapping reads, keep the latest changes visible and read the sidebar off the window thread.

@@ -22,3 +22,18 @@ pub struct MemoryChange {
     pub index: Option<u32>,
     pub text: Option<String>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum MapChoice {
+    Enable,
+    Decline,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum MapStatus {
+    Ask,
+    Enabled,
+    Declined,
+}
