@@ -13,6 +13,7 @@ mod power {
 }
 
 pub(super) struct Night {
+    pub(super) reserve: u8,
     pub(super) stop: Option<DateTime<Local>>,
 }
 
@@ -26,23 +27,51 @@ fn parse(text: &str, now: DateTime<Local>) -> Result<Option<Night>, String> {
         || lower.starts_with("nattarbete:")
         || lower.starts_with("i'm going to bed.")
     {
-        return Ok(Some(Night { stop: None }));
+        return Ok(Some(Night {
+            reserve: 0,
+            stop: None,
+        }));
     }
     let mut parts = lower.split_whitespace();
     if parts.next() != Some("/night") {
         return Ok(None);
     }
-    let first = parts.next().ok_or("Describe the night assignment.")?;
-    if !matches!(first, "until" | "till") {
-        return Ok(Some(Night { stop: None }));
-    }
-    let time = parts
-        .next()
-        .and_then(|value| NaiveTime::parse_from_str(value, "%H:%M").ok())
-        .ok_or("Use /night until HH:MM followed by the assignment.")?;
+    let mut parts = parts.peekable();
+    let time = if matches!(parts.peek(), Some(&"until" | &"till")) {
+        parts.next();
+        Some(
+            parts
+                .next()
+                .and_then(|value| NaiveTime::parse_from_str(value, "%H:%M").ok())
+                .ok_or("Use /night until HH:MM followed by the assignment.")?,
+        )
+    } else {
+        None
+    };
+    let reserve = if let Some(value) = parts
+        .peek()
+        .and_then(|part| part.strip_prefix("--reserve="))
+    {
+        let n = value
+            .trim_end_matches('%')
+            .parse::<u8>()
+            .ok()
+            .filter(|n| (1..=99).contains(n))
+            .ok_or("Quota reserve must be between 1% and 99%.")?;
+        parts.next();
+        n
+    } else {
+        0
+    };
     if parts.next().is_none() {
         return Err("Describe the night assignment.".into());
     }
+    let Some(time) = time else {
+        return Ok(Some(Night {
+            reserve,
+            stop: None,
+        }));
+    };
     let mut day = now.date_naive();
     if time <= now.time() {
         day = day.succ_opt().ok_or("Invalid date")?;
@@ -51,7 +80,10 @@ fn parse(text: &str, now: DateTime<Local>) -> Result<Option<Night>, String> {
         .from_local_datetime(&day.and_time(time))
         .earliest()
         .ok_or("This local time does not exist on the selected day.")?;
-    Ok(Some(Night { stop: Some(stop) }))
+    Ok(Some(Night {
+        reserve,
+        stop: Some(stop),
+    }))
 }
 
 async fn execute(session: &mut ThreadSession, controls: &Controls, input: Option<Vec<Queued>>) {
@@ -257,6 +289,15 @@ mod tests {
         );
         assert!(read("/night till 25:00 build").is_err());
         assert!(read("/night until 08:00").is_err());
+        assert_eq!(
+            read("/night until 08:00 --reserve=25% verify")
+                .unwrap()
+                .unwrap()
+                .reserve,
+            25
+        );
+        assert!(read("/night --reserve=100% verify").is_err());
+        assert!(read("/night --reserve=10%").is_err());
         let next = read("/night until 08:00 run the tests")
             .unwrap()
             .unwrap()

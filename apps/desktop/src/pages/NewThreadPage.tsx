@@ -1,3 +1,4 @@
+import { useNightBrief } from "./NightBrief";
 import { NightOptions } from "./NightOptions";
 import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
@@ -132,17 +133,19 @@ export function NewThreadPage({ choices, projectChoices, defaultTrust, onStart, 
   const ready = saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
-  const start = () => {
+  const night = useNightBrief(message, (text) => {
     if (ready)
-      onStart(chosen, project?.path ?? null, message.trim(), {
+      onStart(chosen, project?.path ?? null, text, {
         model: model || null,
         // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
         thoughtLevel: null,
         trust: level,
       }, pending.map(({ file }) => file));
-  };
+  });
+  const start = () => { if (ready) night.submit(); };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
+      {night.dialog}
       <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
 
       <FolderPicker

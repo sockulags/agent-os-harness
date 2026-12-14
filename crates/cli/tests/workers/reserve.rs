@@ -74,3 +74,55 @@ async fn reserve_after_quota_requires_global_approval_and_a_clean_rejection() {
         assert_ne!(row.ran_on.as_deref(), Some("strong"));
     }
 }
+
+#[tokio::test]
+async fn unavailable_quota_pauses_before_the_main_prompt() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    session.workers().set_quota_reserve(20);
+    assert!(
+        session
+            .send_batch(&["say should never run".into()], vec![])
+            .await
+            .is_err()
+    );
+    let saved = deps.store().run_state(&session.id()).unwrap().unwrap();
+    assert_eq!(saved.user_paused, Some(true));
+    assert_eq!(saved.quota_reserve, Some(20));
+    let entries = deps.store().entries(&session.id()).unwrap();
+    assert!(
+        !agent_text(&entries, None)
+            .iter()
+            .any(|text| text.contains("should never run"))
+    );
+}
+
+#[tokio::test]
+async fn a_worker_without_quota_data_holds_the_assignment() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    let workers = session.workers();
+    workers.set_quota_reserve(30);
+    let worker = workers.delegate("reader", "which model").unwrap();
+    let status = workers.wait(&[worker.id]).await.pop().unwrap().unwrap();
+    assert_eq!(status.state, WorkerState::Failed);
+    assert!(session.hub().on_hold());
+    let saved = deps.store().run_state(&session.id()).unwrap().unwrap();
+    assert_eq!(saved.quota_reserve, Some(30));
+}

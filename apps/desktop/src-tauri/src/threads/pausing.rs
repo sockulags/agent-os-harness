@@ -47,6 +47,7 @@ pub async fn resume_thread(
     threads: Shared<'_>,
     id: String,
     guidance: String,
+    release_reserve: Option<u8>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
     threads.admit_existing(&id)?;
@@ -70,10 +71,23 @@ pub async fn resume_thread(
     {
         return Err("Wait for the workers to stop before resuming.".into());
     }
+    let saved = active.hub().state().quota_reserve;
+    let reserve = if let Some(expected) = release_reserve {
+        if saved != Some(expected) {
+            return Err("The quota reserve changed. Review it before resuming.".into());
+        }
+        0
+    } else {
+        saved.unwrap_or_default()
+    };
     active.save_hold(false).map_err(|e| e.to_string())?;
     let message = threads.queued.resume(&id, &guidance).inspect_err(|_| {
         let _ = active.save_hold(true);
     })?;
-    threads.schedule(controls.clone(), Some(message), None);
+    let policy = (reserve > 0).then_some(night::Night {
+        reserve,
+        stop: None,
+    });
+    threads.schedule(controls.clone(), Some(message), policy);
     Ok(())
 }

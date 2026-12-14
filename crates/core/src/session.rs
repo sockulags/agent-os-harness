@@ -1662,7 +1662,12 @@ impl ThreadSession {
         let graph_hub = hub.clone();
         let plan_hub = hub.clone();
         let workers = Workers::new(WorkerContext {
-            worker_plan: Arc::new(move |role| plan_hub.plan_approval().for_role(role.name())),
+            worker_plan: Arc::new(move |role| {
+                if plan_hub.on_hold() {
+                    return Err("Thread paused.");
+                }
+                plan_hub.plan_approval().for_role(role.name())
+            }),
             check_group: Arc::new(move |group| {
                 let entries = graph_store.entries(&graph_id).map_err(|e| e.to_string())?;
                 crate::graph::check_group(&entries, group, graph_hub.plan_revision())
@@ -1690,6 +1695,7 @@ impl ThreadSession {
             Duration::from_secs(deps.settings.workers.wait_seconds),
         );
         let meta = lock(&thread).meta().clone();
+        recovery::guard_quota(&workers, hub.clone(), thread.clone(), checks.clone());
         let settings_access = SettingsAccess {
             home: deps.home.clone(),
             project: meta.project.map(PathBuf::from),
@@ -1808,16 +1814,6 @@ impl ThreadSession {
         lock(&self.thread)
             .save_run_state(&self.hub.state())
             .map_err(|e| e.to_string())
-    }
-
-    pub fn save_hold(&self, paused: bool) -> Result<(), SessionError> {
-        self.hub.hold(paused);
-        let state = self.hub.state();
-        if let Err(error) = lock(&self.thread).save_run_state(&state) {
-            self.hub.hold(true);
-            return Err(error.into());
-        }
-        Ok(())
     }
 
     pub async fn drain_checks(&self) {
@@ -2204,25 +2200,6 @@ impl ThreadSession {
         Arc::clone(&self.words)
     }
 
-    pub fn archive_after_reply(&self) -> Result<bool, SessionError> {
-        let state = self.hub.state();
-        if self.running.load(Ordering::SeqCst)
-            || state.phase != RunPhase::Ended
-            || state.interrupted == Some(true)
-            || !state
-                .decisions
-                .as_ref()
-                .and_then(|d| d.last())
-                .is_some_and(|d| d.archive)
-        {
-            return Ok(false);
-        }
-        self.deps
-            .store()
-            .update_meta(&self.id(), |meta| meta.archived = true)?;
-        Ok(true)
-    }
-
     pub fn running_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.running)
     }
@@ -2494,6 +2471,10 @@ impl ThreadSession {
         text: &str,
         attachments: &[MediaFile],
     ) -> Result<acp::PromptResponse, SessionError> {
+        if let Err(reason) = self.workers.check_quota(&self.provider).await {
+            self.save_hold(true)?;
+            return Err(SessionError::Gate(reason));
+        }
         let (agent, session) = self.agent().await?;
         if self.hub.on_hold() {
             return Err(SessionError::Gate("The user paused this thread.".into()));

@@ -7,13 +7,15 @@ import { ErrorText } from "./page";
 interface HoldProps {
   id: string;
   stopping: boolean;
+  reserve?: number;
   undoBuilder?: string;
   files?: string[];
-  onResume(id: string, guidance: string): Promise<void>;
+  onResume(id: string, guidance: string, releaseReserve?: number): Promise<void>;
   onUndoBuilder?(id: string, worker: string): Promise<void>;
 }
 
-export function ThreadHold({ id, stopping, undoBuilder, files, onResume, onUndoBuilder }: HoldProps) {
+export function ThreadHold({ id, reserve, stopping, undoBuilder, files, onResume, onUndoBuilder }: HoldProps) {
+  const [release, setRelease] = useState(false);
   const [guidance, setGuidance] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,9 +61,10 @@ export function ThreadHold({ id, stopping, undoBuilder, files, onResume, onUndoB
       ) : (
         <>
           <p className="text-xs text-muted-foreground">Resume asks the agent to inspect your edits, update its plan and rerun affected checks.</p>
+          {reserve && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={release} onChange={event => setRelease(event.target.checked)} />Remove the {reserve}% quota reserve</label>}
           <div className="flex flex-wrap items-center gap-2">
             <Input className="flex-auto basis-52 rounded-lg bg-background/70 text-sm" placeholder="Instructions (optional)" aria-label="Resume instructions" value={guidance} onChange={(event) => setGuidance(event.target.value)} />
-            <Button size="sm" disabled={busy} onClick={() => void run(() => onResume(id, guidance))}><IconPlayerPlay /> Resume</Button>
+            <Button size="sm" disabled={busy} onClick={() => void run(() => release && reserve ? onResume(id, guidance, reserve) : onResume(id, guidance))}><IconPlayerPlay /> Resume</Button>
           </div>
         </>
       )}

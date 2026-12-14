@@ -107,6 +107,7 @@ pub struct WorkerContext {
 type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
 
 mod capacity;
+mod quota;
 
 struct Entry {
     slot: Option<capacity::Slot>,
@@ -142,33 +143,11 @@ pub(crate) struct TaskGroup {
     definition: Option<TaskLink>,
 }
 
-impl TaskGroup {
-    fn current(&self, id: &str, node: Option<&GraphNode>) -> bool {
-        match (&self.definition, node) {
-            (None, None) => true,
-            (Some(task), Some(node)) => {
-                node.owner.as_deref() == Some(id)
-                    && node.waiting.is_empty()
-                    && crate::graph::same_task(task, &node.task)
-            }
-            _ => false,
-        }
-    }
-
-    fn check(&self, id: &str, context: &WorkerContext) -> Result<(), String> {
-        let node = (context.check_group)(&self.name)?;
-        if self.current(id, node.as_ref()) {
-            Ok(())
-        } else {
-            Err(format!(
-                "{id} no longer owns task {}. Refresh the task list.",
-                self.name
-            ))
-        }
-    }
-}
+mod groups;
 
 struct Inner {
+    quota_hold: std::sync::OnceLock<Box<dyn Fn(u8) + Send + Sync>>,
+    reserve: std::sync::atomic::AtomicU8,
     context: WorkerContext,
     /// Spec 52: replaced when the settings change; read at each `delegate`.
     settings: Mutex<Settings>,
@@ -188,6 +167,8 @@ pub struct Workers(Arc<Inner>);
 impl Workers {
     pub fn new(context: WorkerContext) -> Self {
         Self(Arc::new(Inner {
+            quota_hold: Default::default(),
+            reserve: Default::default(),
             settings: Mutex::new(context.settings.clone()),
             overrides: Mutex::default(),
             earlier_routes: Mutex::default(),
@@ -682,23 +663,6 @@ impl Workers {
         Ok(status)
     }
 
-    fn worker_limit(settings: &Settings) -> Result<usize, String> {
-        let limit = settings.workers.max_parallel as usize;
-        if limit == 0 {
-            return Err("workers.maxParallel is zero.".into());
-        }
-        Ok(limit)
-    }
-
-    pub(crate) fn effective_settings(&self) -> Result<Settings, String> {
-        let context = &self.0.context;
-        crate::settings::load_for_project(&context.global_settings, Some(&context.project))
-    }
-
-    fn check_current_policy(&self, provider: &str) -> Result<(), String> {
-        crate::settings::check_provider(&self.effective_settings()?, provider)
-    }
-
     fn stopped_before_start(&self, id: &str) -> bool {
         let stopped = self
             .table()
@@ -988,6 +952,23 @@ impl Workers {
             let mut text = prompt.to_owned();
             let response = loop {
                 let response = {
+                    if self.quota_reserve() > 0 {
+                        if let Err(reason) = self.check_quota(&definition).await {
+                            self.hold_for_quota();
+                            return Err(reason);
+                        }
+                        self.recheck_route(id, &assignment, &pick, model.as_deref())?;
+                    }
+                    if (context.worker_plan)(role)? != plan_revision {
+                        return Err(REPLACED_PLAN.into());
+                    }
+                    if self
+                        .table()
+                        .get(id)
+                        .is_none_or(|entry| entry.stop_asked.load(Ordering::Acquire))
+                    {
+                        return Err("Worker stopped before dispatch.".into());
+                    }
                     let prompt_call = agent.prompt(&session, &text);
                     tokio::pin!(prompt_call);
                     loop {

@@ -287,6 +287,7 @@ async fn expired_assignment_stays_queued_and_does_not_roll_over_to_tomorrow() {
         let _ = sent.send(());
     }));
     let night = super::super::night::Night {
+        reserve: 0,
         stop: Some(chrono::Local::now() - chrono::Duration::minutes(1)),
     };
     threads.run_turn_with(controls.clone(), "unsent".into(), vec![], Some(night));
@@ -329,7 +330,10 @@ async fn restart_claims_an_unsent_assignment_once_and_honours_the_original_cutof
         })
         .unwrap();
     let mut task = message("do not replay yesterday");
-    task.night = Some(harness_contracts::WaitingNight { stop: Some(1) });
+    task.night = Some(harness_contracts::WaitingNight {
+        reserve: 0,
+        stop: Some(1),
+    });
     threads.queued.push(&id, task).unwrap();
     drop(thread);
     drop(threads);
@@ -369,7 +373,10 @@ async fn two_windows_cannot_claim_the_same_saved_message() {
         kind: MediaKind::Image,
         bytes: 5,
     });
-    row.night = Some(harness_contracts::WaitingNight { stop: None });
+    row.night = Some(harness_contracts::WaitingNight {
+        reserve: 0,
+        stop: None,
+    });
     threads.queued.push(&id, row.clone()).unwrap();
     assert!(!threads.recover_one(&id).await.unwrap());
     assert!(threads.queued.check_idle(&id).is_err());

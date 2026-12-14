@@ -123,6 +123,25 @@ impl Workers {
     }
 }
 
+impl super::Workers {
+    pub(super) fn worker_limit(settings: &harness_contracts::Settings) -> Result<usize, String> {
+        let limit = settings.workers.max_parallel as usize;
+        if limit == 0 {
+            return Err("workers.maxParallel is zero.".into());
+        }
+        Ok(limit)
+    }
+
+    pub(crate) fn effective_settings(&self) -> Result<harness_contracts::Settings, String> {
+        let context = &self.0.context;
+        crate::settings::load_for_project(&context.global_settings, Some(&context.project))
+    }
+
+    pub(super) fn check_current_policy(&self, provider: &str) -> Result<(), String> {
+        crate::settings::check_provider(&self.effective_settings()?, provider)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

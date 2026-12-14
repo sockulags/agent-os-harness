@@ -32,21 +32,8 @@ pub struct CheckpointView {
     pub folder: Option<String>,
 }
 
-/// How to start one provider's ACP agent. Only the command line is provider specific.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ProviderDefinition {
-    pub id: String,
-    pub command: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: BTreeMap<String, String>,
-    /// Shown when the agent says it is not signed in.
-    #[serde(default)]
-    pub login_hint: Option<String>,
-}
+mod provider;
+pub use provider::*;
 
 /// The `agents` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

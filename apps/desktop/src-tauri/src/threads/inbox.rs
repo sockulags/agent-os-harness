@@ -168,12 +168,22 @@ impl Queues {
     }
 
     pub(super) fn resume(&self, id: &str, guidance: &str) -> Result<Vec<Queued>, String> {
-        self.change(id,|q|{
-            if !q.claimed.is_empty() {return Err("Review the unconfirmed delivery first.".into());}
-            for row in &mut q.pending {row.night=None;}
-            q.pending.insert(0,Queued { night:None,text:"Resume after my pause. Re-read the current files and diff, preserve my edits, and check worker status. Reconcile the plan with all the following messages before continuing. Repeat checks affected by changes since the pause.".into(),attachments:vec![]});
+        const RECONCILE: &str = "Resume after my pause. Re-read the current files and diff, preserve my edits, and check worker status. Reconcile the plan with all the following messages before continuing. Repeat checks affected by changes since the pause.";
+        self.change(id, |q| {
+            if !q.claimed.is_empty() {
+                return Err("Review the unconfirmed delivery first.".into());
+            }
+            for policy in q.pending.iter_mut().filter_map(|m| m.night.as_mut()) {
+                policy.stop = None;
+            }
+            let message = |text: &str| Queued {
+                night: None,
+                text: text.into(),
+                attachments: Vec::new(),
+            };
+            q.pending.insert(0, message(RECONCILE));
             if !guidance.trim().is_empty() {
-                q.pending.push(Queued{night:None,text:guidance.trim().to_owned(),attachments:vec![]});
+                q.pending.push(message(guidance.trim()));
             }
             Ok(Self::claim(q))
         })?

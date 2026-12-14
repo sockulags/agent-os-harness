@@ -3,6 +3,7 @@
 //! Harness talks to every provider over ACP. Only the command line that starts an adapter is
 //! provider specific; everything else here is the protocol.
 
+pub mod account;
 mod connection;
 mod error;
 mod gate;

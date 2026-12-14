@@ -27,3 +27,11 @@ it("asks before undo, names affected files and keeps the pause when a file moved
   expect(undo).toHaveBeenCalledWith("thread", "w1");
   expect(resume).not.toHaveBeenCalled();
 });
+
+it("keeps a reserve until its removal is explicit", () => {
+  const resume = vi.fn(async () => undefined);
+  render(<ThreadHold id="thread" reserve={20} stopping={false} onResume={resume} />);
+  fireEvent.click(screen.getByLabelText("Remove the 20% quota reserve"));
+  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(resume).toHaveBeenCalledWith("thread", "", 20);
+});

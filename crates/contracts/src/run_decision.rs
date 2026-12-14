@@ -69,6 +69,9 @@ pub struct PlanProgress {
 pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub quota_reserve: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub report_digest: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -156,6 +159,8 @@ pub struct RunState {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingNight {
+    #[serde(default)]
+    pub reserve: u8,
     pub stop: Option<i64>,
 }
 

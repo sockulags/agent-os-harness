@@ -4,13 +4,17 @@ use harness_contracts::{ThreadEvent, WaitingNight};
 impl Night {
     pub(in crate::threads) fn saved(&self) -> WaitingNight {
         WaitingNight {
+            reserve: self.reserve,
             stop: self.stop.map(|at| at.timestamp_millis()),
         }
     }
 }
 
 fn strictest(policies: impl Iterator<Item = WaitingNight>) -> Option<WaitingNight> {
-    policies.min_by_key(|policy| policy.stop.unwrap_or(i64::MAX))
+    policies.reduce(|a, b| WaitingNight {
+        stop: a.stop.into_iter().chain(b.stop).min(),
+        reserve: a.reserve.max(b.reserve),
+    })
 }
 
 impl Controls {
@@ -35,6 +39,7 @@ impl Controls {
                 .chain(batch.iter().filter_map(|m| m.night.clone())),
         );
         *policy = saved.as_ref().map(|request| Night {
+            reserve: request.reserve,
             stop: request.stop.map(|ms| {
                 Local
                     .timestamp_millis_opt(ms)
@@ -42,6 +47,8 @@ impl Controls {
                     .unwrap_or_else(Local::now)
             }),
         });
+        self.workers
+            .set_quota_reserve(saved.as_ref().map_or(0, |p| p.reserve));
         *self
             .night
             .lock()
@@ -127,11 +134,30 @@ mod tests {
 
     #[test]
     fn a_followup_never_extends_a_saved_deadline() {
+        let policy = strictest(
+            [
+                WaitingNight {
+                    reserve: 20,
+                    stop: Some(10),
+                },
+                WaitingNight {
+                    reserve: 30,
+                    stop: Some(40),
+                },
+            ]
+            .into_iter(),
+        )
+        .unwrap();
+        assert_eq!((policy.reserve, policy.stop), (30, Some(10)));
         let values = [None, Some(420), Some(99), None];
         assert_eq!(
-            strictest(values.into_iter().map(|stop| WaitingNight { stop }))
-                .unwrap()
-                .stop,
+            strictest(
+                values
+                    .into_iter()
+                    .map(|stop| WaitingNight { reserve: 0, stop })
+            )
+            .unwrap()
+            .stop,
             Some(99)
         );
     }

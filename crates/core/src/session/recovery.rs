@@ -5,8 +5,9 @@ impl ThreadSession {
         let hub = self.hub.clone();
         let thread = self.thread.clone();
         let checks = self.checks.clone();
+        let workers = self.workers.clone();
         move || {
-            hub.hold(true);
+            hub.hold_with_reserve(workers.quota_reserve());
             checks.cancel();
             let state = hub.state();
             lock(&thread).save_run_state(&state)?;
@@ -187,4 +188,55 @@ impl ThreadSession {
         self.events = Some(events);
         Ok((agent, session))
     }
+}
+
+impl ThreadSession {
+    pub fn archive_after_reply(&self) -> Result<bool, SessionError> {
+        let state = self.hub.state();
+        if self.running.load(Ordering::SeqCst)
+            || state.phase != RunPhase::Ended
+            || state.interrupted == Some(true)
+            || !state
+                .decisions
+                .as_ref()
+                .and_then(|d| d.last())
+                .is_some_and(|d| d.archive)
+        {
+            return Ok(false);
+        }
+        self.deps
+            .store()
+            .update_meta(&self.id(), |meta| meta.archived = true)?;
+        Ok(true)
+    }
+}
+
+impl ThreadSession {
+    pub fn save_hold(&self, paused: bool) -> Result<(), SessionError> {
+        if paused {
+            self.hub.hold_with_reserve(self.workers.quota_reserve());
+        } else {
+            self.hub.hold(false);
+        }
+        let state = self.hub.state();
+        if let Err(error) = lock(&self.thread).save_run_state(&state) {
+            self.hub.hold(true);
+            return Err(error.into());
+        }
+        Ok(())
+    }
+}
+pub(super) fn guard_quota(
+    workers: &Workers,
+    hub: RunHub,
+    thread: Arc<Mutex<Thread>>,
+    checks: Checks,
+) {
+    workers.on_quota_hold(move |percent| {
+        hub.hold_with_reserve(percent);
+        checks.cancel();
+        if let Err(error) = lock(&thread).save_run_state(&hub.state()) {
+            eprintln!("Could not save quota pause: {error}");
+        }
+    });
 }

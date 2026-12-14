@@ -999,3 +999,9 @@ Ground truth: compare older recording and baseline against a clean Git checkout.
 Honor role and provider specific user approvals. Switch once on a quota refusal before any action, check picker limits and live model, and leave other work alone.
 
 Ground truth: scripted ACP rejection, unapproved and partially started turns, model and provider restrictions.
+
+### U97 Approve a night assignment and reserve account quota
+
+Before a night assignment, edit the brief, confirm a stopping condition and optionally keep a percentage of the active account quota. Check reported quota before each prompt. Preserve the stricter limit through queued work.
+
+Ground truth: check approval and cancellation, deadline and reserve parsing, missing quota, account windows and automatic hold with a scripted provider.

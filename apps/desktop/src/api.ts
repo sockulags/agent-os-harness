@@ -51,7 +51,7 @@ export interface Api {
   /** Stops a thread's turn, its workers and its agent. */
   stopThread(id: string): Promise<void>;
   pauseThread?(id: string): Promise<void>;
-  resumeThread?(id: string, guidance: string): Promise<void>;
+  resumeThread?(id: string, guidance: string, releaseReserve?: number): Promise<void>;
   undoBuilder?(id: string, worker: string): Promise<void>;
   openWebLink?(url: string): Promise<void>;
   openThreadFolder(id: string): Promise<void>;
@@ -178,7 +178,7 @@ export const tauriApi: Api = {
   archiveThread: (id) => call<void>("archive_thread", { id }),
   stopThread: (id) => call<void>("stop_thread", { id }),
   pauseThread: (id) => call<void>("pause_thread", { id }),
-  resumeThread: (id, guidance) => call<void>("resume_thread", { id, guidance }),
+  resumeThread: (id, guidance, releaseReserve) => call<void>("resume_thread", { id, guidance, releaseReserve }),
   undoBuilder: (id, worker) => call<void>("undo_builder", { id, worker }),
   openWebLink: (url) => call<void>("open_web_link", { url }),
   openThreadFolder: (id) => call<void>("open_thread_folder", { id }),

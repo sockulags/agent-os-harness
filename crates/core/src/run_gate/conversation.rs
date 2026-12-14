@@ -8,6 +8,12 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
+    pub(crate) fn hold_with_reserve(&self, reserve: u8) {
+        let mut gate = self.0.lock();
+        gate.state.user_paused = Some(true);
+        gate.state.quota_reserve = (reserve > 0).then_some(reserve);
+    }
+
     pub(crate) fn plan_progress(&self, statuses: impl Iterator<Item = String>) -> u64 {
         let mut gate = self.0.lock();
         gate.task_list_written();
