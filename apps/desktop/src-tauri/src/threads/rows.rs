@@ -1,6 +1,23 @@
 use super::{RowKey, ThreadRow, ThreadStatus, Threads, sidebar};
 
 pub(super) fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
+    let mut rows = Vec::new();
+    visit_rows(
+        threads,
+        |_| true,
+        |row| {
+            rows.push(row);
+            true
+        },
+    )?;
+    Ok(sidebar::sorted(rows))
+}
+
+pub(super) fn visit_rows(
+    threads: &Threads,
+    include: impl Fn(&super::ThreadMeta) -> bool,
+    mut visit: impl FnMut(ThreadRow) -> bool,
+) -> Result<(), String> {
     let deps = threads.deps();
     let store = deps.store();
     let fold_before = sidebar::fold_before(
@@ -12,8 +29,7 @@ pub(super) fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
         .rows
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut rows = Vec::with_capacity(metas.len());
-    for meta in metas {
+    for meta in metas.into_iter().filter(include) {
         let key = RowKey {
             length: store.ledger_len(&meta.id).unwrap_or(0),
             running: threads.running(&meta.id),
@@ -34,7 +50,9 @@ pub(super) fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
                 row
             }
         };
-        rows.push(row);
+        if !visit(row) {
+            break;
+        }
     }
-    Ok(sidebar::sorted(rows))
+    Ok(())
 }

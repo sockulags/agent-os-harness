@@ -541,6 +541,9 @@ pub struct ThreadsSettings {
     /// Maximum number of threads doing work at once, with at least one slot.
     #[serde(default = "default_parallel_threads")]
     pub max_parallel: u32,
+    /// Git checkout workers for isolated threads. Zero selects the available cores.
+    #[serde(default)]
+    pub checkout_workers: u32,
     /// The trust level the new-thread page preselects.
     #[serde(default)]
     pub default_trust: Trust,
@@ -636,6 +639,7 @@ impl Default for ThreadsSettings {
     fn default() -> Self {
         Self {
             max_parallel: default_parallel_threads(),
+            checkout_workers: 0,
             default_trust: Trust::default(),
             fold_done_after_hours: default_fold_done_after_hours(),
             live_refresh_ms: default_live_refresh_ms(),

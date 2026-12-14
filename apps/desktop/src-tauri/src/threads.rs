@@ -371,30 +371,48 @@ impl Threads {
         // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
         // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
         // older threads may already share one folder.
-        if id.is_none() {
-            directories.extend(self.held_directories()?);
+        if id.is_none() && !directories.contains(&project) {
+            directories.extend(self.held_directories(&project)?);
         }
         let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-        harness_core::worktree::thread_directory(&project, &occupied, &deps.home, id.is_none())
-            .map(Some)
+        harness_core::worktree::thread_directory_with_settings(
+            &project,
+            &occupied,
+            &deps.home,
+            id.is_none(),
+            &deps.settings.threads,
+        )
+        .map(Some)
     }
 
-    fn held_directories(&self) -> Result<Vec<PathBuf>, String> {
+    fn held_directories(&self, project: &std::path::Path) -> Result<Vec<PathBuf>, String> {
         let store = self.deps().store();
-        Ok(thread_rows(self)?
-            .into_iter()
-            .filter(|row| !row.meta.archived)
-            .filter(|row| {
-                row.status != ThreadStatus::Done
-                    || store
-                        .run_state(&row.meta.id)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|run| run.user_paused == Some(true))
-            })
-            .filter_map(|row| row.meta.project.map(PathBuf::from))
-            .filter(|path| path.is_dir())
-            .collect())
+        let mut held = std::collections::HashSet::new();
+        rows::visit_rows(
+            self,
+            |meta| !meta.archived && meta.project.is_some(),
+            |row| {
+                let Some(path) = row.meta.project.map(PathBuf::from) else {
+                    return true;
+                };
+                if !held.contains(&path)
+                    && (row.status != ThreadStatus::Done
+                        || store
+                            .run_state(&row.meta.id)
+                            .ok()
+                            .flatten()
+                            .is_some_and(|run| run.user_paused == Some(true)))
+                    && path.is_dir()
+                {
+                    held.insert(path);
+                }
+                !held.contains(project)
+            },
+        )?;
+        if held.contains(project) {
+            return Ok(vec![project.to_owned()]);
+        }
+        Ok(held.into_iter().collect())
     }
 
     async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
@@ -888,11 +906,17 @@ pub async fn start_thread(
     {
         return Err(format!("{} is not a folder", project.display()));
     }
-    let project = threads.admit(None, project)?;
-    let mut session = ThreadSession::create(threads.deps(), &provider, project, &message, choice)
-        .map_err(|error| error.to_string())?;
+    let owner = Arc::clone(threads.inner());
+    let (session, message) = tauri::async_runtime::spawn_blocking(move || {
+        let project = owner.admit(None, project)?;
+        let mut session = ThreadSession::create(owner.deps(), &provider, project, &message, choice)
+            .map_err(|error| error.to_string())?;
+        session.own_thread().map_err(|error| error.to_string())?;
+        Ok::<_, String>((session, message))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     let id = session.id();
-    session.own_thread().map_err(|error| error.to_string())?;
     let controls = threads.adopt(session).await;
     threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night);
     Ok(id)

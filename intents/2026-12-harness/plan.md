@@ -1095,3 +1095,9 @@ At 400 by 800, scroll the sample thread until the approval actions reach the bot
 Have the fake agent's child connect to a loopback listener and hold the connection open.
 
 Ground truth: wait for the connection before stopping the supervisor. Require EOF within the read timeout. A surviving child keeps the socket open and fails the test.
+
+### U130 Reduce thread startup latency
+
+Show the submitted message and let the user draft or submit follow-ups during checkout. Deliver them in order once the thread has an ID. Keep checkout ownership and parallel limits intact. Avoid unnecessary history reads and use parallel Git checkout for isolated threads.
+
+Ground truth: hold launch open, edit a follow-up, resolve or reject launch and verify both drafts. Verify isolation for held folders and simultaneous threads. Measure interactive feedback and workspace readiness separately against T3 Code. Report unmeasured stages and do not infer a tenfold improvement from a Git microbenchmark.

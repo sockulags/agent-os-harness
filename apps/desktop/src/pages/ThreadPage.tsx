@@ -53,6 +53,7 @@ import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
 interface Props {
+  focusComposer?: boolean;
   projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive">>;
   view: ThreadView;
   onReview?: LoadReview;
@@ -598,6 +599,7 @@ export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed befo
 export const NUDGE_MESSAGE = "Nothing has happened in this thread for a while. If you are stuck, say what blocks you; otherwise go on, and check your workers with wait_workers.";
 
 export function ThreadPage({
+  focusComposer,
   projectApi,
   view,
   onReview,
@@ -987,6 +989,7 @@ export function ThreadPage({
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}
+                  autoFocus={focusComposer}
                   onSelect={event => rememberSelection(event.currentTarget)}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}

@@ -134,6 +134,16 @@ pub fn thread_directory(
     home: &Path,
     new_thread: bool,
 ) -> Result<PathBuf, String> {
+    thread_directory_with_settings(project, occupied, home, new_thread, &Default::default())
+}
+
+pub fn thread_directory_with_settings(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    threads: &harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
     if occupied.is_empty() {
         return Ok(project.to_owned());
     }
@@ -181,9 +191,12 @@ pub fn thread_directory(
         .as_nanos();
     let target = parent.join(format!("thread-{stamp:x}"));
     // The local provider policy may be ignored by Git. Keep it outside the checkout.
-    let allowed = crate::settings::for_project(&Default::default(), project)?
-        .roles
-        .allowed_providers;
+    let base = harness_contracts::Settings {
+        threads: threads.clone(),
+        ..Default::default()
+    };
+    let settings = crate::settings::for_project(&base, project)?;
+    let allowed = settings.roles.allowed_providers;
     if let Some(allowed) = allowed {
         let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
         std::fs::write(target.with_extension("providers.json"), policy)
@@ -192,6 +205,8 @@ pub fn thread_directory(
     git(
         &root,
         &[
+            "-c",
+            &format!("checkout.workers={}", settings.threads.checkout_workers),
             "worktree",
             "add",
             "--detach",

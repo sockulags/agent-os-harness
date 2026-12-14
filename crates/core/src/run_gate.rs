@@ -347,8 +347,15 @@ struct Snapshot {
 }
 
 fn snapshot(project: &Path) -> Option<Snapshot> {
-    let root = git(project, &["rev-parse", "--show-toplevel"])?;
-    let head = git(project, &["rev-parse", "HEAD"]);
+    // Keep both line endings in the stamp, including for roots containing newlines.
+    let (root, head) = match git(project, &["rev-parse", "--show-toplevel", "HEAD"]) {
+        Some(output) => {
+            let split = output.trim_end().rfind('\n')? + 1;
+            let (root, head) = output.split_at(split);
+            (root.to_owned(), Some(head.to_owned()))
+        }
+        None => (git(project, &["rev-parse", "--show-toplevel"])?, None),
+    };
     let commit = head.as_ref().map(|value| value.trim().to_owned());
     let top = PathBuf::from(root.trim_end_matches(['\r', '\n']));
     let files = changed_files(&top)?;

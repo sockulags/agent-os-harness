@@ -11,6 +11,10 @@ export type ThreadsSettings = {
  */
 maxParallel: number, 
 /**
+ * Git checkout workers for isolated threads. Zero selects the available cores.
+ */
+checkoutWorkers: number, 
+/**
  * The trust level the new-thread page preselects.
  */
 defaultTrust: Trust, 

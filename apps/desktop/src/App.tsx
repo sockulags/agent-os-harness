@@ -29,6 +29,7 @@ import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
+import { LaunchSurface, type Launch, type LaunchHandle } from "./pages/LaunchSurface";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { RenderContext } from "./components/render-frame";
@@ -98,6 +99,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   // Keep the displayed page and its actions together until the next thread is ready.
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const surface = useRef<LaunchHandle>(null);
+  const launch = useRef<(Launch & { id?: string }) | null>(null);
+  const [focusThread, setFocusThread] = useState<string | null>(null);
   const dismissCard = useCallback((card: string) => {
     if (page.kind !== "thread") return;
     setError(null);
@@ -125,6 +129,11 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     const load = refreshQueue(
       () => api.threadView(openId),
       loaded => {
+        if (launch.current?.id === openId) {
+          if (launch.current.focused()) setFocusThread(openId);
+          launch.current = null;
+          surface.current?.clear();
+        }
         if (loaded.meta.archived) {
           setPage({ kind: "new" });
           setView(null);
@@ -135,6 +144,11 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         setPendingId(null);
       },
       failure => {
+        if (launch.current?.id === openId) {
+          launch.current = null;
+          surface.current?.clear();
+          setPage({ kind: "new" });
+        }
         setPendingId(null);
         if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
         setError(message(failure));
@@ -238,6 +252,11 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       return;
     }
     setDialog(null);
+    setFocusThread(null);
+    if (launch.current) {
+      launch.current = null;
+      surface.current?.clear();
+    }
     if (next.kind === "thread" && page.kind === "thread" && view) {
       setPendingId(next.id === page.id ? null : next.id);
       return;
@@ -352,38 +371,52 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       {/* The transcript and work panel scroll independently. An outer scrollbar shifts both. */}
       <main
         className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
-        inert={pendingId !== null}
+        inert={pendingId !== null && page.kind !== "new"}
         aria-busy={pendingId !== null}
       >
         {page.kind === "new" && (
-          <NewThreadPage
-            restore={restore}
-            mediaSrc={api.mediaSrc}
-            choices={choices}
-            projectChoices={api.mainAgents}
-            recentFolders={recentFolders}
-            chooseProject={api.chooseProject}
-            listFolders={api.listFolders}
-            defaultTrust={defaultTrust}
-            error={error}
-            onOpenProviders={() => open({ kind: "providers" })}
-            saveAttachment={api.saveAttachment}
-            onStart={(provider, project, text, choice, attachments) => {
-              setError(null);
-              const original = read("harness.new.draft");
-              const start = attachments.length
-                ? api.startThread(provider, project, text, choice, attachments)
-                : api.startThread(provider, project, text, choice);
-              start.then(
-                (id) => {
-                  if (restore) clearNew(original);
-                  refreshList();
-                  open({ kind: "thread", id });
-                },
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-          />
+          <LaunchSurface ref={surface}
+            send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
+            failed={failure => setError(message(failure))}>
+            <NewThreadPage
+              restore={restore}
+              mediaSrc={api.mediaSrc}
+              choices={choices}
+              projectChoices={api.mainAgents}
+              recentFolders={recentFolders}
+              chooseProject={api.chooseProject}
+              listFolders={api.listFolders}
+              defaultTrust={defaultTrust}
+              error={error}
+              onOpenProviders={() => open({ kind: "providers" })}
+              saveAttachment={api.saveAttachment}
+              onStart={(provider, project, text, choice, attachments) => {
+                if (launch.current || !surface.current) return;
+                const request: Launch & { id?: string } = surface.current.begin(text, attachments);
+                launch.current = request;
+                if (error) setError(null);
+                const original = read("harness.new.draft");
+                const start = attachments.length
+                  ? api.startThread(provider, project, text, choice, attachments)
+                  : api.startThread(provider, project, text, choice);
+                start.then(
+                  (id) => {
+                    if (restore) clearNew(original);
+                    request.id = id;
+                    request.attach(id);
+                    refreshList();
+                    if (launch.current === request) setPendingId(id);
+                  },
+                  (failure: unknown) => {
+                    if (launch.current !== request) return;
+                    launch.current = null;
+                    surface.current?.clear(true);
+                    setError(message(failure));
+                  },
+                );
+              }}
+            />
+          </LaunchSurface>
         )}
         {page.kind === "thread" && view && (
           <RenderContext.Provider value={{
@@ -394,6 +427,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
           }}>
           <ThreadPage
+            focusComposer={focusThread === page.id}
             onReview={api.threadReview}
             onArtifact={api.reviewArtifact}
             onStartReview={api.startReview && (() => {
