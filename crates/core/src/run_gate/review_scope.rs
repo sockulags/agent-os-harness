@@ -49,13 +49,14 @@ impl ReviewScope {
                 if !path.is_absolute() {
                     return Err(invalid.into());
                 }
+                let requested = path.canonicalize().map_err(|_| invalid)?;
                 let list =
                     git(project, &["worktree", "list", "--porcelain", "-z"]).ok_or(invalid)?;
                 let target = list
                     .split('\0')
                     .filter_map(|line| line.strip_prefix("worktree "))
                     .map(PathBuf::from)
-                    .find(|candidate| candidate == path)
+                    .find(|candidate| candidate.canonicalize().is_ok_and(|p| p == requested))
                     .ok_or(invalid)?;
                 if checkout
                     .as_ref()

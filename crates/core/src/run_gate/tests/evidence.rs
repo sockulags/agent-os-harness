@@ -239,6 +239,13 @@ fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
         }]});
         std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
     };
+    let alias = root.join("..").join("linked checkout");
+    save("U129", &alias, "Review pending");
+    let scope = ReviewScope::read(&root, gate.state()).unwrap();
+    assert_eq!(
+        scope.checkout.canonicalize().unwrap(),
+        other.canonicalize().unwrap()
+    );
     save("U129", &other, "Review pending");
     let local = tree_stamp(&root).unwrap();
     gate.reviewer_started();
