@@ -68,6 +68,34 @@ try {
   await saved.scrollIntoViewIfNeeded();
   await capture("bookmark-restored");
   console.log(key, id, "restored");
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const action = name => page.getByRole("button", { name, exact: true });
+  const latest = action("Latest");
+  const conversation = await action("Refuse").evaluateHandle(button => {
+    for (let parent = button.parentElement; parent; parent = parent.parentElement) {
+      if (parent.scrollHeight > parent.clientHeight && getComputedStyle(parent).overflowY === "auto") return parent;
+    }
+    throw Error("Expected a scrolling conversation");
+  });
+  await conversation.evaluate(list => { list.scrollTop = 0; });
+  await latest.waitFor();
+  await action("Refuse").evaluate(button => button.scrollIntoView({ block: "end" }));
+  const jump = await latest.boundingBox();
+  assert.ok(jump);
+  for (const name of ["Allow", "Refuse", "Decide later"]) {
+    const reachable = await action(name).evaluate((button, jump) => {
+      const box = button.getBoundingClientRect();
+      const separate = box.bottom <= jump.y || box.top >= jump.y + jump.height ||
+        box.right <= jump.x || box.left >= jump.x + jump.width;
+      return separate && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }, jump);
+    assert.ok(reachable, name + " must remain clickable beside Latest");
+  }
+  await latest.click();
+  await latest.waitFor({ state: "hidden" });
+  assert.ok(await conversation.evaluate(list => list.scrollHeight - list.clientHeight - list.scrollTop < 1));
+  console.log("Approval actions reachable and Latest returned to the bottom");
 } finally {
   if (pid && pid === server.pid && server.exitCode === null && server.signalCode === null) {
     const stopped = once(server, "exit");
