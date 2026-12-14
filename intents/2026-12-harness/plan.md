@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Limit debug information and incremental files for local development and tests. Retain the release profile, keep the target directory isolated, and allow explicit debugging overrides.
 
 Ground truth: compare clean Clippy and test compilation output sizes with the old settings. Verify a repeated unchanged build reuses outputs and run the complete repository checks.
+
+### U125 Keep approval actions reachable beside Latest
+
+Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
+
+At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.

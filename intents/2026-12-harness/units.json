@@ -106,5 +106,6 @@
   ["U108", "Resolve GitHub from the project remote"],
   ["U109", "Keep typing responsive in long threads"],
   ["U111", "Keep the window responsive during agent activity"],
-  ["U112", "Keep local Rust builds small across worktrees"]
+  ["U112", "Keep local Rust builds small across worktrees"],
+  ["U125", "Keep approval actions reachable beside Latest"]
 ]
