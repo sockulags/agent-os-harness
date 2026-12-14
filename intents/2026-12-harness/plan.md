@@ -904,3 +904,9 @@ check and instruction, retire affected workers and require current evidence.
 An explicit closure preserves incomplete results. Archive after the reply.
 Ground truth: `cargo test user_decisions` and repository checks.
 Dependencies: U78.
+
+### U81 Keep handwritten source files readable
+
+Limit new handwritten files to 500 physical lines. Existing larger files must not grow.
+Generated TypeScript bindings are excluded. Split by responsibility.
+Ground truth: node --test .github/policy.test.mjs and repository checks.
