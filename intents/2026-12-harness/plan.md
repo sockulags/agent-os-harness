@@ -934,3 +934,8 @@ Ground truth: tray lifecycle tests and desktop build.
 
 Remember progress by revision and keep partial work open across idle turns.
 Ground truth: replay and exhausted-budget tests and repository checks.
+
+### U87 Enforce lower project limits across sessions
+
+Count existing reservations after reducing capacity. Share the local ceiling across parallel threads.
+Ground truth: slot contention and reduced capacity tests and repository checks.

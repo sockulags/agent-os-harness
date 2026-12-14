@@ -5,35 +5,80 @@ use std::path::Path;
 // Other processes release the OS lock on exit. Local waiters also wake immediately.
 static RELEASED: Notify = Notify::const_new();
 
-pub(super) struct Slot(File);
+pub(super) struct Slot {
+    global: File,
+    project: File,
+}
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        let _ = self.0.unlock();
+        let _ = self.project.unlock();
+        let _ = self.global.unlock();
         RELEASED.notify_waiters();
     }
 }
 
-fn acquire(settings: &Path) -> Result<Option<Slot>, String> {
-    let global = crate::settings::load_from(settings)?;
-    let limit = Workers::worker_limit(&global)?;
-    let folder = settings.with_file_name("worker-slots");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    for index in 0..limit {
-        let file = File::options()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(folder.join(index.to_string()))
-            .map_err(|e| e.to_string())?;
+fn open(path: &Path) -> Result<File, String> {
+    File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(|e| e.to_string())
+}
+
+// Count occupied slots above the new ceiling too when a setting was lowered.
+fn reserve(folder: &Path, limit: usize) -> Result<Option<File>, String> {
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let mut occupied = 0;
+    let mut free = None;
+    for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .parse::<usize>()
+            .is_err()
+        {
+            continue;
+        }
+        let file = open(&entry.path())?;
         match file.try_lock() {
-            Ok(()) => return Ok(Some(Slot(file))),
-            Err(TryLockError::WouldBlock) => continue,
+            Ok(()) => {
+                if free.is_none() {
+                    free = Some(file);
+                }
+            }
+            Err(TryLockError::WouldBlock) => occupied += 1,
             Err(TryLockError::Error(error)) => return Err(error.to_string()),
         }
     }
-    Ok(None)
+    if occupied >= limit {
+        return Ok(None);
+    }
+    if let Some(file) = free {
+        return Ok(Some(file));
+    }
+    let file = open(&folder.join(occupied.to_string()))?;
+    file.try_lock().map_err(|e| e.to_string())?;
+    Ok(Some(file))
+}
+
+fn acquire(settings: &Path, project: &Path, project_limit: usize) -> Result<Option<Slot>, String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut key = DefaultHasher::new();
+    real(&worktree::origin_project(project)).hash(&mut key);
+    let folder = settings.with_file_name("worker-slots");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let guard = open(&folder.join("admission"))?;
+    guard.lock().map_err(|e| e.to_string())?;
+    let limit = Workers::worker_limit(&crate::settings::load_from(settings)?)?;
+    let Some(global) = reserve(&folder, limit)? else {
+        return Ok(None);
+    };
+    let local = folder.join(format!("project-{:x}", key.finish()));
+    Ok(reserve(&local, project_limit)?.map(|project| Slot { global, project }))
 }
 
 impl Workers {
@@ -59,7 +104,7 @@ impl Workers {
                 .filter(|entry| entry.slot.is_some())
                 .count();
             if occupied < limit
-                && let Some(slot) = acquire(&context.global_settings)?
+                && let Some(slot) = acquire(&context.global_settings, &context.project, limit)?
             {
                 let mut table = self.table();
                 let entry = table
@@ -87,14 +132,26 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let settings = home.path().join("settings.json");
         let mut slots: Vec<_> = (0..4)
-            .map(|_| acquire(&settings).unwrap().unwrap())
+            .map(|_| acquire(&settings, home.path(), 4).unwrap().unwrap())
             .collect();
-        assert!(acquire(&settings).unwrap().is_none());
-        slots.pop();
-        assert!(acquire(&settings).unwrap().is_some());
+        assert!(acquire(&settings, home.path(), 4).unwrap().is_none());
+        slots.remove(0);
+        assert!(acquire(&settings, home.path(), 4).unwrap().is_some());
         std::fs::write(&settings, r#"{"workers":{"maxParallel":1}}"#).unwrap();
-        assert!(acquire(&settings).unwrap().is_none());
+        assert!(acquire(&settings, home.path(), 4).unwrap().is_none());
         drop(slots);
-        assert!(acquire(&settings).unwrap().is_some());
+        assert!(acquire(&settings, home.path(), 4).unwrap().is_some());
+    }
+
+    #[test]
+    fn separate_pools_in_one_project_share_the_lower_limit() {
+        let home = tempfile::tempdir().unwrap();
+        let settings = home.path().join("settings.json");
+        let project = home.path().join("project");
+        let slot = acquire(&settings, &project, 1).unwrap().unwrap();
+        assert!(acquire(&settings, &project, 1).unwrap().is_none());
+        assert!(acquire(&settings, home.path(), 1).unwrap().is_some());
+        drop(slot);
+        assert!(acquire(&settings, &project, 1).unwrap().is_some());
     }
 }

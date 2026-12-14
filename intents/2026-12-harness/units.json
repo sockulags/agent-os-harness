@@ -80,5 +80,6 @@
   ["U82", "Separate conversation from work and continue active plans"],
   ["U83", "Share worker capacity across threads"],
   ["U84", "Keep active work running when the Windows window closes"],
-  ["U86", "Keep unfinished plans open across turns"]
+  ["U86", "Keep unfinished plans open across turns"],
+  ["U87", "Enforce lower project limits across sessions"]
 ]
