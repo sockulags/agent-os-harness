@@ -97,5 +97,6 @@
   ["U99", "Review a project without leaving the active thread"],
   ["U100", "Set aside a named assignment without stopping its siblings"],
   ["U101", "Answer side questions in the active conversation"],
-  ["U102", "Keep draft permissions and review media separate"]
+  ["U102", "Keep draft permissions and review media separate"],
+  ["U103", "Distinguish a direct close from quoted or conditional examples"]
 ]

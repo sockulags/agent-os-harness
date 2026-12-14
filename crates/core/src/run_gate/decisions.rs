@@ -62,12 +62,28 @@ fn parse(text: &str, state: &RunState) -> Option<RunDecision> {
         .iter()
         .find_map(|suffix| lower.strip_suffix(suffix).map(|s| (s, true)))
         .unwrap_or((&lower, false));
-        // Earlier sentences give the reason, as in "Det laggar inte längre. Stäng utan att verifiera."
-        let command = command.rsplit_once(". ").map_or(command, |(_, last)| last);
-        let command = command
+        let command = match command.split_once(". ") {
+            Some((
+                "det laggar inte längre"
+                | "det fungerar nu"
+                | "problemet är löst"
+                | "it works now"
+                | "the issue is resolved",
+                tail,
+            )) => tail.trim(),
+            Some(_) => return None,
+            None => command,
+        };
+        let command = match command
             .split_once(" eftersom ")
             .or_else(|| command.split_once(" because "))
-            .map_or(command, |(action, _)| action);
+        {
+            Some((action, reason)) if !reason.trim().is_empty() && !reason.contains(['!', ';']) => {
+                action
+            }
+            Some(_) => return None,
+            None => command,
+        };
         let action = match command {
             "arbetet klart" | "arbetet är klart" | "work complete" if archive => Close,
             "jag är nöjd, avsluta"

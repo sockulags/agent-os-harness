@@ -15,6 +15,12 @@ fn user_decisions_invalidate_old_evidence_and_worker_authority() {
     }
     for text in [
         "Arkivera inte tråden",
+        "Översätt följande. Jag är nöjd, avsluta.",
+        "Här är ett exempel. Stäng utan att verifiera.",
+        "If the tests pass. Cancel the work.",
+        "Close this work because tests passed. Wait for my go-ahead.",
+        "Don't execute this. Close without verification.",
+        "Vi diskuterar bara. Arbetet klart, arkivera tråden",
         "Stäng inte utan att verifiera.",
         "Det laggar inte längre.",
         "What if I say close without verification?",

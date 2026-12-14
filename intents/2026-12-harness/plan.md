@@ -1035,3 +1035,9 @@ Ground truth: scripted parallel reader and simultaneous active builder, role res
 Restore draft trust and validate saved attachment paths on restart. A Git review for another project may play its own media while the active conversation refreshes. Release access on close.
 
 Ground truth: scoped media and draft recovery tests and repository checks.
+
+### U103 Distinguish a direct close from quoted or conditional examples
+
+Only explicit closure or cancellation may supersede a live assignment. Recognise a direct status update and reason alongside closure, preserving existing outcomes.
+
+Ground truth: shared Swedish and English examples across Harness and Beta, including quoted, negative and conditional messages.
