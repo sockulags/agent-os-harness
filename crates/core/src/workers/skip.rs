@@ -1,17 +1,26 @@
 use super::*;
 
+fn ready_or_finished(rows: &[Result<WorkerStatus, String>]) -> bool {
+    rows.iter()
+        .any(|row| matches!(row, Ok(s) if s.state == WorkerState::Done && !s.files.is_empty()))
+        || rows
+            .iter()
+            .all(|row| !matches!(row, Ok(s) if !s.state.finished()))
+}
+
 impl Workers {
     pub(crate) async fn new_builder_results(
         &self,
-        seen: &mut std::collections::BTreeSet<String>,
+        pending: &std::collections::BTreeSet<String>,
         revision: u64,
         held: &[TaskLink],
+        authorized: impl Fn() -> bool,
     ) -> Vec<String> {
         let ids = self
             .table()
             .iter()
             .filter(|(id, e)| {
-                !seen.contains(*id)
+                pending.contains(*id)
                     && e.task.role == Role::Builder
                     && e.task.plan_revision.is_none_or(|r| r == revision)
                     && !e
@@ -27,15 +36,16 @@ impl Workers {
         if ids.is_empty() {
             return vec![];
         }
-        let limit = Duration::from_secs(self.settings().workers.wait_seconds);
-        self.wait_until(&ids, limit, |rows| {
-            rows.iter().any(
-                |row| matches!(row, Ok(s) if s.state==WorkerState::Done && !s.files.is_empty()),
-            ) || rows
-                .iter()
-                .all(|row| !matches!(row,Ok(s) if !s.state.finished()))
-        })
-        .await;
+        let limit = Duration::from_secs(self.settings().workers.wait_seconds.max(1));
+        loop {
+            if !authorized() {
+                return vec![];
+            }
+            let rows = self.wait_until(&ids, limit, ready_or_finished).await;
+            if ready_or_finished(&rows) {
+                break;
+            }
+        }
         let table = self.table();
         ids.into_iter()
             .filter(|id| {
@@ -44,7 +54,6 @@ impl Workers {
                         && !e.accepted
                         && !e.stop_asked.load(Ordering::Acquire)
                         && !e.status.files.is_empty()
-                        && seen.insert(id.clone())
                 })
             })
             .collect()

@@ -1148,6 +1148,7 @@ pub struct ThreadSession {
     mcp_session: McpSession,
     live: Live,
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
+    pending_builders: std::collections::BTreeSet<String>,
     overnight: Option<follow::NightQueue>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
@@ -1688,6 +1689,7 @@ impl ThreadSession {
             mcp_session,
             live: Live::default(),
             events: None,
+            pending_builders: Default::default(),
             overnight: None,
             receipt: None,
             last_turn: Instant::now(),
@@ -1818,15 +1820,6 @@ impl ThreadSession {
     /// Answers cards while a turn runs, such as from the UI.
     pub fn card_answerer(&self) -> CardAnswerer {
         CardAnswerer(Arc::clone(&self.cards))
-    }
-
-    /// Spec 73: sends messages into the running turn.
-    pub fn steerer(&self) -> Steerer {
-        Steerer {
-            sender: self.steer_sender.clone(),
-            running: Arc::clone(&self.running),
-            steers: Arc::clone(&self.steers),
-        }
     }
 
     pub fn agent_running(&self) -> bool {

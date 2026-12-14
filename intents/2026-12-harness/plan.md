@@ -1059,3 +1059,9 @@ Ground truth: check continuation eligibility, limits and stop conditions. Verify
 Keep a compact per-repository record of merges performed here. Include issues delegated from Git across unfinished project threads without uploading their contents.
 
 Ground truth: restore merged entries after reopening the project. Exclude other repositories, closed work, and unsubmitted issue drafts.
+
+### U107 Collect late builder results across turns
+
+Carry undelivered results over worker wait intervals and user replies without integrating paused work or replaying an already delivered result.
+
+Ground truth: scripted delayed completion, interrupted integration and once-only delivery tests.

@@ -151,15 +151,20 @@ async fn overnight_reports_only_new_unaccepted_current_builder_edits_once() {
         "slow".into(),
         test_entry("slow", Role::Builder, WorkerState::Running),
     );
-    let mut seen = std::collections::BTreeSet::new();
+    let mut pending = workers
+        .table()
+        .keys()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
-        workers.new_builder_results(&mut seen, 2, &[]).await,
+        workers.new_builder_results(&pending, 2, &[], || true).await,
         ["ready"]
     );
+    pending.remove("ready");
     workers.table().remove("slow");
     assert!(
         workers
-            .new_builder_results(&mut seen, 2, &[])
+            .new_builder_results(&pending, 2, &[], || true)
             .await
             .is_empty()
     );

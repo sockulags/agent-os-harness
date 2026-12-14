@@ -235,5 +235,14 @@ async fn check_overnight_delivery(waiting: bool) {
             .count(),
         1
     );
+    session.clear_delivery();
+    session.watch_overnight(Arc::default(), || false);
+    session.send("say follow the correction").await.unwrap();
+    let replies = agent_text(&world.entries(&session), None);
+    assert_eq!(
+        replies.iter().filter(|s| s.contains("inspected")).count(),
+        1,
+        "{replies:?}"
+    );
     assert!(!world.project.join("built.txt").exists());
 }
