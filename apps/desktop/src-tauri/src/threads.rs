@@ -928,12 +928,12 @@ pub async fn change_choice(
 
 #[tauri::command]
 pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<String>, String> {
-    // Stop means stop: waiting messages do not start a new turn but go back to the composer.
     let controls = threads.controls(&id);
     let Some(active) = controls.as_ref() else {
         return Ok(Vec::new());
     };
     active.stopped.store(true, Ordering::SeqCst);
+    active.inbox.changed.notify_waiters();
     let waiting = threads.queued.take(&active.id);
     if let Some(worker) = active.hub.state().blocked.and_then(|block| block.worker) {
         let _ = active.workers.stop(&worker);

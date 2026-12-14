@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
+
+### U127 Deliver delegated results to the lead
+
+Return current delegated reports to the lead when workers finish during ordinary or overnight work. Let the lead decide what to do while other checks remain open. Keep permissions and required reviews in force.
+
+Ground truth: deliver unread builder, reader and reviewer results once. Skip replaced assignments and stopped work. Give user messages, questions and pauses priority.

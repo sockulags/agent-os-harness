@@ -1,64 +1,6 @@
 use super::*;
 
-fn ready_or_finished(rows: &[Result<WorkerStatus, String>]) -> bool {
-    rows.iter()
-        .any(|row| matches!(row, Ok(s) if s.state == WorkerState::Done && !s.files.is_empty()))
-        || rows
-            .iter()
-            .all(|row| !matches!(row, Ok(s) if !s.state.finished()))
-}
-
 impl Workers {
-    pub(crate) async fn new_builder_results(
-        &self,
-        pending: &std::collections::BTreeSet<String>,
-        revision: u64,
-        held: &[TaskLink],
-        authorized: impl Fn() -> bool,
-    ) -> Vec<String> {
-        let ids = self
-            .table()
-            .iter()
-            .filter(|(id, e)| {
-                pending.contains(*id)
-                    && e.task.role == Role::Builder
-                    && e.task.plan_revision.is_none_or(|r| r == revision)
-                    && !e
-                        .task
-                        .group
-                        .as_ref()
-                        .is_some_and(|group| held.iter().any(|task| task.id == group.name))
-                    && !e.accepted
-                    && !e.stop_asked.load(Ordering::Acquire)
-            })
-            .map(|(id, _)| id.clone())
-            .collect::<Vec<_>>();
-        if ids.is_empty() {
-            return vec![];
-        }
-        let limit = Duration::from_secs(self.settings().workers.wait_seconds.max(1));
-        loop {
-            if !authorized() {
-                return vec![];
-            }
-            let rows = self.wait_until(&ids, limit, ready_or_finished).await;
-            if ready_or_finished(&rows) {
-                break;
-            }
-        }
-        let table = self.table();
-        ids.into_iter()
-            .filter(|id| {
-                table.get(id).is_some_and(|e| {
-                    e.status.state == WorkerState::Done
-                        && !e.accepted
-                        && !e.stop_asked.load(Ordering::Acquire)
-                        && !e.status.files.is_empty()
-                })
-            })
-            .collect()
-    }
-
     /// Spec 36: removes finished builders' worktrees when the run ends, unless they are kept.
     pub fn run_ended(&self) {
         if self.settings().workers.keep_worktrees {
