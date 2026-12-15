@@ -12,7 +12,7 @@
   "crates/core/src/mcp.rs": 712,
   "crates/core/src/media.rs": 554,
   "crates/core/src/probe.rs": 1245,
-  "crates/core/src/run_gate.rs": 2147,
+  "crates/core/src/run_gate.rs": 2140,
   "crates/core/src/session.rs": 1981,
   "crates/core/src/settings_change.rs": 645,
   "crates/core/src/versions.rs": 744,

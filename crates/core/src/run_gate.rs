@@ -514,13 +514,6 @@ impl RunGate {
         self.awaiting_lucas = true;
     }
 
-    /// Lucas wrote: the next turn's end is checked again.
-    pub fn lucas_wrote(&mut self) {
-        self.start_conversation_turn();
-        self.state.interrupted = None;
-        self.awaiting_lucas = false;
-    }
-
     pub fn state(&self) -> &RunState {
         &self.state
     }
@@ -1302,8 +1295,8 @@ impl RunHub {
     }
 
     /// Spec 72: Lucas's next message; the turn it starts is checked again.
-    pub fn lucas_wrote(&self) {
-        self.0.lock().lucas_wrote();
+    pub fn lucas_wrote(&self) -> Result<(), String> {
+        self.0.lock().lucas_wrote()
     }
 
     pub fn trust(&self) -> Trust {
@@ -1921,7 +1914,7 @@ mod tests {
         )
         .await;
         assert_eq!(hub.turn_ended(), TurnCheck::Done);
-        hub.lucas_wrote();
+        hub.lucas_wrote().unwrap();
         assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
     }
 

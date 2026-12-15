@@ -16,6 +16,10 @@ The job fails when either the median or p95 exceeds the corresponding T3 Code va
 
 Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. The original workspace and parallel checks start cold. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
 
+## Initial checkout and the first prompt
+
+A new detached copy already has a Git checkout at adoption. For a root without a post-checkout hook, admission records the actual detached commit and the expected clean baseline. The first turn still takes the full snapshot of tracked and untracked changes before contacting the provider. A missing or unreadable checkout stops the prompt. The benchmark ends at adoption and does not include that first-turn snapshot. A subfolder, an attached branch or a configured post-checkout hook keeps the full opening snapshot. Reusing an earlier prepared copy still requires validation at send.
+
 ## Windows checkout concurrency
 
 On Windows the default is 12 Git checkout workers per isolated copy. An explicit `threads.checkoutWorkers` value still wins. Set it to zero for automatic sharing. The default on other systems remains zero.

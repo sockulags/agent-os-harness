@@ -59,7 +59,7 @@ impl ThreadSession {
         let checked = project
             .as_deref()
             .filter(|path| requested.is_some_and(|source| source != *path))
-            .and_then(crate::worktree::CheckedCheckout::fresh);
+            .and_then(crate::worktree::CheckedCheckout::fresh_baseline);
         Self::create_inner(deps, provider, project, title_from, picked, None, checked)
     }
 

@@ -292,7 +292,15 @@ impl ThreadSession {
         if let Some(notify) = &self.deps.notify {
             notify(&self.id());
         }
-        self.hub.lucas_wrote();
+        if let Err(reason) = self.hub.lucas_wrote() {
+            // Keep the unsent first prompt and restore the context needed by Try again.
+            self.rules_told = None;
+            self.preferences_sent = None;
+            return Err(SessionError::Checkout(reason));
+        }
+        if !self.exploring() {
+            self.first_prompt = None;
+        }
         // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
         let mut attached = attachments;
         let mut delivery = None;
@@ -440,7 +448,9 @@ impl ThreadSession {
             }
         }
         if let Err(error) = &outcome {
-            self.hub.interrupted();
+            if !matches!(error, SessionError::Checkout(_)) {
+                self.hub.interrupted();
+            }
             lock(&self.thread).save_run_state(&self.hub.state())?;
             let _ = self.record(ThreadEvent::Error {
                 message: error.to_string(),

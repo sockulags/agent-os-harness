@@ -99,13 +99,13 @@ fn changed_or_hidden_files_prevent_reuse_and_cleanup() {
 }
 
 #[test]
-fn fresh_thread_copy_uses_the_same_origin_and_gate_and_falls_back_after_edits() {
+fn fresh_thread_baseline_requires_a_detached_root_without_a_checkout_hook() {
     let repo = repo();
     let project = repo.path().join("project");
     let home = tempfile::tempdir().unwrap();
-    assert!(CheckedCheckout::fresh(&project).is_none());
+    assert!(CheckedCheckout::fresh_baseline(&project).is_none());
     let path = thread_directory(&project, &[&project], home.path(), true).unwrap();
-    let checked = CheckedCheckout::fresh(&path).unwrap();
+    let checked = CheckedCheckout::fresh_baseline(&path).unwrap();
     assert_eq!(checked.source, origin_project(&path));
     assert_eq!(checked.path, path);
     assert_eq!(crate::run_gate::tree_stamp(&path), Some(checked.stamp));
@@ -113,12 +113,12 @@ fn fresh_thread_copy_uses_the_same_origin_and_gate_and_falls_back_after_edits() 
         checked.commit,
         git(&path, &["rev-parse", "HEAD"]).unwrap().trim()
     );
-    assert!(CheckedCheckout::fresh(&path.join("src")).is_none());
-    std::fs::write(path.join("post-checkout"), "added by a hook").unwrap();
-    assert!(CheckedCheckout::fresh(&path).is_none());
-    git(&path, &["add", "post-checkout"]).unwrap();
-    assert!(CheckedCheckout::fresh(&path).is_none());
-    git(&path, &["reset", "--hard", "--quiet"]).unwrap();
-    std::fs::write(path.join("README.md"), "changed by a hook").unwrap();
-    assert!(CheckedCheckout::fresh(&path).is_none());
+    assert!(CheckedCheckout::fresh_baseline(&path.join("src")).is_none());
+    git(&path, &["switch", "-q", "-c", "attached"]).unwrap();
+    assert!(CheckedCheckout::fresh_baseline(&path).is_none());
+    git(&path, &["switch", "-q", "--detach"]).unwrap();
+    git(&path, &["config", "core.hooksPath", "custom-hooks"]).unwrap();
+    std::fs::create_dir(path.join("custom-hooks")).unwrap();
+    std::fs::write(path.join("custom-hooks/post-checkout"), "custom hook").unwrap();
+    assert!(CheckedCheckout::fresh_baseline(&path).is_none());
 }

@@ -54,6 +54,8 @@ pub enum SessionError {
     #[error("{0}")]
     Gate(String),
     #[error("{0}")]
+    Checkout(String),
+    #[error("{0}")]
     Settings(String),
     #[error("could not prepare the thread: {0}")]
     Io(#[from] std::io::Error),
@@ -994,7 +996,6 @@ pub struct ThreadSession {
     rules_told: Option<bool>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,
-    /// The settings log's stamp when the settings were last read (spec 52).
     settings_stamp: u64,
     /// The preferences text the agent last got, so a change goes out once.
     preferences_sent: Option<String>,
@@ -1559,7 +1560,6 @@ impl ThreadSession {
             }
             None => asked,
         };
-        self.first_prompt = None;
         let mut delivered = None;
         if let Some(worker) = state
             .blocked

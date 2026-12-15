@@ -20,11 +20,6 @@ pub(crate) struct CheckedCheckout {
 }
 
 fn identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
-    let (top, common, commit) = raw_identity(git, path)?;
-    Some((top, common.canonicalize().ok()?, commit))
-}
-
-fn raw_identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
     let output = git.query(
         path,
         &[
@@ -38,7 +33,7 @@ fn raw_identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
     let output = std::str::from_utf8(&output).ok()?;
     let mut lines = output.lines();
     let top = lines.next()?;
-    let common = PathBuf::from(lines.next()?);
+    let common = PathBuf::from(lines.next()?).canonicalize().ok()?;
     let head = lines.next()?;
     if lines.next().is_some()
         || !head.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -50,33 +45,46 @@ fn raw_identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
 }
 
 impl CheckedCheckout {
-    /// A new linked checkout can read its origin and baseline together. A hook
-    /// that changed files, a subfolder or an unusual layout uses the full snapshot.
-    pub(crate) fn fresh(path: &Path) -> Option<Self> {
+    /// Only for a detached root that admission just created. Use HEAD as the
+    /// expected baseline. The first turn still reads the actual tree before ACP.
+    pub(crate) fn fresh_baseline(path: &Path) -> Option<Self> {
         if thread_root(path)? != path || !path.join(".git").is_file() {
             return None;
         }
-        let ((top, common, commit), status) = std::thread::scope(|scope| {
-            let identity = scope.spawn(|| raw_identity(Git::Normal, path));
-            let status = Git::Normal.query(
-                path,
-                &[
-                    "status",
-                    "--porcelain=v2",
-                    "--branch",
-                    "--no-ahead-behind",
-                    "--untracked-files=all",
-                    "--ignore-submodules=none",
-                ],
-            )?;
-            Some((identity.join().ok()??, status))
-        })?;
+        let output = git_bytes(
+            path,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--show-toplevel",
+                "--git-common-dir",
+                "--git-path",
+                "hooks/post-checkout",
+                "HEAD",
+                "--symbolic-full-name",
+                "HEAD",
+            ],
+        )
+        .ok()?;
+        let mut lines = std::str::from_utf8(&output).ok()?.lines();
+        let top = lines.next()?;
+        let common = Path::new(lines.next()?);
+        let hook = Path::new(lines.next()?);
+        let commit = lines.next()?;
         let source = common.parent()?;
-        if common.file_name()? != ".git" || !source.is_dir() {
+        if lines.next()? != "HEAD"
+            || lines.next().is_some()
+            || !matches!(commit.len(), 40 | 64)
+            || !commit.bytes().all(|b| b.is_ascii_hexdigit())
+            || Path::new(top).canonicalize().ok()? != path.canonicalize().ok()?
+            || common.file_name()? != ".git"
+            || !source.is_dir()
+            || !hook.is_absolute()
+            || hook.try_exists().ok()?
+        {
             return None;
         }
-        clean_detached(&status, &commit)?;
-        Some(Self::clean_copy(path, source, &top, commit))
+        Some(Self::clean_copy(path, source, top, commit.to_owned()))
     }
 
     fn clean_copy(path: &Path, source: &Path, top: &str, commit: String) -> Self {
