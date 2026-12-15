@@ -19,20 +19,23 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
     if (page.kind === "thread" && view?.meta.id !== page.id) return;
     write("harness.lastThread", page.kind === "thread" ? page.id : "");
   }, [page, view?.meta.id]);
-  const reload = useRef<{ id: string; load(): void } | null>(null);
+  const reload = useRef<{ id: string; load(): void; cancel(): void } | null>(null);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
-  useLayoutEffect(() => {
-    if (!openId) return;
-    let hasView = view !== null;
+  function watch(id: string | null) {
+    if ((reload.current?.id ?? null) === id) return;
+    reload.current?.cancel();
+    reload.current = null;
+    if (!id) return;
+    let shownId = view?.meta.id;
     const load = refreshQueue(
       async () => {
-        const loaded = await api.threadView(openId);
-        if (loaded.meta.id !== openId) throw new Error("The requested thread did not match the loaded thread.");
+        const loaded = await api.threadView(id);
+        if (loaded.meta.id !== id) throw new Error("The requested thread did not match the loaded thread.");
         return loaded;
       },
       loaded => {
-        if (launch.current?.id === openId) {
-          if (launch.current.focused()) setFocusThread(openId);
+        if (launch.current?.id === id) {
+          if (launch.current.focused()) setFocusThread(id);
           launch.current = null;
           surface.current?.clear();
         }
@@ -40,32 +43,38 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
           setPage({ kind: "new" });
           setView(null);
         } else {
-          hasView = true;
+          shownId = id;
           setView(known => reuseHistory(known, loaded));
-          setPage(shown => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
+          setPage(shown => shown.kind === "thread" && shown.id === id ? shown : { kind: "thread", id });
         }
         setPendingId(null);
       },
       failure => {
-        if (launch.current?.id === openId) {
+        if (launch.current?.id === id) {
           launch.current = null;
           surface.current?.clear();
           setPage({ kind: "new" });
         }
         setPendingId(null);
-        if (!hasView) setPage({ kind: "new" });
+        if (!shownId) setPage({ kind: "new" });
+        else if (shownId !== id) watch(shownId);
         setError(failure instanceof Error ? failure.message : String(failure));
       },
     );
-    reload.current = { id: openId, load };
+    reload.current = { id, load, cancel: load.cancel };
     load();
-    return () => {
-      reload.current = null;
-      load.cancel();
-    };
-  }, [api, openId]);
+  }
 
-  return { page, setPage, view, setView, pendingId, setPendingId, surface, launch, focusThread, setFocusThread, openId, reload };
+  // Start IPC before the pending render. A fast read can publish both states in the same commit.
+  function selectThread(id: string | null) {
+    setPendingId(page.kind === "thread" && page.id === id ? null : id);
+    watch(id);
+  }
+
+  useLayoutEffect(() => () => watch(null), [api]);
+  useLayoutEffect(() => { watch(openId); }, [api, openId, page]);
+
+  return { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload };
 }
 
 // Launches may finish after a notification or sidebar click has selected a different thread.

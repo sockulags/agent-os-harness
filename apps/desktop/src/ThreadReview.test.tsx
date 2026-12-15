@@ -1,3 +1,5 @@
+import { App } from "./App";
+import { api } from "./fixtures/threadApi";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -108,4 +110,23 @@ describe("Thread review", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Review unavailable" }));
     expect(await within(await screen.findByRole("dialog")).findByText(snapshot.summary!)).toBeTruthy();
   });
+});
+
+it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async mode => {
+  localStorage.clear();
+  const view = { ...SAMPLE_THREAD, turnRunning: false };
+  const load = vi.fn(async () => snapshot);
+  const calls = api(view, { threadReview: load });
+  render(<App api={calls} initial={{ kind: "thread", id: view.meta.id }} />);
+  const button = await screen.findByRole("button", {
+    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 workers done",
+  });
+  expect(load).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  const container = mode === "wide" ? screen.getByRole("region", { name: "Workers" }) : await screen.findByRole("dialog");
+  expect(await within(container).findByText("1/2 passed")).toBeTruthy();
+  expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id, false);
+  fireEvent.click(within(container).getByText("Verification"));
+  const review = await screen.findByRole("dialog", { name: /^Review ·/ });
+  expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();
 });

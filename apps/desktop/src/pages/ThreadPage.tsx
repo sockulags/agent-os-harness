@@ -658,11 +658,11 @@ export function ThreadPage({
     : reviewed ? "Review returned"
     : block?.needsReview ? "Waiting for review"
     : "Verification blocked";
-  const review = useThreadReview(view, onReview, onArtifact);
-  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
-    || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
+  const review = useThreadReview(view, onReview, onArtifact, details);
+  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
+    || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
     if (held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;

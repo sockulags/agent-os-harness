@@ -24,9 +24,10 @@ interface Snapshot {
 }
 
 /** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
-export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: LoadArtifact) {
+export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: LoadArtifact, details = true) {
   const { id } = view.meta;
   const chip = useRef<HTMLButtonElement>(null);
+  const [popover, setPopover] = useState(false);
   const [dialog, setDialog] = useState<{ id: string; section: Section } | null>(null);
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
@@ -34,7 +35,8 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
   const current = snapshot?.key === key ? snapshot : null;
   const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
-  const needsLoad = !current || (includeDiff && !current.includesDiff);
+  const visible = details || popover || section !== null;
+  const needsLoad = visible && (!current || (includeDiff && !current.includesDiff));
   useEffect(() => {
     if (!load || !needsLoad) return;
     let active = true;
@@ -48,6 +50,8 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
 
   return useMemo(() => load ? {
     chip,
+    setPopover,
+    visible,
     id,
     artifact,
     section,
@@ -60,7 +64,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, current, needsLoad]);
+  } : null, [load, id, artifact, section, current, needsLoad, visible]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;

@@ -407,7 +407,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         </ul>
       )}
       {view.graph ? <ExecutionGraph graph={view.graph} onRestart={steering.onRestart} /> : plan.length > 0 && <TaskList plan={plan} open={!working} />}
-      {review && <ReviewLinks review={review} />}
+      {review?.visible && <ReviewLinks review={review} />}
     </section>
   );
 });
@@ -495,7 +495,7 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
   const dots = rows.map((row) => rollUp(row.workers.map(dotOf)));
   const attention = dots.includes("stuck") ? ", worker failed" : dots.includes("needsYou") ? ", waiting for you" : "";
   return (
-    <Popover onOpenChange={(open) => { if (open) onOpen?.(); }}>
+    <Popover onOpenChange={(open) => { props.review?.setPopover(open); if (open) onOpen?.(); }}>
       <PopoverTrigger
         render={
           <Button

@@ -53,7 +53,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
-  const { page, setPage, view, setView, pendingId, setPendingId, surface, launch, focusThread, setFocusThread, openId, reload } =
+  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
@@ -222,10 +222,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       surface.current?.clear();
     }
     if (next.kind === "thread" && page.kind === "thread" && view) {
-      setPendingId(next.id === page.id ? null : next.id);
+      selectThread(next.id);
       return;
     }
-    setPendingId(null);
+    selectThread(null);
     setView(null);
     setPage(next);
   };  // Spec 70: a click on a notification opens its thread.

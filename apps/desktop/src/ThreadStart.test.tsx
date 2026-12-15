@@ -75,3 +75,47 @@ describe("thread starts", () => {
     await screen.findByRole("region", { name: "Workers" });
   });
 });
+
+it("starts the read on selection and keeps the previous thread live after repeated immediate failures", async () => {
+  let choose!: (id: string) => void;
+  let changed!: (id: string) => void;
+  const read = vi.fn(async (id: string) => {
+    if (id !== SAMPLE_META.id) throw new Error("Unavailable");
+    return SAMPLE_THREAD;
+  });
+  const calls = api(SAMPLE_THREAD, {
+    threadView: read,
+    onOpenThread: listener => { choose = listener; return () => {}; },
+    onThreadChanged: listener => { changed = listener; return () => {}; },
+  });
+  render(<App api={calls} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+  await screen.findByRole("region", { name: "Workers" });
+  for (const id of ["other", "other"]) {
+    await act(async () => {
+      choose(id);
+      expect(read).toHaveBeenLastCalledWith(id);
+    });
+    expect(screen.getByText("Unavailable")).toBeTruthy();
+    expect(screen.getByRole("main").hasAttribute("inert")).toBe(false);
+  }
+  read.mockClear();
+  await act(async () => changed(SAMPLE_META.id));
+  expect(read).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id);
+});
+
+it("discards a read when the user opens a new thread before the pending render", async () => {
+  let choose!: (id: string) => void;
+  const pending = deferred<typeof SAMPLE_THREAD>();
+  const calls = api(SAMPLE_THREAD, {
+    threadView: async id => id === SAMPLE_META.id ? SAMPLE_THREAD : pending.promise,
+    onOpenThread: listener => { choose = listener; return () => {}; },
+  });
+  render(<App api={calls} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+  await screen.findByRole("region", { name: "Workers" });
+  act(() => {
+    choose("other");
+    fireEvent.click(screen.getByRole("button", { name: "New thread" }));
+  });
+  await act(async () => pending.resolve({ ...SAMPLE_THREAD, meta: { ...SAMPLE_META, id: "other" } }));
+  expect(screen.getByRole("button", { name: "Start thread" })).toBeTruthy();
+});
