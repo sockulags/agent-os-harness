@@ -201,11 +201,11 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Trust::default(),
+            mode: Default::default(),
             pinned: false,
             archived: false,
         }
     }
-
     fn at(seq: u64, at: &str, event: ThreadEvent) -> LedgerEntry {
         LedgerEntry {
             seq,

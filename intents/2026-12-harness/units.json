@@ -107,6 +107,7 @@
   ["U109", "Keep typing responsive in long threads"],
   ["U110", "Remember the project map choice"],
   ["U111", "Keep the window responsive during agent activity"],
+  ["U117", "Explore in the composer (#138)"],
   ["U125", "Keep approval actions reachable beside Latest"],
   ["U128", "Verify that stopping an agent stops its child"]
 ]
