@@ -32,11 +32,11 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
-  starting?: boolean;
   restore?: boolean;
   mediaSrc?(path: string): string;
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
+  prepareCheckout?(project: string | null): Promise<void>;
   defaultTrust: Trust;
   onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[]): void;
   saveAttachment(file: File): Promise<MediaFile>;
@@ -76,7 +76,7 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ starting, restore, mediaSrc, choices, projectChoices, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -91,6 +91,12 @@ export function NewThreadPage({ starting, restore, mediaSrc, choices, projectCho
     return () => { active = false; };
   }, [path, projectChoices, choices]);
   const current = scope?.path === path ? scope : null;
+  const canPrepare = project?.repo && current?.providers.some(choice => choice.available);
+  useEffect(() => {
+    if (!prepareCheckout || !path || !canPrepare) return;
+    void prepareCheckout(path).catch(() => {});
+    return () => { void prepareCheckout(null).catch(() => {}); };
+  }, [path, canPrepare, prepareCheckout]);
   const offered = (current?.providers ?? choices).filter((choice) => choice.installed);
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
@@ -148,7 +154,7 @@ export function NewThreadPage({ starting, restore, mediaSrc, choices, projectCho
     setPending((items) => items.filter((entry) => entry.file.path !== path));
   };
   const supported = choice?.available === true && Boolean(choice.readOnlyMode);
-  const ready = !starting && (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
+  const ready = (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const night = useNightBrief(message, (text) => {

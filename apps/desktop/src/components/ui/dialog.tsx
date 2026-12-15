@@ -1,6 +1,14 @@
+import { useEffect, useState } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
+
+// Leave the dialog mounted after first use for its closing animation and focus return.
+export function useDialogMount(open: boolean) {
+  const [opened, setOpened] = useState(open)
+  useEffect(() => { if (open) setOpened(true) }, [open])
+  return open || opened
+}
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />

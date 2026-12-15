@@ -134,3 +134,6 @@ async fn busy_load_recovers_before_dispatch_and_never_resends_the_new_message() 
     assert!(!sent.contains("say do not send"));
     resumed.close().await;
 }
+
+#[path = "checkout.rs"]
+mod checkout;

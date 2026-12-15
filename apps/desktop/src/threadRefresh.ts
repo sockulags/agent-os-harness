@@ -1,4 +1,14 @@
 import type { ThreadView } from "./contracts/ThreadView";
+import type { ThreadRow } from "./contracts/ThreadRow";
+
+export function reuseRows(previous: ThreadRow[], next: ThreadRow[]): ThreadRow[] {
+  const known = new Map(previous.map(row => [row.meta.id, row]));
+  const rows = next.map(row => {
+    const old = known.get(row.meta.id);
+    return old && same(old, row) ? old : row;
+  });
+  return rows.length === previous.length && rows.every((row, i) => row === previous[i]) ? previous : rows;
+}
 
 // Ledger notifications invalidate a snapshot. While reading it, only one follow-up is needed.
 export function refreshQueue<T>(read: () => Promise<T>, apply: (data: T) => void, fail: (error: unknown) => void) {

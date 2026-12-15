@@ -15,7 +15,7 @@ import {
   IconPlus,
   IconSettings,
 } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useMemo, useEffect, useRef, useState } from "react";
 
 import type { MissionView } from "./mission-control";
 import type { ThreadRow } from "@/contracts/ThreadRow";
@@ -141,15 +141,48 @@ function RenameField({ title, onDone }: { title: string; onDone(title: string | 
   );
 }
 
-function Row({ row, current, actions }: { row: ThreadRow; current: boolean; actions: ThreadActions }) {
+const Row = memo(function Row({ row, current, actions }: { row: ThreadRow; current: boolean; actions: ThreadActions }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const items = menuItems(row, actions, () => setRenaming(true));
+  const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
   const compact = row.status === "done" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const project = row.meta.project ? folderName(row.meta.project) : "No project";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
+  const menu = useMemo(() => (
+    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <Menu.Trigger className={quiet} aria-label={`More for ${row.meta.title}`} title="More">
+        <IconDots />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner className="z-50 outline-none" align="end" sideOffset={4}>
+          <Menu.Popup className={MENU_POPUP}>
+            {items.map((item) => (
+              <Menu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
+                {item.icon}
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  ), [menuOpen, quiet, row.meta.title, items]);
+  const context = useMemo(() => (
+    <ContextMenu.Portal>
+      <ContextMenu.Positioner className="z-50 outline-none">
+        <ContextMenu.Popup className={MENU_POPUP} aria-label={`Thread ${row.meta.title}`}>
+          {items.map((item) => (
+            <ContextMenu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
+              {item.icon}
+              {item.label}
+            </ContextMenu.Item>
+          ))}
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  ), [row.meta.title, items]);
   return (
     <li>
       <ContextMenu.Root>
@@ -204,43 +237,16 @@ function Row({ row, current, actions }: { row: ThreadRow; current: boolean; acti
                     <IconArchive />
                   </button>
                 )}
-                <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
-                  <Menu.Trigger className={quiet} aria-label={`More for ${row.meta.title}`} title="More">
-                    <IconDots />
-                  </Menu.Trigger>
-                  <Menu.Portal>
-                    <Menu.Positioner className="z-50 outline-none" align="end" sideOffset={4}>
-                      <Menu.Popup className={MENU_POPUP}>
-                        {items.map((item) => (
-                          <Menu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
-                            {item.icon}
-                            {item.label}
-                          </Menu.Item>
-                        ))}
-                      </Menu.Popup>
-                    </Menu.Positioner>
-                  </Menu.Portal>
-                </Menu.Root>
+                {menu}
               </span>
             </span>
           </span>
         </ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Positioner className="z-50 outline-none">
-            <ContextMenu.Popup className={MENU_POPUP} aria-label={`Thread ${row.meta.title}`}>
-              {items.map((item) => (
-                <ContextMenu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
-                  {item.icon}
-                  {item.label}
-                </ContextMenu.Item>
-              ))}
-            </ContextMenu.Popup>
-          </ContextMenu.Positioner>
-        </ContextMenu.Portal>
+        {context}
       </ContextMenu.Root>
     </li>
   );
-}
+});
 
 function Section({ label, rows, current, actions }: { label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);

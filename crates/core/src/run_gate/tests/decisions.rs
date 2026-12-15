@@ -98,15 +98,15 @@ fn active_plan_only_continues_on_progress_with_current_authority() {
     assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
     report();
     assert!(!hub.0.lock().continue_plan());
-    hub.lucas_wrote();
+    hub.lucas_wrote().unwrap();
     report();
     hub.0.lock().state.plan_revision += 1;
     assert!(!hub.0.lock().continue_plan());
-    hub.lucas_wrote();
+    hub.lucas_wrote().unwrap();
     report();
     hub.0.lock().awaiting_lucas();
     assert!(matches!(hub.turn_ended(), TurnCheck::Done));
-    hub.lucas_wrote();
+    hub.lucas_wrote().unwrap();
     report();
     hub.0.lock().state.paused = true;
     assert!(!hub.0.lock().continue_plan());
@@ -132,7 +132,7 @@ fn a_status_turn_and_a_spent_budget_never_complete_an_unfinished_plan() {
     assert_eq!(hub.state().phase, RunPhase::Begun);
     let bytes = serde_json::to_vec(&hub.state()).unwrap();
     hub.0.lock().state = serde_json::from_slice(&bytes).unwrap();
-    hub.lucas_wrote();
+    hub.lucas_wrote().unwrap();
     report();
     assert!(matches!(hub.turn_ended(), TurnCheck::Done));
     assert_eq!(hub.state().phase, RunPhase::Begun);
@@ -193,7 +193,7 @@ fn delegated_results_obey_pauses_questions_and_budget() {
     hub.hold(false);
     hub.0.lock().awaiting_lucas();
     assert_eq!(hub.result_follow_up(None), None);
-    hub.lucas_wrote();
+    hub.lucas_wrote().unwrap();
     let revision = hub.plan_revision();
     assert_eq!(hub.result_follow_up(Some(revision + 1)), None);
     assert_eq!(hub.result_follow_up(Some(revision)), Some(revision));
@@ -286,7 +286,19 @@ fn bounded_goal_requires_every_current_criterion_after_restart() {
         .unwrap()
         .set_modified(std::time::UNIX_EPOCH)
         .unwrap();
-    std::fs::write(folder.join("new.txt"), "exported").unwrap();
+    // Keep the new artifacts after the decision even on coarse filesystem clocks.
+    let changed = UNIX_EPOCH + std::time::Duration::from_millis(decision.at_ms);
+    let write = |name: &str, content: &str, seconds| {
+        let path = folder.join(name);
+        std::fs::write(&path, content).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(changed + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    write("new.txt", "exported", 1);
     let save = |second: &str, verdict: &str, path: &str| {
         let data = json!({
             "decisionRevision":1,"acceptance":"Bounded goal: Demo | opens | exports",
@@ -296,12 +308,23 @@ fn bounded_goal_requires_every_current_criterion_after_restart() {
             ],
             "review":{"mode":"independent","result":"checked the exported file"}
         });
-        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
-        std::fs::write(folder.join("summary.md"), "## Demo\n\nDecision revision: 1\nAcceptance check: Bounded goal: Demo | opens | exports").unwrap();
+        write("evidence.json", &data.to_string(), 2);
+        write(
+            "summary.md",
+            "## Demo\n\nDecision revision: 1\nAcceptance check: Bounded goal: Demo | opens | exports",
+            3,
+        );
     };
     save("exports", "VERIFIED", "new.txt");
-    assert!(!gate.end_run().allowed);
-    assert!(gate.state.blocked.as_ref().unwrap().needs_review);
+    let pending = gate.end_run();
+    assert!(!pending.allowed);
+    assert!(
+        gate.state
+            .blocked
+            .as_ref()
+            .is_some_and(|block| block.needs_review),
+        "{pending:?}"
+    );
     gate.reviewer_started();
     gate.state.reviewer_completed = Some(true);
     save("saves", "VERIFIED", "new.txt");

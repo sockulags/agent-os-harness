@@ -11,6 +11,18 @@ export type ThreadsSettings = {
  */
 maxParallel: number, 
 /**
+ * Git checkout workers for isolated threads. Zero selects the available cores.
+ */
+checkoutWorkers: number, 
+/**
+ * Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
+ */
+prepareCheckout: boolean, 
+/**
+ * Batch size for loading older conversation entries. The first batch may be smaller to fit the viewport.
+ */
+historyPageSize: number, 
+/**
  * The trust level the new-thread page preselects.
  */
 defaultTrust: Trust, 

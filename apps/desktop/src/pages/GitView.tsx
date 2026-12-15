@@ -4,7 +4,7 @@ import { Pull } from "./PullReview";
 import { IconBrandGithub, IconRefresh, IconX } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ProjectGit } from "@/contracts/ProjectGit";
 import { mergedHere, recordMerge } from "./mergeHistory";
 import type { ProjectIssue } from "@/contracts/ProjectIssue";
@@ -30,6 +30,7 @@ function ThreadGit(props: GitViewProps) {
   const { api, view } = props;
   const { id } = view.meta;
   const [open, setOpen] = useState(() => Boolean(props.standalone) || read("harness.activeGit") === id);
+  const mountDialog = useDialogMount(open);
   const positionKey = "harness.git." + id;
   useEffect(() => {
     if (props.standalone) return;
@@ -125,7 +126,7 @@ function ThreadGit(props: GitViewProps) {
       >
         <IconBrandGithub />
       </Button>}
-      <Dialog open={open} onOpenChange={(next) => {
+      {mountDialog && <Dialog open={open} onOpenChange={(next) => {
         if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);
       }}>
@@ -253,7 +254,7 @@ function ThreadGit(props: GitViewProps) {
             )}
           </div>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </>
   );
 }

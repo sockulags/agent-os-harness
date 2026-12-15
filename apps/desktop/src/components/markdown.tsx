@@ -1,5 +1,5 @@
-import { lazy, Suspense } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { createContext, lazy, Suspense, useContext, useMemo, type ReactNode } from "react";
+import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { cn } from "@/lib/utils";
@@ -44,9 +44,42 @@ const components: Components = {
   details: ({ children, open }) => <details open={open} className="rounded-xl border px-3 py-2 [&_summary]:cursor-pointer [&_summary]:font-medium">{children}</details>,
 };
 
+type Plugins = NonNullable<Options["remarkPlugins"]>;
+const PlainPlugins = createContext<Plugins>([remarkGfm]);
+
+function copyTree<T extends object>(tree: T): T | null {
+  try { return structuredClone(tree); } catch { return null; }
+}
+
+// Retain one page of parsed source between thread switches. Rendering still handles links and media in the active thread.
+export function MarkdownCache({ size, children }: { size: number; children: ReactNode }) {
+  const plugins = useMemo<Plugins>(() => {
+    const entries = new Map<string, object>();
+    const memoize: Plugins[number] = function () {
+      const parse = this.parser;
+      if (!parse) return;
+      this.parser = (text, file) => {
+        const previous = entries.get(text);
+        const hit = previous && copyTree(previous);
+        if (hit) return hit as ReturnType<typeof parse>;
+        const tree = parse(text, file);
+        const copy = Number.isSafeInteger(size) && size > 0 && copyTree(tree);
+        if (copy) {
+          if (entries.size >= size) entries.delete(entries.keys().next().value!);
+          entries.set(text, copy);
+        }
+        return tree;
+      };
+    };
+    return [remarkGfm, memoize];
+  }, [size]);
+  return <PlainPlugins.Provider value={plugins}>{children}</PlainPlugins.Provider>;
+}
+
 /** An agent's reply: Markdown with GitHub tables and lists; raw HTML stays text. */
 export function Markdown({ text, className }: { text: string; className?: string }) {
-  const plain = <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text}</ReactMarkdown>;
+  const plugins = useContext(PlainPlugins);
+  const plain = <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>;
   return (
     <div className={cn("flex min-w-0 flex-col gap-3 leading-relaxed [&_.katex-display]:overflow-x-auto", className)}>
       {/\$[^$]*\$|<details\b/i.test(text) ? (

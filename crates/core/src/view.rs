@@ -115,70 +115,6 @@ fn summary(steps: &[ThreadItem]) -> String {
 mod turn;
 use turn::fold_turn;
 
-/// Spec 68: the files a turn changed, one entry per file in first-change order.
-fn turn_diffs(items: &[ThreadItem]) -> Vec<FileDiff> {
-    let mut merged: Vec<FileDiff> = Vec::new();
-    let steps = items.iter().flat_map(|item| match item {
-        ThreadItem::Turn { items, .. } => items.iter().collect::<Vec<_>>(),
-        other => vec![other],
-    });
-    let tools = steps.flat_map(|item| match item {
-        ThreadItem::Activity { steps, .. } => steps.iter().collect::<Vec<_>>(),
-        other => vec![other],
-    });
-    for tool in tools {
-        let ThreadItem::Tool { diffs, .. } = tool else {
-            continue;
-        };
-        for change in diffs {
-            match merged.iter_mut().find(|known| known.path == change.path) {
-                Some(known) => {
-                    known.added += change.added;
-                    known.removed += change.removed;
-                    known.patch = format!("{}\n{}", known.patch, change.patch);
-                }
-                None => merged.push(change.clone()),
-            }
-        }
-    }
-    merged
-}
-
-/// What a folded turn's line says: its steps counted as an activity line does, plus refusals.
-fn turn_summary(items: &[ThreadItem]) -> String {
-    let steps: Vec<ThreadItem> = items
-        .iter()
-        .flat_map(|item| match item {
-            ThreadItem::Activity { steps, .. } => steps.clone(),
-            _ => Vec::new(),
-        })
-        .collect();
-    let refused = items
-        .iter()
-        .filter(|item| {
-            matches!(
-                item,
-                ThreadItem::Gate {
-                    decision: Decision::Refused,
-                    ..
-                }
-            )
-        })
-        .count();
-    let parts: Vec<String> = [
-        (!steps.is_empty()).then(|| summary(&steps)),
-        count(refused, "1 refused", "# refused"),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    if parts.is_empty() {
-        "worked".to_owned()
-    } else {
-        parts.join(" · ")
-    }
-}
-
 impl Fold {
     /// Adds an item, folding steps into the activity line they follow.
     fn push(&mut self, item: ThreadItem) {
@@ -739,6 +675,7 @@ pub fn thread_view(
         queued: Vec::new(),
         queue_revision: 0,
         render_max_height: MediaSettings::default().render_max_height,
+        history_page_size: harness_contracts::ThreadsSettings::default().history_page_size,
         thumbnails: MediaSettings::default().thumbnails,
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,

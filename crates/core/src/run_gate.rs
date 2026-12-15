@@ -205,18 +205,8 @@ pub struct RunGate {
     progress: conversation::Progress,
 }
 
-fn compile(settings: &GateSettings) -> Result<Vec<Regex>, String> {
-    settings
-        .confirm_patterns
-        .iter()
-        .map(|pattern| {
-            RegexBuilder::new(pattern)
-                .case_insensitive(true)
-                .build()
-                .map_err(|error| format!("gate.confirmPatterns has a bad pattern: {error}"))
-        })
-        .collect()
-}
+mod patterns;
+pub(crate) use patterns::compile;
 
 pub(crate) fn gate_event(
     rule: &str,
@@ -347,40 +337,8 @@ struct Snapshot {
     deleted: bool,
 }
 
-fn snapshot(project: &Path) -> Option<Snapshot> {
-    let root = git(project, &["rev-parse", "--show-toplevel"])?;
-    let head = git(project, &["rev-parse", "HEAD"]);
-    let commit = head.as_ref().map(|value| value.trim().to_owned());
-    let top = PathBuf::from(root.trim_end_matches(['\r', '\n']));
-    let files = changed_files(&top)?;
-    let mut parts = vec![root, head.unwrap_or_else(|| "no commit".into())];
-    let mut newest = 0;
-    let mut deleted = false;
-    for file in files {
-        let meta = std::fs::metadata(&file).ok();
-        let time = mtime_ms(&file).unwrap_or(0);
-        if meta.is_none() {
-            deleted = true;
-            // The deleted path no longer has a timestamp. Check its nearest surviving directory.
-            newest = newest.max(file.ancestors().skip(1).find_map(mtime_ms).unwrap_or(0));
-        } else {
-            newest = newest.max(time);
-        }
-        parts.push(format!(
-            "{}:{}:{}",
-            file.display(),
-            meta.as_ref().map_or(0, std::fs::Metadata::len),
-            time
-        ));
-    }
-    Some(Snapshot {
-        root: top,
-        stamp: fnv(&parts),
-        commit,
-        newest,
-        deleted,
-    })
-}
+mod snapshot;
+use snapshot::snapshot;
 
 /// Match the beta's evidence-report.mjs: HEAD and the first 12 hex digits of SHA256
 /// over the working diff followed by untracked names. File times also cover untracked edits.
@@ -554,13 +512,6 @@ impl RunGate {
     /// Spec 72: the agent is told to end its turn and wait for Lucas's answer.
     pub fn awaiting_lucas(&mut self) {
         self.awaiting_lucas = true;
-    }
-
-    /// Lucas wrote: the next turn's end is checked again.
-    pub fn lucas_wrote(&mut self) {
-        self.start_conversation_turn();
-        self.state.interrupted = None;
-        self.awaiting_lucas = false;
     }
 
     pub fn state(&self) -> &RunState {
@@ -1344,8 +1295,8 @@ impl RunHub {
     }
 
     /// Spec 72: Lucas's next message; the turn it starts is checked again.
-    pub fn lucas_wrote(&self) {
-        self.0.lock().lucas_wrote();
+    pub fn lucas_wrote(&self) -> Result<(), String> {
+        self.0.lock().lucas_wrote()
     }
 
     pub fn trust(&self) -> Trust {
@@ -1963,7 +1914,7 @@ mod tests {
         )
         .await;
         assert_eq!(hub.turn_ended(), TurnCheck::Done);
-        hub.lucas_wrote();
+        hub.lucas_wrote().unwrap();
         assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
     }
 

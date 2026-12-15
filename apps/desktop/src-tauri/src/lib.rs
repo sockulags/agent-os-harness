@@ -247,6 +247,7 @@ pub fn run() {
             threads::project_memory,
             threads::review_artifact,
             threads::start_thread,
+            threads::prepare_checkout,
             threads::inbox::send_message,
             threads::change_choice,
             threads::stop_turn,

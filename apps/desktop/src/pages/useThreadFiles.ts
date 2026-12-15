@@ -45,7 +45,7 @@ export function useThreadFiles(id: string, src: (path: string) => string, attach
         URL.revokeObjectURL(url);
         urls.delete(path);
       }
-      setPending(entries);
+      setPending(previous => !entries.length && !previous.length ? previous : entries);
       setSaving(saves.has(id));
       setAttachError(read(errorKey));
     }

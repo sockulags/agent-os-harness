@@ -1147,11 +1147,35 @@ Give the lead one follow up for unfinished corrections. Review the checkout name
 
 Ground truth: deliver findings without a user message, finish a correction on the next turn and request a fresh verdict. Change a linked checkout while the project stays unchanged. Reject the old verdict and stop on repeated unchanged evidence.
 
+### U130 Reduce thread startup latency
+
+Show the submitted message and let the user draft or submit follow-ups during checkout. Deliver them in order once the thread has an ID. Keep checkout ownership and parallel limits intact. Avoid unnecessary history reads and use parallel Git checkout for isolated threads.
+
+Ground truth: hold launch open, edit a follow-up, resolve or reject launch and verify both drafts. Verify isolation for held folders and simultaneous threads. Measure interactive feedback and workspace readiness separately against T3 Code. Report unmeasured stages and do not infer a tenfold improvement from a Git microbenchmark.
+
+### U131 Compare thread orchestration with T3 Code
+
+Depends on U130. Measure new and existing conversations, navigation, input, stop, resume, renderer load and single and parallel workspace preparation. Keep the T3 Code measurements fixed. Aim for one tenth of the reference on every measured interval.
+
+Ground truth: run the Windows performance check and the repository checks. Fail the performance check if any flow lacks valid samples. Enforce both the reference median and p95 for every flow except three simultaneous starts (`parallel`), whose timings are temporarily advisory. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
+
 ### U132 Show approval actions in Windows notifications
 
 Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
 
 Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
+
+### U133 Prepare a busy checkout during composition
+
+Depends on U131. Let a global opt-in prepare one detached copy while the user writes in a busy repository. Keep normal admission, verify the copy on send, retain changed files and fall back to ordinary startup when the copy cannot be used. Publish a new ledger with the selected model and trust in its initial metadata.
+
+Ground truth: check opt-in, single ownership, cancellation, stale HEAD and policy, ignored files, changed index flags, ordinary and prepared gate stamps. Keep the existing cold and parallel measurements. Report preparation time separately from the warm start and compare the warm start to the same fixed T3 Code workspace limit.
+
+### U134 Reduce prepared checkout latency
+
+Depends on U133. Profile send through adoption with a prepared checkout. Target a median below 74 ms on the reference fixture. Keep fresh validation on send and allow a send or project change to interrupt optional index refresh waiting.
+
+Ground truth: run the fixed Windows comparison, report median and p95 separately from preparation and combined cost, and run repository checks. Verify changed confirmation rules, interrupted preparation, changed or hidden files, stale HEAD and policy, and cancellation.
 
 ### U135 Check evidence against the reviewed worktree
 

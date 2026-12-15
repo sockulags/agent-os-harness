@@ -41,6 +41,8 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
     (home, deps, threads)
 }
 
+mod performance;
+
 #[tokio::test]
 async fn busy_view_uses_the_new_run_before_its_first_save() {
     use harness_contracts::{RunPhase, RunState, ThreadEvent};
@@ -177,6 +179,24 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
         .store()
         .create("waiting", "fake", Some(&folder))
         .unwrap();
+    let request = || {
+        assert!(threads.request_draft(Some(project.clone())));
+        threads.prepare_draft();
+    };
+    let clear = || {
+        assert!(threads.request_draft(None));
+        threads.prepare_draft();
+    };
+    let mut settings = deps.settings.clone();
+    settings.threads.prepare_checkout = true;
+    std::fs::write(
+        home.path().join("settings.json"),
+        serde_json::to_vec(&settings).unwrap(),
+    )
+    .unwrap();
+    request();
+    assert!(threads.ready_path().is_none());
+    clear();
     assert_eq!(
         threads.admit(None, Some(project.clone())).unwrap(),
         Some(project.clone())
@@ -191,6 +211,14 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
             steps: vec![],
         })
         .unwrap();
+    request();
+    let abandoned = threads.ready_path().unwrap();
+    clear();
+    assert!(!abandoned.exists());
+    request();
+    let prepared = threads.take_draft(&project, &[]).unwrap();
+    assert!(threads.take_draft(&project, &[]).is_none());
+    performance::assert_rejected_draft_released(&deps, prepared);
     let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
     assert_ne!(copy, project);
     assert!(copy.join("README.md").is_file());
@@ -450,32 +478,7 @@ async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay()
     assert!(next.queued.uncertain(&id).unwrap().is_none());
 }
 
-#[tokio::test]
-async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
-    let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("stop", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
-    let controls = threads.activate(&id).await.unwrap();
-    let guard = controls.session.lock().await;
-    threads.queued.push(&id, message("do not run")).unwrap();
-    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
-    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
-        let _ = sent.send(());
-    }));
-    threads.send_waiting(controls.clone()).unwrap();
-    controls.stopped.store(true, Ordering::SeqCst);
-    drop(guard);
-    done.recv().await.unwrap();
-    assert_eq!(threads.queued.texts(&id).unwrap(), ["do not run"]);
-    assert!(deps.store().entries(&id).unwrap().is_empty());
-    assert!(threads.queued.uncertain(&id).unwrap().is_none());
-}
-
 mod choices;
+mod dispatch;
 mod drafts;
 mod expired;

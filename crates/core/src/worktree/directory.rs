@@ -1,0 +1,210 @@
+use super::*;
+
+/// A second thread starts at HEAD. Copying a live checkout could capture half an edit.
+/// Persist the actual folder in thread metadata so reopening never redirects edits.
+pub fn thread_directory(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+) -> Result<PathBuf, String> {
+    thread_directory_with_settings(project, occupied, home, new_thread, &Default::default())
+}
+
+pub fn thread_directory_with_settings(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    threads: &harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
+    if occupied.is_empty() {
+        return Ok(project.to_owned());
+    }
+    let resolve = |path: &Path| {
+        path.canonicalize()
+            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
+    };
+    let folder = resolve(project)?;
+    let root = git(project, &["rev-parse", "--show-toplevel"])
+        .ok()
+        .map(|path| PathBuf::from(path.trim_end()));
+    let boundary = match &root {
+        Some(path) => resolve(path)?,
+        None => folder.clone(),
+    };
+    let mut shared = false;
+    for path in occupied {
+        let other = resolve(path)?;
+        if other.starts_with(&boundary) || boundary.starts_with(&other) {
+            shared = true;
+            break;
+        }
+    }
+    if !shared {
+        return Ok(project.to_owned());
+    }
+    if !new_thread {
+        return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
+    }
+    let root = root.ok_or("This folder is in use. Parallel work in the same folder needs a Git repository with a commit.")?;
+    let relative = folder.strip_prefix(&boundary).map_err(|e| e.to_string())?;
+    if !relative.as_os_str().is_empty() {
+        let object = format!("HEAD:{}", relative.to_string_lossy().replace('\\', "/"));
+        git(&root, &["cat-file", "-e", &object])
+            .map_err(|_| "The selected subfolder is not in HEAD.")?;
+    }
+    let parent = home.join("thread-worktrees");
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    if resolve(&parent)?.starts_with(&boundary) {
+        return Err("Cannot place a worktree inside the active project.".into());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let suffix = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let target = parent.join(format!(
+        "thread-{stamp:x}-{:x}-{suffix:x}",
+        std::process::id()
+    ));
+    // The local provider policy may be ignored by Git. Keep it outside the checkout.
+    let base = harness_contracts::Settings {
+        threads: threads.clone(),
+        ..Default::default()
+    };
+    let settings = crate::settings::for_project(&base, project)?;
+    let allowed = settings.roles.allowed_providers;
+    if let Some(allowed) = allowed {
+        let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
+        std::fs::write(target.with_extension("providers.json"), policy)
+            .map_err(|e| e.to_string())?;
+    }
+    let add = || {
+        git(
+            &root,
+            &[
+                "-c",
+                &format!("checkout.workers={}", settings.threads.checkout_workers),
+                "worktree",
+                "add",
+                "--detach",
+                "--quiet",
+                &target.to_string_lossy(),
+                "HEAD",
+            ],
+        )
+    };
+    if let Err(error) = add() {
+        if !sibling_registered(&root, &target, &error) {
+            return Err(error);
+        }
+        add()?;
+    }
+    Ok(target.join(relative))
+}
+
+// Git can enumerate a sibling between creating its admin directory and closing
+// commondir. Only repeat a failed registration before our checkout has started.
+fn sibling_registered(root: &Path, target: &Path, error: &str) -> bool {
+    let Some((_, failure)) = error.split_once(" failed: fatal: failed to read .git/worktrees/")
+    else {
+        return false;
+    };
+    let Some((name, reason)) = failure.split_once("/commondir: ") else {
+        return false;
+    };
+    let Some(id) = name.strip_prefix("thread-") else {
+        return false;
+    };
+    let mut fields = id.split('-');
+    if !matches!(
+        reason,
+        "No error" | "No such file or directory" | "Permission denied"
+    ) || !(0..3).all(|_| {
+        fields
+            .next()
+            .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    }) || fields.next().is_some()
+    {
+        return false;
+    }
+    let entries = root.join(".git/worktrees");
+    let Some(own) = target.file_name() else {
+        return false;
+    };
+    own != name
+        && matches!(target.try_exists(), Ok(false))
+        && matches!(entries.join(own).try_exists(), Ok(false))
+        && std::fs::read_to_string(entries.join(name).join("commondir"))
+            .is_ok_and(|s| s.trim() == "../..")
+}
+
+#[test]
+fn sibling_recovery_requires_a_finished_peer_and_an_unstarted_checkout() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let entries = root.join(".git/worktrees");
+    let peer = entries.join("thread-aba-12-1");
+    let target = root.join("thread-aba-12-2");
+    let error = "git worktree add failed: fatal: failed to read .git/worktrees/thread-aba-12-1/commondir: No error";
+    let recover = |e: &str| sibling_registered(root, &target, e);
+    std::fs::create_dir_all(&peer).unwrap();
+    assert!(!recover(error));
+    std::fs::write(peer.join("commondir"), "../..\n").unwrap();
+    assert!(recover(error));
+    assert!(!recover(
+        "git worktree add failed: fatal: invalid reference: HEAD"
+    ));
+    assert!(!recover(&error.replace("No error", "Input/output error")));
+    assert!(!recover(&error.replace("aba", "../aba")));
+    assert!(!sibling_registered(
+        root,
+        &root.join("thread-aba-12-1"),
+        error
+    ));
+    std::fs::create_dir(entries.join("thread-aba-12-2")).unwrap();
+    assert!(!recover(error));
+    let created = root.join("thread-aba-12-3");
+    std::fs::create_dir(&created).unwrap();
+    assert!(!sibling_registered(root, &created, error));
+}
+
+/// Removes a parallel thread's copy once nothing in it can be lost: no uncommitted or
+/// untracked files, and its commit is reachable from a branch or tag. Returns whether the
+/// copy is gone. Anything else stays for Lucas to bring back by hand.
+pub fn release_thread_copy(directory: &Path) -> Result<bool, String> {
+    let Some(root) = thread_root(directory) else {
+        return Ok(false);
+    };
+    let policy = root.with_extension("providers.json");
+    if !root.exists() {
+        let _ = std::fs::remove_file(policy);
+        return Ok(true);
+    }
+    let changes = git(root, &["status", "--porcelain", "--untracked-files=all"])?;
+    if !changes.trim().is_empty() {
+        return Ok(false);
+    }
+    let head = git(root, &["rev-parse", "HEAD"])?;
+    let refs = git(
+        root,
+        &[
+            "for-each-ref",
+            "--contains",
+            head.trim(),
+            "--format=%(refname)",
+        ],
+    )?;
+    if refs.trim().is_empty() {
+        return Ok(false);
+    }
+    let origin = origin_project(root);
+    if origin == root {
+        return Ok(false);
+    }
+    git(&origin, &["worktree", "remove", &root.to_string_lossy()])?;
+    let _ = std::fs::remove_file(policy);
+    Ok(true)
+}

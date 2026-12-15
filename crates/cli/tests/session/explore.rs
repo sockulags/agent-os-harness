@@ -247,3 +247,40 @@ async fn explore_fails_before_prompt_if_the_live_adapter_stops_offering_its_chec
         matches!(result, Err(SessionError::Gate(message)) if message.contains("No prompt sent"))
     );
 }
+
+#[tokio::test]
+async fn isolated_explore_checkout_is_verified_before_read_only_agent_start() {
+    let (world, deps, previous) = explore_fixture().await;
+    previous.close().await;
+    let path = harness_core::worktree::thread_directory(
+        &world.project,
+        &[&world.project],
+        &deps.home,
+        true,
+    )
+    .unwrap();
+    let mut session = ThreadSession::after_checkout(
+        deps,
+        "fake",
+        Some(&world.project),
+        Some(path.clone()),
+        "Explore",
+        ThreadChoice {
+            mode: Some(ThreadMode::Explore),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    std::fs::rename(path.join(".git"), path.join("saved-link")).unwrap();
+    assert!(matches!(
+        session.send("say Read").await,
+        Err(SessionError::Checkout(_))
+    ));
+    assert!(!session.agent_running());
+    std::fs::rename(path.join("saved-link"), path.join(".git")).unwrap();
+    std::fs::write(path.join("README.md"), "changed after adoption").unwrap();
+    let actual = harness_core::run_gate::tree_stamp(&path);
+    session.send("say Read").await.unwrap();
+    assert_eq!(session.hub().state().opened_stamp, actual);
+    session.close().await;
+}

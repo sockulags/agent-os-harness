@@ -167,11 +167,13 @@ pub struct Threads {
     catalog: Mutex<ProviderCatalog>,
     sessions: Mutex<HashMap<String, Arc<Controls>>>,
     admission: tokio::sync::Mutex<()>,
+    preparing: Mutex<Vec<Arc<Option<PathBuf>>>>,
+    draft_checkout: Mutex<start::DraftCheckout>,
     /// A paused thread keeps its own messages when another thread is opened.
     queued: Arc<Queues>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
-    rows: Mutex<HashMap<String, (RowKey, ThreadRow)>>,
+    rows: Mutex<rows::Rows>,
     /// Spec 69: each thread's status and open questions, so a notification marks a change.
     notices: Mutex<HashMap<String, notices::Seen>>,
 }
@@ -268,6 +270,8 @@ impl Threads {
             deps: Mutex::new(deps),
             sessions: Mutex::default(),
             admission: Default::default(),
+            preparing: Mutex::default(),
+            draft_checkout: Mutex::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
             rows: Mutex::default(),
             notices: Mutex::default(),
@@ -328,60 +332,6 @@ impl Threads {
 
     fn running(&self, id: &str) -> bool {
         self.controls(id).is_some_and(|c| c.active())
-    }
-
-    // Admission is serialized only until the turn is scheduled. A follow-up in
-    // an occupied slot needs neither another slot nor a new working directory.
-    fn admit(&self, id: Option<&str>, project: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
-        let deps = self.deps();
-        let active = self
-            .all()
-            .into_iter()
-            .filter(|c| c.active())
-            .collect::<Vec<_>>();
-        if active.iter().any(|c| Some(c.id.as_str()) == id) {
-            return Ok(project);
-        }
-        let limit = deps.settings.threads.max_parallel.max(1);
-        if active.len() >= limit as usize {
-            return Err(format!(
-                "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
-            ));
-        }
-        let Some(project) = project else {
-            return Ok(None);
-        };
-        let mut directories = active
-            .iter()
-            .map(|c| c.directory.clone())
-            .collect::<Vec<_>>();
-        // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
-        // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
-        // older threads may already share one folder.
-        if id.is_none() {
-            directories.extend(self.held_directories()?);
-        }
-        let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-        harness_core::worktree::thread_directory(&project, &occupied, &deps.home, id.is_none())
-            .map(Some)
-    }
-
-    fn held_directories(&self) -> Result<Vec<PathBuf>, String> {
-        let store = self.deps().store();
-        Ok(thread_rows(self)?
-            .into_iter()
-            .filter(|row| !row.meta.archived)
-            .filter(|row| {
-                row.status != ThreadStatus::Done
-                    || store
-                        .run_state(&row.meta.id)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|run| run.user_paused == Some(true))
-            })
-            .filter_map(|row| row.meta.project.map(PathBuf::from))
-            .filter(|path| path.is_dir())
-            .collect())
     }
 
     async fn adopt(&self, session: ThreadSession) -> Arc<Controls> {
@@ -514,11 +464,17 @@ pub fn default_trust(threads: Shared<'_>) -> Trust {
 
 /// Spec 61: the sidebar's rows, pinned first, then the latest activity first.
 #[tauri::command]
-pub async fn list_threads(threads: Shared<'_>) -> Result<Vec<ThreadRow>, String> {
+pub async fn list_threads(
+    threads: Shared<'_>,
+    changed: Option<Vec<String>>,
+) -> Result<Vec<ThreadRow>, String> {
     let threads = Arc::clone(threads.inner());
-    tauri::async_runtime::spawn_blocking(move || thread_rows(&threads))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || match changed {
+        Some(ids) if !ids.is_empty() => rows::changed_rows(&threads, &ids),
+        _ => thread_rows(&threads),
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 mod rows;
@@ -768,9 +724,12 @@ pub async fn thread_view(
     renders: State<'_, crate::render::Allowed>,
     id: String,
 ) -> Result<ThreadView, String> {
-    let view = open_view(&threads, id)
-        .await
-        .map(|view| with_current_title(&threads, view))?;
+    let owner = Arc::clone(threads.inner());
+    let view = tauri::async_runtime::spawn_blocking(move || {
+        read_view(&owner, id).map(|view| with_current_title(&owner, view))
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     // Spec 68: the app serves exactly the files the view names.
     allowed.allow_view(&view);
     renders.allow_view(&view);
@@ -814,6 +773,10 @@ pub fn render_log(
 }
 
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
+    read_view(threads, id)
+}
+
+fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     if let Some(controls) = threads.controls(&id) {
         let running = controls.busy();
         let queued = threads.queued.snapshot(&id)?;
@@ -864,34 +827,8 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
     Ok(view)
 }
 
-#[tauri::command]
-pub async fn start_thread(
-    threads: Shared<'_>,
-    provider: String,
-    project: Option<String>,
-    message: String,
-    choice: ThreadChoice,
-    attachments: Option<Vec<MediaFile>>,
-) -> Result<String, String> {
-    let _admission = threads.admission.lock().await;
-    let night = night::request(&message)?;
-    let project = project
-        .filter(|path| !path.trim().is_empty())
-        .map(PathBuf::from);
-    if let Some(project) = &project
-        && !project.is_dir()
-    {
-        return Err(format!("{} is not a folder", project.display()));
-    }
-    let project = threads.admit(None, project)?;
-    let mut session = ThreadSession::create(threads.deps(), &provider, project, &message, choice)
-        .map_err(|error| error.to_string())?;
-    let id = session.id();
-    session.own_thread().map_err(|error| error.to_string())?;
-    let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night);
-    Ok(id)
-}
+mod start;
+pub use start::*;
 
 /// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
 /// next turn; a turn that is running keeps what it started with.

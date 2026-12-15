@@ -1,17 +1,17 @@
-import { refreshQueue } from "./threadRefresh";
+import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
-import { useThreadNavigation, isSection, type Page } from "./useThreadNavigation";
+import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
-import { SettingsDialog } from "./components/settings-dialog";
+import { read } from "./pages/localDraft";
+import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { MissionControl } from "./components/mission-control";
-import { Sidebar } from "./components/sidebar";
+import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
@@ -20,6 +20,7 @@ import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
+import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn } from "./lib/utils";
@@ -27,12 +28,17 @@ import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
 import { NewThreadPage } from "./pages/NewThreadPage";
+import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { MarkdownCache } from "./components/markdown";
 import { RenderContext } from "./components/render-frame";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
+/** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
+type Page = Main | { kind: SettingsSection };
+const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
@@ -47,6 +53,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
+  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
+    useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [source, setSource] = useState<AgentOsSource | null>(null);
@@ -57,9 +65,23 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useThreadMedia(api, setError);
-  const refreshList = useMemo(() => refreshQueue(
-    () => api.listThreads(), setThreads, failure => setError(message(failure)),
-  ), [api]);
+  const refreshList = useMemo(() => {
+    const changed = new Set<string>();
+    let full = true;
+    const refresh = refreshQueue(() => {
+      const ids = full ? undefined : [...changed];
+      changed.clear();
+      full = false;
+      return api.listThreads(ids).catch(error => {
+        full = true;
+        throw error;
+      });
+    }, rows => setThreads(known => reuseRows(known, rows)), failure => { full = true; setError(message(failure)); });
+    return Object.assign(() => { full = true; refresh(); }, {
+      changed: (id: string) => { changed.add(id); refresh(); },
+      cancel: refresh.cancel,
+    });
+  }, [api]);
   useEffect(() => refreshList.cancel, [refreshList]);
 
   useEffect(() => {
@@ -80,15 +102,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   useEffect(() => api.onUpdateReady(setUpdate), [api]);
 
   // Any thread's ledger can move it to another section, so the list follows every change.
-  useEffect(() => api.onThreadChanged(() => refreshList()), [api, refreshList]);
+  useEffect(() => api.onThreadChanged(id => {
+    if (reload.current?.id === id) reload.current.load();
+    refreshList.changed(id);
+  }), [api, refreshList, reload]);
 
   // The see-through window needs the page behind the app to be see-through too.
   useEffect(() => {
     document.documentElement.classList.toggle("glass", shell.glass);
   }, [shell.glass]);
 
-  const { page, view, open, openId, pendingId, reload, actions, start, starting, invalidate } =
-    useThreadNavigation(api, initial, restore, refreshList, setError, setMission, setDialog, setDrawer);
   const dismissCard = useCallback((card: string) => {
     if (page.kind !== "thread") return;
     setError(null);
@@ -182,6 +205,34 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     );
   };
 
+  const { navigation, rerun } = useRerun(api);
+  const open = (next: Page) => {
+    navigation.current++;
+    setMission(null);
+    setDrawer(false);
+    setError(null);
+    if (isSection(next)) {
+      setDialog(next.kind);
+      return;
+    }
+    setDialog(null);
+    setFocusThread(null);
+    if (launch.current) {
+      launch.current = null;
+      surface.current?.clear();
+    }
+    if (next.kind === "thread" && page.kind === "thread" && view) {
+      selectThread(next.id);
+      return;
+    }
+    selectThread(null);
+    setView(null);
+    setPage(next);
+  };  // Spec 70: a click on a notification opens its thread.
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
+
   // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -201,6 +252,127 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     return () => window.removeEventListener("keydown", onKey);
   }, [compact]);
 
+  const selected = useRef(openId);
+  selected.current = openId;
+  const act = useCallback((run: Promise<void>) =>
+    run.then(
+      () => refreshList(),
+      (failure: unknown) => setError(message(failure)),
+    ), [refreshList]);
+  const actions = useMemo<ThreadActions>(() => ({
+    open: (id) => openRef.current({ kind: "thread", id }),
+    rename: (id, title) => {
+      void act(api.renameThread(id, title)).then(() => {
+        if (reload.current?.id === id) reload.current.load();
+      });
+    },
+    pin: (id, pinned) => void act(api.pinThread(id, pinned)),
+    archive: (id) => {
+      void act(api.archiveThread(id)).then(() => {
+        if (selected.current === id) openRef.current({ kind: "new" });
+      });
+    },
+    stop: (id) => void act(api.stopThread(id)),
+    rerun: id => {
+      setError(null);
+      void rerun(
+        id, refreshList,
+        started => openRef.current({ kind: "thread", id: started }), setError,
+      );
+    },
+    openFolder: (id) => void act(api.openThreadFolder(id)),
+  }), [act, api, refreshList, reload, rerun]);
+
+  const sidebar = useMemo(() => (
+    <Sidebar
+      git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
+      rows={threads} current={openId} page={page.kind === "new" ? "new" : null}
+      settingsOpen={dialog !== null} version={version}
+      onOverview={(view) => { navigation.current++; setDrawer(false); setMission(view); refreshList(); }}
+      onNew={() => openRef.current({ kind: "new" })}
+      onSettings={() => openRef.current({ kind: "settings" })}
+      actions={actions} update={update}
+      onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
+    />
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, setMission, refreshList, update]);
+  const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
+    <MarkdownCache size={view.historyPageSize}>
+    <RenderContext.Provider value={{
+      thread: view.meta.id,
+      maxHeight: view.renderMaxHeight,
+      src: api.renderSrc,
+      source: api.renderSource,
+      log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
+    }}>
+      <ThreadPage
+        focusComposer={focusThread === page.id}
+        onReview={api.threadReview}
+        onArtifact={api.reviewArtifact}
+        onStartReview={api.startReview && (() => {
+          setError(null);
+          return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
+        })}
+        onPause={api.pauseThread}
+        onResume={api.resumeThread}
+        onUndoBuilder={api.undoBuilder}
+        projectApi={api}
+        key={page.id}
+        view={view}
+        headerInset={shell.customFrame}
+        error={error}
+        choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
+        onChoice={(picked) => {
+          setError(null);
+          api.changeChoice(page.id, picked).then(
+            () => { if (reload.current?.id === page.id) reload.current.load(); },
+            (failure: unknown) => setError(message(failure)),
+          );
+        }}
+        onSend={(text, attachments, other) => {
+          setError(null);
+          const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
+          return sent.then(() => true, (failure: unknown) => {
+            if (selected.current === page.id) setError(message(failure));
+            return false;
+          });
+        }}
+        onAttach={api.saveAttachment}
+        media={media}
+        onStop={() => api.stopTurn(page.id)}
+        onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
+        onUnqueue={(index) => api.unqueueMessage(page.id, index, view.queueRevision)}
+        onAnswer={answerCard}
+        agents={choices}
+        playbooks={playbooks}
+        onRerun={() => actions.rerun(page.id)}
+        onSwitchAgent={(provider, model) => {
+          setError(null);
+          (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
+            setError(message(failure)),
+          );
+        }}
+        onDismiss={dismissCard}
+        onStopWorker={(worker) => {
+          setError(null);
+          api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onMessageWorker={(worker, text) => {
+          setError(null);
+          api.messageWorker(page.id, worker, text).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onRestartWorker={(worker, model) => {
+          setError(null);
+          api.restartWorker(page.id, worker, model).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onCompact={() => {
+          setError(null);
+          api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onUndoSetting={undoSetting}
+      />
+    </RenderContext.Provider>
+    </MarkdownCache>
+  ), [page, view, api, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
@@ -226,20 +398,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
         <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
-          <Sidebar
-            git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
-            rows={threads}
-            current={openId}
-            page={page.kind === "new" ? "new" : null}
-            settingsOpen={dialog !== null}
-            version={version}
-            onOverview={(view) => { invalidate(); setDrawer(false); setMission(view); refreshList(); }}
-            onNew={() => open({ kind: "new" })}
-            onSettings={() => open({ kind: "settings" })}
-            actions={actions}
-            update={update}
-            onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
-          />
+          {sidebar}
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
           <button type="button" className="absolute left-2 top-2 z-20 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
@@ -251,101 +410,55 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       {/* The transcript and work panel scroll independently. An outer scrollbar shifts both. */}
       <main
         className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
-        inert={pendingId !== null}
+        inert={pendingId !== null && page.kind !== "new"}
         aria-busy={pendingId !== null}
       >
         {page.kind === "new" && (
-          <NewThreadPage
-            restore={restore}
-            mediaSrc={api.mediaSrc}
-            choices={choices}
-            projectChoices={api.mainAgents}
-            recentFolders={recentFolders}
-            chooseProject={api.chooseProject}
-            listFolders={api.listFolders}
-            defaultTrust={defaultTrust}
-            error={error}
-            onOpenProviders={() => open({ kind: "providers" })}
-            saveAttachment={api.saveAttachment}
-            starting={starting}
-            onStart={start}
-          />
+          <LaunchSurface ref={surface}
+            send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
+            failed={failure => setError(message(failure))}>
+            <NewThreadPage
+              restore={restore}
+              mediaSrc={api.mediaSrc}
+              choices={choices}
+              projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}
+              recentFolders={recentFolders}
+              chooseProject={api.chooseProject}
+              listFolders={api.listFolders}
+              defaultTrust={defaultTrust}
+              error={error}
+              onOpenProviders={() => open({ kind: "providers" })}
+              saveAttachment={api.saveAttachment}
+              onStart={(provider, project, text, choice, attachments) => {
+                if (launch.current || !surface.current) return;
+                navigation.current++;
+                const request: Launch & { id?: string } = surface.current.begin(text, attachments);
+                launch.current = request;
+                if (error) setError(null);
+                const original = read("harness.new.draft");
+                const start = attachments.length
+                  ? api.startThread(provider, project, text, choice, attachments)
+                  : api.startThread(provider, project, text, choice);
+                start.then(
+                  (id) => {
+                    if (restore) clearNew(original);
+                    request.id = id;
+                    request.attach(id);
+                    refreshList();
+                    if (launch.current === request) setPendingId(id);
+                  },
+                  (failure: unknown) => {
+                    if (launch.current !== request) return request.recover();
+                    launch.current = null;
+                    surface.current?.clear(true);
+                    setError(message(failure));
+                  },
+                );
+              }}
+            />
+          </LaunchSurface>
         )}
-        {page.kind === "thread" && view?.meta.id === page.id && (
-          <RenderContext.Provider value={{
-            thread: view.meta.id,
-            maxHeight: view.renderMaxHeight,
-            src: api.renderSrc,
-            source: api.renderSource,
-            log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
-          }}>
-          <ThreadPage
-            onReview={api.threadReview}
-            onArtifact={api.reviewArtifact}
-            onStartReview={api.startReview && (() => {
-              setError(null);
-              return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
-            })}
-            onPause={api.pauseThread}
-            onResume={api.resumeThread}
-            onUndoBuilder={api.undoBuilder}
-            projectApi={api}
-            key={page.id}
-            view={view}
-            headerInset={shell.customFrame}
-            error={error}
-            choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
-            onChoice={(picked) => {
-              setError(null);
-              api.changeChoice(page.id, picked).then(
-                () => { if (reload.current?.id === page.id) reload.current.load(); },
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-            onSend={(text, attachments, other) => {
-              setError(null);
-              const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
-              return sent.then(() => true, (failure: unknown) => {
-                if (reload.current?.id === page.id) setError(message(failure));
-                return false;
-              });
-            }}
-            onAttach={api.saveAttachment}
-            media={media}
-            onStop={() => api.stopTurn(page.id)}
-            onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
-            onUnqueue={(index) => api.unqueueMessage(page.id, index, view.queueRevision)}
-            onAnswer={answerCard}
-            agents={choices}
-            playbooks={playbooks}
-            onRerun={() => actions.rerun(page.id)}
-            onSwitchAgent={(provider, model) => {
-              setError(null);
-              (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
-                setError(message(failure)),
-              );
-            }}
-            onDismiss={dismissCard}
-            onStopWorker={(worker) => {
-              setError(null);
-              api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onMessageWorker={(worker, text) => {
-              setError(null);
-              api.messageWorker(page.id, worker, text).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onRestartWorker={(worker, model) => {
-              setError(null);
-              api.restartWorker(page.id, worker, model).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onCompact={() => {
-              setError(null);
-              api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onUndoSetting={undoSetting}
-          />
-          </RenderContext.Provider>
-        )}
+        {thread}
       </main>
         </div>
       </div>

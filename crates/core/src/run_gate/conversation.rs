@@ -89,11 +89,12 @@ impl RunHub {
 }
 
 impl RunGate {
-    pub(super) fn start_conversation_turn(&mut self) {
+    /// Lucas wrote: check the turn's end again and establish its baseline before ACP.
+    pub fn lucas_wrote(&mut self) -> Result<(), String> {
         self.progress = Progress::default();
         let state = &mut self.state;
         // An idle chat does not own edits made between messages in a shared checkout.
-        if state.phase == RunPhase::Open
+        let idle = state.phase == RunPhase::Open
             && !state.edited
             && state.run.is_none()
             && state.quality_issue.is_none()
@@ -101,12 +102,30 @@ impl RunGate {
             && state.last_change_ms.is_none()
             && state.decisions.is_none()
             && state.interrupted != Some(true)
-            && !state.paused
-            && let Some(tree) = snapshot(&self.project)
-        {
-            state.opened_stamp = Some(tree.stamp);
-            state.base_commit = tree.commit;
+            && !state.paused;
+        // A newly isolated thread initially knows its detached HEAD. Never send
+        // a prompt on that assumption alone, including after a failed first send.
+        let isolated = state.phase == RunPhase::Open
+            && crate::worktree::thread_root(&self.project) == Some(self.project.as_path());
+        if idle || isolated {
+            let tree = snapshot(&self.project);
+            if isolated
+                && !tree
+                    .as_ref()
+                    .is_some_and(|tree| tree.commit.is_some() && real(&tree.root) == self.project)
+            {
+                return Err(
+                    "Cannot verify the isolated checkout before starting the agent.".into(),
+                );
+            }
+            if idle && let Some(tree) = tree {
+                state.opened_stamp = Some(tree.stamp);
+                state.base_commit = tree.commit;
+            }
         }
+        state.interrupted = None;
+        self.awaiting_lucas = false;
+        Ok(())
     }
 
     pub(super) fn unfinished_plan(&self) -> bool {

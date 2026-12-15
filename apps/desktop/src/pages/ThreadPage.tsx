@@ -1,7 +1,9 @@
+import { PlanSteps } from "./PlanSteps";
 import { ThreadPreview } from "./ThreadPreview";
 import { MessageTools } from "./MessageTools";
 import { useThreadFiles } from "./useThreadFiles";
 import { useReadingPosition } from "./useReadingPosition";
+import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
@@ -12,7 +14,7 @@ import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
+import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -22,7 +24,7 @@ import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { MapControl } from "./ProjectMap";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
+import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
@@ -30,8 +32,7 @@ import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { ThreadHold } from "@/components/thread-hold";
-import { IconLayoutSidebarRight } from "@tabler/icons-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -45,14 +46,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { ContextMeter } from "./ContextMeter";
+import { ContextMeter as Meter } from "./ContextMeter";
 import { useNightBrief } from "./NightBrief";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
-
 interface Props {
+  focusComposer?: boolean;
   projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive">>;
   view: ThreadView;
   onReview?: LoadReview;
@@ -100,9 +101,10 @@ interface Props {
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
+const ContextMeter = memo(Meter);
 const chip = "font-normal data-popup-open:bg-muted";
 
-function ChoiceMenus({
+const ChoiceMenus = memo(function ChoiceMenus({
   meta,
   choice,
   onChoice,
@@ -192,7 +194,7 @@ function ChoiceMenus({
       </DropdownMenu>}
     </>
   );
-}
+});
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -225,20 +227,6 @@ function ThreadReplies({ children }: { children: ReactNode }) {
     setDrafts(previous => new Map(previous).set(id, reply));
   };
   return <Replies.Provider value={{ drafts, update }}>{children}</Replies.Provider>;
-}
-
-/** Spec 71: a proposed plan's steps, numbered. */
-function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
-  return (
-    <ol className={cn("flex flex-col gap-1 text-sm", muted && "text-muted-foreground")} aria-label="Plan steps">
-      {steps.map((step, index) => (
-        <li key={index} className="flex gap-2.5">
-          <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums">{index + 1}.</span>
-          <span className="min-w-0 flex-1 leading-5">{step}</span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 /**
@@ -587,6 +575,7 @@ export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed befo
 export const NUDGE_MESSAGE = "Nothing has happened in this thread for a while. If you are stuck, say what blocks you; otherwise go on, and check your workers with wait_workers.";
 
 export function ThreadPage({
+  focusComposer,
   projectApi,
   view,
   onReview,
@@ -669,12 +658,11 @@ export function ThreadPage({
     : reviewed ? "Review returned"
     : block?.needsReview ? "Waiting for review"
     : "Verification blocked";
-  const review = useThreadReview(view, onReview, onArtifact);
+  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
+    useReadingPosition(threadId, view.items.length + view.queued.length, draft);
+  const review = useThreadReview(view, onReview, onArtifact, details);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
-  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom,
-    readHistory, rememberPosition, rememberSelection } =
-    useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
     if (held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
@@ -697,15 +685,24 @@ export function ThreadPage({
     setDraft(text);
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
-  const history = useMemo(() => view.items.map((item, index) => (
-    <HistoryItem key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-  )), [view.items, onAnswer, onDismiss, onUndoSetting, edit]);
+  const { first, earlier, sentinel } = useHistoryWindow(view, navigation.open, itemsRef);
+  const history = useMemo(() => view.items.slice(first).map((item, index) => (
+    <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
+  )), [first, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (messages: WaitingMessage[]) => {
     restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
     restore(messages.flatMap(item => item.attachments));
   };
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
+  const projectControls = useMemo(() => <>
+    {view.meta.project && projectApi?.gitProject && (
+      <GitView key={threadId} api={projectApi} view={view} src={media.src}
+        prepare={text => appendDraft(threadId, text)}
+        send={async text => (await onSend(text, [])) !== false} />
+    )}
+    {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+  </>, [view, threadId, projectApi, media.src, onSend]);
   const ready = !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
@@ -735,12 +732,7 @@ export function ThreadPage({
             Separate worktree
           </span>
         )}
-        {view.meta.project && projectApi?.gitProject && (
-          <GitView key={threadId} api={projectApi} view={view} src={media.src}
-            prepare={text => setDraft([draft, text].filter(Boolean).join("\n\n"))}
-            send={async text => (await onSend(text, [])) !== false} />
-        )}
-        {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+        {projectControls}
         <Button size="sm" variant="ghost" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
         {hasWork && !view.turnRunning && (
@@ -764,6 +756,8 @@ export function ThreadPage({
             onScroll={event => rememberPosition(event.currentTarget)}
           >
             <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
+              {first > 0 && <button type="button" ref={sentinel} onClick={earlier}
+                className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
                   {history}
@@ -949,6 +943,7 @@ export function ThreadPage({
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}
+                  autoFocus={focusComposer}
                   onSelect={event => rememberSelection(event.currentTarget)}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[15px] shadow-none md:text-[15px] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
@@ -1007,14 +1002,19 @@ export function ThreadPage({
                     {(view.turnRunning || (activeWork && onPause)) && !held && (
                       <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
-                        onClick={() => onPause ? void pause() : void onStop().then(takeBack)}>
+                        onClick={event => {
+                          if (!onPause) return void onStop().then(takeBack);
+                          const button = event.currentTarget;
+                          button.disabled = true;
+                          void pause().finally(() => { button.disabled = false; });
+                        }}>
                         <IconPlayerStopFilled />
                       </Button>
                     )}
                     {(!view.turnRunning || ready) && (
-                      <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                      <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
                         <IconArrowUp />
-                      </Button>
+                      </button>
                     )}
                   </div>
                 </div>

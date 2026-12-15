@@ -126,120 +126,11 @@ pub(crate) fn thread_providers(project: &Path) -> Result<Option<Vec<String>>, St
     }
 }
 
-/// A second thread starts at HEAD. Copying a live checkout could capture half an edit.
-/// Persist the actual folder in thread metadata so reopening never redirects edits.
-pub fn thread_directory(
-    project: &Path,
-    occupied: &[&Path],
-    home: &Path,
-    new_thread: bool,
-) -> Result<PathBuf, String> {
-    if occupied.is_empty() {
-        return Ok(project.to_owned());
-    }
-    let resolve = |path: &Path| {
-        path.canonicalize()
-            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
-    };
-    let folder = resolve(project)?;
-    let root = git(project, &["rev-parse", "--show-toplevel"])
-        .ok()
-        .map(|path| PathBuf::from(path.trim_end()));
-    let boundary = match &root {
-        Some(path) => resolve(path)?,
-        None => folder.clone(),
-    };
-    let mut shared = false;
-    for path in occupied {
-        let other = resolve(path)?;
-        if other.starts_with(&boundary) || boundary.starts_with(&other) {
-            shared = true;
-            break;
-        }
-    }
-    if !shared {
-        return Ok(project.to_owned());
-    }
-    if !new_thread {
-        return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
-    }
-    let root = root.ok_or("This folder is in use. Parallel work in the same folder needs a Git repository with a commit.")?;
-    let relative = folder.strip_prefix(&boundary).map_err(|e| e.to_string())?;
-    if !relative.as_os_str().is_empty() {
-        let object = format!("HEAD:{}", relative.to_string_lossy().replace('\\', "/"));
-        git(&root, &["cat-file", "-e", &object])
-            .map_err(|_| "The selected subfolder is not in HEAD.")?;
-    }
-    let parent = home.join("thread-worktrees");
-    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
-    if resolve(&parent)?.starts_with(&boundary) {
-        return Err("Cannot place a worktree inside the active project.".into());
-    }
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let target = parent.join(format!("thread-{stamp:x}"));
-    // The local provider policy may be ignored by Git. Keep it outside the checkout.
-    let allowed = crate::settings::for_project(&Default::default(), project)?
-        .roles
-        .allowed_providers;
-    if let Some(allowed) = allowed {
-        let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
-        std::fs::write(target.with_extension("providers.json"), policy)
-            .map_err(|e| e.to_string())?;
-    }
-    git(
-        &root,
-        &[
-            "worktree",
-            "add",
-            "--detach",
-            "--quiet",
-            &target.to_string_lossy(),
-            "HEAD",
-        ],
-    )?;
-    Ok(target.join(relative))
-}
-
-/// Removes a parallel thread's copy once nothing in it can be lost: no uncommitted or
-/// untracked files, and its commit is reachable from a branch or tag. Returns whether the
-/// copy is gone. Anything else stays for Lucas to bring back by hand.
-pub fn release_thread_copy(directory: &Path) -> Result<bool, String> {
-    let Some(root) = thread_root(directory) else {
-        return Ok(false);
-    };
-    let policy = root.with_extension("providers.json");
-    if !root.exists() {
-        let _ = std::fs::remove_file(policy);
-        return Ok(true);
-    }
-    let changes = git(root, &["status", "--porcelain", "--untracked-files=all"])?;
-    if !changes.trim().is_empty() {
-        return Ok(false);
-    }
-    let head = git(root, &["rev-parse", "HEAD"])?;
-    let refs = git(
-        root,
-        &[
-            "for-each-ref",
-            "--contains",
-            head.trim(),
-            "--format=%(refname)",
-        ],
-    )?;
-    if refs.trim().is_empty() {
-        return Ok(false);
-    }
-    let origin = origin_project(root);
-    if origin == root {
-        return Ok(false);
-    }
-    git(&origin, &["worktree", "remove", &root.to_string_lossy()])?;
-    let _ = std::fs::remove_file(policy);
-    Ok(true)
-}
+mod directory;
+mod prepared;
+pub use directory::{release_thread_copy, thread_directory, thread_directory_with_settings};
+pub(crate) use prepared::CheckedCheckout;
+pub use prepared::PreparedCheckout;
 
 /// Makes a worktree at `path` from the project's HEAD and copies the project's uncommitted
 /// changes and untracked files into it.
@@ -433,6 +324,7 @@ impl Worktree {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod prepared;
 
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

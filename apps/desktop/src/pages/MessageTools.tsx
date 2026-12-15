@@ -1,15 +1,19 @@
 import { useState } from "react";
 import { IconPencil, IconCheck, IconCopy } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { MessageBookmark } from "./ThreadNavigation";
+
+const clock = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
+const date = new Intl.DateTimeFormat([], { day: "numeric", month: "short" });
+const messageButton = cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "text-muted-foreground");
 
 /** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in Lucas's own zone. */
 function clockTime(at: string): string | null {
   const when = new Date(at);
   if (!at || Number.isNaN(when.getTime())) return null;
-  const time = when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return when.toDateString() === new Date().toDateString() ? time : `${when.toLocaleDateString([], { day: "numeric", month: "short" })} ${time}`;
+  const time = clock.format(when);
+  return when.toDateString() === new Date().toDateString() ? time : `${date.format(when)} ${time}`;
 }
 
 /** Spec 69: a message's time and a copy button, shown while the pointer is on the message. */
@@ -21,21 +25,18 @@ export function MessageTools({ text, at, className, onEdit, author }: { text: st
       {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
       <MessageBookmark author={author} at={at} text={text} />
       {onEdit && (
-        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>
+        <button type="button" className={messageButton} data-slot="button" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>
           <IconPencil />
-        </Button>
+        </button>
       )}
       {text && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
+        <button type="button" className={messageButton} data-slot="button"
           aria-label={copied ? "Copied" : "Copy message"}
           onClick={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true))}
           onMouseLeave={() => setCopied(false)}
         >
           {copied ? <IconCheck /> : <IconCopy />}
-        </Button>
+        </button>
       )}
     </div>
   );

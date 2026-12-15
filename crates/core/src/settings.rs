@@ -42,6 +42,14 @@ pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> 
     merge_project(base, project, &local, read_value(&local)?)
 }
 
+pub(crate) fn for_prepared(
+    base: &Settings,
+    checked: &crate::worktree::CheckedCheckout,
+) -> Result<Settings, String> {
+    let local = project_file(&checked.source);
+    merge_project(base, &checked.path, &local, read_value(&local)?)
+}
+
 pub(crate) struct WorkerSettings {
     pub settings: Settings,
     pub project_model: bool,

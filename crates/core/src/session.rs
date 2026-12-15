@@ -54,6 +54,8 @@ pub enum SessionError {
     #[error("{0}")]
     Gate(String),
     #[error("{0}")]
+    Checkout(String),
+    #[error("{0}")]
     Settings(String),
     #[error("could not prepare the thread: {0}")]
     Io(#[from] std::io::Error),
@@ -231,39 +233,9 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
     Ok(view.workers.len() as u64)
 }
 
-pub fn stored_view(deps: &SessionDeps, id: &str) -> Result<ThreadView, SessionError> {
-    ledger_view(deps, id, None)
-}
-
-pub fn ledger_view(
-    deps: &SessionDeps,
-    id: &str,
-    live: Option<(&RunHub, bool)>,
-) -> Result<ThreadView, SessionError> {
-    let store = deps.store();
-    let meta = store.meta(id)?;
-    let entries = store.entries(id)?;
-    let (state, running) = match live {
-        Some((hub, running)) => (hub.state(), running),
-        None => {
-            let mut state = store.run_state(id)?.unwrap_or_default();
-            RunGate::replay_plan(&mut state, &entries);
-            (state, false)
-        }
-    };
-    let mut view = crate::view::thread_view(meta, &entries, state, running);
-    view.render_max_height = deps.settings.media.render_max_height;
-    view.thumbnails = deps.settings.media.thumbnails;
-    view.paste_as_file_lines = deps.settings.media.paste_as_file_lines;
-    view.table_rows = deps.settings.media.table_rows;
-    crate::view::mark_stalled(
-        &mut view,
-        crate::clock::now_millis(),
-        deps.settings.threads.stall_minutes,
-    );
-    view.follow_up = deps.settings.threads.follow_up;
-    Ok(view)
-}
+mod snapshot;
+mod start;
+pub use snapshot::{ledger_view, stored_view};
 
 /// What every thread session shares.
 #[derive(Clone)]
@@ -1024,7 +996,6 @@ pub struct ThreadSession {
     rules_told: Option<bool>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,
-    /// The settings log's stamp when the settings were last read (spec 52).
     settings_stamp: u64,
     /// The preferences text the agent last got, so a change goes out once.
     preferences_sent: Option<String>,
@@ -1166,66 +1137,6 @@ impl ThreadSession {
         let mut session = Self::create(deps, provider, project, message, choice)?;
         let outcome = session.send(message).await?;
         Ok((session, outcome))
-    }
-
-    /// Makes the thread without running a turn yet; `send` with the first message runs it.
-    /// `title_from` names the thread.
-    pub fn create(
-        mut deps: SessionDeps,
-        provider: &str,
-        project: Option<PathBuf>,
-        title_from: &str,
-        picked: ThreadChoice,
-    ) -> Result<Self, SessionError> {
-        let trust = picked.trust;
-        if let Some(project) = &project {
-            deps.settings = crate::settings::for_project(&deps.settings, project)
-                .map_err(SessionError::Settings)?;
-        }
-        let work_skill = deps.work_skill()?;
-        let definition = deps.provider(provider)?;
-        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(SessionError::NotPickable {
-                provider: provider.to_owned(),
-                reason,
-            });
-        }
-        explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
-        let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
-        let title: String = title_from
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(80)
-            .collect();
-        let project_text = project.as_ref().map(|path| path.display().to_string());
-        let mut thread = deps
-            .store()
-            .create(&title, provider, project_text.as_deref())?;
-        thread.set_choice(picked)?;
-        let id = thread.meta().id.clone();
-        let cwd = match project {
-            Some(project) => project,
-            None => {
-                let scratch = deps.home.join("scratch").join(&id);
-                std::fs::create_dir_all(&scratch)?;
-                scratch
-            }
-        };
-        let gate = RunGate::open(RunConfig {
-            project: cwd.clone(),
-            work_skill: work_skill.clone(),
-            settings: deps.settings.gate.clone(),
-            trust,
-        })
-        .map_err(SessionError::Gate)?;
-        let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
-        session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
-        Ok(session)
     }
 
     /// The first prompt of a fresh session: the preamble, the work skill and the thread so far.
@@ -1649,7 +1560,6 @@ impl ThreadSession {
             }
             None => asked,
         };
-        self.first_prompt = None;
         let mut delivered = None;
         if let Some(worker) = state
             .blocked
@@ -1771,6 +1681,7 @@ impl ThreadSession {
         self.workers.mark_restarts(&mut view);
         view.undo_builder = self.workers.undoable_builder();
         view.render_max_height = self.deps.settings.media.render_max_height;
+        view.history_page_size = self.deps.settings.threads.history_page_size;
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.table_rows = self.deps.settings.media.table_rows;
