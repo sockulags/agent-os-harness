@@ -125,7 +125,7 @@ fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
     };
     thread.save_run_state(&run).unwrap();
     let id = &thread.meta().id;
-    let dir = project.join(EVIDENCE).join("example");
+    let dir = project.join(crate::run_gate::EVIDENCE).join("example");
     std::fs::create_dir_all(&dir).unwrap();
     let contents = serde_json::json!({
         "summary": "Changed the value.",
@@ -179,7 +179,7 @@ async fn generated_check_log_opens_only_in_its_own_run() {
     let store = ThreadStore::new(temp.path().join("threads"));
     let thread = store.create("Review", "test", project.to_str()).unwrap();
     let id = &thread.meta().id;
-    let dir = project.join(EVIDENCE).join("r1");
+    let dir = project.join(crate::run_gate::EVIDENCE).join("r1");
     let mut settings = harness_contracts::ChecksSettings::default();
     settings
         .commands
@@ -226,10 +226,49 @@ async fn generated_check_log_opens_only_in_its_own_run() {
 }
 
 #[test]
+fn linked_review_reads_legacy_reports_only_for_ended_runs_without_current_evidence() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("linked");
+    let legacy = project.join(".agent-os/evidence/r1");
+    std::fs::create_dir_all(&legacy).unwrap();
+    std::fs::create_dir(project.join("metadata")).unwrap();
+    std::fs::write(project.join(".git"), "gitdir: metadata\n").unwrap();
+    std::fs::write(project.join("metadata/commondir"), "..").unwrap();
+    std::fs::write(legacy.join("summary.md"), "historical").unwrap();
+    std::fs::write(
+        legacy.join("evidence.json"),
+        r#"{"claims":[{"claim":"saved","treatment":{"text":"result.txt"}}]}"#,
+    )
+    .unwrap();
+    std::fs::write(legacy.join("result.txt"), "passed").unwrap();
+    let store = ThreadStore::new(temp.path().join("threads"));
+    let thread = store.create("Review", "test", project.to_str()).unwrap();
+    let id = &thread.meta().id;
+    let mut state = RunState {
+        run: Some("r1".into()),
+        phase: harness_contracts::RunPhase::Begun,
+        ..Default::default()
+    };
+    let review = |state: &RunState| thread_review(&store, id, Some(state.clone()), false).unwrap();
+    assert!(review(&state).summary.is_none());
+    assert!(read_evidence(&project, "r1", "summary.md").is_err());
+    state.phase = harness_contracts::RunPhase::Ended;
+    assert_eq!(review(&state).summary.as_deref(), Some("historical"));
+    let read = || review_artifact(&store, id, Some(state.clone()), "r1", "result.txt");
+    assert_eq!(read().unwrap(), ArtifactPreview::Text("passed".into()));
+    let current = project.join(".harness/evidence/r1");
+    std::fs::create_dir_all(&current).unwrap();
+    std::fs::write(current.join("summary.md"), "current").unwrap();
+    assert_eq!(review(&state).summary.as_deref(), Some("current"));
+    assert!(review(&state).claims.is_empty());
+    assert!(read().is_err());
+}
+
+#[test]
 fn evidence_is_bounded_and_cannot_escape_the_run() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
-    let dir = root.join(EVIDENCE).join("example");
+    let dir = root.join(crate::run_gate::EVIDENCE).join("example");
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("summary.md");
     File::create(&file)
@@ -241,10 +280,10 @@ fn evidence_is_bounded_and_cannot_escape_the_run() {
             .unwrap_err()
             .contains("too large")
     );
-    assert!(artifact_bytes(root, "example", "../secret").is_err());
-    assert!(artifact_bytes(root, "example", r"..\secret").is_err());
-    assert!(artifact_bytes(root, "example", "summary.md:stream").is_err());
-    assert!(artifact_bytes(root, "example", "/secret").is_err());
+    assert!(artifact_bytes(root, evidence_dir(root), "example", "../secret").is_err());
+    assert!(artifact_bytes(root, evidence_dir(root), "example", r"..\secret").is_err());
+    assert!(artifact_bytes(root, evidence_dir(root), "example", "summary.md:stream").is_err());
+    assert!(artifact_bytes(root, evidence_dir(root), "example", "/secret").is_err());
     assert!(read_evidence(root, "../example", "summary.md").is_err());
     assert!(read_evidence(root, "example", "../../secret").is_err());
     #[cfg(unix)]

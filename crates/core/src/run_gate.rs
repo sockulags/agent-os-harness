@@ -29,6 +29,8 @@ pub const EVIDENCE: &str = ".agent-os/evidence";
 mod conversation;
 use conversation::current_artifact;
 mod decisions;
+mod reports;
+pub(crate) use reports::evidence_dir;
 mod status;
 pub(crate) use decisions::closing;
 /// Plans and policy files: an edit there is not a change to the code.
@@ -313,7 +315,7 @@ fn changed_files(project: &Path) -> Option<Vec<PathBuf>> {
         "--",
         ":(top)",
     ];
-    let excludes: Vec<String> = [EVIDENCE, PROJECT_SETTINGS]
+    let excludes: Vec<String> = [evidence_dir(project), PROJECT_SETTINGS]
         .into_iter()
         .chain(PLAN_PATHS)
         .map(|name| format!(":(top,exclude){name}"))
@@ -418,8 +420,8 @@ fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<
         if stamp != beta_stamp(project, tree.commit.as_deref())? {
             return Err("The report describes a different Git commit or diff. Rerun the affected checks and rebuild it.".into());
         }
-    } else if committed || tree.deleted {
-        return Err("The report needs the beta's Git stamp after a commit or deletion. Build it with evidence-report.mjs.".into());
+    } else if committed || tree.deleted || evidence_dir(project) != EVIDENCE {
+        return Err("The report needs the beta's Git stamp for a linked checkout, commit or deletion. Build it with evidence-report.mjs.".into());
     }
     Ok(newest)
 }
@@ -581,7 +583,7 @@ impl RunGate {
     }
 
     fn evidence(&self) -> PathBuf {
-        self.project.join(EVIDENCE)
+        self.project.join(evidence_dir(&self.project))
     }
 
     fn folder(&self, run: &str) -> PathBuf {
@@ -594,7 +596,7 @@ impl RunGate {
             return Place::Outside;
         };
         let under = |name: &str| relative.starts_with(Path::new(name));
-        if under(EVIDENCE) {
+        if under(evidence_dir(&self.project)) {
             Place::Evidence
         } else if PLAN_PATHS.iter().any(|name| under(name)) {
             Place::Plan
@@ -1005,6 +1007,7 @@ impl RunGate {
         let folder = self.folder(run);
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
         let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
+        let has_tree = tree.is_some();
         let mut newest = self.state.last_change_ms.unwrap_or(0);
         if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
             newest = newest.max(last.at_ms);
@@ -1028,6 +1031,7 @@ impl RunGate {
         }
         let data: Value = serde_json::from_str(&report)
             .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
+        self.check_scope(&data, has_tree)?;
         self.check_revision(&data, &summary)?;
         if let Some(video) = data["video"]["file"].as_str()
             && !current_artifact(&folder, video, newest, written, false)
@@ -1103,27 +1107,6 @@ impl RunGate {
             Some("independent") | Some("self") => Err("Wait for a reviewer to return a report and record its finding with review.mode set to independent.".into()),
             _ => Err("Set review.mode to self or independent.".into()),
         }
-    }
-
-    fn how_to_report(&self) -> String {
-        let folder = self
-            .state
-            .run
-            .as_deref()
-            .map_or_else(|| self.evidence().join("<run>"), |run| self.folder(run));
-        let script = self
-            .config
-            .work_skill
-            .join("..")
-            .join("..")
-            .join("scripts")
-            .join("evidence-report.mjs");
-        format!(
-            "Follow playbooks/evidence-and-pr.md (read it with read_playbook). The run's folder is {}. Then run: node \"{}\" \"{}\". For a check that cannot run, use INCONCLUSIVE with missing explaining the obstacle and treatment.text pointing to the evidence. For an independent review use requires set to independent_review. Report the obstacle and stop without claiming completion.",
-            folder.display(),
-            script.display(),
-            folder.display()
-        )
     }
 
     /// `end_run`: the beta's `gate.mjs end`.
