@@ -1,5 +1,5 @@
 import { IconAlertCircle, IconCheck, IconChevronRight, IconLayoutSidebarRight, IconRepeat, IconSend } from "@tabler/icons-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -353,7 +353,7 @@ interface CardProps extends Steering {
 }
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
-export function WorkCard({ view, review, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
+export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
   const { workers, plan, subagents, run, meta } = view;
   const rows = workRows(workers);
   const working = rows.length > 0 || subagents.length > 0;
@@ -410,7 +410,7 @@ export function WorkCard({ view, review, Item, onStop, className, ...steering }:
       {review && <ReviewLinks review={review} />}
     </section>
   );
-}
+});
 
 /** The main agent's plan as quiet rows: a dot per step, the playbook as a label above them. */
 function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["graph"]>; onRestart?: Steering["onRestart"] }) {
@@ -489,7 +489,7 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
+export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
   const { workers, plan } = view;
   const rows = workRows(workers);
   const dots = rows.map((row) => rollUp(row.workers.map(dotOf)));
@@ -523,4 +523,4 @@ export function WorkChip({ view, className, onOpen, ...props }: CardProps & { cl
       </PopoverContent>
     </Popover>
   );
-}
+});

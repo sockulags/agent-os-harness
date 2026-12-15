@@ -9,7 +9,7 @@ import type { ProjectContext } from "@/contracts/ProjectContext";
 import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
 export type ProjectApi = Pick<Api, "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
@@ -219,6 +219,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
 export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta }) {
   const routing = useContext(Routing);
   const [open, setOpen] = useState(false);
+  const mountDialog = useDialogMount(open);
   const [data, setData] = useState<ProjectContext | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -259,7 +260,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
         {name ? <IconFolder /> : <IconRoute />}
         <span className="hidden truncate @min-[44rem]:inline">{name || "Routing"}</span>
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      {mountDialog && <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={cn(
           "flex max-h-[90vh] w-[min(36rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-xl",
           meta.project && "min-[56rem]:w-[min(60rem,calc(100vw-3rem))]",
@@ -304,7 +305,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
             )}
           </div>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { act, fireEvent, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { Markdown } from "./components/markdown";
+import { Markdown, MarkdownCache } from "./components/markdown";
 
 afterEach(cleanup);
 
@@ -66,4 +66,35 @@ it("leaves decisions closed while showing the action needed", async () => {
   fireEvent.click(screen.getByText("Decisions"));
   expect(details?.open).toBe(true);
   expect(details?.textContent).toContain("Used local storage.");
+});
+
+it("renders the current source and safe links when returning to a cached conversation", () => {
+  const page = (id: string, text: string) => <MarkdownCache size={2}><Markdown key={id} text={text} /></MarkdownCache>;
+  const source = "Read [the docs](https://example.com) or [a local file](C:/notes.txt).\n\n- [x] Reviewed";
+  const { rerender } = render(page("one", source));
+  rerender(page("two", "Another conversation"));
+  expect(screen.queryByRole("link")).toBeNull();
+  rerender(page("one", source));
+  expect(screen.getAllByRole("link")).toHaveLength(1);
+  expect(screen.getByRole("link").getAttribute("href")).toBe("https://example.com");
+  expect(screen.getByText("a local file").tagName).toBe("SPAN");
+  expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+  rerender(page("one", "Updated"));
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(screen.getByText("Updated")).toBeTruthy();
+});
+
+it("renders even when a nested Markdown tree cannot be cloned", () => {
+  const page = (id: string, text: string) => <MarkdownCache size={1}><Markdown key={id} text={text} /></MarkdownCache>;
+  const { rerender } = render(page("one", "**First**"));
+  const clone = vi.spyOn(globalThis, "structuredClone").mockImplementation(() => { throw new RangeError("Deep tree"); });
+  try {
+    rerender(page("two", "**First**"));
+    expect(screen.getByText("First").tagName).toBe("STRONG");
+    rerender(page("three", "**Third**"));
+    expect(screen.getByText("Third").tagName).toBe("STRONG");
+    expect(clone).toHaveBeenCalled();
+  } finally {
+    clone.mockRestore();
+  }
 });

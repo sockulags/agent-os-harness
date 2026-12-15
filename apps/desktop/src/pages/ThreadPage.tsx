@@ -24,7 +24,7 @@ import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
 import { MapControl } from "./ProjectMap";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
+import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
 import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
@@ -32,8 +32,7 @@ import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { ThreadHold } from "@/components/thread-hold";
-import { IconLayoutSidebarRight } from "@tabler/icons-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -53,7 +52,6 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
-
 interface Props {
   focusComposer?: boolean;
   projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive">>;
@@ -684,8 +682,7 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
-  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom,
-    readHistory, rememberPosition, rememberSelection } =
+  const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
     if (held || pausing) return;
@@ -719,6 +716,14 @@ export function ThreadPage({
   };
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
+  const projectControls = useMemo(() => <>
+    {view.meta.project && projectApi?.gitProject && (
+      <GitView key={threadId} api={projectApi} view={view} src={media.src}
+        prepare={text => appendDraft(threadId, text)}
+        send={async text => (await onSend(text, [])) !== false} />
+    )}
+    {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+  </>, [view, threadId, projectApi, media.src, onSend]);
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
     <ThreadReplies>
@@ -748,12 +753,7 @@ export function ThreadPage({
             Separate worktree
           </span>
         )}
-        {view.meta.project && projectApi?.gitProject && (
-          <GitView key={threadId} api={projectApi} view={view} src={media.src}
-            prepare={text => setDraft([draft, text].filter(Boolean).join("\n\n"))}
-            send={async text => (await onSend(text, [])) !== false} />
-        )}
-        {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+        {projectControls}
         <Button size="sm" variant="ghost" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
         {hasWork && !view.turnRunning && (
@@ -1032,9 +1032,9 @@ export function ThreadPage({
                       </Button>
                     )}
                     {(!view.turnRunning || ready) && (
-                      <Button size="icon-sm" className="rounded-full" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                      <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
                         <IconArrowUp />
-                      </Button>
+                      </button>
                     )}
                   </div>
                 </div>

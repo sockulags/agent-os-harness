@@ -4,7 +4,6 @@ import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
@@ -32,6 +31,7 @@ import { NewThreadPage } from "./pages/NewThreadPage";
 import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { MarkdownCache } from "./components/markdown";
 import { RenderContext } from "./components/render-frame";
 import { ThreadPage } from "./pages/ThreadPage";
 
@@ -39,7 +39,6 @@ type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix 
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
-
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
@@ -285,7 +284,20 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload]);
 
+  const sidebar = useMemo(() => (
+    <Sidebar
+      git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
+      rows={threads} current={openId} page={page.kind === "new" ? "new" : null}
+      settingsOpen={dialog !== null} version={version}
+      onOverview={(view) => { setDrawer(false); setMission(view); refreshList(); }}
+      onNew={() => openRef.current({ kind: "new" })}
+      onSettings={() => openRef.current({ kind: "settings" })}
+      actions={actions} update={update}
+      onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
+    />
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, setMission, refreshList, update]);
   const thread = useMemo(() => page.kind === "thread" && view && (
+    <MarkdownCache size={view.historyPageSize}>
     <RenderContext.Provider value={{
       thread: view.meta.id,
       maxHeight: view.renderMaxHeight,
@@ -360,6 +372,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onUndoSetting={undoSetting}
       />
     </RenderContext.Provider>
+    </MarkdownCache>
   ), [page, view, api, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
@@ -386,20 +399,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
         <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
-          <Sidebar
-            git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
-            rows={threads}
-            current={openId}
-            page={page.kind === "new" ? "new" : null}
-            settingsOpen={dialog !== null}
-            version={version}
-            onOverview={(view) => { setDrawer(false); setMission(view); refreshList(); }}
-            onNew={() => open({ kind: "new" })}
-            onSettings={() => open({ kind: "settings" })}
-            actions={actions}
-            update={update}
-            onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
-          />
+          {sidebar}
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
           <button type="button" className="absolute left-2 top-2 z-20 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>

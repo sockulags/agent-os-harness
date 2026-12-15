@@ -1,9 +1,9 @@
 import { IconChevronRight, IconClipboardCheck, IconFiles, IconGitBranch, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useMemo, useEffect, useRef, useState } from "react";
 
 import { CodeBlock, Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
 import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
@@ -46,8 +46,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     return () => { active = false; };
   }, [id, key, includeDiff, needsLoad, load]);
 
-  if (!load) return null;
-  return {
+  return useMemo(() => load ? {
     chip,
     id,
     artifact,
@@ -61,7 +60,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  };
+  } : null, [load, id, artifact, section, current, needsLoad]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
@@ -193,6 +192,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
 
 export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
   const { section, data, error, loading } = review;
+  if (!useDialogMount(section !== null)) return null;
   return (
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
       <DialogContent

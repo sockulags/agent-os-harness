@@ -48,9 +48,10 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     if (!draft) write(key + ".selection", "");
   }, [key, draft]);
   useLayoutEffect(() => {
-    if (atBottom.current) toBottom();
+    if (typeof ResizeObserver === "undefined" && atBottom.current) toBottom();
   }, [count, toBottom]);
-  useEffect(() => {
+  // Observe before the first paint so opening a thread does not force a second layout.
+  useLayoutEffect(() => {
     const items = itemsRef.current;
     const content = contentRef.current;
     if (!items || !content || typeof ResizeObserver === "undefined") return;
@@ -58,6 +59,7 @@ export function useReadingPosition(thread: string, count: number, draft: string)
       if (atBottom.current) items.scrollTop = items.scrollHeight;
     });
     observer.observe(content);
+    observer.observe(items);
     return () => observer.disconnect();
   }, []);
   function rememberPosition(items: HTMLDivElement) {
