@@ -1120,3 +1120,9 @@ Ground truth: deliver unread builder, reader and reviewer results once. Skip rep
 Have the fake agent's child connect to a loopback listener and hold the connection open.
 
 Ground truth: wait for the connection before stopping the supervisor. Require EOF within the read timeout. A surviving child keeps the socket open and fails the test.
+
+### U129 Continue corrections after review
+
+Give the lead one follow up for unfinished corrections. Review the checkout named in the independent review check. Keep manual recovery when work stalls or a blocker needs a decision.
+
+Ground truth: deliver findings without a user message, finish a correction on the next turn and request a fresh verdict. Change a linked checkout while the project stays unchanged. Reject the old verdict and stop on repeated unchanged evidence.

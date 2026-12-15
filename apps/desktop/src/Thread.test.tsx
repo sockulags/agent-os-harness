@@ -372,10 +372,10 @@ describe("thread view", () => {
     cleanup();
     const calls = api({ ...view, run: { ...view.run, blocked: { ...blocked, needsReview: true, worker: "w2", reviewState: "done", reason: "Check findings" } } });
     render(<App api={calls} initial={thread} />);
-    const proceed = await screen.findByRole("button", { name: "Continue with findings" });
-    expect(screen.getByText(/fix P1 and P2 findings and report P3 only/i)).toBeTruthy();
-    fireEvent.click(proceed);
-    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("report P3 only"), []);
+    const review = within(await screen.findByRole("status", { name: "Run blocked" }));
+    expect(review.getByText("Review returned")).toBeTruthy();
+    expect(review.queryByRole("button", { name: "Continue with findings" })).toBeNull();
+    expect(calls.sendMessage).not.toHaveBeenCalled();
   });
 
   it("keeps the message when all thread slots are occupied", async () => {

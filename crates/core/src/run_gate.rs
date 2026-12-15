@@ -31,8 +31,10 @@ use conversation::current_artifact;
 mod decisions;
 mod reports;
 pub(crate) use reports::evidence_dir;
+mod review_scope;
 mod status;
 pub(crate) use decisions::closing;
+pub(crate) use review_scope::ReviewScope;
 /// Plans and policy files: an edit there is not a change to the code.
 const PLAN_PATHS: [&str; 4] = ["intents", ".agent-os/work", "CLAUDE.md", "AGENTS.md"];
 
@@ -336,10 +338,6 @@ pub fn tree_stamp(project: &Path) -> Option<String> {
     snapshot(project).map(|s| s.stamp)
 }
 
-pub(crate) fn review_stamp(project: &Path, last_change_ms: Option<u64>) -> Option<String> {
-    tree_stamp(project).or_else(|| last_change_ms.map(|time| format!("edit-{time}")))
-}
-
 struct Snapshot {
     root: PathBuf,
     stamp: String,
@@ -616,14 +614,6 @@ impl RunGate {
         if !self.state.read.contains(&path) {
             self.state.read.push(path);
         }
-    }
-
-    /// A reviewer worker started in this run.
-    pub fn reviewer_started(&mut self) {
-        self.state.review_stamp = review_stamp(&self.project, self.state.last_change_ms);
-        self.state.reviewer_started = true;
-        self.state.reviewer_completed = None;
-        self.state.review_worker = None;
     }
 
     /// Lucas explicitly approved this plan.
@@ -992,17 +982,7 @@ impl RunGate {
         run: &str,
         tree: Option<Snapshot>,
     ) -> Result<Option<RunBlock>, String> {
-        let current_review = self
-            .state
-            .review_stamp
-            .as_ref()
-            .is_none_or(|stamp| match &tree {
-                Some(tree) => &tree.stamp == stamp,
-                None => self
-                    .state
-                    .last_change_ms
-                    .is_some_and(|time| *stamp == format!("edit-{time}")),
-            });
+        let local = tree.as_ref().map(|tree| tree.stamp.clone());
         let mut blocked = None;
         let folder = self.folder(run);
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
@@ -1092,6 +1072,10 @@ impl RunGate {
                     "initiative" | "multi-unit-plan" | "deliver-units"
                 )
             });
+        let current_review = self.state.review_stamp.as_ref().is_some_and(|stamp| {
+            ReviewScope::from_claims(&self.project, &self.state, claims, local)
+                .is_ok_and(|scope| scope.stamp == *stamp)
+        });
         let review = &data["review"];
         if (independent || self.state.reviewer_started || review["mode"] == "independent")
             && (self.state.reviewer_completed != Some(true) || !current_review)
@@ -1200,6 +1184,11 @@ impl RunGate {
             return None;
         }
         if self.state.review_requires_changes == Some(true) {
+            if let Some(other) = review_scope::other_block(&self.project, &self.state) {
+                let reason = other.reason.clone();
+                *blocked = Some(other);
+                return Some(reason);
+            }
             let reason = "The reviewer requested corrections. Resolve all P1 and P2 findings and verify the updated changes.".to_owned();
             *blocked = Some(blocker(reason.clone(), true));
             return Some(reason);
@@ -1367,11 +1356,6 @@ impl RunHub {
         self.0.lock().trust()
     }
 
-    /// A reviewer worker started; the code rule counts it.
-    pub fn reviewer_started(&self) {
-        self.0.lock().reviewer_started();
-    }
-
     pub(crate) fn review_attempt(&self, result: Result<String, String>) {
         let mut gate = self.0.lock();
         gate.state.review_worker = result.as_ref().ok().cloned();
@@ -1399,40 +1383,6 @@ impl RunHub {
 
     pub(crate) fn delivered_review(&self, id: &str) {
         self.0.lock().state.delivered_review = Some(id.to_owned());
-    }
-
-    pub(crate) fn record_review(&self, id: &str, report: &str) {
-        let mut gate = self.0.lock();
-        gate.state.reviewer_started = true;
-        gate.state.review_worker = Some(id.to_owned());
-        gate.state.reviewer_completed = Some(true);
-        gate.state.review_requires_changes =
-            Some(crate::review::action(report) == crate::review::ReviewAction::Fix);
-    }
-
-    pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
-        if !self.0.lock().state.reviewer_started {
-            return;
-        }
-        let workers = workers.all();
-        let reviewers = workers
-            .iter()
-            .filter(|w| w.role == harness_contracts::Role::Reviewer);
-        let running = reviewers.clone().any(|w| !w.state.finished());
-        if let Some(last) =
-            reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
-        {
-            if !running
-                && last.state == harness_contracts::WorkerState::Done
-                && let Some(report) = last.report.as_deref().filter(|s| !s.trim().is_empty())
-            {
-                self.record_review(&last.id, report);
-            } else {
-                let mut gate = self.0.lock();
-                gate.state.review_worker = Some(last.id.clone());
-                gate.state.reviewer_completed = Some(false);
-            }
-        }
     }
 
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.

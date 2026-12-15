@@ -38,6 +38,10 @@ fn documented_obstacles_stop_follow_ups_but_never_approve_the_run() {
         }]
     ));
     assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+    gate.state.review_requires_changes = Some(true);
+    assert!(matches!(gate.turn_ended().0, TurnCheck::Blocked(_)));
+    assert!(!gate.state.blocked.as_ref().unwrap().needs_review);
+    gate.state.review_requires_changes = None;
     assert_eq!(gate.state.phase, RunPhase::Begun);
     assert_eq!(gate.state.follow_ups, 0);
     for (verdict, missing, path) in [
@@ -259,4 +263,85 @@ fn linked_reports_require_the_thread_checkout_and_its_current_stamp() {
     let current = beta_stamp(&project, Some(head.trim())).unwrap();
     save(&project, &format!("<!-- agent-os-evidence: {current} -->"));
     assert!(gate.end_run().allowed);
+}
+
+#[test]
+fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("main");
+    let other = dir.path().join("linked checkout");
+    std::fs::create_dir(&root).unwrap();
+    git(&root, &["init", "-q"]).unwrap();
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "fixture",
+        ],
+    )
+    .unwrap();
+    git(
+        &root,
+        &[
+            "worktree",
+            "add",
+            "--detach",
+            other.to_str().unwrap(),
+            "HEAD",
+        ],
+    )
+    .unwrap();
+    let mut gate = gate(&root);
+    gate.state.run = Some("scope".into());
+    let folder = gate.folder("scope");
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |unit: &str, path: &Path, missing: &str| {
+        let data = json!({"claims":[{
+            "claim": format!("Independent review of {unit}"),
+            "check": format!("Run checks\nWorktree: {}", path.display()),
+            "missing": missing
+        }]});
+        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+    };
+    let alias = root.join("..").join("linked checkout");
+    save("U129", &alias, "Review pending");
+    let scope = ReviewScope::read(&root, gate.state()).unwrap();
+    assert_eq!(
+        scope.checkout.canonicalize().unwrap(),
+        other.canonicalize().unwrap()
+    );
+    save("U129", &other, "Review pending");
+    let local = tree_stamp(&root).unwrap();
+    gate.reviewer_started();
+    save("U129", &other, "");
+    assert!(!ReviewScope::stale(&root, gate.state()));
+    save("U127", &other, "");
+    assert!(ReviewScope::stale(&root, gate.state()));
+    save("U129", dir.path(), "");
+    assert!(ReviewScope::read(&root, gate.state()).is_err());
+    save("U129", &other, "");
+    std::fs::write(other.join("repair.txt"), "corrected").unwrap();
+    assert_eq!(tree_stamp(&root).unwrap(), local);
+    assert!(ReviewScope::stale(&root, gate.state()));
+    gate.reviewer_started();
+    assert!(!ReviewScope::stale(&root, gate.state()));
+    let file = other.join("repair.txt");
+    let time = file.metadata().unwrap().modified().unwrap();
+    std::fs::write(&file, "regressed").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    assert!(ReviewScope::stale(&root, gate.state()));
 }
