@@ -22,7 +22,7 @@ A new detached copy already has a Git checkout at adoption. For a root without a
 
 ## Windows checkout concurrency
 
-On Windows each isolated copy defaults to six Git checkout workers on hosts with up to four available logical processors and twelve on larger hosts. An explicit `threads.checkoutWorkers` value still wins. Set it to zero for automatic sharing. The default on other systems remains zero.
+On Windows the default is 12 Git checkout workers per isolated copy. An explicit `threads.checkoutWorkers` value still wins. Set it to zero for automatic sharing. The default on other systems remains zero.
 
 A local experiment limited Git to four logical processors on the Windows fixture. Each row used three trials of a single checkout and three trials of three concurrent checkouts. The medians below include Git checkout and status, in milliseconds. Concurrent times end when the slowest checkout has completed its status check.
 
@@ -34,8 +34,6 @@ A local experiment limited Git to four logical processors on the Windows fixture
 | 16 | 469 | 859 |
 
 Twelve gave the lowest concurrent median and tied for the lowest single median on that machine. Storage, processor availability and other work can change these results. The full comparison still measures admission through adoption.
-
-After removing the redundant status scan for a new detached copy, we repeated the three-copy test with four logical processors. Ten alternating trials per setting timed Git root discovery, checkout and detached identity lookup until the last copy finished. Six workers per copy reduced the median from 1,159 to 1,076 ms. The slowest trials still took 1,299 and 1,288 ms respectively. The smaller default limits contention on these hosts. Explicit values are never scaled down.
 
 ## Optional preparation while composing
 
@@ -53,7 +51,7 @@ For validation on a standard Git for Windows installation, Harness can launch th
 
 ## Reproduce
 
-Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job places Playwright, the fixture and the test worktrees in the runner's temporary directory on the checkout volume. The report includes operating system, available parallelism and tooling versions. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
+Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job installs Playwright under RUNNER_TEMP. The benchmark uses the Windows user temp directory just as it does locally. Both Git clones use --no-hardlinks so the working copies can be on a different volume from the repository. CI reports both file systems before measuring. The report includes operating system, available parallelism and tooling versions. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
 
 ```powershell
 pnpm --dir apps/desktop build

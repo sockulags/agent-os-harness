@@ -113,15 +113,7 @@ fn default_parallel_threads() -> u32 {
 }
 
 fn default_checkout_workers() -> u32 {
-    if cfg!(windows) {
-        windows_checkout_workers(std::thread::available_parallelism().map_or(1, usize::from))
-    } else {
-        0
-    }
-}
-
-fn windows_checkout_workers(cores: usize) -> u32 {
-    if cores <= 4 { 6 } else { 12 }
+    if cfg!(windows) { 12 } else { 0 }
 }
 
 impl Default for ThreadsSettings {
@@ -153,16 +145,9 @@ fn checkout_defaults_are_platform_specific_and_explicit_values_win() {
             .unwrap()
             .checkout_workers
     };
-    assert_eq!(windows_checkout_workers(2), 6);
-    assert_eq!(windows_checkout_workers(4), 6);
-    assert_eq!(windows_checkout_workers(8), 12);
-    let expected = default_checkout_workers();
-    if !cfg!(windows) {
-        assert_eq!(expected, 0);
-    }
+    let expected = if cfg!(windows) { 12 } else { 0 };
     assert_eq!(ThreadsSettings::default().checkout_workers, expected);
     assert_eq!(parse("{}"), expected);
     assert_eq!(parse(r#"{"checkoutWorkers":0}"#), 0);
     assert_eq!(parse(r#"{"checkoutWorkers":7}"#), 7);
-    assert_eq!(parse(r#"{"checkoutWorkers":12}"#), 12);
 }

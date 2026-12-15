@@ -66,9 +66,11 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
-          # Keep the fixture and all Rust test worktrees on the checkout volume.
-          $env:TEMP = $env:RUNNER_TEMP
-          $env:TMP = $env:RUNNER_TEMP
+          # Use the normal Windows temp folder. Both fixture clones copy their objects.
+          foreach ($path in @($env:GITHUB_WORKSPACE, [IO.Path]::GetTempPath())) {
+            $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
+            Write-Host "$path uses $($disk.DriveFormat)"
+          }
           node .agent-os/verify/thread-performance.mjs
       - name: Keep thread timings
         if: always() && runner.os == 'Windows'
