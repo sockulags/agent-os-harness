@@ -118,6 +118,7 @@ impl ThreadSession {
 
     pub fn own_thread(&mut self) -> Result<(), SessionError> {
         if self.owner.is_some() {
+            self.cards.expire_permissions();
             return Ok(());
         }
         let id = self.id();
@@ -129,7 +130,9 @@ impl ThreadSession {
                 "Thread mode or provider changed. Reopen this thread.".into(),
             ));
         }
+        drop(thread);
         self.owner = Some(lease);
+        self.cards.expire_permissions();
         Ok(())
     }
 
@@ -142,6 +145,7 @@ impl ThreadSession {
     fn open_leased(deps: SessionDeps, id: &str, lease: Lease) -> Result<Self, SessionError> {
         let mut session = Self::open(deps, id)?;
         session.owner = Some(lease);
+        session.cards.expire_permissions();
         Ok(session)
     }
 
@@ -251,7 +255,7 @@ impl ThreadSession {
             && !modes.as_ref().is_some_and(|m| {
                 m.available_modes
                     .iter()
-                    .any(|mode| mode.id.0.as_ref() == "read-only")
+                    .any(|mode| self.matches_mode(&mode.id.0))
             })
         {
             agent.stop().await;

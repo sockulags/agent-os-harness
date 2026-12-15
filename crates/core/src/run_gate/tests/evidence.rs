@@ -265,13 +265,13 @@ fn linked_reports_require_the_thread_checkout_and_its_current_stamp() {
     assert!(gate.end_run().allowed);
 }
 
-#[test]
-fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
-    let dir = tempfile::tempdir().unwrap();
+fn review_worktrees(dir: &tempfile::TempDir) -> (PathBuf, PathBuf) {
     let root = dir.path().join("main");
     let other = dir.path().join("linked checkout");
     std::fs::create_dir(&root).unwrap();
     git(&root, &["init", "-q"]).unwrap();
+    std::fs::write(root.join("tracked.txt"), "original").unwrap();
+    git(&root, &["add", "tracked.txt"]).unwrap();
     git(
         &root,
         &[
@@ -300,6 +300,101 @@ fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
         ],
     )
     .unwrap();
+    (root, other)
+}
+
+fn linked_gate(root: &Path, other: &Path) -> RunGate {
+    let mut gate = gate(root);
+    gate.set_trust(Trust::Full);
+    assert!(
+        gate.begin_stage(BeginArgs {
+            journey: Some("something-new".into()),
+            stage: Some("feature".into()),
+            run: Some("linked".into()),
+            ..Default::default()
+        })
+        .allowed
+    );
+    let folder = gate.folder("linked");
+    let data = json!({
+        "claims":[
+            {"claim":"Tests pass","check":"Run suite","verdict":"VERIFIED",
+             "treatment":{"text":"test.txt"}},
+            {"claim":"Independent review","check":format!("Worktree: {}", other.display()),
+             "verdict":"VERIFIED","treatment":{"text":"review.txt"}}
+        ],
+        "review":{"mode":"independent","result":"approved"}
+    });
+    std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+    gate
+}
+
+#[test]
+fn renewed_verdict_does_not_refresh_tests_from_an_older_review_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, other) = review_worktrees(&dir);
+    let mut gate = linked_gate(&root, &other);
+    let folder = gate.folder("linked");
+    let base = std::time::SystemTime::now();
+    let stamp = |path: &Path, seconds| {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(base + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    for (name, seconds) in [("test.txt", 1), ("review.txt", 3), ("summary.md", 4)] {
+        let path = folder.join(name);
+        std::fs::write(&path, "passed").unwrap();
+        stamp(&path, seconds);
+    }
+    let source = other.join("repair.txt");
+    std::fs::write(&source, "corrected").unwrap();
+    stamp(&source, 2);
+    gate.reviewer_started();
+    gate.state.reviewer_completed = Some(true);
+    let rejected = gate.end_run();
+    assert!(
+        !rejected.allowed && rejected.message.contains("treatment"),
+        "{rejected:?}"
+    );
+    stamp(&folder.join("test.txt"), 3);
+    assert!(gate.end_run().allowed);
+    git(&other, &["add", "repair.txt"]).unwrap();
+    git(
+        &other,
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fix",
+        ],
+    )
+    .unwrap();
+    let log = git(&other, &["rev-parse", "--git-path", "logs/HEAD"]).unwrap();
+    gate.reviewer_started();
+    gate.state.reviewer_completed = Some(true);
+    // Keep the synthetic commit later than both the edits and the observed scope change.
+    let commit = base.elapsed().unwrap().as_secs().max(4) + 1;
+    stamp(&other.join(log.trim_end()), commit);
+    assert!(!gate.end_run().allowed);
+    stamp(&folder.join("summary.md"), commit + 2);
+    stamp(&folder.join("review.txt"), commit + 1);
+    assert!(!gate.end_run().allowed);
+    stamp(&folder.join("test.txt"), commit + 1);
+    assert!(gate.end_run().allowed);
+}
+
+#[test]
+fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, other) = review_worktrees(&dir);
     let mut gate = gate(&root);
     gate.state.run = Some("scope".into());
     let folder = gate.folder("scope");
@@ -345,3 +440,5 @@ fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
         .unwrap();
     assert!(ReviewScope::stale(&root, gate.state()));
 }
+
+mod restarts;

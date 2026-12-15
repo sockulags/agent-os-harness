@@ -1091,6 +1091,12 @@ Keep streaming updates local to the running turn. Reuse unchanged conversation r
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
 
+### U112 Keep local Rust builds small across worktrees
+
+Limit debug information and incremental files for local development and tests. Retain the release profile, keep the target directory isolated, and allow explicit debugging overrides.
+
+Ground truth: compare clean Clippy and test compilation output sizes with the old settings. Verify a repeated unchanged build reuses outputs and run the complete repository checks.
+
 ### U114 Inspect web apps and isolated prototypes (#139)
 
 Open a loopback development server or a stored HTML render beside its thread. Choose a viewport. Interact with the frame or inspect visual regions without activating the page. Edit and send comments together with the target, view identifier and viewport coordinates. Invalidate selections on load, resize or return to interaction. The view identifier tracks a local session, not a source revision. In place live edits are invisible to the sandbox host.
@@ -1141,12 +1147,6 @@ Give the lead one follow up for unfinished corrections. Review the checkout name
 
 Ground truth: deliver findings without a user message, finish a correction on the next turn and request a fresh verdict. Change a linked checkout while the project stays unchanged. Reject the old verdict and stop on repeated unchanged evidence.
 
-### U132 Show approval actions in Windows notifications
-
-Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
-
-Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
-
 ### U130 Reduce thread startup latency
 
 Show the submitted message and let the user draft or submit follow-ups during checkout. Deliver them in order once the thread has an ID. Keep checkout ownership and parallel limits intact. Avoid unnecessary history reads and use parallel Git checkout for isolated threads.
@@ -1159,6 +1159,12 @@ Depends on U130. Measure new and existing conversations, navigation, input, stop
 
 Ground truth: run the Windows performance check and the repository checks. Fail the performance check if a flow exceeds its reference median or p95 or lacks enough samples. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
 
+### U132 Show approval actions in Windows notifications
+
+Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
+
+Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
+
 ### U133 Prepare a busy checkout during composition
 
 Depends on U131. Let a global opt-in prepare one detached copy while the user writes in a busy repository. Keep normal admission, verify the copy on send, retain changed files and fall back to ordinary startup when the copy cannot be used. Publish a new ledger with the selected model and trust in its initial metadata.
@@ -1170,3 +1176,65 @@ Ground truth: check opt-in, single ownership, cancellation, stale HEAD and polic
 Depends on U133. Profile send through adoption with a prepared checkout. Target a median below 74 ms on the reference fixture. Keep fresh validation on send and allow a send or project change to interrupt optional index refresh waiting.
 
 Ground truth: run the fixed Windows comparison, report median and p95 separately from preparation and combined cost, and run repository checks. Verify changed confirmation rules, interrupted preparation, changed or hidden files, stale HEAD and policy, and cancellation.
+
+### U135 Check evidence against the reviewed worktree
+
+When an independent review names a registered worktree, require the summary and treatment artifacts to cover changes in both that worktree and the thread project.
+
+Ground truth: change a linked checkout without changing the thread project. Renew the verdict and reject tests captured before the edit. Repeat with a clean committed checkout. Accept refreshed results in both cases. Do not mark the thread project's pull request as verified by a review of a different checkout.
+
+Restore a tracked edit or replace its contents without changing its timestamp. Reopen the thread before and after renewing the verdict. Require fresh tests in both cases.
+
+### U136 Preserve thread drafts during asynchronous operations
+
+Keep text and saved attachments with the originating thread when a save, edit, delivery recovery, stop or failed send completes after navigation. Keep newer draft content and wait for pending file saves before sending. Surface failed saves in that thread and reject edits or removals after the waiting queue changes.
+
+Ground truth: defer each operation across a thread switch and verify the restored message and files on return. Check that the other thread is untouched and that a stop returns complete waiting messages. Reject a save after returning and require acknowledgement before sending. Remove a queued entry in another window and confirm a stale edit cannot take its successor.
+
+### U137 Notify each pending decision and expire stale tool approvals
+
+Notify once per new card when the app is in the background. Keep each action tied to its original card and never send a late permission as a new user message. Hide expired permissions on restart and record their expiry only after acquiring the thread.
+
+Verify foreground to background transitions, concurrent questions, duplicate refreshes, out of order snapshots, stale tool calls, restart and late ordinary answers.
+
+### U138 Keep delayed thread starts bound to the selected conversation
+
+A new thread or rerun that completes after navigation refreshes the list without taking over the current conversation. Keep the visible thread and its actions on the same ID. Submit a pending start only once and allow a retry after failure.
+
+Ground truth: defer a start and a rerun, select another thread and fail any attempted read of the late thread. Send from the visible conversation and verify its ID. Submit with Enter and click while waiting, reject the request and verify a single retry succeeds. Visit Settings or return to New during a start and clear only the submitted draft on success.
+
+### U139 Cancel pending ACP file requests with their prompt
+
+Stop incoming permission and file requests waiting at the gate when their session is cancelled or the agent connection closes. Never apply a late approval to a stopped prompt. Allow fresh requests on the next prompt.
+
+Use the scripted agent to block a real file write at either gate. Cancel or stop before answering and verify the file stays absent. Confirm the next prompt can write with fresh approval.
+
+### U140 Refresh worker launches in resumed sessions
+
+Use the latest verified launch and its matching probe for new worker tasks, including when a desktop session reopens before a background check finishes. Keep the current lead and active agent processes in place.
+
+Ground truth: open a session when a newly installed adapter invalidates its old report. Reject the old identity. Accept a worker after verification without reopening. Invalidate the launch again and refuse further tasks. Cover publication between opening a session and adopting it.
+
+### U141 Show a subject on execution permission requests
+
+Depends on U139. Prefer the actual command, then use a matching live tool title for display only. Say when a provider supplied neither. Never use a cached label for authorization.
+
+Verify that the question and gate record name the same tool. Keep titles isolated across sessions, calls and prompts. Check that the request still requires a decision.
+
+### U143 Verify Explore independently of the Work gate
+
+Store the read-only ACP mode proven by the probe separately from the write gate. Only offer Explore for the verified launch. Keep Work on its original gate and reject a missing or changed Explore mode before continuing.
+
+Ground truth: probe Codex and Claude with installed adapters, confirm separate Work and Explore modes and an unchanged checkout after real read-only investigation. Test stale launches, missing proof, runtime mode loss and both composers.
+
+### U144 Keep interrupted work out of Done
+
+Depends on U137. Use the same interruption rule for Mission Control and the thread. When a pending permission expires after restart, keep unfinished work under Needs attention until the user continues it.
+
+Replay an interrupted permission before and after automatic expiry. Verify normal completion, live turns, open questions, errors, cancelled turns and orphan workers.
+
+### U145 Integrate Windows reliability fixes without prepared checkout changes
+
+Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thread startup and checkout behavior. Keep the prepared checkout and performance comparison changes in their own pull request.
+
+Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.

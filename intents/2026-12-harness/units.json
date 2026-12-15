@@ -107,6 +107,7 @@
   ["U109", "Keep typing responsive in long threads"],
   ["U110", "Remember the project map choice"],
   ["U111", "Keep the window responsive during agent activity"],
+  ["U112", "Keep local Rust builds small across worktrees"],
   ["U114", "Inspect web apps and isolated prototypes (#139)"],
   ["U117", "Explore in the composer (#138)"],
   ["U121", "Keep a bounded goal through restart"],
@@ -119,5 +120,15 @@
   ["U131", "Compare thread orchestration with T3 Code"],
   ["U132", "Show approval actions in Windows notifications"],
   ["U133", "Prepare a busy checkout during composition"],
-  ["U134", "Reduce prepared checkout latency"]
+  ["U134", "Reduce prepared checkout latency"],
+  ["U135", "Check evidence against the reviewed worktree"],
+  ["U136", "Preserve thread drafts during asynchronous operations"],
+  ["U137", "Notify each pending decision and expire stale tool approvals"],
+  ["U138", "Keep delayed thread starts bound to the selected conversation"],
+  ["U139", "Cancel pending ACP file requests with their prompt"],
+  ["U140", "Refresh worker launches in resumed sessions"],
+  ["U141", "Show a subject on execution permission requests"],
+  ["U143", "Verify Explore independently of the Work gate"],
+  ["U144", "Keep interrupted work out of Done"],
+  ["U145", "Integrate Windows reliability fixes without prepared checkout changes"]
 ]

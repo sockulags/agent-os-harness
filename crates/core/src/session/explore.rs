@@ -11,31 +11,49 @@ pub(super) fn mode_choice(meta: &harness_contracts::ThreadMeta, mode: ThreadMode
     }
 }
 
+pub(super) fn verified_mode(
+    report: &harness_contracts::ProviderReport,
+    provider: &ProviderDefinition,
+) -> Option<String> {
+    let mode = report.read_only_mode.as_ref()?;
+    let passed = |id| {
+        report
+            .checks
+            .iter()
+            .any(|c| c.id == id && c.status == CheckStatus::Pass)
+    };
+    (matches!(mode.as_str(), "read-only" | "plan")
+        && report.modes.contains(mode)
+        && report.launch_id.as_ref() == Some(&crate::versions::launch_id(provider))
+        && passed(CheckId::ReadOnly)
+        && passed(CheckId::GateRefusedWrite))
+    .then(|| mode.clone())
+}
+
+pub(super) fn session_mode(
+    deps: &SessionDeps,
+    provider: &ProviderDefinition,
+    mode: ThreadMode,
+) -> Option<String> {
+    let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(provider)).pop()?;
+    match mode {
+        ThreadMode::Work => choice.mode,
+        ThreadMode::Explore if choice.available => choice.read_only_mode,
+        _ => None,
+    }
+}
+
 pub(super) fn check_mode(
     deps: &SessionDeps,
     provider: &ProviderDefinition,
     mode: ThreadMode,
 ) -> Result<(), SessionError> {
-    if mode == ThreadMode::Work {
-        return Ok(());
-    }
-    let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(provider)).pop();
-    let checked = deps.probe.as_ref().and_then(|matrix| {
-        matrix
-            .providers
-            .iter()
-            .find(|report| report.provider == provider.id)
-    });
-    if checked.is_some_and(|report| {
-        report.launch_id.as_ref() == Some(&crate::versions::launch_id(provider))
-    }) && choice.is_some_and(|c| c.available && c.mode.as_deref() == Some("read-only"))
-    {
+    if mode == ThreadMode::Work || session_mode(deps, provider, mode).is_some() {
         return Ok(());
     }
     Err(SessionError::NotPickable {
         provider: provider.id.clone(),
-        reason: "Explore requires a provider probed with a read-only write gate. No prompt sent."
-            .into(),
+        reason: "Explore requires a verified read-only mode. Run the provider checks again. No prompt sent.".into(),
     })
 }
 
@@ -57,6 +75,10 @@ fn explore_gate(_: &str, request: &GateRequest) -> GateDecision {
 }
 
 impl ThreadSession {
+    pub(super) fn matches_mode(&self, id: &str) -> bool {
+        self.mode.as_deref() == Some(id)
+    }
+
     pub(super) fn exploring(&self) -> bool {
         self.explore.load(Ordering::SeqCst)
     }
@@ -135,6 +157,7 @@ impl ThreadSession {
         if let Some(token) = replacement {
             self.deps.mcp.unregister(&self.mcp_session);
             self.mcp_session = token;
+            self.mode = session_mode(&self.deps, &self.provider, mode);
             self.explore
                 .store(mode == ThreadMode::Explore, Ordering::SeqCst);
             self.rules_told = None;

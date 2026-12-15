@@ -356,6 +356,7 @@ pub fn main_agent_choices(
                 available: reason.is_none(),
                 reason,
                 mode: report.and_then(|report| report.gate_mode.clone()),
+                read_only_mode: report.and_then(|r| explore::verified_mode(r, provider)),
                 models: report
                     .map(|report| report.models.clone())
                     .unwrap_or_default(),
@@ -867,6 +868,7 @@ impl ToolHandler for ThreadTools {
 }
 
 struct PendingCard {
+    permission: bool,
     question: String,
     sender: Option<oneshot::Sender<String>>,
     plan_revision: Option<u64>,
@@ -899,167 +901,8 @@ pub fn dismissed(answer: &str) -> bool {
             == "Lucas closed this question without answering. Go on with your own best judgment."
 }
 
-impl Cards {
-    // Restore only outstanding questions. Their replies go to the coordinator after restart.
-    fn restore(&self, entries: &[LedgerEntry], current_plan: Option<&str>) {
-        let mut pending = lock(&self.pending);
-        for entry in entries {
-            match &entry.event {
-                ThreadEvent::Card {
-                    id,
-                    question,
-                    steps,
-                    plan_revision,
-                    ..
-                } => {
-                    if !steps.is_empty() && current_plan != Some(id.as_str()) {
-                        continue;
-                    }
-                    pending.insert(
-                        id.clone(),
-                        PendingCard {
-                            question: question.clone(),
-                            sender: None,
-                            plan_revision: *plan_revision,
-                        },
-                    );
-                }
-                ThreadEvent::CardAnswer { id, .. } => {
-                    pending.remove(id);
-                }
-                _ => {}
-            }
-        }
-        self.next.store(entries.len() as u64 + 1, Ordering::SeqCst);
-    }
-
-    fn dismiss(&self, id: &str) {
-        self.answer(id, DISMISSED);
-    }
-
-    fn answer(&self, id: &str, answer: &str) -> Answered {
-        let Some(card) = lock(&self.pending).remove(id) else {
-            // A second click or a stale notification cannot start another turn.
-            return Answered::Delivered;
-        };
-        let answer = if answer == PLAN_RUN
-            && let Some(revision) = card.plan_revision
-            && !self
-                .approve_plan
-                .get()
-                .is_some_and(|approve| approve(revision))
-        {
-            DISMISSED
-        } else {
-            answer
-        };
-        (self.record)(ThreadEvent::CardAnswer {
-            id: id.to_owned(),
-            answer: answer.to_owned(),
-            auto: false,
-        });
-        if card
-            .sender
-            .is_some_and(|sender| sender.send(answer.to_owned()).is_ok())
-            || dismissed(answer)
-        {
-            Answered::Delivered
-        } else {
-            Answered::AsMessage(format!(
-                "My answer to your question \"{}\": {answer}",
-                card.question
-            ))
-        }
-    }
-}
-
-impl Asker for Arc<Cards> {
-    fn ask(&self, question: String, options: Vec<String>) -> AskFuture {
-        self.ask_card(CardRequest {
-            question,
-            options,
-            ..CardRequest::default()
-        })
-    }
-
-    fn ask_card(&self, card: CardRequest) -> AskFuture {
-        let CardRequest {
-            question,
-            options,
-            recommended,
-            steps,
-            plan_revision,
-        } = card;
-        if plan_revision.is_some() {
-            // A notification about a superseded plan cannot approve its replacement.
-            let previous: Vec<_> = lock(&self.pending)
-                .iter()
-                .filter(|(_, pending)| pending.plan_revision.is_some())
-                .map(|(id, _)| id.clone())
-                .collect();
-            for id in previous {
-                self.dismiss(&id);
-            }
-        }
-        let id = format!(
-            "card-{}-{}",
-            crate::clock::now_utc(),
-            self.next.fetch_add(1, Ordering::SeqCst)
-        );
-        let (sender, receiver) = oneshot::channel();
-        self.pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(
-                id.clone(),
-                PendingCard {
-                    question: question.clone(),
-                    sender: Some(sender),
-                    plan_revision,
-                },
-            );
-        (self.record)(ThreadEvent::Card {
-            plan_revision,
-            id,
-            question,
-            options,
-            recommended,
-            steps,
-        });
-        // A card left unanswered when the thread closes reads as no.
-        Box::pin(async move { receiver.await.unwrap_or_default() })
-    }
-}
-
-/// Answers a card the agent or the gate is waiting on.
-#[derive(Clone)]
-pub struct CardAnswerer(Arc<Cards>);
-
-impl CardAnswerer {
-    pub fn answer(&self, id: &str, answer: &str) -> Answered {
-        self.0.answer(id, answer)
-    }
-
-    /// Release pending tool calls without granting the requested permission.
-    pub fn interrupt(&self) {
-        let ids = lock(&self.0.pending)
-            .iter()
-            .filter(|(_, card)| {
-                card.sender
-                    .as_ref()
-                    .is_some_and(|sender| !sender.is_closed())
-            })
-            .map(|(id, _)| id.clone())
-            .collect::<Vec<_>>();
-        for id in ids {
-            self.dismiss(&id);
-        }
-    }
-
-    pub fn dismiss(&self, id: &str) {
-        self.0.dismiss(id);
-    }
-}
+pub(crate) mod cards;
+pub use cards::CardAnswerer;
 
 /// How a message's turn ended, after any follow-ups the gate asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1357,9 +1200,7 @@ impl ThreadSession {
         }
         let work_skill = deps.work_skill()?;
         let definition = deps.provider(&meta.provider)?;
-        let mode = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .and_then(|choice| choice.mode);
+
         let cwd = meta
             .project
             .map_or_else(|| deps.home.join("scratch").join(&meta.id), PathBuf::from);
@@ -1378,7 +1219,7 @@ impl ThreadSession {
         let current_plan = gate.restore_plan(&entries);
         let mut thread = thread;
         let first_worker = close_orphan_workers(&mut thread, &entries)?;
-        let mut session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
+        let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
         if meta.session_id.is_none() && !entries.is_empty() {
             session.mode_handover();
         }
@@ -1393,11 +1234,11 @@ impl ThreadSession {
         thread: Thread,
         gate: RunGate,
         provider: ProviderDefinition,
-        mode: Option<String>,
         cwd: PathBuf,
         work_skill: PathBuf,
     ) -> Result<Self, SessionError> {
         let id = thread.meta().id.clone();
+        let mode = explore::session_mode(&deps, &provider, thread.meta().mode);
         let explore = Arc::new(AtomicBool::new(
             thread.meta().mode == harness_contracts::ThreadMode::Explore,
         ));
@@ -1573,7 +1414,7 @@ impl ThreadSession {
             self.cwd.join(evidence_dir(&self.cwd)).display()
         );
         let worker = self.workers.delegate("reviewer", &brief)?;
-        self.hub.started_scope(scope.stamp);
+        self.hub.started_scope(scope);
         self.hub.review_attempt(Ok(worker.id));
         lock(&self.thread)
             .save_run_state(&self.hub.state())
@@ -2017,7 +1858,7 @@ impl ThreadSession {
     fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
         let entry = match event.notification.update {
             acp::SessionUpdate::CurrentModeUpdate(update)
-                if self.exploring() && update.current_mode_id.0.as_ref() != "read-only" =>
+                if self.exploring() && !self.matches_mode(&update.current_mode_id.0) =>
             {
                 return Err(SessionError::Gate(
                     "Provider left read-only mode during Explore.".into(),

@@ -20,7 +20,7 @@ import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { PlaybookCommand } from "./contracts/PlaybookCommand";
-import { useThreadSnapshot, type Main } from "./useThreadSnapshot";
+import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn } from "./lib/utils";
@@ -205,7 +205,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     );
   };
 
+  const { navigation, rerun } = useRerun(api);
   const open = (next: Page) => {
+    navigation.current++;
     setMission(null);
     setDrawer(false);
     setError(null);
@@ -224,7 +226,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       return;
     }
     setPendingId(null);
-    if (next.kind !== "thread") setView(null);
+    setView(null);
     setPage(next);
   };  // Spec 70: a click on a notification opens its thread.
   const openRef = useRef(open);
@@ -271,32 +273,29 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       });
     },
     stop: (id) => void act(api.stopThread(id)),
-    rerun: (id) => {
+    rerun: id => {
       setError(null);
-      api.rerunThread(id).then(
-        (started) => {
-          refreshList();
-          openRef.current({ kind: "thread", id: started });
-        },
-        (failure: unknown) => setError(message(failure)),
+      void rerun(
+        id, refreshList,
+        started => openRef.current({ kind: "thread", id: started }), setError,
       );
     },
     openFolder: (id) => void act(api.openThreadFolder(id)),
-  }), [act, api, refreshList, reload]);
+  }), [act, api, refreshList, reload, rerun]);
 
   const sidebar = useMemo(() => (
     <Sidebar
       git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
       rows={threads} current={openId} page={page.kind === "new" ? "new" : null}
       settingsOpen={dialog !== null} version={version}
-      onOverview={(view) => { setDrawer(false); setMission(view); refreshList(); }}
+      onOverview={(view) => { navigation.current++; setDrawer(false); setMission(view); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
   ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, setMission, refreshList, update]);
-  const thread = useMemo(() => page.kind === "thread" && view && (
+  const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <RenderContext.Provider value={{
       thread: view.meta.id,
@@ -333,7 +332,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           setError(null);
           const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
           return sent.then(() => true, (failure: unknown) => {
-            setError(message(failure));
+            if (selected.current === page.id) setError(message(failure));
             return false;
           });
         }}
@@ -341,7 +340,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         media={media}
         onStop={() => api.stopTurn(page.id)}
         onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
-        onUnqueue={(index) => api.unqueueMessage(page.id, index)}
+        onUnqueue={(index) => api.unqueueMessage(page.id, index, view.queueRevision)}
         onAnswer={answerCard}
         agents={choices}
         playbooks={playbooks}
@@ -432,6 +431,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               saveAttachment={api.saveAttachment}
               onStart={(provider, project, text, choice, attachments) => {
                 if (launch.current || !surface.current) return;
+                navigation.current++;
                 const request: Launch & { id?: string } = surface.current.begin(text, attachments);
                 launch.current = request;
                 if (error) setError(null);

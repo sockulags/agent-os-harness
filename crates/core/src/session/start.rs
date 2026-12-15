@@ -133,8 +133,7 @@ impl ThreadSession {
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
-        let mut session =
-            Self::assemble(deps, thread, gate, definition, choice.mode, cwd, work_skill)?;
+        let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
         session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
         Ok(session)
     }

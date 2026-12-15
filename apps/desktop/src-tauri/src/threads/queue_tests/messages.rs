@@ -115,7 +115,16 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
     let entries = thread.replay().unwrap();
     let before = thread_rows(&threads).unwrap().pop().unwrap();
     assert_eq!(before.questions, 1);
-    assert!(Notice::of(&before, &entries, 2).card.is_some());
+    assert!(
+        Notice::of(
+            &before,
+            &entries,
+            2,
+            before.decisions.as_ref().and_then(|cards| cards.last())
+        )
+        .card
+        .is_some()
+    );
     state.plan_revision = 3;
     thread.save_run_state(&state).unwrap();
     let view = session::stored_view(&deps, &id).unwrap();
@@ -126,7 +135,16 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
     let after = thread_rows(&threads).unwrap().pop().unwrap();
     assert_eq!(after.questions, 0);
     assert!(after.decisions.is_none());
-    assert!(Notice::of(&after, &entries, 2).card.is_none());
+    assert!(
+        Notice::of(
+            &after,
+            &entries,
+            2,
+            after.decisions.as_ref().and_then(|cards| cards.last())
+        )
+        .card
+        .is_none()
+    );
 }
 
 #[tokio::test]
@@ -460,30 +478,7 @@ async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay()
     assert!(next.queued.uncertain(&id).unwrap().is_none());
 }
 
-#[tokio::test]
-async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
-    let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("stop", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
-    let controls = threads.activate(&id).await.unwrap();
-    let guard = controls.session.lock().await;
-    threads.queued.push(&id, message("do not run")).unwrap();
-    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
-    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
-        let _ = sent.send(());
-    }));
-    threads.send_waiting(controls.clone()).unwrap();
-    controls.stopped.store(true, Ordering::SeqCst);
-    drop(guard);
-    done.recv().await.unwrap();
-    assert_eq!(threads.queued.texts(&id).unwrap(), ["do not run"]);
-    assert!(deps.store().entries(&id).unwrap().is_empty());
-    assert!(threads.queued.uncertain(&id).unwrap().is_none());
-}
-
 mod choices;
+mod dispatch;
+mod drafts;
+mod expired;

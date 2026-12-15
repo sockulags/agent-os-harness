@@ -58,6 +58,10 @@ impl Queues {
         let original = queue.clone();
         let result = edit(&mut queue);
         if original != queue {
+            queue.revision = original
+                .revision
+                .checked_add(1)
+                .ok_or("Queue revision exhausted")?;
             let tmp = folder.join("waiting.tmp");
             let mut file = fs::File::create(&tmp).map_err(|e| e.to_string())?;
             serde_json::to_writer(&mut file, &queue).map_err(|e| e.to_string())?;
@@ -137,9 +141,14 @@ impl Queues {
         })
     }
 
-    pub(super) fn remove(&self, id: &str, index: usize) -> Result<Option<Queued>, String> {
+    pub(super) fn remove(
+        &self,
+        id: &str,
+        index: usize,
+        revision: u32,
+    ) -> Result<Option<Queued>, String> {
         self.change(id, |q| {
-            (index < q.pending.len()).then(|| q.pending.remove(index))
+            (q.revision == revision && index < q.pending.len()).then(|| q.pending.remove(index))
         })
     }
 
@@ -158,12 +167,17 @@ impl Queues {
     }
 
     pub(super) fn texts(&self, id: &str) -> Result<Vec<String>, String> {
-        Ok(self
-            .load(id)?
+        self.snapshot(id).map(|(texts, _)| texts)
+    }
+
+    pub(super) fn snapshot(&self, id: &str) -> Result<(Vec<String>, u32), String> {
+        let queue = self.load(id)?;
+        let texts = queue
             .pending
             .into_iter()
             .map(|message| message.text)
-            .collect())
+            .collect();
+        Ok((texts, queue.revision))
     }
 
     pub(super) fn uncertain(&self, id: &str) -> Result<Option<Vec<Queued>>, String> {
@@ -224,6 +238,20 @@ pub async fn dismiss_delivery(
 }
 
 impl Threads {
+    pub(super) fn stop_and_restore(&self, id: &str) -> Result<Vec<Queued>, String> {
+        let Some(active) = self.controls(id) else {
+            return Ok(Vec::new());
+        };
+        active.stopped.store(true, Ordering::SeqCst);
+        active.inbox.changed.notify_waiters();
+        let waiting = self.queued.take(&active.id);
+        if let Some(worker) = active.hub.state().blocked.and_then(|block| block.worker) {
+            let _ = active.workers.stop(&worker);
+        }
+        active.canceller.cancel();
+        waiting
+    }
+
     pub(super) fn send_waiting(&self, controls: Arc<Controls>) -> Result<(), String> {
         let id = &controls.id;
         if controls.busy() || controls.hub.on_hold() || controls.stopped.load(Ordering::SeqCst) {

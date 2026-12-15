@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import type { Api } from "./api";
 import { refreshQueue, reuseHistory } from "./threadRefresh";
-import { read, write } from "./pages/localDraft";
+import { write } from "./pages/localDraft";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { Launch, LaunchHandle } from "./pages/LaunchSurface";
 
@@ -23,8 +23,13 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   useEffect(() => {
     if (!openId) return;
+    let hasView = view !== null;
     const load = refreshQueue(
-      () => api.threadView(openId),
+      async () => {
+        const loaded = await api.threadView(openId);
+        if (loaded.meta.id !== openId) throw new Error("The requested thread did not match the loaded thread.");
+        return loaded;
+      },
       loaded => {
         if (launch.current?.id === openId) {
           if (launch.current.focused()) setFocusThread(openId);
@@ -35,6 +40,7 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
           setPage({ kind: "new" });
           setView(null);
         } else {
+          hasView = true;
           setView(known => reuseHistory(known, loaded));
           setPage(shown => shown.kind === "thread" && shown.id === openId ? shown : { kind: "thread", id: openId });
         }
@@ -47,7 +53,7 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
           setPage({ kind: "new" });
         }
         setPendingId(null);
-        if (read("harness.lastThread") === openId && !view) setPage({ kind: "new" });
+        if (!hasView) setPage({ kind: "new" });
         setError(failure instanceof Error ? failure.message : String(failure));
       },
     );
@@ -60,4 +66,27 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
   }, [api, openId]);
 
   return { page, setPage, view, setView, pendingId, setPendingId, surface, launch, focusThread, setFocusThread, openId, reload };
+}
+
+// Launches may finish after a notification or sidebar click has selected a different thread.
+export function useRerun(api: Api) {
+  const navigation = useRef(0);
+  const pending = useRef(new Set<string>());
+  const rerun = useCallback(async (
+    id: string, refreshList: () => void, open: (id: string) => void, fail: (message: string) => void,
+  ) => {
+    if (pending.current.has(id)) return;
+    pending.current.add(id);
+    const request = ++navigation.current;
+    try {
+      const started = await api.rerunThread(id);
+      refreshList();
+      if (request === navigation.current) open(started);
+    } catch (failure) {
+      if (request === navigation.current) fail(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      pending.current.delete(id);
+    }
+  }, [api]);
+  return { navigation, rerun };
 }

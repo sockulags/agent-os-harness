@@ -389,3 +389,6 @@ async fn stopping_an_agent_stops_the_processes_it_started() {
         result => panic!("expected the child socket to close, got {result:?}"),
     }
 }
+
+#[path = "client/pending_writes.rs"]
+mod pending_writes;

@@ -101,12 +101,12 @@ export interface Api {
   /** Spec 58: the model, thought level and trust level from the next turn on. */
   changeChoice(id: string, choice: ThreadChoice): Promise<void>;
   /** Stops the running turn; messages that waited for it come back to go in the composer. */
-  stopTurn(id: string): Promise<string[]>;
+  stopTurn(id: string): Promise<WaitingMessage[]>;
   /** Spec 69: stops the running turn so the waiting messages go at once. */
   steerTurn(id: string): Promise<void>;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
   dismissDelivery?(id: string, items: WaitingMessage[]): Promise<void>;
-  unqueueMessage(id: string, index: number): Promise<WaitingMessage | null>;
+  unqueueMessage(id: string, index: number, revision: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
   /** Spec 70: the playbooks `/` offers in the composer. */
@@ -238,10 +238,10 @@ export const tauriApi: Api = {
   openMedia: (path) => call<void>("open_media", { path }),
   revealMedia: (path) => call<void>("reveal_media", { path }),
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
-  stopTurn: (id) => call<string[]>("stop_turn", { id }),
+  stopTurn: (id) => call<WaitingMessage[]>("stop_turn", { id }),
   steerTurn: (id) => call<void>("steer_turn", { id }),
   dismissDelivery: (id, items) => call<void>("dismiss_delivery", { id, items }),
-  unqueueMessage: (id, index) => call<WaitingMessage | null>("unqueue_message", { id, index }),
+  unqueueMessage: (id, index, revision) => call<WaitingMessage | null>("unqueue_message", { id, index, revision }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
   rerunThread: (id) => call<string>("rerun_thread", { id }),

@@ -12,7 +12,7 @@ import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-th
 
 const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe("thread view", () => {
   it("keeps details closed by default and pauses the entire thread from Stop", async () => {
@@ -1040,13 +1040,13 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("spec 69: a waiting message can go now, be taken back, and Up brings back the last message", async () => {
-    const calls = api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] });
+    const calls = api({ ...SAMPLE_THREAD, queued: ["Also check the tests"], queueRevision: 17 });
     render(<App api={calls} initial={thread} />);
     const waiting = await screen.findByLabelText("Waiting message");
     fireEvent.click(within(waiting).getByRole("button", { name: "Send now" }));
     expect(calls.steerTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
     fireEvent.click(within(waiting).getByRole("button", { name: "Edit" }));
-    expect(calls.unqueueMessage).toHaveBeenCalledWith(SAMPLE_META.id, 0);
+    expect(calls.unqueueMessage).toHaveBeenCalledWith(SAMPLE_META.id, 0, 17);
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
     await screen.findByDisplayValue("Also check the tests");
     fireEvent.change(box, { target: { value: "" } });

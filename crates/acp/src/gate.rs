@@ -23,6 +23,16 @@ pub type GateFuture = Pin<Box<dyn Future<Output = GateDecision> + Send>>;
 /// Decides every permission request and file access. A decision may wait for the user.
 pub trait Gate: Send + Sync {
     fn check(&self, provider: &str, request: GateRequest) -> GateFuture;
+
+    /// A matching session update may supply a display label. It is not a command or a grant.
+    fn check_with_title(
+        &self,
+        provider: &str,
+        request: GateRequest,
+        _title: Option<&str>,
+    ) -> GateFuture {
+        self.check(provider, request)
+    }
 }
 
 impl<F> Gate for F

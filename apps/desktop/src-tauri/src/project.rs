@@ -218,6 +218,7 @@ mod tests {
             load_session: true,
             modes: vec!["default".into()],
             gate_mode: Some("default".into()),
+            read_only_mode: None,
             models: ["a", "b"]
                 .into_iter()
                 .map(|name| ModelOption {

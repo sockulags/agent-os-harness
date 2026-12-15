@@ -1,4 +1,4 @@
-import { recoverNew, saveNew, pendingFiles } from "./composeState";
+import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { useNightBrief } from "./NightBrief";
 import { NightOptions } from "./NightOptions";
 import { Reasoning } from "./Reasoning";
@@ -114,6 +114,12 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
   useEffect(() => {
     if (restore) saveNew({ mode, trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
   }, [restore, mode, message, project, provider, models, pending, level]);
+  useEffect(() => {
+    if (restore) return onNewCleared(() => {
+      setMessage("");
+      setPending([]);
+    });
+  }, [restore]);
   const [saving, setSaving] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const previews = useRef(new Set<string>());
@@ -147,7 +153,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
     previews.current.delete(item.preview);
     setPending((items) => items.filter((entry) => entry.file.path !== path));
   };
-  const supported = choice?.available === true && choice.mode === "read-only";
+  const supported = choice?.available === true && Boolean(choice.readOnlyMode);
   const ready = (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
