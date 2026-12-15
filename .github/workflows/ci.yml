@@ -68,12 +68,18 @@ jobs:
             $_.target.kind -contains 'lib' -and $_.profile.test -and $_.executable
           })
           if ($tests.Count -ne 1) { throw 'Expected one desktop test executable' }
-          Copy-Item -LiteralPath $tests[0].executable -Destination "$env:RUNNER_TEMP/thread-tests.exe"
+          $out = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/thread-tests"
+          Copy-Item -LiteralPath $tests[0].executable -Destination "$out/thread-tests.exe"
+          @{
+            revision = (git rev-parse HEAD)
+            rust = (rustc --version)
+            sha256 = (Get-FileHash "$out/thread-tests.exe" -Algorithm SHA256).Hash
+          } | ConvertTo-Json | Set-Content "$out/build.json"
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Windows'
         with:
           name: thread-tests
-          path: ${{ runner.temp }}/thread-tests.exe
+          path: ${{ runner.temp }}/thread-tests
           if-no-files-found: error
           retention-days: 1
 
@@ -96,7 +102,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: thread-tests
-          path: ${{ runner.temp }}
+          path: ${{ runner.temp }}/thread-tests
       - run: pnpm --dir apps/desktop install --frozen-lockfile
       - name: Compare thread flows with the pinned T3 Code reference
         shell: pwsh
@@ -107,7 +113,14 @@ jobs:
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
           $env:TEMP = $env:TMP = $env:RUNNER_TEMP
-          node .agent-os/verify/thread-performance.mjs "$env:RUNNER_TEMP/thread-tests.exe"
+          $bin = "$env:RUNNER_TEMP/thread-tests/thread-tests.exe"
+          $build = Get-Content "$env:RUNNER_TEMP/thread-tests/build.json" -Raw | ConvertFrom-Json
+          if ($build.revision -ne (git rev-parse HEAD) -or
+              $build.sha256 -ne (Get-FileHash $bin -Algorithm SHA256).Hash -or !$build.rust) {
+            throw 'Desktop test binary does not match the build'
+          }
+          $env:HARNESS_TEST_RUSTC = $build.rust
+          node .agent-os/verify/thread-performance.mjs $bin
       - name: Keep thread timings
         if: always()
         uses: actions/upload-artifact@v4

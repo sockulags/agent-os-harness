@@ -43,7 +43,8 @@ await writeFile("target/thread-performance.json", JSON.stringify({
   revision: run("git", ["rev-parse", "HEAD"]).trim(), dirty: !!run("git", ["status", "--porcelain"]).trim(),
   environment: {
     os: process.platform, release: release(), parallelism: availableParallelism(),
-    git: run("git", ["--version"]).trim(), rust: run("rustc", ["--version"]).trim(), node: process.version,
+    git: run("git", ["--version"]).trim(), rust: process.argv[2] ? process.env.HARNESS_TEST_RUSTC ?? null : run("rustc", ["--version"]).trim(),
+    node: process.version,
   },
   reference: reference.revision, samples, results, preparation, combined,
 }, null, 2));
