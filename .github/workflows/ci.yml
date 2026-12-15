@@ -85,6 +85,10 @@ jobs:
 
   thread-performance:
     needs: checks
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4]
     # Keep a fixed Windows image for the timing environment across toolchain migrations.
     runs-on: windows-2022
     permissions:
@@ -124,11 +128,16 @@ jobs:
           Get-Volume -DriveLetter ($env:RUNNER_TEMP[0]) | Select-Object DriveLetter, FileSystem, SizeRemaining
           $env:HARNESS_TEST_RUSTC = $build.rust
           $env:HARNESS_PHASES = "1"
+          $env:GIT_TRACE2_PERF = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/git-trace"
           node .agent-os/verify/thread-performance.mjs $bin
+          $code = $LASTEXITCODE
+          Remove-Item Env:GIT_TRACE2_PERF
+          node .agent-os/verify/slow-git.mjs "$env:RUNNER_TEMP/git-trace"
+          exit $code
       - name: Keep thread timings
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: thread-performance
+          name: thread-performance-${{ matrix.copy }}
           path: target/thread-performance.json
           if-no-files-found: ignore
