@@ -127,6 +127,7 @@ export const SAMPLE_THREAD: ThreadView = {
   ],
   subagents: [{ id: "a1", title: "Map the address form", status: "completed" }],
   queued: [],
+  queueRevision: 0,
   workers: [
     {
       id: "w1",

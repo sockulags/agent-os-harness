@@ -18,6 +18,10 @@ reason: string | null,
  */
 mode: string | null, 
 /**
+ * Explore is available only for this launch's independently verified read-only mode.
+ */
+readOnlyMode?: string, 
+/**
  * The models the probe saw it offer, and its default.
  */
 models: Array<ModelOption>, defaultModel: string | null, 

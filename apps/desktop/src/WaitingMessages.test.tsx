@@ -28,6 +28,14 @@ it("restores text and attachments without sending the next waiting request", asy
   expect(steer).not.toHaveBeenCalled();
 });
 
+it("warns when a stale edit cannot be applied and preserves the draft", async () => {
+  const { restore, takeBack } = setup();
+  fireEvent.click(screen.getByText("Edit"));
+  expect((await screen.findByRole("alert")).textContent).toContain("waiting messages changed");
+  expect(restore).not.toHaveBeenCalled();
+  expect(takeBack).not.toHaveBeenCalled();
+});
+
 it("leaves the draft alone when dismissing a duplicate", async () => {
   const { dismiss, restore, takeBack } = setup();
   fireEvent.click(screen.getByText("Dismiss"));

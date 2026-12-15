@@ -1,7 +1,6 @@
 //! Spec 61: the sidebar's rows. Each thread's status comes from its ledger and from whether its
 //! turn or a worker runs now, which only the open session knows.
 
-use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use harness_contracts::{
@@ -26,7 +25,7 @@ pub fn row(
     running: bool,
     fold_before: &str,
 ) -> ThreadRow {
-    let decisions = open_questions(entries, plan_revision);
+    let decisions = open_questions(entries, plan_revision, running);
     let questions = u32::try_from(decisions.len()).unwrap_or(u32::MAX);
     let status = if questions > 0 {
         ThreadStatus::Waiting
@@ -98,79 +97,12 @@ fn active_workers(entries: &[LedgerEntry]) -> Vec<ActiveWorker> {
     active.into_values().collect()
 }
 
-/// A normal turn may end while its question waits for a late reply.
-fn open_questions(entries: &[LedgerEntry], plan_revision: u64) -> Vec<PendingDecision> {
-    let current_plan = std::cell::LazyCell::new(|| {
-        crate::run_gate::PlanReplay::read(entries, plan_revision).pending
-    });
-    let mut answered = HashSet::new();
-    let mut cancelled = false;
-    let mut open = Vec::new();
-    for entry in entries.iter().rev() {
-        match &entry.event {
-            ThreadEvent::TurnEnded { stop_reason } if entry.worker.is_none() => {
-                cancelled = stop_reason == "cancelled";
-            }
-            ThreadEvent::UserMessage { .. } if entry.worker.is_none() => cancelled = false,
-            ThreadEvent::Card {
-                id,
-                question,
-                options,
-                recommended,
-                steps,
-                ..
-            } if !cancelled
-                && !answered.contains(id)
-                && (steps.is_empty() || *current_plan == Some(id.as_str())) =>
-            {
-                let review_in_thread = !steps.is_empty() || options == &["Allow", "Refuse"];
-                open.push(PendingDecision {
-                    id: id.clone(),
-                    question: question.clone(),
-                    options: options.clone(),
-                    recommended: recommended.clone(),
-                    review_in_thread,
-                });
-            }
-            ThreadEvent::CardAnswer { id, .. } => {
-                answered.insert(id);
-            }
-            _ => {}
-        }
-    }
-    open.reverse();
-    open
-}
+mod questions;
+use questions::open_questions;
 
-/// The main agent's last word was an error: after Lucas's last message, an error came and no
-/// turn ended cleanly after it.
-fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
-    for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
-        match &entry.event {
-            ThreadEvent::Gate {
-                decision: harness_contracts::Decision::Blocked,
-                ..
-            } => return ThreadStatus::Blocked,
-            ThreadEvent::Gate {
-                rule,
-                decision: harness_contracts::Decision::Refused,
-                reason,
-                ..
-            } if rule == "turn-end" => {
-                return if reason.contains("is not verified.") {
-                    ThreadStatus::Blocked
-                } else {
-                    ThreadStatus::Stuck
-                };
-            }
-            ThreadEvent::Error { .. } => return ThreadStatus::Stuck,
-            ThreadEvent::UserMessage { .. } | ThreadEvent::RunEnded { .. } => break,
-            ThreadEvent::TurnEnded { stop_reason } if stop_reason == "end_turn" => break,
-            _ => {}
-        }
-    }
-    ThreadStatus::Done
-}
+mod idle;
+use idle::idle_status;
+pub use idle::interrupted;
 
 /// Rows in sidebar order: pinned first, then the latest activity first. Archived threads leave.
 pub fn sorted(mut rows: Vec<ThreadRow>) -> Vec<ThreadRow> {
@@ -189,6 +121,8 @@ pub fn sorted(mut rows: Vec<ThreadRow>) -> Vec<ThreadRow> {
 mod tests {
     use super::*;
     use harness_contracts::Trust;
+
+    mod interrupted;
 
     fn meta(id: &str) -> ThreadMeta {
         ThreadMeta {
@@ -350,7 +284,7 @@ mod tests {
                 make("plan", vec!["Run it".into()], vec!["Build".into()]),
             ),
         ];
-        let decisions = open_questions(&entries, 0);
+        let decisions = open_questions(&entries, 0, true);
         assert_eq!(decisions.len(), 3);
         assert_eq!(decisions[0].recommended.as_deref(), Some("Compact"));
         assert!(!decisions[0].review_in_thread);
@@ -383,7 +317,7 @@ mod tests {
 
         entries.push(at(5, T, card("cancelled")));
         entries.push(at(6, T, end("cancelled")));
-        let remaining = open_questions(&entries, 0);
+        let remaining = open_questions(&entries, 0, true);
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].id, "waiting");
 
@@ -450,7 +384,7 @@ mod tests {
     }
 
     #[test]
-    fn an_error_after_the_last_message_is_stuck_until_lucas_writes() {
+    fn an_error_or_unfinished_retry_needs_attention_until_the_turn_ends() {
         let mut entries = vec![
             at(
                 1,
@@ -486,6 +420,17 @@ mod tests {
         ));
         assert_eq!(
             row(meta("t"), &entries, 0, false, "").status,
+            ThreadStatus::Stuck
+        );
+        entries.push(at(
+            4,
+            T,
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        ));
+        assert_eq!(
+            row(meta("t"), &entries, 0, false, "").status,
             ThreadStatus::Done
         );
     }
@@ -495,34 +440,23 @@ mod tests {
         let now = UNIX_EPOCH + std::time::Duration::from_secs(20_796 * 86_400 + 12 * 3600);
         let before = fold_before(now, 24);
         assert_eq!(before, "2026-12-08T12:00:00.000Z");
-        let old = row(
-            meta("t"),
-            &[at(
-                1,
-                "2026-12-08T11:59:00.000Z",
-                ThreadEvent::UserMessage {
-                    text: "x".into(),
-                    attachments: Vec::new(),
-                },
-            )],
-            0,
-            false,
-            &before,
-        );
-        let new = row(
-            meta("t"),
-            &[at(
-                1,
-                "2026-12-08T12:01:00.000Z",
-                ThreadEvent::UserMessage {
-                    text: "x".into(),
-                    attachments: Vec::new(),
-                },
-            )],
-            0,
-            false,
-            &before,
-        );
+        let completed = |time| {
+            row(
+                meta("t"),
+                &[at(
+                    1,
+                    time,
+                    ThreadEvent::TurnEnded {
+                        stop_reason: "end_turn".into(),
+                    },
+                )],
+                0,
+                false,
+                &before,
+            )
+        };
+        let old = completed("2026-12-08T11:59:00.000Z");
+        let new = completed("2026-12-08T12:01:00.000Z");
         assert!(old.older);
         assert!(!new.older);
         assert_eq!(

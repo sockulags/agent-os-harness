@@ -1,14 +1,30 @@
 use super::*;
 use harness_contracts::ThreadMode;
 
+fn verified(provider: &ProviderDefinition, work: &str, explore: &str) -> ProviderReport {
+    let mut checked = report("fake", Some(work), CheckStatus::Pass);
+    checked.launch_id = Some(harness_core::versions::launch_id(provider));
+    checked.modes = vec![work.into(), explore.into()];
+    checked.read_only_mode = Some(explore.into());
+    for id in [CheckId::ReadOnly, CheckId::GateRefusedWrite] {
+        checked.checks.push(CheckResult {
+            id,
+            title: id.title().into(),
+            status: CheckStatus::Pass,
+            detail: String::new(),
+            ms: None,
+        });
+    }
+    checked
+}
+
 async fn explore_fixture() -> (World, SessionDeps, ThreadSession) {
     let world = World::new();
     let mut deps = world.harness().await;
     deps.providers[0]
         .env
         .insert("FAKE_ACP_CODEX".into(), "1".into());
-    let mut checked = report("fake", Some("read-only"), CheckStatus::Pass);
-    checked.launch_id = Some(harness_core::versions::launch_id(&deps.providers[0]));
+    let checked = verified(&deps.providers[0], "agent", "read-only");
     deps.probe = Some(matrix(vec![checked]));
     let (session, _) = ThreadSession::start(
         deps.clone(),
@@ -168,4 +184,66 @@ async fn explore_discards_a_provider_that_leaves_read_only_and_recovers() {
         |e| matches!(e, ThreadEvent::AgentMessage {text} if text.contains("permission refused"))
     ));
     session.close().await;
+}
+
+#[test]
+fn explore_uses_only_the_mode_verified_for_this_launch() {
+    let world = World::new();
+    let provider = fake(world.root.path());
+    let choice = |report| {
+        main_agent_choices(Some(&matrix(vec![report])), std::slice::from_ref(&provider)).remove(0)
+    };
+    let checked = verified(&provider, "default", "plan");
+    let valid = choice(checked.clone());
+    assert_eq!(valid.mode.as_deref(), Some("default"));
+    assert_eq!(valid.read_only_mode.as_deref(), Some("plan"));
+    let mut old = checked.clone();
+    old.read_only_mode = None;
+    old.checks[1].detail = "agent mode plan".into();
+    assert_eq!(choice(old).read_only_mode, None);
+    let mut stale = checked.clone();
+    stale.launch_id = Some("old".into());
+    assert_eq!(choice(stale).read_only_mode, None);
+    let mut missing = checked.clone();
+    missing.modes.clear();
+    assert_eq!(choice(missing).read_only_mode, None);
+    for id in [CheckId::ReadOnly, CheckId::GateRefusedWrite] {
+        let mut failed = checked.clone();
+        failed
+            .checks
+            .iter_mut()
+            .find(|c| c.id == id)
+            .unwrap()
+            .status = CheckStatus::Fail;
+        assert_eq!(choice(failed).read_only_mode, None);
+    }
+    assert_eq!(
+        choice(verified(&provider, "default", "read-write")).read_only_mode,
+        None
+    );
+}
+
+#[tokio::test]
+async fn explore_fails_before_prompt_if_the_live_adapter_stops_offering_its_checked_mode() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    deps.probe = Some(matrix(vec![verified(
+        &deps.providers[0],
+        "default",
+        "plan",
+    )]));
+    let result = ThreadSession::start_with(
+        deps,
+        "fake",
+        Some(world.project.clone()),
+        "say Hello",
+        ThreadChoice {
+            mode: Some(ThreadMode::Explore),
+            ..Default::default()
+        },
+    )
+    .await;
+    assert!(
+        matches!(result, Err(SessionError::Gate(message)) if message.contains("No prompt sent"))
+    );
 }

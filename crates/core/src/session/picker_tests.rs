@@ -18,6 +18,7 @@ fn pickers_keep_the_chosen_models_and_an_offered_reasoning_level() {
         available: true,
         reason: None,
         mode: None,
+        read_only_mode: None,
         models: options(&["opus", "sonnet", "haiku"]),
         default_model: None,
         thought_levels: options(&["low", "high"]),

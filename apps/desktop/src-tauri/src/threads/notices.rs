@@ -1,0 +1,332 @@
+use super::*;
+use harness_contracts::PendingDecision;
+use std::collections::HashSet;
+
+#[derive(Default)]
+pub(super) struct Seen {
+    status: Option<ThreadStatus>,
+    cards: HashSet<String>,
+    last_seq: u64,
+}
+
+impl Seen {
+    fn foreground(&mut self, cards: HashSet<String>) {
+        self.status = None;
+        self.cards = cards;
+    }
+
+    fn background<'a>(
+        &mut self,
+        status: ThreadStatus,
+        cards: &'a [PendingDecision],
+        seq: u64,
+    ) -> Vec<Option<&'a PendingDecision>> {
+        // Worker and main-agent snapshots can arrive out of order.
+        if seq < self.last_seq {
+            return vec![];
+        }
+        self.last_seq = seq;
+        let before = self.status.replace(status);
+        let new = match status {
+            ThreadStatus::Waiting => cards
+                .iter()
+                .filter(|card| !self.cards.contains(&card.id))
+                .map(Some)
+                .collect(),
+            ThreadStatus::Running => Vec::new(),
+            _ if before.is_some_and(|previous| previous != status) => vec![None],
+            _ => Vec::new(),
+        };
+        self.cards = cards.iter().map(|card| card.id.clone()).collect();
+        new
+    }
+}
+
+/// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
+/// stuck, or is done, while the window is not in front. It says what happened in the thread's
+/// own words, and a question with few options can be answered from it.
+pub(super) fn notice(app: &AppHandle, id: &str) {
+    let Some(threads) = app.try_state::<Arc<Threads>>() else {
+        return;
+    };
+    let (store, enabled, buttons) = {
+        let deps = threads
+            .deps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (
+            deps.store(),
+            deps.settings.threads.notify,
+            deps.settings.threads.notify_buttons as usize,
+        )
+    };
+    let in_front = app
+        .get_webview_window("main")
+        .and_then(|window| window.is_focused().ok())
+        .unwrap_or(false);
+    if !enabled || in_front {
+        let baseline = threads
+            .controls(id)
+            .map(|thread| thread.cards.pending_ids())
+            .unwrap_or_default();
+        threads
+            .notices
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(id.to_owned())
+            .or_default()
+            .foreground(baseline);
+        return;
+    }
+    let Ok(meta) = store.meta(id) else {
+        return;
+    };
+    let running = threads.running(id);
+    let Ok(entries) = store.entries(id) else {
+        return;
+    };
+    let Ok(revision) = threads.sidebar_revision(&store, id) else {
+        return;
+    };
+    let row = sidebar::row(meta, &entries, revision, running, "");
+    let pending = threads
+        .notices
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .entry(id.to_owned())
+        .or_default()
+        .background(
+            row.status,
+            row.decisions.as_deref().unwrap_or_default(),
+            entries.last().map_or(0, |entry| entry.seq),
+        );
+    for decision in pending {
+        Notice::of(&row, &entries, buttons, decision).show(app);
+    }
+}
+
+/// What a notification says, and the answers it offers as buttons.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) struct Notice {
+    thread: String,
+    title: String,
+    body: String,
+    /// The open question's id and its options, when it has few enough to be buttons.
+    pub(super) card: Option<(String, Vec<String>)>,
+}
+
+impl Notice {
+    pub(super) fn of(
+        row: &ThreadRow,
+        entries: &[harness_contracts::LedgerEntry],
+        buttons: usize,
+        decision: Option<&PendingDecision>,
+    ) -> Self {
+        use harness_contracts::ThreadEvent;
+        let main = || entries.iter().rev().filter(|entry| entry.worker.is_none());
+        let short = |text: &str| -> String {
+            let line = text
+                .lines()
+                .map(|line| line.trim().trim_start_matches(['#', '*', '-', '>', ' ']))
+                .find(|line| !line.is_empty())
+                .unwrap_or_default()
+                .replace(['*', '`'], "");
+            if line.chars().count() > 160 {
+                format!("{}…", line.chars().take(159).collect::<String>())
+            } else {
+                line
+            }
+        };
+        let (body, card) = match row.status {
+            ThreadStatus::Waiting => match decision {
+                Some(decision) => (
+                    short(&decision.question),
+                    (!decision.options.is_empty() && decision.options.len() <= buttons)
+                        .then(|| (decision.id.clone(), decision.options.clone())),
+                ),
+                None => ("Has a question for you".to_owned(), None),
+            },
+            ThreadStatus::Blocked => (
+                "Verification is waiting for your attention.".to_owned(),
+                None,
+            ),
+            ThreadStatus::Stuck if sidebar::interrupted(entries) => (
+                "Harness closed before this work finished. Open the thread to continue.".into(),
+                None,
+            ),
+            ThreadStatus::Stuck => (
+                main()
+                    .find_map(|entry| match &entry.event {
+                        ThreadEvent::Error { message } => {
+                            Some(format!("Stopped: {}", short(message)))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Stopped on an error".to_owned()),
+                None,
+            ),
+            _ => (
+                main()
+                    .find_map(|entry| match &entry.event {
+                        ThreadEvent::AgentMessage { text } if !text.trim().is_empty() => {
+                            Some(short(text))
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| "Done".to_owned()),
+                None,
+            ),
+        };
+        Self {
+            thread: row.meta.id.clone(),
+            title: row.meta.title.clone(),
+            body,
+            card,
+        }
+    }
+
+    /// On Windows a toast with the answers as buttons; a click on the toast itself opens the
+    /// thread.
+    #[cfg(windows)]
+    fn show(self, app: &AppHandle) {
+        use tauri_winrt_notification::Toast;
+        let mut toast = Toast::new(&app.config().identifier)
+            .title(&self.title)
+            .text1(&self.body);
+        if let Some((_, options)) = &self.card {
+            for (index, option) in options.iter().enumerate() {
+                toast = toast.add_button(option, &toast::action(index));
+            }
+        }
+        let app = app.clone();
+        let thread = self.thread.clone();
+        let toast = toast.on_activated(move |action| {
+            match toast::answer(self.card.as_ref(), action.as_deref()) {
+                Some((card, option)) => answer_from_notice(&app, thread.clone(), card, option),
+                None => open_from_notice(&app, &thread),
+            }
+            Ok(())
+        });
+        if let Err(error) = toast.show() {
+            eprintln!("notification failed: {error}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn show(self, app: &AppHandle) {
+        use tauri_plugin_notification::NotificationExt;
+        let _ = app
+            .notification()
+            .builder()
+            .title(self.title)
+            .body(self.body)
+            .show();
+    }
+}
+
+/// Spec 70: a click on a notification brings the window forward on that thread.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn open_from_notice(app: &AppHandle, thread: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit(OPEN, thread.to_owned());
+}
+
+/// Spec 70: an answer picked on a notification, as if picked on the card.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn answer_from_notice(app: &AppHandle, thread: String, card: String, answer: String) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Some(threads) = app.try_state::<Arc<Threads>>() else {
+            return;
+        };
+        let threads = Arc::clone(&threads);
+        if let Err(error) = answer_card_in(&threads, thread, card, answer).await {
+            eprintln!("answer from the notification failed: {error}");
+        }
+    });
+}
+
+/// Spec 71: the notification for a thread that seems stuck.
+pub(super) fn stalled_notice(app: &AppHandle, view: &ThreadView) {
+    let Some(threads) = app.try_state::<Arc<Threads>>() else {
+        return;
+    };
+    if !threads.deps().settings.threads.notify {
+        return;
+    }
+    let in_front = app
+        .get_webview_window("main")
+        .and_then(|window| window.is_focused().ok())
+        .unwrap_or(false);
+    if in_front {
+        return;
+    }
+    let minutes = threads.deps().settings.threads.stall_minutes;
+    Notice {
+        thread: view.meta.id.clone(),
+        title: view.meta.title.clone(),
+        body: format!("Nothing has happened for {minutes} minutes. It may be stuck."),
+        card: None,
+    }
+    .show(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(id: &str) -> PendingDecision {
+        PendingDecision {
+            id: id.into(),
+            question: format!("Allow {id}?"),
+            options: vec!["Allow".into(), "Refuse".into()],
+            recommended: None,
+            review_in_thread: true,
+        }
+    }
+
+    #[test]
+    fn first_background_permission_is_announced_even_if_work_started_in_front() {
+        let mut seen = Seen::default();
+        seen.foreground(HashSet::new());
+        let a = card("A");
+        let b = card("B");
+        let both = [a.clone(), b.clone()];
+        assert_eq!(
+            seen.background(ThreadStatus::Waiting, &both, 2),
+            vec![Some(&a), Some(&b)]
+        );
+        seen.foreground(HashSet::from(["A".into(), "B".into()]));
+        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
+    }
+
+    #[test]
+    fn second_permission_does_not_need_a_status_change_or_resurface_the_first_one() {
+        let mut seen = Seen::default();
+        let a = card("A");
+        let b = card("B");
+        let both = [a.clone(), b.clone()];
+        assert!(seen.background(ThreadStatus::Running, &[], 1).is_empty());
+        assert_eq!(
+            seen.background(ThreadStatus::Waiting, std::slice::from_ref(&a), 2),
+            vec![Some(&a)]
+        );
+        assert_eq!(
+            seen.background(ThreadStatus::Waiting, &both, 3),
+            vec![Some(&b)]
+        );
+        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
+        assert!(
+            seen.background(ThreadStatus::Waiting, std::slice::from_ref(&b), 4)
+                .is_empty()
+        );
+        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
+        assert!(seen.background(ThreadStatus::Waiting, &[b], 5).is_empty());
+        assert_eq!(seen.background(ThreadStatus::Done, &[], 6), vec![None]);
+        assert!(seen.background(ThreadStatus::Done, &[], 6).is_empty());
+    }
+}

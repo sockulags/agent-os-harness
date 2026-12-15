@@ -7,7 +7,6 @@ use harness_contracts::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, path::Path};
-
 #[derive(Clone, Serialize, Deserialize)]
 struct Checked {
     version: String,
@@ -403,6 +402,7 @@ mod tests {
             load_session: false,
             modes: vec![],
             gate_mode: Some("guarded".into()),
+            read_only_mode: None,
             models: vec![],
             default_model: None,
             thought_levels: vec![],

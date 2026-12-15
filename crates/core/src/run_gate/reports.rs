@@ -4,6 +4,19 @@ use super::*;
 // folder mode lets Harness keep each linked thread's artifacts in that thread.
 const LINKED: &str = ".harness/evidence";
 
+impl Snapshot {
+    pub(super) fn latest_change(&self) -> Result<u64, String> {
+        if self.commit.is_none() {
+            return Ok(self.newest);
+        }
+        // A verification run can start after a switch to an already clean revision.
+        let time = git(&self.root, &["rev-parse", "--git-path", "logs/HEAD"])
+            .and_then(|log| mtime_ms(&self.root.join(log.trim_end())))
+            .ok_or("Checkout time unavailable. Verify in a checkout with a HEAD reflog.")?;
+        Ok(self.newest.max(time))
+    }
+}
+
 pub(crate) fn evidence_dir(project: &Path) -> &'static str {
     for root in project.ancestors() {
         let marker = root.join(".git");

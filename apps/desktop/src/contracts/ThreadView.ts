@@ -35,15 +35,7 @@ subagents: Array<SubagentRow>,
 /**
  * The workers of every run in the thread, in the order they were delegated.
  */
-workers: Array<WorkerRow>, run: RunState, 
-/**
- * A turn is running: Lucas can stop it, or send messages that wait in `queued`.
- */
-turnRunning: boolean, 
-/**
- * Lucas's messages sent during the running turn; the next turn takes them together.
- */
-queued: Array<string>, 
+workers: Array<WorkerRow>, run: RunState, turnRunning: boolean, queued: Array<string>, queueRevision: number, 
 /**
  * Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
  */

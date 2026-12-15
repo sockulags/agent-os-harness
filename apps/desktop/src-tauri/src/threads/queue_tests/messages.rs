@@ -113,7 +113,16 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
     let entries = thread.replay().unwrap();
     let before = thread_rows(&threads).unwrap().pop().unwrap();
     assert_eq!(before.questions, 1);
-    assert!(Notice::of(&before, &entries, 2).card.is_some());
+    assert!(
+        Notice::of(
+            &before,
+            &entries,
+            2,
+            before.decisions.as_ref().and_then(|cards| cards.last())
+        )
+        .card
+        .is_some()
+    );
     state.plan_revision = 3;
     thread.save_run_state(&state).unwrap();
     let view = session::stored_view(&deps, &id).unwrap();
@@ -124,7 +133,16 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
     let after = thread_rows(&threads).unwrap().pop().unwrap();
     assert_eq!(after.questions, 0);
     assert!(after.decisions.is_none());
-    assert!(Notice::of(&after, &entries, 2).card.is_none());
+    assert!(
+        Notice::of(
+            &after,
+            &entries,
+            2,
+            after.decisions.as_ref().and_then(|cards| cards.last())
+        )
+        .card
+        .is_none()
+    );
 }
 
 #[tokio::test]
@@ -459,3 +477,5 @@ async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
 }
 
 mod choices;
+mod drafts;
+mod expired;

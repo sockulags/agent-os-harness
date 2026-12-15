@@ -116,5 +116,15 @@
   ["U127", "Deliver delegated results to the lead"],
   ["U128", "Verify that stopping an agent stops its child"],
   ["U129", "Continue corrections after review"],
-  ["U132", "Show approval actions in Windows notifications"]
+  ["U132", "Show approval actions in Windows notifications"],
+  ["U135", "Check evidence against the reviewed worktree"],
+  ["U136", "Preserve thread drafts during asynchronous operations"],
+  ["U137", "Notify each pending decision and expire stale tool approvals"],
+  ["U138", "Keep delayed thread starts bound to the selected conversation"],
+  ["U139", "Cancel pending ACP file requests with their prompt"],
+  ["U140", "Refresh worker launches in resumed sessions"],
+  ["U141", "Show a subject on execution permission requests"],
+  ["U143", "Verify Explore independently of the Work gate"],
+  ["U144", "Keep interrupted work out of Done"],
+  ["U145", "Integrate Windows reliability fixes without prepared checkout changes"]
 ]

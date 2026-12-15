@@ -1,6 +1,6 @@
 import { ThreadPreview } from "./ThreadPreview";
 import { MessageTools } from "./MessageTools";
-import { loadFiles, saveFiles } from "./composeState";
+import { useThreadFiles } from "./useThreadFiles";
 import { useReadingPosition } from "./useReadingPosition";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
@@ -12,7 +12,7 @@ import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmarks, ThreadNavigation, appendDraft, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
+import { Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -27,7 +27,7 @@ import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
 import { AnnotationContext } from "@/components/annotate";
-import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions, type Pending } from "@/components/media";
+import { AttachButton, DiffRows, DropZone, MediaContext, MediaGroups, PendingFiles, type MediaActions } from "@/components/media";
 import { ErrorText } from "@/components/page";
 import { ThreadHold } from "@/components/thread-hold";
 import { IconLayoutSidebarRight } from "@tabler/icons-react";
@@ -66,7 +66,7 @@ interface Props {
   /** URLs and the system's apps for the media the thread shows. */
   media: Omit<MediaActions, "thumbnails" | "tableRows">;
   /** Stops the turn; the messages that waited for it come back for the composer. */
-  onStop(): Promise<string[]>;
+  onStop(): Promise<WaitingMessage[]>;
   onPause?(id: string): Promise<void>;
   onResume?(id: string, guidance: string, releaseReserve?: number, excluded?: import("@/contracts/TaskLink").TaskLink[]): Promise<void>;
   onUndoBuilder?(id: string, worker: string): Promise<void>;
@@ -166,7 +166,7 @@ function ChoiceMenus({
         </DropdownMenuContent>
       </DropdownMenu>
       <Reasoning choice={choice} level={meta.thoughtLevel} />
-      <ModePicker mode={meta.mode} busy={activeWork} supported={choice?.available === true && choice.mode === "read-only"} onChange={(mode) => onChoice({ ...current, mode })} />
+      <ModePicker mode={meta.mode} busy={activeWork} supported={choice?.available === true && Boolean(choice.readOnlyMode)} onChange={(mode) => onChoice({ ...current, mode })} />
       {meta.mode === "work" && <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
@@ -649,29 +649,8 @@ export function ThreadPage({
     setDraft(`/${command.name} `);
     setPick(0);
   };
-  const [pending, setPending] = useState<Pending[]>(() => loadFiles(threadId, media.src));
-  useEffect(() => saveFiles(threadId, pending), [threadId, pending]);
-  const [attachError, setAttachError] = useState<string | null>(null);
+  const { pending, saving, save, remove, restore, attachFiles: attach, attachError, acknowledge } = useThreadFiles(threadId, media.src, onAttach);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
-  // Spec 68: each file is saved as it is added, so sending only names files already on disk.
-  const save = useCallback(async (file: File, note = "") => {
-    setAttachError(null);
-    const saved = await onAttach(file);
-    const preview = URL.createObjectURL(file);
-    setPending((known) => [...known, { file: saved, preview }]);
-    if (note) appendDraft(threadId, note);
-  }, [onAttach, threadId]);
-  const attach = (files: File[]) => {
-    for (const file of files) {
-      save(file).catch((failure: unknown) => setAttachError(failure instanceof Error ? failure.message : String(failure)));
-    }
-  };
-  const remove = (path: string) =>
-    setPending((known) => {
-      const gone = known.find((entry) => entry.file.path === path);
-      if (gone) URL.revokeObjectURL(gone.preview);
-      return known.filter((entry) => entry.file.path !== path);
-    });
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
@@ -697,7 +676,7 @@ export function ThreadPage({
     readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
-    if (held || pausing) return;
+    if (held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed && !typed.startsWith("/night") ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
@@ -706,10 +685,10 @@ export function ThreadPage({
     sent?.then((accepted) => {
       if (accepted) return;
       restoreDraft(message);
-      setPending((known) => [...pending, ...known]);
+      restore(files);
     });
     setDraft("");
-    setPending([]);
+    remove();
     setEditing(null);
     toBottom();
   });
@@ -721,13 +700,13 @@ export function ThreadPage({
   const history = useMemo(() => view.items.map((item, index) => (
     <HistoryItem key={item.type === "card" ? `card:${item.id}` : index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
   )), [view.items, onAnswer, onDismiss, onUndoSetting, edit]);
-  const takeBack = (texts: string[]) => {
-    const back = texts.filter(Boolean);
-    if (back.length) setDraft([...back, draft].filter(Boolean).join("\n\n"));
+  const takeBack = (messages: WaitingMessage[]) => {
+    restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
+    restore(messages.flatMap(item => item.attachments));
   };
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
-  const ready = Boolean(draft.trim()) || pending.length > 0;
+  const ready = !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
     {nightDialog}
@@ -892,9 +871,7 @@ export function ThreadPage({
               )}
               <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
                 onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
-                restore={(files) => setPending(known => [...known, ...files
-                  .filter(file => !known.some(entry => entry.file.path === file.path))
-                  .map(file => ({ file, preview: media.src(file.path) }))])} />
+                restore={restore} />
             </div>
           </div>
           <footer className="relative px-4 pb-5 sm:px-8">
@@ -942,7 +919,10 @@ export function ThreadPage({
                   </Button>
                 </div>
               )}
-              {attachError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{attachError}</ErrorText>}
+              {attachError && <div role="alert">
+                <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{attachError}</ErrorText>
+                <Button size="sm" variant="outline" onClick={acknowledge}>Continue without failed files</Button>
+              </div>}
               {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
                 {commands.length > 0 && (
                   // Spec 70: `/` offers the agent-os playbooks.

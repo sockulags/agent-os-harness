@@ -172,8 +172,8 @@ pub struct Threads {
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
     rows: Mutex<HashMap<String, (RowKey, ThreadRow)>>,
-    /// Spec 69: each thread's status as last seen, so a notification marks a change.
-    notices: Mutex<HashMap<String, ThreadStatus>>,
+    /// Spec 69: each thread's status and open questions, so a notification marks a change.
+    notices: Mutex<HashMap<String, notices::Seen>>,
 }
 
 fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
@@ -403,9 +403,16 @@ impl Threads {
             steerer: session.steerer(),
             session: tokio::sync::Mutex::new(Some(session)),
         });
-        let old = self
-            .sessions()
-            .insert(controls.id.clone(), controls.clone());
+        let old = {
+            // A background probe may finish between opening the session and adopting it.
+            let deps = self
+                .deps
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            controls.workers.refresh_providers(&deps);
+            self.sessions()
+                .insert(controls.id.clone(), controls.clone())
+        };
         if let Some(old) = old
             && let Some(previous) = old.session.lock().await.take()
         {
@@ -581,6 +588,7 @@ fn release_copy(threads: &Threads, id: &str) {
 }
 
 mod admission;
+mod catalog;
 pub(crate) mod pausing;
 
 #[tauri::command]
@@ -808,7 +816,7 @@ pub fn render_log(
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     if let Some(controls) = threads.controls(&id) {
         let running = controls.busy();
-        let queued = threads.queued.texts(&id)?;
+        let queued = threads.queued.snapshot(&id)?;
         let uncertain = if running {
             None
         } else {
@@ -821,7 +829,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
                 .view()
                 .map(|mut view| {
                     view.uncertain = uncertain;
-                    view.queued = queued;
+                    (view.queued, view.queue_revision) = queued;
                     view
                 })
                 .map_err(|error| error.to_string());
@@ -835,7 +843,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
             deps.settings.threads.failure_warning_count,
         );
         view.live = session::live_words(&controls.words);
-        view.queued = queued;
+        (view.queued, view.queue_revision) = queued;
         let waiting = controls.choice.peek();
         if let Some(choice) = waiting {
             view.meta.model = choice.model;
@@ -852,7 +860,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
         block.reason = session::ORPHAN_REPORT.into();
     }
     view.uncertain = threads.queued.uncertain(&id)?;
-    view.queued = threads.queued.texts(&id)?;
+    (view.queued, view.queue_revision) = threads.queued.snapshot(&id)?;
     Ok(view)
 }
 
@@ -910,19 +918,8 @@ pub async fn change_choice(
 }
 
 #[tauri::command]
-pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<String>, String> {
-    let controls = threads.controls(&id);
-    let Some(active) = controls.as_ref() else {
-        return Ok(Vec::new());
-    };
-    active.stopped.store(true, Ordering::SeqCst);
-    active.inbox.changed.notify_waiters();
-    let waiting = threads.queued.take(&active.id);
-    if let Some(worker) = active.hub.state().blocked.and_then(|block| block.worker) {
-        let _ = active.workers.stop(&worker);
-    }
-    active.canceller.cancel();
-    Ok(waiting?.into_iter().map(|queued| queued.text).collect())
+pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<Queued>, String> {
+    threads.stop_and_restore(&id)
 }
 
 /// Spec 69, 73: Lucas sends his waiting messages now: into the running turn when the agent
@@ -971,14 +968,14 @@ pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Return the full message so editing preserves saved files.
 #[tauri::command]
 pub fn unqueue_message(
     threads: Shared<'_>,
     id: String,
     index: usize,
+    revision: u32,
 ) -> Result<Option<Queued>, String> {
-    let taken = threads.queued.remove(&id, index);
+    let taken = threads.queued.remove(&id, index, revision);
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
     }
@@ -1322,30 +1319,6 @@ pub async fn run_probe(
 }
 
 impl Threads {
-    fn publish(
-        &self,
-        app: &AppHandle,
-        catalog: &ProviderCatalog,
-        home: &std::path::Path,
-    ) -> Result<(), String> {
-        catalog.versions.save(home)?;
-        let (providers, probe) = catalog.versions.snapshot(&catalog.targets);
-        {
-            let mut deps = self
-                .deps
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            deps.providers = providers;
-            deps.probe = probe;
-        }
-        *self
-            .catalog
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = catalog.clone();
-        let _ = app.emit("provider-versions-changed", ());
-        Ok(())
-    }
-
     async fn update_versions(
         &self,
         app: &AppHandle,
@@ -1393,219 +1366,10 @@ impl Threads {
     }
 }
 
-/// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
-/// stuck, or is done, while the window is not in front. It says what happened in the thread's
-/// own words, and a question with few options can be answered from it.
-fn notice(app: &AppHandle, id: &str) {
-    let Some(threads) = app.try_state::<Arc<Threads>>() else {
-        return;
-    };
-    let (store, enabled, buttons) = {
-        let deps = threads
-            .deps
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        (
-            deps.store(),
-            deps.settings.threads.notify,
-            deps.settings.threads.notify_buttons as usize,
-        )
-    };
-    let in_front = app
-        .get_webview_window("main")
-        .and_then(|window| window.is_focused().ok())
-        .unwrap_or(false);
-    // While Lucas looks at the window nothing is read: he sees the change himself.
-    if in_front || !enabled {
-        threads
-            .notices
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(id);
-        return;
-    }
-    let Ok(meta) = store.meta(id) else {
-        return;
-    };
-    let running = threads.running(id);
-    let entries = store.entries(id).unwrap_or_default();
-    let Ok(revision) = threads.sidebar_revision(&store, id) else {
-        return;
-    };
-    let row = sidebar::row(meta, &entries, revision, running, "");
-    let status = row.status;
-    let before = threads
-        .notices
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(id.to_owned(), status);
-    if status == ThreadStatus::Running || before.is_none_or(|before| before == status) {
-        return;
-    }
-    let shown = Notice::of(&row, &entries, buttons);
-    shown.show(app);
-}
-
-/// What a notification says, and the answers it offers as buttons.
-#[cfg_attr(not(windows), allow(dead_code))]
-struct Notice {
-    thread: String,
-    title: String,
-    body: String,
-    /// The open question's id and its options, when it has few enough to be buttons.
-    card: Option<(String, Vec<String>)>,
-}
-
-impl Notice {
-    fn of(row: &ThreadRow, entries: &[harness_contracts::LedgerEntry], buttons: usize) -> Self {
-        use harness_contracts::ThreadEvent;
-        let main = || entries.iter().rev().filter(|entry| entry.worker.is_none());
-        let short = |text: &str| -> String {
-            let line = text
-                .lines()
-                .map(|line| line.trim().trim_start_matches(['#', '*', '-', '>', ' ']))
-                .find(|line| !line.is_empty())
-                .unwrap_or_default()
-                .replace(['*', '`'], "");
-            if line.chars().count() > 160 {
-                format!("{}…", line.chars().take(159).collect::<String>())
-            } else {
-                line
-            }
-        };
-        let (body, card) = match row.status {
-            ThreadStatus::Waiting => match row.decisions.as_ref().and_then(|cards| cards.last()) {
-                Some(decision) => (
-                    short(&decision.question),
-                    (!decision.options.is_empty() && decision.options.len() <= buttons)
-                        .then(|| (decision.id.clone(), decision.options.clone())),
-                ),
-                None => ("Has a question for you".to_owned(), None),
-            },
-            ThreadStatus::Blocked => (
-                "Verification is waiting for your attention.".to_owned(),
-                None,
-            ),
-            ThreadStatus::Stuck => (
-                main()
-                    .find_map(|entry| match &entry.event {
-                        ThreadEvent::Error { message } => {
-                            Some(format!("Stopped: {}", short(message)))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| "Stopped on an error".to_owned()),
-                None,
-            ),
-            _ => (
-                main()
-                    .find_map(|entry| match &entry.event {
-                        ThreadEvent::AgentMessage { text } if !text.trim().is_empty() => {
-                            Some(short(text))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| "Done".to_owned()),
-                None,
-            ),
-        };
-        Self {
-            thread: row.meta.id.clone(),
-            title: row.meta.title.clone(),
-            body,
-            card,
-        }
-    }
-
-    /// On Windows a toast with the answers as buttons; a click on the toast itself opens the
-    /// thread.
-    #[cfg(windows)]
-    fn show(self, app: &AppHandle) {
-        use tauri_winrt_notification::Toast;
-        let mut toast = Toast::new(&app.config().identifier)
-            .title(&self.title)
-            .text1(&self.body);
-        if let Some((_, options)) = &self.card {
-            for (index, option) in options.iter().enumerate() {
-                toast = toast.add_button(option, &toast::action(index));
-            }
-        }
-        let app = app.clone();
-        let thread = self.thread.clone();
-        let toast = toast.on_activated(move |action| {
-            match toast::answer(self.card.as_ref(), action.as_deref()) {
-                Some((card, option)) => answer_from_notice(&app, thread.clone(), card, option),
-                None => open_from_notice(&app, &thread),
-            }
-            Ok(())
-        });
-        if let Err(error) = toast.show() {
-            eprintln!("notification failed: {error}");
-        }
-    }
-
-    #[cfg(not(windows))]
-    fn show(self, app: &AppHandle) {
-        use tauri_plugin_notification::NotificationExt;
-        let _ = app
-            .notification()
-            .builder()
-            .title(self.title)
-            .body(self.body)
-            .show();
-    }
-}
-
-/// Spec 70: a click on a notification brings the window forward on that thread.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn open_from_notice(app: &AppHandle, thread: &str) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-    let _ = app.emit(OPEN, thread.to_owned());
-}
-
-/// Spec 70: an answer picked on a notification, as if picked on the card.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn answer_from_notice(app: &AppHandle, thread: String, card: String, answer: String) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let Some(threads) = app.try_state::<Arc<Threads>>() else {
-            return;
-        };
-        let threads = Arc::clone(&threads);
-        if let Err(error) = answer_card_in(&threads, thread, card, answer).await {
-            eprintln!("answer from the notification failed: {error}");
-        }
-    });
-}
-
-/// Spec 71: the notification for a thread that seems stuck.
-fn stalled_notice(app: &AppHandle, view: &ThreadView) {
-    let Some(threads) = app.try_state::<Arc<Threads>>() else {
-        return;
-    };
-    if !threads.deps().settings.threads.notify {
-        return;
-    }
-    let in_front = app
-        .get_webview_window("main")
-        .and_then(|window| window.is_focused().ok())
-        .unwrap_or(false);
-    if in_front {
-        return;
-    }
-    let minutes = threads.deps().settings.threads.stall_minutes;
-    Notice {
-        thread: view.meta.id.clone(),
-        title: view.meta.title.clone(),
-        body: format!("Nothing has happened for {minutes} minutes. It may be stuck."),
-        card: None,
-    }
-    .show(app);
-}
+mod notices;
+#[cfg(test)]
+use notices::Notice;
+use notices::{notice, stalled_notice};
 
 mod install;
 mod night;
