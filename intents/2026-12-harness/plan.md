@@ -1091,6 +1091,12 @@ Keep streaming updates local to the running turn. Reuse unchanged conversation r
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
 
+### U114 Inspect web apps and isolated prototypes (#139)
+
+Open a loopback development server or a stored HTML render beside its thread. Choose a viewport. Interact with the frame or inspect visual regions without activating the page. Edit and send comments together with the target, view identifier and viewport coordinates. Invalidate selections on load, resize or return to interaction. The view identifier tracks a local session, not a source revision. In place live edits are invisible to the sandbox host.
+
+Check that Inspect blocks frame input and Interact restores it. Verify that feedback stays with one thread and view. Native capture and recording follow separately.
+
 ### U117 Explore in the composer (#138)
 
 Rust owns the thread mode. Work remains the default. Keep the discussion when switching. Block project writes and unsafe delegation in Explore. Require an explicit switch before implementation.
