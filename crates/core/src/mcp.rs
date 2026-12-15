@@ -322,7 +322,7 @@ pub fn tools() -> Value {
                     "journey": {"type": "string"},
                     "stage": {"type": "string"},
                     "run": {"type": "string", "description": "The run id, to continue a run."},
-                    "check": {"type": "string", "description": "What observable result would show the request is met? State this on the first stage. Later stages inherit it."},
+                    "check": {"type": "string", "description": "What observable result would show the request is met? State this on the first stage. Later stages inherit it. For a bounded goal use 'Bounded goal: outcome | criterion | criterion'. Record each criterion verbatim as a claim in evidence.json."},
                     "baseline": {"type": "string", "description": "Path of the baseline under the run's evidence folder."},
                 },
                 "required": ["journey", "stage"],
