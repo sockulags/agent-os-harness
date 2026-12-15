@@ -12,10 +12,13 @@ let output;
 try {
   run("git", ["clone", "--local", "--no-hardlinks", "--quiet", "--no-checkout", ".", fixture]);
   run("git", ["-C", fixture, "checkout", "--quiet", "--detach", reference.fixture]);
-  output = run("cargo", ["test", "isolated_thread_latency", "--", "--ignored", "--nocapture"],
-    { ...process.env, STUDY_FIXTURE: fixture });
-  output += run("cargo", ["test", "prepared_checkout_latency", "--", "--ignored", "--nocapture"],
-    { ...process.env, STUDY_FIXTURE: fixture });
+  const binary = process.argv[2];
+  const launch = name => {
+    const flags = ["--ignored", "--nocapture"];
+    const env = { ...process.env, STUDY_FIXTURE: fixture };
+    return binary ? run(binary, [name, ...flags], env) : run("cargo", ["test", name, "--", ...flags], env);
+  };
+  output = launch("isolated_thread_latency") + launch("prepared_checkout_latency");
 } finally {
   await rm(fixture, { recursive: true, force: true });
 }

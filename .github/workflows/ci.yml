@@ -57,8 +57,48 @@ jobs:
       - name: whitespace check over the whole tree
         shell: bash
         run: git diff --check $(git hash-object -t tree /dev/null) HEAD
-      - name: Compare thread flows with the pinned T3 Code reference
+      - name: Locate the Windows desktop test binary
         if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $build = cargo test --all --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $tests = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {
+            $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'harness_desktop' -and
+            $_.target.kind -contains 'lib' -and $_.profile.test -and $_.executable
+          })
+          if ($tests.Count -ne 1) { throw 'Expected one desktop test executable' }
+          Copy-Item -LiteralPath $tests[0].executable -Destination "$env:RUNNER_TEMP/thread-tests.exe"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: thread-tests
+          path: ${{ runner.temp }}/thread-tests.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  thread-performance:
+    needs: checks
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: thread-tests
+          path: ${{ runner.temp }}
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+      - name: Compare thread flows with the pinned T3 Code reference
         shell: pwsh
         run: |
           $env:PLAYWRIGHT_ROOT = Join-Path $env:RUNNER_TEMP "thread-browser"
@@ -66,32 +106,10 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
-          # The largest batch holds 69 copies of the 80 MiB fixture plus Git metadata.
-          Get-PSDrive -PSProvider FileSystem | Select-Object Name, Used, Free
-          $image = Join-Path $env:RUNNER_TEMP ("threads-" + [guid]::NewGuid() + ".vhdx")
-          $disk = New-VHD -Path $image -SizeBytes 8GB -Fixed -ErrorAction Stop |
-            Mount-VHD -Passthru -ErrorAction Stop | Get-Disk -ErrorAction Stop
-          if ($disk.PartitionStyle -ne 'RAW' -or $disk.IsBoot -or $disk.IsSystem) {
-            throw 'Expected a new empty virtual disk'
-          }
-          $partition = $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
-            New-Partition -UseMaximumSize -AssignDriveLetter
-          $volume = $partition | Format-Volume -FileSystem ReFS -Confirm:$false -ErrorAction Stop
-          if (!$volume.DriveLetter) { throw "Missing scratch volume" }
-          $scratch = New-Item -ItemType Directory -Path "$($volume.DriveLetter):\threads"
-          $env:TEMP = $env:TMP = $scratch.FullName
-          foreach ($path in @($env:GITHUB_WORKSPACE, [IO.Path]::GetTempPath())) {
-            $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
-            Write-Host "$path uses $($disk.DriveFormat)"
-          }
-          try {
-            node .agent-os/verify/thread-performance.mjs
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          } finally {
-            Dismount-VHD -Path $image -ErrorAction Stop
-          }
+          $env:TEMP = $env:TMP = $env:RUNNER_TEMP
+          node .agent-os/verify/thread-performance.mjs "$env:RUNNER_TEMP/thread-tests.exe"
       - name: Keep thread timings
-        if: always() && runner.os == 'Windows'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: thread-performance
