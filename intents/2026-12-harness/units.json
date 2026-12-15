@@ -109,6 +109,7 @@
   ["U111", "Keep the window responsive during agent activity"],
   ["U114", "Inspect web apps and isolated prototypes (#139)"],
   ["U117", "Explore in the composer (#138)"],
+  ["U121", "Keep a bounded goal through restart"],
   ["U125", "Keep approval actions reachable beside Latest"],
   ["U126", "Verify reports against the linked thread checkout"],
   ["U127", "Deliver delegated results to the lead"],

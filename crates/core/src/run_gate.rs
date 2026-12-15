@@ -31,6 +31,7 @@ use conversation::current_artifact;
 mod decisions;
 mod reports;
 pub(crate) use reports::evidence_dir;
+mod goal;
 mod review_scope;
 mod status;
 pub(crate) use decisions::closing;
@@ -827,20 +828,10 @@ impl RunGate {
                 "Keep the current run name when changing stages. Check gate_status.".into(),
             );
         }
-        if let Some(check) = args.check.as_deref() {
-            if check.trim().is_empty() {
-                return Some("Give an observable acceptance check.".into());
-            }
-            if self
-                .state
-                .acceptance
-                .as_deref()
-                .is_some_and(|original| original != check.trim())
-            {
-                return Some(
-                    "Only a direct user instruction can change the acceptance check. Read gate_status and omit check on later stages.".into(),
-                );
-            }
+        if let Some(check) = args.check.as_deref()
+            && let Some(reason) = goal::check_refusal(&self.state, check)
+        {
+            return Some(reason);
         }
         let leaving_units = self.state.run.as_deref() == Some(run)
             && self
@@ -989,9 +980,6 @@ impl RunGate {
         let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
         let has_tree = tree.is_some();
         let mut newest = self.state.last_change_ms.unwrap_or(0);
-        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
-            newest = newest.max(last.at_ms);
-        }
         if let Some(tree) = tree {
             newest = newest.max(check_snapshot(
                 &tree,
@@ -1003,6 +991,10 @@ impl RunGate {
                 "Cannot verify the original Git checkout. Restore access and rerun the checks."
                     .into(),
             );
+        }
+        let code = newest;
+        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
+            newest = newest.max(last.at_ms);
         }
         let written = mtime_ms(&folder.join("summary.md")).ok_or("Missing summary.md.")?;
         let supplied = mtime_ms(&folder.join("evidence.json")).ok_or("Missing evidence.json.")?;
@@ -1022,6 +1014,7 @@ impl RunGate {
             .as_array()
             .filter(|claims| !claims.is_empty())
             .ok_or("Record at least one claim in evidence.json.")?;
+        let goal = goal::Goal::read(&self.state);
         let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
         for (index, claim) in claims.iter().enumerate() {
             let number = index + 1;
@@ -1039,6 +1032,9 @@ impl RunGate {
                     "Claim {number} needs the expected behavior and the check that ran."
                 ));
             }
+            let newest = goal
+                .as_ref()
+                .map_or(newest, |g| g.since(claim, code, newest));
             for side in ["baseline", "treatment"] {
                 let mut found = false;
                 for kind in ["image", "text"] {
@@ -1062,6 +1058,9 @@ impl RunGate {
         }
         if blocked.is_some() {
             return Ok(blocked);
+        }
+        if let Some(goal) = &goal {
+            goal.coverage(claims)?;
         }
         let independent = claims.iter().any(review_claim)
             || self.state.decisions.is_some()
@@ -1201,6 +1200,7 @@ impl RunGate {
             .is_some_and(|run| self.folder(run).join("evidence.json").exists());
         if !changed
             && !reported
+            && goal::Goal::read(&self.state).is_none()
             && (self.state.decisions.is_none() || self.state.phase == RunPhase::Open)
         {
             return None;

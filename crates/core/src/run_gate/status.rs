@@ -21,6 +21,12 @@ impl RunGate {
         if let Some(check) = &state.acceptance {
             lines.push(format!("Acceptance check: {check}"));
         }
+        if let Some(goal) = goal::Goal::read(state) {
+            lines.push("Use each criterion verbatim as a claim in evidence.json.".into());
+            for criterion in goal.criteria {
+                lines.push(format!("Criterion: {criterion}"));
+            }
+        }
         lines
     }
 
