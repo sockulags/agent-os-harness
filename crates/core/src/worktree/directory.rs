@@ -21,7 +21,6 @@ pub fn thread_directory_with_settings(
     if occupied.is_empty() {
         return Ok(project.to_owned());
     }
-    let mut t = std::time::Instant::now();
     let resolve = |path: &Path| {
         path.canonicalize()
             .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
@@ -30,7 +29,6 @@ pub fn thread_directory_with_settings(
     let root = git(project, &["rev-parse", "--show-toplevel"])
         .ok()
         .map(|path| PathBuf::from(path.trim_end()));
-    t = crate::phase("dir.toplevel", t);
     let boundary = match &root {
         Some(path) => resolve(path)?,
         None => folder.clone(),
@@ -76,9 +74,7 @@ pub fn thread_directory_with_settings(
         threads: threads.clone(),
         ..Default::default()
     };
-    t = crate::phase("dir.prep", t);
     let settings = crate::settings::for_project(&base, project)?;
-    t = crate::phase("dir.settings", t);
     let allowed = settings.roles.allowed_providers;
     if let Some(allowed) = allowed {
         let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
@@ -106,7 +102,6 @@ pub fn thread_directory_with_settings(
         }
         add()?;
     }
-    crate::phase("dir.worktree_add", t);
     Ok(target.join(relative))
 }
 

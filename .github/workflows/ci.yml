@@ -85,10 +85,6 @@ jobs:
 
   thread-performance:
     needs: checks
-    strategy:
-      fail-fast: false
-      matrix:
-        copy: [1, 2, 3, 4]
     # Keep a fixed Windows image for the timing environment across toolchain migrations.
     runs-on: windows-2022
     permissions:
@@ -127,13 +123,11 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
           Get-Volume -DriveLetter ($env:RUNNER_TEMP[0]) | Select-Object DriveLetter, FileSystem, SizeRemaining
           $env:HARNESS_TEST_RUSTC = $build.rust
-          $env:HARNESS_PHASES = "1"
-          node .agent-os/verify/checkout-experiment.mjs
           node .agent-os/verify/thread-performance.mjs $bin
       - name: Keep thread timings
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: thread-performance-${{ matrix.copy }}
+          name: thread-performance
           path: target/thread-performance.json
           if-no-files-found: ignore

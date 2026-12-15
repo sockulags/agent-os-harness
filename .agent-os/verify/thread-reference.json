@@ -1,6 +1,7 @@
 {
   "revision": "7e935590a054924f9ce4268e4defa0440c9135b8",
   "fixture": "6a281cb5886b6dd514ad3f479d65024e7eaaee32",
+  "gitFloorMarginMs": 150,
   "samples": {
     "launchDom": [
       74.7,

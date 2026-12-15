@@ -33,3 +33,19 @@ test("only parallel timing is advisory and its samples remain mandatory", () => 
   delete slow.parallel;
   assert.throws(() => compare(reference, slow));
 });
+
+test("a Git floor raises a limit only by its own timing plus the margin", () => {
+  const reference = { workspace: Array(20).fill(800) };
+  const run = (harness, git) => compare(reference, { workspace: Array(20).fill(harness) },
+    { workspace: { samples: Array(20).fill(git), margin: 150 } })[0];
+  assert.equal(run(800, 300).outcome, "within");
+  assert.equal(run(801, 300).outcome, "over");
+  assert.equal(run(1100, 950).outcome, "within");
+  assert.equal(run(1101, 950).outcome, "over");
+  assert.equal(run(1101, 950).limitP95, 1100);
+  assert.throws(() => run(800, NaN));
+  assert.throws(() => compare(reference, { workspace: Array(20).fill(800) },
+    { workspace: { samples: Array(19).fill(300), margin: 150 } }));
+  assert.throws(() => compare(reference, { workspace: Array(20).fill(800) },
+    { workspace: { samples: Array(20).fill(300) } }));
+});
