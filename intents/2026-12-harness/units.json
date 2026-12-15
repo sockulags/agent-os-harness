@@ -107,6 +107,7 @@
   ["U109", "Keep typing responsive in long threads"],
   ["U110", "Remember the project map choice"],
   ["U111", "Keep the window responsive during agent activity"],
+  ["U112", "Keep local Rust builds small across worktrees"],
   ["U114", "Inspect web apps and isolated prototypes (#139)"],
   ["U117", "Explore in the composer (#138)"],
   ["U121", "Keep a bounded goal through restart"],

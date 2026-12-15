@@ -1091,6 +1091,12 @@ Keep streaming updates local to the running turn. Reuse unchanged conversation r
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
 
+### U112 Keep local Rust builds small across worktrees
+
+Limit debug information and incremental files for local development and tests. Retain the release profile, keep the target directory isolated, and allow explicit debugging overrides.
+
+Ground truth: compare clean Clippy and test compilation output sizes with the old settings. Verify a repeated unchanged build reuses outputs and run the complete repository checks.
+
 ### U114 Inspect web apps and isolated prototypes (#139)
 
 Open a loopback development server or a stored HTML render beside its thread. Choose a viewport. Interact with the frame or inspect visual regions without activating the page. Edit and send comments together with the target, view identifier and viewport coordinates. Invalidate selections on load, resize or return to interaction. The view identifier tracks a local session, not a source revision. In place live edits are invisible to the sandbox host.
