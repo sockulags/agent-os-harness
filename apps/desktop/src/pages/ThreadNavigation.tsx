@@ -2,7 +2,7 @@ import { read, write } from "./localDraft";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconFold, IconSearch, IconX } from "@tabler/icons-react";
 
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
 
@@ -45,10 +45,10 @@ export function MessageBookmark({ author, at, text }: { author: string; at: stri
   const saved = bookmarks.ids.has(id);
   const label = saved ? "Remove bookmark" : "Bookmark message";
   return (
-    <Button variant="ghost" size="icon-xs" aria-label={label} title={label} aria-pressed={saved}
+    <button type="button" className={buttonVariants({ variant: "ghost", size: "icon-xs" })} data-slot="button" aria-label={label} title={label} aria-pressed={saved}
       data-bookmarked={saved || undefined} onClick={() => bookmarks.toggle(id)}>
       {saved ? <IconBookmarkFilled className="text-teal-700 dark:text-teal-300" /> : <IconBookmark />}
-    </Button>
+    </button>
   );
 }
 

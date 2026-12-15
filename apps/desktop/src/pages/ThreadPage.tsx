@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { ContextMeter } from "./ContextMeter";
+import { ContextMeter as Meter } from "./ContextMeter";
 import { useNightBrief } from "./NightBrief";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
@@ -103,9 +103,10 @@ interface Props {
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
+const ContextMeter = memo(Meter);
 const chip = "font-normal data-popup-open:bg-muted";
 
-function ChoiceMenus({
+const ChoiceMenus = memo(function ChoiceMenus({
   meta,
   choice,
   onChoice,
@@ -195,7 +196,7 @@ function ChoiceMenus({
       </DropdownMenu>}
     </>
   );
-}
+});
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -229,7 +230,6 @@ function ThreadReplies({ children }: { children: ReactNode }) {
   };
   return <Replies.Provider value={{ drafts, update }}>{children}</Replies.Provider>;
 }
-
 
 /**
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.

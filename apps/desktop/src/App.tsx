@@ -232,7 +232,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
 
-
   // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -286,6 +285,82 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload]);
 
+  const thread = useMemo(() => page.kind === "thread" && view && (
+    <RenderContext.Provider value={{
+      thread: view.meta.id,
+      maxHeight: view.renderMaxHeight,
+      src: api.renderSrc,
+      source: api.renderSource,
+      log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
+    }}>
+      <ThreadPage
+        focusComposer={focusThread === page.id}
+        onReview={api.threadReview}
+        onArtifact={api.reviewArtifact}
+        onStartReview={api.startReview && (() => {
+          setError(null);
+          return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
+        })}
+        onPause={api.pauseThread}
+        onResume={api.resumeThread}
+        onUndoBuilder={api.undoBuilder}
+        projectApi={api}
+        key={page.id}
+        view={view}
+        headerInset={shell.customFrame}
+        error={error}
+        choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
+        onChoice={(picked) => {
+          setError(null);
+          api.changeChoice(page.id, picked).then(
+            () => { if (reload.current?.id === page.id) reload.current.load(); },
+            (failure: unknown) => setError(message(failure)),
+          );
+        }}
+        onSend={(text, attachments, other) => {
+          setError(null);
+          const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
+          return sent.then(() => true, (failure: unknown) => {
+            setError(message(failure));
+            return false;
+          });
+        }}
+        onAttach={api.saveAttachment}
+        media={media}
+        onStop={() => api.stopTurn(page.id)}
+        onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
+        onUnqueue={(index) => api.unqueueMessage(page.id, index)}
+        onAnswer={answerCard}
+        agents={choices}
+        playbooks={playbooks}
+        onRerun={() => actions.rerun(page.id)}
+        onSwitchAgent={(provider, model) => {
+          setError(null);
+          (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
+            setError(message(failure)),
+          );
+        }}
+        onDismiss={dismissCard}
+        onStopWorker={(worker) => {
+          setError(null);
+          api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onMessageWorker={(worker, text) => {
+          setError(null);
+          api.messageWorker(page.id, worker, text).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onRestartWorker={(worker, model) => {
+          setError(null);
+          api.restartWorker(page.id, worker, model).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onCompact={() => {
+          setError(null);
+          api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
+        }}
+        onUndoSetting={undoSetting}
+      />
+    </RenderContext.Provider>
+  ), [page, view, api, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
@@ -383,82 +458,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
-        {page.kind === "thread" && view && (
-          <RenderContext.Provider value={{
-            thread: view.meta.id,
-            maxHeight: view.renderMaxHeight,
-            src: api.renderSrc,
-            source: api.renderSource,
-            log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
-          }}>
-          <ThreadPage
-            focusComposer={focusThread === page.id}
-            onReview={api.threadReview}
-            onArtifact={api.reviewArtifact}
-            onStartReview={api.startReview && (() => {
-              setError(null);
-              return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
-            })}
-            onPause={api.pauseThread}
-            onResume={api.resumeThread}
-            onUndoBuilder={api.undoBuilder}
-            projectApi={api}
-            key={page.id}
-            view={view}
-            headerInset={shell.customFrame}
-            error={error}
-            choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
-            onChoice={(picked) => {
-              setError(null);
-              api.changeChoice(page.id, picked).then(
-                () => { if (reload.current?.id === page.id) reload.current.load(); },
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-            onSend={(text, attachments, other) => {
-              setError(null);
-              const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
-              return sent.then(() => true, (failure: unknown) => {
-                setError(message(failure));
-                return false;
-              });
-            }}
-            onAttach={api.saveAttachment}
-            media={media}
-            onStop={() => api.stopTurn(page.id)}
-            onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
-            onUnqueue={(index) => api.unqueueMessage(page.id, index)}
-            onAnswer={answerCard}
-            agents={choices}
-            playbooks={playbooks}
-            onRerun={() => actions.rerun(page.id)}
-            onSwitchAgent={(provider, model) => {
-              setError(null);
-              (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
-                setError(message(failure)),
-              );
-            }}
-            onDismiss={dismissCard}
-            onStopWorker={(worker) => {
-              setError(null);
-              api.stopWorker(page.id, worker).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onMessageWorker={(worker, text) => {
-              setError(null);
-              api.messageWorker(page.id, worker, text).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onRestartWorker={(worker, model) => {
-              setError(null);
-              api.restartWorker(page.id, worker, model).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onCompact={() => {
-              setError(null);
-              api.compactThread(page.id).catch((failure: unknown) => setError(message(failure)));
-            }}
-            onUndoSetting={undoSetting}
-          />
-          </RenderContext.Provider>
-        )}
+        {thread}
       </main>
         </div>
       </div>
