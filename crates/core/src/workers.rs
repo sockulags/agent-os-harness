@@ -116,6 +116,7 @@ struct Entry {
     stop_signal: Arc<Notify>,
     worktree: Option<Worktree>,
     accepted: bool,
+    delivery: Delivery,
     /// Spec 71: what it was asked, so Lucas can run it again on another model.
     task: Task,
     /// Spec 71: Lucas's words for the worker, and what wakes its turn to take them.
@@ -142,7 +143,9 @@ pub(crate) struct TaskGroup {
 }
 
 mod groups;
+mod results;
 mod skip;
+use results::Delivery;
 
 struct Inner {
     hub: Option<crate::run_gate::RunHub>,
@@ -493,8 +496,10 @@ impl Workers {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
-        self.table()
-            .retain(|_, entry| !entry.status.state.finished());
+        self.table().retain(|_, entry| {
+            entry.delivery = Delivery::Untracked;
+            !entry.status.state.finished()
+        });
     }
 
     /// Spec 31 to 33: checks the role and starts the worker in the background.
@@ -604,6 +609,7 @@ impl Workers {
                 stop_signal: Arc::clone(&stop_signal),
                 worktree,
                 accepted: false,
+                delivery: Delivery::Untracked,
                 task: Task {
                     aside: matches!(pick, Selection::Aside),
                     plan_revision,
@@ -1391,6 +1397,7 @@ impl Workers {
         {
             let mut table = self.table();
             if let Some(entry) = table.get_mut(id) {
+                entry.delivery = Delivery::Untracked;
                 if entry.status.state.finished() {
                     let report = entry.status.report.take().unwrap_or_default();
                     entry.status.report = Some(format!("{report}\n\n{note}").trim().to_owned());
@@ -1421,58 +1428,18 @@ impl Workers {
 
     /// The MCP calls of the main agent that work on workers.
     pub async fn call(&self, tool: &str, arguments: &Value) -> Option<ToolOutcome> {
+        self.call_at(tool, arguments, 0).await
+    }
+
+    pub(crate) async fn call_at(
+        &self,
+        tool: &str,
+        arguments: &Value,
+        revision: u64,
+    ) -> Option<ToolOutcome> {
         let outcome = match tool {
-            "delegate" => {
-                let role = arguments["role"].as_str().unwrap_or_default();
-                let brief = arguments["brief"].as_str().unwrap_or_default();
-                let words = |key: &str| {
-                    arguments[key]
-                        .as_str()
-                        .map(str::trim)
-                        .filter(|text| !text.is_empty())
-                        .map(str::to_owned)
-                };
-                let pick = Pick {
-                    provider: words("provider"),
-                    model: words("model"),
-                };
-                match self.delegate_task(role, brief, words("title"), words("group"), pick) {
-                    Ok(status) => ToolOutcome::ok(
-                        json!({
-                            "id": status.id,
-                            "provider": status.provider,
-                            "routingReason": status.routing_reason,
-                            "model": status.model,
-                            "next": "call wait_workers with this id",
-                        })
-                        .to_string(),
-                    ),
-                    Err(reason) => ToolOutcome::refused(reason),
-                }
-            }
-            "wait_workers" => {
-                let ids: Vec<String> = arguments["ids"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect();
-                if ids.is_empty() {
-                    ToolOutcome::refused("give the ids delegate returned")
-                } else {
-                    let answers: Vec<Value> = self
-                        .wait(&ids)
-                        .await
-                        .into_iter()
-                        .map(|answer| match answer {
-                            Ok(status) => serde_json::to_value(status).unwrap_or_default(),
-                            Err(reason) => json!({"error": reason}),
-                        })
-                        .collect();
-                    ToolOutcome::ok(Value::Array(answers).to_string())
-                }
-            }
+            "delegate" => self.delegate_for_lead(arguments, revision),
+            "wait_workers" => self.wait_for_lead(arguments).await,
             "accept_worker" => {
                 let id = arguments["id"].as_str().unwrap_or_default();
                 match self.accept(id) {

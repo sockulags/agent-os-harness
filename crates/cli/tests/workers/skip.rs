@@ -183,6 +183,48 @@ async fn quota_refusal_for_an_aside_keeps_the_main_assignment_active() {
 }
 
 #[tokio::test]
+async fn ordinary_lead_turn_receives_manual_reports_once() {
+    for role in ["reviewer", "reader"] {
+        let world = World::new();
+        let mut deps = world
+            .harness(|settings| {
+                settings.threads.default_trust = harness_contracts::Trust::Standard;
+                settings.roles.reviewer = Some(RoleSetting {
+                    provider: Some("other".into()),
+                    model: None,
+                });
+            })
+            .await;
+        for provider in &mut deps.providers {
+            provider.env.insert(
+                "FAKE_ACP_SCRIPTS".into(),
+                json!([
+                    {"contains":"\"report\":\"unique observation","reply":"say inspected"}
+                ])
+                .to_string(),
+            );
+        }
+        let (mut session, _) =
+            ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
+                .await
+                .unwrap();
+        session.watch_inbox(Arc::default(), || false);
+        let input = [
+            call("begin_stage",json!({"journey":"something-new","stage":"feature","run":"daily","check":"Inspect a file"})),
+            call("delegate",json!({"role":role,"brief":"say unique observation"})),
+        ].join("\n");
+        session.send(&input).await.unwrap();
+        session.send("say next").await.unwrap();
+        let replies = agent_text(&world.entries(&session), None);
+        assert_eq!(
+            replies.iter().filter(|s| s.contains("inspected")).count(),
+            1,
+            "{role}: {replies:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn overnight_lead_receives_builder_changes_without_replaying_user_input() {
     check_overnight_delivery(false).await;
 }
@@ -201,8 +243,7 @@ async fn check_overnight_delivery(waiting: bool) {
         .await;
     deps.providers[0].env.insert(
         "FAKE_ACP_SCRIPTS".into(),
-        json!([{"contains":"New builder results are ready for","reply":"say inspected"}])
-            .to_string(),
+        json!([{"contains":"Delegated results are ready","reply":"say inspected"}]).to_string(),
     );
     let (mut session, _) =
         ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")

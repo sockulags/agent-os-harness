@@ -867,7 +867,8 @@ impl ToolHandler for ThreadTools {
                     ));
                 }
             }
-            match workers.call(&tool, &arguments).await {
+            let revision = hub.plan_revision();
+            match workers.call_at(&tool, &arguments, revision).await {
                 Some(outcome) => {
                     if tool == "delegate" && !outcome.is_error && arguments["role"] == "reviewer" {
                         hub.reviewer_started();
@@ -1168,8 +1169,7 @@ pub struct ThreadSession {
     mcp_session: McpSession,
     live: Live,
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
-    pending_builders: std::collections::BTreeSet<String>,
-    overnight: Option<follow::NightQueue>,
+    inbox: Option<follow::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
     pending: Option<Pending>,
@@ -1586,8 +1586,7 @@ impl ThreadSession {
             mcp_session,
             live: Live::default(),
             events: None,
-            pending_builders: Default::default(),
-            overnight: None,
+            inbox: None,
             receipt: None,
             last_turn: Instant::now(),
             pending: None,
@@ -2194,59 +2193,6 @@ impl ThreadSession {
         };
         self.flush()?;
         self.record(entry)
-    }
-
-    async fn prompt_once(
-        &mut self,
-        text: &str,
-        attachments: &[MediaFile],
-    ) -> Result<acp::PromptResponse, SessionError> {
-        if let Err(reason) = self.workers.check_quota(&self.provider).await {
-            self.save_hold(true)?;
-            return Err(SessionError::Gate(reason));
-        }
-        let (agent, session) = self.agent().await?;
-        if self.hub.on_hold() {
-            return Err(SessionError::Gate("The user paused this thread.".into()));
-        }
-        let recovered = self
-            .recovery
-            .take()
-            .map(|context| format!("{context}\n\n{text}"));
-        let blocks = prompt_blocks(
-            recovered.as_deref().unwrap_or(text),
-            attachments,
-            self.images,
-        );
-        let mut events = self.events.take().expect("a running agent has its events");
-        let mut steering = self
-            .steering
-            .take()
-            .expect("the session keeps its steering");
-        let prompt = agent.prompt_blocks(&session, blocks);
-        tokio::pin!(prompt);
-        let result = 'stream: loop {
-            tokio::select! {
-                biased;
-                Some(event) = events.recv() => if let Err(error) = self.take(event) { break Err(error); },
-                Some(request) = steering.recv() => self.steer_in(&agent, &session, request).await?,
-                response = &mut prompt => {
-                    while let Ok(event) = events.try_recv() {
-                        if let Err(error) = self.take(event) { break 'stream Err(error); }
-                    }
-                    break response.map_err(SessionError::from);
-                }
-            }
-        };
-        self.events = Some(events);
-        self.steering = Some(steering);
-        if self.exploring() && result.is_err() {
-            self.stop_agent().await;
-            lock(&self.thread).forget_session()?;
-            self.mode_handover();
-        }
-        self.flush()?;
-        result
     }
 
     /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
