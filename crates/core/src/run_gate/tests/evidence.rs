@@ -334,4 +334,14 @@ fn an_independent_verdict_tracks_the_named_worktree_and_unit() {
     assert!(ReviewScope::stale(&root, gate.state()));
     gate.reviewer_started();
     assert!(!ReviewScope::stale(&root, gate.state()));
+    let file = other.join("repair.txt");
+    let time = file.metadata().unwrap().modified().unwrap();
+    std::fs::write(&file, "regressed").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    assert!(ReviewScope::stale(&root, gate.state()));
 }
