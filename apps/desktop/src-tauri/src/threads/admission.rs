@@ -193,12 +193,11 @@ impl Threads {
             .filter(|path| path.is_some())
             .count();
         let mut settings = deps.settings.threads.clone();
-        if settings.checkout_workers == 0
-            && concurrent > 1
-            && let Ok(cores) = std::thread::available_parallelism()
-        {
-            settings.checkout_workers = (cores.get() / concurrent).max(1) as u32;
-        }
+        settings.checkout_workers = checkout_workers(
+            settings.checkout_workers,
+            concurrent,
+            std::thread::available_parallelism().map_or(1, usize::from),
+        );
         harness_core::worktree::thread_directory_with_settings(
             &project, &occupied, &deps.home, new_thread, &settings,
         )
@@ -237,4 +236,24 @@ impl Threads {
         }
         Ok(held.into_iter().collect())
     }
+}
+
+fn checkout_workers(configured: u32, concurrent: usize, cores: usize) -> u32 {
+    if configured != 0 || concurrent <= 1 {
+        return configured;
+    }
+    // Dividing a small host can turn every checkout into serial I/O.
+    // Keep Git's automatic mode when a share cannot run in parallel.
+    let share = cores / concurrent;
+    if share > 1 { share as u32 } else { 0 }
+}
+
+#[test]
+fn automatic_checkout_keeps_parallel_io_on_small_hosts() {
+    assert_eq!(checkout_workers(0, 3, 2), 0);
+    assert_eq!(checkout_workers(0, 3, 4), 0);
+    assert_eq!(checkout_workers(0, 3, 16), 5);
+    assert_eq!(checkout_workers(0, 1, 16), 0);
+    assert_eq!(checkout_workers(1, 3, 4), 1);
+    assert_eq!(checkout_workers(8, 3, 4), 8);
 }

@@ -12,7 +12,7 @@ The job fails when either the median or p95 exceeds the corresponding T3 Code va
 | Switch | The shell and thread projections have separate subscriptions. Running local threads stay subscribed across visits. | A single notification invalidates the appropriate list rows and the selected view. The Rust cache keeps sorting, pinning and folding authoritative. An explicit refresh or a failed lookup rebuilds the list. |
 | Long conversation | The client maintains incremental timeline entries and supports paginated projections. | The first render mounts recent entries. The top sentinel loads earlier pages. Search expands the history. Unanswered questions and unseen updates extend the initial page. Rust still reads the ledger and sends the full snapshot. |
 | Send, stop, resume | The command layer dispatches messages and interruptions. A stop has its own pending state. | Follow-ups use the current thread. Stop disables immediately and pauses the thread and its workers. Continue resumes an interrupted conversation. |
-| Three starts | Separate preparations can run concurrently. A workspace hold precedes background work. | Admission reserves slots before releasing the lock. Other starts see those folders. Concurrent automatic checkouts share the host's available cores. Dropping the reservation releases capacity on errors. |
+| Three starts | Separate preparations can run concurrently. A workspace hold precedes background work. | Admission reserves slots before releasing the lock. Other starts see those folders. Concurrent checkouts share the available cores when each share supports parallel checkout. Otherwise Git keeps its automatic setting. Dropping the reservation releases capacity on errors. |
 
 Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. The original workspace and parallel checks start cold. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
 
@@ -32,7 +32,7 @@ For validation on a standard Git for Windows installation, Harness can launch th
 
 ## Reproduce
 
-Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job prepares Playwright under the runner's temporary directory. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
+Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job places Playwright, the fixture and the test worktrees in the runner's temporary directory on the checkout volume. The report includes operating system, available parallelism and tooling versions. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
 
 ```powershell
 pnpm --dir apps/desktop build

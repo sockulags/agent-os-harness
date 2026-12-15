@@ -66,6 +66,9 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
+          # Keep the fixture and all Rust test worktrees on the checkout volume.
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
           node .agent-os/verify/thread-performance.mjs
       - name: Keep thread timings
         if: always() && runner.os == 'Windows'

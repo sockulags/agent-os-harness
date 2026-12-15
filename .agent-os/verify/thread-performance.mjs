@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { availableParallelism, release, tmpdir } from "node:os";
 import { measure } from "./thread-browser.mjs";
 import { compare, summary } from "./thread-limits.mjs";
 
@@ -38,6 +38,10 @@ console.log("Before send", summary(preparation), "Including preparation", summar
 await mkdir("target", { recursive: true });
 await writeFile("target/thread-performance.json", JSON.stringify({
   revision: run("git", ["rev-parse", "HEAD"]).trim(), dirty: !!run("git", ["status", "--porcelain"]).trim(),
+  environment: {
+    os: process.platform, release: release(), parallelism: availableParallelism(),
+    git: run("git", ["--version"]).trim(), rust: run("rustc", ["--version"]).trim(), node: process.version,
+  },
   reference: reference.revision, samples, results, preparation, combined,
 }, null, 2));
 console.table(results.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
