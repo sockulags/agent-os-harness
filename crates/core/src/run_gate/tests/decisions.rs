@@ -286,7 +286,19 @@ fn bounded_goal_requires_every_current_criterion_after_restart() {
         .unwrap()
         .set_modified(std::time::UNIX_EPOCH)
         .unwrap();
-    std::fs::write(folder.join("new.txt"), "exported").unwrap();
+    // Keep the new artifacts after the decision even on coarse filesystem clocks.
+    let changed = UNIX_EPOCH + std::time::Duration::from_millis(decision.at_ms);
+    let write = |name: &str, content: &str, seconds| {
+        let path = folder.join(name);
+        std::fs::write(&path, content).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(changed + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    write("new.txt", "exported", 1);
     let save = |second: &str, verdict: &str, path: &str| {
         let data = json!({
             "decisionRevision":1,"acceptance":"Bounded goal: Demo | opens | exports",
@@ -296,12 +308,23 @@ fn bounded_goal_requires_every_current_criterion_after_restart() {
             ],
             "review":{"mode":"independent","result":"checked the exported file"}
         });
-        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
-        std::fs::write(folder.join("summary.md"), "## Demo\n\nDecision revision: 1\nAcceptance check: Bounded goal: Demo | opens | exports").unwrap();
+        write("evidence.json", &data.to_string(), 2);
+        write(
+            "summary.md",
+            "## Demo\n\nDecision revision: 1\nAcceptance check: Bounded goal: Demo | opens | exports",
+            3,
+        );
     };
     save("exports", "VERIFIED", "new.txt");
-    assert!(!gate.end_run().allowed);
-    assert!(gate.state.blocked.as_ref().unwrap().needs_review);
+    let pending = gate.end_run();
+    assert!(!pending.allowed);
+    assert!(
+        gate.state
+            .blocked
+            .as_ref()
+            .is_some_and(|block| block.needs_review),
+        "{pending:?}"
+    );
     gate.reviewer_started();
     gate.state.reviewer_completed = Some(true);
     save("saves", "VERIFIED", "new.txt");
