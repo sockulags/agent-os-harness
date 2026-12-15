@@ -1525,19 +1525,15 @@ impl Notice {
         let mut toast = Toast::new(&app.config().identifier)
             .title(&self.title)
             .text1(&self.body);
-        if let Some((card, options)) = &self.card {
-            for option in options {
-                toast = toast.add_button(option, &format!("{card}\u{1f}{option}"));
+        if let Some((_, options)) = &self.card {
+            for (index, option) in options.iter().enumerate() {
+                toast = toast.add_button(option, &toast::action(index));
             }
         }
         let app = app.clone();
         let thread = self.thread.clone();
         let toast = toast.on_activated(move |action| {
-            match action.and_then(|action| {
-                action
-                    .split_once('\u{1f}')
-                    .map(|(card, option)| (card.to_owned(), option.to_owned()))
-            }) {
+            match toast::answer(self.card.as_ref(), action.as_deref()) {
                 Some((card, option)) => answer_from_notice(&app, thread.clone(), card, option),
                 None => open_from_notice(&app, &thread),
             }
@@ -1613,6 +1609,8 @@ fn stalled_notice(app: &AppHandle, view: &ThreadView) {
 
 mod install;
 mod night;
+#[cfg(any(windows, test))]
+mod toast;
 pub use install::install;
 
 #[cfg(test)]
