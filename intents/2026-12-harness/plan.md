@@ -1140,3 +1140,9 @@ Ground truth: wait for the connection before stopping the supervisor. Require EO
 Give the lead one follow up for unfinished corrections. Review the checkout named in the independent review check. Keep manual recovery when work stalls or a blocker needs a decision.
 
 Ground truth: deliver findings without a user message, finish a correction on the next turn and request a fresh verdict. Change a linked checkout while the project stays unchanged. Reject the old verdict and stop on repeated unchanged evidence.
+
+### U132 Show approval actions in Windows notifications
+
+Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
+
+Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
