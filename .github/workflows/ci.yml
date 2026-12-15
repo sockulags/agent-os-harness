@@ -85,7 +85,8 @@ jobs:
 
   thread-performance:
     needs: checks
-    runs-on: windows-latest
+    # Keep a fixed Windows image for the timing environment across toolchain migrations.
+    runs-on: windows-2022
     permissions:
       contents: read
     steps:
@@ -119,6 +120,8 @@ jobs:
               $build.sha256 -ne (Get-FileHash $bin -Algorithm SHA256).Hash -or !$build.rust) {
             throw 'Desktop test binary does not match the build'
           }
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
+          Get-Volume -DriveLetter ($env:RUNNER_TEMP[0]) | Select-Object DriveLetter, FileSystem, SizeRemaining
           $env:HARNESS_TEST_RUSTC = $build.rust
           node .agent-os/verify/thread-performance.mjs $bin
       - name: Keep thread timings

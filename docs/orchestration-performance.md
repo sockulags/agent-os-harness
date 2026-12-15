@@ -51,7 +51,7 @@ For validation on a standard Git for Windows installation, Harness can launch th
 
 ## Reproduce
 
-Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job hands its desktop test executable to a separate Windows runner in the same workflow. The comparison uses that executable for both ignored tests, with the same filters and flags as the local Cargo command. The new runner uses its checkout volume for all temporary projects. This separates timing from compilation and cache writes. The report includes operating system, available parallelism and tooling versions. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
+Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The windows-latest job hands its desktop test executable to a separate windows-2022 runner in the same workflow. The timing job pins the OS generation and logs the CPU and volume. Hosted hardware can still vary. The comparison uses that executable for both ignored tests, with the same filters and flags as the local Cargo command. The new runner uses its checkout volume for all temporary projects. This separates timing from compilation and cache writes. The report includes operating system, available parallelism and tooling versions. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.
 
 ```powershell
 pnpm --dir apps/desktop build
