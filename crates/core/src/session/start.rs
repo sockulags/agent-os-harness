@@ -56,10 +56,12 @@ impl ThreadSession {
         title_from: &str,
         picked: ThreadChoice,
     ) -> Result<Self, SessionError> {
+        let t = std::time::Instant::now();
         let checked = project
             .as_deref()
             .filter(|path| requested.is_some_and(|source| source != *path))
             .and_then(crate::worktree::CheckedCheckout::fresh_baseline);
+        crate::phase("start.fresh_baseline", t);
         Self::create_inner(deps, provider, project, title_from, picked, None, checked)
     }
 
@@ -72,6 +74,7 @@ impl ThreadSession {
         prepared: Option<crate::worktree::PreparedCheckout>,
         checked: Option<crate::worktree::CheckedCheckout>,
     ) -> Result<Self, SessionError> {
+        let mut t = std::time::Instant::now();
         let mut unpublished = Unpublished(prepared);
         let trust = picked.trust;
         if let Some(copy) = &checked {
@@ -81,7 +84,9 @@ impl ThreadSession {
             deps.settings = crate::settings::for_project(&deps.settings, project)
                 .map_err(SessionError::Settings)?;
         }
+        t = crate::phase("start.settings", t);
         let work_skill = deps.work_skill()?;
+        t = crate::phase("start.work_skill", t);
         let definition = deps.provider(provider)?;
         let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
             .pop()
@@ -93,6 +98,7 @@ impl ThreadSession {
             });
         }
         explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
+        t = crate::phase("start.mode", t);
         let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
         let title: String = title_from
             .lines()
@@ -105,6 +111,7 @@ impl ThreadSession {
         let thread =
             deps.store()
                 .create_with_choice(&title, provider, project_text.as_deref(), picked)?;
+        t = crate::phase("start.store_create", t);
         unpublished.0 = None;
         let id = thread.meta().id.clone();
         let cwd = match project {
@@ -133,7 +140,9 @@ impl ThreadSession {
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
+        t = crate::phase("start.gate", t);
         let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
+        crate::phase("start.assemble", t);
         session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
         Ok(session)
     }

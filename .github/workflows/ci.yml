@@ -123,6 +123,7 @@ jobs:
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
           Get-Volume -DriveLetter ($env:RUNNER_TEMP[0]) | Select-Object DriveLetter, FileSystem, SizeRemaining
           $env:HARNESS_TEST_RUSTC = $build.rust
+          $env:HARNESS_PHASES = "1"
           node .agent-os/verify/thread-performance.mjs $bin
       - name: Keep thread timings
         if: always()

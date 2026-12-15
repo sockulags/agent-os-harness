@@ -31,3 +31,11 @@ pub mod versions;
 pub mod view;
 pub mod workers;
 pub mod worktree;
+
+#[doc(hidden)]
+pub fn phase(label: &str, since: std::time::Instant) -> std::time::Instant {
+    if std::env::var_os("HARNESS_PHASES").is_some() {
+        eprintln!("PHASE {label} {:.1}", since.elapsed().as_secs_f64() * 1000.);
+    }
+    std::time::Instant::now()
+}

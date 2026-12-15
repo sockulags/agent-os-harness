@@ -43,11 +43,15 @@ impl Threads {
         message: String,
         choice: ThreadChoice,
     ) -> Result<(ThreadSession, String, Slot), String> {
+        let t = std::time::Instant::now();
         let mut slot = self.reserve_start(project).await?;
+        let t = harness_core::phase("adm.reserve", t);
         if let Some(project) = slot.directory.as_deref() {
             self.wait_for_draft(project).await;
         }
+        let t = harness_core::phase("adm.wait_draft", t);
         tokio::task::spawn_blocking(move || {
+            let t = harness_core::phase("adm.spawn_blocking", t);
             let owner = &slot.owner;
             let occupied = std::mem::take(&mut slot.occupied);
             if let Some(source) = slot.directory.as_deref()
@@ -70,6 +74,7 @@ impl Threads {
                 occupied,
                 true,
             )?;
+            let t = harness_core::phase("adm.checkout", t);
             let mut session = ThreadSession::after_checkout(
                 owner.deps(),
                 &provider,
@@ -79,7 +84,9 @@ impl Threads {
                 choice,
             )
             .map_err(|error| error.to_string())?;
+            let t = harness_core::phase("adm.session", t);
             session.own_thread().map_err(|error| error.to_string())?;
+            harness_core::phase("adm.own", t);
             Ok((session, message, slot))
         })
         .await
@@ -187,9 +194,11 @@ impl Threads {
         // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
         // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
         // older threads may already share one folder.
+        let t = std::time::Instant::now();
         if new_thread && !directories.contains(&project) {
             directories.extend(self.held_directories(&project)?);
         }
+        harness_core::phase("adm.held", t);
         let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
         let concurrent = self
             .preparing

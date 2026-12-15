@@ -158,8 +158,11 @@ async fn time_launches(width: usize, warm: bool) {
                     )
                     .await
                     .unwrap();
+                let t = std::time::Instant::now();
                 let _guard = owner.admission.lock().await;
-                owner.adopt(session).await.directory.clone()
+                let directory = owner.adopt(session).await.directory.clone();
+                harness_core::phase("adopt", t);
+                directory
             });
         }
         let mut copies = std::collections::HashSet::new();
