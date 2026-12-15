@@ -1,7 +1,7 @@
 //! Bind Git review to the report accepted by the host. A clean beta stamp alone
 //! cannot detect someone replacing a recording after the report was accepted.
 use crate::review::read_evidence;
-use crate::run_gate::EVIDENCE;
+use crate::run_gate::evidence_dir;
 use harness_contracts::{LocalVerification, MediaFile, MediaKind, RunState};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -20,7 +20,7 @@ fn recording(project: &Path, run: &str, name: &str, digest: &mut Sha256) -> Opti
     let path = project
         .canonicalize()
         .ok()?
-        .join(EVIDENCE)
+        .join(evidence_dir(project))
         .join(run)
         .join(name);
     if path.canonicalize().ok()? != path || !path.is_file() {
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn only_the_accepted_commit_and_original_file_match() {
         let home = tempfile::tempdir().unwrap();
-        let dir = home.path().join(EVIDENCE).join("demo");
+        let dir = home.path().join(crate::run_gate::EVIDENCE).join("demo");
         std::fs::create_dir_all(&dir).unwrap();
         let sha = "a".repeat(40);
         let mut state = RunState {

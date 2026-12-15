@@ -109,5 +109,6 @@
   ["U111", "Keep the window responsive during agent activity"],
   ["U117", "Explore in the composer (#138)"],
   ["U125", "Keep approval actions reachable beside Latest"],
+  ["U126", "Verify reports against the linked thread checkout"],
   ["U128", "Verify that stopping an agent stops its child"]
 ]

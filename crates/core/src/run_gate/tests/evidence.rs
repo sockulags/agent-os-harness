@@ -65,6 +65,10 @@ fn direct_changes_need_evidence_at_both_automatic_trust_levels() {
             gate.check_change(&[dir.path().join("src.txt")], "edit")
                 .allowed
         );
+        // Compare file times on the same clock even on coarse Linux filesystems.
+        let source = dir.path().join("src.txt");
+        std::fs::write(&source, "change").unwrap();
+        gate.state.last_change_ms = Some(mtime_ms(&source).unwrap());
         assert!(matches!(gate.turn_ended().0, TurnCheck::FollowUp(_)));
         let begin = |check: Option<&str>| BeginArgs {
             journey: Some("something-new".into()),
@@ -186,4 +190,73 @@ fn missing_checkout_history_does_not_confirm_evidence() {
     .unwrap();
     let tree = snapshot(root).unwrap();
     assert!(check_snapshot(&tree, tree.commit.as_deref(), "clean checkout").is_err());
+}
+
+#[test]
+fn linked_reports_require_the_thread_checkout_and_its_current_stamp() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path();
+    git(main, &["init", "-q"]).unwrap();
+    std::fs::write(main.join("file"), "first").unwrap();
+    git(main, &["add", "file"]).unwrap();
+    git(
+        main,
+        &[
+            "-c",
+            "user.name=Harness",
+            "-c",
+            "user.email=harness@localhost",
+            "commit",
+            "-qm",
+            "base",
+        ],
+    )
+    .unwrap();
+    git(main, &["worktree", "add", "--detach", "linked tree"]).unwrap();
+    let project = main.join("linked tree");
+    let mut gate = gate(&project);
+    gate.set_trust(Trust::Full);
+    assert!(
+        gate.begin_stage(BeginArgs {
+            journey: Some("something-new".into()),
+            stage: Some("feature".into()),
+            run: Some("revision".into()),
+            ..Default::default()
+        })
+        .allowed
+    );
+    let folder = gate.folder("revision");
+    assert!(folder.starts_with(real(&project).join(".harness/evidence")));
+    assert!(!main.join(EVIDENCE).exists());
+    std::fs::write(project.join("file"), "second").unwrap();
+    let instructions = gate.status();
+    assert!(
+        instructions.contains(&folder.display().to_string()),
+        "{instructions}"
+    );
+    assert!(instructions.contains("\"code\""), "{instructions}");
+    let head = git(&project, &["rev-parse", "HEAD"]).unwrap();
+    let stamp = beta_stamp(&project, Some(head.trim())).unwrap();
+    let save = |code: &Path, stamp: &str| {
+        let data = json!({
+            "code": code,
+            "claims": [{"claim":"updated","check":"inspect file","verdict":"VERIFIED",
+                "treatment":{"text":"actual.txt"}}],
+            "review":{"mode":"self","result":"checked neighboring files"}
+        });
+        std::fs::write(folder.join("actual.txt"), "second").unwrap();
+        std::fs::write(folder.join("evidence.json"), data.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), format!("Result\n{stamp}\n")).unwrap();
+    };
+    let marker = format!("<!-- agent-os-evidence: {stamp} -->");
+    save(main, &marker);
+    assert!(!gate.end_run().allowed);
+    save(&project, "");
+    assert!(!gate.end_run().allowed);
+    std::fs::write(project.join("file"), "third").unwrap();
+    save(&project, &marker);
+    assert!(!gate.end_run().allowed);
+    let current = beta_stamp(&project, Some(head.trim())).unwrap();
+    save(&project, &format!("<!-- agent-os-evidence: {current} -->"));
+    assert!(gate.end_run().allowed);
 }
