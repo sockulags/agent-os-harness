@@ -3,11 +3,11 @@
 
 /** The composer: the most raised part, a light top edge, a hairline and a soft shadow. */
 export const RAISED =
-  "bg-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_8px_24px_-12px_rgb(0_0_0/0.2)] backdrop-blur-xl dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_0_0_1px_rgb(255_255_255/0.06)]";
+  "bg-white/70 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_8px_24px_-12px_rgb(0_0_0/0.2)] dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.1),0_0_0_1px_rgb(255_255_255/0.06)]";
 
 /** Panels: the work card, and the tables and forms on the app's own pages. */
 export const PANEL =
-  "bg-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.06),0_6px_20px_-10px_rgb(0_0_0/0.2)] ring-0 backdrop-blur-xl dark:bg-white/[0.05] dark:ring-0 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06)]";
+  "bg-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.06),0_6px_20px_-10px_rgb(0_0_0/0.2)] ring-0 dark:bg-white/[0.05] dark:ring-0 dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.06)]";
 
 /** A chosen item, such as the open thread or the picked project: a faint top-down tone. */
 export const SELECTED =

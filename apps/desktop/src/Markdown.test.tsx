@@ -98,3 +98,12 @@ it("renders even when a nested Markdown tree cannot be cloned", () => {
     clone.mockRestore();
   }
 });
+
+it("code still being written stays plain until the reply is complete", async () => {
+  const { highlight } = await import("./components/highlight");
+  await highlight("", "rust");
+  const { container } = render(<Markdown live text={"```rust\nfn main() {}\n"} />);
+  await act(async () => { await import("./components/highlight"); });
+  expect(container.querySelector("pre")?.textContent).toBe("fn main() {}");
+  expect(container.querySelector("pre span")).toBeNull();
+});

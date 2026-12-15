@@ -517,24 +517,11 @@ impl Default for MediaSettings {
 mod threads;
 pub use threads::{FollowUp, ThreadsSettings};
 
-/// The `window` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct WindowSettings {
-    /// Spec 62: the see-through glass window on Windows 11. Off, the window is solid.
-    #[serde(default = "default_true")]
-    pub glass: bool,
-}
+mod window;
+pub use window::{WindowMaterial, WindowSettings};
 
 fn default_true() -> bool {
     true
-}
-
-impl Default for WindowSettings {
-    fn default() -> Self {
-        Self { glass: true }
-    }
 }
 
 /// A value an agent offers for a model or a thought level, from its `session/new` config
