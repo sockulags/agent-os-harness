@@ -817,9 +817,6 @@ export function ThreadPage({
                   <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">
                     {block.reason}
                   </p>
-                  {reviewed && !held && (
-                    <p className="mt-2 text-xs text-muted-foreground">Continuing asks the agent to fix P1 and P2 findings and report P3 only.</p>
-                  )}
                   <div className="mt-3 flex flex-wrap items-center gap-3 empty:hidden">
                     {block.needsReview && !reviewing && !held && onStartReview && (
                       <Button size="sm" variant={reviewed ? "outline" : "default"} disabled={startingReview} onClick={() => {
@@ -827,11 +824,6 @@ export function ThreadPage({
                         void onStartReview().finally(() => setStartingReview(false));
                       }}>
                         {reviewed ? "Review again" : "Start review"}
-                      </Button>
-                    )}
-                    {reviewed && !held && (
-                      <Button size="sm" onClick={() => onSend("Fix all P1 and P2 findings, report P3 only, then refresh the evidence and continue.", [])}>
-                        Continue with findings
                       </Button>
                     )}
                     {block.pullRequest && (

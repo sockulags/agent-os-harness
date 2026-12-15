@@ -111,5 +111,6 @@
   ["U125", "Keep approval actions reachable beside Latest"],
   ["U126", "Verify reports against the linked thread checkout"],
   ["U127", "Deliver delegated results to the lead"],
-  ["U128", "Verify that stopping an agent stops its child"]
+  ["U128", "Verify that stopping an agent stops its child"],
+  ["U129", "Continue corrections after review"]
 ]
