@@ -1089,3 +1089,9 @@ Ground truth: exercise streaming, nested history changes, bursts, cancellation a
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
+
+### U128 Verify that stopping an agent stops its child
+
+Have the fake agent's child connect to a loopback listener and hold the connection open.
+
+Ground truth: wait for the connection before stopping the supervisor. Require EOF within the read timeout. A surviving child keeps the socket open and fails the test.
