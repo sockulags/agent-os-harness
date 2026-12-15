@@ -1660,7 +1660,7 @@ impl ThreadSession {
             self.hub.decision_context()
         );
         let brief = format!(
-            "Follow tools/check.md. Independently review HEAD {head} and the working diff in {checkout}. Inspect that exact worktree even if your session started elsewhere. If unavailable, report the blocker without a verdict. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
+            "Follow tools/check.md. Independently review HEAD {head} and the working diff in {checkout}. Inspect that exact worktree even if your session started elsewhere. If unavailable, report the blocker without a verdict. {target} Give a verdict only for the current unit. End with APPROVED, CHANGES_REQUESTED or BLOCKED on its own line. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
             self.cwd.join(evidence_dir(&self.cwd)).display()
         );
         let worker = self.workers.delegate("reviewer", &brief)?;
@@ -1835,7 +1835,7 @@ impl ThreadSession {
                     "No required fixes remain in this review. Report any P3 findings as information only. Do not edit for P3, ask for approval, or request another review for P3. Update stale review claims and continue the run."
                 }
                 crate::review::ReviewAction::Unclassified => {
-                    "Evaluate the findings before updating the evidence. Report P3 only."
+                    "The review supplied no usable verdict. Resolve the blocker and request a fresh verdict before closing the run."
                 }
             };
             prompt = format!(

@@ -21,6 +21,44 @@ pub(super) fn other_block(project: &Path, state: &RunState) -> Option<RunBlock> 
         .find_map(|(i, claim)| obstacle(claim, i + 1).filter(|block| !block.needs_review))
 }
 
+fn review_contents(project: &Path) -> Result<String, String> {
+    let invalid = "Cannot read the files under review.";
+    let top = git(project, &["rev-parse", "--show-toplevel"]).ok_or(invalid)?;
+    let mut digest = Sha256::new();
+    for file in changed_files(Path::new(top.trim_end())).ok_or(invalid)? {
+        let path = file.as_os_str().as_encoded_bytes();
+        digest.update(path.len().to_le_bytes());
+        digest.update(path);
+        match file.symlink_metadata() {
+            Ok(meta) if meta.is_file() => {
+                use std::io::BufRead;
+                let file = std::fs::File::open(&file).map_err(|_| invalid)?;
+                let mut input = std::io::BufReader::new(file);
+                let mut content = Sha256::new();
+                loop {
+                    let bytes = input.fill_buf().map_err(|_| invalid)?;
+                    let len = bytes.len();
+                    if len == 0 {
+                        break;
+                    }
+                    content.update(bytes);
+                    input.consume(len);
+                }
+                digest.update(b"file");
+                digest.update(content.finalize());
+            }
+            Ok(meta) if meta.is_symlink() => {
+                let target = file.read_link().map_err(|_| invalid)?;
+                digest.update(b"link");
+                digest.update(Sha256::digest(target.as_os_str().as_encoded_bytes()));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => digest.update(b"deleted"),
+            _ => return Err(invalid.into()),
+        }
+    }
+    Ok(URL_SAFE_NO_PAD.encode(digest.finalize()))
+}
+
 impl ReviewScope {
     pub(crate) fn read(project: &Path, state: &RunState) -> Result<Self, String> {
         let claims = claims(project, state).unwrap_or_default();
@@ -67,14 +105,22 @@ impl ReviewScope {
                 checkout = Some(target);
             }
         }
+        let contents = local
+            .as_ref()
+            .map(|_| review_contents(project))
+            .transpose()?;
         let local = local.or_else(|| state.last_change_ms.map(|ms| format!("edit-{ms}")));
         let external = match &checkout {
-            Some(path) => Some(tree_stamp(path).ok_or("Cannot read the review worktree.")?),
+            Some(path) => Some((
+                tree_stamp(path).ok_or("Cannot read the review worktree.")?,
+                review_contents(path)?,
+            )),
             None => None,
         };
         // Verdict, missing reason and treatment change when the lead records the result.
         let key = serde_json::to_vec(&(
             local,
+            contents,
             external,
             state.plan_revision,
             &state.acceptance,
@@ -116,6 +162,42 @@ impl RunGate {
 }
 
 impl RunHub {
+    pub(crate) fn record_review(&self, id: &str, report: &str) {
+        let mut gate = self.0.lock();
+        gate.state.reviewer_started = true;
+        gate.state.review_worker = Some(id.to_owned());
+        let action = crate::review::action(report);
+        gate.state.reviewer_completed = Some(action != crate::review::ReviewAction::Unclassified);
+        gate.state.review_requires_changes = Some(action == crate::review::ReviewAction::Fix);
+    }
+
+    pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
+        let current = self.state();
+        if !current.reviewer_started {
+            return;
+        }
+        let workers = workers.all();
+        let reviewers = workers.iter().filter(|w| {
+            w.role == harness_contracts::Role::Reviewer
+                && current.review_worker.as_ref().is_none_or(|id| id == &w.id)
+        });
+        let running = reviewers.clone().any(|w| !w.state.finished());
+        if let Some(last) =
+            reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
+        {
+            if !running
+                && last.state == harness_contracts::WorkerState::Done
+                && let Some(report) = last.report.as_deref().filter(|s| !s.trim().is_empty())
+            {
+                self.record_review(&last.id, report);
+            } else {
+                let mut gate = self.0.lock();
+                gate.state.review_worker = Some(last.id.clone());
+                gate.state.reviewer_completed = Some(false);
+            }
+        }
+    }
+
     pub(crate) fn review_ready(&self) -> bool {
         let gate = self.0.lock();
         let state = &gate.state;

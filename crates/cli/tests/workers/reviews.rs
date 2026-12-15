@@ -222,3 +222,182 @@ async fn review_fixes_stop_after_the_configured_rounds_and_wait_for_lucas() {
     assert!(stopped);
     session.close().await;
 }
+
+#[tokio::test]
+async fn an_unclassified_review_cannot_end_a_run_with_verified_claims() {
+    for verdict in ["BLOCKED", "INCONCLUSIVE", "No result yet"] {
+        let world = World::new();
+        let mut deps = world
+            .harness(|settings| {
+                settings.roles.reviewer = Some(RoleSetting {
+                    provider: Some("other".into()),
+                    model: None,
+                });
+            })
+            .await;
+        deps.providers[1].env.insert(
+            "FAKE_ACP_SCRIPTS".into(),
+            json!([
+                {"contains":"Independently review HEAD","reply":format!("say {verdict}")}
+            ])
+            .to_string(),
+        );
+        let begin = call(
+            "begin_stage",
+            json!({
+                "journey":"something-new","stage":"feature","run":"sync","check":"Save and reload"
+            }),
+        );
+        let (mut session, _) =
+            ThreadSession::start(deps, "fake", Some(world.project.clone()), &begin)
+                .await
+                .unwrap();
+        std::fs::write(world.project.join("README.md"), "changed").unwrap();
+        let folder = world.project.join(".agent-os/evidence/sync");
+        std::fs::write(folder.join("result.txt"), "passed").unwrap();
+        let report = json!({
+            "claims":[{"claim":"Independent review of the save path","check":"save and reload","verdict":"VERIFIED","treatment":{"text":"result.txt"}}],
+            "review":{"mode":"independent","result":"reported as approved"}
+        });
+        std::fs::write(folder.join("evidence.json"), report.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "verified").unwrap();
+        let end = call("end_run", json!({}));
+        session.send(&end).await.unwrap();
+        session
+            .follow_reviews(&std::sync::atomic::AtomicBool::new(false))
+            .await;
+        assert_eq!(
+            session.view().unwrap().workers[0].report.as_deref(),
+            Some(verdict)
+        );
+        session.send(&end).await.unwrap();
+        let view = session.view().unwrap();
+        assert_eq!(
+            view.run.phase,
+            harness_contracts::RunPhase::Begun,
+            "{verdict}"
+        );
+        assert_ne!(view.run.reviewer_completed, Some(true));
+        if verdict == "BLOCKED" {
+            let other = session
+                .workers()
+                .delegate("reviewer", "say APPROVED")
+                .unwrap();
+            let report = session.workers().wait(&[other.id]).await.remove(0).unwrap();
+            assert_eq!(report.report.as_deref(), Some("APPROVED"));
+            session.send(&end).await.unwrap();
+            let run = session.view().unwrap().run;
+            assert_eq!(run.review_worker.as_deref(), Some("w1"));
+            assert_eq!(run.phase, harness_contracts::RunPhase::Begun);
+        }
+        session.close().await;
+    }
+}
+
+#[tokio::test]
+async fn blocked_review_starts_once_and_survives_restart_without_approval() {
+    let world = World::new();
+    let mut deps = world
+        .harness(|settings| {
+            settings.roles.reviewer = Some(RoleSetting {
+                provider: Some("other".into()),
+                model: None,
+            });
+        })
+        .await;
+    deps.providers[1].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        json!([
+            {"contains":"Versions survive restart","reply":"say APPROVED"}
+        ])
+        .to_string(),
+    );
+    let script = call(
+        "begin_stage",
+        json!({"journey":"something-new","stage":"feature","run":"sync","check":"Versions survive restart"}),
+    );
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
+            .await
+            .unwrap();
+    let id = session.id();
+    let folder = world.project.join(".agent-os/evidence/sync");
+    std::fs::write(world.project.join("README.md"), "changed").unwrap();
+    let mut report = json!({
+        "claims":[{"claim":"Independent review has approved the versions","check":"check review",
+        "verdict":"INCONCLUSIVE","missing":"No review yet","treatment":{"text":"review.txt"}}],
+        "review":{"mode":"self","result":"checked locally"}
+    });
+    let save = |report: &Value| {
+        std::fs::write(folder.join("review.txt"), "observations").unwrap();
+        std::fs::write(folder.join("evidence.json"), report.to_string()).unwrap();
+        std::fs::write(folder.join("summary.md"), "Version check").unwrap();
+    };
+    save(&report);
+    let message = format!(
+        "{}\nsay https://github.com/example/project/pull/106",
+        call("end_run", json!({}))
+    );
+    let outcome = session.send(&message).await.unwrap();
+    assert!(
+        outcome
+            .missing
+            .as_deref()
+            .is_some_and(|text| text.contains("No review yet")),
+        "{:?}",
+        outcome.missing
+    );
+    let status = session
+        .workers()
+        .wait(&["w1".into()])
+        .await
+        .remove(0)
+        .unwrap();
+    assert_eq!(status.role, Role::Reviewer);
+    assert_eq!(status.provider, "other");
+    assert_eq!(status.state, WorkerState::Done);
+    assert_eq!(status.report.as_deref(), Some("APPROVED"));
+    let entries = world.entries(&session);
+    assert!(!entries.iter().any(|e| matches!(
+        e.event,
+        ThreadEvent::RunEnded { .. }
+            | ThreadEvent::Gate {
+                decision: Decision::Refused,
+                ..
+            }
+    )));
+    assert_eq!(
+        harness_core::sidebar::row(session.view().unwrap().meta, &entries, 0, false, "").status,
+        harness_contracts::ThreadStatus::Blocked
+    );
+    session.close().await;
+
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
+    let view = session.view().unwrap();
+    let block = view.run.blocked.unwrap();
+    assert_eq!(
+        block.pull_request.as_deref(),
+        Some("https://github.com/example/project/pull/106")
+    );
+    assert_eq!(block.review_state, Some(WorkerState::Done));
+    assert_ne!(view.run.phase, harness_contracts::RunPhase::Ended);
+    assert!(
+        session
+            .send("say read findings")
+            .await
+            .unwrap()
+            .missing
+            .is_some()
+    );
+    assert!(session.workers().all().is_empty());
+    report["claims"][0]["verdict"] = json!("VERIFIED");
+    report["review"] = json!({"mode":"independent","result":"checked the restart path"});
+    save(&report);
+    let outcome = session.send(&call("end_run", json!({}))).await.unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(
+        session.view().unwrap().run.phase,
+        harness_contracts::RunPhase::Ended
+    );
+    session.close().await;
+}

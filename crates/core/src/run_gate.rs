@@ -1390,40 +1390,6 @@ impl RunHub {
         self.0.lock().state.delivered_review = Some(id.to_owned());
     }
 
-    pub(crate) fn record_review(&self, id: &str, report: &str) {
-        let mut gate = self.0.lock();
-        gate.state.reviewer_started = true;
-        gate.state.review_worker = Some(id.to_owned());
-        gate.state.reviewer_completed = Some(true);
-        gate.state.review_requires_changes =
-            Some(crate::review::action(report) == crate::review::ReviewAction::Fix);
-    }
-
-    pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
-        if !self.0.lock().state.reviewer_started {
-            return;
-        }
-        let workers = workers.all();
-        let reviewers = workers
-            .iter()
-            .filter(|w| w.role == harness_contracts::Role::Reviewer);
-        let running = reviewers.clone().any(|w| !w.state.finished());
-        if let Some(last) =
-            reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
-        {
-            if !running
-                && last.state == harness_contracts::WorkerState::Done
-                && let Some(report) = last.report.as_deref().filter(|s| !s.trim().is_empty())
-            {
-                self.record_review(&last.id, report);
-            } else {
-                let mut gate = self.0.lock();
-                gate.state.review_worker = Some(last.id.clone());
-                gate.state.reviewer_completed = Some(false);
-            }
-        }
-    }
-
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.
     pub fn plan_refusal(&self, role: &str) -> Option<&'static str> {
         self.plan_approval().for_role(role).err()

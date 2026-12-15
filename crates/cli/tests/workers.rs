@@ -1379,107 +1379,6 @@ async fn reopened_review_excludes_the_provider_that_started_a_reassigned_builder
 mod reviews;
 
 #[tokio::test]
-async fn blocked_review_starts_once_and_survives_restart_without_approval() {
-    let world = World::new();
-    let deps = world
-        .harness(|settings| {
-            settings.roles.reviewer = Some(RoleSetting {
-                provider: Some("other".into()),
-                model: None,
-            });
-        })
-        .await;
-    let script = call(
-        "begin_stage",
-        json!({"journey":"something-new","stage":"feature","run":"sync","check":"Versions survive restart"}),
-    );
-    let (mut session, _) =
-        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &script)
-            .await
-            .unwrap();
-    let id = session.id();
-    let folder = world.project.join(".agent-os/evidence/sync");
-    std::fs::write(world.project.join("README.md"), "changed").unwrap();
-    let mut report = json!({
-        "claims":[{"claim":"Independent review has approved the versions","check":"check review",
-        "verdict":"INCONCLUSIVE","missing":"No review yet","treatment":{"text":"review.txt"}}],
-        "review":{"mode":"self","result":"checked locally"}
-    });
-    let save = |report: &Value| {
-        std::fs::write(folder.join("review.txt"), "observations").unwrap();
-        std::fs::write(folder.join("evidence.json"), report.to_string()).unwrap();
-        std::fs::write(folder.join("summary.md"), "Version check").unwrap();
-    };
-    save(&report);
-    let message = format!(
-        "{}\nsay https://github.com/example/project/pull/106",
-        call("end_run", json!({}))
-    );
-    let outcome = session.send(&message).await.unwrap();
-    assert!(
-        outcome
-            .missing
-            .as_deref()
-            .is_some_and(|text| text.contains("No review yet")),
-        "{:?}",
-        outcome.missing
-    );
-    let status = session
-        .workers()
-        .wait(&["w1".into()])
-        .await
-        .remove(0)
-        .unwrap();
-    assert_eq!(status.role, Role::Reviewer);
-    assert_eq!(status.provider, "other");
-    assert_eq!(status.state, WorkerState::Done);
-    assert!(status.report.unwrap().contains("Versions survive restart"));
-    let entries = world.entries(&session);
-    assert!(!entries.iter().any(|e| matches!(
-        e.event,
-        ThreadEvent::RunEnded { .. }
-            | ThreadEvent::Gate {
-                decision: Decision::Refused,
-                ..
-            }
-    )));
-    assert_eq!(
-        harness_core::sidebar::row(session.view().unwrap().meta, &entries, 0, false, "").status,
-        harness_contracts::ThreadStatus::Blocked
-    );
-    session.close().await;
-
-    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
-    let view = session.view().unwrap();
-    let block = view.run.blocked.unwrap();
-    assert_eq!(
-        block.pull_request.as_deref(),
-        Some("https://github.com/example/project/pull/106")
-    );
-    assert_eq!(block.review_state, Some(WorkerState::Done));
-    assert_ne!(view.run.phase, harness_contracts::RunPhase::Ended);
-    assert!(
-        session
-            .send("say read findings")
-            .await
-            .unwrap()
-            .missing
-            .is_some()
-    );
-    assert!(session.workers().all().is_empty());
-    report["claims"][0]["verdict"] = json!("VERIFIED");
-    report["review"] = json!({"mode":"independent","result":"checked the restart path"});
-    save(&report);
-    let outcome = session.send(&call("end_run", json!({}))).await.unwrap();
-    assert_eq!(outcome.missing, None);
-    assert_eq!(
-        session.view().unwrap().run.phase,
-        harness_contracts::RunPhase::Ended
-    );
-    session.close().await;
-}
-
-#[tokio::test]
 async fn blocked_review_from_an_older_thread_can_be_started_without_a_new_main_turn() {
     let world = World::new();
     let deps = world.harness(|_| {}).await;
@@ -2706,7 +2605,7 @@ async fn a_builder_works_in_its_worktree_and_its_changes_come_over_once_the_run_
         call("run_check", json!({"name": "test"})),
         call("read_playbook", json!({"path": "tools/deslop.md"})),
         call("read_playbook", json!({"path": "tools/no-comments.md"})),
-        call("delegate", json!({"role": "reviewer", "brief": "say fine"})),
+        call("delegate", json!({"role": "reviewer", "brief": "say APPROVED"})),
         call("wait_workers", json!({"ids": ["w2"]})),
         format!("Create a file named .agent-os/evidence/f1/evidence.json containing exactly the text: {}",
             json!({

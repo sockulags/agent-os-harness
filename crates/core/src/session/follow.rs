@@ -242,16 +242,16 @@ impl ThreadSession {
             .expect("the session keeps its steering");
         let prompt = agent.prompt_blocks(&session, blocks);
         tokio::pin!(prompt);
-        let result = loop {
+        let result = 'stream: loop {
             tokio::select! {
                 biased;
-                Some(event) = events.recv() => self.take(event)?,
-                Some(request) = steering.recv() => self.steer_in(&agent, &session, request).await?,
+                Some(event) = events.recv() => if let Err(error) = self.take(event) { break Err(error); },
+                Some(request) = steering.recv() => if let Err(error) = self.steer_in(&agent, &session, request).await { break Err(error); },
                 response = &mut prompt => {
                     while let Ok(event) = events.try_recv() {
-                        self.take(event)?;
+                        if let Err(error) = self.take(event) { break 'stream Err(error); }
                     }
-                    break response;
+                    break response.map_err(SessionError::from);
                 }
             }
         };
