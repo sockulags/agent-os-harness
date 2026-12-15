@@ -59,6 +59,7 @@ fn test_entry(id: &str, role: Role, state: WorkerState) -> Entry {
         stop_signal: Arc::new(Notify::new()),
         worktree: None,
         accepted: false,
+        delivery: Delivery::Untracked,
         task: Task {
             aside: false,
             plan_revision: None,
@@ -135,37 +136,67 @@ async fn a_reviewer_may_not_run_on_a_builders_provider() {
 }
 
 #[tokio::test]
-async fn overnight_reports_only_new_unaccepted_current_builder_edits_once() {
+async fn only_current_unread_delegates_reach_the_lead() {
     let (_dir, workers) = workers(false).await;
-    for id in ["ready", "accepted", "stopped", "stale", "unchanged"] {
-        let mut row = test_entry(id, Role::Builder, WorkerState::Done);
+    for (id, role) in [
+        ("builder", Role::Builder),
+        ("reader", Role::Reader),
+        ("review", Role::Reviewer),
+        ("accepted", Role::Builder),
+        ("stopped", Role::Builder),
+        ("stale", Role::Reader),
+        ("reassigned", Role::Builder),
+        ("read", Role::Reader),
+        ("failed", Role::Builder),
+    ] {
+        let mut row = test_entry(id, role, WorkerState::Done);
+        row.delivery = Delivery::Pending(if id == "stale" { 1 } else { 2 });
         row.accepted = id == "accepted";
-        row.task.plan_revision = Some(if id == "stale" { 1 } else { 2 });
         row.stop_asked.store(id == "stopped", Ordering::Release);
-        if id != "unchanged" {
+        if role == Role::Builder {
             row.status.files.push("index.html".into());
+        }
+        if id == "failed" {
+            row.status.state = WorkerState::Failed;
+        }
+        if id == "reassigned" {
+            row.task.group = Some(TaskGroup {
+                name: "old".into(),
+                definition: Some(TaskLink {
+                    id: "old".into(),
+                    text: "prior task".into(),
+                    status: None,
+                    depends_on: vec![],
+                }),
+            });
         }
         workers.table().insert(id.into(), row);
     }
-    workers.table().insert(
-        "slow".into(),
-        test_entry("slow", Role::Builder, WorkerState::Running),
-    );
-    let mut pending = workers
-        .table()
-        .keys()
-        .cloned()
-        .collect::<std::collections::BTreeSet<_>>();
-    assert_eq!(
-        workers.new_builder_results(&pending, 2, &[], || true).await,
-        ["ready"]
-    );
-    pending.remove("ready");
-    workers.table().remove("slow");
-    assert!(
-        workers
-            .new_builder_results(&pending, 2, &[], || true)
-            .await
-            .is_empty()
-    );
+    let mut slow = test_entry("slow", Role::Builder, WorkerState::Running);
+    slow.delivery = Delivery::Pending(2);
+    workers.table().insert("slow".into(), slow);
+    workers
+        .call("wait_workers", &json!({"ids":["read"]}))
+        .await
+        .unwrap();
+    let ready = workers.delegated_results(2, || true).await;
+    let mut ids: Vec<_> = ready.iter().map(|row| row.id.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, ["builder", "failed", "reader", "review"]);
+    for id in ids {
+        workers.acknowledge_result(id);
+    }
+    let next = workers.delegated_results(2, || true);
+    tokio::pin!(next);
+    tokio::select! {
+        biased;
+        _ = &mut next => panic!("no new result yet"),
+        () = std::future::ready(()) => {}
+    }
+    workers.finish_now("slow", WorkerState::Done, "no edits needed".into());
+    let late = next.await;
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].report.as_deref(), Some("no edits needed"));
+    workers.acknowledge_result("slow");
+    assert!(workers.delegated_results(2, || true).await.is_empty());
 }

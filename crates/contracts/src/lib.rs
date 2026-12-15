@@ -165,6 +165,8 @@ pub struct ThreadMeta {
     pub thought_level: Option<String>,
     #[serde(default)]
     pub trust: Trust,
+    #[serde(default)]
+    pub mode: ThreadMode,
     /// Spec 61: pinned threads come first in their section.
     #[serde(default)]
     pub pinned: bool,
@@ -259,8 +261,8 @@ pub struct WindowShell {
     pub custom_frame: bool,
 }
 
-mod choice;
-pub use choice::{ThreadChoice, Trust};
+mod composer;
+pub use composer::*;
 
 /// The `settings` settings section: what changes to settings may touch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

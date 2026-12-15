@@ -200,7 +200,7 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
     request();
     let prepared = threads.take_draft(&project, &[]).unwrap();
     assert!(threads.take_draft(&project, &[]).is_none());
-    prepared.discard();
+    performance::assert_rejected_draft_released(&deps, prepared);
     let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
     assert_ne!(copy, project);
     assert!(copy.join("README.md").is_file());
@@ -485,3 +485,5 @@ async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
     assert!(deps.store().entries(&id).unwrap().is_empty());
     assert!(threads.queued.uncertain(&id).unwrap().is_none());
 }
+
+mod choices;

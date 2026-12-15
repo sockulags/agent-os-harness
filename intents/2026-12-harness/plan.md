@@ -1078,11 +1078,38 @@ Reuse unchanged conversation rows while editing a draft. Keep new replies, bookm
 
 Ground truth: change a draft without reading an existing reply again, append a reply and verify it appears with the draft intact. Compare input costs on short and long histories.
 
+### U110 Remember the project map choice
+
+Outcome: #137 first use. A thread stays usable while Harness offers local project mapping.
+Boundaries: project preference, thread prompt and project menu. Indexing and map browsing follow separately.
+Ground truth: decline, reopen and enable later. Check no map files on decline, no write on open,
+independent same-named folders, and a stale decline after another thread opted in.
+
 ### U111 Keep the window responsive during agent activity
 
 Keep streaming updates local to the running turn. Reuse unchanged conversation rows across snapshots. Bound overlapping reads, keep the latest changes visible and read the sidebar off the window thread.
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
+
+### U114 Inspect web apps and isolated prototypes (#139)
+
+Open a loopback development server or a stored HTML render beside its thread. Choose a viewport. Interact with the frame or inspect visual regions without activating the page. Edit and send comments together with the target, view identifier and viewport coordinates. Invalidate selections on load, resize or return to interaction. The view identifier tracks a local session, not a source revision. In place live edits are invisible to the sandbox host.
+
+Check that Inspect blocks frame input and Interact restores it. Verify that feedback stays with one thread and view. Native capture and recording follow separately.
+
+### U117 Explore in the composer (#138)
+
+Rust owns the thread mode. Work remains the default. Keep the discussion when switching. Block project writes and unsafe delegation in Explore. Require an explicit switch before implementation.
+
+Check switching in an existing thread and refusing direct and delegated writes. Document editing and branching follow separately.
+
+### U121 Keep a bounded goal through restart (#141)
+
+Register one project run with `Bounded goal: outcome | criterion | criterion` in the first stage check. Use one or more distinct criteria. Each criterion needs a matching verified claim and current treatment. The existing review rules still apply.
+
+Keep the prior check with each user decision. A new acceptance list separates criteria with `|`. Reuse evidence only for criteria present through every revision since capture. Goal, scope and checkout changes require fresh checks.
+
+Restart after replacing one criterion. Check the history, reject a missing, stale or failed result and finish only with current evidence and review.
 
 ### U125 Keep approval actions reachable beside Latest
 
@@ -1090,11 +1117,35 @@ Give Latest its own row above the composer. Keep the existing jump to the end of
 
 At 400 by 800, scroll the sample thread until the approval actions reach the bottom of the visible conversation. Verify Latest leaves Allow, Refuse and Decide later unobstructed. Click Latest and verify the conversation reaches the end.
 
+### U126 Verify reports against the linked thread checkout
+
+Keep each linked checkout's evidence in its own `.harness/evidence/<run>` folder. Give the beta report command that folder and set `code` to the absolute thread checkout path in `evidence.json`.
+
+Build and check a report with both beta versions. Reject another checkout, a missing stamp and a changed diff. Keep the main checkout untouched.
+
+### U127 Deliver delegated results to the lead
+
+Return current delegated reports to the lead when workers finish during ordinary or overnight work. Let the lead decide what to do while other checks remain open. Keep permissions and required reviews in force.
+
+Ground truth: deliver unread builder, reader and reviewer results once. Skip replaced assignments and stopped work. Give user messages, questions and pauses priority.
+
 ### U128 Verify that stopping an agent stops its child
 
 Have the fake agent's child connect to a loopback listener and hold the connection open.
 
 Ground truth: wait for the connection before stopping the supervisor. Require EOF within the read timeout. A surviving child keeps the socket open and fails the test.
+
+### U129 Continue corrections after review
+
+Give the lead one follow up for unfinished corrections. Review the checkout named in the independent review check. Keep manual recovery when work stalls or a blocker needs a decision.
+
+Ground truth: deliver findings without a user message, finish a correction on the next turn and request a fresh verdict. Change a linked checkout while the project stays unchanged. Reject the old verdict and stop on repeated unchanged evidence.
+
+### U132 Show approval actions in Windows notifications
+
+Use an action index in each toast and resolve the selected answer against the original question. Keep the thread open action for a click outside an answer.
+
+Verify both answers and invalid actions. Trigger a permission request in the desktop app on Windows. Check that the notification is accepted and Refuse still reaches the agent.
 
 ### U130 Reduce thread startup latency
 

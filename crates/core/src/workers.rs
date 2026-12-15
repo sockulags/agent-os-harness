@@ -63,7 +63,7 @@ impl Selection {
 }
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
-use crate::run_gate::{Asker, EVIDENCE, command_of, gate_event, real};
+use crate::run_gate::{Asker, command_of, evidence_dir, gate_event, real};
 use crate::worktree::{self, Worktree};
 
 /// Writes one event to the thread's ledger, tagged with the worker when there is one.
@@ -116,6 +116,7 @@ struct Entry {
     stop_signal: Arc<Notify>,
     worktree: Option<Worktree>,
     accepted: bool,
+    delivery: Delivery,
     /// Spec 71: what it was asked, so Lucas can run it again on another model.
     task: Task,
     /// Spec 71: Lucas's words for the worker, and what wakes its turn to take them.
@@ -142,9 +143,12 @@ pub(crate) struct TaskGroup {
 }
 
 mod groups;
+mod results;
 mod skip;
+use results::Delivery;
 
 struct Inner {
+    hub: Option<crate::run_gate::RunHub>,
     quota_hold: std::sync::OnceLock<Box<dyn Fn(u8) + Send + Sync>>,
     reserve: std::sync::atomic::AtomicU8,
     context: WorkerContext,
@@ -165,7 +169,12 @@ pub struct Workers(Arc<Inner>);
 
 impl Workers {
     pub fn new(context: WorkerContext) -> Self {
+        Self::with_hub(context, None)
+    }
+
+    pub(crate) fn with_hub(context: WorkerContext, hub: Option<crate::run_gate::RunHub>) -> Self {
         Self(Arc::new(Inner {
+            hub,
             quota_hold: Default::default(),
             reserve: Default::default(),
             settings: Mutex::new(context.settings.clone()),
@@ -487,8 +496,10 @@ impl Workers {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
-        self.table()
-            .retain(|_, entry| !entry.status.state.finished());
+        self.table().retain(|_, entry| {
+            entry.delivery = Delivery::Untracked;
+            !entry.status.state.finished()
+        });
     }
 
     /// Spec 31 to 33: checks the role and starts the worker in the background.
@@ -531,6 +542,12 @@ impl Workers {
         if brief.trim().is_empty() {
             return Err("the brief is empty; give the files, the target shape and the check that decides done".into());
         }
+        let evidence = self
+            .0
+            .hub
+            .as_ref()
+            .filter(|_| role == Role::Verifier)
+            .and_then(|hub| gate::verifier_folder(&context.project, hub.state()));
         let plan_revision = (context.worker_plan)(role)?;
         if let Selection::Retry {
             plan_revision: previous,
@@ -592,6 +609,7 @@ impl Workers {
                 stop_signal: Arc::clone(&stop_signal),
                 worktree,
                 accepted: false,
+                delivery: Delivery::Untracked,
                 task: Task {
                     aside: matches!(pick, Selection::Aside),
                     plan_revision,
@@ -635,7 +653,9 @@ impl Workers {
             if workers.stopped_before_start(&id) {
                 return;
             }
-            let result = workers.run(&id, current, pick, &cwd, &prompt).await;
+            let result = workers
+                .run(&id, current, pick, &cwd, &prompt, evidence)
+                .await;
             workers.finish(&id, result).await;
         });
         Ok(status)
@@ -718,6 +738,7 @@ impl Workers {
         pick: Selection,
         cwd: &Path,
         prompt: &str,
+        evidence: Option<PathBuf>,
     ) -> Result<String, String> {
         let context = &self.0.context;
         let crate::settings::WorkerSettings {
@@ -771,7 +792,7 @@ impl Workers {
         let aside = matches!(pick, Selection::Aside);
         let mut gate = WorkerGate::new(
             assignment.role,
-            &context.project,
+            evidence,
             cwd,
             &settings,
             Arc::clone(&tagged),
@@ -1376,6 +1397,7 @@ impl Workers {
         {
             let mut table = self.table();
             if let Some(entry) = table.get_mut(id) {
+                entry.delivery = Delivery::Untracked;
                 if entry.status.state.finished() {
                     let report = entry.status.report.take().unwrap_or_default();
                     entry.status.report = Some(format!("{report}\n\n{note}").trim().to_owned());
@@ -1406,58 +1428,18 @@ impl Workers {
 
     /// The MCP calls of the main agent that work on workers.
     pub async fn call(&self, tool: &str, arguments: &Value) -> Option<ToolOutcome> {
+        self.call_at(tool, arguments, 0).await
+    }
+
+    pub(crate) async fn call_at(
+        &self,
+        tool: &str,
+        arguments: &Value,
+        revision: u64,
+    ) -> Option<ToolOutcome> {
         let outcome = match tool {
-            "delegate" => {
-                let role = arguments["role"].as_str().unwrap_or_default();
-                let brief = arguments["brief"].as_str().unwrap_or_default();
-                let words = |key: &str| {
-                    arguments[key]
-                        .as_str()
-                        .map(str::trim)
-                        .filter(|text| !text.is_empty())
-                        .map(str::to_owned)
-                };
-                let pick = Pick {
-                    provider: words("provider"),
-                    model: words("model"),
-                };
-                match self.delegate_task(role, brief, words("title"), words("group"), pick) {
-                    Ok(status) => ToolOutcome::ok(
-                        json!({
-                            "id": status.id,
-                            "provider": status.provider,
-                            "routingReason": status.routing_reason,
-                            "model": status.model,
-                            "next": "call wait_workers with this id",
-                        })
-                        .to_string(),
-                    ),
-                    Err(reason) => ToolOutcome::refused(reason),
-                }
-            }
-            "wait_workers" => {
-                let ids: Vec<String> = arguments["ids"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect();
-                if ids.is_empty() {
-                    ToolOutcome::refused("give the ids delegate returned")
-                } else {
-                    let answers: Vec<Value> = self
-                        .wait(&ids)
-                        .await
-                        .into_iter()
-                        .map(|answer| match answer {
-                            Ok(status) => serde_json::to_value(status).unwrap_or_default(),
-                            Err(reason) => json!({"error": reason}),
-                        })
-                        .collect();
-                    ToolOutcome::ok(Value::Array(answers).to_string())
-                }
-            }
+            "delegate" => self.delegate_for_lead(arguments, revision),
+            "wait_workers" => self.wait_for_lead(arguments).await,
             "accept_worker" => {
                 let id = arguments["id"].as_str().unwrap_or_default();
                 match self.accept(id) {
@@ -1498,149 +1480,8 @@ mod reserve;
 mod transcript;
 use transcript::Transcript;
 
-/// Spec 37 and 38: what a worker may change and run.
-struct WorkerGate {
-    aside: bool,
-    role: Role,
-    evidence: PathBuf,
-    /// Where the worker works: a builder's worktree, else the project.
-    cwd: PathBuf,
-    refuse: Vec<Regex>,
-    record: Tagged,
-}
-
-impl WorkerGate {
-    fn new(
-        role: Role,
-        project: &Path,
-        cwd: &Path,
-        settings: &Settings,
-        record: Tagged,
-    ) -> Result<Self, String> {
-        let refuse = settings
-            .gate
-            .worker_refuse_patterns
-            .iter()
-            .map(|pattern| {
-                RegexBuilder::new(pattern)
-                    .case_insensitive(true)
-                    .build()
-                    .map_err(|error| {
-                        format!("gate.workerRefusePatterns has a bad pattern: {error}")
-                    })
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(Self {
-            role,
-            aside: false,
-            evidence: real(&project.join(EVIDENCE)),
-            cwd: real(cwd),
-            refuse,
-            record,
-        })
-    }
-
-    fn decide(&self, rule: &str, subject: &str, refusal: Option<String>) -> GateDecision {
-        match refusal {
-            Some(reason) => {
-                (self.record)(gate_event(rule, subject, Decision::Refused, &reason));
-                GateDecision::Refuse { reason }
-            }
-            None => {
-                (self.record)(gate_event(rule, subject, Decision::Allowed, "allowed"));
-                GateDecision::Allow
-            }
-        }
-    }
-
-    fn change(&self, paths: &[PathBuf], subject: &str) -> GateDecision {
-        let refusal = match self.role {
-            Role::Reader | Role::Reviewer | Role::Judge => Some(format!(
-                "A {} changes no file. Put what should change in your report.",
-                self.role.name()
-            )),
-            Role::Verifier => {
-                let outside = paths.is_empty()
-                    || paths
-                        .iter()
-                        .any(|path| !real(path).starts_with(&self.evidence));
-                outside.then(|| {
-                    format!(
-                        "A verifier changes files only under the run's evidence folder, {}.",
-                        self.evidence.display()
-                    )
-                })
-            }
-            Role::Builder => {
-                let outside =
-                    paths.is_empty() || paths.iter().any(|path| !real(path).starts_with(&self.cwd));
-                outside.then(|| {
-                    format!(
-                        "A builder changes files only in its own worktree, {}.",
-                        self.cwd.display()
-                    )
-                })
-            }
-        };
-        self.decide("worker-change", subject, refusal)
-    }
-
-    fn command(&self, command: &str) -> GateDecision {
-        let refusal = self
-            .refuse
-            .iter()
-            .any(|pattern| pattern.is_match(command))
-            .then(|| NEVER.to_owned());
-        if refusal.is_none() {
-            return GateDecision::Allow;
-        }
-        self.decide("worker-never", command, refusal)
-    }
-}
-
-impl Gate for WorkerGate {
-    fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
-        let decision = match request {
-            GateRequest::ReadFile { .. } => GateDecision::Allow,
-            GateRequest::WriteFile { path, .. } => {
-                let subject = format!("write {}", path.display());
-                self.change(&[path], &subject)
-            }
-            GateRequest::Permission(request) => {
-                let fields = &request.tool_call.fields;
-                match fields.kind {
-                    _ if self.aside
-                        && !matches!(
-                            fields.kind,
-                            Some(acp::ToolKind::Read | acp::ToolKind::Search)
-                        ) =>
-                    {
-                        self.decide(
-                            "side-question",
-                            "permission",
-                            Some(
-                                "Only reading and searching are allowed for a side question."
-                                    .into(),
-                            ),
-                        )
-                    }
-                    Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
-                        let paths: Vec<PathBuf> = fields
-                            .locations
-                            .iter()
-                            .flatten()
-                            .map(|location| location.path.clone())
-                            .collect();
-                        self.change(&paths, &fields.title.clone().unwrap_or_default())
-                    }
-                    Some(acp::ToolKind::Execute) => self.command(&command_of(fields)),
-                    _ => GateDecision::Allow,
-                }
-            }
-        };
-        Box::pin(async move { decision })
-    }
-}
+mod gate;
+use gate::WorkerGate;
 
 /// A worker's MCP tools.
 struct WorkerTools {

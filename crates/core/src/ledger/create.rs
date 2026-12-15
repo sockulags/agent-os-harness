@@ -33,6 +33,7 @@ impl ThreadStore {
             model: choice.model,
             thought_level: choice.thought_level,
             trust: choice.trust,
+            mode: choice.mode.unwrap_or_default(),
             pinned: false,
             archived: false,
         };

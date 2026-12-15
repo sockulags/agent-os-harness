@@ -112,7 +112,7 @@ async fn time_launches(width: usize, warm: bool) {
     let project = home.path().join("repo");
     assert!(
         std::process::Command::new("git")
-            .args(["clone", "--quiet", "--local"])
+            .args(["clone", "--quiet", "--local", "--no-hardlinks"])
             .arg(std::env::var_os("STUDY_FIXTURE").unwrap())
             .arg(&project)
             .status()
@@ -187,4 +187,23 @@ async fn time_launches(width: usize, warm: bool) {
             println!("WORKSPACE {width} {i} {}", elapsed.as_secs_f64() * 1000.);
         }
     }
+}
+
+pub(super) fn assert_rejected_draft_released(
+    deps: &SessionDeps,
+    prepared: harness_core::worktree::PreparedCheckout,
+) {
+    let unpublished = prepared.path().to_owned();
+    assert!(
+        ThreadSession::from_prepared(
+            deps.clone(),
+            "unknown-provider",
+            prepared,
+            "rejected",
+            ThreadChoice::default(),
+        )
+        .is_err()
+    );
+    assert!(!unpublished.exists());
+    assert_eq!(deps.store().list().unwrap().len(), 1);
 }

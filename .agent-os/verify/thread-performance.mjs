@@ -10,7 +10,7 @@ const run = (tool, args, env = process.env) => execFileSync(tool, args, { encodi
 const fixture = await mkdtemp(join(tmpdir(), "harness-reference-"));
 let output;
 try {
-  run("git", ["clone", "--local", "--quiet", "--no-checkout", ".", fixture]);
+  run("git", ["clone", "--local", "--no-hardlinks", "--quiet", "--no-checkout", ".", fixture]);
   run("git", ["-C", fixture, "checkout", "--quiet", "--detach", reference.fixture]);
   output = run("cargo", ["test", "isolated_thread_latency", "--", "--ignored", "--nocapture"],
     { ...process.env, STUDY_FIXTURE: fixture });

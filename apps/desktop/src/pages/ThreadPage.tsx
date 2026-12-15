@@ -1,4 +1,5 @@
 import { PlanSteps } from "./PlanSteps";
+import { ThreadPreview } from "./ThreadPreview";
 import { MessageTools } from "./MessageTools";
 import { loadFiles, saveFiles } from "./composeState";
 import { useReadingPosition } from "./useReadingPosition";
@@ -7,13 +8,13 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
 import { elapsed } from "./Working";
+import { ModePicker, TRUST, TRUST_LABEL, TRUST_ORDER } from "./ModePicker";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Bookmarks, ThreadNavigation, appendDraft, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
-
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -21,9 +22,9 @@ import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
+import { MapControl } from "./ProjectMap";
 import { PlanRouting, ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconArrowDown, IconArrowUp, IconChevronDown, IconChevronRight, IconPencil, IconPlayerPlay, IconPlayerStopFilled, IconRepeat, IconX } from "@tabler/icons-react";
-
 import { RenderFrame } from "@/components/render-frame";
 import { VisualPinContext } from "@/components/visual-pin";
 import { Markdown } from "@/components/markdown";
@@ -50,7 +51,6 @@ import { ContextMeter } from "./ContextMeter";
 import { useNightBrief } from "./NightBrief";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
-
 import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 
@@ -103,14 +103,8 @@ interface Props {
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
-
-const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "Ask me", standard: "Auto", full: "Full" };
-
-const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
-
 const chip = "font-normal data-popup-open:bg-muted";
 
-/** The composer's two chips: the agent's model and the trust level. Reasoning is the provider's (spec 63). */
 function ChoiceMenus({
   meta,
   choice,
@@ -118,14 +112,15 @@ function ChoiceMenus({
   agents = [],
   onSwitchAgent,
   busy = false,
+  activeWork,
 }: {
   meta: ThreadView["meta"];
   choice: MainAgentChoice | null;
   onChoice(choice: ThreadChoice): void;
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
-  /** A turn runs, so another provider can take over only after it. */
   busy?: boolean;
+  activeWork: boolean;
 }) {
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
@@ -174,7 +169,8 @@ function ChoiceMenus({
         </DropdownMenuContent>
       </DropdownMenu>
       <Reasoning choice={choice} level={meta.thoughtLevel} />
-      <DropdownMenu>
+      <ModePicker mode={meta.mode} busy={activeWork} supported={choice?.available === true && choice.mode === "read-only"} onChange={(mode) => onChoice({ ...current, mode })} />
+      {meta.mode === "work" && <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
         >
@@ -196,16 +192,10 @@ function ChoiceMenus({
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
     </>
   );
 }
-
-const TRUST: Record<ThreadView["meta"]["trust"], string> = {
-  ask: "follows every Agent OS step and asks before every change",
-  standard: "runs on its own; asks only before merge, deploy, force-push, deleting data or sending messages",
-  full: "asks nothing",
-};
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -622,6 +612,7 @@ export function ThreadPage({
   const [pinned, pin] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
+  const [previewOpen, showPreview] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState("");
   const held = Boolean(view.run.userPaused);
@@ -730,10 +721,9 @@ export function ThreadPage({
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   const ready = Boolean(draft.trim()) || pending.length > 0;
   return (
-    // The thread measures its own width, so the worker card folds the same beside any sidebar.
     <ThreadReplies>
     {nightDialog}
-    <ProjectRouting id={threadId} api={projectApi}>
+    <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
@@ -764,6 +754,7 @@ export function ThreadPage({
             send={async text => (await onSend(text, [])) !== false} />
         )}
         {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
+        <Button size="sm" variant="ghost" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
         {hasWork && !view.turnRunning && (
           <Button size="icon-sm" variant="ghost" className="ml-auto hidden @min-[56rem]:inline-flex"
@@ -779,7 +770,7 @@ export function ThreadPage({
       <div className="flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />
-          {/* The conversation fades out under the composer instead of ending at a hard line. */}
+          <MapControl />
           <div
             className={cn("min-h-0 flex-1 overflow-y-auto px-4 sm:px-8", !pinned && "fade-bottom")}
             ref={itemsRef}
@@ -819,9 +810,6 @@ export function ThreadPage({
                   <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">
                     {block.reason}
                   </p>
-                  {reviewed && !held && (
-                    <p className="mt-2 text-xs text-muted-foreground">Continuing asks the agent to fix P1 and P2 findings and report P3 only.</p>
-                  )}
                   <div className="mt-3 flex flex-wrap items-center gap-3 empty:hidden">
                     {block.needsReview && !reviewing && !held && onStartReview && (
                       <Button size="sm" variant={reviewed ? "outline" : "default"} disabled={startingReview} onClick={() => {
@@ -829,11 +817,6 @@ export function ThreadPage({
                         void onStartReview().finally(() => setStartingReview(false));
                       }}>
                         {reviewed ? "Review again" : "Start review"}
-                      </Button>
-                    )}
-                    {reviewed && !held && (
-                      <Button size="sm" onClick={() => onSend("Fix all P1 and P2 findings, report P3 only, then refresh the evidence and continue.", [])}>
-                        Continue with findings
                       </Button>
                     )}
                     {block.pullRequest && (
@@ -1032,7 +1015,7 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} activeWork={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex items-center gap-2">
@@ -1059,6 +1042,7 @@ export function ThreadPage({
             </div>
           </footer>
         </div>
+        {previewOpen && <ThreadPreview key={threadId} thread={threadId} items={view.items} send={async text => (await onSend(text, [])) !== false} />}
         {pinned && (
           <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
             <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">

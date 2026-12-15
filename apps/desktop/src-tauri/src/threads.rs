@@ -57,20 +57,7 @@ pub(crate) mod inbox;
 use harness_contracts::WaitingMessage as Queued;
 use inbox::Queues;
 
-impl Controls {
-    fn busy(&self) -> bool {
-        self.scheduled.load(Ordering::SeqCst)
-    }
-
-    fn active(&self) -> bool {
-        self.busy()
-            || self
-                .workers
-                .all()
-                .iter()
-                .any(|worker| !worker.state.finished())
-    }
-}
+mod choices;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RowKey {
@@ -843,20 +830,16 @@ pub async fn change_choice(
     id: String,
     choice: ThreadChoice,
 ) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    if choice.mode.is_some() {
+        threads.check_session_change(&id)?;
+        threads.queued.check_idle(&id)?;
+    }
     let Some(controls) = threads.controls(&id) else {
         return session::change_stored_choice(&threads.deps(), &id, choice)
             .map_err(|error| error.to_string());
     };
-    controls.choice.set(choice);
-    // When no turn holds the session, the choice is saved now; otherwise the next turn takes it.
-    if let Ok(mut session) = controls.session.try_lock()
-        && let Some(session) = session.as_mut()
-    {
-        session
-            .apply_choice()
-            .await
-            .map_err(|error| error.to_string())?;
-    }
+    controls.apply_picker(choice).await?;
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
     }
@@ -865,12 +848,12 @@ pub async fn change_choice(
 
 #[tauri::command]
 pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<String>, String> {
-    // Stop means stop: waiting messages do not start a new turn but go back to the composer.
     let controls = threads.controls(&id);
     let Some(active) = controls.as_ref() else {
         return Ok(Vec::new());
     };
     active.stopped.store(true, Ordering::SeqCst);
+    active.inbox.changed.notify_waiters();
     let waiting = threads.queued.take(&active.id);
     if let Some(worker) = active.hub.state().blocked.and_then(|block| block.worker) {
         let _ = active.workers.stop(&worker);
@@ -1003,7 +986,7 @@ pub async fn restart_worker(
 #[tauri::command]
 pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    threads.check_session_change(&id)?;
+    threads.retire_idle_session(&id).await?;
     let session = ThreadSession::compact(threads.deps(), &id).map_err(|error| error.to_string())?;
     threads.adopt(session).await;
     if let Some(notify) = &threads.deps().notify {
@@ -1126,6 +1109,7 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         model: meta.model,
         thought_level: meta.thought_level,
         trust: meta.trust,
+        mode: Some(meta.mode),
     };
     let project = meta.project.map(PathBuf::from);
     let project = threads.admit(None, project)?;
@@ -1149,7 +1133,7 @@ pub async fn switch_main_agent(
     model: Option<String>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    threads.check_session_change(&id)?;
+    threads.retire_idle_session(&id).await?;
     let session = ThreadSession::switch_main_agent(
         threads.deps(),
         &id,
@@ -1478,19 +1462,15 @@ impl Notice {
         let mut toast = Toast::new(&app.config().identifier)
             .title(&self.title)
             .text1(&self.body);
-        if let Some((card, options)) = &self.card {
-            for option in options {
-                toast = toast.add_button(option, &format!("{card}\u{1f}{option}"));
+        if let Some((_, options)) = &self.card {
+            for (index, option) in options.iter().enumerate() {
+                toast = toast.add_button(option, &toast::action(index));
             }
         }
         let app = app.clone();
         let thread = self.thread.clone();
         let toast = toast.on_activated(move |action| {
-            match action.and_then(|action| {
-                action
-                    .split_once('\u{1f}')
-                    .map(|(card, option)| (card.to_owned(), option.to_owned()))
-            }) {
+            match toast::answer(self.card.as_ref(), action.as_deref()) {
                 Some((card, option)) => answer_from_notice(&app, thread.clone(), card, option),
                 None => open_from_notice(&app, &thread),
             }
@@ -1566,6 +1546,8 @@ fn stalled_notice(app: &AppHandle, view: &ThreadView) {
 
 mod install;
 mod night;
+#[cfg(any(windows, test))]
+mod toast;
 pub use install::install;
 
 #[cfg(test)]

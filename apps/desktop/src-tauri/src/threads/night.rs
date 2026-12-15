@@ -242,13 +242,17 @@ impl Threads {
                 if night.is_some() && awake.is_none() {
                     awake = power::during_work(interval);
                 }
-                if night.is_some() {
-                    let inbox = controls.inbox.clone();
-                    let id = controls.id.clone();
-                    session.watch_overnight(inbox.changed.clone(), move || {
-                        !inbox.texts(&id).is_ok_and(|rows| rows.is_empty())
-                    });
-                }
+                let active = Arc::downgrade(&controls);
+                session.watch_inbox(controls.inbox.changed.clone(), move || {
+                    active.upgrade().is_none_or(|thread| {
+                        thread.stopped.load(Ordering::SeqCst)
+                            || thread.hub.on_hold()
+                            || !thread
+                                .inbox
+                                .texts(&thread.id)
+                                .is_ok_and(|rows| rows.is_empty())
+                    })
+                });
                 let next = input.take();
                 if let Some(deadline) = night.as_ref().and_then(|request| request.stop) {
                     if deadline <= Local::now() {

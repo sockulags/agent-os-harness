@@ -12,6 +12,8 @@ import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
+import { ModePicker } from "./ModePicker";
+import type { ThreadMode } from "../contracts/ThreadMode";
 import type { Trust } from "../contracts/Trust";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
@@ -99,6 +101,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
+  const [mode, setMode] = useState<ThreadMode>(saved?.mode ?? "work");
   const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
@@ -109,8 +112,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
   const level = trust ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
-    if (restore) saveNew({ trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
-  }, [restore, message, project, provider, models, pending, level]);
+    if (restore) saveNew({ mode, trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
+  }, [restore, mode, message, project, provider, models, pending, level]);
   const [saving, setSaving] = useState(0);
   const [attachError, setAttachError] = useState<string | null>(null);
   const previews = useRef(new Set<string>());
@@ -144,7 +147,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
     previews.current.delete(item.preview);
     setPending((items) => items.filter((entry) => entry.file.path !== path));
   };
-  const ready = saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
+  const supported = choice?.available === true && choice.mode === "read-only";
+  const ready = (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const night = useNightBrief(message, (text) => {
@@ -154,6 +158,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
         // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
         thoughtLevel: null,
         trust: level,
+        ...(mode === "explore" ? { mode } : {}),
       }, pending.map(({ file }) => file));
   });
   const start = () => { if (ready) night.submit(); };
@@ -255,7 +260,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
               </DropdownMenu>
             )}
             <Reasoning choice={choice} />
-            <DropdownMenu>
+            <ModePicker mode={mode} supported={supported} onChange={setMode} />
+            {mode === "work" && <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}
                 <IconChevronDown data-icon="inline-end" />
@@ -275,7 +281,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
                   </DropdownMenuRadioGroup>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
-            </DropdownMenu>
+            </DropdownMenu>}
             <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
             <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-xl" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />

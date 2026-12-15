@@ -1,5 +1,16 @@
 use super::*;
 
+// Retire an unchanged draft if validation or provider selection fails before publication.
+struct Unpublished(Option<crate::worktree::PreparedCheckout>);
+
+impl Drop for Unpublished {
+    fn drop(&mut self) {
+        if let Some(copy) = self.0.take() {
+            copy.discard();
+        }
+    }
+}
+
 impl ThreadSession {
     pub fn from_prepared(
         deps: SessionDeps,
@@ -18,7 +29,7 @@ impl ThreadSession {
             Some(copy.path.clone()),
             title,
             picked,
-            Some(copy),
+            Some((prepared, copy)),
         )
         .map(Some)
     }
@@ -41,8 +52,13 @@ impl ThreadSession {
         project: Option<PathBuf>,
         title_from: &str,
         picked: ThreadChoice,
-        checked: Option<crate::worktree::CheckedCheckout>,
+        draft: Option<(
+            crate::worktree::PreparedCheckout,
+            crate::worktree::CheckedCheckout,
+        )>,
     ) -> Result<Self, SessionError> {
+        let (prepared, checked) = draft.unzip();
+        let mut unpublished = Unpublished(prepared);
         let trust = picked.trust;
         if let Some(copy) = &checked {
             deps.settings = crate::settings::for_prepared(&deps.settings, copy)
@@ -62,6 +78,7 @@ impl ThreadSession {
                 reason,
             });
         }
+        explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
         let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
         let title: String = title_from
             .lines()
@@ -74,6 +91,7 @@ impl ThreadSession {
         let thread =
             deps.store()
                 .create_with_choice(&title, provider, project_text.as_deref(), picked)?;
+        unpublished.0 = None;
         let id = thread.meta().id.clone();
         let cwd = match project {
             Some(project) => project,
