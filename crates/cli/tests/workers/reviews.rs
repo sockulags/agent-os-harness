@@ -279,13 +279,18 @@ async fn an_unclassified_review_cannot_end_a_run_with_verified_claims() {
         );
         assert_ne!(view.run.reviewer_completed, Some(true));
         if verdict == "BLOCKED" {
-            let other = session
-                .workers()
-                .delegate("reviewer", "say APPROVED")
-                .unwrap();
-            let report = session.workers().wait(&[other.id]).await.remove(0).unwrap();
-            assert_eq!(report.report.as_deref(), Some("APPROVED"));
-            session.send(&end).await.unwrap();
+            let unrelated = [
+                call(
+                    "delegate",
+                    json!({"role":"reviewer","brief":"say APPROVED"}),
+                ),
+                call("wait_workers", json!({"ids":["w2"]})),
+                end.clone(),
+            ]
+            .join("\n");
+            session.send(&unrelated).await.unwrap();
+            let view = session.view().unwrap();
+            assert_eq!(view.workers[1].report.as_deref(), Some("APPROVED"));
             let run = session.view().unwrap().run;
             assert_eq!(run.review_worker.as_deref(), Some("w1"));
             assert_eq!(run.phase, harness_contracts::RunPhase::Begun);
