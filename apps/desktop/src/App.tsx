@@ -373,7 +373,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                     if (launch.current === request) setPendingId(id);
                   },
                   (failure: unknown) => {
-                    if (launch.current !== request) return;
+                    if (launch.current !== request) return request.recover();
                     launch.current = null;
                     surface.current?.clear(true);
                     setError(message(failure));

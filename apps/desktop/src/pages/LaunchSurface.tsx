@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Textarea } from "@/components/ui/textarea";
 import type { MediaFile } from "@/contracts/MediaFile";
+import { RecoveredFollowUps, recoverFollowUps } from "./RecoveredFollowUps";
 import { write } from "./localDraft";
 import { appendDraft } from "./ThreadNavigation";
 import { Button } from "@/components/ui/button";
@@ -13,8 +14,13 @@ type Pending = {
   delivery: Promise<void>;
 };
 
+function remaining(request: Pending) {
+  return [...request.messages.map(item => item.text), request.draft].filter(Boolean).join("\n\n");
+}
+
 export interface Launch {
   attach(id: string): void;
+  recover(): void;
   focused(): boolean;
 }
 
@@ -89,13 +95,14 @@ export function LaunchSurface({ ref, children, send, failed }: {
           if (active.current === request) rememberSelection();
           deliver(request, id);
         },
+        recover: () => recoverFollowUps(text, remaining(request)),
         focused: () => document.activeElement === input.current,
       };
     },
     clear(failed) {
       const request = active.current;
       active.current = null;
-      setUnsent(failed && request ? [...request.messages.map(item => item.text), request.draft].filter(Boolean).join("\n\n") : "");
+      setUnsent(failed && request ? remaining(request) : "");
       setSubmitted(null);
     },
   }));
@@ -126,6 +133,7 @@ export function LaunchSurface({ ref, children, send, failed }: {
       </section>
     )}
     <div className={submitted ? "hidden" : "contents"}>
+      <RecoveredFollowUps />
       {unsent && <Textarea aria-label="Follow-up draft" value={unsent} onChange={event => setUnsent(event.target.value)} />}
       {children}
     </div>
