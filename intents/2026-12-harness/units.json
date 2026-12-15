@@ -107,5 +107,9 @@
   ["U109", "Keep typing responsive in long threads"],
   ["U111", "Keep the window responsive during agent activity"],
   ["U125", "Keep approval actions reachable beside Latest"],
-  ["U128", "Verify that stopping an agent stops its child"]
+  ["U128", "Verify that stopping an agent stops its child"],
+  ["U130", "Reduce thread startup latency"],
+  ["U131", "Compare thread orchestration with T3 Code"],
+  ["U133", "Prepare a busy checkout during composition"],
+  ["U134", "Reduce prepared checkout latency"]
 ]

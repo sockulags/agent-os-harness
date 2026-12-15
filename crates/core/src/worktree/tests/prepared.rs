@@ -50,6 +50,29 @@ fn prepared_stamp_matches_the_normal_gate_and_tracks_head_and_policy() {
 }
 
 #[test]
+fn interrupted_refresh_still_checks_for_new_files_before_claim_or_discard() {
+    let repo = repo();
+    let project = repo.path().join("project");
+    let home = tempfile::tempdir().unwrap();
+    let settings = harness_contracts::Settings {
+        threads: enabled(),
+        ..Default::default()
+    };
+    let mut signalled = false;
+    let pending = PreparedCheckout::prepare_draft(&project, home.path(), &settings, |_| {
+        signalled = true;
+        true
+    })
+    .unwrap();
+    assert!(signalled);
+    let path = pending.path().join("notes");
+    std::fs::write(&path, "keep").unwrap();
+    assert!(pending.check().is_none());
+    pending.discard();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "keep");
+}
+
+#[test]
 fn changed_or_hidden_files_prevent_reuse_and_cleanup() {
     let repo = repo();
     let project = repo.path().join("project");

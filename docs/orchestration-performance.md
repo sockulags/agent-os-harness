@@ -26,6 +26,10 @@ On send, Harness checks the common Git directory, both commits, the detached bra
 
 The additional `prepared` result measures send through adoption with a ready copy. It uses the same fixed T3 Code workspace limit. The benchmark checks the adopted path and reports time before send and combined time separately. The user benefits only to the extent that typing overlaps preparation. This comparison does not imply less total Git work.
 
+On the Windows fixture, profiling the earlier 267 ms start attributed about 203 ms to status and 53 ms to compiling confirmation patterns. Git can reread file contents when the checkout and index share a timestamp second. During preparation Harness lets Git refresh its own index after that second. Sending or changing projects interrupts the optional wait. A Git operation already in progress can still take time. Harness never changes timestamps or reuses a previous status result.
+
+For validation on a standard Git for Windows installation, Harness can launch the installed Git binary directly when its configuration and origins match the launcher. Other installations use the normal command. Only the last set of compiled confirmation patterns can be reused, with exact text and order. The current trust and gate decisions are always evaluated anew.
+
 ## Reproduce
 
 Use a full Git checkout containing the pinned fixture commit, stable Rust, the desktop dependencies and Playwright 1.64.1 with the Chromium headless shell installed. The Windows job prepares Playwright under the runner's temporary directory. For local measurements set `PLAYWRIGHT_ROOT` to the directory containing its node_modules folder. Run from the repository root.

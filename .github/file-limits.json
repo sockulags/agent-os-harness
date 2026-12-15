@@ -15,7 +15,7 @@
   "crates/core/src/media.rs": 554,
   "crates/core/src/probe.rs": 1249,
   "crates/core/src/review.rs": 544,
-  "crates/core/src/run_gate.rs": 2282,
+  "crates/core/src/run_gate.rs": 2272,
   "crates/core/src/session.rs": 2304,
   "crates/core/src/settings_change.rs": 645,
   "crates/core/src/sidebar.rs": 566,

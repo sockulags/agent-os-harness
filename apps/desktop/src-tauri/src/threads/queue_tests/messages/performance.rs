@@ -6,6 +6,7 @@ async fn waiting_for_a_draft_does_not_hold_admission_and_releases_on_navigation(
     let threads = Arc::new(threads);
     let folder = home.path().to_owned();
     assert!(threads.request_draft(Some(folder.clone())));
+    let signal = threads.take_draft_signal();
     let wait = threads.wait_for_draft(&folder);
     tokio::pin!(wait);
     tokio::select! {
@@ -13,7 +14,12 @@ async fn waiting_for_a_draft_does_not_hold_admission_and_releases_on_navigation(
         () = &mut wait => panic!("a checkout is still in flight"),
         guard = threads.admission.lock() => drop(guard),
     }
+    assert_eq!(signal.try_recv(), Ok(()));
     assert!(!threads.request_draft(None));
+    assert_eq!(
+        signal.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Disconnected)
+    );
     wait.await;
     threads.prepare_draft();
     assert!(threads.ready_path().is_none());

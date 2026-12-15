@@ -1113,3 +1113,9 @@ Ground truth: run the Windows performance check and the repository checks. Fail 
 Depends on U131. Let a global opt-in prepare one detached copy while the user writes in a busy repository. Keep normal admission, verify the copy on send, retain changed files and fall back to ordinary startup when the copy cannot be used. Publish a new ledger with the selected model and trust in its initial metadata.
 
 Ground truth: check opt-in, single ownership, cancellation, stale HEAD and policy, ignored files, changed index flags, ordinary and prepared gate stamps. Keep the existing cold and parallel measurements. Report preparation time separately from the warm start and compare the warm start to the same fixed T3 Code workspace limit.
+
+### U134 Reduce prepared checkout latency
+
+Depends on U133. Profile send through adoption with a prepared checkout. Target a median below 74 ms on the reference fixture. Keep fresh validation on send and allow a send or project change to interrupt optional index refresh waiting.
+
+Ground truth: run the fixed Windows comparison, report median and p95 separately from preparation and combined cost, and run repository checks. Verify changed confirmation rules, interrupted preparation, changed or hidden files, stale HEAD and policy, and cancellation.

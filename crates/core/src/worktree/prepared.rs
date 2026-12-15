@@ -1,7 +1,11 @@
 use super::*;
 
+mod validation;
+use validation::Git;
+
 /// One unpublished copy. Only a fresh validation can transfer it to a thread.
 pub struct PreparedCheckout {
+    git: Git,
     source: PathBuf,
     path: PathBuf,
     commit: String,
@@ -15,8 +19,8 @@ pub(crate) struct CheckedCheckout {
     pub commit: String,
 }
 
-fn identity(path: &Path) -> Option<(String, PathBuf, String)> {
-    let output = git(
+fn identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
+    let output = git.query(
         path,
         &[
             "rev-parse",
@@ -25,8 +29,8 @@ fn identity(path: &Path) -> Option<(String, PathBuf, String)> {
             "--git-common-dir",
             "HEAD",
         ],
-    )
-    .ok()?;
+    )?;
+    let output = std::str::from_utf8(&output).ok()?;
     let mut lines = output.lines();
     let top = lines.next()?;
     let common = PathBuf::from(lines.next()?).canonicalize().ok()?;
@@ -47,28 +51,76 @@ impl PreparedCheckout {
         home: &Path,
         settings: &harness_contracts::ThreadsSettings,
     ) -> Option<Self> {
-        if !settings.prepare_checkout
+        Self::prepare_draft(
+            source,
+            home,
+            &harness_contracts::Settings {
+                threads: settings.clone(),
+                ..Default::default()
+            },
+            |_| false,
+        )
+    }
+
+    pub fn prepare_draft(
+        source: &Path,
+        home: &Path,
+        settings: &harness_contracts::Settings,
+        interrupted: impl FnOnce(std::time::Duration) -> bool,
+    ) -> Option<Self> {
+        if !settings.threads.prepare_checkout
             || !source.join(".git").is_dir()
             || thread_root(source).is_some()
         {
             return None;
         }
-        let (_, common, commit) = identity(source)?;
+        let effective = crate::settings::for_project(settings, source).ok()?;
+        crate::run_gate::compile(&effective.gate).ok()?;
+        let (_, common, commit) = identity(Git::Normal, source)?;
         if common.parent()? != source.canonicalize().ok()? {
             return None;
         }
-        let path = thread_directory_with_settings(source, &[source], home, true, settings).ok()?;
+        let path = thread_directory_with_settings(source, &[source], home, true, &settings.threads)
+            .ok()?;
         if path == source || thread_root(&path) != Some(path.as_path()) {
             return None;
         }
         let prepared = Self {
+            git: Git::for_checkout(&path),
             source: source.to_owned(),
             path,
             commit,
             common,
         };
+        // Git for Windows can hash every file again when its mtime and the index
+        // share a second. Let Git refresh its own index after that second. A send
+        // or navigation interrupts this optional work. Claim always checks status.
+        if interrupted(prepared.refresh_delay().unwrap_or_default()) {
+            return Some(prepared);
+        }
         prepared.clean()?;
         Some(prepared)
+    }
+
+    fn refresh_delay(&self) -> Option<std::time::Duration> {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+        if !cfg!(windows) {
+            return None;
+        }
+        let index = git(
+            &self.path,
+            &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+        )
+        .ok()?;
+        let written = std::fs::metadata(index.trim_end()).ok()?.modified().ok()?;
+        let now = SystemTime::now();
+        if written > now {
+            return None;
+        }
+        let seconds = written.duration_since(UNIX_EPOCH).ok()?.as_secs();
+        (UNIX_EPOCH + Duration::from_secs(seconds + 1))
+            .duration_since(now)
+            .ok()
     }
 
     pub fn source(&self) -> &Path {
@@ -81,7 +133,7 @@ impl PreparedCheckout {
 
     fn full_index(&self) -> Option<()> {
         // Git status can omit files marked skip-worktree or assume-unchanged.
-        let files = git_bytes(&self.path, &["ls-files", "-v", "-z"]).ok()?;
+        let files = self.git.query(&self.path, &["ls-files", "-v", "-z"])?;
         files
             .split(|b| *b == 0)
             .all(|entry| entry.is_empty() || entry.starts_with(b"H "))
@@ -89,7 +141,7 @@ impl PreparedCheckout {
     }
 
     fn clean(&self) -> Option<()> {
-        let status = git(
+        let status = self.git.query(
             &self.path,
             &[
                 "status",
@@ -100,8 +152,8 @@ impl PreparedCheckout {
                 "--untracked-files=all",
                 "--ignore-submodules=none",
             ],
-        )
-        .ok()?;
+        )?;
+        let status = std::str::from_utf8(&status).ok()?;
         let oid = format!("# branch.oid {}", self.commit);
         status
             .lines()
@@ -110,13 +162,13 @@ impl PreparedCheckout {
     }
 
     fn matches_copy(&self) -> Option<String> {
-        let (top, common, commit) = identity(&self.path)?;
+        let (top, common, commit) = identity(self.git, &self.path)?;
         (common == self.common && commit == self.commit).then_some(top)
     }
 
     pub(crate) fn check(&self) -> Option<CheckedCheckout> {
         let top = std::thread::scope(|scope| {
-            let source = scope.spawn(|| identity(&self.source));
+            let source = scope.spawn(|| identity(self.git, &self.source));
             let copy = scope.spawn(|| self.matches_copy());
             let index = scope.spawn(|| self.full_index());
             self.clean()?;

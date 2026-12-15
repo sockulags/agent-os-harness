@@ -7,6 +7,8 @@ pub(super) struct DraftCheckout {
     ready: Option<PreparedCheckout>,
     working: bool,
     changed: Arc<tokio::sync::Notify>,
+    interrupt: Option<std::sync::mpsc::Sender<()>>,
+    signal: Option<std::sync::mpsc::Receiver<()>>,
 }
 
 impl Drop for DraftCheckout {
@@ -24,9 +26,17 @@ impl Threads {
             if !state.working || state.requested.as_deref() != Some(project) {
                 return;
             }
+            if let Some(interrupt) = &state.interrupt {
+                let _ = interrupt.send(());
+            }
             Arc::clone(&state.changed).notified_owned()
         };
         changed.await;
+    }
+
+    #[cfg(test)]
+    pub(super) fn take_draft_signal(&self) -> std::sync::mpsc::Receiver<()> {
+        self.draft().signal.take().unwrap()
     }
 
     #[cfg(test)]
@@ -43,13 +53,22 @@ impl Threads {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn prepare_copy(&self, project: &std::path::Path) -> Option<PreparedCheckout> {
+    fn prepare_copy(
+        &self,
+        project: &std::path::Path,
+        signal: std::sync::mpsc::Receiver<()>,
+    ) -> Option<PreparedCheckout> {
         let deps = self.deps();
         let settings = harness_core::settings::load_from(&deps.home.join("settings.json")).ok()?;
         if !settings.threads.prepare_checkout || !self.needs_copy(project, &[]) {
             return None;
         }
-        PreparedCheckout::prepare(project, &deps.home, &settings.threads)
+        PreparedCheckout::prepare_draft(project, &deps.home, &settings, |delay| {
+            !matches!(
+                signal.recv_timeout(delay),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            )
+        })
     }
 
     fn needs_copy(&self, project: &std::path::Path, occupied: &[PathBuf]) -> bool {
@@ -66,17 +85,25 @@ impl Threads {
     // At most one checkout runs. A folder change during Git replaces only the next request.
     pub(super) fn prepare_draft(&self) {
         loop {
-            let (project, previous) = {
+            let (project, previous, signal) = {
                 let mut state = self.draft();
-                (state.requested.clone(), state.ready.take())
+                (
+                    state.requested.clone(),
+                    state.ready.take(),
+                    state.signal.take(),
+                )
             };
             if let Some(old) = previous {
                 old.discard();
             }
-            let copy = project.as_deref().and_then(|path| self.prepare_copy(path));
+            let copy = project
+                .as_deref()
+                .zip(signal)
+                .and_then(|(path, signal)| self.prepare_copy(path, signal));
             let mut state = self.draft();
-            if state.requested == project {
+            if state.requested == project && state.signal.is_none() {
                 state.ready = copy;
+                state.interrupt = None;
                 state.working = false;
                 state.changed.notify_waiters();
                 return;
@@ -116,6 +143,14 @@ impl Threads {
             return false;
         }
         state.requested = project;
+        if state.requested.is_some() {
+            let (send, receive) = std::sync::mpsc::channel();
+            state.interrupt = Some(send);
+            state.signal = Some(receive);
+        } else {
+            state.interrupt = None;
+            state.signal = None;
+        }
         state.changed.notify_waiters();
         !std::mem::replace(&mut state.working, true)
     }

@@ -200,18 +200,8 @@ pub struct RunGate {
     progress: conversation::Progress,
 }
 
-fn compile(settings: &GateSettings) -> Result<Vec<Regex>, String> {
-    settings
-        .confirm_patterns
-        .iter()
-        .map(|pattern| {
-            RegexBuilder::new(pattern)
-                .case_insensitive(true)
-                .build()
-                .map_err(|error| format!("gate.confirmPatterns has a bad pattern: {error}"))
-        })
-        .collect()
-}
+mod patterns;
+pub(crate) use patterns::compile;
 
 pub(crate) fn gate_event(
     rule: &str,
