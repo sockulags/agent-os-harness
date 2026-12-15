@@ -1,11 +1,11 @@
 use super::*;
 
-fn backdate(path: &Path) {
+fn stamp(path: &Path, time: std::time::SystemTime) {
     std::fs::File::options()
         .write(true)
         .open(path)
         .unwrap()
-        .set_modified(UNIX_EPOCH + Duration::from_secs(1_700_000_000))
+        .set_modified(time)
         .unwrap();
 }
 
@@ -34,6 +34,7 @@ fn changed_checkout(restore: bool) {
     let (root, other) = review_worktrees(&dir);
     let mut gate = linked_gate(&root, &other);
     let folder = gate.folder("linked");
+    let backdate = |path: &Path| stamp(path, UNIX_EPOCH + Duration::from_secs(1_700_000_000));
     for checkout in [&root, &other] {
         let log = git(checkout, &["rev-parse", "--git-path", "logs/HEAD"]).unwrap();
         backdate(&checkout.join(log.trim_end()));
@@ -65,14 +66,22 @@ fn changed_checkout(restore: bool) {
     gate.reviewer_started();
     gate.state.reviewer_completed = Some(true);
     let mut gate = restart(dir.path(), gate);
-    std::fs::write(folder.join("review.txt"), "reviewed again").unwrap();
-    std::fs::write(folder.join("summary.md"), "renewed").unwrap();
+    // File timestamps can lag the clock used to record the observed scope change.
+    let change = UNIX_EPOCH + Duration::from_millis(gate.state().last_change_ms.unwrap());
+    let capture = |name: &str, text: &str, seconds| {
+        let path = folder.join(name);
+        std::fs::write(&path, text).unwrap();
+        stamp(&path, change + Duration::from_secs(seconds));
+    };
+    capture("review.txt", "reviewed again", 1);
+    capture("summary.md", "renewed", 2);
     let rejected = gate.end_run();
     assert!(
         !rejected.allowed && rejected.message.contains("treatment"),
         "{rejected:?}"
     );
-    std::fs::write(folder.join("test.txt"), "retested").unwrap();
-    std::fs::write(folder.join("summary.md"), "verified").unwrap();
-    assert!(gate.end_run().allowed);
+    capture("test.txt", "retested", 3);
+    capture("summary.md", "verified", 4);
+    let accepted = gate.end_run();
+    assert!(accepted.allowed, "{accepted:?}");
 }
