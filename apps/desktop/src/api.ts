@@ -42,6 +42,7 @@ export interface Api {
   probeMatrix(): Promise<CapabilityMatrix | null>;
   themeOverride(): Promise<unknown>;
   mainAgents(project?: string): Promise<MainAgentChoice[]>;
+  prepareCheckout?(project: string | null): Promise<void>;
   /** Spec 62: whether the window is glass and whether the UI draws its buttons. */
   windowShell(): Promise<WindowShell>;
   /** Spec 61: the sidebar's rows, in order, with each thread's status. */
@@ -175,6 +176,7 @@ export const tauriApi: Api = {
   probeMatrix: () => call<CapabilityMatrix | null>("probe_matrix"),
   themeOverride: () => call<unknown>("theme_override"),
   mainAgents: (project) => call<MainAgentChoice[]>("main_agents", { project: project ?? null }),
+  prepareCheckout: project => call<void>("prepare_checkout", { project }),
   windowShell: () => call<WindowShell>("window_shell"),
   listThreads: changed => call<ThreadRow[]>("list_threads", { changed: changed ?? null }),
   renameThread: (id, title) => call<void>("rename_thread", { id, title }),

@@ -1,0 +1,135 @@
+use super::*;
+
+/// The `threads` settings section.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadsSettings {
+    /// Maximum number of threads doing work at once, with at least one slot.
+    #[serde(default = "default_parallel_threads")]
+    pub max_parallel: u32,
+    /// Git checkout workers for isolated threads. Zero selects the available cores.
+    #[serde(default)]
+    pub checkout_workers: u32,
+    /// Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
+    #[serde(default)]
+    pub prepare_checkout: bool,
+    /// Conversation entries to mount at a time when opening the latest messages.
+    #[serde(default = "default_history_page_size")]
+    pub history_page_size: u32,
+    /// The trust level the new-thread page preselects.
+    #[serde(default)]
+    pub default_trust: Trust,
+    /// Spec 61: hours a done thread stays in view before the sidebar folds it away.
+    #[serde(default = "default_fold_done_after_hours")]
+    #[ts(type = "number")]
+    pub fold_done_after_hours: u64,
+    /// Spec 69: the fewest milliseconds between two refreshes of the words the agent is writing.
+    #[serde(default = "default_live_refresh_ms")]
+    #[ts(type = "number")]
+    pub live_refresh_ms: u64,
+    /// Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
+    /// window is not in front.
+    #[serde(default = "default_true")]
+    pub notify: bool,
+    /// Spec 70: a question with at most this many options can be answered from its
+    /// notification, one button per option.
+    #[serde(default = "default_notify_buttons")]
+    pub notify_buttons: u32,
+    /// Spec 70: messages, newest last, a new main agent reads when it takes over a thread.
+    #[serde(default = "default_handover_messages")]
+    pub handover_messages: u32,
+    /// Spec 71: a running thread with no new step for this many minutes shows that it seems
+    /// stuck, with Nudge and Stop. 0 turns it off.
+    #[serde(default = "default_stall_minutes")]
+    #[ts(type = "number")]
+    pub stall_minutes: u64,
+    #[serde(default = "default_failure_warning_count")]
+    pub failure_warning_count: u32,
+    /// Spec 73: characters of the thread a new main agent reads first (hand-over, Compact or a
+    /// fresh session); `handoverMessages` still caps how many messages that is.
+    #[serde(default = "default_handover_chars")]
+    #[ts(type = "number")]
+    pub handover_chars: u64,
+    /// Spec 73: what Send does while a turn runs; Ctrl+Enter does the other.
+    #[serde(default)]
+    pub follow_up: FollowUp,
+    /// Spec 73: when Lucas sends and the main agent's context is at least this full, in percent,
+    /// it first goes on in a fresh session. 0 turns it off.
+    #[serde(default = "default_fresh_at_percent")]
+    pub fresh_at_percent: u32,
+}
+
+/// Spec 73: a message Lucas sends while a turn runs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum FollowUp {
+    /// It goes into the running turn, when the agent can take it; otherwise it waits.
+    #[default]
+    Steer,
+    /// It waits and goes as the next turn.
+    Queue,
+}
+
+fn default_handover_chars() -> u64 {
+    24_000
+}
+
+fn default_fresh_at_percent() -> u32 {
+    85
+}
+
+fn default_failure_warning_count() -> u32 {
+    3
+}
+
+fn default_stall_minutes() -> u64 {
+    10
+}
+
+fn default_live_refresh_ms() -> u64 {
+    120
+}
+
+fn default_notify_buttons() -> u32 {
+    3
+}
+
+fn default_handover_messages() -> u32 {
+    30
+}
+
+fn default_fold_done_after_hours() -> u64 {
+    24
+}
+
+pub(super) fn default_history_page_size() -> u32 {
+    12
+}
+
+fn default_parallel_threads() -> u32 {
+    3
+}
+
+impl Default for ThreadsSettings {
+    fn default() -> Self {
+        Self {
+            max_parallel: default_parallel_threads(),
+            checkout_workers: 0,
+            prepare_checkout: false,
+            history_page_size: default_history_page_size(),
+            default_trust: Trust::default(),
+            fold_done_after_hours: default_fold_done_after_hours(),
+            live_refresh_ms: default_live_refresh_ms(),
+            notify: true,
+            notify_buttons: default_notify_buttons(),
+            handover_messages: default_handover_messages(),
+            stall_minutes: default_stall_minutes(),
+            failure_warning_count: default_failure_warning_count(),
+            handover_chars: default_handover_chars(),
+            follow_up: FollowUp::default(),
+            fresh_at_percent: default_fresh_at_percent(),
+        }
+    }
+}

@@ -14,7 +14,17 @@ The job fails when either the median or p95 exceeds the corresponding T3 Code va
 | Send, stop, resume | The command layer dispatches messages and interruptions. A stop has its own pending state. | Follow-ups use the current thread. Stop disables immediately and pauses the thread and its workers. Continue resumes an interrupted conversation. |
 | Three starts | Separate preparations can run concurrently. A workspace hold precedes background work. | Admission reserves slots before releasing the lock. Other starts see those folders. Concurrent automatic checkouts share the host's available cores. Dropping the reservation releases capacity on errors. |
 
-Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. Neither benchmark prebuilds worktrees. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
+Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. The original workspace and parallel checks start cold. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
+
+## Optional preparation while composing
+
+Set `threads.prepareCheckout` to `true` in global Harness settings to prepare one detached copy while composing. It defaults to false. Selecting or restoring a busy Git project can run checkout hooks and filters before sending and uses disk space. Enable it only for trusted projects. Project settings alone cannot enable it.
+
+The optimization applies to a repository root with its own Git directory when another thread holds that same folder. Linked worktrees and subfolders keep their normal path. No provider starts in advance. A send during preparation waits for the current job without holding the admission lock. Normal parallel limits still apply.
+
+On send, Harness checks the common Git directory, both commits, the detached branch, status including ignored files, index flags and provider policy. It reloads session settings and the work skill before registering the session. A stale copy falls back to ordinary startup. A new selection or leaving the composer retires the unused copy. Cleanup keeps copies that may contain work. Git hooks, failed preparation or an abrupt exit may leave a worktree under the Harness home. Use `git worktree list` in the source repository to inspect them.
+
+The additional `prepared` result measures send through adoption with a ready copy. It uses the same fixed T3 Code workspace limit. The benchmark checks the adopted path and reports time before send and combined time separately. The user benefits only to the extent that typing overlaps preparation. This comparison does not imply less total Git work.
 
 ## Reproduce
 

@@ -44,9 +44,26 @@ impl Threads {
         choice: ThreadChoice,
     ) -> Result<(ThreadSession, String, Slot), String> {
         let mut slot = self.reserve_start(project).await?;
+        if let Some(project) = slot.directory.as_deref() {
+            self.wait_for_draft(project).await;
+        }
         tokio::task::spawn_blocking(move || {
             let owner = &slot.owner;
             let occupied = std::mem::take(&mut slot.occupied);
+            if let Some(source) = slot.directory.as_deref()
+                && let Some(copy) = owner.take_draft(source, &occupied)
+                && let Some(mut session) = ThreadSession::from_prepared(
+                    owner.deps(),
+                    &provider,
+                    copy,
+                    &message,
+                    choice.clone(),
+                )
+                .map_err(|error| error.to_string())?
+            {
+                session.own_thread().map_err(|error| error.to_string())?;
+                return Ok((session, message, slot));
+            }
             let project = owner.checkout(
                 &owner.deps(),
                 slot.directory.as_ref().clone(),
@@ -188,7 +205,10 @@ impl Threads {
         .map(Some)
     }
 
-    fn held_directories(&self, project: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    pub(super) fn held_directories(
+        &self,
+        project: &std::path::Path,
+    ) -> Result<Vec<PathBuf>, String> {
         let store = self.deps().store();
         let mut held = std::collections::HashSet::new();
         rows::visit_rows(

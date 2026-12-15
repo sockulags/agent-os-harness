@@ -1,6 +1,25 @@
 use super::*;
 
 #[tokio::test]
+async fn waiting_for_a_draft_does_not_hold_admission_and_releases_on_navigation() {
+    let (home, _, threads) = test_threads().await;
+    let threads = Arc::new(threads);
+    let folder = home.path().to_owned();
+    assert!(threads.request_draft(Some(folder.clone())));
+    let wait = threads.wait_for_draft(&folder);
+    tokio::pin!(wait);
+    tokio::select! {
+        biased;
+        () = &mut wait => panic!("a checkout is still in flight"),
+        guard = threads.admission.lock() => drop(guard),
+    }
+    assert!(!threads.request_draft(None));
+    wait.await;
+    threads.prepare_draft();
+    assert!(threads.ready_path().is_none());
+}
+
+#[tokio::test]
 async fn preparing_threads_keep_their_slot_and_folder_until_release() {
     let (home, _, threads) = test_threads().await;
     let threads = Arc::new(threads);
@@ -54,13 +73,20 @@ async fn targeted_sidebar_refresh_matches_a_full_read_after_pin_and_archive() {
 #[ignore = "manual timing on a local Git fixture"]
 async fn isolated_thread_latency() {
     for width in [1, 3] {
-        time_launches(width).await;
+        time_launches(width, false).await;
     }
 }
 
-async fn time_launches(width: usize) {
+#[tokio::test]
+#[ignore = "manual timing on a local Git fixture with draft preparation enabled"]
+async fn prepared_checkout_latency() {
+    time_launches(1, true).await;
+}
+
+async fn time_launches(width: usize, warm: bool) {
     let (home, mut deps, _) = test_threads().await;
     deps.settings.threads.max_parallel = 3;
+    deps.settings.threads.prepare_checkout = warm;
     std::fs::write(
         home.path().join("settings.json"),
         serde_json::to_vec(&deps.settings).unwrap(),
@@ -102,6 +128,15 @@ async fn time_launches(width: usize) {
         })
         .unwrap();
     for i in 0..23 {
+        let preparing = Instant::now();
+        let ready = if warm {
+            assert!(threads.request_draft(Some(project.clone())));
+            threads.prepare_draft();
+            Some(threads.ready_path().expect("prepared checkout"))
+        } else {
+            None
+        };
+        let preparation = preparing.elapsed();
         let start = Instant::now();
         let mut jobs = tokio::task::JoinSet::new();
         for _ in 0..width {
@@ -127,10 +162,23 @@ async fn time_launches(width: usize) {
         }
         let elapsed = start.elapsed();
         assert_eq!(copies.len(), width);
+        if let Some(expected) = ready {
+            assert!(
+                copies.contains(&expected),
+                "the timed session must use the prepared checkout"
+            );
+            println!(
+                "PREPARED {i} {} {}",
+                preparation.as_secs_f64() * 1000.,
+                elapsed.as_secs_f64() * 1000.
+            );
+        }
         for copy in copies {
             assert_ne!(copy, project);
             assert!(copy.join("README.md").is_file());
         }
-        println!("WORKSPACE {width} {i} {}", elapsed.as_secs_f64() * 1000.);
+        if !warm {
+            println!("WORKSPACE {width} {i} {}", elapsed.as_secs_f64() * 1000.);
+        }
     }
 }

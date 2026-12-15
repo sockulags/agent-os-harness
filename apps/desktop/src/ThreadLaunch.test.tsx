@@ -11,6 +11,17 @@ const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 afterEach(cleanup);
 
 describe("thread view", () => {
+  it("requests checkout preparation only for the selected repository and releases it on exit", async () => {
+    const prepareCheckout = vi.fn(async (_project: string | null) => {});
+    const page = render(<App api={api(SAMPLE_THREAD, { prepareCheckout })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    expect(prepareCheckout).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("option", { name: /e-forms/ }));
+    await waitFor(() => expect(prepareCheckout).toHaveBeenCalledWith(SAMPLE_META.project));
+    page.unmount();
+    expect(prepareCheckout).toHaveBeenLastCalledWith(null);
+  });
+
   it("pages older history and searches the entire thread", async () => {
     const items: ThreadItem[] = Array.from({ length: 60 }, (_, index) => ({
       type: "user", text: "Question " + index, attachments: [], at: SAMPLE_META.createdAt, steered: false,

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { measure } from "./thread-browser.mjs";
-import { compare } from "./thread-limits.mjs";
+import { compare, summary } from "./thread-limits.mjs";
 
 const reference = JSON.parse(await readFile(new URL("thread-reference.json", import.meta.url), "utf8"));
 const run = (tool, args, env = process.env) => execFileSync(tool, args, { encoding: "utf8", env, timeout: 600000 });
@@ -14,21 +14,31 @@ try {
   run("git", ["-C", fixture, "checkout", "--quiet", "--detach", reference.fixture]);
   output = run("cargo", ["test", "isolated_thread_latency", "--", "--ignored", "--nocapture"],
     { ...process.env, STUDY_FIXTURE: fixture });
+  output += run("cargo", ["test", "prepared_checkout_latency", "--", "--ignored", "--nocapture"],
+    { ...process.env, STUDY_FIXTURE: fixture });
 } finally {
   await rm(fixture, { recursive: true, force: true });
 }
-const samples = { workspace: [], parallel: [] };
+const samples = { workspace: [], parallel: [], prepared: [] };
+const preparation = [];
 for (const line of output.split(/\r?\n/)) {
   const match = /^WORKSPACE (1|3) (\d+) (\S+)$/.exec(line);
   if (match && Number(match[2]) >= 3)
     samples[match[1] === "1" ? "workspace" : "parallel"].push(Number(match[3]));
+  const warm = /^PREPARED (\d+) (\S+) (\S+)$/.exec(line);
+  if (warm && Number(warm[1]) >= 3) {
+    preparation.push(Number(warm[2]));
+    samples.prepared.push(Number(warm[3]));
+  }
 }
 Object.assign(samples, await measure());
-const results = compare(reference.samples, samples);
+const results = compare({ ...reference.samples, prepared: reference.samples.workspace }, samples);
+const combined = preparation.map((ms, i) => ms + samples.prepared[i]);
+console.log("Before send", summary(preparation), "Including preparation", summary(combined));
 await mkdir("target", { recursive: true });
 await writeFile("target/thread-performance.json", JSON.stringify({
   revision: run("git", ["rev-parse", "HEAD"]).trim(), dirty: !!run("git", ["status", "--porcelain"]).trim(),
-  reference: reference.revision, samples, results,
+  reference: reference.revision, samples, results, preparation, combined,
 }, null, 2));
 console.table(results.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
   [key, typeof value === "number" ? value.toFixed(2) : value]))));

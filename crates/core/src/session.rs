@@ -230,6 +230,7 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
 }
 
 mod snapshot;
+mod start;
 pub use snapshot::{ledger_view, stored_view};
 
 /// What every thread session shares.
@@ -1322,66 +1323,6 @@ impl ThreadSession {
         let mut session = Self::create(deps, provider, project, message, choice)?;
         let outcome = session.send(message).await?;
         Ok((session, outcome))
-    }
-
-    /// Makes the thread without running a turn yet; `send` with the first message runs it.
-    /// `title_from` names the thread.
-    pub fn create(
-        mut deps: SessionDeps,
-        provider: &str,
-        project: Option<PathBuf>,
-        title_from: &str,
-        picked: ThreadChoice,
-    ) -> Result<Self, SessionError> {
-        let trust = picked.trust;
-        if let Some(project) = &project {
-            deps.settings = crate::settings::for_project(&deps.settings, project)
-                .map_err(SessionError::Settings)?;
-        }
-        let work_skill = deps.work_skill()?;
-        let definition = deps.provider(provider)?;
-        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(SessionError::NotPickable {
-                provider: provider.to_owned(),
-                reason,
-            });
-        }
-        let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
-        let title: String = title_from
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(80)
-            .collect();
-        let project_text = project.as_ref().map(|path| path.display().to_string());
-        let mut thread = deps
-            .store()
-            .create(&title, provider, project_text.as_deref())?;
-        thread.set_choice(picked)?;
-        let id = thread.meta().id.clone();
-        let cwd = match project {
-            Some(project) => project,
-            None => {
-                let scratch = deps.home.join("scratch").join(&id);
-                std::fs::create_dir_all(&scratch)?;
-                scratch
-            }
-        };
-        let gate = RunGate::open(RunConfig {
-            project: cwd.clone(),
-            work_skill: work_skill.clone(),
-            settings: deps.settings.gate.clone(),
-            trust,
-        })
-        .map_err(SessionError::Gate)?;
-        let mut session =
-            Self::assemble(deps, thread, gate, definition, choice.mode, cwd, work_skill)?;
-        session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
-        Ok(session)
     }
 
     /// Spec 70: the thread goes on with another provider as its main agent. It starts a new

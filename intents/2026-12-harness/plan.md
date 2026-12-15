@@ -1107,3 +1107,9 @@ Ground truth: hold launch open, edit a follow-up, resolve or reject launch and v
 Depends on U130. Measure new and existing conversations, navigation, input, stop, resume, renderer load and single and parallel workspace preparation. Keep the T3 Code measurements fixed. Aim for one tenth of the reference on every measured interval.
 
 Ground truth: run the Windows performance check and the repository checks. Fail the performance check if a flow exceeds its reference median or p95 or lacks enough samples. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
+
+### U133 Prepare a busy checkout during composition
+
+Depends on U131. Let a global opt-in prepare one detached copy while the user writes in a busy repository. Keep normal admission, verify the copy on send, retain changed files and fall back to ordinary startup when the copy cannot be used. Publish a new ledger with the selected model and trust in its initial metadata.
+
+Ground truth: check opt-in, single ownership, cancellation, stale HEAD and policy, ignored files, changed index flags, ordinary and prepared gate stamps. Keep the existing cold and parallel measurements. Report preparation time separately from the warm start and compare the warm start to the same fixed T3 Code workspace limit.

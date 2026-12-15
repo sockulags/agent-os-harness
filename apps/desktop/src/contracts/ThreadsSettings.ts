@@ -15,6 +15,10 @@ maxParallel: number,
  */
 checkoutWorkers: number, 
 /**
+ * Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
+ */
+prepareCheckout: boolean, 
+/**
  * Conversation entries to mount at a time when opening the latest messages.
  */
 historyPageSize: number, 

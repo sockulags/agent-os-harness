@@ -127,45 +127,10 @@ pub(crate) fn thread_providers(project: &Path) -> Result<Option<Vec<String>>, St
 }
 
 mod directory;
-pub use directory::{thread_directory, thread_directory_with_settings};
-
-/// Removes a parallel thread's copy once nothing in it can be lost: no uncommitted or
-/// untracked files, and its commit is reachable from a branch or tag. Returns whether the
-/// copy is gone. Anything else stays for Lucas to bring back by hand.
-pub fn release_thread_copy(directory: &Path) -> Result<bool, String> {
-    let Some(root) = thread_root(directory) else {
-        return Ok(false);
-    };
-    let policy = root.with_extension("providers.json");
-    if !root.exists() {
-        let _ = std::fs::remove_file(policy);
-        return Ok(true);
-    }
-    let changes = git(root, &["status", "--porcelain", "--untracked-files=all"])?;
-    if !changes.trim().is_empty() {
-        return Ok(false);
-    }
-    let head = git(root, &["rev-parse", "HEAD"])?;
-    let refs = git(
-        root,
-        &[
-            "for-each-ref",
-            "--contains",
-            head.trim(),
-            "--format=%(refname)",
-        ],
-    )?;
-    if refs.trim().is_empty() {
-        return Ok(false);
-    }
-    let origin = origin_project(root);
-    if origin == root {
-        return Ok(false);
-    }
-    git(&origin, &["worktree", "remove", &root.to_string_lossy()])?;
-    let _ = std::fs::remove_file(policy);
-    Ok(true)
-}
+mod prepared;
+pub use directory::{release_thread_copy, thread_directory, thread_directory_with_settings};
+pub(crate) use prepared::CheckedCheckout;
+pub use prepared::PreparedCheckout;
 
 /// Makes a worktree at `path` from the project's HEAD and copies the project's uncommitted
 /// changes and untracked files into it.
@@ -359,6 +324,7 @@ impl Worktree {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod prepared;
 
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();

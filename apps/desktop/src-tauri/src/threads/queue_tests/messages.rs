@@ -161,6 +161,24 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
         .store()
         .create("waiting", "fake", Some(&folder))
         .unwrap();
+    let request = || {
+        assert!(threads.request_draft(Some(project.clone())));
+        threads.prepare_draft();
+    };
+    let clear = || {
+        assert!(threads.request_draft(None));
+        threads.prepare_draft();
+    };
+    let mut settings = deps.settings.clone();
+    settings.threads.prepare_checkout = true;
+    std::fs::write(
+        home.path().join("settings.json"),
+        serde_json::to_vec(&settings).unwrap(),
+    )
+    .unwrap();
+    request();
+    assert!(threads.ready_path().is_none());
+    clear();
     assert_eq!(
         threads.admit(None, Some(project.clone())).unwrap(),
         Some(project.clone())
@@ -175,6 +193,14 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
             steps: vec![],
         })
         .unwrap();
+    request();
+    let abandoned = threads.ready_path().unwrap();
+    clear();
+    assert!(!abandoned.exists());
+    request();
+    let prepared = threads.take_draft(&project, &[]).unwrap();
+    assert!(threads.take_draft(&project, &[]).is_none());
+    prepared.discard();
     let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
     assert_ne!(copy, project);
     assert!(copy.join("README.md").is_file());

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, RunState, ThreadChoice, ThreadEvent, ThreadMeta, Trust};
+use harness_contracts::{LedgerEntry, RunState, ThreadChoice, ThreadEvent, ThreadMeta};
 
 use crate::clock;
 
@@ -49,35 +49,6 @@ impl ThreadStore {
     /// `root` is usually `<Harness home>/threads`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
-    }
-
-    pub fn create(
-        &self,
-        title: &str,
-        provider: &str,
-        project: Option<&str>,
-    ) -> Result<Thread, LedgerError> {
-        let created_at = clock::now_utc();
-        let id = new_id(&created_at);
-        let dir = self.root.join(&id);
-        std::fs::create_dir_all(&self.root).map_err(io(&self.root))?;
-        // Never reuse another thread's ledger if two starts get the same clock value.
-        std::fs::create_dir(&dir).map_err(io(&dir))?;
-        let meta = ThreadMeta {
-            id,
-            title: title.to_owned(),
-            provider: provider.to_owned(),
-            project: project.map(str::to_owned),
-            created_at,
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Trust::default(),
-            pinned: false,
-            archived: false,
-        };
-        write_meta(&dir, &meta)?;
-        Thread::open_dir(dir, meta)
     }
 
     pub fn open(&self, id: &str) -> Result<Thread, LedgerError> {
@@ -161,6 +132,8 @@ impl ThreadStore {
         Ok(threads)
     }
 }
+
+mod create;
 
 fn new_id(created_at: &str) -> String {
     let stamp: String = created_at[..19]

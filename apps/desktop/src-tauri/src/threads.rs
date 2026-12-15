@@ -181,6 +181,7 @@ pub struct Threads {
     sessions: Mutex<HashMap<String, Arc<Controls>>>,
     admission: tokio::sync::Mutex<()>,
     preparing: Mutex<Vec<Arc<Option<PathBuf>>>>,
+    draft_checkout: Mutex<start::DraftCheckout>,
     /// A paused thread keeps its own messages when another thread is opened.
     queued: Arc<Queues>,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
@@ -283,6 +284,7 @@ impl Threads {
             sessions: Mutex::default(),
             admission: Default::default(),
             preparing: Mutex::default(),
+            draft_checkout: Mutex::default(),
             sampler: Mutex::new(harness_acp::Sampler::new()),
             rows: Mutex::default(),
             notices: Mutex::default(),
@@ -830,35 +832,8 @@ fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     Ok(view)
 }
 
-#[tauri::command]
-pub async fn start_thread(
-    threads: Shared<'_>,
-    provider: String,
-    project: Option<String>,
-    message: String,
-    choice: ThreadChoice,
-    attachments: Option<Vec<MediaFile>>,
-) -> Result<String, String> {
-    let night = night::request(&message)?;
-    let project = project
-        .filter(|path| !path.trim().is_empty())
-        .map(PathBuf::from);
-    if let Some(project) = &project
-        && !project.is_dir()
-    {
-        return Err(format!("{} is not a folder", project.display()));
-    }
-    let (session, message, slot) = threads
-        .inner()
-        .prepare_start(provider, project, message, choice)
-        .await?;
-    let _admission = threads.admission.lock().await;
-    let id = session.id();
-    let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night);
-    drop(slot);
-    Ok(id)
-}
+mod start;
+pub use start::*;
 
 /// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
 /// next turn; a turn that is running keeps what it started with.

@@ -347,7 +347,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices}
-              projectChoices={api.mainAgents}
+              projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}
               recentFolders={recentFolders}
               chooseProject={api.chooseProject}
               listFolders={api.listFolders}
