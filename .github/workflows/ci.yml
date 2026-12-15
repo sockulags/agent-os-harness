@@ -129,12 +129,7 @@ jobs:
           $env:HARNESS_TEST_RUSTC = $build.rust
           $env:HARNESS_PHASES = "1"
           node .agent-os/verify/checkout-experiment.mjs
-          $env:GIT_TRACE2_PERF = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/git-trace"
           node .agent-os/verify/thread-performance.mjs $bin
-          $code = $LASTEXITCODE
-          Remove-Item Env:GIT_TRACE2_PERF
-          node .agent-os/verify/slow-git.mjs "$env:RUNNER_TEMP/git-trace"
-          exit $code
       - name: Keep thread timings
         if: always()
         uses: actions/upload-artifact@v4
