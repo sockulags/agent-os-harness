@@ -888,6 +888,7 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            mode: Default::default(),
             pinned: false,
             archived: false,
         }
@@ -1115,19 +1116,7 @@ mod tests {
 
     #[test]
     fn folds_tool_updates_and_joins_card_answers() {
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let entries = vec![
             entry(
                 1,
@@ -1212,19 +1201,7 @@ mod tests {
 
     #[test]
     fn gives_each_worker_a_row_and_its_own_transcript() {
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let tagged = |seq, worker: &str, event| LedgerEntry {
             worker: Some(worker.into()),
             ..entry(seq, event)
@@ -1335,19 +1312,7 @@ mod tests {
 
     #[test]
     fn folds_steps_between_messages_into_one_activity_line() {
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
             id: id.into(),
             title: format!("{kind} {id}"),
@@ -1482,19 +1447,7 @@ mod tests {
 
     #[test]
     fn folds_a_finished_turn_under_one_line_above_its_last_message() {
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let tool = |id: &str, kind: &str| ThreadEvent::ToolCall {
             id: id.into(),
             title: format!("{kind} {id}"),
@@ -1578,19 +1531,7 @@ mod tests {
     #[test]
     fn spec_68_media_joins_its_message_and_a_turns_diffs_join_its_last_message() {
         use harness_contracts::{MediaFile, MediaGroup, MediaKind};
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let shot = MediaFile {
             path: "C:/shots/a.png".into(),
             kind: MediaKind::Image,
@@ -1679,19 +1620,7 @@ mod tests {
 
     #[test]
     fn spec_69_an_unfinished_turn_names_its_step_and_start() {
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let mut entries = vec![
             entry(
                 1,
@@ -1796,19 +1725,7 @@ mod tests {
                 },
             ),
         ];
-        let meta = ThreadMeta {
-            id: "t1".into(),
-            title: "t".into(),
-            provider: "fake".into(),
-            project: None,
-            created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            pinned: false,
-            archived: false,
-        };
+        let meta = meta();
         let view = thread_view(meta, &entries, RunState::default(), false);
         let turn = view
             .items

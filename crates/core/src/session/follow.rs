@@ -58,6 +58,9 @@ impl ThreadSession {
     /// The desktop keeps the same thread slot while the reviewer and lead take
     /// turns. A completed report is consumed at most once in this chain.
     pub async fn follow_reviews(&mut self, stopped: &AtomicBool) {
+        if self.exploring() {
+            return;
+        }
         let mut rounds = 0;
         loop {
             let state = self.hub.state();
@@ -213,6 +216,12 @@ impl ThreadSession {
                     missing: None,
                 };
             }
+            if self.exploring() {
+                break TurnOutcome {
+                    stop_reason,
+                    missing: None,
+                };
+            }
             if let Some(worker) = delivered.take() {
                 self.hub.delivered_review(&worker);
             }
@@ -287,7 +296,7 @@ impl ThreadSession {
                 }
             }
         };
-        if self.hub.state().phase == RunPhase::Ended {
+        if !self.exploring() && self.hub.state().phase == RunPhase::Ended {
             self.record_run()?;
             self.workers.run_ended();
         }

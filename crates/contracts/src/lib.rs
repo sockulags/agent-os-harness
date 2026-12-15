@@ -165,6 +165,8 @@ pub struct ThreadMeta {
     pub thought_level: Option<String>,
     #[serde(default)]
     pub trust: Trust,
+    #[serde(default)]
+    pub mode: ThreadMode,
     /// Spec 61: pinned threads come first in their section.
     #[serde(default)]
     pub pinned: bool,
@@ -259,29 +261,8 @@ pub struct WindowShell {
     pub custom_frame: bool,
 }
 
-/// What Lucas picks when he starts a thread (spec 46, 47).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ThreadChoice {
-    pub model: Option<String>,
-    pub thought_level: Option<String>,
-    pub trust: Trust,
-}
-
-/// How much the main agent may do before Lucas says yes (spec 47).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum Trust {
-    /// Every change and every command waits for a yes.
-    Ask,
-    /// Commands matching `gate.confirmPatterns` wait.
-    #[default]
-    Standard,
-    /// Nothing waits; the run rules still hold.
-    Full,
-}
+mod composer;
+pub use composer::*;
 
 /// The `settings` settings section: what changes to settings may touch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -57,20 +57,7 @@ pub(crate) mod inbox;
 use harness_contracts::WaitingMessage as Queued;
 use inbox::Queues;
 
-impl Controls {
-    fn busy(&self) -> bool {
-        self.scheduled.load(Ordering::SeqCst)
-    }
-
-    fn active(&self) -> bool {
-        self.busy()
-            || self
-                .workers
-                .all()
-                .iter()
-                .any(|worker| !worker.state.finished())
-    }
-}
+mod choices;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RowKey {
@@ -906,20 +893,16 @@ pub async fn change_choice(
     id: String,
     choice: ThreadChoice,
 ) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    if choice.mode.is_some() {
+        threads.check_session_change(&id)?;
+        threads.queued.check_idle(&id)?;
+    }
     let Some(controls) = threads.controls(&id) else {
         return session::change_stored_choice(&threads.deps(), &id, choice)
             .map_err(|error| error.to_string());
     };
-    controls.choice.set(choice);
-    // When no turn holds the session, the choice is saved now; otherwise the next turn takes it.
-    if let Ok(mut session) = controls.session.try_lock()
-        && let Some(session) = session.as_mut()
-    {
-        session
-            .apply_choice()
-            .await
-            .map_err(|error| error.to_string())?;
-    }
+    controls.apply_picker(choice).await?;
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
     }
@@ -1066,7 +1049,7 @@ pub async fn restart_worker(
 #[tauri::command]
 pub async fn compact_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    threads.check_session_change(&id)?;
+    threads.retire_idle_session(&id).await?;
     let session = ThreadSession::compact(threads.deps(), &id).map_err(|error| error.to_string())?;
     threads.adopt(session).await;
     if let Some(notify) = &threads.deps().notify {
@@ -1189,6 +1172,7 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         model: meta.model,
         thought_level: meta.thought_level,
         trust: meta.trust,
+        mode: Some(meta.mode),
     };
     let project = meta.project.map(PathBuf::from);
     let project = threads.admit(None, project)?;
@@ -1212,7 +1196,7 @@ pub async fn switch_main_agent(
     model: Option<String>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    threads.check_session_change(&id)?;
+    threads.retire_idle_session(&id).await?;
     let session = ThreadSession::switch_main_agent(
         threads.deps(),
         &id,

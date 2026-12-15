@@ -13,6 +13,7 @@ export const SAMPLE_META: ThreadMeta = {
   model: "default",
   thoughtLevel: null,
   trust: "standard",
+  mode: "work",
   pinned: false,
   archived: false,
 };

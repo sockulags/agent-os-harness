@@ -1091,6 +1091,12 @@ Keep streaming updates local to the running turn. Reuse unchanged conversation r
 
 Ground truth: exercise streaming, nested history changes, bursts, cancellation and recovery. Compare frame intervals in a production build while scrolling, clicking and editing during agent activity.
 
+### U117 Explore in the composer (#138)
+
+Rust owns the thread mode. Work remains the default. Keep the discussion when switching. Block project writes and unsafe delegation in Explore. Require an explicit switch before implementation.
+
+Check switching in an existing thread and refusing direct and delegated writes. Document editing and branching follow separately.
+
 ### U125 Keep approval actions reachable beside Latest
 
 Give Latest its own row above the composer. Keep the existing jump to the end of the conversation.
