@@ -162,6 +162,14 @@ impl RunGate {
 }
 
 impl RunHub {
+    pub fn reviewer_started(&self) {
+        let mut gate = self.0.lock();
+        // Only a new scoped review can replace an assigned reviewer.
+        if gate.state.review_worker.is_none() {
+            gate.reviewer_started();
+        }
+    }
+
     pub(crate) fn record_review(&self, id: &str, report: &str) {
         let mut gate = self.0.lock();
         gate.state.reviewer_started = true;

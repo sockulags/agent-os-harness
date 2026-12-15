@@ -1356,11 +1356,6 @@ impl RunHub {
         self.0.lock().trust()
     }
 
-    /// A reviewer worker started; the code rule counts it.
-    pub fn reviewer_started(&self) {
-        self.0.lock().reviewer_started();
-    }
-
     pub(crate) fn review_attempt(&self, result: Result<String, String>) {
         let mut gate = self.0.lock();
         gate.state.review_worker = result.as_ref().ok().cloned();
