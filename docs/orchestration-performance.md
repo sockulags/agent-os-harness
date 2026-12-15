@@ -16,6 +16,21 @@ The job fails when either the median or p95 exceeds the corresponding T3 Code va
 
 Harness keeps the original checkout for a free folder. A parallel copy is detached at HEAD. T3 Code creates branches in the measured case. Its optional fast checkout cache defaults to off in this revision. The original workspace and parallel checks start cold. A Harness builder also copies dirty files and creates a snapshot. The parallel scenario covers three conversation workspaces, not three complete builder tasks.
 
+## Windows checkout concurrency
+
+On Windows the default is 12 Git checkout workers per isolated copy. An explicit `threads.checkoutWorkers` value still wins. Set it to zero for automatic sharing. The default on other systems remains zero.
+
+A local experiment limited Git to four logical processors on the Windows fixture. Each row used three trials of a single checkout and three trials of three concurrent checkouts. The medians below include Git checkout and status, in milliseconds. Concurrent times end when the slowest checkout has completed its status check.
+
+| Workers per checkout | Single | Three concurrent |
+| ---: | ---: | ---: |
+| 4 | 641 | 969 |
+| 8 | 516 | 937 |
+| 12 | 469 | 844 |
+| 16 | 469 | 859 |
+
+Twelve gave the lowest concurrent median and tied for the lowest single median on that machine. Storage, processor availability and other work can change these results. The full comparison still measures admission through adoption.
+
 ## Optional preparation while composing
 
 Set `threads.prepareCheckout` to `true` in global Harness settings to prepare one detached copy while composing. It defaults to false. Selecting or restoring a busy Git project can run checkout hooks and filters before sending and uses disk space. Enable it only for trusted projects. Project settings alone cannot enable it.

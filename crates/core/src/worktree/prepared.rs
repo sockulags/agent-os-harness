@@ -20,6 +20,11 @@ pub(crate) struct CheckedCheckout {
 }
 
 fn identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
+    let (top, common, commit) = raw_identity(git, path)?;
+    Some((top, common.canonicalize().ok()?, commit))
+}
+
+fn raw_identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
     let output = git.query(
         path,
         &[
@@ -33,7 +38,7 @@ fn identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
     let output = std::str::from_utf8(&output).ok()?;
     let mut lines = output.lines();
     let top = lines.next()?;
-    let common = PathBuf::from(lines.next()?).canonicalize().ok()?;
+    let common = PathBuf::from(lines.next()?);
     let head = lines.next()?;
     if lines.next().is_some()
         || !head.bytes().all(|byte| byte.is_ascii_hexdigit())
@@ -42,6 +47,57 @@ fn identity(git: Git, path: &Path) -> Option<(String, PathBuf, String)> {
         return None;
     }
     Some((top.to_owned(), common, head.to_owned()))
+}
+
+impl CheckedCheckout {
+    /// A new linked checkout can read its origin and baseline together. A hook
+    /// that changed files, a subfolder or an unusual layout uses the full snapshot.
+    pub(crate) fn fresh(path: &Path) -> Option<Self> {
+        if thread_root(path)? != path || !path.join(".git").is_file() {
+            return None;
+        }
+        let ((top, common, commit), status) = std::thread::scope(|scope| {
+            let identity = scope.spawn(|| raw_identity(Git::Normal, path));
+            let status = Git::Normal.query(
+                path,
+                &[
+                    "status",
+                    "--porcelain=v2",
+                    "--branch",
+                    "--no-ahead-behind",
+                    "--untracked-files=all",
+                    "--ignore-submodules=none",
+                ],
+            )?;
+            Some((identity.join().ok()??, status))
+        })?;
+        let source = common.parent()?;
+        if common.file_name()? != ".git" || !source.is_dir() {
+            return None;
+        }
+        clean_detached(&status, &commit)?;
+        Some(Self::clean_copy(path, source, &top, commit))
+    }
+
+    fn clean_copy(path: &Path, source: &Path, top: &str, commit: String) -> Self {
+        // Match run_gate::snapshot's root and HEAD lines with zero changed paths.
+        let stamp = crate::run_gate::fnv(&[format!("{top}\n"), format!("{commit}\n")]);
+        Self {
+            path: path.to_owned(),
+            source: source.to_owned(),
+            commit,
+            stamp,
+        }
+    }
+}
+
+fn clean_detached(status: &[u8], commit: &str) -> Option<()> {
+    let status = std::str::from_utf8(status).ok()?;
+    let oid = format!("# branch.oid {commit}");
+    status
+        .lines()
+        .eq([oid.as_str(), "# branch.head (detached)"])
+        .then_some(())
 }
 
 impl PreparedCheckout {
@@ -153,12 +209,7 @@ impl PreparedCheckout {
                 "--ignore-submodules=none",
             ],
         )?;
-        let status = std::str::from_utf8(&status).ok()?;
-        let oid = format!("# branch.oid {}", self.commit);
-        status
-            .lines()
-            .eq([oid.as_str(), "# branch.head (detached)"])
-            .then_some(())
+        clean_detached(&status, &self.commit)
     }
 
     fn matches_copy(&self) -> Option<String> {
@@ -186,14 +237,12 @@ impl PreparedCheckout {
         if policy != thread_providers(&self.path).ok()? {
             return None;
         }
-        // The same root and HEAD lines as run_gate::snapshot, with zero changed paths.
-        let stamp = crate::run_gate::fnv(&[format!("{top}\n"), format!("{}\n", self.commit)]);
-        Some(CheckedCheckout {
-            path: self.path.clone(),
-            source: self.source.clone(),
-            commit: self.commit.clone(),
-            stamp,
-        })
+        Some(CheckedCheckout::clean_copy(
+            &self.path,
+            &self.source,
+            &top,
+            self.commit.clone(),
+        ))
     }
 
     pub fn discard(self) {

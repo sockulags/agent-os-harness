@@ -29,7 +29,8 @@ impl ThreadSession {
             Some(copy.path.clone()),
             title,
             picked,
-            Some((prepared, copy)),
+            Some(prepared),
+            Some(copy),
         )
         .map(Some)
     }
@@ -43,7 +44,23 @@ impl ThreadSession {
         title_from: &str,
         picked: ThreadChoice,
     ) -> Result<Self, SessionError> {
-        Self::create_inner(deps, provider, project, title_from, picked, None)
+        Self::create_inner(deps, provider, project, title_from, picked, None, None)
+    }
+
+    /// Only admission knows whether it just created an isolated worktree.
+    pub fn after_checkout(
+        deps: SessionDeps,
+        provider: &str,
+        requested: Option<&Path>,
+        project: Option<PathBuf>,
+        title_from: &str,
+        picked: ThreadChoice,
+    ) -> Result<Self, SessionError> {
+        let checked = project
+            .as_deref()
+            .filter(|path| requested.is_some_and(|source| source != *path))
+            .and_then(crate::worktree::CheckedCheckout::fresh);
+        Self::create_inner(deps, provider, project, title_from, picked, None, checked)
     }
 
     fn create_inner(
@@ -52,12 +69,9 @@ impl ThreadSession {
         project: Option<PathBuf>,
         title_from: &str,
         picked: ThreadChoice,
-        draft: Option<(
-            crate::worktree::PreparedCheckout,
-            crate::worktree::CheckedCheckout,
-        )>,
+        prepared: Option<crate::worktree::PreparedCheckout>,
+        checked: Option<crate::worktree::CheckedCheckout>,
     ) -> Result<Self, SessionError> {
-        let (prepared, checked) = draft.unzip();
         let mut unpublished = Unpublished(prepared);
         let trust = picked.trust;
         if let Some(copy) = &checked {

@@ -97,3 +97,28 @@ fn changed_or_hidden_files_prevent_reuse_and_cleanup() {
     pending.discard();
     assert_eq!(std::fs::read_to_string(path).unwrap(), "keep me");
 }
+
+#[test]
+fn fresh_thread_copy_uses_the_same_origin_and_gate_and_falls_back_after_edits() {
+    let repo = repo();
+    let project = repo.path().join("project");
+    let home = tempfile::tempdir().unwrap();
+    assert!(CheckedCheckout::fresh(&project).is_none());
+    let path = thread_directory(&project, &[&project], home.path(), true).unwrap();
+    let checked = CheckedCheckout::fresh(&path).unwrap();
+    assert_eq!(checked.source, origin_project(&path));
+    assert_eq!(checked.path, path);
+    assert_eq!(crate::run_gate::tree_stamp(&path), Some(checked.stamp));
+    assert_eq!(
+        checked.commit,
+        git(&path, &["rev-parse", "HEAD"]).unwrap().trim()
+    );
+    assert!(CheckedCheckout::fresh(&path.join("src")).is_none());
+    std::fs::write(path.join("post-checkout"), "added by a hook").unwrap();
+    assert!(CheckedCheckout::fresh(&path).is_none());
+    git(&path, &["add", "post-checkout"]).unwrap();
+    assert!(CheckedCheckout::fresh(&path).is_none());
+    git(&path, &["reset", "--hard", "--quiet"]).unwrap();
+    std::fs::write(path.join("README.md"), "changed by a hook").unwrap();
+    assert!(CheckedCheckout::fresh(&path).is_none());
+}

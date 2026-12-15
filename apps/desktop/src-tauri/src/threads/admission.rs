@@ -70,9 +70,15 @@ impl Threads {
                 occupied,
                 true,
             )?;
-            let mut session =
-                ThreadSession::create(owner.deps(), &provider, project, &message, choice)
-                    .map_err(|error| error.to_string())?;
+            let mut session = ThreadSession::after_checkout(
+                owner.deps(),
+                &provider,
+                slot.directory.as_deref(),
+                project,
+                &message,
+                choice,
+            )
+            .map_err(|error| error.to_string())?;
             session.own_thread().map_err(|error| error.to_string())?;
             Ok((session, message, slot))
         })
@@ -254,6 +260,15 @@ fn automatic_checkout_keeps_parallel_io_on_small_hosts() {
     assert_eq!(checkout_workers(0, 3, 4), 0);
     assert_eq!(checkout_workers(0, 3, 16), 5);
     assert_eq!(checkout_workers(0, 1, 16), 0);
+    #[cfg(windows)]
+    assert_eq!(
+        checkout_workers(
+            harness_contracts::ThreadsSettings::default().checkout_workers,
+            3,
+            4
+        ),
+        12
+    );
     assert_eq!(checkout_workers(1, 3, 4), 1);
     assert_eq!(checkout_workers(8, 3, 4), 8);
 }

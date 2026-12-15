@@ -9,7 +9,7 @@ pub struct ThreadsSettings {
     #[serde(default = "default_parallel_threads")]
     pub max_parallel: u32,
     /// Git checkout workers for isolated threads. Zero selects the available cores.
-    #[serde(default)]
+    #[serde(default = "default_checkout_workers")]
     pub checkout_workers: u32,
     /// Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
     #[serde(default)]
@@ -112,11 +112,15 @@ fn default_parallel_threads() -> u32 {
     3
 }
 
+fn default_checkout_workers() -> u32 {
+    if cfg!(windows) { 12 } else { 0 }
+}
+
 impl Default for ThreadsSettings {
     fn default() -> Self {
         Self {
             max_parallel: default_parallel_threads(),
-            checkout_workers: 0,
+            checkout_workers: default_checkout_workers(),
             prepare_checkout: false,
             history_page_size: default_history_page_size(),
             default_trust: Trust::default(),
@@ -132,4 +136,18 @@ impl Default for ThreadsSettings {
             fresh_at_percent: default_fresh_at_percent(),
         }
     }
+}
+
+#[test]
+fn checkout_defaults_are_platform_specific_and_explicit_values_win() {
+    let parse = |text| {
+        serde_json::from_str::<ThreadsSettings>(text)
+            .unwrap()
+            .checkout_workers
+    };
+    let expected = if cfg!(windows) { 12 } else { 0 };
+    assert_eq!(ThreadsSettings::default().checkout_workers, expected);
+    assert_eq!(parse("{}"), expected);
+    assert_eq!(parse(r#"{"checkoutWorkers":0}"#), 0);
+    assert_eq!(parse(r#"{"checkoutWorkers":7}"#), 7);
 }
