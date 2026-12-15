@@ -400,15 +400,10 @@ impl Agent {
             }));
             return;
         }
-        if text == "image" {
+        if let Some(update) = models::scripted_update(text) {
             self.send(&json!({
-                "jsonrpc": "2.0",
-                "method": "session/update",
-                "params": {"sessionId": session, "update": {
-                    "sessionUpdate": "agent_message_chunk",
-                    // The PNG signature: enough for a file the thread shows.
-                    "content": {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="},
-                }},
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {"sessionId": session, "update": update},
             }));
             return;
         }

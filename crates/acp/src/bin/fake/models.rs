@@ -30,3 +30,17 @@ pub(super) fn config_options(model: &str, effort: &str) -> Value {
         },
     ])
 }
+
+pub(super) fn scripted_update(text: &str) -> Option<Value> {
+    match text {
+        "leave read-only" => Some(json!({
+            "sessionUpdate": "current_mode_update", "currentModeId": "auto"
+        })),
+        "image" => Some(json!({
+            "sessionUpdate": "agent_message_chunk",
+            // The PNG signature is enough for the media fixture.
+            "content": {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="},
+        })),
+        _ => None,
+    }
+}
