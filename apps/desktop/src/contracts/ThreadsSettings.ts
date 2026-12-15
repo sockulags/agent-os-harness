@@ -19,7 +19,7 @@ checkoutWorkers: number,
  */
 prepareCheckout: boolean, 
 /**
- * Conversation entries to mount at a time when opening the latest messages.
+ * Batch size for loading older conversation entries. The first batch may be smaller to fit the viewport.
  */
 historyPageSize: number, 
 /**

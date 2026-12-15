@@ -63,7 +63,9 @@ export function pendingFiles(files: MediaFile[], src: (path: string) => string):
 
 export function loadFiles(id: string, src: (path: string) => string): Pending[] {
   try {
-    const files: MediaFile[] = JSON.parse(read("harness.thread." + id + ".attachments"));
+    const saved = read("harness.thread." + id + ".attachments");
+    if (!saved) return [];
+    const files: MediaFile[] = JSON.parse(saved);
     return Array.isArray(files) ? pendingFiles(files.filter(isFile), src) : [];
   } catch {
     return [];

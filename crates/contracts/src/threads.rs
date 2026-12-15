@@ -14,7 +14,7 @@ pub struct ThreadsSettings {
     /// Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
     #[serde(default)]
     pub prepare_checkout: bool,
-    /// Conversation entries to mount at a time when opening the latest messages.
+    /// Batch size for loading older conversation entries. The first batch may be smaller to fit the viewport.
     #[serde(default = "default_history_page_size")]
     pub history_page_size: u32,
     /// The trust level the new-thread page preselects.
