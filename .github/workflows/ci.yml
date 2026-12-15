@@ -128,6 +128,7 @@ jobs:
           Get-Volume -DriveLetter ($env:RUNNER_TEMP[0]) | Select-Object DriveLetter, FileSystem, SizeRemaining
           $env:HARNESS_TEST_RUSTC = $build.rust
           $env:HARNESS_PHASES = "1"
+          node .agent-os/verify/checkout-experiment.mjs
           $env:GIT_TRACE2_PERF = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/git-trace"
           node .agent-os/verify/thread-performance.mjs $bin
           $code = $LASTEXITCODE
