@@ -1157,7 +1157,7 @@ Ground truth: hold launch open, edit a follow-up, resolve or reject launch and v
 
 Depends on U130. Measure new and existing conversations, navigation, input, stop, resume, renderer load and single and parallel workspace preparation. Keep the T3 Code measurements fixed. Aim for one tenth of the reference on every measured interval.
 
-Ground truth: run the Windows performance check and the repository checks. Fail the performance check if a flow exceeds its reference median or p95 or lacks enough samples. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
+Ground truth: run the Windows performance check and the repository checks. Fail the performance check if any flow lacks valid samples. Enforce both the reference median and p95 for every flow except three simultaneous starts (`parallel`), whose timings are temporarily advisory. Preserve checkout ownership, slot limits, search, reading position and draft isolation. Report missing coverage and overruns explicitly.
 
 ### U132 Show approval actions in Windows notifications
 

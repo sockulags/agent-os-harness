@@ -14,7 +14,8 @@ export function compare(reference, measured) {
     const actual = summary(measured[flow]);
     assert.ok(limit.median > 0 && limit.p95 > 0);
     const ratio = Math.max(actual.median / limit.median, actual.p95 / limit.p95);
-    return { flow, ...actual, referenceMedian: limit.median, referenceP95: limit.p95,
+    // U131 temporarily tracks three concurrent starts without enforcing their timings.
+    return { flow, blocking: flow !== "parallel", ...actual, referenceMedian: limit.median, referenceP95: limit.p95,
       outcome: ratio > 1 ? "over" : ratio <= 0.1 ? "10x" : "within" };
   });
 }

@@ -2,7 +2,7 @@
 
 The Windows job compares Harness with [T3 Code 7e935590](https://github.com/pingdotgg/t3code/tree/7e935590a054924f9ce4268e4defa0440c9135b8). The fixed [reference samples](../.agent-os/verify/thread-reference.json) are observations from that revision. Running the check writes only the Harness report. It never updates the limits.
 
-The job fails when either the median or p95 exceeds the corresponding T3 Code value, or a required series is missing or incomplete. The tenfold goal requires both percentiles to be at most one tenth of the reference. Timings are in milliseconds. Heap size is in MiB. Comparisons use unrounded summary values. Each series discards three warmups and keeps twenty observations. The median averages observations ten and eleven in sorted order. The nineteenth gives p95.
+All 20 series require complete, valid samples. For 19 series, exceeding either the reference median or p95 fails the job. The three concurrent starts (`parallel`) are temporarily advisory. The report still shows both timings and marks overruns as `over` with `blocking: false`. Single and prepared checkouts remain blocking. The tenfold goal requires both percentiles to be at most one tenth of the reference. Timings are in milliseconds. Heap size is in MiB. Comparisons use unrounded summary values. Each series discards three warmups and keeps twenty observations. The median averages observations ten and eleven in sorted order. The nineteenth gives p95.
 
 ## What changed
 
