@@ -179,6 +179,8 @@ pub struct WaitingMessage {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingInbox {
+    #[serde(default)]
+    pub revision: u32,
     pub pending: Vec<WaitingMessage>,
     pub claimed: Vec<WaitingMessage>,
 }

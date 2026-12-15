@@ -402,14 +402,7 @@ fn beta_stamp(project: &Path, commit: Option<&str>) -> Result<String, String> {
 fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<u64, String> {
     let project = &tree.root;
     let committed = tree.commit.as_deref() != base;
-    let mut newest = tree.newest;
-    if tree.commit.is_some() {
-        // A verification-only run can begin after switching away from the recorded revision.
-        let time = git(project, &["rev-parse", "--git-path", "logs/HEAD"])
-            .and_then(|log| mtime_ms(&project.join(log.trim_end())))
-            .ok_or("Checkout time unavailable. Verify in a checkout with a HEAD reflog.")?;
-        newest = newest.max(time);
-    }
+    let newest = tree.latest_change()?;
     let stamp = summary.lines().rev().find_map(|line| {
         line.strip_prefix("<!-- agent-os-evidence: ")?
             .strip_suffix(" -->")
@@ -992,6 +985,19 @@ impl RunGate {
                     .into(),
             );
         }
+        let data: Value = serde_json::from_str(&report)
+            .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
+        let claims = data["claims"]
+            .as_array()
+            .filter(|claims| !claims.is_empty())
+            .ok_or("Record at least one claim in evidence.json.")?;
+        let review_scope = ReviewScope::completed(&self.project, &self.state, claims, local);
+        if let Some(tree) = review_scope
+            .as_ref()
+            .and_then(|scope| scope.external_tree.as_ref())
+        {
+            newest = newest.max(tree.latest_change()?);
+        }
         let code = newest;
         if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
             newest = newest.max(last.at_ms);
@@ -1001,8 +1007,6 @@ impl RunGate {
         if summary.trim().is_empty() || written < newest.max(supplied) {
             return Err("The summary is empty or older than the code or evidence.".into());
         }
-        let data: Value = serde_json::from_str(&report)
-            .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
         self.check_scope(&data, has_tree)?;
         self.check_revision(&data, &summary)?;
         if let Some(video) = data["video"]["file"].as_str()
@@ -1010,10 +1014,6 @@ impl RunGate {
         {
             return Err("The video needs to be a current, nonempty file captured inside this run before writing the summary.".into());
         }
-        let claims = data["claims"]
-            .as_array()
-            .filter(|claims| !claims.is_empty())
-            .ok_or("Record at least one claim in evidence.json.")?;
         let goal = goal::Goal::read(&self.state);
         let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
         for (index, claim) in claims.iter().enumerate() {
@@ -1071,13 +1071,9 @@ impl RunGate {
                     "initiative" | "multi-unit-plan" | "deliver-units"
                 )
             });
-        let current_review = self.state.review_stamp.as_ref().is_some_and(|stamp| {
-            ReviewScope::from_claims(&self.project, &self.state, claims, local)
-                .is_ok_and(|scope| scope.stamp == *stamp)
-        });
         let review = &data["review"];
         if (independent || self.state.reviewer_started || review["mode"] == "independent")
-            && (self.state.reviewer_completed != Some(true) || !current_review)
+            && review_scope.is_none()
         {
             return Ok(Some(blocker("An independent reviewer must check the current changes before this run can finish.".into(), true)));
         }
@@ -1489,7 +1485,7 @@ impl HubInner {
         }
     }
 
-    async fn command(self: Arc<Self>, command: String) -> GateDecision {
+    async fn command(self: Arc<Self>, command: String, title: Option<String>) -> GateDecision {
         let (trust, pattern) = {
             let gate = self.lock();
             if gate.state.user_paused == Some(true) {
@@ -1504,8 +1500,9 @@ impl HubInner {
             (Trust::Standard, Some(pattern)) => format!("matches the pattern `{pattern}`"),
             (Trust::Ask, _) => "the thread's trust level asks before every command".to_owned(),
         };
-        let question = format!("The agent wants to run `{command}`. Allow it?");
-        self.confirm(command, question, reason).await
+        let subject = permission::subject(command, title);
+        let question = format!("The agent wants to run `{subject}`. Allow it?");
+        self.confirm(subject, question, reason).await
     }
 
     /// Spec 47: at trust level ask, a change the run rules allow still waits for Lucas.
@@ -1546,64 +1543,8 @@ impl HubInner {
     }
 }
 
-/// The command a shell tool call runs, from its raw input or else its title.
-pub(crate) fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
-    let raw = fields.raw_input.as_ref().map(|input| {
-        let command = input.get("command").or_else(|| input.get("cmd"));
-        match command {
-            Some(Value::String(text)) => text.clone(),
-            Some(Value::Array(parts)) => parts
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(" "),
-            _ => String::new(),
-        }
-    });
-    raw.filter(|text| !text.is_empty())
-        .or_else(|| fields.title.clone())
-        .unwrap_or_default()
-}
-
-impl Gate for RunHub {
-    fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
-        if closing(&self.0.lock().state) {
-            return Box::pin(async {
-                GateDecision::Refuse {
-                    reason: "The user stopped this work.".into(),
-                }
-            });
-        }
-        let hub = Arc::clone(&self.0);
-        match request {
-            GateRequest::ReadFile { .. } => Box::pin(async { GateDecision::Allow }),
-            GateRequest::WriteFile { path, .. } => {
-                let subject = format!("write {}", path.display());
-                hub.change_with_trust(&[path], subject)
-            }
-            GateRequest::Permission(request) => {
-                let fields = &request.tool_call.fields;
-                let title = fields.title.clone().unwrap_or_default();
-                match fields.kind {
-                    Some(acp::ToolKind::Edit | acp::ToolKind::Delete | acp::ToolKind::Move) => {
-                        let paths: Vec<PathBuf> = fields
-                            .locations
-                            .iter()
-                            .flatten()
-                            .map(|location| location.path.clone())
-                            .collect();
-                        hub.change_with_trust(&paths, title)
-                    }
-                    Some(acp::ToolKind::Execute) => {
-                        let command = command_of(fields);
-                        Box::pin(hub.command(command))
-                    }
-                    _ => Box::pin(async { GateDecision::Allow }),
-                }
-            }
-        }
-    }
-}
+mod permission;
+pub(crate) use permission::command_of;
 
 impl ToolHandler for RunHub {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
@@ -1823,7 +1764,7 @@ mod tests {
             GateDecision::Refuse { .. }
         ));
         assert!(matches!(
-            hub.0.clone().command("echo hello".into()).await,
+            hub.0.clone().command("echo hello".into(), None).await,
             GateDecision::Refuse { .. }
         ));
         let saved = serde_json::to_string(&hub.state()).unwrap();
@@ -1835,7 +1776,7 @@ mod tests {
         );
         hub.hold(false);
         assert_eq!(
-            hub.0.clone().command("echo hello".into()).await,
+            hub.0.clone().command("echo hello".into(), None).await,
             GateDecision::Allow
         );
     }
@@ -2027,6 +1968,7 @@ mod tests {
     }
 
     mod decisions;
+    mod permissions;
 
     fn gate(project: &Path) -> RunGate {
         let work = project.join("beta-work");

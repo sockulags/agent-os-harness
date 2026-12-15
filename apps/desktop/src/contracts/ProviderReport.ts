@@ -3,9 +3,6 @@ import type { CheckResult } from "./CheckResult";
 import type { ModelOption } from "./ModelOption";
 import type { ProviderStatus } from "./ProviderStatus";
 
-/**
- * What the probe found for one provider.
- */
 export type ProviderReport = { provider: string, launchId?: string, command: string, status: ProviderStatus, statusDetail: string, 
 /**
  * Adapter name and version from `initialize`.
@@ -16,6 +13,10 @@ agent: string | null, protocolVersion: number | null, loadSession: boolean, mode
  * write turns in this mode. Absent when no mode let the gate stop it.
  */
 gateMode: string | null, 
+/**
+ * Mode in which the probe observed a blocked write with all permissions refused.
+ */
+readOnlyMode?: string, 
 /**
  * The models `session/new` offered, and the one it started on.
  */

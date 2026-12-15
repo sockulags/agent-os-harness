@@ -5,6 +5,7 @@ pub(crate) struct ReviewScope {
     pub(crate) description: String,
     pub(crate) stamp: String,
     pub(crate) checkout: PathBuf,
+    pub(super) external_tree: Option<Snapshot>,
 }
 
 fn claims(project: &Path, state: &RunState) -> Option<Vec<Value>> {
@@ -60,6 +61,26 @@ fn review_contents(project: &Path) -> Result<String, String> {
 }
 
 impl ReviewScope {
+    fn worktrees(check: &str) -> impl Iterator<Item = &Path> {
+        check
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("Worktree:"))
+            .map(|path| Path::new(path.trim()))
+    }
+
+    pub(crate) fn covers_project(project: &Path, claims: &[Value]) -> bool {
+        claims
+            .iter()
+            .filter(|claim| review_claim(claim))
+            .flat_map(|claim| Self::worktrees(claim["check"].as_str().unwrap_or_default()))
+            .all(|path| {
+                path.is_absolute()
+                    && path
+                        .canonicalize()
+                        .is_ok_and(|target| project.canonicalize().is_ok_and(|root| root == target))
+            })
+    }
+
     pub(crate) fn read(project: &Path, state: &RunState) -> Result<Self, String> {
         let claims = claims(project, state).unwrap_or_default();
         Self::from_claims(project, state, &claims, tree_stamp(project))
@@ -78,11 +99,7 @@ impl ReviewScope {
             let check = claim["check"].as_str().unwrap_or_default();
             identity.push((claim["claim"].clone(), check));
             description.push_str(&format!("{} {}\n", claim["claim"], check));
-            for path in check
-                .lines()
-                .filter_map(|line| line.trim().strip_prefix("Worktree:"))
-            {
-                let path = Path::new(path.trim());
+            for path in Self::worktrees(check) {
                 let invalid = "The review needs one registered Git worktree for this project.";
                 if !path.is_absolute() {
                     return Err(invalid.into());
@@ -110,13 +127,14 @@ impl ReviewScope {
             .map(|_| review_contents(project))
             .transpose()?;
         let local = local.or_else(|| state.last_change_ms.map(|ms| format!("edit-{ms}")));
-        let external = match &checkout {
-            Some(path) => Some((
-                tree_stamp(path).ok_or("Cannot read the review worktree.")?,
-                review_contents(path)?,
-            )),
-            None => None,
-        };
+        let external_tree = checkout
+            .as_deref()
+            .map(|path| snapshot(path).ok_or("Cannot read the review worktree."))
+            .transpose()?;
+        let external = external_tree
+            .as_ref()
+            .map(|tree| review_contents(&tree.root).map(|hash| (&tree.stamp, hash)))
+            .transpose()?;
         // Verdict, missing reason and treatment change when the lead records the result.
         let key = serde_json::to_vec(&(
             local,
@@ -131,7 +149,25 @@ impl ReviewScope {
             description,
             stamp: format!("scope-{}", URL_SAFE_NO_PAD.encode(Sha256::digest(key))),
             checkout: checkout.unwrap_or_else(|| project.to_owned()),
+            external_tree,
         })
+    }
+
+    pub(super) fn completed(
+        project: &Path,
+        state: &RunState,
+        claims: &[Value],
+        local: Option<String>,
+    ) -> Option<Self> {
+        if state.reviewer_completed != Some(true)
+            || claims.iter().any(|c| c["verdict"] != "VERIFIED")
+        {
+            return None;
+        }
+        let stamp = state.review_stamp.as_ref()?;
+        Self::from_claims(project, state, claims, local)
+            .ok()
+            .filter(|scope| scope.stamp == *stamp)
     }
 
     pub(crate) fn stale(project: &Path, state: &RunState) -> bool {
@@ -147,14 +183,19 @@ impl ReviewScope {
 impl RunGate {
     /// A reviewer worker started in this run.
     pub fn reviewer_started(&mut self) {
-        let stamp = ReviewScope::read(&self.project, &self.state)
-            .map(|scope| scope.stamp)
-            .unwrap_or_default();
-        self.begin_review(stamp);
+        self.begin_review(ReviewScope::read(&self.project, &self.state).ok());
     }
 
-    fn begin_review(&mut self, stamp: String) {
-        self.state.review_stamp = Some(stamp);
+    fn begin_review(&mut self, scope: Option<ReviewScope>) {
+        // Restoring an edit can leave neither a changed file nor a new HEAD reflog entry.
+        if let Some(scope) = &scope
+            && scope.external_tree.is_some()
+            && let Some(previous) = &self.state.review_stamp
+            && *previous != scope.stamp
+        {
+            self.state.last_change_ms = Some(now_ms().max(self.state.last_change_ms.unwrap_or(0)));
+        }
+        self.state.review_stamp = scope.map(|scope| scope.stamp);
         self.state.reviewer_started = true;
         self.state.reviewer_completed = None;
         self.state.review_worker = None;
@@ -218,8 +259,8 @@ impl RunHub {
             && other_block(&gate.project, state).is_none()
     }
 
-    pub(crate) fn started_scope(&self, stamp: String) {
+    pub(crate) fn started_scope(&self, scope: ReviewScope) {
         let mut gate = self.0.lock();
-        gate.begin_review(stamp);
+        gate.begin_review(Some(scope));
     }
 }

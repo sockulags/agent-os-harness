@@ -103,7 +103,7 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
     use harness_contracts::ThreadMode;
     let (_home, mut deps, threads) = test_threads().await;
     let mut report = ready(&deps.providers[0]);
-    report.gate_mode = Some("read-only".into());
+    enable_explore(&mut report);
     report.launch_id = Some("stale-launch".into());
     deps.probe = Some(CapabilityMatrix {
         date: "today".into(),
@@ -158,7 +158,7 @@ async fn successful_mode_switch_ignores_stale_picker_values() {
     use harness_contracts::ThreadMode;
     let (_home, mut deps, threads) = test_threads().await;
     let mut report = ready(&deps.providers[0]);
-    report.gate_mode = Some("read-only".into());
+    enable_explore(&mut report);
     deps.probe = Some(CapabilityMatrix {
         date: "today".into(),
         os: "test".into(),
@@ -206,4 +206,75 @@ async fn successful_mode_switch_ignores_stale_picker_values() {
     threads.retire_idle_session(&id).await.unwrap();
     session::change_stored_choice(&deps, &id, stale(Some(ThreadMode::Explore))).unwrap();
     check(ThreadMode::Explore);
+}
+
+#[tokio::test]
+async fn resumed_workers_follow_the_verified_launch_even_when_the_probe_finishes_after_open() {
+    use harness_core::adapters;
+    let (home, mut deps, _) = test_threads().await;
+    let def = providers::builtin()
+        .into_iter()
+        .find(|def| def.id == "codex")
+        .unwrap();
+    let (package, version) = adapters::npm_package(&def).unwrap();
+    let mut catalog = ProviderCatalog {
+        targets: vec![def.clone()],
+        versions: Versions::default(),
+    };
+    assert!(catalog.versions.record(&def, &def, ready(&def), "today"));
+    let entry = install_fixture(home.path(), &package, &version).unwrap();
+    assert!(catalog.versions.revalidate(home.path(), &catalog.targets));
+    (deps.providers, deps.probe) = catalog.versions.snapshot(&catalog.targets);
+    assert!(deps.probe.is_none());
+    let threads = Threads::new(
+        deps.clone(),
+        catalog.targets.clone(),
+        catalog.versions.clone(),
+    );
+    let open = || {
+        let thread = deps.store().create("resumed", &def.id, None).unwrap();
+        ThreadSession::open(deps.clone(), &thread.meta().id).unwrap()
+    };
+    let controls = threads.adopt(open()).await;
+    let pending = open();
+    let select = |workers: &Workers| workers.override_provider("reader", Some(def.id.clone()));
+    assert!(
+        select(&controls.workers)
+            .unwrap_err()
+            .contains("the probe has not checked")
+    );
+    let launch = adapters::resolve(home.path(), &catalog.targets).remove(0);
+    assert_ne!(launch, def);
+    assert!(!catalog.versions.record(&def, &launch, ready(&def), "today"));
+    threads.install_catalog(&catalog);
+    assert!(select(&controls.workers).is_err());
+    assert!(
+        catalog
+            .versions
+            .record(&def, &launch, ready(&launch), "today")
+    );
+    threads.install_catalog(&catalog);
+    select(&controls.workers).unwrap();
+    let late = threads.adopt(pending).await;
+    select(&late.workers).unwrap();
+    std::fs::rename(entry, home.path().join("uninstalled.js")).unwrap();
+    assert!(catalog.versions.revalidate(home.path(), &catalog.targets));
+    threads.install_catalog(&catalog);
+    assert!(select(&controls.workers).is_err());
+    assert!(select(&late.workers).is_err());
+}
+
+fn enable_explore(report: &mut ProviderReport) {
+    use harness_contracts::{CheckId, CheckResult, CheckStatus};
+    report.modes.push("read-only".into());
+    report.read_only_mode = Some("read-only".into());
+    for id in [CheckId::ReadOnly, CheckId::GateRefusedWrite] {
+        report.checks.push(CheckResult {
+            id,
+            title: id.title().into(),
+            status: CheckStatus::Pass,
+            detail: String::new(),
+            ms: None,
+        });
+    }
 }

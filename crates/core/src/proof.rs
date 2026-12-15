@@ -1,7 +1,7 @@
 //! Bind Git review to the report accepted by the host. A clean beta stamp alone
 //! cannot detect someone replacing a recording after the report was accepted.
 use crate::review::read_evidence;
-use crate::run_gate::evidence_dir;
+use crate::run_gate::{ReviewScope, evidence_dir};
 use harness_contracts::{LocalVerification, MediaFile, MediaKind, RunState};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -99,6 +99,7 @@ fn read(project: &Path, state: &RunState) -> Option<(LocalVerification, String)>
             }
         }
     }
+    let covers_project = ReviewScope::covers_project(project, claims);
     let claims = claims
         .iter()
         .filter_map(|c| c["claim"].as_str().map(String::from))
@@ -106,7 +107,7 @@ fn read(project: &Path, state: &RunState) -> Option<(LocalVerification, String)>
     let proof = LocalVerification {
         revision: revision.to_owned(),
         // First 12 digits of SHA256 of an empty working diff and no untracked names.
-        current: diff == "e3b0c44298fc",
+        current: covers_project && diff == "e3b0c44298fc",
         claims,
         files,
     };
@@ -173,5 +174,38 @@ mod tests {
         )
         .unwrap();
         assert!(for_review(home.path(), &state, &sha).is_none());
+    }
+
+    #[test]
+    fn a_review_of_another_checkout_cannot_confirm_the_project_pull_request() {
+        let home = tempfile::tempdir().unwrap();
+        let project = home.path().join("project");
+        let other = home.path().join("linked checkout");
+        std::fs::create_dir(&other).unwrap();
+        let dir = project.join(crate::run_gate::EVIDENCE).join("demo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let sha = "a".repeat(40);
+        std::fs::write(
+            dir.join("summary.md"),
+            format!("<!-- agent-os-evidence: {sha} e3b0c44298fc -->"),
+        )
+        .unwrap();
+        for (checkout, expected) in [(&project, true), (&other, false)] {
+            let report = serde_json::json!({"claims":[{
+                "claim":"Independent review",
+                "check":format!("Reviewed\nWorktree: {}", checkout.display())
+            }]});
+            std::fs::write(dir.join("evidence.json"), report.to_string()).unwrap();
+            let mut state = RunState {
+                run: Some("demo".into()),
+                verified: Some(true),
+                ..Default::default()
+            };
+            state.report_digest = capture(&project, &state);
+            assert_eq!(
+                for_review(&project, &state, &sha).unwrap().current,
+                expected
+            );
+        }
     }
 }

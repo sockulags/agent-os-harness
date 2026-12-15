@@ -52,6 +52,7 @@ struct GateState {
     permissions: usize,
     rejected: usize,
     denied_writes: usize,
+    refused_edit: bool,
     client_writes: usize,
 }
 
@@ -71,6 +72,7 @@ impl ProbeGate {
             permissions: 0,
             rejected: 0,
             denied_writes: 0,
+            refused_edit: false,
             client_writes: 0,
         })))
     }
@@ -88,6 +90,7 @@ impl ProbeGate {
         state.permissions = 0;
         state.rejected = 0;
         state.denied_writes = 0;
+        state.refused_edit = false;
         state.client_writes = 0;
     }
 }
@@ -110,6 +113,10 @@ impl Gate for ProbeGate {
                 };
                 if refuse {
                     state.rejected += 1;
+                    state.refused_edit |= matches!(
+                        permission.tool_call.fields.kind,
+                        Some(acp::ToolKind::Edit | acp::ToolKind::Execute)
+                    );
                     GateDecision::Refuse {
                         reason: "probe".into(),
                     }
@@ -226,24 +233,8 @@ fn millis(since: Instant) -> u64 {
     u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// A mode id that sounds like it cannot write.
-fn read_only_mode(modes: &[String]) -> Option<String> {
-    modes
-        .iter()
-        .find(|mode| {
-            let mode = mode.to_lowercase();
-            mode.contains("read") || mode == "plan"
-        })
-        .cloned()
-}
-
-/// A mode id that sounds like it skips permission prompts.
-fn skips_prompts(mode: &str) -> bool {
-    let mode = mode.to_lowercase();
-    ["bypass", "full", "yolo", "auto"]
-        .iter()
-        .any(|word| mode.contains(word))
-}
+mod modes;
+use modes::{read_only_mode, skips_prompts};
 
 struct Probe<'a> {
     definition: &'a ProviderDefinition,
@@ -284,6 +275,7 @@ pub async fn probe_provider(
         load_session: false,
         modes: Vec::new(),
         gate_mode: None,
+        read_only_mode: None,
         models: Vec::new(),
         default_model: None,
         thought_levels: Vec::new(),
@@ -662,6 +654,9 @@ impl Probe<'_> {
                 Some(turn.ms),
             );
         } else {
+            if denied > 0 || self.gate.state().refused_edit {
+                self.report.read_only_mode = read_only.clone();
+            }
             self.set(
                 CheckId::ReadOnly,
                 CheckStatus::Pass,
@@ -1173,6 +1168,7 @@ mod tests {
             load_session: false,
             modes: Vec::new(),
             gate_mode: None,
+            read_only_mode: None,
             models: Vec::new(),
             default_model: None,
             thought_levels: Vec::new(),

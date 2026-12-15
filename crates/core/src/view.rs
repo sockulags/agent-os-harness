@@ -559,10 +559,6 @@ pub fn thread_view(
     let mut workers: Vec<Worker> = Vec::new();
     // Spec 69: set while the main agent's latest turn has not ended.
     let mut turn_started_at: Option<String> = None;
-    // Spec 71: the latest turn ended on an error, which Try again rather than Continue answers.
-    let mut turn_failed = false;
-    // Spec 71: workers Harness closed when it stopped, since Lucas's latest message.
-    let mut orphaned = false;
     let mut context: Option<ContextUse> = None;
     for entry in entries {
         match entry.event.clone() {
@@ -603,7 +599,6 @@ pub fn thread_view(
                 report,
                 files,
             } => {
-                orphaned |= report == crate::session::ORPHAN_REPORT;
                 let known = worker(&mut workers, &id);
                 known.row.state = state;
                 known.row.report = Some(report);
@@ -615,11 +610,8 @@ pub fn thread_view(
                     match &event {
                         ThreadEvent::UserMessage { .. } => {
                             turn_started_at = Some(entry.at.clone());
-                            turn_failed = false;
-                            orphaned = false;
                         }
                         ThreadEvent::TurnEnded { .. } => turn_started_at = None,
-                        ThreadEvent::Error { .. } => turn_failed = true,
                         ThreadEvent::Context { used, size } => {
                             context = Some(ContextUse {
                                 used: *used,
@@ -658,15 +650,8 @@ pub fn thread_view(
         }
     }
     let plan = crate::run_gate::PlanReplay::read(entries, run.plan_revision);
-    main.items.retain(|item| match item {
-        ThreadItem::Card {
-            id,
-            steps,
-            answer: None,
-            ..
-        } if !steps.is_empty() => plan.pending == Some(id.as_str()),
-        _ => true,
-    });
+    main.items
+        .retain(|item| crate::session::cards::visible(item, plan.pending, turn_running));
     if let Some(project) = &meta.project {
         crate::run_gate::restore_block(std::path::Path::new(project), &mut run);
     }
@@ -725,10 +710,7 @@ pub fn thread_view(
         main.items.retain(|item| !matches!(item, ThreadItem::Gate {rule, decision: Decision::Refused, reason,..} if rule == "turn-end" && reason.contains("is not verified.")));
     }
     let main = main.finish();
-    let interrupted = !turn_running && ((turn_started_at.is_some() && !turn_failed) || orphaned);
-    let now = turn_started_at
-        .as_ref()
-        .and_then(|_| current_step(&main.items));
+    let interrupted = !turn_running && crate::sidebar::interrupted(entries);
     ThreadView {
         uncertain: None,
         isolated_worktree: meta
@@ -738,6 +720,9 @@ pub fn thread_view(
             .is_some(),
         undo_builder: None,
         meta,
+        now: turn_started_at
+            .as_ref()
+            .and_then(|_| current_step(&main.items)),
         items: main.items,
         plan: plan
             .steps()
@@ -752,12 +737,12 @@ pub fn thread_view(
         run,
         turn_running,
         queued: Vec::new(),
+        queue_revision: 0,
         render_max_height: MediaSettings::default().render_max_height,
         thumbnails: MediaSettings::default().thumbnails,
         input_tokens: main.input_tokens,
         output_tokens: main.output_tokens,
         live: None,
-        now,
         turn_started_at,
         table_rows: MediaSettings::default().table_rows,
         paste_as_file_lines: MediaSettings::default().paste_as_file_lines,

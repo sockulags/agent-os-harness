@@ -24,6 +24,7 @@ pub(super) fn ready(provider: &str) -> ProviderReport {
         load_session: true,
         modes: vec!["default".into()],
         gate_mode: Some("default".into()),
+        read_only_mode: None,
         models: ["standard", "strong"]
             .into_iter()
             .map(|model| ModelOption {
@@ -51,4 +52,44 @@ pub(super) fn ready(provider: &str) -> ProviderReport {
         peak_memory_bytes: None,
         cpu_time_ms: None,
     }
+}
+
+#[tokio::test]
+async fn resumed_workers_use_the_newly_verified_command_and_refuse_stale_reports() {
+    let world = World::new();
+    let mut deps = world.harness(|_| {}).await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    session.close().await;
+    let mut stale = deps.clone();
+    stale.providers[0].command = "missing-adapter".into();
+    stale.probe = None;
+    let session = ThreadSession::open(stale.clone(), &id).unwrap();
+    let workers = session.workers();
+    let delegate = || workers.delegate("reader", "say verified");
+    assert!(
+        delegate()
+            .unwrap_err()
+            .contains("the probe has not checked")
+    );
+    let report = &mut deps.probe.as_mut().unwrap().providers[0];
+    report.launch_id = Some(harness_core::versions::launch_id(&stale.providers[0]));
+    workers.refresh_providers(&deps);
+    assert!(delegate().is_err());
+    deps.probe.as_mut().unwrap().providers[0].launch_id =
+        Some(harness_core::versions::launch_id(&deps.providers[0]));
+    workers.refresh_providers(&deps);
+    let reader = delegate().unwrap();
+    let results = workers.wait(&[reader.id]).await;
+    assert_eq!(results[0].as_ref().unwrap().state, WorkerState::Done);
+    workers.refresh_providers(&stale);
+    assert!(delegate().is_err());
+    session.close().await;
 }

@@ -104,6 +104,7 @@ pub struct WorkerContext {
 type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
 
 mod capacity;
+mod catalog;
 mod quota;
 
 struct Entry {
@@ -147,11 +148,17 @@ mod results;
 mod skip;
 use results::Delivery;
 
+struct WorkerProviders {
+    providers: Vec<ProviderDefinition>,
+    probe: Option<CapabilityMatrix>,
+}
+
 struct Inner {
     hub: Option<crate::run_gate::RunHub>,
     quota_hold: std::sync::OnceLock<Box<dyn Fn(u8) + Send + Sync>>,
     reserve: std::sync::atomic::AtomicU8,
     context: WorkerContext,
+    catalog: Mutex<WorkerProviders>,
     /// Spec 52: replaced when the settings change; read at each `delegate`.
     settings: Mutex<Settings>,
     overrides: Mutex<BTreeMap<String, String>>,
@@ -172,7 +179,10 @@ impl Workers {
         Self::with_hub(context, None)
     }
 
-    pub(crate) fn with_hub(context: WorkerContext, hub: Option<crate::run_gate::RunHub>) -> Self {
+    pub(crate) fn with_hub(
+        mut context: WorkerContext,
+        hub: Option<crate::run_gate::RunHub>,
+    ) -> Self {
         Self(Arc::new(Inner {
             hub,
             quota_hold: Default::default(),
@@ -180,6 +190,10 @@ impl Workers {
             settings: Mutex::new(context.settings.clone()),
             overrides: Mutex::default(),
             earlier_routes: Mutex::default(),
+            catalog: Mutex::new(WorkerProviders {
+                providers: std::mem::take(&mut context.providers),
+                probe: context.probe.take(),
+            }),
             context,
             admission: tokio::sync::Mutex::new(()),
             table: Mutex::default(),
@@ -315,38 +329,6 @@ impl Workers {
         }
         Ok(())
     }
-    fn available(
-        &self,
-        settings: &Settings,
-        role: Role,
-        id: &str,
-    ) -> Result<(ProviderDefinition, harness_contracts::MainAgentChoice), String> {
-        crate::settings::check_provider(settings, id)?;
-        self.check_separation(settings, role, id, &self.table())?;
-        let context = &self.0.context;
-        let definition = context
-            .providers
-            .iter()
-            .find(|provider| provider.id == id)
-            .ok_or_else(|| {
-                format!(
-                    "roles.{} names the provider `{id}`, which Harness does not know",
-                    role.name()
-                )
-            })?;
-        let choice = crate::session::worker_choices(
-            context.probe.as_ref(),
-            std::slice::from_ref(definition),
-            &settings.pickers,
-        )
-        .pop()
-        .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(format!("{id} cannot run a worker: {reason}"));
-        }
-        Ok((definition.clone(), choice))
-    }
-
     fn resolve(
         &self,
         settings: &Settings,
@@ -912,8 +894,9 @@ impl Workers {
             let current =
                 crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
             crate::settings::check_provider(&current.settings, &assignment.provider)?;
-            let (latest, _, _, allowed) = self.resolve(&current.settings, role, pick.clone())?;
-            if latest.provider != assignment.provider {
+            let (latest, _, launch, allowed) =
+                self.resolve(&current.settings, role, pick.clone())?;
+            if latest.provider != assignment.provider || launch != definition {
                 return Err("The worker provider changed during startup. No prompt sent.".into());
             }
             let limited = restricted_models(&current.settings, &latest.provider);
@@ -973,6 +956,13 @@ impl Workers {
                         .is_none_or(|entry| entry.stop_asked.load(Ordering::Acquire))
                     {
                         return Err("Worker stopped before dispatch.".into());
+                    }
+                    if self
+                        .available(&current.settings, role, &assignment.provider)?
+                        .0
+                        != definition
+                    {
+                        return Err("The worker launch changed. No prompt sent.".into());
                     }
                     let prompt_call = agent.prompt(&session, &text);
                     tokio::pin!(prompt_call);

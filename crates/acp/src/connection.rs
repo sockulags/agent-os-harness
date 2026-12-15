@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,10 +17,8 @@ use crate::error::AcpError;
 use crate::gate::{Gate, GateDecision, GateRequest, outcome_for};
 
 const STDERR_TAIL_LINES: usize = 40;
-const GATE_REFUSED: i64 = -32000;
-const INTERNAL_ERROR: i64 = -32603;
-const METHOD_NOT_FOUND: i64 = -32601;
-const INVALID_PARAMS: i64 = -32602;
+
+mod incoming;
 
 /// A `session/update` notification from one provider's agent.
 #[derive(Debug, Clone)]
@@ -59,6 +57,7 @@ struct Shared {
     provider: String,
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
     closed: AtomicBool,
+    incoming: incoming::Sessions,
     stderr_tail: Mutex<VecDeque<String>>,
     outgoing: mpsc::UnboundedSender<String>,
 }
@@ -79,6 +78,7 @@ impl Shared {
 
     fn fail_pending(&self) {
         self.closed.store(true, Ordering::SeqCst);
+        self.incoming.close();
         let drained: Vec<_> = lock(&self.pending).drain().collect();
         for (_, sender) in drained {
             let _ = sender.send(Err(self.closed_error()));
@@ -97,6 +97,7 @@ pub struct AgentConnection {
 
 impl Drop for AgentConnection {
     fn drop(&mut self) {
+        self.shared.fail_pending();
         if let Some(pid) = self.child.get_mut().as_ref().and_then(Child::id) {
             crate::tree::kill(pid);
         }
@@ -157,6 +158,7 @@ impl AgentConnection {
             provider: definition.id.clone(),
             pending: Mutex::new(HashMap::new()),
             closed: AtomicBool::new(false),
+            incoming: incoming::Sessions::default(),
             stderr_tail: Mutex::new(VecDeque::new()),
             outgoing,
         });
@@ -271,6 +273,7 @@ impl AgentConnection {
         session_id: &acp::SessionId,
         blocks: Vec<acp::ContentBlock>,
     ) -> Result<acp::PromptResponse, AcpError> {
+        self.shared.incoming.new_prompt(&session_id.to_string());
         let request = acp::PromptRequest::new(session_id.clone(), blocks);
         self.request("session/prompt", &request).await
     }
@@ -322,6 +325,7 @@ impl AgentConnection {
 
     /// Asks the agent to stop the running prompt; the prompt then ends with `cancelled`.
     pub fn cancel(&self, session_id: &acp::SessionId) -> Result<(), AcpError> {
+        self.shared.incoming.cancel(&session_id.to_string());
         let params = acp::CancelNotification::new(session_id.clone());
         let line = serde_json::to_string(
             &json!({"jsonrpc": "2.0", "method": "session/cancel", "params": params}),
@@ -334,13 +338,13 @@ impl AgentConnection {
 
     /// Stops the agent process and everything it started, and waits for it to exit.
     pub async fn stop(&self) {
+        self.shared.fail_pending();
         if let Some(mut child) = self.child.lock().await.take() {
             if let Some(pid) = child.id() {
                 let _ = tokio::task::spawn_blocking(move || crate::tree::kill(pid)).await;
             }
             let _ = child.kill().await;
         }
-        self.shared.fail_pending();
     }
 
     async fn request<P: Serialize, R: DeserializeOwned>(
@@ -403,21 +407,23 @@ fn dispatch(
         (Some(method), Some(id)) => {
             let method = method.to_owned();
             let shared = Arc::clone(shared);
-            let gate = Arc::clone(gate);
+            let mut gate = shared.incoming.bind(gate, &params);
             tokio::spawn(async move {
-                let body = match answer(&shared.provider, gate.as_ref(), &method, params).await {
-                    Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-                    Err((code, message)) => json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "error": {"code": code, "message": message},
-                    }),
-                };
+                let body =
+                    match incoming::answer(&shared.provider, &mut gate, &method, params).await {
+                        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+                        Err((code, message)) => json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "error": {"code": code, "message": message},
+                        }),
+                    };
                 let _ = shared.outgoing.send(body.to_string());
             });
         }
         (Some("session/update"), None) => {
             if let Ok(notification) = serde_json::from_value::<acp::SessionNotification>(params) {
+                shared.incoming.observe(&notification);
                 let _ = events.send(AgentEvent {
                     provider: shared.provider.clone(),
                     notification,
@@ -425,112 +431,5 @@ fn dispatch(
             }
         }
         _ => {}
-    }
-}
-
-type Answer = Result<Value, (i64, String)>;
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, (i64, String)> {
-    serde_json::from_value(params).map_err(|error| (INVALID_PARAMS, error.to_string()))
-}
-
-fn to_value<T: Serialize>(value: &T) -> Answer {
-    serde_json::to_value(value).map_err(|error| (INTERNAL_ERROR, error.to_string()))
-}
-
-async fn answer(provider: &str, gate: &dyn Gate, method: &str, params: Value) -> Answer {
-    match method {
-        "session/request_permission" => {
-            let request: acp::RequestPermissionRequest = parse(params)?;
-            let options = request.options.clone();
-            let decision = gate
-                .check(provider, GateRequest::Permission(Box::new(request)))
-                .await;
-            to_value(&acp::RequestPermissionResponse::new(outcome_for(
-                &options, &decision,
-            )))
-        }
-        "fs/write_text_file" => {
-            let request: acp::WriteTextFileRequest = parse(params)?;
-            let path = request.path.clone();
-            refuse_unless_allowed(
-                gate.check(
-                    provider,
-                    GateRequest::WriteFile {
-                        session_id: request.session_id.to_string(),
-                        path: path.clone(),
-                    },
-                )
-                .await,
-            )?;
-            write_file(&path, &request.content).await?;
-            to_value(&acp::WriteTextFileResponse::new())
-        }
-        "fs/read_text_file" => {
-            let request: acp::ReadTextFileRequest = parse(params)?;
-            refuse_unless_allowed(
-                gate.check(
-                    provider,
-                    GateRequest::ReadFile {
-                        session_id: request.session_id.to_string(),
-                        path: request.path.clone(),
-                    },
-                )
-                .await,
-            )?;
-            let content = tokio::fs::read_to_string(&request.path)
-                .await
-                .map_err(|error| (INTERNAL_ERROR, error.to_string()))?;
-            let content = slice_lines(&content, request.line, request.limit);
-            to_value(&acp::ReadTextFileResponse::new(content))
-        }
-        other => Err((METHOD_NOT_FOUND, format!("Harness does not handle {other}"))),
-    }
-}
-
-fn refuse_unless_allowed(decision: GateDecision) -> Result<(), (i64, String)> {
-    match decision {
-        GateDecision::Allow => Ok(()),
-        GateDecision::Refuse { reason } => {
-            Err((GATE_REFUSED, format!("refused by Harness gate: {reason}")))
-        }
-    }
-}
-
-async fn write_file(path: &PathBuf, content: &str) -> Result<(), (i64, String)> {
-    if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent)
-            .await
-            .map_err(|error| (INTERNAL_ERROR, error.to_string()))?;
-    }
-    tokio::fs::write(path, content)
-        .await
-        .map_err(|error| (INTERNAL_ERROR, error.to_string()))
-}
-
-/// `line` counts from 1, as in ACP.
-fn slice_lines(content: &str, line: Option<u32>, limit: Option<u32>) -> String {
-    if line.is_none() && limit.is_none() {
-        return content.to_owned();
-    }
-    let skip = line.map_or(0, |line| line.saturating_sub(1) as usize);
-    let take = limit.map_or(usize::MAX, |limit| limit as usize);
-    content
-        .split_inclusive('\n')
-        .skip(skip)
-        .take(take)
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::slice_lines;
-
-    #[test]
-    fn slices_lines_from_one() {
-        let text = "a\nb\nc\n";
-        assert_eq!(slice_lines(text, None, None), text);
-        assert_eq!(slice_lines(text, Some(2), None), "b\nc\n");
-        assert_eq!(slice_lines(text, Some(1), Some(2)), "a\nb\n");
     }
 }

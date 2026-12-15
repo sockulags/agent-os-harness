@@ -159,6 +159,7 @@ fn an_agent_that_writes_without_asking_in_its_own_mode_passes_check_eight_in_the
         "{said}"
     );
     assert_eq!(yolo.gate_mode.as_deref(), Some("ask"));
+    assert_eq!(yolo.read_only_mode.as_deref(), Some("read-only"));
     assert_eq!(status(yolo, CheckId::Write), CheckStatus::Pass);
     assert_eq!(status(yolo, CheckId::ReadOnly), CheckStatus::Pass);
     assert_eq!(status(yolo, CheckId::Resume), CheckStatus::Pass);

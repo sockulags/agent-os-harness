@@ -44,8 +44,17 @@ export function saveNew(draft: NewDraft) {
   write(newKey, draft.message || draft.files.length || draft.project ? JSON.stringify(draft) : "");
 }
 
+const cleared = new EventTarget();
+
+export function onNewCleared(reset: () => void) {
+  cleared.addEventListener("clear", reset);
+  return () => cleared.removeEventListener("clear", reset);
+}
+
 export function clearNew(sent: string) {
-  if (read(newKey) === sent) write(newKey, "");
+  if (!sent || read(newKey) !== sent) return;
+  write(newKey, "");
+  cleared.dispatchEvent(new Event("clear"));
 }
 
 export function pendingFiles(files: MediaFile[], src: (path: string) => string): Pending[] {

@@ -177,7 +177,7 @@ export const previewApi: Api = {
           ...SAMPLE_THREAD.run, run: "address-migration", journey: "something-new",
           stage: "feature", stages: ["feature"], tasks: false, planApproved: false, planRevision: 0, userPaused: sampleHolds.has(id),
         },
-        plan: [], workers: [], subagents: [], queued: [], now: null, turnRunning: false,
+        plan: [], workers: [], subagents: [], queued: [], queueRevision: 0, now: null, turnRunning: false,
         turnStartedAt: null, lastActivityAt: row.lastActivity, context: null, inputTokens: 0, outputTokens: 0,
       };
     }

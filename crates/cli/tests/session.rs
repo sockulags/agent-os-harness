@@ -1,6 +1,5 @@
 //! U10 ground truth: a scripted investigation with the fake agent as main agent, then a
 //! restart of Harness and the thread going on.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -38,6 +37,7 @@ fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> Provider
         load_session: true,
         modes: vec!["default".into()],
         gate_mode: gate_mode.map(str::to_owned),
+        read_only_mode: None,
         models: Vec::new(),
         default_model: None,
         thought_levels: Vec::new(),
