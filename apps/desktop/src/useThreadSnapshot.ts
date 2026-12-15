@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useLayoutEffect, useRef } from "react";
 import type { Api } from "./api";
 import { refreshQueue, reuseHistory } from "./threadRefresh";
 import { write } from "./pages/localDraft";
@@ -21,7 +21,7 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
   }, [page, view?.meta.id]);
   const reload = useRef<{ id: string; load(): void } | null>(null);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openId) return;
     let hasView = view !== null;
     const load = refreshQueue(
