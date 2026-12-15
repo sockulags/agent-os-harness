@@ -29,6 +29,7 @@ use crate::ledger::{LedgerError, Thread, ThreadStore};
 use crate::mcp::{McpServer, McpSession, SERVER_NAME, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{
     AskFuture, Asker, CardRequest, PLAN_RUN, Recorder, RunConfig, RunGate, RunHub, TurnCheck,
+    evidence_dir,
 };
 use crate::settings_change::{ChangeRequest, SettingsFiles};
 use crate::workers::{WorkerContext, Workers};
@@ -58,6 +59,7 @@ pub enum SessionError {
     Io(#[from] std::io::Error),
 }
 
+mod explore;
 mod messages;
 pub use messages::thread_messages;
 
@@ -483,6 +485,7 @@ pub use prompt::{preamble, trust_line};
 
 /// The main agent's MCP tools: the gate's, and those that run workers.
 struct ThreadTools {
+    explore: bool,
     hub: RunHub,
     workers: Workers,
     checks: Checks,
@@ -655,8 +658,19 @@ impl SettingsAccess {
     }
 }
 
+impl ThreadTools {
+    fn permits(&self, tool: &str) -> bool {
+        !self.explore || matches!(tool, "show_html" | "read_thread")
+    }
+}
+
 impl ToolHandler for ThreadTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
+        if !self.permits(tool) {
+            return Box::pin(async {
+                ToolOutcome::refused("Explore only allows read_thread and show_html.")
+            });
+        }
         let hub = self.hub.clone();
         let workers = self.workers.clone();
         let checks = self.checks.clone();
@@ -794,11 +808,10 @@ impl ToolHandler for ThreadTools {
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
                 let state = hub.state();
-                let evidence = project.join(crate::run_gate::EVIDENCE);
+                let evidence = project.join(evidence_dir(&project));
                 let outcome = match (&state.phase, &state.run) {
                     (RunPhase::Begun, Some(run)) => checks.run(name, &evidence.join(run)).await,
-                    // Spec 72: without the run rules a check needs no run; its output goes to
-                    // the evidence folder's own checks/.
+                    // Spec 72: checks outside a run write to the checkout's evidence/checks/.
                     _ if !hub.run_rules() => {
                         let _ = std::fs::create_dir_all(&evidence);
                         let ignore = evidence.join(".gitignore");
@@ -854,7 +867,8 @@ impl ToolHandler for ThreadTools {
                     ));
                 }
             }
-            match workers.call(&tool, &arguments).await {
+            let revision = hub.plan_revision();
+            match workers.call_at(&tool, &arguments, revision).await {
                 Some(outcome) => {
                     if tool == "delegate" && !outcome.is_error && arguments["role"] == "reviewer" {
                         hub.reviewer_started();
@@ -872,7 +886,13 @@ impl ToolHandler for ThreadTools {
     }
 
     fn tools(&self) -> Value {
-        crate::mcp::thread_tools()
+        let mut tools = crate::mcp::thread_tools();
+        if self.explore
+            && let Some(items) = tools.as_array_mut()
+        {
+            items.retain(|tool| tool["name"].as_str().is_some_and(|name| self.permits(name)));
+        }
+        tools
     }
 }
 
@@ -1134,7 +1154,7 @@ enum FirstPrompt {
 }
 
 pub struct ThreadSession {
-    owner: Option<std::fs::File>,
+    owner: Option<recovery::Lease>,
     recovery: Option<String>,
     deps: SessionDeps,
     thread: Arc<Mutex<Thread>>,
@@ -1144,12 +1164,12 @@ pub struct ThreadSession {
     cards: Arc<Cards>,
     provider: ProviderDefinition,
     mode: Option<String>,
+    explore: Arc<AtomicBool>,
     cwd: PathBuf,
     mcp_session: McpSession,
     live: Live,
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
-    pending_builders: std::collections::BTreeSet<String>,
-    overnight: Option<follow::NightQueue>,
+    inbox: Option<follow::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
     pending: Option<Pending>,
@@ -1246,10 +1266,15 @@ impl ChoiceSlot {
 pub fn change_stored_choice(
     deps: &SessionDeps,
     id: &str,
-    choice: ThreadChoice,
+    mut choice: ThreadChoice,
 ) -> Result<(), SessionError> {
-    deps.store().open(id)?.set_choice(choice)?;
-    Ok(())
+    let _lease = ThreadSession::lease(deps, id)?;
+    let mut thread = deps.store().open(id)?;
+    if let Some(mode) = choice.mode {
+        explore::check_mode(deps, &deps.provider(&thread.meta().provider)?, mode)?;
+        choice = explore::mode_choice(thread.meta(), mode);
+    }
+    thread.set_choice(choice).map_err(Into::into)
 }
 
 fn lock_words(words: &LiveSlot) -> std::sync::MutexGuard<'_, Option<LiveText>> {
@@ -1269,63 +1294,8 @@ fn lock<T>(thread: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The prompt's blocks: the text with every attachment's path listed, then the images as image
-/// blocks when the agent takes them, so it can both see them and refer to the files.
-fn prompt_blocks(text: &str, attachments: &[MediaFile], images: bool) -> Vec<acp::ContentBlock> {
-    let mut text = text.to_owned();
-    if !attachments.is_empty() {
-        text.push_str("\n\nAttached by Lucas:");
-        for file in attachments {
-            text.push_str(&format!("\n- {}", file.path));
-        }
-    }
-    let mut blocks = vec![acp::ContentBlock::Text(acp::TextContent::new(text))];
-    if images {
-        for file in attachments {
-            let mime = crate::media::mime_of(Path::new(&file.path));
-            // The image types every provider's model reads; others go as their path only.
-            if !matches!(
-                mime,
-                "image/png" | "image/jpeg" | "image/gif" | "image/webp"
-            ) {
-                continue;
-            }
-            if let Ok(bytes) = std::fs::read(&file.path) {
-                blocks.push(acp::ContentBlock::Image(acp::ImageContent::new(
-                    STANDARD.encode(bytes),
-                    mime,
-                )));
-            }
-        }
-    }
-    blocks
-}
-
-fn text_of(block: &acp::ContentBlock) -> Option<&str> {
-    match block {
-        acp::ContentBlock::Text(text) => Some(&text.text),
-        _ => None,
-    }
-}
-
-/// Claude's own Agent (formerly Task) tool, which the adapter names in the call or its `_meta`.
-fn starts_subagent(call: &acp::ToolCall) -> bool {
-    let name = call.name.as_deref().or_else(|| {
-        call.meta
-            .as_ref()?
-            .get("claudeCode")?
-            .get("toolName")?
-            .as_str()
-    });
-    matches!(name, Some("Agent" | "Task"))
-}
-
-fn plain<T: serde::Serialize>(value: &T) -> String {
-    serde_json::to_value(value)
-        .ok()
-        .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
+mod blocks;
+use blocks::{plain, prompt_blocks, starts_subagent, text_of};
 
 impl ThreadSession {
     /// Starts a thread with Lucas's first message and runs its first turn.
@@ -1380,6 +1350,7 @@ impl ThreadSession {
                 reason,
             });
         }
+        explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
         let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
         let title: String = title_from
             .lines()
@@ -1412,92 +1383,6 @@ impl ThreadSession {
         let mut session =
             Self::assemble(deps, thread, gate, definition, choice.mode, cwd, work_skill)?;
         session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
-        Ok(session)
-    }
-
-    /// Spec 70: the thread goes on with another provider as its main agent. It starts a new
-    /// session that first reads the preamble, the work skill and the latest messages.
-    pub fn switch_main_agent(
-        deps: SessionDeps,
-        id: &str,
-        provider: &str,
-        model: Option<String>,
-    ) -> Result<Self, SessionError> {
-        let definition = deps.provider(provider)?;
-        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(SessionError::NotPickable {
-                provider: provider.to_owned(),
-                reason,
-            });
-        }
-        let store = deps.store();
-        let meta = store.meta(id)?;
-        if let Some(project) = &meta.project {
-            let scoped = crate::settings::for_project(&deps.settings, Path::new(project))
-                .map_err(SessionError::Settings)?;
-            crate::settings::check_provider(&scoped, provider).map_err(SessionError::Settings)?;
-        }
-        let from = meta.provider;
-        if from == provider {
-            // Spec 73: the same provider keeps its session; only the model changes.
-            if model.is_some() {
-                store.update_meta(id, |meta| meta.model = model)?;
-            }
-            return Self::open(deps, id);
-        }
-        store.update_meta(id, |meta| {
-            meta.provider = provider.to_owned();
-            meta.session_id = None;
-            meta.model = model;
-            meta.thought_level = None;
-        })?;
-        let intro = format!("You take over this thread as its main agent from {from}.");
-        Self::fresh(
-            deps,
-            id,
-            &from,
-            ThreadEvent::MainAgentChanged {
-                from: from.clone(),
-                to: provider.to_owned(),
-            },
-            &intro,
-        )
-    }
-
-    /// Spec 71: the main agent goes on in a fresh session of the same provider, so its context
-    /// starts small. It reads the latest messages and the task list first.
-    pub fn compact(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
-        let store = deps.store();
-        let provider = store.meta(id)?.provider;
-        store.update_meta(id, |meta| meta.session_id = None)?;
-        Self::fresh(
-            deps,
-            id,
-            &provider,
-            ThreadEvent::Compacted {
-                provider: provider.clone(),
-                auto: false,
-            },
-            "You continue this thread in a fresh session: Lucas compacted it because the earlier session's context was getting full.",
-        )
-    }
-
-    fn fresh(
-        deps: SessionDeps,
-        id: &str,
-        from: &str,
-        event: ThreadEvent,
-        intro: &str,
-    ) -> Result<Self, SessionError> {
-        let mut session = Self::open(deps, id)?;
-        session.record(event)?;
-        session.first_prompt = Some(FirstPrompt::Handover {
-            from: from.to_owned(),
-            intro: intro.to_owned(),
-        });
         Ok(session)
     }
 
@@ -1584,7 +1469,10 @@ impl ThreadSession {
         let current_plan = gate.restore_plan(&entries);
         let mut thread = thread;
         let first_worker = close_orphan_workers(&mut thread, &entries)?;
-        let session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
+        let mut session = Self::assemble(deps, thread, gate, definition, mode, cwd, work_skill)?;
+        if meta.session_id.is_none() && !entries.is_empty() {
+            session.mode_handover();
+        }
         session.cards.restore(&entries, current_plan);
         session.workers.skip_ids(first_worker);
         session.workers.restore_routes(&entries);
@@ -1601,6 +1489,10 @@ impl ThreadSession {
         work_skill: PathBuf,
     ) -> Result<Self, SessionError> {
         let id = thread.meta().id.clone();
+        let explore = Arc::new(AtomicBool::new(
+            thread.meta().mode == harness_contracts::ThreadMode::Explore,
+        ));
+        let worker_explore = Arc::clone(&explore);
         let thread = Arc::new(Mutex::new(thread));
         let ledger = Arc::clone(&thread);
         let notify = deps.notify.clone();
@@ -1624,10 +1516,12 @@ impl ThreadSession {
         let worker_id = lock(&thread).meta().id.clone();
         let graph_store = deps.store();
         let graph_id = worker_id.clone();
-        let graph_hub = hub.clone();
-        let plan_hub = hub.clone();
-        let workers = Workers::new(WorkerContext {
+        let (graph_hub, plan_hub) = (hub.clone(), hub.clone());
+        let worker_context = WorkerContext {
             worker_plan: Arc::new(move |role| {
+                if worker_explore.load(Ordering::SeqCst) {
+                    return Err("Explore cannot start workers.");
+                }
                 if plan_hub.on_hold() {
                     return Err("Thread paused.");
                 }
@@ -1654,7 +1548,8 @@ impl ThreadSession {
                 }
             }),
             asker: Some(Arc::new(Arc::clone(&cards))),
-        });
+        };
+        let workers = Workers::with_hub(worker_context, Some(hub.clone()));
         let checks = Checks::new(
             deps.settings.checks.clone(),
             cwd.clone(),
@@ -1668,6 +1563,7 @@ impl ThreadSession {
             thread: meta.id,
         };
         let mcp_session = deps.mcp.register(Arc::new(ThreadTools {
+            explore: explore.load(Ordering::SeqCst),
             hub: hub.clone(),
             workers: workers.clone(),
             checks: checks.clone(),
@@ -1685,12 +1581,12 @@ impl ThreadSession {
             cards,
             provider,
             mode,
+            explore,
             cwd,
             mcp_session,
             live: Live::default(),
             events: None,
-            pending_builders: Default::default(),
-            overnight: None,
+            inbox: None,
             receipt: None,
             last_turn: Instant::now(),
             pending: None,
@@ -1746,6 +1642,7 @@ impl ThreadSession {
             return Err(reason.into());
         }
         let run = state.run.as_deref().ok_or("No run to review.")?;
+        let scope = crate::run_gate::ReviewScope::read(&self.cwd, &state)?;
         let goal = state
             .acceptance
             .unwrap_or_else(|| lock(&self.thread).meta().title.clone());
@@ -1753,32 +1650,21 @@ impl ThreadSession {
             .base_commit
             .as_deref()
             .unwrap_or("the initial project state");
-        let head = crate::worktree::git(&self.cwd, &["rev-parse", "HEAD"]).unwrap_or_default();
+        let head =
+            crate::worktree::git(&scope.checkout, &["rev-parse", "HEAD"]).unwrap_or_default();
         let head = head.trim();
-        let scope = crate::review::read_evidence(&self.cwd, run, "evidence.json")
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|data| {
-                data["claims"]
-                    .as_array()?
-                    .iter()
-                    .find(|claim| crate::run_gate::review_claim(claim))
-                    .map(|claim| {
-                        format!("{} {} {}", claim["claim"], claim["check"], claim["missing"])
-                    })
-            })
-            .unwrap_or_default();
+        let checkout = scope.checkout.display();
         let target = format!(
             "{}\n{}",
-            review_target(&goal, base, &scope),
+            review_target(&goal, base, &scope.description),
             self.hub.decision_context()
         );
         let brief = format!(
-            "Follow tools/check.md. Independently review HEAD {head} and the current working diff. {target} Give a verdict only for the current unit. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
-            crate::run_gate::EVIDENCE
+            "Follow tools/check.md. Independently review HEAD {head} and the working diff in {checkout}. Inspect that exact worktree even if your session started elsewhere. If unavailable, report the blocker without a verdict. {target} Give a verdict only for the current unit. End with APPROVED, CHANGES_REQUESTED or BLOCKED on its own line. Exclude all paused, deferred and unrelated units from findings and verdict, even when the broader plan is unfinished. Recheck earlier corrections against the current files. Inspect the checks and claims under {}/{run}. Report reproducible findings, checks you ran, and limitations. Do not edit files, post to GitHub or approve a pull request.",
+            self.cwd.join(evidence_dir(&self.cwd)).display()
         );
         let worker = self.workers.delegate("reviewer", &brief)?;
-        self.hub.reviewer_started();
+        self.hub.started_scope(scope.stamp);
         self.hub.review_attempt(Ok(worker.id));
         lock(&self.thread)
             .save_run_state(&self.hub.state())
@@ -1791,22 +1677,6 @@ impl ThreadSession {
 
     pub fn choice_slot(&self) -> &ChoiceSlot {
         &self.choice
-    }
-
-    /// Spec 58: takes the choice waiting in the slot. The trust level goes to the gate; a new
-    /// model or thought level stops the agent, so the next turn loads the session with it.
-    pub async fn apply_choice(&mut self) -> Result<(), SessionError> {
-        let Some(choice) = self.choice.take() else {
-            return Ok(());
-        };
-        let before = lock(&self.thread).meta().clone();
-        let restart = before.model != choice.model || before.thought_level != choice.thought_level;
-        self.hub.set_trust(choice.trust);
-        lock(&self.thread).set_choice(choice)?;
-        if restart && self.agent_running() {
-            self.stop_agent().await;
-        }
-        Ok(())
     }
 
     pub fn workers(&self) -> &Workers {
@@ -1900,6 +1770,9 @@ impl ThreadSession {
         crate::settings::check_provider(&latest, &self.provider.id)
             .map_err(SessionError::Settings)?;
         self.apply_choice().await?;
+        if self.exploring() {
+            return self.explore_turn(messages, attachments).await;
+        }
         if self.first_prompt.is_none() && self.context_full()? {
             self.start_afresh().await?;
         }
@@ -1913,9 +1786,11 @@ impl ThreadSession {
         }
         let joined = messages.map(|parts| parts.join("\n\n"));
         let message = joined.as_deref();
+        let state = self.hub.state();
         let asked = match (message,self.deps.work_skill()) {
             (Some(message),Ok(work_skill)) => expand_command(message, &work_skill),
             (Some(message),Err(_)) => message.to_owned(),
+            (None,_) if state.review_requires_changes == Some(true) && state.delivered_review.is_some() && state.delivered_review == state.review_worker => "Finish the outstanding corrections from the delivered review within the authorized scope. Verify the fixes. If working elsewhere, include a separate line Worktree: <absolute Git worktree path> in the independent review check in evidence.json. Keep the claim and check stable when recording the verdict. Leave paused work alone. If blocked, record a separate INCONCLUSIVE claim with the blocker in missing and stop. Harness schedules the review.".into(),
             (None,_) => "Continue this run using the review above. Do not ask for approval to handle findings. Keep existing permissions and scope. Do not start paused or deferred work. Refresh evidence and call end_run when all required checks pass.".into(),
         };
         let project = lock(&self.thread).meta().project.clone();
@@ -1935,7 +1810,6 @@ impl ThreadSession {
             None => asked,
         };
         self.first_prompt = None;
-        let state = self.hub.state();
         let mut delivered = None;
         if let Some(worker) = state
             .blocked
@@ -1955,13 +1829,13 @@ impl ThreadSession {
             delivered = Some(worker.clone());
             let instruction = match crate::review::action(&report) {
                 crate::review::ReviewAction::Fix => {
-                    "Fix every P1 and P2 finding in scope, including any more severe issues, then run the relevant checks. Report P3 only in the summary, never as an unresolved acceptance claim. Do not start another reviewer yourself. Harness will request a fresh review after the fixes. If a fix is impossible, explain the blocker."
+                    "Fix every P1 and P2 finding in scope, including any more severe issues, then run the relevant checks. Report P3 only in the summary, never as an unresolved acceptance claim. Do not start another reviewer yourself. Harness will request a fresh review after the fixes. If a fix is impossible, record a separate INCONCLUSIVE claim with the blocker in missing. If working in another checkout, include a separate line Worktree: <absolute Git worktree path> in the independent review check. Keep the claim and check stable when recording the verdict."
                 }
                 crate::review::ReviewAction::Proceed => {
                     "No required fixes remain in this review. Report any P3 findings as information only. Do not edit for P3, ask for approval, or request another review for P3. Update stale review claims and continue the run."
                 }
                 crate::review::ReviewAction::Unclassified => {
-                    "Evaluate the findings before updating the evidence. Report P3 only."
+                    "The review supplied no usable verdict. Resolve the blocker and request a fresh verdict before closing the run."
                 }
             };
             prompt = format!(
@@ -2121,7 +1995,7 @@ impl ThreadSession {
             workers,
             checks,
         };
-        let folder = self.cwd.join(crate::run_gate::EVIDENCE).join(&run);
+        let folder = self.cwd.join(evidence_dir(&self.cwd)).join(&run);
         std::fs::create_dir_all(&folder)?;
         let json = serde_json::to_string_pretty(&record).map_err(std::io::Error::other)?;
         std::fs::write(folder.join("harness.json"), json + "\n")?;
@@ -2138,6 +2012,9 @@ impl ThreadSession {
 
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
         let mut servers = vec![self.deps.mcp.acp_server(&self.mcp_session)];
+        if self.exploring() {
+            return Ok(servers);
+        }
         servers.extend(
             crate::mcp::extra_servers(&self.deps.settings.mcp_servers, McpTarget::Main)
                 .map_err(SessionError::Settings)?,
@@ -2229,6 +2106,13 @@ impl ThreadSession {
     /// One streamed update into the ledger. A plan is also the task list the gate waits for.
     fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
         let entry = match event.notification.update {
+            acp::SessionUpdate::CurrentModeUpdate(update)
+                if self.exploring() && update.current_mode_id.0.as_ref() != "read-only" =>
+            {
+                return Err(SessionError::Gate(
+                    "Provider left read-only mode during Explore.".into(),
+                ));
+            }
             acp::SessionUpdate::AgentMessageChunk(chunk) => {
                 if let acp::ContentBlock::Image(image) = &chunk.content {
                     return self.agent_image(image);
@@ -2265,6 +2149,7 @@ impl ThreadSession {
                     .unwrap_or_default(),
                 title: update.fields.title,
             },
+            acp::SessionUpdate::Plan(_) if self.exploring() => return Ok(()),
             acp::SessionUpdate::Plan(plan) => ThreadEvent::Plan {
                 plan_revision: Some(
                     self.hub
@@ -2299,54 +2184,6 @@ impl ThreadSession {
         };
         self.flush()?;
         self.record(entry)
-    }
-
-    async fn prompt_once(
-        &mut self,
-        text: &str,
-        attachments: &[MediaFile],
-    ) -> Result<acp::PromptResponse, SessionError> {
-        if let Err(reason) = self.workers.check_quota(&self.provider).await {
-            self.save_hold(true)?;
-            return Err(SessionError::Gate(reason));
-        }
-        let (agent, session) = self.agent().await?;
-        if self.hub.on_hold() {
-            return Err(SessionError::Gate("The user paused this thread.".into()));
-        }
-        let recovered = self
-            .recovery
-            .take()
-            .map(|context| format!("{context}\n\n{text}"));
-        let blocks = prompt_blocks(
-            recovered.as_deref().unwrap_or(text),
-            attachments,
-            self.images,
-        );
-        let mut events = self.events.take().expect("a running agent has its events");
-        let mut steering = self
-            .steering
-            .take()
-            .expect("the session keeps its steering");
-        let prompt = agent.prompt_blocks(&session, blocks);
-        tokio::pin!(prompt);
-        let result = loop {
-            tokio::select! {
-                biased;
-                Some(event) = events.recv() => self.take(event)?,
-                Some(request) = steering.recv() => self.steer_in(&agent, &session, request).await?,
-                response = &mut prompt => {
-                    while let Ok(event) = events.try_recv() {
-                        self.take(event)?;
-                    }
-                    break response;
-                }
-            }
-        };
-        self.events = Some(events);
-        self.steering = Some(steering);
-        self.flush()?;
-        Ok(result?)
     }
 
     /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only

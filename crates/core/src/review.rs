@@ -15,7 +15,10 @@ use harness_contracts::{
 use serde_json::Value;
 
 use crate::ledger::ThreadStore;
-use crate::run_gate::EVIDENCE;
+use crate::run_gate::evidence_dir;
+
+mod evidence;
+use evidence::{evidence, review_dir};
 
 // A ceiling on each untrusted file or process response, including when it grows while read.
 const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -94,7 +97,7 @@ mod priority_tests {
     }
 }
 
-fn valid_run(run: &str) -> bool {
+pub(crate) fn valid_run(run: &str) -> bool {
     !run.is_empty()
         && run
             .bytes()
@@ -102,13 +105,17 @@ fn valid_run(run: &str) -> bool {
 }
 
 pub(crate) fn read_evidence(project: &Path, run: &str, name: &str) -> Result<String, String> {
+    read_report(project, evidence_dir(project), run, name)
+}
+
+fn read_report(project: &Path, folder: &str, run: &str, name: &str) -> Result<String, String> {
     if !valid_run(run) || !matches!(name, "summary.md" | "evidence.json" | "harness.json") {
         return Err("Invalid run or evidence file name.".into());
     }
-    String::from_utf8(artifact_bytes(project, run, name)?).map_err(|e| e.to_string())
+    String::from_utf8(artifact_bytes(project, folder, run, name)?).map_err(|e| e.to_string())
 }
 
-fn artifact_bytes(project: &Path, run: &str, name: &str) -> Result<Vec<u8>, String> {
+fn artifact_bytes(project: &Path, folder: &str, run: &str, name: &str) -> Result<Vec<u8>, String> {
     if !valid_run(run)
         || name.is_empty()
         || name.contains(':')
@@ -119,7 +126,7 @@ fn artifact_bytes(project: &Path, run: &str, name: &str) -> Result<Vec<u8>, Stri
         return Err("Invalid evidence path.".into());
     }
     let project = project.canonicalize().map_err(|e| e.to_string())?;
-    let path = project.join(EVIDENCE).join(run).join(name);
+    let path = project.join(folder).join(run).join(name);
     let target = path
         .canonicalize()
         .map_err(|_| format!("Evidence unavailable: {name}"))?;
@@ -156,7 +163,8 @@ pub fn review_artifact(
     let meta = store.meta(id).map_err(|e| e.to_string())?;
     let project = Path::new(meta.project.as_deref().ok_or("No project checkout.")?);
     let mut review = ThreadReview::default();
-    evidence(project, run, &mut review);
+    let folder = review_dir(project, run, &state);
+    evidence(project, folder, run, &mut review);
     if !review
         .claims
         .iter()
@@ -165,7 +173,7 @@ pub fn review_artifact(
     {
         return Err("File is not listed in this run.".into());
     }
-    let bytes = artifact_bytes(project, run, path)?;
+    let bytes = artifact_bytes(project, folder, run, path)?;
     if bytes.is_empty() {
         return Err("The evidence file is empty.".into());
     }
@@ -184,121 +192,6 @@ pub fn review_artifact(
         "data:{mime};base64,{}",
         STANDARD.encode(bytes)
     )))
-}
-
-fn report(review: &mut ThreadReview, value: &Value) {
-    for item in value["claims"].as_array().into_iter().flatten() {
-        let Some(claim) = item["claim"].as_str() else {
-            continue;
-        };
-        let artifacts = ["baseline", "treatment"]
-            .iter()
-            .flat_map(|&side| {
-                ["image", "text"].iter().filter_map(move |&kind| {
-                    item[side][kind].as_str().map(|path| ReviewArtifact {
-                        path: path.to_owned(),
-                        side: if side == "baseline" {
-                            EvidenceSide::Before
-                        } else {
-                            EvidenceSide::After
-                        },
-                    })
-                })
-            })
-            .collect();
-        review.claims.push(ReviewClaim {
-            claim: claim.into(),
-            verdict: item["verdict"].as_str().unwrap_or("INCONCLUSIVE").into(),
-            check: item["check"]
-                .as_str()
-                .or_else(|| item["missing"].as_str())
-                .unwrap_or_default()
-                .into(),
-            artifacts,
-        });
-    }
-    for entry in value["decisions"].as_array().into_iter().flatten() {
-        if let Some(decision) = entry["decision"].as_str() {
-            let reason = entry["reason"].as_str().unwrap_or_default();
-            review
-                .decisions
-                .push(format!("{decision} {reason}").trim().to_owned());
-        }
-    }
-    if let Some(result) = value["review"]["result"].as_str() {
-        let mode = value["review"]["mode"].as_str().unwrap_or("unspecified");
-        review
-            .reviews
-            .push(format!("Reported review ({mode}): {result}"));
-    }
-    if let Some(summary) = value["summary"].as_str() {
-        review.summary = Some(summary.to_owned());
-    }
-}
-
-fn evidence(project: &Path, run: &str, review: &mut ThreadReview) {
-    if !valid_run(run) {
-        review
-            .warnings
-            .push("Cannot read evidence for an invalid run id.".into());
-        return;
-    }
-    let dir = project.join(EVIDENCE).join(run);
-    if dir.join("evidence.json").exists() {
-        match read_evidence(project, run, "evidence.json")
-            .and_then(|json| serde_json::from_str(&json).map_err(|e| format!("evidence.json: {e}")))
-        {
-            Ok(value) => report(review, &value),
-            Err(error) => review.warnings.push(error),
-        }
-    }
-    if dir.join("summary.md").exists() {
-        match read_evidence(project, run, "summary.md") {
-            Ok(text) => review.summary = Some(text),
-            Err(error) => review.warnings.push(error),
-        }
-    }
-    if dir.join("harness.json").exists() {
-        match read_evidence(project, run, "harness.json").and_then(|json| {
-            serde_json::from_str::<RunRecord>(&json).map_err(|e| format!("harness.json: {e}"))
-        }) {
-            Ok(record) if record.run == run => {
-                let prefix = format!("{EVIDENCE}/{run}/");
-                for check in record.checks {
-                    let artifacts = match check.log.strip_prefix(&prefix) {
-                        Some(path) => vec![ReviewArtifact {
-                            path: path.to_owned(),
-                            side: EvidenceSide::Log,
-                        }],
-                        None => {
-                            review
-                                .warnings
-                                .push(format!("The log for {} is outside this run.", check.name));
-                            Vec::new()
-                        }
-                    };
-                    let verdict = match check.exit_code {
-                        Some(0) => "VERIFIED",
-                        Some(_) => "NOT VERIFIED",
-                        None => "INCONCLUSIVE",
-                    };
-                    review.claims.push(ReviewClaim {
-                        claim: format!("{} exits successfully", check.name),
-                        verdict: verdict.into(),
-                        check: match check.exit_code {
-                            Some(code) => format!("{} (exit {code})", check.command),
-                            None => check.command,
-                        },
-                        artifacts,
-                    });
-                }
-            }
-            Ok(_) => review
-                .warnings
-                .push("The check log belongs to another run.".into()),
-            Err(error) => review.warnings.push(error),
-        }
-    }
 }
 
 fn record(entries: &[LedgerEntry], review: &mut ThreadReview) {
@@ -528,7 +421,8 @@ pub fn thread_review(
     record(&entries[start..], &mut review);
     if let Some(project) = meta.project.as_deref().map(Path::new) {
         if let Some(run) = &state.run {
-            evidence(project, run, &mut review);
+            let folder = review_dir(project, run, &state);
+            evidence(project, folder, run, &mut review);
         }
         if let Err(error) = changes(project, &state, include_diff, &mut review) {
             review.warnings.push(error);

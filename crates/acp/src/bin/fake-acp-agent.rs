@@ -45,8 +45,8 @@
 //! - `FAKE_ACP_LOAD_IN_USE`: `session/load` fails the way Codex does when another process
 //!   still holds the session.
 //! - `FAKE_ACP_NO_STEER`: the agent does not advertise or take `_session/steering`.
-//! - `FAKE_ACP_CHILD`: a file; the agent starts a copy of itself that waits forever, as an
-//!   adapter's own server would, and writes that copy's process id there.
+//! - `FAKE_ACP_CHILD`: the agent starts a child that connects to this loopback address
+//!   and blocks until the test closes its socket or the supervisor stops the child.
 
 use std::collections::HashMap;
 use std::io::{self, BufRead, Lines, Read, StdinLock, StdoutLock, Write};
@@ -400,15 +400,10 @@ impl Agent {
             }));
             return;
         }
-        if text == "image" {
+        if let Some(update) = models::scripted_update(text) {
             self.send(&json!({
-                "jsonrpc": "2.0",
-                "method": "session/update",
-                "params": {"sessionId": session, "update": {
-                    "sessionUpdate": "agent_message_chunk",
-                    // The PNG signature: enough for a file the thread shows.
-                    "content": {"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="},
-                }},
+                "jsonrpc": "2.0", "method": "session/update",
+                "params": {"sessionId": session, "update": update},
             }));
             return;
         }
@@ -763,22 +758,22 @@ mod models;
 use models::config_options;
 
 fn main() {
-    if std::env::var_os("FAKE_ACP_WAIT_FOREVER").is_some() {
-        loop {
-            std::thread::park();
-        }
+    if let Ok(address) = std::env::var("FAKE_ACP_CHILD_SOCKET") {
+        let mut socket = std::net::TcpStream::connect(address).unwrap();
+        // If shutdown fails, dropping the test socket lets this child exit.
+        assert_eq!(socket.read(&mut [0]).unwrap(), 0);
+        return;
     }
-    if let Some(file) = std::env::var_os("FAKE_ACP_CHILD") {
+    if let Some(address) = std::env::var_os("FAKE_ACP_CHILD") {
         let me = std::env::current_exe().expect("own path");
         let mut child = std::process::Command::new(me)
             .env_remove("FAKE_ACP_CHILD")
-            .env("FAKE_ACP_WAIT_FOREVER", "1")
+            .env("FAKE_ACP_CHILD_SOCKET", address)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("start the child");
-        std::fs::write(file, child.id().to_string()).expect("write the child's id");
         std::thread::spawn(move || child.wait());
     }
     let mut agent = Agent {

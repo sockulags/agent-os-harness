@@ -146,8 +146,18 @@ impl RunHub {
         if state.phase == RunPhase::Ended || closing(state) {
             return false;
         }
-        if entry.action == UserAction::Acceptance {
-            state.acceptance = Some(entry.value.clone());
+        if matches!(entry.action, UserAction::Goal | UserAction::Acceptance) {
+            if let Some(goal) = goal::Goal::read(state) {
+                let Some(check) = goal.revised(&entry) else {
+                    return false;
+                };
+                state.acceptance = Some(check);
+            } else if entry.action == UserAction::Acceptance {
+                if goal::invalid_goal(&entry.value) {
+                    return false;
+                }
+                state.acceptance = Some(entry.value.clone());
+            }
         }
         let history = state.decisions.get_or_insert_with(Vec::new);
         history.push(entry);

@@ -29,8 +29,13 @@ pub const EVIDENCE: &str = ".agent-os/evidence";
 mod conversation;
 use conversation::current_artifact;
 mod decisions;
+mod reports;
+pub(crate) use reports::evidence_dir;
+mod goal;
+mod review_scope;
 mod status;
 pub(crate) use decisions::closing;
+pub(crate) use review_scope::ReviewScope;
 /// Plans and policy files: an edit there is not a change to the code.
 const PLAN_PATHS: [&str; 4] = ["intents", ".agent-os/work", "CLAUDE.md", "AGENTS.md"];
 
@@ -313,7 +318,7 @@ fn changed_files(project: &Path) -> Option<Vec<PathBuf>> {
         "--",
         ":(top)",
     ];
-    let excludes: Vec<String> = [EVIDENCE, PROJECT_SETTINGS]
+    let excludes: Vec<String> = [evidence_dir(project), PROJECT_SETTINGS]
         .into_iter()
         .chain(PLAN_PATHS)
         .map(|name| format!(":(top,exclude){name}"))
@@ -332,10 +337,6 @@ fn changed_files(project: &Path) -> Option<Vec<PathBuf>> {
 /// means the working tree changed. None outside a git repository.
 pub fn tree_stamp(project: &Path) -> Option<String> {
     snapshot(project).map(|s| s.stamp)
-}
-
-pub(crate) fn review_stamp(project: &Path, last_change_ms: Option<u64>) -> Option<String> {
-    tree_stamp(project).or_else(|| last_change_ms.map(|time| format!("edit-{time}")))
 }
 
 struct Snapshot {
@@ -418,8 +419,8 @@ fn check_snapshot(tree: &Snapshot, base: Option<&str>, summary: &str) -> Result<
         if stamp != beta_stamp(project, tree.commit.as_deref())? {
             return Err("The report describes a different Git commit or diff. Rerun the affected checks and rebuild it.".into());
         }
-    } else if committed || tree.deleted {
-        return Err("The report needs the beta's Git stamp after a commit or deletion. Build it with evidence-report.mjs.".into());
+    } else if committed || tree.deleted || evidence_dir(project) != EVIDENCE {
+        return Err("The report needs the beta's Git stamp for a linked checkout, commit or deletion. Build it with evidence-report.mjs.".into());
     }
     Ok(newest)
 }
@@ -581,7 +582,7 @@ impl RunGate {
     }
 
     fn evidence(&self) -> PathBuf {
-        self.project.join(EVIDENCE)
+        self.project.join(evidence_dir(&self.project))
     }
 
     fn folder(&self, run: &str) -> PathBuf {
@@ -594,7 +595,7 @@ impl RunGate {
             return Place::Outside;
         };
         let under = |name: &str| relative.starts_with(Path::new(name));
-        if under(EVIDENCE) {
+        if under(evidence_dir(&self.project)) {
             Place::Evidence
         } else if PLAN_PATHS.iter().any(|name| under(name)) {
             Place::Plan
@@ -614,14 +615,6 @@ impl RunGate {
         if !self.state.read.contains(&path) {
             self.state.read.push(path);
         }
-    }
-
-    /// A reviewer worker started in this run.
-    pub fn reviewer_started(&mut self) {
-        self.state.review_stamp = review_stamp(&self.project, self.state.last_change_ms);
-        self.state.reviewer_started = true;
-        self.state.reviewer_completed = None;
-        self.state.review_worker = None;
     }
 
     /// Lucas explicitly approved this plan.
@@ -835,20 +828,10 @@ impl RunGate {
                 "Keep the current run name when changing stages. Check gate_status.".into(),
             );
         }
-        if let Some(check) = args.check.as_deref() {
-            if check.trim().is_empty() {
-                return Some("Give an observable acceptance check.".into());
-            }
-            if self
-                .state
-                .acceptance
-                .as_deref()
-                .is_some_and(|original| original != check.trim())
-            {
-                return Some(
-                    "Only a direct user instruction can change the acceptance check. Read gate_status and omit check on later stages.".into(),
-                );
-            }
+        if let Some(check) = args.check.as_deref()
+            && let Some(reason) = goal::check_refusal(&self.state, check)
+        {
+            return Some(reason);
         }
         let leaving_units = self.state.run.as_deref() == Some(run)
             && self
@@ -990,25 +973,13 @@ impl RunGate {
         run: &str,
         tree: Option<Snapshot>,
     ) -> Result<Option<RunBlock>, String> {
-        let current_review = self
-            .state
-            .review_stamp
-            .as_ref()
-            .is_none_or(|stamp| match &tree {
-                Some(tree) => &tree.stamp == stamp,
-                None => self
-                    .state
-                    .last_change_ms
-                    .is_some_and(|time| *stamp == format!("edit-{time}")),
-            });
+        let local = tree.as_ref().map(|tree| tree.stamp.clone());
         let mut blocked = None;
         let folder = self.folder(run);
         let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
         let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
+        let has_tree = tree.is_some();
         let mut newest = self.state.last_change_ms.unwrap_or(0);
-        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
-            newest = newest.max(last.at_ms);
-        }
         if let Some(tree) = tree {
             newest = newest.max(check_snapshot(
                 &tree,
@@ -1021,6 +992,10 @@ impl RunGate {
                     .into(),
             );
         }
+        let code = newest;
+        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
+            newest = newest.max(last.at_ms);
+        }
         let written = mtime_ms(&folder.join("summary.md")).ok_or("Missing summary.md.")?;
         let supplied = mtime_ms(&folder.join("evidence.json")).ok_or("Missing evidence.json.")?;
         if summary.trim().is_empty() || written < newest.max(supplied) {
@@ -1028,6 +1003,7 @@ impl RunGate {
         }
         let data: Value = serde_json::from_str(&report)
             .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
+        self.check_scope(&data, has_tree)?;
         self.check_revision(&data, &summary)?;
         if let Some(video) = data["video"]["file"].as_str()
             && !current_artifact(&folder, video, newest, written, false)
@@ -1038,6 +1014,7 @@ impl RunGate {
             .as_array()
             .filter(|claims| !claims.is_empty())
             .ok_or("Record at least one claim in evidence.json.")?;
+        let goal = goal::Goal::read(&self.state);
         let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
         for (index, claim) in claims.iter().enumerate() {
             let number = index + 1;
@@ -1055,6 +1032,9 @@ impl RunGate {
                     "Claim {number} needs the expected behavior and the check that ran."
                 ));
             }
+            let newest = goal
+                .as_ref()
+                .map_or(newest, |g| g.since(claim, code, newest));
             for side in ["baseline", "treatment"] {
                 let mut found = false;
                 for kind in ["image", "text"] {
@@ -1079,6 +1059,9 @@ impl RunGate {
         if blocked.is_some() {
             return Ok(blocked);
         }
+        if let Some(goal) = &goal {
+            goal.coverage(claims)?;
+        }
         let independent = claims.iter().any(review_claim)
             || self.state.decisions.is_some()
             || self.run_rules()
@@ -1088,6 +1071,10 @@ impl RunGate {
                     "initiative" | "multi-unit-plan" | "deliver-units"
                 )
             });
+        let current_review = self.state.review_stamp.as_ref().is_some_and(|stamp| {
+            ReviewScope::from_claims(&self.project, &self.state, claims, local)
+                .is_ok_and(|scope| scope.stamp == *stamp)
+        });
         let review = &data["review"];
         if (independent || self.state.reviewer_started || review["mode"] == "independent")
             && (self.state.reviewer_completed != Some(true) || !current_review)
@@ -1103,27 +1090,6 @@ impl RunGate {
             Some("independent") | Some("self") => Err("Wait for a reviewer to return a report and record its finding with review.mode set to independent.".into()),
             _ => Err("Set review.mode to self or independent.".into()),
         }
-    }
-
-    fn how_to_report(&self) -> String {
-        let folder = self
-            .state
-            .run
-            .as_deref()
-            .map_or_else(|| self.evidence().join("<run>"), |run| self.folder(run));
-        let script = self
-            .config
-            .work_skill
-            .join("..")
-            .join("..")
-            .join("scripts")
-            .join("evidence-report.mjs");
-        format!(
-            "Follow playbooks/evidence-and-pr.md (read it with read_playbook). The run's folder is {}. Then run: node \"{}\" \"{}\". For a check that cannot run, use INCONCLUSIVE with missing explaining the obstacle and treatment.text pointing to the evidence. For an independent review use requires set to independent_review. Report the obstacle and stop without claiming completion.",
-            folder.display(),
-            script.display(),
-            folder.display()
-        )
     }
 
     /// `end_run`: the beta's `gate.mjs end`.
@@ -1217,6 +1183,11 @@ impl RunGate {
             return None;
         }
         if self.state.review_requires_changes == Some(true) {
+            if let Some(other) = review_scope::other_block(&self.project, &self.state) {
+                let reason = other.reason.clone();
+                *blocked = Some(other);
+                return Some(reason);
+            }
             let reason = "The reviewer requested corrections. Resolve all P1 and P2 findings and verify the updated changes.".to_owned();
             *blocked = Some(blocker(reason.clone(), true));
             return Some(reason);
@@ -1229,6 +1200,7 @@ impl RunGate {
             .is_some_and(|run| self.folder(run).join("evidence.json").exists());
         if !changed
             && !reported
+            && goal::Goal::read(&self.state).is_none()
             && (self.state.decisions.is_none() || self.state.phase == RunPhase::Open)
         {
             return None;
@@ -1384,11 +1356,6 @@ impl RunHub {
         self.0.lock().trust()
     }
 
-    /// A reviewer worker started; the code rule counts it.
-    pub fn reviewer_started(&self) {
-        self.0.lock().reviewer_started();
-    }
-
     pub(crate) fn review_attempt(&self, result: Result<String, String>) {
         let mut gate = self.0.lock();
         gate.state.review_worker = result.as_ref().ok().cloned();
@@ -1416,40 +1383,6 @@ impl RunHub {
 
     pub(crate) fn delivered_review(&self, id: &str) {
         self.0.lock().state.delivered_review = Some(id.to_owned());
-    }
-
-    pub(crate) fn record_review(&self, id: &str, report: &str) {
-        let mut gate = self.0.lock();
-        gate.state.reviewer_started = true;
-        gate.state.review_worker = Some(id.to_owned());
-        gate.state.reviewer_completed = Some(true);
-        gate.state.review_requires_changes =
-            Some(crate::review::action(report) == crate::review::ReviewAction::Fix);
-    }
-
-    pub(crate) fn sync_review(&self, workers: &crate::workers::Workers) {
-        if !self.0.lock().state.reviewer_started {
-            return;
-        }
-        let workers = workers.all();
-        let reviewers = workers
-            .iter()
-            .filter(|w| w.role == harness_contracts::Role::Reviewer);
-        let running = reviewers.clone().any(|w| !w.state.finished());
-        if let Some(last) =
-            reviewers.max_by_key(|w| w.id.trim_start_matches('w').parse::<u64>().unwrap_or(0))
-        {
-            if !running
-                && last.state == harness_contracts::WorkerState::Done
-                && let Some(report) = last.report.as_deref().filter(|s| !s.trim().is_empty())
-            {
-                self.record_review(&last.id, report);
-            } else {
-                let mut gate = self.0.lock();
-                gate.state.review_worker = Some(last.id.clone());
-                gate.state.reviewer_completed = Some(false);
-            }
-        }
     }
 
     /// Spec 71: why `delegate` of this role must wait for an approved plan, if it must.

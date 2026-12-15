@@ -238,6 +238,7 @@ pub fn run() {
             threads::undo_builder,
             threads::open_thread_folder,
             project::project_context,
+            project::project_map,
             project::override_route,
             threads::thread_view,
             threads::thread_review,

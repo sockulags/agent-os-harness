@@ -489,6 +489,7 @@ async fn spec_46_the_picked_model_and_thought_level_are_set_on_start_and_after_a
         Some(world.project.clone()),
         "which model\nwhich effort",
         ThreadChoice {
+            mode: None,
             model: Some("strong".into()),
             thought_level: Some("high".into()),
             trust: Trust::Full,
@@ -542,6 +543,7 @@ async fn spec_58_a_choice_made_in_the_thread_holds_from_the_next_turn() {
     .unwrap();
     let id = session.id();
     let picked = ThreadChoice {
+        mode: None,
         model: Some("strong".into()),
         thought_level: Some("high".into()),
         trust: Trust::Ask,
@@ -1127,21 +1129,7 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     session.close().await;
 }
 
-#[tokio::test]
-async fn unavailable_explicit_main_model_is_not_silently_substituted() {
-    let world = World::new();
-    let result = ThreadSession::start_with(
-        world.harness().await,
-        "fake",
-        Some(world.project.clone()),
-        "which model",
-        ThreadChoice {
-            model: Some("missing".into()),
-            ..ThreadChoice::default()
-        },
-    )
-    .await;
-    assert!(
-        matches!(result,Err(SessionError::NotPickable{reason,..}) if reason.contains("No prompt sent"))
-    );
-}
+#[path = "session/explore.rs"]
+mod explore;
+#[path = "session/model.rs"]
+mod model;

@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) struct Lease(std::fs::File);
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // A forked child can keep the file description alive until exec.
+        let _ = self.0.unlock();
+    }
+}
+
 impl ThreadSession {
     pub fn deadline_pause(&self) -> impl Fn() -> Result<(), SessionError> + use<> {
         let hub = self.hub.clone();
@@ -15,23 +24,128 @@ impl ThreadSession {
         }
     }
 
+    /// Spec 70: the thread goes on with another provider as its main agent. It starts a new
+    /// session that first reads the preamble, the work skill and the latest messages.
+    pub fn switch_main_agent(
+        deps: SessionDeps,
+        id: &str,
+        provider: &str,
+        model: Option<String>,
+    ) -> Result<Self, SessionError> {
+        let definition = deps.provider(provider)?;
+        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
+            .pop()
+            .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(SessionError::NotPickable {
+                provider: provider.to_owned(),
+                reason,
+            });
+        }
+        let lease = Self::lease(&deps, id)?;
+        let store = deps.store();
+        let meta = store.meta(id)?;
+        explore::check_mode(&deps, &definition, meta.mode)?;
+        if let Some(project) = &meta.project {
+            let scoped = crate::settings::for_project(&deps.settings, Path::new(project))
+                .map_err(SessionError::Settings)?;
+            crate::settings::check_provider(&scoped, provider).map_err(SessionError::Settings)?;
+        }
+        let from = meta.provider;
+        if from == provider {
+            // Spec 73: the same provider keeps its session; only the model changes.
+            if model.is_some() {
+                store.update_meta(id, |meta| meta.model = model)?;
+            }
+            return Self::open_leased(deps, id, lease);
+        }
+        store.update_meta(id, |meta| {
+            meta.provider = provider.to_owned();
+            meta.session_id = None;
+            meta.model = model;
+            meta.thought_level = None;
+        })?;
+        let intro = format!("You take over this thread as its main agent from {from}.");
+        Self::fresh(
+            lease,
+            deps,
+            id,
+            &from,
+            ThreadEvent::MainAgentChanged {
+                from: from.clone(),
+                to: provider.to_owned(),
+            },
+            &intro,
+        )
+    }
+
+    /// Spec 71: the main agent goes on in a fresh session of the same provider, so its context
+    /// starts small. It reads the latest messages and the task list first.
+    pub fn compact(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
+        let lease = Self::lease(&deps, id)?;
+        let store = deps.store();
+        let provider = store.meta(id)?.provider;
+        store.update_meta(id, |meta| meta.session_id = None)?;
+        Self::fresh(
+            lease,
+            deps,
+            id,
+            &provider,
+            ThreadEvent::Compacted {
+                provider: provider.clone(),
+                auto: false,
+            },
+            "You continue this thread in a fresh session: Lucas compacted it because the earlier session's context was getting full.",
+        )
+    }
+
+    fn fresh(
+        lease: Lease,
+        deps: SessionDeps,
+        id: &str,
+        from: &str,
+        event: ThreadEvent,
+        intro: &str,
+    ) -> Result<Self, SessionError> {
+        let mut session = Self::open_leased(deps, id, lease)?;
+        session.record(event)?;
+        session.first_prompt = Some(FirstPrompt::Handover {
+            from: from.to_owned(),
+            intro: intro.to_owned(),
+        });
+        Ok(session)
+    }
+
     pub fn own_thread(&mut self) -> Result<(), SessionError> {
         if self.owner.is_some() {
             return Ok(());
         }
-        self.owner = Some(Self::lease(&self.deps, &self.id())?);
+        let id = self.id();
+        let lease = Self::lease(&self.deps, &id)?;
+        let stored = self.deps.store().meta(&id)?;
+        let thread = lock(&self.thread);
+        if stored.mode != thread.meta().mode || stored.provider != thread.meta().provider {
+            return Err(SessionError::Gate(
+                "Thread mode or provider changed. Reopen this thread.".into(),
+            ));
+        }
+        self.owner = Some(lease);
         Ok(())
     }
 
     pub fn open_owned(deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
         // Acquire before replay can mark another instance's workers as orphaned.
         let lease = Self::lease(&deps, id)?;
+        Self::open_leased(deps, id, lease)
+    }
+
+    fn open_leased(deps: SessionDeps, id: &str, lease: Lease) -> Result<Self, SessionError> {
         let mut session = Self::open(deps, id)?;
         session.owner = Some(lease);
         Ok(session)
     }
 
-    fn lease(deps: &SessionDeps, id: &str) -> Result<std::fs::File, SessionError> {
+    pub(super) fn lease(deps: &SessionDeps, id: &str) -> Result<Lease, SessionError> {
         if id.is_empty()
             || !id
                 .bytes()
@@ -52,7 +166,7 @@ impl ThreadSession {
                 "Another Harness session may still own this thread. No prompt sent. {error}"
             ))
         })?;
-        Ok(file)
+        Ok(Lease(file))
     }
 
     fn recover_for_prompt(&mut self) -> Result<(), SessionError> {
@@ -92,7 +206,7 @@ impl ThreadSession {
         let (sender, mut events) = mpsc::unbounded_channel();
         let agent = Arc::new(AgentConnection::spawn(
             &self.provider,
-            Arc::new(self.hub.clone()),
+            self.connection_gate(),
             sender,
         )?);
         let initialized = agent.initialize().await?;
@@ -100,7 +214,7 @@ impl ThreadSession {
         self.steers
             .store(harness_acp::steers(&initialized), Ordering::SeqCst);
         let known = lock(&self.thread).meta().session_id.clone();
-        let (session, current, options) = match known {
+        let (session, modes, options) = match known {
             Some(id) => {
                 let session = acp::SessionId::new(id);
                 let loaded = match agent
@@ -121,11 +235,7 @@ impl ThreadSession {
                 };
                 // The agent replays the conversation; the ledger has it already.
                 while events.try_recv().is_ok() {}
-                (
-                    session,
-                    loaded.modes.map(|modes| modes.current_mode_id),
-                    loaded.config_options,
-                )
+                (session, loaded.modes, loaded.config_options)
             }
             None => {
                 let created = agent.new_session(&self.cwd, self.mcp_servers()?).await?;
@@ -134,13 +244,22 @@ impl ThreadSession {
                     session_id: created.session_id.0.to_string(),
                     mode: self.mode.clone(),
                 })?;
-                (
-                    created.session_id,
-                    created.modes.map(|modes| modes.current_mode_id),
-                    created.config_options,
-                )
+                (created.session_id, created.modes, created.config_options)
             }
         };
+        if self.exploring()
+            && !modes.as_ref().is_some_and(|m| {
+                m.available_modes
+                    .iter()
+                    .any(|mode| mode.id.0.as_ref() == "read-only")
+            })
+        {
+            agent.stop().await;
+            return Err(SessionError::Gate(
+                "Provider does not offer read-only mode. No prompt sent.".into(),
+            ));
+        }
+        let current = modes.map(|modes| modes.current_mode_id);
         let (model, thought_level) = {
             let thread = lock(&self.thread);
             let meta = thread.meta();
@@ -176,9 +295,11 @@ impl ThreadSession {
             .await;
         }
         if let Some(mode) = &self.mode
-            && current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str())
+            && (self.exploring() || current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str()))
+            && let Err(error) = agent.set_mode(&session, mode).await
         {
-            agent.set_mode(&session, mode).await?;
+            agent.stop().await;
+            return Err(error.into());
         }
         *self
             .live
@@ -283,4 +404,22 @@ pub(super) fn guard_quota(
             eprintln!("Could not save quota pause: {error}");
         }
     });
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn closing_the_session_unlocks_even_with_an_inherited_descriptor() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("thread");
+    let lease = Lease(std::fs::File::create(&path).unwrap());
+    lease.0.try_lock().unwrap();
+    let inherited = lease.0.try_clone().unwrap();
+    let next = std::fs::File::open(path).unwrap();
+    assert!(matches!(
+        next.try_lock(),
+        Err(std::fs::TryLockError::WouldBlock)
+    ));
+    drop(lease);
+    next.try_lock().unwrap();
+    drop(inherited);
 }

@@ -8,7 +8,7 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
-    pub(crate) fn builder_follow_up(&self, consume: bool) -> Option<u64> {
+    pub(crate) fn result_follow_up(&self, consume: Option<u64>) -> Option<u64> {
         let mut gate = self.0.lock();
         let state = &gate.state;
         if state.phase != RunPhase::Begun
@@ -21,12 +21,14 @@ impl RunHub {
             || state.user_paused == Some(true)
             || state.ending
             || closing(state)
-            || state.blocked.is_some()
             || state.follow_ups >= gate.config.settings.follow_up_limit
         {
             return None;
         }
-        if consume {
+        if let Some(revision) = consume {
+            if revision != state.plan_revision {
+                return None;
+            }
             gate.state.follow_ups += 1;
         }
         Some(gate.state.plan_revision)

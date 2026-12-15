@@ -74,6 +74,25 @@ fn guidance(project: &Path, limit: u64) -> BTreeMap<String, String> {
 }
 
 #[tauri::command]
+pub async fn project_map(
+    threads: State<'_, Arc<Threads>>,
+    id: String,
+    choice: Option<harness_contracts::MapChoice>,
+) -> Result<harness_contracts::MapStatus, String> {
+    let deps = threads.deps();
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
+        let project = meta
+            .project
+            .as_deref()
+            .ok_or("This thread has no project.")?;
+        harness_core::memory::map_status(&deps.home, Path::new(project), choice)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub async fn project_context(
     threads: State<'_, Arc<Threads>>,
     id: String,
