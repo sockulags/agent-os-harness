@@ -66,16 +66,17 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
-          # Only the disposable test projects use this new, dynamically allocated volume.
+          # The largest batch holds 69 copies of the 80 MiB fixture plus Git metadata.
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, Used, Free
           $image = Join-Path $env:RUNNER_TEMP ("threads-" + [guid]::NewGuid() + ".vhdx")
-          $disk = New-VHD -Path $image -SizeBytes 64GB -Dynamic -ErrorAction Stop |
+          $disk = New-VHD -Path $image -SizeBytes 8GB -Fixed -ErrorAction Stop |
             Mount-VHD -Passthru -ErrorAction Stop | Get-Disk -ErrorAction Stop
           if ($disk.PartitionStyle -ne 'RAW' -or $disk.IsBoot -or $disk.IsSystem) {
             throw 'Expected a new empty virtual disk'
           }
           $partition = $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
             New-Partition -UseMaximumSize -AssignDriveLetter
-          $volume = $partition | Format-Volume -DevDrive -Confirm:$false -ErrorAction Stop
+          $volume = $partition | Format-Volume -FileSystem ReFS -Confirm:$false -ErrorAction Stop
           if (!$volume.DriveLetter) { throw "Missing scratch volume" }
           $scratch = New-Item -ItemType Directory -Path "$($volume.DriveLetter):\threads"
           $env:TEMP = $env:TMP = $scratch.FullName
