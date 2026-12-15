@@ -66,12 +66,29 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node "$env:PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium --only-shell
           if ($LASTEXITCODE) { exit 1 }
-          # Use the normal Windows temp folder. Both fixture clones copy their objects.
+          # Only the disposable test projects use this new, dynamically allocated volume.
+          $image = Join-Path $env:RUNNER_TEMP ("threads-" + [guid]::NewGuid() + ".vhdx")
+          $disk = New-VHD -Path $image -SizeBytes 64GB -Dynamic -ErrorAction Stop |
+            Mount-VHD -Passthru -ErrorAction Stop | Get-Disk -ErrorAction Stop
+          if ($disk.PartitionStyle -ne 'RAW' -or $disk.IsBoot -or $disk.IsSystem) {
+            throw 'Expected a new empty virtual disk'
+          }
+          $partition = $disk | Initialize-Disk -PartitionStyle GPT -PassThru |
+            New-Partition -UseMaximumSize -AssignDriveLetter
+          $volume = $partition | Format-Volume -DevDrive -Confirm:$false -ErrorAction Stop
+          if (!$volume.DriveLetter) { throw "Missing scratch volume" }
+          $scratch = New-Item -ItemType Directory -Path "$($volume.DriveLetter):\threads"
+          $env:TEMP = $env:TMP = $scratch.FullName
           foreach ($path in @($env:GITHUB_WORKSPACE, [IO.Path]::GetTempPath())) {
             $disk = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
             Write-Host "$path uses $($disk.DriveFormat)"
           }
-          node .agent-os/verify/thread-performance.mjs
+          try {
+            node .agent-os/verify/thread-performance.mjs
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            Dismount-VHD -Path $image -ErrorAction Stop
+          }
       - name: Keep thread timings
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
