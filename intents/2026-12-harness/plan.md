@@ -1109,6 +1109,12 @@ Keep each linked checkout's evidence in its own `.harness/evidence/<run>` folder
 
 Build and check a report with both beta versions. Reject another checkout, a missing stamp and a changed diff. Keep the main checkout untouched.
 
+### U127 Deliver delegated results to the lead
+
+Return current delegated reports to the lead when workers finish during ordinary or overnight work. Let the lead decide what to do while other checks remain open. Keep permissions and required reviews in force.
+
+Ground truth: deliver unread builder, reader and reviewer results once. Skip replaced assignments and stopped work. Give user messages, questions and pauses priority.
+
 ### U128 Verify that stopping an agent stops its child
 
 Have the fake agent's child connect to a loopback listener and hold the connection open.

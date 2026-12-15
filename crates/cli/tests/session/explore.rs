@@ -142,3 +142,30 @@ async fn explore_refuses_an_unproven_provider_before_the_first_prompt() {
         matches!(result, Err(SessionError::NotPickable { reason, .. }) if reason.contains("read-only"))
     );
 }
+
+#[tokio::test]
+async fn explore_discards_a_provider_that_leaves_read_only_and_recovers() {
+    let (world, deps, mut session) = explore_fixture().await;
+    session.choice_slot().set(ThreadChoice {
+        mode: Some(ThreadMode::Explore),
+        trust: Trust::Full,
+        ..Default::default()
+    });
+    let failure = session.send("leave read-only").await.err().unwrap();
+    assert!(
+        failure.to_string().contains("left read-only mode"),
+        "{failure}"
+    );
+    assert!(!session.agent_running());
+    let file = world.project.join("README.md");
+    session
+        .send(&format!("write {}", file.display()))
+        .await
+        .unwrap();
+    assert_eq!(session.view().unwrap().meta.mode, ThreadMode::Explore);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "e-forms\n");
+    assert!(events(&deps, &session.id()).iter().any(
+        |e| matches!(e, ThreadEvent::AgentMessage {text} if text.contains("permission refused"))
+    ));
+    session.close().await;
+}

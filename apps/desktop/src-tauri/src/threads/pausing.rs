@@ -11,6 +11,7 @@ pub async fn pause_thread(threads: Shared<'_>, id: String) -> Result<(), String>
     let admission = threads.admission.lock().await;
     let controls = threads.activate(&id).await?;
     controls.stopped.store(true, Ordering::SeqCst);
+    controls.inbox.changed.notify_waiters();
     let persisted = (controls.pause)();
     drop(admission);
     let (cards, canceller, workers) = (&controls.cards, &controls.canceller, &controls.workers);
