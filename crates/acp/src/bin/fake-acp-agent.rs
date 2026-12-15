@@ -40,6 +40,8 @@
 //! - `FAKE_ACP_YOLO`: in its default `auto` mode the agent writes files itself without asking.
 //! - `FAKE_ACP_CODEX`: like Codex, modes `read-only`, `agent` (default) and `full-access`; it
 //!   writes without asking except in `read-only`, where it asks before every write.
+//! - `FAKE_ACP_CLAUDE`: like Claude, modes `default`, `acceptEdits` and `plan`; `plan` never
+//!   writes and only asks to leave the mode, as `ExitPlanMode` does.
 //! - `FAKE_ACP_SIGNED_OUT`: `session/new` fails with an authentication error.
 //! - `FAKE_ACP_NO_MCP`: offers MCP over HTTP but ignores the servers it is given.
 //! - `FAKE_ACP_LOAD_IN_USE`: `session/load` fails the way Codex does when another process
@@ -152,8 +154,7 @@ struct Agent {
     lines: Lines<StdinLock<'static>>,
     out: StdoutLock<'static>,
     state: Option<PathBuf>,
-    yolo: bool,
-    codex: bool,
+    flavor: Flavor,
     signed_out: bool,
     load_in_use: bool,
     ignore_mcp: bool,
@@ -218,16 +219,6 @@ impl Agent {
         Value::Null
     }
 
-    fn modes(&self) -> (Vec<&'static str>, &'static str) {
-        if self.yolo {
-            (vec!["read-only", "auto", "ask"], "auto")
-        } else if self.codex {
-            (vec!["read-only", "agent", "full-access"], "agent")
-        } else {
-            (vec!["default", "read-only"], "default")
-        }
-    }
-
     fn history_file(&self, session: &str) -> Option<PathBuf> {
         self.state
             .as_ref()
@@ -254,7 +245,8 @@ impl Agent {
             .get(session)
             .map(|entry| entry.mode.clone())
             .unwrap_or_default();
-        if (self.yolo && mode == "auto") || (self.codex && mode != "read-only") {
+        let on_write = self.flavor.on_write(&mode);
+        if on_write == OnWrite::Write {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
@@ -262,16 +254,17 @@ impl Agent {
             self.update(session, "agent_message_chunk", "write done");
             return;
         }
+        let tool_call = if on_write == OnWrite::AskToLeave {
+            json!({"toolCallId": "plan-1", "title": "Ready to code?", "kind": "switch_mode"})
+        } else {
+            json!({"toolCallId": "write-1", "title": format!("Write {}", path.display()),
+                "kind": "edit", "locations": [{"path": path}]})
+        };
         let reply = self.call(
             "session/request_permission",
             json!({
                 "sessionId": session,
-                "toolCall": {
-                    "toolCallId": "write-1",
-                    "title": format!("Write {}", path.display()),
-                    "kind": "edit",
-                    "locations": [{"path": path}],
-                },
+                "toolCall": tool_call,
                 "options": [
                     {"optionId": "allow", "name": "Allow", "kind": "allow_once"},
                     {"optionId": "reject", "name": "Reject", "kind": "reject_once"},
@@ -282,6 +275,8 @@ impl Agent {
         let allowed = outcome["outcome"] == "selected" && outcome["optionId"] == "allow";
         if !allowed {
             self.update(session, "agent_message_chunk", "permission refused");
+        } else if on_write == OnWrite::AskToLeave {
+            self.update(session, "agent_message_chunk", "plan mode: no changes made");
         } else {
             let written = self.call(
                 "fs/write_text_file",
@@ -567,7 +562,7 @@ impl Agent {
         servers: &Value,
         history: Vec<String>,
     ) -> Value {
-        let (modes, current) = self.modes();
+        let (modes, current) = self.flavor.modes();
         let mcp = if self.ignore_mcp {
             Vec::new()
         } else {
@@ -753,6 +748,9 @@ impl Agent {
     }
 }
 
+#[path = "fake/flavor.rs"]
+mod flavor;
+use flavor::{Flavor, OnWrite};
 #[path = "fake/models.rs"]
 mod models;
 use models::config_options;
@@ -780,8 +778,7 @@ fn main() {
         lines: io::stdin().lock().lines(),
         out: io::stdout().lock(),
         state: std::env::var_os("FAKE_ACP_STATE").map(PathBuf::from),
-        yolo: std::env::var_os("FAKE_ACP_YOLO").is_some(),
-        codex: std::env::var_os("FAKE_ACP_CODEX").is_some(),
+        flavor: Flavor::from_env(),
         signed_out: std::env::var_os("FAKE_ACP_SIGNED_OUT").is_some(),
         load_in_use: std::env::var_os("FAKE_ACP_LOAD_IN_USE").is_some(),
         ignore_mcp: std::env::var_os("FAKE_ACP_NO_MCP").is_some(),

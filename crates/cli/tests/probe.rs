@@ -182,6 +182,21 @@ fn an_agent_that_asks_only_in_read_only_mode_passes_check_eight_there() {
 }
 
 #[test]
+fn an_agent_whose_plan_mode_blocks_writes_itself_offers_plan_for_explore() {
+    let state = tempfile::tempdir().unwrap();
+    let providers = json!([fake("claude", state.path(), &[("FAKE_ACP_CLAUDE", "1")])]);
+    let (matrix, _) = probe(&providers, &["claude"]);
+    let claude = report(&matrix, "claude");
+
+    // Like Claude: `plan` never writes and asks only to leave the mode, so the gate sees no write.
+    assert_eq!(status(claude, CheckId::ReadOnly), CheckStatus::Pass);
+    assert!(detail(claude, CheckId::ReadOnly).contains("agent mode `plan`"));
+    assert_eq!(status(claude, CheckId::GateRefusedWrite), CheckStatus::Pass);
+    assert_eq!(claude.gate_mode.as_deref(), Some("default"));
+    assert_eq!(claude.read_only_mode.as_deref(), Some("plan"));
+}
+
+#[test]
 fn an_agent_that_ignores_mcp_servers_fails_check_nine() {
     let state = tempfile::tempdir().unwrap();
     let providers = json!([fake("nomcp", state.path(), &[("FAKE_ACP_NO_MCP", "1")])]);
