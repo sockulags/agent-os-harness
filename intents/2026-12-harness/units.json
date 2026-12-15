@@ -130,5 +130,6 @@
   ["U141", "Show a subject on execution permission requests"],
   ["U143", "Verify Explore independently of the Work gate"],
   ["U144", "Keep interrupted work out of Done"],
-  ["U145", "Integrate Windows reliability fixes without prepared checkout changes"]
+  ["U145", "Integrate Windows reliability fixes without prepared checkout changes"],
+  ["U147", "Readable diagrams and movable windows"]
 ]

@@ -1,8 +1,9 @@
 import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline";
 import { VisualCopy, VisualPin } from "./visual-pin";
 import { observeTheme, visualTheme } from "./visual-theme";
-import { IconMaximize, IconX } from "@tabler/icons-react";
-import { createContext, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { IconMaximize } from "@tabler/icons-react";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { ResizeGrip, titleBarClass, useFloatingWindow, WindowButtons, windowClass } from "./floating-window";
 
 interface RenderActions {
   thread: string;
@@ -33,25 +34,26 @@ export function RenderFrame(props: Props) {
   const { id, title } = props;
   const { maxHeight, src, log, source, thread } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [unfolded, setUnfolded] = useState(false);
   const [height, setHeight] = useState(props.full ? maxHeight : props.height);
   const close = () => {
     if (props.full) return props.onClose();
-    if (!expanded || !dialog.current) return;
-    dialog.current.close();
-    dialog.current.open = true;
     setExpanded(false);
   };
-  const escape = useEffectEvent(close);
+  const win = useFloatingWindow(expanded, close);
+  const escape = useEffectEvent(() => { if (props.full || win.topmost()) close(); });
   const report = useEffectEvent((message: string) => log(id, [message]));
+  // Inline, the page fits the thread's width and grows to its own height: no scrollbars inside.
+  const inline = !props.full && !expanded;
+  const sendMode = useEffectEvent(() => frame.current?.contentWindow?.postMessage({ type: "mode", inline }, "*"));
 
   useLayoutEffect(() => {
     const element = frame.current!;
     const errors = new Set<string>();
-    const theme = () => sendTheme(element);
+    const theme = () => { sendTheme(element); sendMode(); };
     // Leaving an opaque iframe does not always dispatch pointerleave in WebView2.
-    const clearHover = () => element.parentElement?.removeAttribute("data-frame-hover");
+    const clearHover = () => element.closest("[data-kind=render]")?.removeAttribute("data-frame-hover");
     const receive = ({ source, data }: MessageEvent) => {
       if (!source || source !== element.contentWindow) return;
       if (data?.type === "ready") theme();
@@ -59,7 +61,7 @@ export function RenderFrame(props: Props) {
         clearHover();
         if (data.active === true) {
           document.querySelector("[data-frame-hover]")?.removeAttribute("data-frame-hover");
-          element.parentElement?.setAttribute("data-frame-hover", "");
+          element.closest("[data-kind=render]")?.setAttribute("data-frame-hover", "");
           window.addEventListener("pointermove", clearHover, { once: true });
         }
       }
@@ -80,54 +82,62 @@ export function RenderFrame(props: Props) {
       window.removeEventListener("pointermove", clearHover);
     };
   }, [id]);
+  useEffect(() => { sendMode(); }, [inline]);
 
+  const full = Math.max(80, height);
+  const folded = inline && !unfolded && full > maxHeight;
   const iframe = (
     <iframe
       ref={frame}
       sandbox="allow-scripts"
       referrerPolicy="no-referrer"
+      scrolling={inline ? "no" : undefined}
       title={title}
       src={src(id)}
-      onLoad={(event) => sendTheme(event.currentTarget)}
+      onLoad={(event) => { sendTheme(event.currentTarget); sendMode(); }}
       className="block h-full min-h-0 w-full border-0 scheme-light dark:scheme-dark"
-      style={props.full || expanded ? undefined : { height: Math.min(maxHeight, Math.max(80, height)) }}
+      style={inline ? { height: full } : undefined}
     />
   );
   if (props.full) return iframe;
 
-  // Promote the existing frame to the top layer without rerunning the page or losing its state.
-  const expand = () => {
-    const element = dialog.current!;
-    element.open = false;
-    element.showModal();
-    setExpanded(true);
-  };
+  // The same element becomes the floating window, so the page keeps running and keeps its state.
   return (
     <VisualPin title={title}>{(pin) => (
-      <dialog
-        ref={dialog}
-        open
+      <div
+        {...(expanded ? win.frame : { ref: win.ref })}
         aria-label={title}
         data-kind="render"
-        className={expanded
-          ? "fixed inset-0 m-0 flex h-dvh max-h-none w-screen max-w-none flex-col bg-background p-0 text-foreground"
-          : "visual-inline relative inset-auto m-0 flex w-full min-w-0 flex-col overflow-visible border-0 bg-transparent p-0 text-foreground"}
-        onCancel={(event) => { event.preventDefault(); close(); }}
+        className={expanded ? windowClass : "visual-inline relative flex w-full min-w-0 flex-col text-foreground"}
       >
-        <div className={expanded ? "flex shrink-0 items-center gap-2 px-4 py-2" : "visual-actions"}>
-          {expanded && <span className="mr-auto min-w-0 truncate text-sm font-medium">{title}</span>}
-          {source && !expanded && <VisualCopy label="Copy HTML" copy={async () => {
-            const markup = await source(thread, id);
-            await navigator.clipboard.writeText(markup);
-          }} />}
-          {!expanded && pin}
-          <button type="button" title={expanded ? "Close" : "Open full window"} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={expanded ? close : expand}>
-            {expanded ? <><IconX aria-hidden className="size-4" /> Close</> : <><IconMaximize aria-hidden className="size-4" /><span className="sr-only">Open full window</span></>}
-          </button>
-        </div>
+        {expanded ? (
+          <div {...win.titleBar} className={titleBarClass}>
+            <span className="mr-auto min-w-0 truncate px-2 text-sm font-medium">{title}</span>
+            <WindowButtons maximized={win.maximized} onMaximize={win.toggleMaximized} onClose={close} />
+          </div>
+        ) : (
+          <div className="visual-actions">
+            {source && <VisualCopy label="Copy HTML" copy={async () => {
+              const markup = await source(thread, id);
+              await navigator.clipboard.writeText(markup);
+            }} />}
+            {pin}
+            <button type="button" title="Open in a window" className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setExpanded(true)}>
+              <IconMaximize aria-hidden className="size-4" /><span className="sr-only">Open in a window</span>
+            </button>
+          </div>
+        )}
         {!expanded && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{title}</p>}
-        {iframe}
-      </dialog>
+        <div className={expanded ? "min-h-0 flex-1 p-4" : "relative overflow-hidden"} style={folded ? { height: maxHeight } : undefined}>
+          {iframe}
+          {folded && (
+            <div className="absolute inset-x-0 bottom-0 flex h-24 items-end justify-center bg-gradient-to-b from-transparent to-background pb-2">
+              <button type="button" className="rounded-full border bg-background px-3 py-1 text-xs shadow-sm hover:bg-muted" onClick={() => setUnfolded(true)}>Show all</button>
+            </div>
+          )}
+        </div>
+        {expanded && !win.maximized && <ResizeGrip {...win.grip} />}
+      </div>
     )}</VisualPin>
   );
 }

@@ -456,7 +456,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_html",
-            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use the embedded fonts and CSS variables var(--foreground), var(--muted-foreground), var(--border), var(--primary) and var(--chart-1) through var(--chart-6). Fit the thread width. Use the inherited typeface, align values in columns and leave space between labels. Keep the background transparent. Omit outer borders, card wrappers, toolbars and page headers. Put the conclusion in the chat. Use <script src='render://lib/chart.js'></script> for offline charts. Label units and describe the result in text. Set height in pixels within media.renderMaxHeight.",
+            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use the embedded fonts and CSS variables var(--foreground), var(--muted-foreground), var(--border), var(--primary) and var(--chart-1) through var(--chart-6). Fit the thread width; the page grows to its own height and never scrolls inside the thread, so do not set fixed heights or overflow. Use the inherited typeface, align values in columns and leave space between labels. Keep the background transparent. Omit outer borders, card wrappers, toolbars and page headers. Put the conclusion in the chat. Use <script src='render://lib/chart.js'></script> for offline charts. Label units and describe the result in text. Set height to your best guess in pixels within media.renderMaxHeight; Harness corrects it from the page.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
