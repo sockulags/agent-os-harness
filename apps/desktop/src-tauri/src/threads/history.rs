@@ -24,3 +24,13 @@ pub async fn thread_view(
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     Ok(history.update(previous, view))
 }
+
+/// Catch up a listener attached after the turn's first event without replaying the ledger.
+#[tauri::command]
+pub fn thread_live(threads: Shared<'_>, id: String) -> Option<LiveText> {
+    let controls = threads.controls(&id)?;
+    if !controls.busy() {
+        return None;
+    }
+    session::live_words(&controls.words)
+}
