@@ -1012,44 +1012,9 @@ pub struct ThreadSession {
     steers: Arc<AtomicBool>,
 }
 
-/// Spec 73: a message for the running turn, and where to say whether it went in.
-struct SteerRequest {
-    messages: Vec<String>,
-    attachments: Vec<MediaFile>,
-    reply: oneshot::Sender<bool>,
-}
-
-/// Spec 73: sends Lucas's messages into the running turn, from outside the session's lock.
-#[derive(Clone)]
-pub struct Steerer {
-    sender: mpsc::UnboundedSender<SteerRequest>,
-    running: Arc<AtomicBool>,
-    steers: Arc<AtomicBool>,
-}
-
-impl Steerer {
-    /// True when the running turn took the message. False when no turn runs, the agent cannot
-    /// take it, or the turn ended first: the message then waits for the next turn.
-    pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> bool {
-        self.steer_batch(vec![text], attachments).await
-    }
-
-    pub async fn steer_batch(&self, messages: Vec<String>, attachments: Vec<MediaFile>) -> bool {
-        if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
-            return false;
-        }
-        let (reply, answer) = oneshot::channel();
-        let request = SteerRequest {
-            messages,
-            attachments,
-            reply,
-        };
-        if self.sender.send(request).is_err() {
-            return false;
-        }
-        answer.await.unwrap_or(false)
-    }
-}
+mod steering;
+use steering::SteerRequest;
+pub use steering::Steerer;
 
 /// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
 /// the session to be free. It holds from the next turn; a running turn keeps what it started with.
@@ -1935,43 +1900,6 @@ impl ThreadSession {
         };
         self.flush()?;
         self.record(entry)
-    }
-
-    /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
-    /// once the agent took it.
-    async fn steer_in(
-        &mut self,
-        agent: &AgentConnection,
-        session: &acp::SessionId,
-        request: SteerRequest,
-    ) -> Result<(), SessionError> {
-        let saved = request
-            .attachments
-            .iter()
-            .all(|file| crate::media::is_saved(&self.deps.home, file));
-        if !saved {
-            let _ = request.reply.send(false);
-            return Ok(());
-        }
-        // The words so far belong before Lucas's message.
-        self.flush()?;
-        let text = request.messages.join("\n\n");
-        let blocks = prompt_blocks(&text, &request.attachments, self.images);
-        let injected = matches!(
-            agent.steer(session, blocks).await,
-            Ok(harness_acp::Steered::Injected)
-        );
-        if injected {
-            for message in &request.messages {
-                self.apply_instruction(message).await?;
-            }
-            self.record(ThreadEvent::Steered {
-                text,
-                attachments: request.attachments,
-            })?;
-        }
-        let _ = request.reply.send(injected);
-        Ok(())
     }
 }
 

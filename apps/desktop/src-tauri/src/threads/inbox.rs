@@ -72,13 +72,63 @@ impl Queues {
         Ok(result)
     }
 
+    pub(super) fn start_prompt(&self, id: &str, message: Queued) -> Result<Vec<Queued>, String> {
+        self.change(id, |q| {
+            if !q.claimed.is_empty() || !q.steering.is_empty() || !q.pending.is_empty() {
+                return Err("Review the waiting messages first.".into());
+            }
+            q.claimed.push(message);
+            Ok(q.claimed.clone())
+        })?
+    }
+
+    /// None means Send now on the waiting batch. A new message may not jump that batch.
+    pub(super) fn start_steering(
+        &self,
+        id: &str,
+        new: Option<Queued>,
+    ) -> Result<Vec<Queued>, String> {
+        self.change(id, |q| {
+            if !q.steering.is_empty() || (new.is_some() && !q.pending.is_empty()) {
+                return Vec::new();
+            }
+            q.steering = match new {
+                Some(row) => vec![row],
+                None => std::mem::take(&mut q.pending),
+            };
+            q.steering.clone()
+        })
+    }
+
+    pub(super) fn finish_steering(
+        &self,
+        id: &str,
+        batch: &[Queued],
+        sent: bool,
+    ) -> Result<(), String> {
+        self.change(id, |q| {
+            if q.steering != batch {
+                return Err::<(), String>("The steering request changed.".into());
+            }
+            let rows = std::mem::take(&mut q.steering);
+            if !sent {
+                q.pending.splice(0..0, rows);
+            }
+            Ok(())
+        })??;
+        self.changed.notify_waiters();
+        Ok(())
+    }
+
     pub(super) fn has_night(&self, id: &str) -> Result<bool, String> {
         let q = self.load(id)?;
-        Ok(q.claimed.is_empty() && q.pending.first().is_some_and(|item| item.night.is_some()))
+        Ok(q.claimed.is_empty()
+            && q.steering.is_empty()
+            && q.pending.first().is_some_and(|item| item.night.is_some()))
     }
 
     fn claim(q: &mut WaitingInbox) -> Vec<Queued> {
-        if !q.claimed.is_empty() {
+        if !q.claimed.is_empty() || !q.steering.is_empty() {
             return Vec::new();
         }
         q.claimed = std::mem::take(&mut q.pending);
@@ -132,6 +182,7 @@ impl Queues {
                 || controls.stopped.load(Ordering::SeqCst)
                 || q.pending.is_empty()
                 || !q.claimed.is_empty()
+                || !q.steering.is_empty()
             {
                 controls.scheduled.store(false, Ordering::SeqCst);
                 Vec::new()
@@ -154,7 +205,7 @@ impl Queues {
 
     pub(super) fn check_idle(&self, id: &str) -> Result<(), String> {
         let q = self.load(id)?;
-        if !q.claimed.is_empty() {
+        if !q.claimed.is_empty() || !q.steering.is_empty() {
             return Err("Review the unconfirmed delivery first.".into());
         }
         if !q.pending.is_empty() {
@@ -182,13 +233,17 @@ impl Queues {
 
     pub(super) fn uncertain(&self, id: &str) -> Result<Option<Vec<Queued>>, String> {
         let q = self.load(id)?;
-        Ok((!q.claimed.is_empty()).then_some(q.claimed))
+        Ok(if q.claimed.is_empty() {
+            (!q.steering.is_empty()).then_some(q.steering)
+        } else {
+            Some(q.claimed)
+        })
     }
 
     pub(super) fn resume(&self, id: &str, guidance: &str) -> Result<Vec<Queued>, String> {
         const RECONCILE: &str = "Resume after my pause. Re-read the current files and diff, preserve my edits, and check worker status. Reconcile the plan with all the following messages before continuing. Repeat checks affected by changes since the pause.";
         self.change(id, |q| {
-            if !q.claimed.is_empty() {
+            if !q.claimed.is_empty() || !q.steering.is_empty() {
                 return Err("Review the unconfirmed delivery first.".into());
             }
             for policy in q.pending.iter_mut().filter_map(|m| m.night.as_mut()) {
@@ -230,7 +285,16 @@ pub async fn dismiss_delivery(
     {
         return Err("The waiting messages changed.".into());
     }
-    threads.queued.acknowledge(&id, &batch)?;
+    threads.queued.change(&id, |q| {
+        if q.claimed == batch {
+            q.claimed.clear();
+        } else if q.claimed.is_empty() && q.steering == batch {
+            q.steering.clear();
+        } else {
+            return Err::<(), String>("The waiting messages changed.".into());
+        }
+        Ok(())
+    })??;
     if let Some(notify) = threads.deps().notify {
         notify(&id);
     }
@@ -297,29 +361,29 @@ pub async fn send_message(
     }
     if controls.busy() {
         let policy = controls.waiting_policy(night.as_ref());
-        drop(admission);
-        // Spec 73: Send goes into the running turn or waits, as `threads.followUp` says;
-        // Ctrl+Enter (`other`) does the other.
         let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
             != other.unwrap_or(false);
-        if steer
-            && night.is_none()
-            && controls
+        let row = Queued {
+            night: policy,
+            text: message,
+            attachments,
+        };
+        let batch = if steer && night.is_none() {
+            threads.queued.start_steering(&id, Some(row.clone()))?
+        } else {
+            Vec::new()
+        };
+        if batch.is_empty() {
+            threads.queued.push(&id, row)?;
+            drop(admission);
+        } else {
+            drop(admission);
+            let injected = controls
                 .steerer
-                .steer(message.clone(), attachments.clone())
-                .await
-        {
-            return Ok(());
+                .steer_batch(vec![row.text], row.attachments)
+                .await?;
+            threads.queued.finish_steering(&id, &batch, injected)?;
         }
-        // The message waits and goes as the next turn.
-        threads.queued.push(
-            &id,
-            Queued {
-                night: policy,
-                text: message,
-                attachments,
-            },
-        )?;
         let _admission = threads.admission.lock().await;
         threads.admit_existing(&id)?;
         threads.send_waiting(threads.activate(&id).await?)?;
@@ -328,6 +392,5 @@ pub async fn send_message(
         }
         return Ok(());
     }
-    threads.run_turn_with(controls, message, attachments, night);
-    Ok(())
+    threads.run_turn_with(controls, message, attachments, night)
 }

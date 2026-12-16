@@ -1,0 +1,90 @@
+use super::*;
+
+/// Spec 73: a message for the running turn, and where to say whether it went in.
+pub(super) struct SteerRequest {
+    messages: Vec<String>,
+    attachments: Vec<MediaFile>,
+    pub(super) reply: oneshot::Sender<bool>,
+}
+
+/// Spec 73: sends Lucas's messages into the running turn, from outside the session's lock.
+#[derive(Clone)]
+pub struct Steerer {
+    pub(super) sender: mpsc::UnboundedSender<SteerRequest>,
+    pub(super) running: Arc<AtomicBool>,
+    pub(super) steers: Arc<AtomicBool>,
+}
+
+impl Steerer {
+    /// True when the running turn took the message. False when no turn runs, the agent cannot
+    /// take it, or the turn ended first: the message then waits for the next turn.
+    pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> bool {
+        self.steer_batch(vec![text], attachments)
+            .await
+            .unwrap_or(false)
+    }
+
+    pub async fn steer_batch(
+        &self,
+        messages: Vec<String>,
+        attachments: Vec<MediaFile>,
+    ) -> Result<bool, String> {
+        if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
+            return Ok(false);
+        }
+        let (reply, answer) = oneshot::channel();
+        let request = SteerRequest {
+            messages,
+            attachments,
+            reply,
+        };
+        if self.sender.send(request).is_err() {
+            return Ok(false);
+        }
+        answer
+            .await
+            .map_err(|_| "Delivery unconfirmed. Check the thread before sending again.".to_string())
+    }
+}
+
+impl ThreadSession {
+    /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
+    /// once the agent took it.
+    pub(super) async fn steer_in(
+        &mut self,
+        agent: &AgentConnection,
+        session: &acp::SessionId,
+        request: SteerRequest,
+    ) -> Result<(), SessionError> {
+        let saved = request
+            .attachments
+            .iter()
+            .all(|file| crate::media::is_saved(&self.deps.home, file));
+        if !saved {
+            let _ = request.reply.send(false);
+            return Ok(());
+        }
+        // The words so far belong before Lucas's message.
+        self.flush()?;
+        let text = request.messages.join("\n\n");
+        let blocks = prompt_blocks(&text, &request.attachments, self.images);
+        let injected = match agent.steer(session, blocks).await {
+            Ok(harness_acp::Steered::Injected) => true,
+            Ok(harness_acp::Steered::NoTurn) => false,
+            // Dropping the receipt retains the batch for inspection. Never assume
+            // that a lost response means the running agent did not take it.
+            Ok(harness_acp::Steered::Unknown) | Err(_) => return Ok(()),
+        };
+        if injected {
+            for message in &request.messages {
+                self.apply_instruction(message).await?;
+            }
+            self.record(ThreadEvent::Steered {
+                text,
+                attachments: request.attachments,
+            })?;
+        }
+        let _ = request.reply.send(injected);
+        Ok(())
+    }
+}

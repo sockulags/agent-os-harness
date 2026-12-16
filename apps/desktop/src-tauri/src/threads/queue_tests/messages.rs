@@ -336,7 +336,9 @@ async fn expired_assignment_stays_queued_and_does_not_roll_over_to_tomorrow() {
         reserve: 0,
         stop: Some(chrono::Local::now() - chrono::Duration::minutes(1)),
     };
-    threads.run_turn_with(controls.clone(), "unsent".into(), vec![], Some(night));
+    threads
+        .run_turn_with(controls.clone(), "unsent".into(), vec![], Some(night))
+        .unwrap();
     done.recv().await.unwrap();
     assert!(controls.hub.on_hold());
     assert!(!controls.busy());

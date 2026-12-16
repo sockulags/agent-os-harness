@@ -873,7 +873,7 @@ pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
         }
         controls
     };
-    let waiting = threads.queued.claim_pending(&id)?;
+    let waiting = threads.queued.start_steering(&id, None)?;
     if waiting.is_empty() {
         return Ok(());
     }
@@ -885,16 +885,14 @@ pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
         .iter()
         .flat_map(|queued| queued.attachments.clone())
         .collect();
-    if !waiting.iter().any(|m| m.night.is_some())
-        && controls.steerer.steer_batch(message, attachments).await
-    {
-        return threads.queued.acknowledge(&id, &waiting);
-    }
-    // Put back in front of anything sent meanwhile, in the order Lucas wrote them.
-    threads.queued.prepend(&id, waiting)?;
+    let injected = !waiting.iter().any(|m| m.night.is_some())
+        && controls.steerer.steer_batch(message, attachments).await?;
+    threads.queued.finish_steering(&id, &waiting, injected)?;
     let _admission = threads.admission.lock().await;
     if controls.busy() {
-        controls.canceller.cancel();
+        if !injected {
+            controls.canceller.cancel();
+        }
     } else {
         threads.admit_existing(&id)?;
         threads.send_waiting(controls)?;
@@ -1117,7 +1115,7 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
     let new_id = session.id();
     session.own_thread().map_err(|error| error.to_string())?;
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments, night);
+    threads.run_turn_with(controls, message, attachments, night)?;
     Ok(new_id)
 }
 

@@ -8,7 +8,7 @@ import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
 const thread = { kind: "thread", id: SAMPLE_META.id } as const;
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 describe("thread view", () => {
   it("requests checkout preparation only for the selected repository and releases it on exit", async () => {
@@ -70,7 +70,7 @@ describe("thread view", () => {
     fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "More detail" } });
     await act(async () => reject(new Error("Checkout failed")));
     expect(screen.getByDisplayValue("First request")).toBeTruthy();
-    expect((screen.getByLabelText("Follow-up draft") as HTMLTextAreaElement).value).toBe("Queued\n\nMore detail");
+    expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Queued\n\nMore detail");
     expect(screen.getByText("Checkout failed")).toBeTruthy();
   });
 

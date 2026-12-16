@@ -204,16 +204,17 @@ impl Threads {
         message: String,
         attachments: Vec<MediaFile>,
         night: Option<Night>,
-    ) {
-        self.schedule(
-            controls,
-            Some(vec![Queued {
+    ) -> Result<(), String> {
+        let batch = self.queued.start_prompt(
+            &controls.id,
+            Queued {
                 night: night.as_ref().map(Night::saved),
                 text: message,
                 attachments,
-            }]),
-            night,
-        );
+            },
+        )?;
+        self.schedule(controls, Some(batch), night);
+        Ok(())
     }
 
     pub(super) fn schedule(

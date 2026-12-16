@@ -1,3 +1,5 @@
+import { usePause } from "./usePause";
+import { useLaunchDelivery } from "./launchDelivery";
 import { PlanSteps } from "./PlanSteps";
 import { ThreadPreview } from "./ThreadPreview";
 import { MessageTools } from "./MessageTools";
@@ -581,7 +583,7 @@ export function ThreadPage({
   onReview,
   onArtifact,
   onStartReview,
-  onSend,
+  onSend: submitMessage,
   onAttach,
   media,
   onStop,
@@ -607,26 +609,15 @@ export function ThreadPage({
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
+  const recovery = useLaunchDelivery(threadId, submitMessage);
+  const onSend = recovery ? () => Promise.resolve(false) : submitMessage;
   const [pinned, pin] = useState<string | null>(null);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
   const [previewOpen, showPreview] = useState(false);
-  const [pausing, setPausing] = useState(false);
-  const [pauseError, setPauseError] = useState("");
   const held = Boolean(view.run.userPaused);
   const activeWork = view.turnRunning || view.workers.some((worker) => worker.state === "running" || worker.state === "queued");
-  const pause = async () => {
-    if (!onPause) return;
-    setPausing(true);
-    setPauseError("");
-    try {
-      await onPause(threadId);
-    } catch (reason) {
-      setPauseError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setPausing(false);
-    }
-  };
+  const { pause, pausing, pauseError } = usePause(threadId, onPause);
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
   // Spec 70: the earlier message being changed, and the highlighted `/` command.
@@ -664,7 +655,7 @@ export function ThreadPage({
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
   const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
-    if (held || pausing || saving || attachError) return;
+    if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed && !typed.startsWith("/night") ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
@@ -703,7 +694,7 @@ export function ThreadPage({
     )}
     {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
   </>, [view, threadId, projectApi, media.src, onSend]);
-  const ready = !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
+  const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
     {nightDialog}
@@ -881,6 +872,7 @@ export function ThreadPage({
               </Button>
             )}
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
+              {recovery}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
               {pausing && !held && <p role="status" className="px-3 text-sm">Pausing. Wait for the agent, workers and checks to stop before editing.</p>}
               {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}
