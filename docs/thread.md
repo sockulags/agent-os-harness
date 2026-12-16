@@ -73,7 +73,8 @@ and after session load. Probes run real turns and can consume provider usage.
 
 While a new thread starts, Enter queues plain text and Ctrl+Enter selects alternate
 delivery. An interrupted launch without a thread ID leaves follow-up notes in New
-thread. Check whether the original thread exists before submitting it again. Notes
+thread. Each follow-up has its delivery choice and the unfinished draft stays separate.
+Check whether the original thread exists before submitting it again. Notes
 are never sent to a different launch. Draft recovery depends on local webview storage.
 
 After the ID arrives, the composer waits for earlier follow-ups. A host error holds

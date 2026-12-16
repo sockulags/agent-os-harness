@@ -61,6 +61,8 @@ it("recovers launch notes before an ID exists without replay into a new thread",
   recoverLaunches();
   render(<App api={api(SAMPLE_THREAD, { sendMessage })} restore />);
   const text = await screen.findByLabelText("Recovered follow-ups") as HTMLTextAreaElement;
-  expect(text.value).toBe("Limit edits to docs\n\nApply the plan\n\nUnsent draft");
+  expect(text.value).toBe("Unsent draft");
+  expect((screen.getByLabelText("Follow-up 1 · Normal delivery") as HTMLTextAreaElement).value).toBe("Limit edits to docs");
+  expect((screen.getByLabelText("Follow-up 2 · Alternate delivery") as HTMLTextAreaElement).value).toBe("Apply the plan");
   expect(sendMessage).not.toHaveBeenCalled();
 });

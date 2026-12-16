@@ -17,10 +17,6 @@ type Pending = {
   title: string;
 };
 
-function remaining(request: Pending) {
-  return [...request.messages.map(item => item.text), request.draft].filter(Boolean).join("\n\n");
-}
-
 export interface Launch {
   attach(id: string): void;
   recover(): void;
@@ -51,7 +47,7 @@ export function LaunchSurface({ ref, children, send, failed }: {
     if (!request) return;
     request.draft = value;
     setDraft(value);
-    if (!request.id) remember(request.token, request.title, remaining(request));
+    if (!request.id) remember(request.token, request.title, request.draft, request.messages);
     else write("harness.thread." + request.id + ".draft", value);
   }
 
@@ -97,7 +93,7 @@ export function LaunchSurface({ ref, children, send, failed }: {
           remember(request.token, "", "");
         },
         recover() {
-          recoverFollowUps(request.title, remaining(request));
+          recoverFollowUps(request.title, request.draft, request.messages, request.token);
           remember(request.token, "", "");
         },
         focused: () => document.activeElement === input.current,
@@ -107,7 +103,7 @@ export function LaunchSurface({ ref, children, send, failed }: {
       const request = active.current;
       active.current = null;
       if (failed && request) {
-        recoverFollowUps(request.title, remaining(request));
+        recoverFollowUps(request.title, request.draft, request.messages, request.token);
         remember(request.token, "", "");
       }
       setSubmitted(null);

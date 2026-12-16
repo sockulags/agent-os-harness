@@ -70,7 +70,8 @@ describe("thread view", () => {
     fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "More detail" } });
     await act(async () => reject(new Error("Checkout failed")));
     expect(screen.getByDisplayValue("First request")).toBeTruthy();
-    expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Queued\n\nMore detail");
+    expect(screen.getByDisplayValue("Queued")).toBeTruthy();
+    expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("More detail");
     expect(screen.getByText("Checkout failed")).toBeTruthy();
   });
 
