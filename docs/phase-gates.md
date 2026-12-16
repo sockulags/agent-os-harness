@@ -2,7 +2,7 @@
 
 ## 2026-12-16 · U149 · 0.8.1 plus candidate changes
 
-The base was `c79f79b`. Desktop behavior was tested at `ee9031c`. The follow-up
+The base was `c79f79b`. Desktop behavior was tested through `75d1697`. The follow-up
 verification tools are in `ddea458` and `1eeaa9d`. These checks still require the
 owner's Windows environment. Keep real projects, transcripts, account identifiers,
 provider output and private paths outside the repository.
@@ -23,7 +23,11 @@ and temporary Git projects exercised the local contracts. No live accounts,
 e-forms data, released installer or real beta deployment were used.
 
 * Passed. A Swedish question without a project produced an answer, five ledger
-  entries and the same answer after the process restarted.
+  entries and the same answer after the process restarted. Three further
+  tests created a thread and draft with the 0.8.1 binary and opened both in
+  the new binary using the same profile. They exercised the initial live
+  chunk and hard termination with a queued correction. The local binary
+  switch does not establish that the signed update path works.
 * Passed. With a prompt waiting for the agent to finish and a correction queued,
   termination preserved both. The restarted desktop held Send now until the user
   resolved the uncertain delivery. The receiver got the correction once.

@@ -10,7 +10,7 @@ All 20 series require complete, valid samples. For 19 series, exceeding either t
 |---|---|---|
 | Start | A local draft receives a prompt before asynchronous setup. Command receipts identify duplicate launches. | The pending composer accepts text during setup. A slot reserves capacity and the folder while Git and session creation run outside the admission lock. |
 | Switch | The shell and thread projections have separate subscriptions. Running local threads stay subscribed across visits. | A single notification invalidates the appropriate list rows and the selected view. The Rust cache keeps sorting, pinning and folding authoritative. An explicit refresh or a failed lookup rebuilds the list. |
-| Long conversation | The client maintains incremental timeline entries and supports paginated projections. | The first render mounts recent entries. The top sentinel loads earlier pages. Search expands the history. Unanswered questions and unseen updates extend the initial page. Rust still reads the ledger and sends the full snapshot. |
+| Long conversation | The client maintains incremental timeline entries and supports paginated projections. | The first render mounts recent entries. The top sentinel loads earlier pages. Search expands the history. Unanswered questions and unseen updates extend the initial page. Rust still reads the ledger. Ordinary updates send changed transcript ranges and complete metadata. |
 | Send, stop, resume | The command layer dispatches messages and interruptions. A stop has its own pending state. | Follow-ups use the current thread. Stop disables immediately and pauses the thread and its workers. Continue resumes an interrupted conversation. |
 | Three starts | Separate preparations can run concurrently. A workspace hold precedes background work. | Admission reserves slots before releasing the lock. Other starts see those folders. Concurrent checkouts share the available cores when each share supports parallel checkout. Otherwise Git keeps its automatic setting. Dropping the reservation releases capacity on errors. |
 
@@ -88,3 +88,54 @@ Set `HARNESS_HISTORY_TIMINGS=1` for 3 warmups and 20 comparisons of loading the
 same ledger and serializing either a full view or an update. This excludes Tauri
 transport, authorization of media, provider work and rendering. The default test
 asserts a size bound and reconstruction after a missed revision without timing CI.
+
+## Local transfer measurement, 2026-12-16
+
+A Linux development build of 0.8.1 (`c79f79b`) and the U149 desktop
+(`75d1697`) ran with their built frontends and real Tauri IPC in Debian 13,
+WebKitGTK 2.54.3, Xvfb, Rust 1.100.1, four virtual CPU cores. The scripted
+agent was local. These observations are separate from the Windows reference.
+
+The application read a temporary ledger of 1 KiB replies. The richer fixture
+also had a 512 byte tool result and a 1 KiB worker reply per turn. A new small
+agent message was appended before each read. A WebDriver script invoked
+`thread_view` from the webview with the last returned revision and timed the
+promise through resolution. Size is the median UTF-8 length of the resulting
+JSON re-encoded in the webview, excluding transport framing. Each series has
+three warmups and twenty measured reads. Times are median / p95 in milliseconds.
+
+| Rounds | Tool and worker | 0.8.1 ms | U149 ms | 0.8.1 bytes, rounded | U149 bytes |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 20 | No | 3 / 4 | 2 / 3 | 27,186 | 1,130 |
+| 200 | No | 13 / 14 | 5 / 7 | 254,684 | 1,131 |
+| 2,000 | No | 128 / 193 | 39 / 44 | 2,513,122 | 1,132 |
+| 20 | Yes | 5 / 6 | 2 / 3 | 63,890 | 1,508 |
+| 200 | Yes | 33 / 67 | 9 / 43 | 618,729 | 1,512 |
+| 2,000 | Yes | 296.5 / 375 | 82.5 / 110 | 6,152,368 | 1,514 |
+
+An earlier run had a higher p95 for the 20-round plain case (7 ms).
+Transcripts can still require a large replacement when an old range changes,
+or a full transfer when the active conversation changes. Projection in Rust
+still scales with history size. A single cached copy costs additional memory.
+
+A separate run opened the rich 2,000-round fixture in the UI with the worker
+finished. The time from clicking Send to the first animation frame callback
+after the new echo appeared in the DOM was **503 / 595 ms** on 0.8.1 and
+**283.5 / 321 ms** on U149. This includes the local adapter and excludes physical
+display latency. It does not predict remote model latency. After 23 sends the
+desktop process had used 22.38 vs 12.91 CPU seconds and had 303 vs 300 MiB
+resident. The WebKit content process used 12.75 vs 9.02 CPU seconds and had
+294 vs 212 MiB resident. These are endpoint samples from /proc, including
+startup. Shared pages can be counted in both processes. The fake adapter
+was about 3 MiB in both samples.
+
+### Reference check
+
+The Linux rerun at `75d1697` exceeded the pinned typing p95 (18.9 ms vs
+16.2 ms). All other flows in that run were within their limits. Its cold
+checkout p95 was 731.5 ms. Two earlier runs exceeded the cold checkout p95
+(901.9 and 902.9 ms vs 824.0 ms). One also exceeded the many-thread long
+conversation DOM p95 (89.6 ms vs 88.5 ms). A separate Git Trace2 comparison
+measured a candidate cold checkout p95 of 850.5 ms with a p95 of 830.4 ms
+inside Git worktree creation. Local results are variable. The timing gate
+remains open. Run the existing Windows job without changing its limits.
