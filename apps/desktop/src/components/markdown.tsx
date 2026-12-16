@@ -44,8 +44,22 @@ const components: Components = {
   details: ({ children, open }) => <details open={open} className="rounded-xl border px-3 py-2 [&_summary]:cursor-pointer [&_summary]:font-medium">{children}</details>,
 };
 
+// Streamed words are parsed again on every update, so a half-written diagram or code block
+// would redraw with Mermaid or Shiki several times a second. Until the message is complete,
+// fenced blocks show as plain text.
+const liveComponents: Components = {
+  ...components,
+  code: ({ className, children }) => {
+    const text = String(children).replace(/\n$/, "");
+    const language = /language-(\S+)/.exec(className ?? "")?.[1];
+    if (language || String(children).endsWith("\n")) return <CodeBlock language={language ?? ""} code={text} plain />;
+    return <code className="rounded-md bg-muted px-1 py-0.5">{children}</code>;
+  },
+};
+
 type Plugins = NonNullable<Options["remarkPlugins"]>;
-const PlainPlugins = createContext<Plugins>([remarkGfm]);
+const LIVE_PLUGINS: Plugins = [remarkGfm];
+const PlainPlugins = createContext<Plugins>(LIVE_PLUGINS);
 
 function copyTree<T extends object>(tree: T): T | null {
   try { return structuredClone(tree); } catch { return null; }
@@ -76,10 +90,12 @@ export function MarkdownCache({ size, children }: { size: number; children: Reac
   return <PlainPlugins.Provider value={plugins}>{children}</PlainPlugins.Provider>;
 }
 
-/** An agent's reply: Markdown with GitHub tables and lists; raw HTML stays text. */
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/** An agent's reply: Markdown with GitHub tables and lists; raw HTML stays text. `live` is a
+ * reply still being written. */
+export function Markdown({ text, className, live = false }: { text: string; className?: string; live?: boolean }) {
   const plugins = useContext(PlainPlugins);
-  const plain = <ReactMarkdown remarkPlugins={plugins} components={components}>{text}</ReactMarkdown>;
+  const plain = <ReactMarkdown remarkPlugins={live ? LIVE_PLUGINS : plugins} components={live ? liveComponents : components}>{text}</ReactMarkdown>;
+  if (live) return <div className={cn("flex min-w-0 flex-col gap-3 leading-relaxed", className)}>{plain}</div>;
   return (
     <div className={cn("flex min-w-0 flex-col gap-3 leading-relaxed [&_.katex-display]:overflow-x-auto", className)}>
       {/\$[^$]*\$|<details\b/i.test(text) ? (

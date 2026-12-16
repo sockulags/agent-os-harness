@@ -379,8 +379,9 @@ settings page, and every change can be undone.
     Providers, Resources and Settings are icons at its foot.
 62. The window is named Agent OS and draws its own frame: no native title bar, the window buttons
     in the chat header's row, the header draggable, and Windows 11's snap layouts on the maximize
-    button. On Windows 11 the whole window is one sheet of glass (Acrylic) when `window.glass` is
-    on; on Windows 10, where Acrylic lags while dragging, it paints the same tone solid. Sidebar
+    button. On Windows 11 the whole window is one sheet of glass when `window.glass` is on, made of
+    `window.material`: Mica by default, or Acrylic, which also blurs the windows behind but lags
+    while the window is dragged or resized; on Windows 10 it paints the same tone solid. Sidebar
     and chat sit on the same sheet, divided by hairlines; only the open thread's row, the work
     card, code blocks and the composer are raised. The background is a faint teal light in the
     top-left corner and a light grain.

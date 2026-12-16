@@ -84,3 +84,16 @@ it("spec 76b: a syntax error keeps the original code and shows the reason", asyn
   expect(screen.getByText("broken")).toBeTruthy();
   expect(screen.getByText("Missing arrow")).toBeTruthy();
 });
+
+it("a diagram still being written shows as text and is drawn once the reply is complete", async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const source = "flowchart LR\n  A --> B";
+  const { container, rerender } = render(<Markdown live text={"```mermaid\n" + source.slice(0, 15)} />);
+  rerender(<Markdown live text={"```mermaid\n" + source + "\n```"} />);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(mermaid.render).not.toHaveBeenCalled();
+  expect(container.querySelector("pre")?.textContent).toBe(source);
+  rerender(<Markdown text={"```mermaid\n" + source + "\n```"} />);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), source);
+});

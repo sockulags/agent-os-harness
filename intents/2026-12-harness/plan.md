@@ -1239,6 +1239,19 @@ Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thr
 
 Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.
 
+### U148 Keep the window smooth while threads work
+
+Lucas felt the whole app stutter: moving the window, typing, and while an agent writes. Remove the
+causes found by profiling. Animate the working meter with transforms, so a running thread no longer
+lays out and repaints the window every frame. Drop backdrop blur from the composer and panels, which
+nothing scrolls behind. Use Mica for the glass by default and keep Acrylic as `window.material`.
+Show code and diagrams in streamed words as plain text until the message is complete. Save the
+reading position once per frame instead of on every scroll event.
+
+Ground truth: in the browser preview with `?stream`, an idle running thread lays out only when
+something changes, and scrolling and typing keep 60 frames per second. Lucas confirms on Windows 11
+that dragging the window, typing and streaming feel smooth.
+
 ### U149 Preserve instructions and current evidence through a full working day
 
 Keep follow-ups and draft text independent across launch delays, refusal and restart.

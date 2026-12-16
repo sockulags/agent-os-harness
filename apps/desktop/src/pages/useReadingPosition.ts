@@ -9,8 +9,11 @@ export function useReadingPosition(thread: string, count: number, draft: string)
   const [details, setDetails] = useState(() => read(key + ".details") === "1");
   const [showJump, setShowJump] = useState(false);
   const atBottom = useRef(true);
+  // Scroll events come many times per frame; the saved position needs one write per frame.
+  const saving = useRef<{ frame: number; save(): void } | null>(null);
   const readHistory = useCallback(() => { atBottom.current = false; }, []);
   const toBottom = useCallback(() => {
+    saving.current = null;
     const items = itemsRef.current;
     if (items) items.scrollTop = items.scrollHeight;
     atBottom.current = true;
@@ -62,10 +65,24 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     observer.observe(items);
     return () => observer.disconnect();
   }, []);
+  const flush = useCallback(() => {
+    const pending = saving.current;
+    saving.current = null;
+    if (!pending) return;
+    cancelAnimationFrame(pending.frame);
+    pending.save();
+  }, []);
+  useEffect(() => flush, [key, flush]);
   function rememberPosition(items: HTMLDivElement) {
     atBottom.current = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
     setShowJump(!atBottom.current);
-    write(key + ".top", atBottom.current ? "" : String(items.scrollTop));
+    const top = atBottom.current ? "" : String(items.scrollTop);
+    const save = () => write(key + ".top", top);
+    if (saving.current) {
+      saving.current.save = save;
+      return;
+    }
+    saving.current = { save, frame: requestAnimationFrame(flush) };
   }
   function rememberSelection(input: HTMLTextAreaElement) {
     write(key + ".selection", input.selectionStart + "," + input.selectionEnd);

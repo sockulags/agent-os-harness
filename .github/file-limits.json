@@ -8,7 +8,7 @@
   "crates/cli/tests/gate.rs": 561,
   "crates/cli/tests/session.rs": 1030,
   "crates/cli/tests/workers.rs": 2908,
-  "crates/contracts/src/lib.rs": 1705,
+  "crates/contracts/src/lib.rs": 1692,
   "crates/core/src/mcp.rs": 712,
   "crates/core/src/media.rs": 554,
   "crates/core/src/probe.rs": 1245,
