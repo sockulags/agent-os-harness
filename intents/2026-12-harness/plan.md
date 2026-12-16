@@ -1251,3 +1251,16 @@ reading position once per frame instead of on every scroll event.
 Ground truth: in the browser preview with `?stream`, an idle running thread lays out only when
 something changes, and scrolling and typing keep 60 frames per second. Lucas confirms on Windows 11
 that dragging the window, typing and streaming feel smooth.
+
+### U149 Preserve instructions and current evidence through a full working day
+
+Keep follow-ups and draft text independent across launch delays, refusal and restart.
+Persist prompts and in-turn delivery separately. Require inspection when receipt is
+uncertain. Validate restored provider choices without silently expanding permissions.
+Check the recorded evidence against the current checkout and show missing and retired
+criteria. Transfer changed history ranges with a complete fallback on lost revisions.
+
+Reproduce the lost correction, exercise both scripted leads and reject old builder work
+after a changed decision. Compare what survived a native restart with the ledger.
+Measure 20, 200 and 2,000 rounds with and without worker transcripts. Record field
+outcomes separately in [the phase log](../../docs/phase-gates.md).

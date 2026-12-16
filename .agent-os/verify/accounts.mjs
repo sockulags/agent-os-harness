@@ -1,3 +1,4 @@
+import { accountResult } from "./account-result.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -20,8 +21,9 @@ function login(id) {
   const args = id === "codex" ? ["login", "status"] : ["auth", "status", "--json"];
   const result = spawnSync(id + ".exe", args, { ...options, timeout: 30000 });
   if (result.error || result.status !== 0) return "unconfirmed";
-  if (id === "codex") return /logged in/i.test(result.stdout + result.stderr) ? "signed in" : "unconfirmed";
-  return JSON.parse(result.stdout).loggedIn === true ? "signed in" : "unconfirmed";
+  if (id === "codex") return /^\s*logged in/im.test(result.stdout + result.stderr) ? "signed in" : "unconfirmed";
+  try { return JSON.parse(result.stdout).loggedIn === true ? "signed in" : "unconfirmed"; }
+  catch { return "unconfirmed"; }
 }
 
 const summary = [];
@@ -29,14 +31,14 @@ for (const id of ids) {
   const cli = login(id);
   const out = join(dir, id + ".md");
   const probe = spawnSync(join(root, "target/debug/harness.exe"), ["probe", id, "--out", out], options);
-  assert.equal(probe.status, 0, probe.error?.message ?? "Probe failed for " + id);
-  const { providers } = JSON.parse(await readFile(join(dir, id + ".json"), "utf8"));
-  const report = providers.find(p => p.provider === id);
-  const prompt = report.checks.find(c => c.id === "prompt").status;
-  const passed = cli !== "unconfirmed" && report.status === "ready" && prompt === "pass";
-  const result = { id, cli, acp: report.status, prompt, passed };
+  let matrix;
+  if (probe.status === 0) {
+    try { matrix = JSON.parse(await readFile(join(dir, id + ".json"), "utf8")); }
+    catch { console.error(id, "unreadable probe output"); }
+  } else console.error(id, "probe failed", probe.status);
+  const result = accountResult(id, cli, matrix);
   console.log(result);
   summary.push(result);
   await writeFile(join(dir, "login.json"), JSON.stringify(summary, null, 2));
-  if (!passed) process.exitCode = 1;
+  if (!result.passed) process.exitCode = 1;
 }

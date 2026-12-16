@@ -28,7 +28,7 @@ export function RunningTurn({ view, subscribe, children }: {
   const thread = view.meta.id;
   useEffect(() => subscribe?.(({ id, live }) => {
     if (id === thread) setStream(previous => ({ ...previous, live }));
-  }), [thread, subscribe]);
+  }, thread), [thread, subscribe]);
   const { live } = stream;
   return <>
     {live && <LiveWords live={live} />}

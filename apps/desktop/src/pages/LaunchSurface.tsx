@@ -2,6 +2,8 @@ import { useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 
 import { Textarea } from "@/components/ui/textarea";
 import type { MediaFile } from "@/contracts/MediaFile";
 import { RecoveredFollowUps, recoverFollowUps } from "./RecoveredFollowUps";
+import { remember } from "./launchNotes";
+import { deliver } from "./launchDelivery";
 import { write } from "./localDraft";
 import { appendDraft } from "./ThreadNavigation";
 import { Button } from "@/components/ui/button";
@@ -11,12 +13,9 @@ type Pending = {
   id?: string;
   draft: string;
   messages: { text: string; alternate: boolean }[];
-  delivery: Promise<void>;
+  token: string;
+  title: string;
 };
-
-function remaining(request: Pending) {
-  return [...request.messages.map(item => item.text), request.draft].filter(Boolean).join("\n\n");
-}
 
 export interface Launch {
   attach(id: string): void;
@@ -39,38 +38,30 @@ export function LaunchSurface({ ref, children, send, failed }: {
   const [submitted, setSubmitted] = useState<{ text: string; attachments: MediaFile[] } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const active = useRef<Pending | null>(null);
-  const [unsent, setUnsent] = useState("");
+  const [attached, setAttached] = useState(false);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<string[]>([]);
-
-  function deliver(request: Pending, id: string) {
-    for (const { text, alternate } of request.messages.splice(0)) {
-      request.delivery = request.delivery.then(() => send(id, text, alternate)).catch(error => {
-        appendDraft(id, text);
-        failed(error);
-      });
-    }
-  }
 
   function edit(value: string) {
     const request = active.current;
     if (!request) return;
     request.draft = value;
     setDraft(value);
-    if (request.id) write("harness.thread." + request.id + ".draft", value);
+    if (!request.id) remember(request.token, request.title, request.draft, request.messages);
+    else write("harness.thread." + request.id + ".draft", value);
   }
 
   // Slash commands need the thread's confirmation flow.
-  const canSend = draft.trim() !== "" && !draft.trimStart().startsWith("/");
+  const canSend = !attached && draft.trim() !== "" && !draft.trimStart().startsWith("/");
   function submit(alternate: boolean) {
     if (!canSend) return;
     const request = active.current;
-    if (!request) return;
+    if (!request || request.id) return;
     const text = draft.trim();
     request.messages.push({ text, alternate });
     setMessages(previous => [...previous, text]);
     edit("");
-    if (request.id) deliver(request, request.id);
+
     input.current?.focus();
   }
 
@@ -82,27 +73,39 @@ export function LaunchSurface({ ref, children, send, failed }: {
 
   useImperativeHandle(ref, () => ({
     begin(text, attachments) {
-      const request: Pending = { draft: unsent, messages: [], delivery: Promise.resolve() };
+      const request: Pending = { draft: "", messages: [], token: crypto.randomUUID(), title: text || attachments.map(f => f.path).join(", ") };
       active.current = request;
-      setDraft(unsent);
+      setDraft("");
       setMessages([]);
       setSubmitted({ text, attachments });
-      setUnsent("");
+      setAttached(false);
       return {
         attach(id) {
           request.id = id;
           if (request.draft) appendDraft(id, request.draft);
-          if (active.current === request) rememberSelection();
-          deliver(request, id);
+          if (active.current === request) {
+            rememberSelection();
+            setAttached(true);
+          }
+          void deliver(id, request.messages, send, error => {
+            if (active.current === request) failed(error);
+          });
+          remember(request.token, "", "");
         },
-        recover: () => recoverFollowUps(text, remaining(request)),
+        recover() {
+          recoverFollowUps(request.title, request.draft, request.messages, request.token);
+          remember(request.token, "", "");
+        },
         focused: () => document.activeElement === input.current,
       };
     },
     clear(failed) {
       const request = active.current;
       active.current = null;
-      setUnsent(failed && request ? remaining(request) : "");
+      if (failed && request) {
+        recoverFollowUps(request.title, request.draft, request.messages, request.token);
+        remember(request.token, "", "");
+      }
       setSubmitted(null);
     },
   }));
@@ -134,7 +137,6 @@ export function LaunchSurface({ ref, children, send, failed }: {
     )}
     <div className={submitted ? "hidden" : "contents"}>
       <RecoveredFollowUps />
-      {unsent && <Textarea aria-label="Follow-up draft" value={unsent} onChange={event => setUnsent(event.target.value)} />}
       {children}
     </div>
   </>;
