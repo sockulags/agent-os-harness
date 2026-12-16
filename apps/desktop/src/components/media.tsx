@@ -11,7 +11,6 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Annotate } from "./annotate";
 import { ZoomPan } from "./zoom-pan";
 
@@ -21,6 +20,7 @@ import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
 import { cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
+import { FloatingWindow } from "./floating-window";
 
 /** What media needs from the core: a URL the webview loads, and the system's own apps. */
 export interface MediaActions {
@@ -175,7 +175,7 @@ export function MediaGroups({ groups, compact }: { groups: MediaGroup[]; compact
   );
 }
 
-/** The viewer: one image large over the window, arrows to page, Esc to close. */
+/** The viewer: one image in a movable window, arrows to page, Esc to close. */
 export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; total: number; start: number; onClose(): void }) {
   const { src, reveal } = useMedia();
   const [index, setIndex] = useState(Math.min(start, files.length - 1));
@@ -183,69 +183,49 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
   const strip = useRef<HTMLDivElement>(null);
   const file = files[index];
   const last = files.length - 1;
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if (document.querySelector("dialog:modal")) return;
-      if (event.key === "Escape") onClose();
-      if (event.key === "ArrowRight") setIndex((at) => Math.min(last, at + 1));
-      if (event.key === "ArrowLeft") setIndex((at) => Math.max(0, at - 1));
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [last, onClose]);
+  const page = (event: KeyboardEvent) => {
+    if (event.key === "ArrowRight") setIndex((at) => Math.min(last, at + 1));
+    if (event.key === "ArrowLeft") setIndex((at) => Math.max(0, at - 1));
+  };
   useEffect(() => {
     strip.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center" });
   }, [index]);
   if (!file) return null;
-  const control = "grid size-9 place-items-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30";
-  const action = "flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-white/80 transition-colors hover:bg-white/10 hover:text-white";
-  const stop = (event: React.MouseEvent) => event.stopPropagation();
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col bg-stone-950/85 backdrop-blur-md" role="dialog" aria-label="Image viewer" onClick={onClose}>
-      <div className="flex h-12 shrink-0 items-center gap-3 px-5 text-white/70" onClick={stop}>
-        <span className="min-w-0 truncate font-mono text-xs text-white/90" title={file.path}>
-          {file.path}
-        </span>
-        <span className="shrink-0 text-xs">
-          {index + 1} / {total}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
-          <button type="button" className={action} onClick={() => reveal(file.path)}>
-            <IconFolderOpen className="size-4" /> Show in folder
-          </button>
-          <button
-            type="button"
-            className={action}
-            onClick={() => void navigator.clipboard?.writeText(file.path).then(() => setCopied(true))}
-            onMouseLeave={() => setCopied(false)}
-          >
-            <IconCopy className="size-4" /> {copied ? "Copied" : "Copy path"}
-          </button>
-          <button type="button" className={control} aria-label="Close" onClick={onClose}>
-            <IconX className="size-4" />
-          </button>
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 items-center gap-4 px-5 pb-4">
-        <button type="button" className={control} aria-label="Previous" disabled={index === 0} onClick={(event) => (stop(event), setIndex(index - 1))}>
-          <IconChevronLeft className="size-5" />
+  const control = "grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30";
+  return (
+    <FloatingWindow
+      label="Image viewer"
+      onClose={onClose}
+      onKey={page}
+      title={<><span className="font-mono text-xs" title={file.path}>{file.path}</span> <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span></>}
+      actions={<>
+        {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
+        <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(file.path).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
+          <IconCopy className="size-4" /> <span className="max-sm:sr-only">{copied ? "Copied" : "Copy path"}</span>
         </button>
+      </>}
+      bodyClassName="flex flex-col"
+    >
+      <div className="flex min-h-0 flex-1 items-center gap-2 p-3">
+        {last > 0 && <button type="button" className={control} aria-label="Previous" disabled={index === 0} onClick={() => setIndex(index - 1)}>
+          <IconChevronLeft className="size-5" />
+        </button>}
         <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center self-stretch">
           {file.kind === "video" ? (
-            <video key={file.path} src={src(file.path)} controls autoPlay className="max-h-full max-w-full rounded-lg shadow-2xl" onClick={stop} />
+            <video key={file.path} src={src(file.path)} controls autoPlay className="max-h-full max-w-full rounded-lg" />
           ) : (
             <ZoomPan key={file.path}>
-              <img src={src(file.path)} alt={fileName(file.path)} className="max-h-full max-w-full rounded-lg shadow-2xl ring-1 ring-white/10" />
+              <img src={src(file.path)} alt={fileName(file.path)} className="max-h-full max-w-full rounded-lg ring-1 ring-border" />
             </ZoomPan>
           )}
         </div>
-        <button type="button" className={control} aria-label="Next" disabled={index === last} onClick={(event) => (stop(event), setIndex(index + 1))}>
+        {last > 0 && <button type="button" className={control} aria-label="Next" disabled={index === last} onClick={() => setIndex(index + 1)}>
           <IconChevronRight className="size-5" />
-        </button>
+        </button>}
       </div>
       {files.length > 1 && (
-        <div ref={strip} className="flex shrink-0 justify-center-safe gap-1.5 overflow-x-auto px-5 pb-5" onClick={stop}>
+        <div ref={strip} className="flex shrink-0 justify-center-safe gap-1.5 overflow-x-auto px-3 pb-3">
           {files.map((thumb, at) => (
             <button
               key={thumb.path}
@@ -253,15 +233,14 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
               data-index={at}
               aria-label={fileName(thumb.path)}
               onClick={() => setIndex(at)}
-              className={cn("relative h-10 w-14 shrink-0 overflow-hidden rounded-md ring-1 transition", at === index ? "opacity-100 ring-white/80" : "opacity-45 ring-white/10 hover:opacity-80")}
+              className={cn("relative h-10 w-14 shrink-0 overflow-hidden rounded-md ring-1 transition", at === index ? "opacity-100 ring-foreground/70" : "opacity-45 ring-border hover:opacity-80")}
             >
               <Still file={thumb} className="size-full object-cover object-top" />
             </button>
           ))}
         </div>
       )}
-    </div>,
-    document.body,
+    </FloatingWindow>
   );
 }
 

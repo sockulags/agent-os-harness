@@ -60,6 +60,9 @@ and after session load. Probes run real turns and can consume provider usage.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   The webview also saves draft attachment references. Keep the underlying files available.
 - Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
+- Diagrams, pages, pictures and files open in a window you can move by its title bar and resize
+  from its corner. Double-click the title bar to maximize; Esc closes the newest window. In a
+  diagram, drag or scroll to move, Ctrl and scroll to zoom, and Fit shows all of it.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
   same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
   the thread removes that copy when it has no uncommitted files and its commit is on a

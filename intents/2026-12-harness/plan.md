@@ -1239,6 +1239,12 @@ Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thr
 
 Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.
 
+### U147 Readable diagrams and movable windows
+
+Spec 76f to 76h. A `diagram` fence with JSON that Harness lays out for the thread's width, the preamble telling the main agent when to use it, `show_html` pages without inner scrollbars, and one movable window for diagrams, pages, pictures and files.
+
+Ground truth: layout tests at 480 and 1100 px with no overlapping boxes, arrows on right angles that start and end on their boxes and cross no other box, and labels clear of each other; the thread tests for opening, moving and closing a window with Esc; screenshots of the preview thread light and dark. On Windows: a long flow from a real thread reads without zooming, and a tall `show_html` page has no scrollbar inside the thread.
+
 ### U148 Keep the window smooth while threads work
 
 Lucas felt the whole app stutter: moving the window, typing, and while an agent writes. Remove the

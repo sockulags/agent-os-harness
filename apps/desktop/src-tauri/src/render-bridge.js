@@ -67,15 +67,44 @@
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") post("escape");
   }, true);
+  // In the thread the page has no scrollbars of its own: it grows to its height, and a page wider
+  // than the thread is scaled down to fit. In a window it scrolls normally.
+  let inline = true;
+  let scale = 1;
+  let resize = () => {};
+  function fit() {
+    const root = document.documentElement;
+    const body = document.body;
+    if (!body) return;
+    root.style.overflow = inline ? "hidden" : "";
+    let next = 1;
+    if (inline) {
+      const natural = Math.max(root.scrollWidth, body.scrollWidth) / scale;
+      next = Math.max(0.5, Math.min(1, root.clientWidth / natural));
+    }
+    if (Math.abs(next - scale) > 0.005) {
+      scale = next;
+      body.style.zoom = scale === 1 ? "" : String(scale);
+    }
+  }
+  addEventListener("message", ({ source, data }) => {
+    if (source !== parent || data?.type !== "mode") return;
+    inline = data.inline !== false;
+    fit();
+    resize();
+  });
   addEventListener("DOMContentLoaded", () => {
     const body = document.body;
-    const resize = () => {
+    resize = () => {
+      fit();
       const style = getComputedStyle(body);
-      const height = Math.max(body.scrollHeight, body.offsetHeight)
-        + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      const margins = parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      // Client rects are zoomed; scroll sizes are in the body's own units.
+      const height = Math.max(body.getBoundingClientRect().bottom + parseFloat(style.marginBottom) * scale, (body.scrollHeight + margins) * scale);
       post("height", { height: Math.ceil(height) });
     };
-    new ResizeObserver(resize).observe(body);
+    new ResizeObserver(() => resize()).observe(body);
+    addEventListener("resize", () => resize());
     resize();
   });
   post("ready");

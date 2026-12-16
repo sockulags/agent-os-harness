@@ -38,12 +38,13 @@ describe("Spec 76c visual replies", () => {
       </RenderContext.Provider>);
       const frame = screen.getByTitle("Forecast") as HTMLIFrameElement;
       const hover = (sender: Window) => fireEvent(window, new MessageEvent("message", { source: sender, data: { type: "hover", active: true } }));
+      const visual = frame.closest("[data-kind=render]")!;
       hover(window);
-      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(false);
+      expect(visual.hasAttribute("data-frame-hover")).toBe(false);
       hover(frame.contentWindow!);
-      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(true);
+      expect(visual.hasAttribute("data-frame-hover")).toBe(true);
       fireEvent.pointerMove(document.body);
-      expect(frame.parentElement?.hasAttribute("data-frame-hover")).toBe(false);
+      expect(visual.hasAttribute("data-frame-hover")).toBe(false);
       fireEvent.click(screen.getByLabelText("Copy HTML"));
       expect(await screen.findByLabelText("Copied")).toBeTruthy();
       expect(source).toHaveBeenCalledWith("thread", "plot");
@@ -83,16 +84,24 @@ describe("Spec 76c visual replies", () => {
     expect(screen.getByTitle("Forecast")).toBe(frame);
   });
 
-  it("isolates scripts and clamps only its own frame's size", () => {
+  it("isolates scripts and grows to its own page's height without inner scrollbars", () => {
     const { frame, message } = setup();
     expect(frame.src).toBe("http://render.localhost/plot");
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("scrolling")).toBe("no");
     expect(frame.style.height).toBe("320px");
     message({ type: "height", height: 900 }, window);
     message({ type: "height", height: "bad" });
     expect(frame.style.height).toBe("320px");
+    message({ type: "height", height: 500 });
+    expect(frame.style.height).toBe("500px");
+    expect(screen.queryByText("Show all")).toBeNull();
+    // Taller than media.renderMaxHeight: the page stays whole, folded behind Show all.
     message({ type: "height", height: 900 });
-    expect(frame.style.height).toBe("600px");
+    expect(frame.style.height).toBe("900px");
+    expect((frame.parentElement as HTMLElement).style.height).toBe("600px");
+    fireEvent.click(screen.getByText("Show all"));
+    expect((frame.parentElement as HTMLElement).style.height).toBe("");
     message({ type: "height", height: 0 });
     expect(frame.style.height).toBe("80px");
   });
@@ -105,8 +114,9 @@ describe("Spec 76c visual replies", () => {
     expect(post).toHaveBeenCalledWith(expect.objectContaining({
       type: "theme", dark: false, variables: expect.objectContaining({ "--chart-6": "coral" }),
     }), "*");
+    expect(post).toHaveBeenCalledWith({ type: "mode", inline: true }, "*");
     await act(async () => { document.documentElement.classList.add("dark"); });
-    expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ dark: true }), "*");
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "theme", dark: true }), "*");
   });
 
   it("reports bounded, distinct errors only from the reply", () => {
@@ -120,16 +130,25 @@ describe("Spec 76c visual replies", () => {
     expect(log.mock.calls[1]![1][0]).toHaveLength(512);
   });
 
-  it("keeps the same live document when expanded and when Escape comes from the frame", () => {
+  it("opens the same live document in a movable window and closes on Escape from the frame", () => {
     const { frame, message } = setup();
-    const dialog = screen.getByRole("dialog") as HTMLDialogElement;
-    dialog.showModal = vi.fn(() => { dialog.open = true; });
-    dialog.close = vi.fn(() => { dialog.open = false; });
-    fireEvent.click(screen.getByText("Open full window"));
-    expect(dialog.showModal).toHaveBeenCalledOnce();
+    const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByTitle("Open in a window"));
+    const window_ = screen.getByRole("dialog", { name: "Forecast" });
+    expect(window_.style.position).toBe("fixed");
+    expect(frame.closest("[role=dialog]")).toBe(window_);
     expect(frame.style.height).toBe("");
+    expect(post).toHaveBeenCalledWith({ type: "mode", inline: false }, "*");
+    // Dragging the title bar moves the window; the frame keeps running.
+    const left = parseFloat(window_.style.left);
+    const bar = screen.getByTitle("Maximize").parentElement!;
+    fireEvent.pointerDown(bar, { button: 0, clientX: 300, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(bar, { clientX: 340, clientY: 130, pointerId: 1 });
+    fireEvent.pointerUp(bar, { pointerId: 1 });
+    expect(parseFloat(window_.style.left)).toBe(left + 40);
     message({ type: "escape" });
-    expect(dialog.close).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByTitle("Forecast")).toBe(frame);
     expect(frame.style.height).toBe("320px");
   });
