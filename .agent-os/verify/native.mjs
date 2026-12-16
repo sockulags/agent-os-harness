@@ -113,10 +113,50 @@ assert.ok(rows.some(({ event }) => event.type === "turnEnded" && event.stopReaso
 assert.ok(!rows.some(({ event }) => event.type === "error"));
 console.log("Ledger", meta.id, rows.length, "entries");
 await launch("replay", async page => {
-  await page.getByRole("button", { name: meta.title, exact: true }).click();
-  await page.getByText(reply, { exact: true }).waitFor();
+  await reopen(page);
   await page.getByPlaceholder("Message the main agent").waitFor();
   await capture(page, "restored");
 });
 assert.ok((await readFile(ledger, "utf8")).startsWith(raw));
 console.log("PASS Tauri ledger replay");
+
+// Terminate a real webview with one prompt accepted by the scripted adapter
+// but still running, and a dependent instruction waiting behind it.
+async function reopen(page) {
+  const prior = page.getByText(reply, { exact: true });
+  const button = page.getByRole("button", { name: meta.title, exact: true });
+  await button.waitFor();
+  if (!await prior.isVisible()) await button.click();
+  await prior.waitFor();
+}
+const correction = "Only edit docs";
+const inbox = join(thread, "waiting.json");
+await launch("interrupted", async page => {
+  await reopen(page);
+  const input = page.getByRole("textbox", { name: "Message", exact: true });
+  await input.fill("wait");
+  await input.press("Enter");
+  await page.getByText("waiting", { exact: true }).first().waitFor();
+  await input.fill(correction);
+  await input.press("Control+Enter");
+  await page.getByRole("button", { name: "Send now" }).waitFor();
+  const state = await json(inbox);
+  assert.deepEqual(state.claimed.map(row => row.text), ["wait"]);
+  assert.deepEqual(state.pending.map(row => row.text), [correction]);
+});
+
+await launch("held", async page => {
+  await reopen(page);
+  await page.getByText(/Delivery unconfirmed/).first().click();
+  const send = page.getByRole("button", { name: "Send now" });
+  assert.ok(await send.isDisabled());
+  assert.ok(!(await readFile(ledger, "utf8")).includes(correction));
+  await capture(page, "held");
+  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await send.click();
+  await page.getByText("echo: " + correction, { exact: true }).waitFor();
+  await capture(page, "recovered");
+});
+const after = (await readFile(ledger, "utf8")).trimEnd().split("\n").map(line => JSON.parse(line).event);
+assert.deepEqual(after.filter(e => e.type === "userMessage").map(e => e.text), [prompt, "wait", correction]);
+console.log("PASS Tauri interrupted dispatch and explicit recovery");
