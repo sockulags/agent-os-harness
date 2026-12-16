@@ -62,7 +62,7 @@ fn unknown_steering_survives_restart_and_holds_following_work() {
     queue.start_prompt("t", message("plan")).unwrap();
     assert_eq!(
         queue.start_steering("t", Some(first.clone())).unwrap(),
-        [first.clone()]
+        std::slice::from_ref(&first)
     );
     queue.push("t", message("go")).unwrap();
     queue.acknowledge("t", &[message("plan")]).unwrap();

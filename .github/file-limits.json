@@ -1,5 +1,5 @@
 {
-  "apps/desktop/src-tauri/src/threads.rs": 1316,
+  "apps/desktop/src-tauri/src/threads.rs": 1302,
   "apps/desktop/src/App.tsx": 552,
   "apps/desktop/src/Thread.test.tsx": 1160,
   "apps/desktop/src/pages/ThreadPage.tsx": 1050,
@@ -8,7 +8,7 @@
   "crates/cli/tests/gate.rs": 561,
   "crates/cli/tests/session.rs": 1135,
   "crates/cli/tests/workers.rs": 3068,
-  "crates/contracts/src/lib.rs": 1750,
+  "crates/contracts/src/lib.rs": 1705,
   "crates/core/src/mcp.rs": 712,
   "crates/core/src/media.rs": 554,
   "crates/core/src/probe.rs": 1245,

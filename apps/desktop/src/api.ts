@@ -1,3 +1,4 @@
+import { threadReader } from "./threadUpdates";
 import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
 import type { IssueHit } from "./contracts/IssueHit";
@@ -171,6 +172,8 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   return invoke<T>(command, args);
 }
 
+const readThread = threadReader((id, previous) => call("thread_view", { id, previous }));
+
 export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
@@ -200,7 +203,7 @@ export const tauriApi: Api = {
   threadView: async id => {
     const files = loadFiles(id, () => "").map(entry => entry.file);
     if (files.length) await call<void>("restore_attachments", { files });
-    return call<ThreadView>("thread_view", { id });
+    return readThread(id);
   },
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),

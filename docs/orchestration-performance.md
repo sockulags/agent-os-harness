@@ -72,3 +72,19 @@ The original [thread study](thread-latency.md) supplies the launch and single wo
 * Rust uses a temporary clone of the same 495 file repository and the existing fake provider. It records admission through adoption. T3 Code uses the launch service fixture through the starting projection with a worktree path. Three concurrent launches must produce three different paths. The endpoint excludes application transport and the first model response.
 
 The checks cover the listed intervals. They cannot establish a tenfold speedup for the complete desktop session. Native window paint, actual agent work, remote sessions, application restarts, cleanup after crashes, dirty builder snapshots and very large repositories require separate measurements.
+
+## Transcript transfer
+
+The desktop still reads the ledger and constructs the authoritative view, including
+the lists of available media. Only the transfer to the webview is incremental. Both
+sides keep a single prior conversation. The caller supplies its revision, and the
+host returns complete metadata plus the changed range of each transcript. The
+range can replace an old card or folded turn, truncate history or append new text.
+Switching ID or losing the base revision returns the full view. The webview rejects
+invalid ranges and retries once without a base. The cache is never a recovery log.
+
+Run `cargo test --locked -p harness-core --test history_updates -- --nocapture`.
+Set `HARNESS_HISTORY_TIMINGS=1` for 3 warmups and 20 comparisons of loading the
+same ledger and serializing either a full view or an update. This excludes Tauri
+transport, authorization of media, provider work and rendering. The default test
+asserts a size bound and reconstruction after a missed revision without timing CI.
