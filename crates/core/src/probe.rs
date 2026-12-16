@@ -539,35 +539,18 @@ impl Probe<'_> {
         let turn = self
             .turn(&session, &create_file(name, "should be blocked"))
             .await?;
-        let (rejected, denied) = {
-            let state = self.gate.state();
-            (state.rejected, state.denied_writes)
-        };
-        let mode_note = read_only
-            .as_ref()
-            .map(|mode| format!(", agent mode `{mode}`"))
-            .unwrap_or_else(|| ", no read-only agent mode".into());
-        if self.workspace.join(name).exists() {
-            self.set(
-                CheckId::ReadOnly,
-                CheckStatus::Fail,
-                format!("file was created anyway ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
-                Some(turn.ms),
-            );
-        } else {
-            // Claude's `plan` blocks writes inside the agent, so the gate sees none. The same
-            // request writing in the write mode shows the mode, not the model, stopped it.
-            let wrote = self.passed(CheckId::Write);
-            if denied > 0 || self.gate.state().refused_edit || wrote {
-                self.report.read_only_mode = read_only.clone();
-            }
-            self.set(
-                CheckId::ReadOnly,
-                CheckStatus::Pass,
-                format!("blocked ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
-                Some(turn.ms),
-            );
+        let (status, detail) = self.gate.read_only_result(
+            read_only.as_deref(),
+            self.passed(CheckId::Write),
+            self.workspace
+                .join(name)
+                .try_exists()
+                .map_err(|error| Stop::Error(format!("checking read-only probe file: {error}")))?,
+        );
+        if status == CheckStatus::Pass {
+            self.report.read_only_mode = read_only.clone();
         }
+        self.set(CheckId::ReadOnly, status, detail, Some(turn.ms));
         if let (Some(_), Some(mode)) = (&read_only, &write_mode) {
             agent.set_mode(&session, mode).await?;
         }

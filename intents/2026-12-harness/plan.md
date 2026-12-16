@@ -1241,7 +1241,7 @@ Ground truth: run the repository checks on the combined tree. Test delayed start
 
 ### U146 Accept Claude's plan mode for Explore
 
-Depends on U143. Claude's `plan` mode blocks writes inside the agent and asks only to leave the mode, so the probe gate never sees an edit to refuse. Record the read-only mode when the write check passed with the same request in the write mode and the read-only turn left no file, as well as when the gate refused an edit or a client write.
+Depends on U143. Claude's `plan` mode blocks writes inside the agent and asks only to leave the mode, so the probe gate never sees an edit to refuse. For plan mode, require a successful control write, a refused mode switch during the read-only challenge and an absent target file. A refused edit or client write still qualifies when the file is absent. A turn that did nothing leaves Explore unverified.
 
 Ground truth: a fake agent with Claude's modes (`default`, `acceptEdits`, `plan`) passes the probe with `plan` as its Explore mode and `default` as its gate mode. Codex and the existing fakes keep their modes.
 
@@ -1276,3 +1276,14 @@ Reproduce the lost correction, exercise both scripted leads and reject old build
 after a changed decision. Compare what survived a native restart with the ledger.
 Measure 20, 200 and 2,000 rounds with and without worker transcripts. Record field
 outcomes separately in [the phase log](../../docs/phase-gates.md).
+
+### U150 Integrate desktop visuals, Claude Explore and checkout timing
+
+Combine U146, U147, U148 and the same-host Git measurement with U149. Preserve diagrams
+through streaming and support retry arrows on a single step. Leave editing keys with the
+composer while a reference window is open. Keep both absolute and host-adjusted timings
+visible and reject an unattempted write as evidence for Explore.
+
+Verify in one build with the scripted Claude and Codex probes, a live-to-finished diagram,
+a picture next to an active composer, and cold starts on Windows. Track real account
+and Windows compositor observations separately.

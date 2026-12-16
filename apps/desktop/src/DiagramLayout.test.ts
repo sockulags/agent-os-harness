@@ -93,6 +93,32 @@ describe("diagram blocks", () => {
     }
   });
 
+  it.each([320, 480, 1100])("keeps a labelled retry outside its own box at %i px", (width) => {
+    const spec = parseDiagram(JSON.stringify({
+      nodes: [{ id: "check" }, { id: "review" }],
+      edges: ["check -> check: retry", "review --> review: repeat"],
+    }));
+    const layout = layoutDiagram(spec, width, measure);
+    expect(layout.edges).toHaveLength(2);
+    expect(layout.width).toBeLessThanOrEqual(width);
+    for (const [i, edge] of layout.edges.entries()) {
+      const node = layout.nodes[i]!;
+      expect(edge.dashed).toBe(i === 1);
+      expect(edge.label?.lines).toEqual([i === 0 ? "retry" : "repeat"]);
+      expect(edge.points.length).toBeGreaterThanOrEqual(4);
+      expect(onBorder(edge.points[0]!, node)).toBe(true);
+      expect(onBorder(edge.points.at(-1)!, node)).toBe(true);
+      expect(edge.points.at(-1)).not.toEqual(edge.points[0]);
+      edge.points.slice(1).forEach((b, at) => {
+        const a = edge.points[at]!;
+        expect(a.x === b.x || a.y === b.y).toBe(true);
+        for (const box of layout.nodes) {
+          expect(inside({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, box)).toBe(false);
+        }
+      });
+    }
+  });
+
   it("explains what is wrong with a block", () => {
     expect(() => parseDiagram("{nodes: []}")).toThrow(/holds JSON/);
     expect(() => parseDiagram('{"nodes": []}')).toThrow(/at least one node/);

@@ -102,7 +102,11 @@ it("a diagram still being written shows as text and is drawn once the reply is c
 it("lays out a diagram block in the thread's width and opens it in a movable window", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   const source = JSON.stringify({ title: "Order flow", nodes: [{ id: "a", label: "Cart" }, { id: "b", label: "Checkout", accent: true }], edges: ["a -> b: next"] });
-  render(<Markdown text={"```diagram\n" + source + "\n```"} />);
+  const text = "```diagram\n" + source + "\n```";
+  const { container, rerender } = render(<Markdown live text={text} />);
+  expect(container.querySelector("pre")?.textContent).toBe(source);
+  expect(container.querySelector("img")).toBeNull();
+  rerender(<Markdown text={text} />);
   const image = await screen.findByAltText("Order flow") as HTMLImageElement;
   const svg = decodeURIComponent(image.src.slice(image.src.indexOf(",") + 1));
   expect(svg).toContain("Checkout");

@@ -16,17 +16,19 @@ export function compare(reference, measured, floors = {}) {
     const actual = summary(measured[flow]);
     assert.ok(limit.median > 0 && limit.p95 > 0);
     const row = { flow, blocking: flow !== "parallel", ...actual, referenceMedian: limit.median, referenceP95: limit.p95 };
+    const ratio = Math.max(actual.median / limit.median, actual.p95 / limit.p95);
+    const referenceOutcome = ratio > 1 ? "over" : ratio <= 0.1 ? "10x" : "within";
     const floor = floors[flow];
     if (floor) {
       assert.ok(Number.isFinite(floor.margin) && floor.margin >= 0, "Invalid Git floor margin");
       const git = summary(floor.samples);
-      Object.assign(row, { floorMedian: git.median, floorP95: git.p95 });
+      Object.assign(row, { referenceOutcome, floorMedian: git.median, floorP95: git.p95 });
       limit.median = Math.max(limit.median, git.median + floor.margin);
       limit.p95 = Math.max(limit.p95, git.p95 + floor.margin);
       Object.assign(row, { limitMedian: limit.median, limitP95: limit.p95 });
     }
-    const ratio = Math.max(actual.median / limit.median, actual.p95 / limit.p95);
-    // U131 temporarily tracks three concurrent starts without enforcing their timings.
-    return { ...row, outcome: ratio > 1 ? "over" : ratio <= 0.1 ? "10x" : "within" };
+    // Keep the tenfold claim tied to the original reference even on a slow host.
+    const over = actual.median > limit.median || actual.p95 > limit.p95;
+    return { ...row, outcome: over ? "over" : referenceOutcome === "10x" ? "10x" : "within" };
   });
 }

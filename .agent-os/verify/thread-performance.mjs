@@ -54,11 +54,14 @@ await writeFile("target/thread-performance.json", JSON.stringify({
 }, null, 2));
 console.table(results.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
   [key, typeof value === "number" ? value.toFixed(2) : value]))));
+for (const row of results.filter(row => row.referenceOutcome === "over" && row.outcome !== "over")) {
+  console.warn("Above fixed T3 Code reference, within same-host Git limit", row.flow, "median", row.median, "p95", row.p95);
+}
 const over = results.filter(row => row.blocking && row.outcome === "over");
 for (const row of results.filter(row => !row.blocking && row.outcome === "over")) {
   console.warn("Above T3 Code reference (advisory)", row.flow, "median", row.median, "p95", row.p95);
 }
 if (over.length) {
-  console.error("Above T3 Code reference", over.map(row => row.flow).join(", "));
+  console.error("Above blocking performance limit", over.map(row => row.flow).join(", "));
   process.exitCode = 1;
 }

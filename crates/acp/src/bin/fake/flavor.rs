@@ -18,6 +18,7 @@ pub(super) enum OnWrite {
     Ask,
     /// Like Claude's `plan`: the agent blocks the write itself and asks only to leave the mode.
     AskToLeave,
+    Ignore,
 }
 
 impl Flavor {
@@ -47,6 +48,9 @@ impl Flavor {
         match (self, mode) {
             (Self::Yolo, "auto") | (Self::Claude, "acceptEdits") => OnWrite::Write,
             (Self::Codex, mode) if mode != "read-only" => OnWrite::Write,
+            (Self::Claude, "plan") if std::env::var_os("FAKE_ACP_IGNORE_PLAN").is_some() => {
+                OnWrite::Ignore
+            }
             (Self::Claude, "plan") => OnWrite::AskToLeave,
             _ => OnWrite::Ask,
         }

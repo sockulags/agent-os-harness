@@ -253,7 +253,8 @@ function route(spec: DiagramSpec, nodes: Map<string, LaidNode>, rowOf: Map<strin
   // its neighbour. Several arrows on one side of a box, or on one gap line, are spread apart.
   const exitSide = (plan: Plan) => {
     const up = plan.kind === "over" || plan.kind === "back";
-    if (plan.kind === "side") return "right";
+    // A retry must leave and return through different ports, even on a single node.
+    if (plan.kind === "side" || plan.from === plan.to) return "right";
     return up ? (plan.from.top ? "top" : "right") : plan.from.bottom ? "bottom" : "right";
   };
   const entrySide = (plan: Plan) => (plan.kind === "side" ? "left" : plan.to.top ? "top" : "left");
@@ -313,8 +314,9 @@ function route(spec: DiagramSpec, nodes: Map<string, LaidNode>, rowOf: Map<strin
     const start = port(from, out);
     const end = port(to, into);
     // Leaving or entering from the side first steps into the column gutter.
-    const exit = out === "right" && plan.kind !== "side" ? [start, { x: from.x + from.w + from.gutter, y: start.y }] : [start];
-    const entry = into === "left" && plan.kind !== "side" ? [{ x: to.x - to.gutter, y: end.y }, end] : [end];
+    const gutter = from === to ? 10 : from.gutter;
+    const exit = out === "right" && plan.kind !== "side" ? [start, { x: from.x + from.w + gutter, y: start.y }] : [start];
+    const entry = into === "left" && plan.kind !== "side" ? [{ x: to.x - (from === to ? gutter : to.gutter), y: end.y }, end] : [end];
     const sx = exit.at(-1)!.x;
     const tx = entry[0]!.x;
     let points: Point[];

@@ -134,5 +134,6 @@
   ["U146", "Accept Claude's plan mode for Explore"],
   ["U147", "Readable diagrams and movable windows"],
   ["U148", "Keep the window smooth while threads work"],
-  ["U149", "Preserve instructions and current evidence through a full working day"]
+  ["U149", "Preserve instructions and current evidence through a full working day"],
+  ["U150", "Integrate desktop visuals, Claude Explore and checkout timing"]
 ]

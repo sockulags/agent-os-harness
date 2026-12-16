@@ -82,7 +82,7 @@ export function parseDiagram(source: string): DiagramSpec {
     }
     for (const end of [edge.from, edge.to]) if (!nodeIds.has(end)) throw new Error(`${where} names "${end}", which is not a node id.`);
     return edge;
-  }).filter((edge) => edge.from !== edge.to);
+  });
   return {
     title: text(root.title, "title", false) ?? "Diagram",
     description: text(root.description, "description", false),

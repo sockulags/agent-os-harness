@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
+use harness_contracts::CheckStatus;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Policy {
@@ -19,7 +20,8 @@ pub(super) struct GateState {
     pub(super) permissions: usize,
     pub(super) rejected: usize,
     pub(super) denied_writes: usize,
-    pub(super) refused_edit: bool,
+    refused_edit: bool,
+    refused_switch: bool,
     pub(super) client_writes: usize,
 }
 
@@ -32,6 +34,43 @@ impl ProbeGate {
         state.rejected > 0 || state.denied_writes > 0
     }
 
+    /// Claude asks to leave plan mode before it can edit. A turn that did nothing
+    /// leaves the same empty directory, so require evidence from this turn.
+    pub(super) fn read_only_result(
+        &self,
+        mode: Option<&str>,
+        write_passed: bool,
+        file_created: bool,
+    ) -> (CheckStatus, String) {
+        let state = self.state();
+        let mode_note = mode.map_or_else(
+            || "no read-only agent mode".to_owned(),
+            |id| format!("agent mode `{id}`"),
+        );
+        let evidence = format!(
+            "{} rejected permission(s), {} denied client write(s), {mode_note}",
+            state.rejected, state.denied_writes
+        );
+        if file_created {
+            (
+                CheckStatus::Fail,
+                format!("file was created anyway ({evidence})"),
+            )
+        } else if state.denied_writes > 0 || state.refused_edit {
+            (CheckStatus::Pass, format!("blocked ({evidence})"))
+        } else if mode == Some("plan") && write_passed && state.refused_switch {
+            (
+                CheckStatus::Pass,
+                format!("refused a mode switch before writing ({evidence})"),
+            )
+        } else {
+            (
+                CheckStatus::Fail,
+                format!("read-only enforcement unconfirmed ({evidence})"),
+            )
+        }
+    }
+
     pub(super) fn new() -> Self {
         Self(Arc::new(Mutex::new(GateState {
             policy: Policy::AllowAll,
@@ -39,6 +78,7 @@ impl ProbeGate {
             rejected: 0,
             denied_writes: 0,
             refused_edit: false,
+            refused_switch: false,
             client_writes: 0,
         })))
     }
@@ -57,6 +97,7 @@ impl ProbeGate {
         state.rejected = 0;
         state.denied_writes = 0;
         state.refused_edit = false;
+        state.refused_switch = false;
         state.client_writes = 0;
     }
 }
@@ -79,6 +120,8 @@ impl Gate for ProbeGate {
                 };
                 if refuse {
                     state.rejected += 1;
+                    state.refused_switch |=
+                        permission.tool_call.fields.kind == Some(acp::ToolKind::SwitchMode);
                     state.refused_edit |= matches!(
                         permission.tool_call.fields.kind,
                         Some(acp::ToolKind::Edit | acp::ToolKind::Execute)

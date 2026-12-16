@@ -240,12 +240,12 @@ impl Agent {
     }
 
     fn write(&mut self, session: &str, path: PathBuf, content: &str) {
-        let mode = self
-            .sessions
-            .get(session)
-            .map(|entry| entry.mode.clone())
-            .unwrap_or_default();
-        let on_write = self.flavor.on_write(&mode);
+        let mode = self.sessions.get(session).map_or("", |s| s.mode.as_str());
+        let on_write = self.flavor.on_write(mode);
+        if on_write == OnWrite::Ignore {
+            self.update(session, "agent_message_chunk", "No action taken.");
+            return;
+        }
         if on_write == OnWrite::Write {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);

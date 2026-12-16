@@ -41,6 +41,10 @@ test("a Git floor raises a limit only by its own timing plus the margin", () => 
   assert.equal(run(800, 300).outcome, "within");
   assert.equal(run(801, 300).outcome, "over");
   assert.equal(run(1100, 950).outcome, "within");
+  assert.equal(run(1100, 950).referenceOutcome, "over");
+  assert.equal(run(845, 700).referenceOutcome, "over");
+  assert.equal(run(100, 950).outcome, "within");
+  assert.equal(run(80, 950).referenceOutcome, "10x");
   assert.equal(run(1101, 950).outcome, "over");
   assert.equal(run(1101, 950).limitP95, 1100);
   assert.throws(() => run(800, NaN));

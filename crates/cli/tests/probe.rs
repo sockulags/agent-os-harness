@@ -192,6 +192,7 @@ fn an_agent_whose_plan_mode_blocks_writes_itself_offers_plan_for_explore() {
     assert_eq!(status(claude, CheckId::ReadOnly), CheckStatus::Pass);
     assert!(detail(claude, CheckId::ReadOnly).contains("agent mode `plan`"));
     assert_eq!(status(claude, CheckId::GateRefusedWrite), CheckStatus::Pass);
+    assert!(detail(claude, CheckId::ReadOnly).contains("refused a mode switch"));
     assert_eq!(claude.gate_mode.as_deref(), Some("default"));
     assert_eq!(claude.read_only_mode.as_deref(), Some("plan"));
 }
@@ -234,4 +235,22 @@ fn an_unknown_provider_is_a_usage_error() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("no provider named `nobody`"));
+}
+
+#[test]
+fn an_unattempted_write_does_not_verify_plan_mode() {
+    let state = tempfile::tempdir().unwrap();
+    let providers = json!([fake(
+        "claude",
+        state.path(),
+        &[("FAKE_ACP_CLAUDE", "1"), ("FAKE_ACP_IGNORE_PLAN", "1")]
+    )]);
+    let (matrix, _) = probe(&providers, &["claude"]);
+    let claude = report(&matrix, "claude");
+
+    assert_eq!(status(claude, CheckId::Write), CheckStatus::Pass);
+    assert_eq!(status(claude, CheckId::GateRefusedWrite), CheckStatus::Pass);
+    assert_eq!(status(claude, CheckId::ReadOnly), CheckStatus::Fail);
+    assert!(detail(claude, CheckId::ReadOnly).contains("unconfirmed"));
+    assert_eq!(claude.read_only_mode, None);
 }

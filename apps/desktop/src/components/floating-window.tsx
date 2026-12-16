@@ -73,7 +73,9 @@ export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: 
   useEffect(() => {
     if (!active) return;
     const key = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !topmost()) return;
+      if (event.defaultPrevented || event.isComposing || !topmost()) return;
+      // The composer and annotation editor keep their own keyboard navigation.
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role=textbox]")) return;
       if (event.key === "Escape") close();
       else other(event);
     };
