@@ -21,7 +21,7 @@ export function status(run: ThreadView["run"]): string {
   if (run.interrupted || action === "interrupt") return "Interrupted";
   if (action === "close") return "Closed by user";
   if (run.blocked) return "Blocked";
-  if (run.verified) return "Verified";
+  if (run.verified) return "Verified at completion";
   const phase = run.paused ? "paused" : PHASE[run.phase];
   const kind = run.journey ? WORK_KIND[run.journey] : undefined;
   return kind ? `${kind} · ${phase}` : phase.charAt(0).toUpperCase() + phase.slice(1);

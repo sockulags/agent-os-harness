@@ -114,3 +114,46 @@ pub(super) fn check_refusal(state: &RunState, check: &str) -> Option<String> {
     }
     None
 }
+
+/// Derive review criteria with exactly the parser that decides run completion.
+pub(crate) fn criteria(state: &RunState) -> (Option<String>, Vec<String>, Vec<String>) {
+    let Some(goal) = Goal::read(state).filter(Goal::valid) else {
+        return (state.acceptance.clone(), vec![], vec![]);
+    };
+    let mut retired = Vec::new();
+    for prior in goal
+        .history
+        .iter()
+        .filter_map(|d| d.previous_check.as_deref().and_then(Goal::parse))
+    {
+        for name in prior.criteria {
+            if !goal.criteria.contains(&name) && !retired.iter().any(|old| old == name) {
+                retired.push(name.to_owned());
+            }
+        }
+    }
+    (
+        Some(goal.outcome.to_owned()),
+        goal.criteria.into_iter().map(String::from).collect(),
+        retired,
+    )
+}
+
+pub(crate) fn matches_checkout(project: &Path, summary: &str, state: &RunState) -> Option<bool> {
+    let tree = snapshot(project)?;
+    let commit = tree.commit.as_deref()?;
+    let stamp = beta_stamp(&tree.root, Some(commit)).ok()?;
+    let actual = summary.lines().rev().find_map(|line| {
+        line.strip_prefix("<!-- agent-os-evidence: ")?
+            .strip_suffix(" -->")
+    })?;
+    if stamp != actual || ReviewScope::stale(project, state) {
+        return Some(false);
+    }
+    // A beta stamp alone only covers names of untracked files. Require the
+    // independent review's content digest when comparing a dirty checkout.
+    if state.review_stamp.is_none() && !stamp.ends_with(" e3b0c44298fc") {
+        return None;
+    }
+    Some(true)
+}

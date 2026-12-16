@@ -1244,3 +1244,16 @@ Ground truth: run the repository checks on the combined tree. Test delayed start
 Depends on U143. Claude's `plan` mode blocks writes inside the agent and asks only to leave the mode, so the probe gate never sees an edit to refuse. Record the read-only mode when the write check passed with the same request in the write mode and the read-only turn left no file, as well as when the gate refused an edit or a client write.
 
 Ground truth: a fake agent with Claude's modes (`default`, `acceptEdits`, `plan`) passes the probe with `plan` as its Explore mode and `default` as its gate mode. Codex and the existing fakes keep their modes.
+
+### U149 Preserve instructions and current evidence through a full working day
+
+Keep follow-ups and draft text independent across launch delays, refusal and restart.
+Persist prompts and in-turn delivery separately. Require inspection when receipt is
+uncertain. Validate restored provider choices without silently expanding permissions.
+Check the recorded evidence against the current checkout and show missing and retired
+criteria. Transfer changed history ranges with a complete fallback on lost revisions.
+
+Reproduce the lost correction, exercise both scripted leads and reject old builder work
+after a changed decision. Compare what survived a native restart with the ledger.
+Measure 20, 200 and 2,000 rounds with and without worker transcripts. Record field
+outcomes separately in [the phase log](../../docs/phase-gates.md).

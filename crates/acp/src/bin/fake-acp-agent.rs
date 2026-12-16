@@ -629,12 +629,11 @@ impl Agent {
                     match self.waiting.take() {
                         Some(turn) => {
                             self.remember(&session, &text);
-                            self.respond(id, json!({"outcome": "injected"}));
-                            self.update(
-                                &session,
-                                "agent_message_chunk",
-                                &format!("steered: {text}"),
-                            );
+                            let outcome = std::env::var("FAKE_ACP_STEER_OUTCOME")
+                                .unwrap_or_else(|_| "injected".into());
+                            self.respond(id, json!({"outcome": outcome}));
+                            let echo = format!("steered: {text}");
+                            self.update(&session, "agent_message_chunk", &echo);
                             self.end_turn(turn);
                         }
                         None => self.respond(

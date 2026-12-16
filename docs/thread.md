@@ -10,7 +10,7 @@ also shows a time picker. The ordinary permissions still apply.
 On Windows the close button hides the window while work is active. Click the tray
 icon to return. During night work Harness requests that Windows stay awake when
 mains power is adequate. The screen may turn off. A cutoff pauses the thread,
-cancels the turn, workers and checks, and retains waiting messages in memory.
+cancels the turn, workers and checks, and retains waiting messages in the thread queue.
 After exiting the application, review interrupted work before continuing.
 
 ## Change or stop a task
@@ -58,7 +58,7 @@ and after session load. Probes run real turns and can consume provider usage.
 - Open Mission Control to search across threads, projects and workers. A warning about
   overlapping files links to each affected thread.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
-  Attachments and pending messages are not saved across an application restart.
+  The webview also saves draft attachment references. Keep the underlying files available.
 - Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
   same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
@@ -68,6 +68,26 @@ and after session load. Probes run real turns and can consume provider usage.
   pending instructions with the request to recheck the project.
 - Undo is limited to the last accepted builder patch on existing files in the open session.
   It checks the current branch, commit, index and file contents before reversing the patch.
+
+## Recover a message
+
+While a new thread starts, Enter queues plain text and Ctrl+Enter selects alternate
+delivery. An interrupted launch without a thread ID leaves follow-up notes in New
+thread. Each follow-up has its delivery choice and the unfinished draft stays separate.
+Check whether the original thread exists before submitting it again. Notes
+are never sent to a different launch. Draft recovery depends on local webview storage.
+
+After the ID arrives, the composer waits for earlier follow-ups. A host error holds
+the rest in order, separately from anything you are typing. Compare the first message
+with the conversation and the waiting queue before choosing Already received or
+Resend first. Move all to draft combines the texts for editing and sends nothing.
+
+The desktop saves ordinary prompts and waiting messages in the thread folder.
+Accepting a send means the desktop has taken responsibility for it. A provider reply
+acknowledges a prompt. In-turn delivery needs an explicit injection receipt.
+An interrupted delivery may already have reached the agent. Review unconfirmed
+messages before restoring or dismissing them. A recorded user line alone does
+not prove receipt. Unsent night work can resume after a clean turn within its cutoff.
 
 ## Review a result
 
@@ -84,3 +104,15 @@ times (three) before the thread waits for you.
 The report checks that evidence exists and is current. Inspect the artifact to decide whether
 it supports the claim. Screenshots establish appearance. To check persistence, save a value,
 restart the application and read the value again.
+
+Open Verification after returning to a thread. Required rows come from the current
+bounded goal. Missing rows have no matching report entry. Changes to the goal also
+show which criteria were retired. A reported pass in a blocked, interrupted or
+unconfirmed run still needs inspection. Closing the task does not verify it.
+
+Evidence matches means that the accepted report and linked artifacts still match
+their saved digest, the checkout matches the report stamp and any recorded review
+scope still matches. For a dirty checkout the comparison needs a review stamp too.
+Older records may lack these fingerprints. Refresh after changing the checkout or
+an artifact while the dialog is open. Refresh reads saved results without rerunning
+checks. A commit identifier alone omits local changes.
