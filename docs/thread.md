@@ -103,3 +103,15 @@ times (three) before the thread waits for you.
 The report checks that evidence exists and is current. Inspect the artifact to decide whether
 it supports the claim. Screenshots establish appearance. To check persistence, save a value,
 restart the application and read the value again.
+
+Open Verification after returning to a thread. Required rows come from the current
+bounded goal. Missing rows have no matching report entry. Changes to the goal also
+show which criteria were retired. A reported pass in a blocked, interrupted or
+unconfirmed run still needs inspection. Closing the task does not verify it.
+
+Evidence matches means that the accepted report and linked artifacts still match
+their saved digest, the checkout matches the report stamp and any recorded review
+scope still matches. For a dirty checkout the comparison needs a review stamp too.
+Older records may lack these fingerprints. Refresh after changing the checkout or
+an artifact while the dialog is open. Refresh reads saved results without rerunning
+checks. A commit identifier alone omits local changes.

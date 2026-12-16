@@ -31,7 +31,7 @@ use conversation::current_artifact;
 mod decisions;
 mod reports;
 pub(crate) use reports::evidence_dir;
-mod goal;
+pub(crate) mod goal;
 mod review_scope;
 mod status;
 pub(crate) use decisions::closing;

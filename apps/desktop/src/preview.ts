@@ -123,8 +123,8 @@ export const previewApi: Api = {
     else sampleRoutes.delete(id + role);
   },
   reviewArtifact: async (_id, run, path) => {
-    if (run === "address-form" && path === "baseline/forms.txt") return { kind: "text", content: "Saved postcode: 150" };
-    if (run === "address-form" && path === "treatment/forms.txt") return { kind: "text", content: "Saved postcode: 0150" };
+    if (run === "lost-postcode" && path === "baseline/forms.txt") return { kind: "text", content: "Saved postcode: 150" };
+    if (run === "lost-postcode" && path === "treatment/forms.txt") return { kind: "text", content: "Saved postcode: 0150" };
     throw new Error("Evidence unavailable: " + path);
   },
   threadReview: async (id, includeDiff = true) => id === CHECKOUT_THREAD ? {
@@ -136,7 +136,9 @@ export const previewApi: Api = {
     claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
     decisions: [], reviews: [], warnings: [],
   } : ({
-    run: "address-form",
+    run: "lost-postcode",
+    verification: { status: "blocked", outcome: "Keep the postcode when submitting a Norwegian address", revision: null,
+      criteria: ["A postcode starting with zero survives submission", "Mobile checkout keeps the same layout"], retired: [] },
     scope: "Current checkout since the run began. May include other edits.",
     files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
     diff: includeDiff ? [
