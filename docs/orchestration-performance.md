@@ -4,6 +4,8 @@ The Windows job compares Harness with [T3 Code 7e935590](https://github.com/ping
 
 All 20 series require complete, valid samples. For 19 series, exceeding either the reference median or p95 fails the job. The three concurrent starts (`parallel`) are temporarily advisory. The report still shows both timings and marks overruns as `over` with `blocking: false`. Single and prepared checkouts remain blocking. The tenfold goal requires both percentiles to be at most one tenth of the reference. Timings are in milliseconds. Heap size is in MiB. Comparisons use unrounded summary values. Each series discards three warmups and keeps twenty observations. The median averages observations ten and eleven in sorted order. The nineteenth gives p95.
 
+Some hosted Windows runners stall a plain `git worktree add` by roughly 550–650 ms on a share of calls, with or without parallel checkout workers or fsync. On those hosts Git alone exceeds the T3 Code p95 ([#159](https://github.com/sockulags/agent-os-harness/issues/159)). The single `workspace` timing therefore also measures that Git floor on the same runner. Before each timed start it runs the same detached `git worktree add` without Harness, using the same checkout worker setting. The limit for each percentile is the higher of the T3 Code reference and the floor plus `gitFloorMarginMs` (150 ms) from the reference file. Where Git does not stall, the T3 Code reference still decides. The report includes the floor samples and the effective limits. Prepared and browser flows keep fixed limits.
+
 ## What changed
 
 | Flow | T3 Code | Harness |
