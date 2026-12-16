@@ -1,3 +1,4 @@
+import { recoverLaunches } from "./pages/launchNotes";
 import { read } from "./pages/localDraft";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -29,6 +30,7 @@ async function start() {
   followColorScheme(new URLSearchParams(window.location.search).get("theme"));
 
   const restore = inTauri() || new URLSearchParams(location.search).has("restore");
+  if (restore) recoverLaunches();
   const last = restore ? read("harness.lastThread") : "";
   if (restore) await api.restoreNewFiles?.().catch(() => undefined);
   const root = document.getElementById("root");

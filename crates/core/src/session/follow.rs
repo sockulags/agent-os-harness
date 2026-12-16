@@ -436,17 +436,11 @@ impl ThreadSession {
         // must release it and reach the ledger just like an error from the provider.
         self.running.store(true, Ordering::SeqCst);
         if let Err(error) = self.own_thread() {
-            self.running.store(false, Ordering::SeqCst);
+            self.finish_steering();
             return Err(error);
         }
         let outcome = self.prepare_and_turn(messages, attachments).await;
-        self.running.store(false, Ordering::SeqCst);
-        // Spec 73: a message that came too late for the turn waits for the next one.
-        if let Some(steering) = self.steering.as_mut() {
-            while let Ok(request) = steering.try_recv() {
-                let _ = request.reply.send(false);
-            }
-        }
+        self.finish_steering();
         if let Err(error) = &outcome {
             if !matches!(error, SessionError::Checkout(_)) {
                 self.hub.interrupted();

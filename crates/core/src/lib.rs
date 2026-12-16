@@ -7,6 +7,7 @@ pub mod checks;
 pub mod clock;
 pub mod folders;
 pub mod graph;
+pub mod history;
 pub mod ledger;
 pub mod matrix;
 pub mod mcp;

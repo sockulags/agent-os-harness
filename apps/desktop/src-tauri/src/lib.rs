@@ -241,6 +241,7 @@ pub fn run() {
             project::project_map,
             project::override_route,
             threads::thread_view,
+            threads::thread_live,
             threads::thread_review,
             threads::checkpoints,
             threads::conflicts,

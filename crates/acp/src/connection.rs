@@ -34,6 +34,7 @@ pub enum Steered {
     Injected,
     /// No turn ran, so the agent left it for a normal prompt.
     NoTurn,
+    Unknown,
 }
 
 /// Spec 73: the request of the ACP steering extension, which Claude's and Codex's adapters
@@ -293,7 +294,8 @@ impl AgentConnection {
         let answer: Value = self.request(STEER_METHOD, &params).await?;
         Ok(match answer["outcome"].as_str() {
             Some("injected") => Steered::Injected,
-            _ => Steered::NoTurn,
+            Some("promptRequired") => Steered::NoTurn,
+            _ => Steered::Unknown,
         })
     }
 

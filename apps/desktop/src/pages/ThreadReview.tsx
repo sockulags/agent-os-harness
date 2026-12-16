@@ -1,3 +1,4 @@
+import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
 import { IconChevronRight, IconClipboardCheck, IconFiles, IconGitBranch, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
 import { memo, useMemo, useEffect, useRef, useState } from "react";
 
@@ -32,7 +33,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const section = dialog?.id === id ? dialog.section : null;
-  const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
+  const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.run.planRevision, view.run.acceptance, view.run.verified, view.run.blocked?.reason, view.run.interrupted, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
   const current = snapshot?.key === key ? snapshot : null;
   const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
   const visible = details || popover || section !== null;
@@ -71,10 +72,12 @@ export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
 
 export function ReviewLinks({ review }: { review: ReviewControls }) {
   const { data } = review;
-  const verified = data?.claims.filter((claim) => claim.verdict === "VERIFIED").length;
+  const status = data?.verification?.status;
+  const rows = data && verificationRows(data);
+  const verified = rows?.filter((claim) => claim.verdict === "VERIFIED").length;
   const links = [
     ["Changes", IconFiles, data && `${data.files.length} ${data.files.length === 1 ? "file" : "files"}`],
-    ["Verification", IconListCheck, data && (data.claims.length ? `${verified}/${data.claims.length} passed` : "No claims")],
+    ["Verification", IconListCheck, status ? verificationLabel[status] : rows && (rows.length ? `${verified}/${rows.length} passed` : "No claims")],
     ["Review", IconClipboardCheck, data?.reviews.length],
     ["Decisions", IconGitBranch, data?.decisions.length],
   ] as const;
@@ -88,7 +91,7 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
         )} onClick={() => review.show(name)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
-          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && verified !== data?.claims.length && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
+          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && (status ? status !== "current" : verified !== rows?.length) && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
           {(name === "Changes" || name === "Verification") && <IconChevronRight className="size-3 text-muted-foreground" />}
         </button>
       ))}
@@ -164,14 +167,16 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
     );
   }
   if (section === "Verification") {
-    if (!data.claims.length) return <p>No claims have been recorded for this run.</p>;
+    const rows = verificationRows(data);
+    if (!rows.length) return <p>No claims have been recorded for this run.</p>;
     return (
       <ol className="divide-y">
-        {data.claims.map((claim, index) => (
+        {rows.map((claim, index) => (
           <li key={index} className="space-y-2 py-4 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
               <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/15 text-amber-900 dark:text-amber-200")}>{claim.verdict}</strong>
               <span className="font-medium">{claim.claim}</span>
+              {claim.required && <span className="text-xs text-muted-foreground">Required</span>}
             </div>
             {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
             {claim.artifacts.length ? (
@@ -224,6 +229,7 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
           ) : section && data ? (
             <>
               <p className="mb-3 text-xs text-muted-foreground">{data.scope} Results reflect saved checks. Opening the report does not rerun them.</p>
+              {data.verification && <VerificationNotice snapshot={data.verification} />}
               {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">{text}</p>)}
               <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />
             </>

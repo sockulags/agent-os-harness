@@ -131,5 +131,6 @@
   ["U143", "Verify Explore independently of the Work gate"],
   ["U144", "Keep interrupted work out of Done"],
   ["U145", "Integrate Windows reliability fixes without prepared checkout changes"],
-  ["U147", "Readable diagrams and movable windows"]
+  ["U147", "Readable diagrams and movable windows"],
+  ["U149", "Preserve instructions and current evidence through a full working day"]
 ]

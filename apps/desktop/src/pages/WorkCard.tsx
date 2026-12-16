@@ -1,3 +1,4 @@
+import { RunGoal } from "./Verification";
 import { IconAlertCircle, IconCheck, IconChevronRight, IconLayoutSidebarRight, IconRepeat, IconSend } from "@tabler/icons-react";
 import { memo, useState } from "react";
 
@@ -365,25 +366,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
           <span className="text-sm font-semibold wrap-anywhere text-foreground first-letter:uppercase">{stage ?? "Thread"}{run.paused ? " · paused" : run.phase === "ended" ? " · ended" : ""}</span>
           <span className="shrink-0">{providerName(meta.provider)} · Lead</span>
         </div>
-        {run.acceptance && (
-          <p title={run.acceptance} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
-            Done when {run.acceptance}
-          </p>
-        )}
-        {run.decisions?.map((decision, index) => (
-          <div key={index} className="text-sm wrap-anywhere">
-            {decision.previousCheck && <div>Previous check · {decision.previousCheck}</div>}
-            <div>{decision.instruction}</div>
-            {decision.action === "close" && <div>Closed by user without verification</div>}
-            {decision.action === "interrupt" && <div>Interrupted</div>}
-          </div>
-        ))}
-        {run.qualityIssue && !run.blocked && (
-          <details className="rounded-lg bg-amber-500/10 px-2 py-1.5 leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
-            <summary className="cursor-pointer">Verification needs attention</summary>
-            <p className="pt-1">{run.qualityIssue}</p>
-          </details>
-        )}
+        <RunGoal run={run} snapshot={review?.data?.verification} />
       </div>
       {rows.length > 0 && (
         <p className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{progress(rows)}</p>

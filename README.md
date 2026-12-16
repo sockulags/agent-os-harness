@@ -26,6 +26,8 @@ output private.
 
 ## Field checks without tracked sign-off
 
+See [field checks for daily work](docs/phase-gates.md) for the latest local results and remaining Windows runs.
+
 | Unit | Evidence still needed |
 | --- | --- |
 | U6 | Real Claude Code, Codex and Agy on Windows and an installed signed update from 0.1 to 0.2 |

@@ -18,6 +18,7 @@ use crate::ledger::ThreadStore;
 use crate::run_gate::evidence_dir;
 
 mod evidence;
+mod verification;
 use evidence::{evidence, review_dir};
 
 // A ceiling on each untrusted file or process response, including when it grows while read.
@@ -423,6 +424,7 @@ pub fn thread_review(
         if let Some(run) = &state.run {
             let folder = review_dir(project, run, &state);
             evidence(project, folder, run, &mut review);
+            verification::describe(project, &state, &mut review);
         }
         if let Err(error) = changes(project, &state, include_diff, &mut review) {
             review.warnings.push(error);
