@@ -284,6 +284,7 @@ impl Threads {
                     });
                     if waiting.is_empty() {
                         if !controls.stopped.load(Ordering::SeqCst)
+                            && queued.check_idle(&controls.id).is_ok()
                             && let Err(error) = session.archive_after_reply()
                         {
                             eprintln!("Could not archive thread: {error}");

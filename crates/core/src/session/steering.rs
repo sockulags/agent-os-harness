@@ -10,7 +10,7 @@ pub(super) struct SteerRequest {
 /// Spec 73: sends Lucas's messages into the running turn, from outside the session's lock.
 #[derive(Clone)]
 pub struct Steerer {
-    pub(super) sender: mpsc::UnboundedSender<SteerRequest>,
+    pub(super) sender: Arc<Mutex<mpsc::UnboundedSender<SteerRequest>>>,
     pub(super) running: Arc<AtomicBool>,
     pub(super) steers: Arc<AtomicBool>,
 }
@@ -18,10 +18,8 @@ pub struct Steerer {
 impl Steerer {
     /// True when the running turn took the message. False when no turn runs, the agent cannot
     /// take it, or the turn ended first: the message then waits for the next turn.
-    pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> bool {
-        self.steer_batch(vec![text], attachments)
-            .await
-            .unwrap_or(false)
+    pub async fn steer(&self, text: String, attachments: Vec<MediaFile>) -> Result<bool, String> {
+        self.steer_batch(vec![text], attachments).await
     }
 
     pub async fn steer_batch(
@@ -29,17 +27,23 @@ impl Steerer {
         messages: Vec<String>,
         attachments: Vec<MediaFile>,
     ) -> Result<bool, String> {
-        if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
-            return Ok(false);
-        }
         let (reply, answer) = oneshot::channel();
-        let request = SteerRequest {
-            messages,
-            attachments,
-            reply,
-        };
-        if self.sender.send(request).is_err() {
-            return Ok(false);
+        {
+            // Do not enqueue between the final drain and the next prompt.
+            let sender = lock(&self.sender);
+            if !self.running.load(Ordering::SeqCst) || !self.steers.load(Ordering::SeqCst) {
+                return Ok(false);
+            }
+            if sender
+                .send(SteerRequest {
+                    messages,
+                    attachments,
+                    reply,
+                })
+                .is_err()
+            {
+                return Ok(false);
+            }
         }
         answer
             .await
@@ -48,6 +52,16 @@ impl Steerer {
 }
 
 impl ThreadSession {
+    pub(super) fn finish_steering(&mut self) {
+        let _sender = lock(&self.steer_sender);
+        self.running.store(false, Ordering::SeqCst);
+        if let Some(steering) = self.steering.as_mut() {
+            while let Ok(request) = steering.try_recv() {
+                let _ = request.reply.send(false);
+            }
+        }
+    }
+
     /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
     /// once the agent took it.
     pub(super) async fn steer_in(

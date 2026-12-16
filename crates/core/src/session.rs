@@ -1007,7 +1007,7 @@ pub struct ThreadSession {
     context_sent: Option<(u64, u64)>,
     /// Spec 73: messages for the running turn; taken out while a prompt runs.
     steering: Option<mpsc::UnboundedReceiver<SteerRequest>>,
-    steer_sender: mpsc::UnboundedSender<SteerRequest>,
+    steer_sender: Arc<Mutex<mpsc::UnboundedSender<SteerRequest>>>,
     /// Spec 73: the agent takes messages into a running turn.
     steers: Arc<AtomicBool>,
 }
@@ -1321,7 +1321,7 @@ impl ThreadSession {
             images: false,
             context_sent: None,
             steering: Some(steering),
-            steer_sender,
+            steer_sender: Arc::new(Mutex::new(steer_sender)),
             steers: Arc::default(),
         })
     }
