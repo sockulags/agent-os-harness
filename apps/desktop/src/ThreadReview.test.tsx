@@ -130,3 +130,31 @@ it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async
   const review = await screen.findByRole("dialog", { name: /^Review ·/ });
   expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();
 });
+
+it("keeps stale evidence inspectable without counting it as a current pass", async () => {
+  const load = vi.fn(async (): Promise<ThreadReview> => ({
+    ...snapshot,
+    verification: { status: "stale", revision: "a".repeat(40), outcome: "Export addresses",
+      criteria: ["Keeps postal codes", "Exports CSV"], retired: ["Saves locally"] },
+  }));
+  render(<Panel load={load} />);
+  fireEvent.click(await screen.findByText("Evidence out of date"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(await dialog.findByText("Exports CSV")).toBeTruthy();
+  expect(dialog.getByText("Missing")).toBeTruthy();
+  expect(dialog.getByText("Reported pass")).toBeTruthy();
+  expect(dialog.getByText(/No longer required · Saves locally/)).toBeTruthy();
+  expect(dialog.getByText("aaaaaaaaaa")).toBeTruthy();
+  expect(dialog.queryByText("VERIFIED")).toBeNull();
+  expect(dialog.getByRole("button", { name: /Before.*before.txt/ })).toBeTruthy();
+});
+
+it("invalidates the review even when the decision changes during a running turn", async () => {
+  const load = vi.fn(async () => snapshot);
+  const view = { ...SAMPLE_THREAD, turnRunning: true };
+  const { rerender } = render(<Panel load={load} view={view} />);
+  await screen.findByText("1/2 passed");
+  rerender(<Panel load={load} view={{...view, run: {...view.run, planRevision: view.run.planRevision + 1}}} />);
+  await screen.findByText("1/2 passed");
+  expect(load).toHaveBeenCalledTimes(2);
+});

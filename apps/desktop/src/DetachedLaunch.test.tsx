@@ -40,7 +40,8 @@ it("keeps queued and draft follow-ups after a detached launch fails", async () =
   await act(async () => reject(new Error("Checkout failed")));
   expect(screen.queryByText("Checkout failed")).toBeNull();
   expect((await goBack()).value).toBe("Prepare this checkout");
-  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Queued\n\nNot yet sent");
+  expect(screen.getByDisplayValue("Queued")).toBeTruthy();
+  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Not yet sent");
   expect(calls.sendMessage).not.toHaveBeenCalled();
 });
 
@@ -50,11 +51,13 @@ it("never delivers the failed follow-ups to another launch", async () => {
   fireEvent.change(input, { target: { value: "Different job" } });
   await act(async () => reject(new Error("Checkout failed")));
   expect(input.value).toBe("Different job");
-  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Queued\n\nNot yet sent");
+  expect(screen.getByDisplayValue("Queued")).toBeTruthy();
+  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Not yet sent");
   vi.mocked(calls.startThread).mockResolvedValueOnce(SAMPLE_META.id);
   fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
   await screen.findByRole("button", { name: "Details" });
   expect(calls.sendMessage).not.toHaveBeenCalled();
   await goBack();
-  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Queued\n\nNot yet sent");
+  expect(screen.getByDisplayValue("Queued")).toBeTruthy();
+  expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Not yet sent");
 });

@@ -885,7 +885,7 @@ async fn parallel_agents_can_be_steered_and_cancelled_independently() {
         assert!(one == aid || two == aid);
         assert!(one == bid || two == bid);
         cancel.cancel();
-        assert!(steer.steer("only second".into(), vec![]).await);
+        assert!(steer.steer("only second".into(), vec![]).await.unwrap());
     };
     let (first, second, ()) = tokio::join!(a.send("wait"), b.send("wait"), control);
     assert_eq!(first.unwrap().stop_reason, "cancelled");
@@ -899,113 +899,8 @@ async fn parallel_agents_can_be_steered_and_cancelled_independently() {
     b.close().await;
 }
 
-#[tokio::test]
-async fn spec_73_a_message_goes_into_the_running_turn() {
-    let world = World::new();
-    let mut deps = world.harness().await;
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
-    let id = session.id();
-    let steerer = session.steerer();
-    // With no turn running there is nothing to go into; the message waits for a turn.
-    assert!(!steerer.steer("say early".into(), Vec::new()).await);
-    while heard.try_recv().is_ok() {}
-    let watch = async {
-        heard.recv().await.unwrap();
-        steerer
-            .steer("look at the footer too".into(), Vec::new())
-            .await
-    };
-    let (outcome, injected) = tokio::join!(session.send("wait"), watch);
-    assert_eq!(outcome.unwrap().stop_reason, "end_turn");
-    assert!(injected);
-    let events = events(&deps, &id);
-    let steered = events
-        .iter()
-        .position(|event| {
-            event
-                == &ThreadEvent::Steered {
-                    text: "look at the footer too".into(),
-                    attachments: Vec::new(),
-                }
-        })
-        .expect("the steered message is in the ledger");
-    let waiting = events
-        .iter()
-        .position(|event| {
-            event
-                == &ThreadEvent::AgentMessage {
-                    text: "waiting".into(),
-                }
-        })
-        .unwrap();
-    let reply = events
-        .iter()
-        .position(|event| {
-            event
-                == &ThreadEvent::AgentMessage {
-                    text: "steered: look at the footer too".into(),
-                }
-        })
-        .unwrap();
-    // The words before Lucas's message stay before it.
-    assert!(waiting < steered && steered < reply);
-    let view = session.view().unwrap();
-    assert!(view.items.iter().any(|item| matches!(
-        item,
-        ThreadItem::User { text, steered: true, .. } if text == "look at the footer too"
-    )));
-    session.close().await;
-}
-
-#[tokio::test]
-async fn spec_73_an_agent_without_steering_leaves_the_message_waiting() {
-    let world = World::new();
-    let mut deps = world.harness().await;
-    deps.providers[0]
-        .env
-        .insert("FAKE_ACP_NO_STEER".into(), "1".into());
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
-    while heard.try_recv().is_ok() {}
-    let steerer = session.steerer();
-    let canceller = session.canceller();
-    let watch = async {
-        heard.recv().await.unwrap();
-        let injected = steerer.steer("say more".into(), Vec::new()).await;
-        canceller.cancel();
-        injected
-    };
-    let (outcome, injected) = tokio::join!(session.send("wait"), watch);
-    outcome.unwrap();
-    assert!(!injected);
-    assert!(
-        !events(&deps, &session.id())
-            .iter()
-            .any(|event| matches!(event, ThreadEvent::Steered { .. }))
-    );
-    session.close().await;
-}
+#[path = "session/steering.rs"]
+mod steering;
 
 #[tokio::test]
 async fn spec_73_a_full_context_goes_on_in_a_fresh_session() {

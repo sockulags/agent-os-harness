@@ -1,0 +1,80 @@
+import type { VerificationSnapshot } from "@/contracts/VerificationSnapshot";
+import type { VerificationStatus } from "@/contracts/VerificationStatus";
+import type { ThreadReview } from "@/contracts/ThreadReview";
+import type { RunState } from "@/contracts/RunState";
+import { cn } from "@/lib/utils";
+
+export const verificationLabel: Record<VerificationStatus, string> = {
+  current: "Evidence matches",
+  stale: "Evidence out of date",
+  unconfirmed: "Evidence unconfirmed",
+  pending: "Awaiting verification",
+  blocked: "Verification blocked",
+  failed: "Check failed",
+  closed: "Closed without verification",
+  interrupted: "Interrupted",
+};
+
+const guidance: Record<VerificationStatus, string> = {
+  current: "The checkout and recorded artifacts match the accepted report. Inspect the evidence for each claim.",
+  stale: "The checkout, review scope or evidence changed. Run affected checks again before relying on this report.",
+  unconfirmed: "The accepted report could not be matched to this checkout. Check the revision and rerun affected checks.",
+  pending: "The run has no accepted report yet. Saved results are provisional.",
+  blocked: "Resolve the outstanding decision or missing evidence in the thread.",
+  failed: "Inspect the failed check and its log before continuing.",
+  closed: "The user ended this task without confirming all results.",
+  interrupted: "Check the latest changes and outstanding work before resuming.",
+};
+
+export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapshot }) {
+  const { status, revision } = snapshot;
+  return <section className={cn("mb-3 rounded-xl border p-3",
+    status === "current" ? "border-teal-600/25 bg-teal-500/5" :
+    status === "pending" ? "bg-muted/40" : "border-amber-500/30 bg-amber-500/10")}>
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <strong>{verificationLabel[status]}</strong>
+      {revision && <span className="text-xs text-muted-foreground">Report commit <code title={revision}>{revision.slice(0, 10)}</code></span>}
+    </div>
+    <p className="mt-1 text-[13px]">{guidance[status]}</p>
+    {snapshot.outcome && <p className="mt-2 font-medium">{snapshot.outcome}</p>}
+    {!!snapshot.retired.length && <p className="mt-1 text-xs text-muted-foreground">No longer required · {snapshot.retired.join(" · ")}</p>}
+  </section>;
+}
+
+// Keep missing criteria visible even when the report only lists successful checks.
+export function verificationRows(data: ThreadReview) {
+  const criteria = data.verification?.criteria ?? [];
+  const claims = data.claims.map(row => {
+    const required = criteria.includes(row.claim) && !row.artifacts.some(a => a.side === "log");
+    const historical = row.verdict === "VERIFIED" && data.verification &&
+      (data.verification.status !== "current" || row.artifacts.some(a => a.side === "log"));
+    return { ...row, required, verdict: historical ? "Reported pass" : row.verdict };
+  });
+  const missing = criteria.filter(c => !claims.some(row => row.required && row.claim === c))
+    .map(claim => ({ claim, required: true, verdict: "Missing", check: "", artifacts: [] }));
+  return [...missing, ...claims.filter(c => c.required), ...claims.filter(c => !c.required)];
+}
+
+export function RunGoal({ run, snapshot }: { run: RunState; snapshot?: VerificationSnapshot }) {
+  return <>
+    {run.acceptance && (
+      <p title={run.acceptance} className="line-clamp-3 leading-relaxed font-medium wrap-anywhere">
+        Done when {snapshot?.outcome || run.acceptance}
+      </p>
+    )}
+    {run.decisions?.map((decision, index) => (
+      <div key={index} className="text-sm wrap-anywhere">
+        {decision.previousCheck && <div>Previous check · {decision.previousCheck}</div>}
+        <div>{decision.instruction}</div>
+        {decision.action === "close" && <div>Closed by user without verification</div>}
+        {decision.action === "interrupt" && <div>Interrupted</div>}
+      </div>
+    ))}
+    {run.qualityIssue && !run.blocked && (
+      <details className="rounded-lg bg-amber-500/10 px-2 py-1.5 leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
+        <summary className="cursor-pointer">Verification needs attention</summary>
+        <p className="pt-1">{run.qualityIssue}</p>
+      </details>
+    )}
+  </>;
+}

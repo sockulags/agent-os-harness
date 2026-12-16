@@ -189,7 +189,7 @@ pub async fn start_thread(
     let _admission = threads.admission.lock().await;
     let id = session.id();
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night);
+    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night)?;
     drop(slot);
     Ok(id)
 }

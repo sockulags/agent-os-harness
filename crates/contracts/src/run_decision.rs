@@ -183,4 +183,7 @@ pub struct WaitingInbox {
     pub revision: u32,
     pub pending: Vec<WaitingMessage>,
     pub claimed: Vec<WaitingMessage>,
+    /// A concurrent steering request has its own receipt, even for identical text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steering: Vec<WaitingMessage>,
 }

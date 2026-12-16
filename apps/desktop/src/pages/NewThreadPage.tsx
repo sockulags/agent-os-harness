@@ -79,18 +79,18 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
-  const [scope, setScope] = useState<{ path: string; providers: MainAgentChoice[]; error?: string } | null>(null);
+  const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
   const path = project?.path;
   useEffect(() => {
     if (!path) return;
     let active = true;
     projectChoices(path).then(
-      (providers) => { if (active) setScope({ path, providers }); },
-      (failure: unknown) => { if (active) setScope({ path, providers: [], error: String(failure) }); },
+      (providers) => { if (active) setScope({ path, source: choices, providers }); },
+      (failure: unknown) => { if (active) setScope({ path, source: choices, providers: [], error: String(failure) }); },
     );
     return () => { active = false; };
   }, [path, projectChoices, choices]);
-  const current = scope?.path === path ? scope : null;
+  const current = scope && scope.path === path && scope.source === choices ? scope : null;
   const canPrepare = project?.repo && current?.providers.some(choice => choice.available);
   useEffect(() => {
     if (!prepareCheckout || !path || !canPrepare) return;
@@ -154,7 +154,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
     setPending((items) => items.filter((entry) => entry.file.path !== path));
   };
   const supported = choice?.available === true && Boolean(choice.readOnlyMode);
-  const ready = (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
+  const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
+  const ready = !missingModel && (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const night = useNightBrief(message, (text) => {
@@ -180,6 +181,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
         chooseProject={chooseProject}
         listFolders={listFolders}
         onChange={(folder) => {
+          if (folder?.path !== path) setScope(null);
           setProject(folder);
           composer.current?.focus();
         }}
@@ -294,6 +296,28 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
             </Button>
           </div>
         </DropZone>
+        {(!path || current) && !current?.error && (
+          <div className="px-3 text-sm text-muted-foreground empty:hidden" role="status">
+            {provider && !choice && offered.length > 0 && <>
+              {providerName(provider)} is no longer available for this draft.{" "}
+              {firstAvailable ? (
+                <Button type="button" variant="link" className="h-auto p-0" onClick={() => setProvider(firstAvailable)}>
+                  Use {providerName(firstAvailable)}
+                </Button>
+              ) : "Check your providers."}
+            </>}
+            {missingModel && choice && <p>
+              {model} is no longer offered in the model picker.{" "}
+              <Button type="button" variant="link" className="h-auto p-0"
+                onClick={() => setModels({ ...models, [choice.provider]: "" })}>
+                Use provider default
+              </Button>
+            </p>}
+            {choice?.available && mode === "explore" && !supported && (
+              <p>Explore needs a verified read-only mode. Choose another provider or switch to Work to allow changes.</p>
+            )}
+          </div>
+        )}
         {choice && !choice.available && (
           <p className="px-3 text-sm text-muted-foreground">
             {providerName(choice.provider)} cannot lead a thread yet: {choice.reason}.{" "}

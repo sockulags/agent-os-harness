@@ -1,3 +1,4 @@
+import { threadReader } from "./threadUpdates";
 import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
 import type { IssueHit } from "./contracts/IssueHit";
@@ -156,7 +157,7 @@ export interface Api {
   /** Calls back with a thread's id whenever its ledger grows. Returns the unsubscribe. */
   onThreadChanged(callback: (id: string) => void): () => void;
   /** Spec 69: calls back with the words a turn is writing, between two ledger changes. */
-  onThreadLive(callback: (live: ThreadLive) => void): () => void;
+  onThreadLive(callback: (live: ThreadLive) => void, id: string): () => void;
   /** Spec 70: an update finished downloading. */
   onUpdateReady(callback: (version: string) => void): () => void;
   /** Spec 70: a notification asks to open a thread. */
@@ -170,6 +171,8 @@ export function inTauri(): boolean {
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(command, args);
 }
+
+const readThread = threadReader((id, previous) => call("thread_view", { id, previous }));
 
 export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
@@ -200,7 +203,7 @@ export const tauriApi: Api = {
   threadView: async id => {
     const files = loadFiles(id, () => "").map(entry => entry.file);
     if (files.length) await call<void>("restore_attachments", { files });
-    return call<ThreadView>("thread_view", { id });
+    return readThread(id);
   },
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
@@ -267,19 +270,35 @@ export const tauriApi: Api = {
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),
-  onThreadLive: (callback) => listenTo<ThreadLive>("thread-live", callback),
+  onThreadLive(callback, id) {
+    // The first chunk may precede listener registration and be the last one
+    // before a long tool call. Read only the live slot after the listener exists.
+    let stopped = false;
+    let streamed = false;
+    const stop = listenTo<ThreadLive>("thread-live", message => {
+      if (stopped || message.id !== id) return;
+      streamed = true;
+      callback(message);
+    }, () => {
+      if (streamed) return;
+      void call<ThreadLive["live"] | null>("thread_live", { id }).then(live => {
+        if (live && !stopped && !streamed) callback({ id, live });
+      }, () => { /* The active listener and the next ledger snapshot still work. */ });
+    });
+    return () => { stopped = true; stop(); };
+  },
   onUpdateReady: (callback) => listenTo("update-ready", callback),
   onOpenThread: (callback) => listenTo("open-thread", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
 };
 
-function listenTo<T = string>(event: string, callback: (payload: T) => void): () => void {
+function listenTo<T = string>(event: string, callback: (payload: T) => void, ready?: () => void): () => void {
   let stop: (() => void) | null = null;
   let stopped = false;
   void import("@tauri-apps/api/event").then(({ listen }) =>
     listen<T>(event, (message) => callback(message.payload)).then((unlisten) => {
       if (stopped) unlisten();
-      else stop = unlisten;
+      else { stop = unlisten; ready?.(); }
     }),
   );
   return () => {
