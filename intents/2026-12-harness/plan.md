@@ -1238,3 +1238,16 @@ Replay an interrupted permission before and after automatic expiry. Verify norma
 Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thread startup and checkout behavior. Keep the prepared checkout and performance comparison changes in their own pull request.
 
 Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.
+
+### U149 Preserve instructions and current evidence through a full working day
+
+Keep follow-ups and draft text independent across launch delays, refusal and restart.
+Persist prompts and in-turn delivery separately. Require inspection when receipt is
+uncertain. Validate restored provider choices without silently expanding permissions.
+Check the recorded evidence against the current checkout and show missing and retired
+criteria. Transfer changed history ranges with a complete fallback on lost revisions.
+
+Reproduce the lost correction, exercise both scripted leads and reject old builder work
+after a changed decision. Compare what survived a native restart with the ledger.
+Measure 20, 200 and 2,000 rounds with and without worker transcripts. Record field
+outcomes separately in [the phase log](../../docs/phase-gates.md).
