@@ -1239,6 +1239,12 @@ Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thr
 
 Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.
 
+### U146 Accept Claude's plan mode for Explore
+
+Depends on U143. Claude's `plan` mode blocks writes inside the agent and asks only to leave the mode, so the probe gate never sees an edit to refuse. Record the read-only mode when the write check passed with the same request in the write mode and the read-only turn left no file, as well as when the gate refused an edit or a client write.
+
+Ground truth: a fake agent with Claude's modes (`default`, `acceptEdits`, `plan`) passes the probe with `plan` as its Explore mode and `default` as its gate mode. Codex and the existing fakes keep their modes.
+
 ### U147 Readable diagrams and movable windows
 
 Spec 76f to 76h. A `diagram` fence with JSON that Harness lays out for the thread's width, the preamble telling the main agent when to use it, `show_html` pages without inner scrollbars, and one movable window for diagrams, pages, pictures and files.
