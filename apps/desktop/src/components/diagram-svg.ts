@@ -74,15 +74,17 @@ export function diagramSvg(layout: Layout, meta: { title: string; description?: 
   const parts: string[] = [];
   for (const band of layout.bands) {
     if (band.framed) parts.push(`<rect class="band" x="${n(band.x)}" y="${n(band.y)}" width="${n(band.w)}" height="${n(band.h)}" rx="12"/>`);
+  }
+  for (const edge of layout.edges) {
+    parts.push(`<path class="edge${edge.dashed ? " dashed" : ""}${edge.accent ? " hot" : ""}" d="${path(edge.points)}" marker-end="url(#${edge.accent ? "hot" : "arrow"})"/>`);
+  }
+  for (const band of layout.bands) {
     if (!band.label.length) continue;
-    const x = band.x + 16;
+    const x = band.x + band.labelX;
     const y = band.y + 14;
     if (band.side) parts.push(`<rect class="stripe" x="${n(band.x)}" y="${n(band.y + 14)}" width="3" height="${n(band.h - 28)}" rx="1.5"/>`);
     parts.push(lines(band.label, x, y, "band", "band-label"));
     if (band.note.length) parts.push(lines(band.note, x, y + band.label.length * TYPE.band.line + 4, "bandNote", "band-note"));
-  }
-  for (const edge of layout.edges) {
-    parts.push(`<path class="edge${edge.dashed ? " dashed" : ""}${edge.accent ? " hot" : ""}" d="${path(edge.points)}" marker-end="url(#${edge.accent ? "hot" : "arrow"})"/>`);
   }
   for (const node of layout.nodes) {
     parts.push(shape(node));
@@ -105,6 +107,7 @@ text{font-family:${FONT};fill:var(--foreground)}
 .label{font-size:${TYPE.label.size}px;font-weight:${TYPE.label.weight}}
 .note{font-size:${TYPE.note.size}px;fill:var(--muted-foreground)}
 .edge-label{font-size:${TYPE.edge.size}px;font-weight:${TYPE.edge.weight};fill:var(--muted-foreground)}
+.band-label,.band-note{paint-order:stroke;stroke:var(--background);stroke-width:3px;stroke-linejoin:round}
 .band-label{font-size:${TYPE.band.size}px;font-weight:${TYPE.band.weight};letter-spacing:.01em}
 .band-note{font-size:${TYPE.bandNote.size}px;fill:var(--muted-foreground)}
 .band{fill:color-mix(in oklab,var(--foreground) 3%,transparent);stroke:color-mix(in oklab,var(--foreground) 10%,transparent);stroke-width:1}

@@ -29,7 +29,7 @@ const LANE = 6;
 
 export type Point = { x: number; y: number };
 export type LaidNode = { id: string; x: number; y: number; w: number; h: number; label: string[]; note: string[]; kind: NodeKind; accent: boolean; top: boolean; bottom: boolean; gutter: number };
-export type LaidBand = { x: number; y: number; w: number; h: number; framed: boolean; side: boolean; label: string[]; note: string[] };
+export type LaidBand = { x: number; y: number; w: number; h: number; framed: boolean; side: boolean; labelX: number; label: string[]; note: string[] };
 export type LaidEdge = { points: Point[]; dashed: boolean; accent: boolean; label?: { x: number; y: number; lines: string[]; w: number } };
 export type Layout = { width: number; height: number; x: number; y: number; bands: LaidBand[]; nodes: LaidNode[]; edges: LaidEdge[] };
 
@@ -192,7 +192,7 @@ function place2(spec: DiagramSpec, target: number, measure: Measure, extra: Map<
     }
     const contentBottom = cursor - ROW_GAP;
     const bottom = Math.max(contentBottom + pad, side && band.group ? top + 2 * pad + labelHeight : 0);
-    laidBands.push({ x: 0, y: top, w: width, h: bottom - top, framed: isFramed, side: side && !!band.group, label, note });
+    laidBands.push({ x: 0, y: top, w: width, h: bottom - top, framed: isFramed, side: side && !!band.group, labelX: BAND_PAD, label, note });
     y = bottom + (framed ? BAND_GAP : ROW_GAP) + (extra.get(rows.length) ?? 0);
   });
 
@@ -210,6 +210,9 @@ function place2(spec: DiagramSpec, target: number, measure: Measure, extra: Map<
   });
 
   const { edges, demand } = route(spec, nodes, rowOf, rows, nodesLeft - (framed ? 12 : 14), nodesRight + (framed ? 10 : 14), measure);
+  for (const band of laidBands) {
+    if (!band.side && band.label.length) band.labelX = headingPosition(band, edges, measure);
+  }
   const all = [
     ...laidBands.map((band) => [band.x, band.y, band.x + band.w, band.y + band.h]),
     ...[...nodes.values()].map((node) => [node.x, node.y, node.x + node.w, node.y + node.h]),
@@ -231,6 +234,28 @@ function place2(spec: DiagramSpec, target: number, measure: Measure, extra: Map<
     if (need > room) more.set(gap, need - room + (extra.get(gap) ?? 0));
   }
   return { layout: { x: minX, y: minY, width: maxX - minX, height: maxY - minY, bands: laidBands, nodes: [...nodes.values()], edges }, extra: more };
+}
+
+// In a narrow thread the heading moves above the cards. Leave room for arrows
+// entering through that strip, including return paths from a later band.
+function headingPosition(band: LaidBand, edges: LaidEdge[], measure: Measure) {
+  const width = Math.max(...band.label.map(text => measure(text, "band")), ...band.note.map(text => measure(text, "bandNote")));
+  const top = band.y + 14;
+  const bottom = top + band.label.length * TYPE.band.line + 4 + band.note.length * TYPE.bandNote.line;
+  const crossings: number[] = [];
+  for (const { points } of edges) {
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      if (a.x === b.x && Math.min(a.y, b.y) < bottom && Math.max(a.y, b.y) > top) crossings.push(a.x);
+    }
+  }
+  let x = BAND_PAD;
+  for (const at of crossings.sort((a, b) => a - b)) {
+    if (at >= x + width + 10) break;
+    x = Math.max(x, at + 10);
+  }
+  return x + width <= band.w - BAND_PAD ? x : BAND_PAD;
 }
 
 function route(spec: DiagramSpec, nodes: Map<string, LaidNode>, rowOf: Map<string, number>, rows: Row[], leftX: number, rightX: number, measure: Measure) {

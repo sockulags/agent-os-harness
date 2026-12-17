@@ -93,6 +93,20 @@ describe("diagram blocks", () => {
     }
   });
 
+  it("keeps the narrow group heading clear of an incoming arrow", () => {
+    const spec = parseDiagram(JSON.stringify({
+      groups: [{ id: "pay" }, { id: "ship", note: "Background jobs" }],
+      nodes: [{ id: "charge", group: "pay" }, ...["pick", "label", "track"].map(id => ({ id, group: "ship" }))],
+      edges: ["charge -> pick", "pick -> label", "label -> track"],
+    }));
+    const layout = layoutDiagram(spec, 528, measure);
+    const heading = layout.bands[1]!;
+    const incoming = layout.edges[0]!.points.at(-1)!;
+    expect(heading.side).toBe(false);
+    expect(heading.labelX).toBeGreaterThan(incoming.x);
+    expect(heading.labelX + measure(heading.note[0]!, "bandNote")).toBeLessThan(heading.w);
+  });
+
   it.each([320, 480, 1100])("keeps a labelled retry outside its own box at %i px", (width) => {
     const spec = parseDiagram(JSON.stringify({
       nodes: [{ id: "check" }, { id: "review" }],
