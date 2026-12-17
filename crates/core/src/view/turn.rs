@@ -116,3 +116,102 @@ fn turn_summary(items: &[ThreadItem]) -> String {
         parts.join(" · ")
     }
 }
+
+/// Files shown before this turn's reply must not land on the previous turn.
+pub(super) fn last_media(items: &mut [ThreadItem]) -> Option<&mut Vec<MediaGroup>> {
+    items
+        .iter_mut()
+        .rev()
+        .take_while(|item| !matches!(item, ThreadItem::User { .. } | ThreadItem::TurnEnded { .. }))
+        .find_map(|item| match item {
+            ThreadItem::Agent { media, .. } => Some(media),
+            _ => None,
+        })
+}
+
+/// show_media, streamed messages and the final link can all name the same output.
+/// Fold the saved paths, without consulting the filesystem during ledger replay.
+pub(super) fn unique_media(mut items: Vec<ThreadItem>) -> Vec<ThreadItem> {
+    let mut seen = std::collections::HashSet::new();
+    for item in &mut items {
+        match item {
+            ThreadItem::User { steered: false, .. } | ThreadItem::TurnEnded { .. } => seen.clear(),
+            ThreadItem::Agent { media, .. } => {
+                for group in media.iter_mut() {
+                    group.files.retain(|file| seen.insert(identity(&file.path)));
+                    if group.folder.is_none() {
+                        group.total = group.files.len().try_into().unwrap_or(u32::MAX);
+                    }
+                }
+                media.retain(|group| !group.files.is_empty());
+            }
+            _ => {}
+        }
+    }
+    items
+}
+
+fn identity(path: &str) -> String {
+    // Windows paths are sometimes returned as file URLs and sometimes by the host.
+    if path.as_bytes().get(1) == Some(&b':') || path.starts_with(r"\\") {
+        let windows = path.replace('/', r"\").to_lowercase();
+        if let Some(share) = windows.strip_prefix(r"\\?\unc\") {
+            return format!(r"\\{share}");
+        }
+        return windows.trim_start_matches(r"\\?\").to_owned();
+    }
+    path.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use harness_contracts::{MediaFile, MediaKind};
+
+    #[test]
+    fn path_identity_preserves_case_sensitive_files_and_recognizes_windows_shares() {
+        assert_ne!(identity("/files/Test"), identity("/files/test"));
+        assert_eq!(
+            identity(r"\\?\UNC\server\a\File"),
+            identity(r"\\server\a\file")
+        );
+    }
+
+    #[test]
+    fn folder_and_loose_files_overlap_but_equal_names_in_different_paths_remain() {
+        let file = |path: &str| MediaFile {
+            path: path.into(),
+            kind: MediaKind::Image,
+            bytes: 42,
+        };
+        let agent = |folder: Option<&str>, files| ThreadItem::Agent {
+            text: "Results".into(),
+            at: String::new(),
+            diffs: vec![],
+            media: vec![MediaGroup {
+                folder: folder.map(str::to_owned),
+                total: 4,
+                files,
+            }],
+        };
+        let items = unique_media(vec![
+            agent(Some("shots"), vec![file(r"C:\shots\one.png")]),
+            agent(
+                None,
+                vec![file("c:/shots/ONE.png"), file("c:/else/one.png")],
+            ),
+            agent(None, vec![file(r"\\?\C:\shots\one.png")]),
+        ]);
+        let groups: Vec<_> = items
+            .iter()
+            .filter_map(|item| match item {
+                ThreadItem::Agent { media, .. } => Some(media),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(groups[0][0].total, 4);
+        assert_eq!(groups[1][0].total, 1);
+        assert_eq!(groups[1][0].files[0].path, "c:/else/one.png");
+        assert!(groups[2].is_empty());
+    }
+}

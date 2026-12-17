@@ -161,7 +161,7 @@ impl Fold {
             }
         }
         items.append(&mut turn);
-        self.items = items;
+        self.items = turn::unique_media(items);
         self
     }
 
@@ -203,31 +203,18 @@ impl Fold {
                 at,
             },
             ThreadEvent::RenderLog { .. } => return,
-            ThreadEvent::Media { groups } => {
-                // Spec 75: media the agent showed before it wrote this turn's words stands on
-                // its own rather than under an earlier turn's message.
-                let last = self
-                    .items
-                    .iter_mut()
-                    .rev()
-                    .take_while(|item| !matches!(item, ThreadItem::User { .. }))
-                    .find_map(|item| match item {
-                        ThreadItem::Agent { media, .. } => Some(media),
-                        _ => None,
-                    });
-                match last {
-                    Some(media) => {
-                        media.extend(groups);
-                        return;
-                    }
-                    None => ThreadItem::Agent {
-                        text: String::new(),
-                        at,
-                        media: groups,
-                        diffs: Vec::new(),
-                    },
+            ThreadEvent::Media { groups } => match turn::last_media(&mut self.items) {
+                Some(media) => {
+                    media.extend(groups);
+                    return;
                 }
-            }
+                None => ThreadItem::Agent {
+                    text: String::new(),
+                    at,
+                    media: groups,
+                    diffs: Vec::new(),
+                },
+            },
             ThreadEvent::AgentThought { text } => ThreadItem::Thought { text },
             ThreadEvent::ToolCall {
                 id,

@@ -102,10 +102,16 @@ and after session load. Probes run real turns and can consume provider usage.
   overlapping files links to each affected thread.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   The webview also saves draft attachment references. Keep the underlying files available.
-- Pin a chart or diagram to keep it visible while writing. Show work returns to the overview.
-- Diagrams, pages, pictures and files open in a window you can move by its title bar and resize
-  from its corner. Double-click the title bar to maximize; Esc closes the newest window. In a
-  diagram, drag or scroll to move, Ctrl and scroll to zoom, and Fit shows all of it.
+- Each file appears once per turn, even when the agent both shows it and links to it.
+- Click a diagram, picture or supported file to open a separate desktop window. For an
+  interactive page, choose **Open in a window**. You can move it to another monitor and
+  continue working in Harness. Esc closes the focused viewer. **Send to composer** puts
+  an annotated picture and your note in the original thread's draft.
+- Each page opens as a fresh copy. Pin the inline visual to keep its current interactive
+  state in view while writing. Show work returns to the overview.
+- HTML files and complete pages keep their own colours. A short HTML fragment uses
+  Harness theme defaults. A complete page can opt in with `<meta name="harness-theme">`.
+- In a diagram, drag or scroll to move, Ctrl and scroll to zoom, and Fit shows all of it.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
   same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
   the thread removes that copy when it has no uncommitted files and its commit is on a

@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CodeBlock } from "./code-block";
 import { ZoomPan } from "./zoom-pan";
 import { Annotate } from "./annotate";
+import { useViewer } from "./viewer-context";
 import { FloatingWindow } from "./floating-window";
 import { parseDiagram } from "./diagram-spec";
 import { layoutDiagram } from "./diagram-layout";
@@ -176,7 +177,8 @@ async function laidOut(source: string, width: number): Promise<Drawing> {
   return { ...themed, width: Math.ceil(layout.width), height: Math.ceil(layout.height) };
 }
 
-export function Diagram({ source, language = "mermaid" }: DiagramProps) {
+export function Diagram({ source, language = "mermaid", standalone }: DiagramProps & { standalone?(): void }) {
+  const openViewer = useViewer();
   const inlineImage = useRef<HTMLImageElement>(null);
   const [wrapper, width] = useColumnWidth();
   const [result, setResult] = useState<{ source: string; language: string; drawing?: Drawing; error?: string }>();
@@ -225,13 +227,16 @@ export function Diagram({ source, language = "mermaid" }: DiagramProps) {
   } else {
     const { drawing } = result;
     const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(drawing.svg);
+    if (standalone) return <div ref={wrapper} className="min-h-0 min-w-0 flex-1">
+      <DiagramViewer source={source} language={language} drawing={drawing} src={src} onClose={standalone} />
+    </div>;
     const titled = language === "diagram" && drawing.title !== "Diagram";
     body = (
       <>
         <VisualPin title={drawing.title}>{(pin) => (
           <div className="visual-inline relative min-w-0">
             {titled && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{drawing.title}</p>}
-            <button type="button" aria-label="Open diagram" aria-description={[drawing.title, drawing.description].filter(Boolean).join(". ")} aria-haspopup="dialog" onClick={() => setOpen(true)}
+            <button type="button" aria-label="Open diagram" aria-description={[drawing.title, drawing.description].filter(Boolean).join(". ")} onClick={() => openViewer(drawing.title, { type: "diagram", language, source }, () => setOpen(true))}
               className={(language === "diagram" ? "flex justify-start" : "grid place-items-center py-1") + " w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring"}>
               <span className="sr-only">{drawing.title}</span>
               <img ref={inlineImage} src={src} alt={drawing.description || drawing.title}

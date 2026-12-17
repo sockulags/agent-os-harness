@@ -20,6 +20,7 @@ import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
 import { cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
+import { useViewer } from "./viewer-context";
 import { FloatingWindow } from "./floating-window";
 
 /** What media needs from the core: a URL the webview loads, and the system's own apps. */
@@ -110,6 +111,7 @@ function Strip({ files, total, shown, compact, onOpen }: { files: MediaFile[]; t
 export function FileRow({ file }: { file: MediaFile }) {
   const media = useMedia();
   const kind = previewKind(file.path);
+  const openViewer = useViewer();
   const [viewing, setViewing] = useState(false);
   const Icon = file.kind === "video" ? IconMovie : IconFileText;
   return (
@@ -117,7 +119,9 @@ export function FileRow({ file }: { file: MediaFile }) {
       <button
         type="button"
         title={file.path}
-        onClick={() => kind ? setViewing(true) : media.open(file.path)}
+        onClick={() => kind
+          ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
+          : media.open(file.path)}
         className="flex w-fit max-w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left ring-1 ring-black/[0.07] transition-colors hover:bg-muted dark:ring-white/[0.08]"
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
@@ -139,6 +143,9 @@ function Group({ group, compact }: { group: MediaGroup; compact?: boolean }) {
   const files = group.files.filter((file) => !visual(file));
   // A folder counts every image it holds; loose files count what was named.
   const total = group.folder ? group.total : pictures.length;
+  const openViewer = useViewer();
+  const openPicture = (start: number) => openViewer(fileName(pictures[start]!.path),
+    { type: "gallery", files: pictures, start, total }, () => setOpen(start));
   return (
     <div className="flex flex-col gap-1.5" data-kind="media">
       {group.folder && pictures.length > 1 && (
@@ -148,9 +155,9 @@ function Group({ group, compact }: { group: MediaGroup; compact?: boolean }) {
           <span className="shrink-0 text-muted-foreground/70">· {total} images</span>
         </div>
       )}
-      {pictures.length === 1 && total === 1 && <Single file={pictures[0]!} compact={compact} onOpen={() => setOpen(0)} />}
+      {pictures.length === 1 && total === 1 && <Single file={pictures[0]!} compact={compact} onOpen={() => openPicture(0)} />}
       {(pictures.length > 1 || total > pictures.length) && pictures.length > 0 && (
-        <Strip files={pictures} total={total} shown={thumbnails} compact={compact} onOpen={setOpen} />
+        <Strip files={pictures} total={total} shown={thumbnails} compact={compact} onOpen={openPicture} />
       )}
       {files.length > 0 && (
         <div className={cn("flex flex-wrap gap-2", compact && "justify-end")}>

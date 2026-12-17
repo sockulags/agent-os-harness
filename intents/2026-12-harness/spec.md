@@ -421,8 +421,8 @@ settings page, and every change can be undone.
     `media.folderLimit` (200) of its images. Other named files with an extension in
     `media.fileExtensions` show as a row with name and size that opens the file in Windows'
     own app. Image blocks the agent sends are saved under `~/.harness/media` and shown the same
-    way. A click opens a viewer over the window: the path, "n / total", arrows and the arrow
-    keys, Show in folder, Copy path, Esc. Edits the agent made in a turn (ACP diffs) show
+    way. A click opens a separate desktop viewer with the path, "n / total", arrows and the
+    arrow keys, Show in folder, Copy path and Esc. Edits the agent made in a turn (ACP diffs) show
     under its last message, one folded line per file with its added and removed line counts,
     that opens to the diff. Lucas adds images and files to a message by pasting, dropping or
     the paperclip (at most `media.attachmentMaxMb`, 20 MB each); they are saved under
@@ -525,9 +525,10 @@ settings page, and every change can be undone.
     files, any kind, and folders of images show in the thread at once; it hears which paths
     were not found. The `show_media` description explains how to display local files. Paths
     also count inside Markdown links and images, angle-bracketed targets with spaces, and
-    `file://` URLs. Media shown during a turn stays in view under the
-    turn's reply when the turn folds. In a message, a link to a local file and a Markdown image
-    show as their words; web links stay links.
+    `file://` URLs. Each path appears once per turn across tool calls and links, including
+    when reopening a thread. The same file can appear again on a later turn. Media stays
+    under the turn's reply when the turn folds. Local links and Markdown images show as
+    their words. Web links stay links.
 
 76. Data in the thread (Lucas, 2026-12-12, after looking at T3 Code: "important to me").
     What an agent shows, Lucas sees in the thread without opening a file. Five parts, built in
@@ -548,9 +549,11 @@ settings page, and every change can be undone.
        the source moves, local images named in it inlined. It runs in a sandboxed frame served
        from its own scheme: scripts run, but it cannot reach the app, Harness's commands or
        other files, and it reaches the network only for `media.renderHosts` (empty by
-       default, spec 92). The page gets the thread's theme as CSS variables (`--background`,
-       `--foreground`, `--muted`, `--border`, `--primary`, `--chart-1` to `--chart-6`, the
-       fonts and the radius) and follows light and dark live. A bundled chart library is
+       default, spec 92). HTML files and complete documents retain browser styling and
+       their own palettes. Fragments and documents with `<meta name="harness-theme">`
+       inherit the thread's light and dark theme as CSS defaults (`--background`,
+       `--foreground`, `--muted`, `--border`, `--primary`, `--chart-1` to `--chart-6`, fonts
+       and radius). The page's own declarations take priority. A bundled chart library is
        served at a fixed path inside the frame, so a chart works offline. Errors the page
        logs reach the agent with its next message. The `show_html` description covers charts
        and the native diagram format. Use `show_media` for saved pictures. Only the main
@@ -574,10 +577,12 @@ settings page, and every change can be undone.
     g. Nothing in the thread scrolls inside itself. A `show_html` page grows to its own
        height and is scaled to fit when wider than the thread; one taller than
        `media.renderMaxHeight` folds behind Show all.
-    h. Everything that opens from the thread (a diagram, a page, a picture, a file) opens in a
-       window inside the app that Lucas can move by its title bar, resize from its corner and
-       maximize, with the thread usable behind it; Esc closes the newest. A diagram opens at
-       full size along its roomier side, with Fit to see all of it.
+    h. Each diagram, page, picture or supported file opens in an independent desktop
+       window. Lucas can move it to another monitor, resize or maximize it, and keep
+       using the thread. Esc closes the focused viewer. Each window retains access to
+       its selection when Lucas changes threads. Annotations return to the original
+       draft. A page opens as a fresh copy while the inline version keeps running.
+       A diagram opens at full size along its roomier side, with Fit to see all of it.
     Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
     built-in browser, window captures.
 

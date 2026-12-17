@@ -725,12 +725,12 @@ pub use history::*;
 #[tauri::command]
 pub fn render_log(
     threads: Shared<'_>,
-    renders: State<'_, crate::render::Allowed>,
+    window: tauri::WebviewWindow,
     thread: String,
     id: String,
     lines: Vec<String>,
 ) -> Result<(), String> {
-    if renders.thread_for(&id).as_deref() != Some(&thread) {
+    if crate::render::owner(&window, &id)?.as_deref() != Some(&thread) {
         return Err("page is not in this thread".into());
     }
     let lines: Vec<String> = lines

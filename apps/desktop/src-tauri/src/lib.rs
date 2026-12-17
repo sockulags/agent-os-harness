@@ -10,6 +10,7 @@ mod render;
 mod settings_page;
 mod threads;
 mod updates;
+mod viewer;
 
 use std::path::{Path, PathBuf};
 
@@ -243,8 +244,13 @@ pub fn run() {
         .manage(settings.updates.clone())
         .manage(updates::Pending::default())
         .manage(shell)
-        .invoke_handler(tauri::generate_handler![
+        .manage(viewer::Viewers::default())
+        .on_window_event(viewer::cleanup)
+        .invoke_handler(viewer::restrict(tauri::generate_handler![
             app_version,
+            viewer::open_viewer,
+            viewer::viewer_content,
+            viewer::viewer_annotation,
             project_git::git_project,
             project_git::git_issue,
             project_git::git_search_issues,
@@ -323,7 +329,7 @@ pub fn run() {
             settings_page::undo_setting_change,
             settings_page::agent_os_source,
             settings_page::fetch_agent_os
-        ])
+        ]))
         .setup(move |app| {
             let handle = app.handle();
             match &mode {
