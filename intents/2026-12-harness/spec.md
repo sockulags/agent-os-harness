@@ -152,6 +152,10 @@ writes, tool calls and the git working tree.
     evidence report, or a run is open and neither ended nor paused), Harness sends the agent one
     follow-up prompt naming what is missing. After two such prompts in a row the turn ends and
     the thread shows Lucas what was missing.
+    Standalone presentations via show_html and new documents outside source control
+    do not need an implementation run. A render grants no verification credit. A project
+    edit in the same turn still needs evidence. Respect Agent OS delivery decisions.
+    An inconclusive claim may describe only the missing observation and blocks verification.
 23. A shell command that merges, deploys, deletes data, force-pushes a shared branch, sends a
     message or writes to a tracker waits for Lucas's yes on a card, whatever the agent's mode.
     The patterns are a setting.

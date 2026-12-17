@@ -1324,3 +1324,11 @@ Keep local folders and custom repositories until the user switches. Validate the
 checkout before saving the source, record one change with Undo, and refresh the
 available playbooks. Check first use, migration from the old plugin, failed
 downloads, locked settings and existing sessions.
+
+### U155 Deliver standalone visuals and respect Agent OS evidence verdicts
+
+Cover specs 22, 40, 75 and 76. Route standalone pages and diagrams through
+show_html. Distinguish new documents outside source control from project edits.
+Honor the selected Work report and protect code verification, checkout freshness,
+explicit goals, existing reviews and permission prompts. Exercise a blocked
+browser observation, direct output, a mixed turn and a new turn.

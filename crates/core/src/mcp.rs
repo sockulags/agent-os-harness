@@ -315,7 +315,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "begin_stage",
-            "description": "Start or resume a stage with its observable outcome. This MCP session supplies the host binding and success is the receipt. Reuse the run name. Ask me requires a task list first.",
+            "description": "For a standalone page, diagram or visualization call show_html directly. Deliver requested files with show_media. Skip implementation stages and reports for these outputs when no project code changes. Otherwise start or resume a stage with its observable outcome. This MCP session supplies the host binding and success is the receipt. Reuse the run name. Ask me requires a task list first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -330,7 +330,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "end_run",
-            "description": "Finish the run. Code changes need verified evidence and review. Harness schedules required independent reviews. Read-only work needs no report.",
+            "description": "Finish the run. Code changes need verified evidence and review. Harness schedules required independent reviews. Read-only answers and standalone outputs need no report.",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
@@ -456,7 +456,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_html",
-            "description": "Show an interactive HTML page via html or path. Files and complete documents retain browser styling. Use an HTML fragment or include <meta name=harness-theme> for the Harness theme, transparent fluid layout, inherited fonts and CSS variables --foreground, --muted-foreground, --border, --primary and --chart-1 through --chart-6. Harness provides the frame and adjusts height to fit. Avoid fixed heights and internal scrolling. Load render://lib/chart.js for offline charts and redraw on harness-theme. Label units and give conclusions in text. For flows, reply with a fenced diagram block containing JSON like {\"title\":\"Flow\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\"},{\"id\":\"b\",\"label\":\"Save\"}],\"edges\":[\"a -> b\"]}.",
+            "description": "Render HTML, charts or diagrams directly in the thread via html or path. Prefer inline html for a standalone visual. Use a file only if requested. Files and complete documents retain browser styling. Use an HTML fragment or include <meta name=harness-theme> for the Harness theme, transparent fluid layout, inherited fonts and CSS variables --foreground, --muted-foreground, --border, --primary and --chart-1 through --chart-6. Harness provides the frame and adjusts height to fit. Avoid fixed heights and internal scrolling. Load render://lib/chart.js for offline charts and redraw on harness-theme. Label units and give conclusions in text. For a flow without requested HTML you may instead reply with a fenced diagram block containing JSON like {\"title\":\"Flow\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\"},{\"id\":\"b\",\"label\":\"Save\"}],\"edges\":[\"a -> b\"]}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

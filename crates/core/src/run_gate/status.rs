@@ -57,7 +57,7 @@ impl RunGate {
         match state.phase {
             RunPhase::Open | RunPhase::Ended if self.run_rules() => {
                 lines.push(format!(
-                    "File changes are refused until the run has begun. {HOW_TO_BEGIN}"
+                    "Project changes require a run. Standalone HTML can use show_html directly. {HOW_TO_BEGIN}"
                 ));
                 if !state.tasks {
                     lines.push(format!("begin_stage is refused for now: {TASK_LIST_FIRST}"));

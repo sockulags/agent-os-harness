@@ -14,6 +14,18 @@ If you use a local folder or another repository, it stays selected until you swi
 The switch leaves local files untouched. You can restore the previous source from
 **Settings → History → Undo**.
 
+## Asking for a page or diagram
+
+Ask for a diagram or an interactive HTML page in Work. The agent can show it in
+the thread with `show_html` without starting an implementation run. Ask for a
+file if you want to keep a copy. For a new standalone document, use a location
+outside the project and any Git checkout, or `outputs/` in a non-Git workspace.
+Your permission settings still apply.
+
+Editing a project page still requires verification, even when the agent previews
+it. If Agent OS reports that a check could not run, Harness shows the missing
+observation and leaves the work unverified.
+
 ## Setting up Gemini
 
 1. Install [Google Antigravity CLI](https://antigravity.google/docs/install/).

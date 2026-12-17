@@ -29,6 +29,7 @@ pub const EVIDENCE: &str = ".agent-os/evidence";
 mod conversation;
 use conversation::current_artifact;
 mod decisions;
+mod delivery;
 mod reports;
 pub(crate) use reports::evidence_dir;
 pub(crate) mod goal;
@@ -203,6 +204,7 @@ pub struct RunGate {
     /// sends no follow-up until his next message.
     awaiting_lucas: bool,
     progress: conversation::Progress,
+    delivery: delivery::Delivery,
 }
 
 mod patterns;
@@ -487,6 +489,7 @@ impl RunGate {
             state,
             awaiting_lucas: false,
             progress: Default::default(),
+            delivery: Default::default(),
         })
     }
 
@@ -615,6 +618,9 @@ impl RunGate {
         }
         if !places.is_empty() && places.iter().all(|place| *place == Place::Evidence) {
             return decide(true, "evidence may be written at any time".into());
+        }
+        if self.standalone_write(paths) {
+            return decide(true, "standalone output outside version control".into());
         }
         if !self.run_rules() {
             if places.contains(&Place::Code) {
@@ -911,134 +917,6 @@ impl RunGate {
         (changed, tree)
     }
 
-    /// Report freshness alone says nothing about a failed or missing check.
-    fn validate_report(
-        &self,
-        run: &str,
-        tree: Option<Snapshot>,
-    ) -> Result<Option<RunBlock>, String> {
-        let local = tree.as_ref().map(|tree| tree.stamp.clone());
-        let mut blocked = None;
-        let folder = self.folder(run);
-        let summary = crate::review::read_evidence(&self.project, run, "summary.md")?;
-        let report = crate::review::read_evidence(&self.project, run, "evidence.json")?;
-        let has_tree = tree.is_some();
-        let mut newest = self.state.last_change_ms.unwrap_or(0);
-        if let Some(tree) = tree {
-            newest = newest.max(check_snapshot(
-                &tree,
-                self.state.base_commit.as_deref(),
-                &summary,
-            )?);
-        } else if self.state.opened_stamp.is_some() || self.state.begun_stamp.is_some() {
-            return Err(
-                "Cannot verify the original Git checkout. Restore access and rerun the checks."
-                    .into(),
-            );
-        }
-        let data: Value = serde_json::from_str(&report)
-            .map_err(|error| format!("Cannot read evidence.json: {error}"))?;
-        let claims = data["claims"]
-            .as_array()
-            .filter(|claims| !claims.is_empty())
-            .ok_or("Record at least one claim in evidence.json.")?;
-        let review_scope = ReviewScope::completed(&self.project, &self.state, claims, local);
-        if let Some(tree) = review_scope
-            .as_ref()
-            .and_then(|scope| scope.external_tree.as_ref())
-        {
-            newest = newest.max(tree.latest_change()?);
-        }
-        let code = newest;
-        if let Some(last) = self.state.decisions.as_deref().and_then(|d| d.last()) {
-            newest = newest.max(last.at_ms);
-        }
-        let written = mtime_ms(&folder.join("summary.md")).ok_or("Missing summary.md.")?;
-        let supplied = mtime_ms(&folder.join("evidence.json")).ok_or("Missing evidence.json.")?;
-        if summary.trim().is_empty() || written < newest.max(supplied) {
-            return Err("The summary is empty or older than the code or evidence.".into());
-        }
-        self.check_scope(&data, has_tree)?;
-        self.check_revision(&data, &summary)?;
-        if let Some(video) = data["video"]["file"].as_str()
-            && !current_artifact(&folder, video, newest, written, false)
-        {
-            return Err("The video needs to be a current, nonempty file captured inside this run before writing the summary.".into());
-        }
-        let goal = goal::Goal::read(&self.state);
-        let present = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
-        for (index, claim) in claims.iter().enumerate() {
-            let number = index + 1;
-            if let Some(block) = obstacle(claim, number) {
-                if blocked.is_none() || !block.needs_review {
-                    blocked = Some(block);
-                }
-            } else if claim["verdict"] != "VERIFIED" {
-                return Err(format!(
-                    "Claim {number} is not verified. Resolve the cause or report what blocked the check."
-                ));
-            }
-            if !present(&claim["claim"]) || !present(&claim["check"]) {
-                return Err(format!(
-                    "Claim {number} needs the expected behavior and the check that ran."
-                ));
-            }
-            let newest = goal
-                .as_ref()
-                .map_or(newest, |g| g.since(claim, code, newest));
-            for side in ["baseline", "treatment"] {
-                let mut found = false;
-                for kind in ["image", "text"] {
-                    if let Some(path) = claim[side][kind].as_str() {
-                        let valid =
-                            current_artifact(&folder, path, newest, written, side == "baseline");
-                        if !valid {
-                            return Err(format!(
-                                "Claim {number} needs a current, nonempty {side} artifact inside this run. Capture the treatment after the edit and before writing the summary."
-                            ));
-                        }
-                        found = true;
-                    }
-                }
-                if side == "treatment" && !found {
-                    return Err(format!(
-                        "Claim {number} needs treatment.text or treatment.image."
-                    ));
-                }
-            }
-        }
-        if blocked.is_some() {
-            return Ok(blocked);
-        }
-        if let Some(goal) = &goal {
-            goal.coverage(claims)?;
-        }
-        let independent = claims.iter().any(review_claim)
-            || self.state.decisions.is_some()
-            || self.run_rules()
-            || self.state.stages.iter().any(|stage| {
-                matches!(
-                    stage.as_str(),
-                    "initiative" | "multi-unit-plan" | "deliver-units"
-                )
-            });
-        let review = &data["review"];
-        if (independent || self.state.reviewer_started || review["mode"] == "independent")
-            && review_scope.is_none()
-        {
-            return Ok(Some(blocker("An independent reviewer must check the current changes before this run can finish.".into(), true)));
-        }
-        if !present(&review["result"]) {
-            return Err("Record the risk checked and the finding in review.result.".into());
-        }
-        match review["mode"].as_str() {
-            Some("independent") if self.state.reviewer_completed == Some(true) => Ok(None),
-            Some("self") if !independent && !self.state.reviewer_started => Ok(None),
-            Some("independent") | Some("self") => Err("Wait for a reviewer to return a report and record its finding with review.mode set to independent.".into()),
-            _ => Err("Set review.mode to self or independent.".into()),
-        }
-    }
-
     /// `end_run`: the beta's `gate.mjs end`.
     pub fn end_run(&mut self) -> Outcome {
         if closing(&self.state) {
@@ -1146,7 +1024,7 @@ impl RunGate {
             .as_ref()
             .is_some_and(|run| self.folder(run).join("evidence.json").exists());
         if !changed
-            && !reported
+            && (!reported || self.direct_delivery())
             && goal::Goal::read(&self.state).is_none()
             && (self.state.decisions.is_none() || self.state.phase == RunPhase::Open)
         {
@@ -1157,7 +1035,9 @@ impl RunGate {
                 "Code changed without a registered run. {HOW_TO_BEGIN} Keep the change and verify it."
             ));
         };
-        let code = self.run_rules().then(|| self.code_rule()).flatten();
+        let code = (changed && self.run_rules())
+            .then(|| self.code_rule())
+            .flatten();
         if code.is_some() && self.code_steps_missing() != ["a reviewer"] {
             return code;
         }
@@ -1172,6 +1052,10 @@ impl RunGate {
                 code
             }
             Err(_) if code.is_some() => code,
+            Err(problem) if !changed => Some(format!(
+                "The submitted evidence report needs attention. {problem} {}",
+                self.how_to_report()
+            )),
             Err(problem) => Some(format!(
                 "This run changed files and has no current evidence report. {problem} {}",
                 self.how_to_report()
@@ -1362,6 +1246,7 @@ impl RunHub {
 
     /// Writes an event to the thread's ledger.
     pub fn record(&self, event: ThreadEvent) {
+        self.observe_delivery(&event);
         (self.0.record)(event);
     }
 
@@ -2012,6 +1897,7 @@ mod tests {
         assert!(!gate.end_run().allowed);
     }
 
+    mod delivery;
     mod evidence;
 
     #[test]
