@@ -143,6 +143,14 @@ async fn time_launches(width: usize, warm: bool) {
             None
         };
         let preparation = preparing.elapsed();
+        // Periodic stalls can land on every second checkout. Give Git and Harness
+        // ten first starts each across the twenty measured pairs after warmup.
+        let paired = !warm && width == 1;
+        let git_first = i % 2 == 0;
+        let measure_git = || git_floor(&project, &home.path().join(format!("floor-{i}")), &deps, i);
+        if paired && git_first {
+            measure_git();
+        }
         let start = Instant::now();
         let mut jobs = tokio::task::JoinSet::new();
         for _ in 0..width {
@@ -186,7 +194,31 @@ async fn time_launches(width: usize, warm: bool) {
         if !warm {
             println!("WORKSPACE {width} {i} {}", elapsed.as_secs_f64() * 1000.);
         }
+        if paired && !git_first {
+            measure_git();
+        }
     }
+}
+
+// The same checkout without Harness, interleaved so both see the same host stalls.
+fn git_floor(project: &std::path::Path, target: &std::path::Path, deps: &SessionDeps, i: usize) {
+    let workers = format!(
+        "checkout.workers={}",
+        deps.settings.threads.checkout_workers
+    );
+    let start = Instant::now();
+    assert!(
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(project)
+            .args(["-c", &workers, "worktree", "add", "--detach", "--quiet"])
+            .arg(target)
+            .arg("HEAD")
+            .status()
+            .unwrap()
+            .success()
+    );
+    println!("FLOOR {i} {}", start.elapsed().as_secs_f64() * 1000.);
 }
 
 pub(super) fn assert_rejected_draft_released(

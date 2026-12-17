@@ -379,8 +379,9 @@ settings page, and every change can be undone.
     Providers, Resources and Settings are icons at its foot.
 62. The window is named Agent OS and draws its own frame: no native title bar, the window buttons
     in the chat header's row, the header draggable, and Windows 11's snap layouts on the maximize
-    button. On Windows 11 the whole window is one sheet of glass (Acrylic) when `window.glass` is
-    on; on Windows 10, where Acrylic lags while dragging, it paints the same tone solid. Sidebar
+    button. On Windows 11 the whole window is one sheet of glass when `window.glass` is on, made of
+    `window.material`: Mica by default, or Acrylic, which also blurs the windows behind but lags
+    while the window is dragged or resized; on Windows 10 it paints the same tone solid. Sidebar
     and chat sit on the same sheet, divided by hairlines; only the open thread's row, the work
     card, code blocks and the composer are raised. The background is a faint teal light in the
     top-left corner and a light grain.
@@ -560,6 +561,21 @@ settings page, and every change can be undone.
     e. Pictures back to the agent. In the viewer Lucas can draw boxes and arrows on an image or a
        diagram and add a note (a visual reply is first saved as a picture by the agent); Send
        puts the marked-up picture and the note in the composer as an attachment.
+    f. Diagrams that read at their real size (Lucas, 2026-12-15, after a mermaid flow drew as a
+       strip of tiny boxes). A fenced `diagram` block holds JSON with groups, nodes (label, note,
+       kind, accent) and edges; Harness lays it out itself for the thread's current width:
+       groups are bands from top to bottom, steps run left to right and wrap into balanced rows,
+       arrows run on right angles through the gaps and never through a box, and labels sit
+       clear of each other. The text keeps one size; a narrow thread gets more rows, not
+       smaller type. The drawing uses the app's typeface and colour tokens and follows the
+       theme. A block that does not parse shows as code with the reason.
+    g. Nothing in the thread scrolls inside itself. A `show_html` page grows to its own
+       height and is scaled to fit when wider than the thread; one taller than
+       `media.renderMaxHeight` folds behind Show all.
+    h. Everything that opens from the thread (a diagram, a page, a picture, a file) opens in a
+       window inside the app that Lucas can move by its title bar, resize from its corner and
+       maximize, with the thread usable behind it; Esc closes the newest. A diagram opens at
+       full size along its roomier side, with Fit to see all of it.
     Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
     built-in browser, window captures.
 

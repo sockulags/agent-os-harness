@@ -57,7 +57,8 @@ it("spec 76b: zoom, copy source and save the rendered SVG", async () => {
   expect(writeText).toHaveBeenCalledWith(source);
   expect(writer.write).toHaveBeenCalledWith(expect.stringContaining("<svg"));
   expect(writer.close).toHaveBeenCalledOnce();
-  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(screen.getByRole("dialog", { name: "Diagram viewer" }).style.position).toBe("fixed");
+  fireEvent.keyDown(window, { key: "Escape" });
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
@@ -83,4 +84,43 @@ it("spec 76b: a syntax error keeps the original code and shows the reason", asyn
   await diagram("broken");
   expect(screen.getByText("broken")).toBeTruthy();
   expect(screen.getByText("Missing arrow")).toBeTruthy();
+});
+
+it("a diagram still being written shows as text and is drawn once the reply is complete", async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const source = "flowchart LR\n  A --> B";
+  const { container, rerender } = render(<Markdown live text={"```mermaid\n" + source.slice(0, 15)} />);
+  rerender(<Markdown live text={"```mermaid\n" + source + "\n```"} />);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(mermaid.render).not.toHaveBeenCalled();
+  expect(container.querySelector("pre")?.textContent).toBe(source);
+  rerender(<Markdown text={"```mermaid\n" + source + "\n```"} />);
+  await act(async () => { await vi.dynamicImportSettled(); });
+  expect(mermaid.render).toHaveBeenCalledWith(expect.any(String), source);
+});
+
+it("lays out a diagram block in the thread's width and opens it in a movable window", async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const source = JSON.stringify({ title: "Order flow", nodes: [{ id: "a", label: "Cart" }, { id: "b", label: "Checkout", accent: true }], edges: ["a -> b: next"] });
+  const text = "```diagram\n" + source + "\n```";
+  const { container, rerender } = render(<Markdown live text={text} />);
+  expect(container.querySelector("pre")?.textContent).toBe(source);
+  expect(container.querySelector("img")).toBeNull();
+  rerender(<Markdown text={text} />);
+  const image = await screen.findByAltText("Order flow") as HTMLImageElement;
+  const svg = decodeURIComponent(image.src.slice(image.src.indexOf(",") + 1));
+  expect(svg).toContain("Checkout");
+  expect(svg).toContain("@font-face");
+  expect(parseFloat(image.style.width)).toBeLessThanOrEqual(720);
+  expect(screen.getByText("Order flow", { selector: "p" })).toBeTruthy();
+  expect(mermaid.render).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText("Open diagram"));
+  expect(screen.getByRole("dialog", { name: "Diagram viewer" })).toBeTruthy();
+  expect(screen.getByLabelText("Fit")).toBeTruthy();
+});
+
+it("shows a broken diagram block as code with the reason", async () => {
+  render(<Markdown text={'```diagram\n{"nodes": [{"id": "a"}], "edges": ["a -> z"]}\n```'} />);
+  expect(await screen.findByText(/"z", which is not a node id/)).toBeTruthy();
+  expect(document.querySelector("img")).toBeNull();
 });

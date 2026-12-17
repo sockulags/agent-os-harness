@@ -22,6 +22,14 @@ let previewThread = SAMPLE_META.id;
 let previewRows = SAMPLE_ROWS;
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
 
+const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
+  `## Step ${index + 1}`,
+  "The postcode field now keeps leading zeros, so `01234` is saved as text and **not** as a number.",
+  "- Checked `src/forms/address.ts` and the mobile layout\n- Ran the form tests\n- Updated the docs",
+  "```ts\nexport const zip = (code: string) => code.trim();\n```",
+  "| Field | Before | After |\n| --- | --- | --- |\n| postcode | 1234 | 01234 |",
+].join("\n\n")).join("\n\n");
+
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
 export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
@@ -204,6 +212,7 @@ export const previewApi: Api = {
       ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" },
     };
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
+    if (query.has("stream")) return { ...SAMPLE_THREAD, turnRunning: true, live: null };
     // `?steer` previews spec 73: a message Lucas added while the turn ran.
     if (query.has("steer"))
       return {
@@ -325,7 +334,18 @@ export const previewApi: Api = {
     holdUpdates.add(refresh);
     return () => { holdUpdates.delete(refresh); };
   },
-  onThreadLive: () => () => undefined,
+  // `?stream` writes a long reply word by word, as a running turn does, to measure streaming.
+  onThreadLive: (callback) => {
+    if (!new URLSearchParams(window.location.search).has("stream")) return () => undefined;
+    const words = STREAM_REPLY.split(/(?<= )/);
+    let shown = 0;
+    const timer = setInterval(() => {
+      shown = Math.min(words.length, shown + 3);
+      callback({ id: previewThread, live: { thought: false, text: words.slice(0, shown).join("") } });
+      if (shown === words.length) shown = 0;
+    }, 120);
+    return () => clearInterval(timer);
+  },
   onUpdateReady: () => () => undefined,
   onOpenThread: () => () => undefined,
 };

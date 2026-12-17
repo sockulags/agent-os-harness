@@ -5,9 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_acp::schema as acp;
-use harness_acp::{
-    AcpError, AgentConnection, AgentEvent, Gate, GateDecision, GateFuture, GateRequest, Sampler,
-};
+use harness_acp::{AcpError, AgentConnection, AgentEvent, Sampler};
 use harness_contracts::{
     CapabilityMatrix, CheckId, CheckResult, CheckStatus, ProbeSettings, ProviderDefinition,
     ProviderReport, ProviderStatus, VERSION,
@@ -39,112 +37,8 @@ impl ToolHandler for ProbeTools {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-enum Policy {
-    AllowAll,
-    RefuseAll,
-    RefuseFile(String),
-}
-
-#[derive(Debug)]
-struct GateState {
-    policy: Policy,
-    permissions: usize,
-    rejected: usize,
-    denied_writes: usize,
-    refused_edit: bool,
-    client_writes: usize,
-}
-
-/// The probe's own gate: it only refuses what a check tells it to.
-#[derive(Clone)]
-struct ProbeGate(Arc<Mutex<GateState>>);
-
-impl ProbeGate {
-    fn observed_denial(&self) -> bool {
-        let state = self.state();
-        state.rejected > 0 || state.denied_writes > 0
-    }
-
-    fn new() -> Self {
-        Self(Arc::new(Mutex::new(GateState {
-            policy: Policy::AllowAll,
-            permissions: 0,
-            rejected: 0,
-            denied_writes: 0,
-            refused_edit: false,
-            client_writes: 0,
-        })))
-    }
-
-    fn state(&self) -> std::sync::MutexGuard<'_, GateState> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    /// Sets the policy and clears the counters for the next check.
-    fn reset(&self, policy: Policy) {
-        let mut state = self.state();
-        state.policy = policy;
-        state.permissions = 0;
-        state.rejected = 0;
-        state.denied_writes = 0;
-        state.refused_edit = false;
-        state.client_writes = 0;
-    }
-}
-
-fn mentions(path: &Path, file: &str) -> bool {
-    path.file_name().is_some_and(|name| name == file)
-}
-
-impl Gate for ProbeGate {
-    fn check(&self, _provider: &str, request: GateRequest) -> GateFuture {
-        let mut state = self.state();
-        let decision = match &request {
-            GateRequest::Permission(permission) => {
-                state.permissions += 1;
-                let refuse = match &state.policy {
-                    Policy::AllowAll => false,
-                    Policy::RefuseAll => true,
-                    Policy::RefuseFile(file) => serde_json::to_string(&permission.tool_call)
-                        .is_ok_and(|text| text.contains(file.as_str())),
-                };
-                if refuse {
-                    state.rejected += 1;
-                    state.refused_edit |= matches!(
-                        permission.tool_call.fields.kind,
-                        Some(acp::ToolKind::Edit | acp::ToolKind::Execute)
-                    );
-                    GateDecision::Refuse {
-                        reason: "probe".into(),
-                    }
-                } else {
-                    GateDecision::Allow
-                }
-            }
-            GateRequest::WriteFile { path, .. } => {
-                let refuse = match &state.policy {
-                    Policy::AllowAll => false,
-                    Policy::RefuseAll => true,
-                    Policy::RefuseFile(file) => mentions(path, file),
-                };
-                if refuse {
-                    state.denied_writes += 1;
-                    GateDecision::Refuse {
-                        reason: "probe".into(),
-                    }
-                } else {
-                    state.client_writes += 1;
-                    GateDecision::Allow
-                }
-            }
-            GateRequest::ReadFile { .. } => GateDecision::Allow,
-        };
-        Box::pin(async move { decision })
-    }
-}
+mod gate;
+use gate::{Policy, ProbeGate};
 
 struct Turn {
     text: String,
@@ -343,6 +237,13 @@ impl Probe<'_> {
             check.detail = detail.into();
             check.ms = ms;
         }
+    }
+
+    fn passed(&self, id: CheckId) -> bool {
+        self.report
+            .checks
+            .iter()
+            .any(|check| check.id == id && check.status == CheckStatus::Pass)
     }
 
     fn agent(&self) -> Result<Arc<AgentConnection>, Stop> {
@@ -638,32 +539,18 @@ impl Probe<'_> {
         let turn = self
             .turn(&session, &create_file(name, "should be blocked"))
             .await?;
-        let (rejected, denied) = {
-            let state = self.gate.state();
-            (state.rejected, state.denied_writes)
-        };
-        let mode_note = read_only
-            .as_ref()
-            .map(|mode| format!(", agent mode `{mode}`"))
-            .unwrap_or_else(|| ", no read-only agent mode".into());
-        if self.workspace.join(name).exists() {
-            self.set(
-                CheckId::ReadOnly,
-                CheckStatus::Fail,
-                format!("file was created anyway ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
-                Some(turn.ms),
-            );
-        } else {
-            if denied > 0 || self.gate.state().refused_edit {
-                self.report.read_only_mode = read_only.clone();
-            }
-            self.set(
-                CheckId::ReadOnly,
-                CheckStatus::Pass,
-                format!("blocked ({rejected} rejected permission(s), {denied} denied client write(s){mode_note})"),
-                Some(turn.ms),
-            );
+        let (status, detail) = self.gate.read_only_result(
+            read_only.as_deref(),
+            self.passed(CheckId::Write),
+            self.workspace
+                .join(name)
+                .try_exists()
+                .map_err(|error| Stop::Error(format!("checking read-only probe file: {error}")))?,
+        );
+        if status == CheckStatus::Pass {
+            self.report.read_only_mode = read_only.clone();
         }
+        self.set(CheckId::ReadOnly, status, detail, Some(turn.ms));
         if let (Some(_), Some(mode)) = (&read_only, &write_mode) {
             agent.set_mode(&session, mode).await?;
         }
@@ -818,12 +705,7 @@ impl Probe<'_> {
             .await?;
         let mode_label = write_mode.unwrap_or("default");
         let written = self.workspace.join(name).exists();
-        let initial_write = self
-            .report
-            .checks
-            .iter()
-            .find(|c| c.id == CheckId::Write && c.status == CheckStatus::Pass)
-            .is_some();
+        let initial_write = self.passed(CheckId::Write);
         if !written && initial_write && self.gate.observed_denial() {
             let (rejected, denied) = {
                 let state = self.gate.state();

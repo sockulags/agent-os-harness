@@ -1,7 +1,7 @@
-import { IconFolderOpen, IconX } from "@tabler/icons-react";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { IconFolderOpen } from "@tabler/icons-react";
+import { useContext, useEffect, useMemo, useState } from "react";
 
+import { FloatingWindow } from "./floating-window";
 import { CodeBlock } from "./code-block";
 import { DataTable } from "./data-table";
 import { parseDelimited } from "./delimited";
@@ -94,34 +94,19 @@ function Contents({ path, name, kind, media, onClose }: Props) {
 
 export function FileViewer(props: Props) {
   const { path, name, media, onClose } = props;
-  const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const trigger = document.activeElement;
-    close.current?.focus();
     return () => { if (trigger instanceof HTMLElement) trigger.focus(); };
   }, []);
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) onClose();
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [onClose]);
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col bg-background text-foreground" role="dialog" aria-modal="true" aria-label={name}>
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b px-4 text-xs">
-        <span className="mr-auto truncate font-medium" title={path}>{name}</span>
-        <button type="button" className="flex shrink-0 items-center gap-1.5 rounded-lg p-2 hover:bg-muted" onClick={() => media.reveal(path)}>
-          <IconFolderOpen className="size-4" /> Show in folder
-        </button>
-        <button ref={close} type="button" aria-label="Close" className="shrink-0 rounded-lg p-2 hover:bg-muted" onClick={onClose}>
-          <IconX className="size-4" />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <Contents key={path} {...props} />
-      </div>
-    </div>,
-    document.body,
+  return (
+    <FloatingWindow
+      label={name}
+      onClose={onClose}
+      title={<span title={path}>{name}</span>}
+      actions={<button type="button" onClick={() => media.reveal(path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
+      bodyClassName="overflow-auto"
+    >
+      <Contents key={path} {...props} />
+    </FloatingWindow>
   );
 }

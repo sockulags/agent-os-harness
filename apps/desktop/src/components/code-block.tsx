@@ -4,18 +4,19 @@ import type { highlight } from "./highlight";
 
 type Tokens = Awaited<ReturnType<typeof highlight>>;
 
-export function CodeBlock({ language, file, code }: { language: string; file?: string | null; code: string }) {
+/** `plain` leaves the code uncolored, for code that is still being written. */
+export function CodeBlock({ language, file, code, plain = false }: { language: string; file?: string | null; code: string; plain?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [result, setResult] = useState<{ code: string; language: string; tokens: Tokens }>();
   const diff = language === "diff";
   useEffect(() => {
-    if (!language || diff || language === "text" || language === "mermaid") return;
+    if (plain || !language || diff || language === "text" || language === "mermaid") return;
     let active = true;
     void import("./highlight").then(({ highlight }) => highlight(code, language)).then((tokens) => {
       if (active) setResult({ code, language, tokens });
     }).catch(() => { /* Keep the original text if a grammar cannot load. */ });
     return () => { active = false; };
-  }, [code, language, diff]);
+  }, [code, language, diff, plain]);
   const tokens = result?.code === code && result.language === language ? result.tokens : undefined;
   return (
     <div className="not-prose my-1 min-w-0 overflow-hidden rounded-xl border bg-white text-zinc-900 dark:bg-[#24292e] dark:text-zinc-100" data-kind="code">

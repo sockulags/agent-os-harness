@@ -1239,6 +1239,31 @@ Integrate U135 through U141, U143 and U144 on top of U112. Preserve existing thr
 
 Ground truth: run the repository checks on the combined tree. Test delayed starts, queue edits after switching threads, expiry of stale approvals, interruption after restart, cancellation of pending requests, worker launch changes, evidence freshness and separate Explore mode validation. Record live Windows evidence separately from scripted checks.
 
+### U146 Accept Claude's plan mode for Explore
+
+Depends on U143. Claude's `plan` mode blocks writes inside the agent and asks only to leave the mode, so the probe gate never sees an edit to refuse. For plan mode, require a successful control write, a refused mode switch during the read-only challenge and an absent target file. A refused edit or client write still qualifies when the file is absent. A turn that did nothing leaves Explore unverified.
+
+Ground truth: a fake agent with Claude's modes (`default`, `acceptEdits`, `plan`) passes the probe with `plan` as its Explore mode and `default` as its gate mode. Codex and the existing fakes keep their modes.
+
+### U147 Readable diagrams and movable windows
+
+Spec 76f to 76h. A `diagram` fence with JSON that Harness lays out for the thread's width, the preamble telling the main agent when to use it, `show_html` pages without inner scrollbars, and one movable window for diagrams, pages, pictures and files.
+
+Ground truth: layout tests at 480 and 1100 px with no overlapping boxes, arrows on right angles that start and end on their boxes and cross no other box, and labels clear of each other; the thread tests for opening, moving and closing a window with Esc; screenshots of the preview thread light and dark. On Windows: a long flow from a real thread reads without zooming, and a tall `show_html` page has no scrollbar inside the thread.
+
+### U148 Keep the window smooth while threads work
+
+Lucas felt the whole app stutter: moving the window, typing, and while an agent writes. Remove the
+causes found by profiling. Animate the working meter with transforms, so a running thread no longer
+lays out and repaints the window every frame. Drop backdrop blur from the composer and panels, which
+nothing scrolls behind. Use Mica for the glass by default and keep Acrylic as `window.material`.
+Show code and diagrams in streamed words as plain text until the message is complete. Save the
+reading position once per frame instead of on every scroll event.
+
+Ground truth: in the browser preview with `?stream`, an idle running thread lays out only when
+something changes, and scrolling and typing keep 60 frames per second. Lucas confirms on Windows 11
+that dragging the window, typing and streaming feel smooth.
+
 ### U149 Preserve instructions and current evidence through a full working day
 
 Keep follow-ups and draft text independent across launch delays, refusal and restart.
@@ -1251,3 +1276,14 @@ Reproduce the lost correction, exercise both scripted leads and reject old build
 after a changed decision. Compare what survived a native restart with the ledger.
 Measure 20, 200 and 2,000 rounds with and without worker transcripts. Record field
 outcomes separately in [the phase log](../../docs/phase-gates.md).
+
+### U150 Integrate desktop visuals, Claude Explore and checkout timing
+
+Combine U146, U147, U148 and the same-host Git measurement with U149. Preserve diagrams
+through streaming and support retry arrows on a single step. Leave editing keys with the
+composer while a reference window is open. Keep both absolute and host-adjusted timings
+visible and reject an unattempted write as evidence for Explore.
+
+Verify in one build with the scripted Claude and Codex probes, a live-to-finished diagram,
+a picture next to an active composer, and cold starts on Windows. Track real account
+and Windows compositor observations separately.

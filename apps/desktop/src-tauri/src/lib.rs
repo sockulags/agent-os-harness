@@ -13,7 +13,7 @@ mod updates;
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CapabilityMatrix, FolderListing, VERSION, WindowShell};
+use harness_contracts::{CapabilityMatrix, FolderListing, VERSION, WindowMaterial, WindowShell};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -50,8 +50,8 @@ fn window_shell(shell: tauri::State<'_, WindowShell>) -> WindowShell {
     *shell
 }
 
-/// The window this machine can draw. Acrylic lags while a window is dragged on Windows 10, so
-/// glass is for Windows 11 only; the frame is ours on every Windows.
+/// The window this machine can draw. Glass is for Windows 11 only; the frame is ours on every
+/// Windows.
 fn window_shell_for(glass_setting: bool) -> WindowShell {
     WindowShell {
         glass: glass_setting && windows_11(),
@@ -146,7 +146,11 @@ const MAXIMIZE_BUTTON: &str = "window-maximize";
 
 /// Spec 62: one window, titled with the name users know. Without a native frame, the shadow
 /// keeps Windows 11's rounded corners and the border Windows draws around it.
-fn main_window(app: &tauri::App, shell: WindowShell) -> tauri::Result<()> {
+fn main_window(
+    app: &tauri::App,
+    shell: WindowShell,
+    material: WindowMaterial,
+) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
         .title("Agent OS")
         .inner_size(1100.0, 760.0)
@@ -159,11 +163,20 @@ fn main_window(app: &tauri::App, shell: WindowShell) -> tauri::Result<()> {
     if shell.glass {
         builder = builder.transparent(true).effects(
             tauri::window::EffectsBuilder::new()
-                .effect(tauri::window::Effect::Acrylic)
+                .effect(backdrop(material))
                 .build(),
         );
     }
     builder.build().map(|_| ())
+}
+
+/// Acrylic is redrawn late on every move and resize of the window (Windows 10 1903+ and
+/// Windows 11), which Lucas felt as the whole app stuttering; Mica is drawn once.
+fn backdrop(material: WindowMaterial) -> tauri::window::Effect {
+    match material {
+        WindowMaterial::Mica => tauri::window::Effect::Mica,
+        WindowMaterial::Acrylic => tauri::window::Effect::Acrylic,
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -198,6 +211,7 @@ pub fn run() {
         }
     };
     let shell = window_shell_for(settings.window.glass);
+    let material = settings.window.material;
     let app = render::protocol(media::protocol(tauri::Builder::default()))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
@@ -295,7 +309,7 @@ pub fn run() {
             match &mode {
                 Mode::Window => {
                     threads::install(app, settings.clone());
-                    main_window(app, shell)?;
+                    main_window(app, shell, material)?;
                     #[cfg(windows)]
                     if let Err(error) = background::install(handle) {
                         eprintln!("Background mode unavailable: {error}");

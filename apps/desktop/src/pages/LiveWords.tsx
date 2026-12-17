@@ -12,7 +12,7 @@ export function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
   }
   return (
     <div className="flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="live">
-      <Markdown text={live.text} />
+      <Markdown text={live.text} live />
     </div>
   );
 }
