@@ -39,6 +39,7 @@ import type { WindowShell } from "./contracts/WindowShell";
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
   appVersion(): Promise<string>;
+  geminiAccount?(signIn: boolean): Promise<string>;
   providerVersions?(): Promise<ProviderVersion[]>;
   syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
   onVersionsChanged?(callback: () => void): () => void;
@@ -176,6 +177,7 @@ const readThread = threadReader((id, previous) => call("thread_view", { id, prev
 
 export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
+  geminiAccount: (signIn) => call<string>("gemini_account", { signIn }),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
   syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),
   onVersionsChanged: (callback) => listenTo("provider-versions-changed", callback),

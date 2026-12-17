@@ -808,17 +808,18 @@ impl Workers {
                 return Err(REPLACED_PLAN.into());
             }
             let agent = Arc::new(
-                AgentConnection::spawn(&definition, Arc::new(gate), sender)
+                AgentConnection::spawn_for(&definition, Arc::new(gate), sender, Some(cwd))
                     .map_err(|error| error.to_string())?,
             );
             if let Some(entry) = self.table().get_mut(id) {
                 entry.process = Some(Arc::clone(&agent));
             }
             self.set_state(id, WorkerState::Running);
-            agent
+            let initialized = agent
                 .initialize()
                 .await
                 .map_err(|error| error.to_string())?;
+            crate::antigravity::compatible(&definition, &initialized)?;
             let mut servers = vec![context.mcp.acp_server(&tools)];
             if !aside {
                 servers.extend(crate::mcp::extra_servers(
@@ -830,13 +831,21 @@ impl Workers {
                 .new_session(cwd, servers)
                 .await
                 .map_err(|error| error.to_string())?;
+            crate::antigravity::mode(
+                &definition,
+                created.modes.as_ref(),
+                choice.mode.as_deref(),
+                false,
+            )?;
             let session = created.session_id.clone();
             if let Some(mode) = &choice.mode {
                 let current = created
                     .modes
                     .as_ref()
                     .map(|modes| modes.current_mode_id.0.to_string());
-                if current.as_deref() != Some(mode.as_str()) {
+                if harness_acp::is_antigravity(&definition)
+                    || current.as_deref() != Some(mode.as_str())
+                {
                     agent
                         .set_mode(&session, mode)
                         .await
@@ -964,6 +973,15 @@ impl Workers {
                     {
                         return Err("The worker launch changed. No prompt sent.".into());
                     }
+                    let accept_update = |update: &acp::SessionUpdate| -> Result<(), String> {
+                        if harness_acp::is_antigravity(&definition)
+                            && let acp::SessionUpdate::CurrentModeUpdate(mode) = update
+                            && mode.current_mode_id.0.as_ref() != "default"
+                        {
+                            return Err("Gemini worker left the verified permission mode.".into());
+                        }
+                        Ok(())
+                    };
                     let prompt_call = agent.prompt(&session, &text);
                     tokio::pin!(prompt_call);
                     loop {
@@ -971,12 +989,12 @@ impl Workers {
                             biased;
                             Some(event) = events.recv() => {
                                 reserve_allowed=false;
-                                transcript.take(event.notification.update);
+                                accept_update(&event.notification.update)?; transcript.take(event.notification.update);
                             },
                             response = &mut prompt_call => {
                                 while let Ok(event) = events.try_recv() {
                                     reserve_allowed=false;
-                                    transcript.take(event.notification.update);
+                                    accept_update(&event.notification.update)?; transcript.take(event.notification.update);
                                 }
                                 break response;
                             }
@@ -1473,75 +1491,8 @@ use transcript::Transcript;
 mod gate;
 use gate::WorkerGate;
 
-/// A worker's MCP tools.
-struct WorkerTools {
-    work_skill: PathBuf,
-    record: Tagged,
-    /// None when Lucas turned worker questions off.
-    asker: Option<Arc<dyn Asker>>,
-    /// Who asks, as the card says it.
-    label: String,
-}
-
-const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice you can undo, say in your report which you made and that Lucas has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. His answer goes to the main agent.";
-
-impl ToolHandler for WorkerTools {
-    fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
-        let outcome = match tool {
-            "read_playbook" => {
-                let path = arguments["path"].as_str().unwrap_or_default();
-                match mcp::read_playbook(&self.work_skill, path) {
-                    Ok(text) => ToolOutcome::ok(text),
-                    Err(reason) => ToolOutcome::refused(reason),
-                }
-            }
-            "ask_user" => match &self.asker {
-                Some(asker) => {
-                    let question = format!(
-                        "{} asks: {}",
-                        self.label,
-                        arguments["question"].as_str().unwrap_or_default()
-                    );
-                    let options = arguments["options"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect();
-                    // ask_card publishes before returning the receiver. A dropped receiver
-                    // routes the eventual answer to the coordinator as a follow-up.
-                    drop(asker.ask_card(crate::run_gate::CardRequest {
-                        question,
-                        options,
-                        ..Default::default()
-                    }));
-                    ToolOutcome::ok(WORKER_LATE_ANSWER)
-                }
-                None => {
-                    (self.record)(gate_event(
-                        "worker-question",
-                        arguments["question"].as_str().unwrap_or_default(),
-                        Decision::Refused,
-                        NO_QUESTIONS,
-                    ));
-                    ToolOutcome::refused(NO_QUESTIONS)
-                }
-            },
-            other => ToolOutcome::refused(format!("no tool named `{other}`")),
-        };
-        (self.record)(ThreadEvent::ToolUse {
-            tool: tool.to_owned(),
-            arguments: arguments.to_string(),
-            result: outcome.text.clone(),
-        });
-        Box::pin(async move { outcome })
-    }
-
-    fn tools(&self) -> Value {
-        mcp::worker_tools()
-    }
-}
+mod tools;
+use tools::WorkerTools;
 
 #[cfg(test)]
 mod tests;

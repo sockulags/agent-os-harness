@@ -204,7 +204,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       },
     );
   };
-
   const { navigation, rerun } = useRerun(api);
   const open = (next: Page) => {
     navigation.current++;
@@ -482,6 +481,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               loaded={matrix}
               probe={probe}
               versions={versions}
+              onGeminiAccount={api.geminiAccount}
               onVersion={syncVersions}
               onRunProbe={runProbe}
               choices={choices}

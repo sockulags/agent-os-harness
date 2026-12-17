@@ -1,5 +1,36 @@
 # Working in one thread
 
+## Setting up Gemini
+
+1. Install [Google Antigravity CLI](https://antigravity.google/docs/install/).
+   Check `agy --version` and `agy acp --help` in a new terminal. On Windows check
+   that `%LOCALAPPDATA%\agy\bin` is on PATH and restart Harness. Use 1.5.26+
+   for HTTP MCP in standard `agy acp`. The built-in provider uses this transport
+   to read the selected agent-os skill.
+2. Open **Settings → Providers → Gemini**. With CLI 1.5.28+, **Check sign-in**
+   runs `agy login --status`. **Sign in with Google** asks `agy login` to open
+   your browser. The CLI handles credentials. If the browser does not open,
+   run `agy login` in a terminal. On earlier versions start `agy` interactively.
+   Existing enterprise or API credentials may work even when the local sign-in
+   check is inconclusive.
+3. Choose **Probe Gemini**. This sends model prompts and uses quota. The probe
+   runs in a disposable folder. It calls `gate_status` and reads a test
+   `SKILL.md` through the same short Work invocation used by threads. Choose a
+   model from the list returned by your account.
+
+Run the new probe once after upgrading from 0.8.4. Repeat it after changing
+Antigravity permissions. Work requires Default mode and evidence that Harness can
+block an edit and a terminal command. Explore requires both checks again in Plan
+or another eligible read-only mode. Each attempt must reach Harness and leave
+the target file absent. If the agent declines to try or a Google rule decides
+before Harness can, inspect [Antigravity permissions](https://antigravity.google/docs/permissions/).
+A probe samples behavior in one folder. Project rules and hooks can differ.
+
+When the running-turn check passes, Harness uses Google's
+[ACP steering](https://antigravity.google/docs/ide/extensions/acp/) for new
+instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
+check the thread before sending again.
+
 ## Starting Work
 
 Type the request directly. In a new Work session Harness asks the provider to load

@@ -207,16 +207,36 @@ impl ThreadSession {
         {
             return Ok(live);
         }
+        // Old threads remain readable even when the binary has changed. Check the
+        // current launch before sending their history to a new process.
+        if harness_acp::is_antigravity(&self.provider)
+            && let Some(reason) = main_agent_choices(
+                self.deps.probe.as_ref(),
+                std::slice::from_ref(&self.provider),
+            )
+            .pop()
+            .and_then(|choice| choice.reason)
+        {
+            return Err(SessionError::NotPickable {
+                provider: self.provider.id.clone(),
+                reason,
+            });
+        }
         let (sender, mut events) = mpsc::unbounded_channel();
-        let agent = Arc::new(AgentConnection::spawn(
+        let agent = Arc::new(AgentConnection::spawn_for(
             &self.provider,
             self.connection_gate(),
             sender,
+            Some(&self.cwd),
         )?);
         let initialized = agent.initialize().await?;
+        crate::antigravity::compatible(&self.provider, &initialized).map_err(SessionError::Gate)?;
         self.images = initialized.agent_capabilities.prompt_capabilities.image;
-        self.steers
-            .store(harness_acp::steers(&initialized), Ordering::SeqCst);
+        self.steers.store(
+            (harness_acp::steers(&initialized) || agent.native_steering())
+                && crate::antigravity::steering_verified(&self.provider, self.deps.probe.as_ref()),
+            Ordering::SeqCst,
+        );
         let known = lock(&self.thread).meta().session_id.clone();
         let (session, modes, options) = match known {
             Some(id) => {
@@ -251,6 +271,13 @@ impl ThreadSession {
                 (created.session_id, created.modes, created.config_options)
             }
         };
+        crate::antigravity::mode(
+            &self.provider,
+            modes.as_ref(),
+            self.mode.as_deref(),
+            self.exploring(),
+        )
+        .map_err(SessionError::Gate)?;
         if self.exploring()
             && !modes.as_ref().is_some_and(|m| {
                 m.available_modes
@@ -299,7 +326,9 @@ impl ThreadSession {
             .await;
         }
         if let Some(mode) = &self.mode
-            && (self.exploring() || current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str()))
+            && (self.exploring()
+                || harness_acp::is_antigravity(&self.provider)
+                || current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str()))
             && let Err(error) = agent.set_mode(&session, mode).await
         {
             agent.stop().await;

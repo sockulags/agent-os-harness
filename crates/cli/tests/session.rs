@@ -12,7 +12,6 @@ use harness_contracts::{
 use harness_contracts::{ContextUse, LiveText, ThreadItem};
 use harness_core::mcp::McpServer;
 use harness_core::session::{self, SessionDeps, SessionError, ThreadSession, main_agent_choices};
-
 fn fake(state: &Path) -> ProviderDefinition {
     ProviderDefinition {
         id: "fake".into(),
@@ -24,7 +23,6 @@ fn fake(state: &Path) -> ProviderDefinition {
         login_hint: None,
     }
 }
-
 fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> ProviderReport {
     ProviderReport {
         provider: provider.into(),
@@ -892,6 +890,8 @@ async fn parallel_agents_can_be_steered_and_cancelled_independently() {
     b.close().await;
 }
 
+#[path = "session/gemini.rs"]
+mod gemini;
 #[path = "session/steering.rs"]
 mod steering;
 

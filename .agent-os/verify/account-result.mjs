@@ -1,5 +1,5 @@
 // Keep raw CLI replies, commands, local paths and prompt details in private evidence.
-const names = ["start", "prompt", "usage", "write", "readOnly", "cancel", "resume", "gateRefusedWrite", "mcpTool"];
+const names = ["start", "prompt", "usage", "write", "readOnly", "cancel", "resume", "gateRefusedWrite", "mcpTool", "steering"];
 const outcomes = ["pass", "fail", "unsupported", "error", "notReached"];
 const required = ["start", "prompt", "write", "gateRefusedWrite", "mcpTool"];
 
@@ -13,7 +13,7 @@ export function accountResult(id, cli, matrix) {
   }));
   const acp = ["ready", "notInstalled", "notSignedIn", "error"].includes(report?.status) ? report.status : "unknown";
   const authenticated = cli === "signed in" || (id === "gemini" && cli === "ACP only");
-  const work = authenticated && acp === "ready" && Boolean(report?.gateMode) &&
+  const work = authenticated && acp === "ready" && (id === "gemini" ? report?.gateMode === "default" : Boolean(report?.gateMode)) &&
     required.every(check => checks[check] === "pass");
   const explore = work && checks.readOnly === "pass" &&
     ["plan", "read-only"].includes(report?.readOnlyMode) && report.modes?.includes(report.readOnlyMode) === true;
