@@ -81,6 +81,7 @@
   let inline = !standalone;
   let previousOverflow;
   let scale = 1;
+  let originalZoom;
   let resize = () => {};
   function fit() {
     const root = document.documentElement;
@@ -93,14 +94,17 @@
       root.style.overflow = previousOverflow;
       previousOverflow = undefined;
     }
-    let next = 1;
-    if (inline) {
-      const natural = Math.max(root.scrollWidth, body.scrollWidth) / scale;
-      next = Math.max(0.5, Math.min(1, root.clientWidth / natural));
-    }
-    if (Math.abs(next - scale) > 0.005) {
-      scale = next;
-      body.style.zoom = scale === 1 ? "" : String(scale);
+    // A zoomed body's scrollWidth uses unscaled CSS pixels. Measuring it again at
+    // the previous zoom can halve even a responsive figure after a narrow layout.
+    if (scale !== 1) body.style.zoom = originalZoom;
+    else originalZoom = body.style.zoom;
+    scale = 1;
+    const available = root.clientWidth;
+    if (!inline || available <= 0) return;
+    const natural = Math.max(root.scrollWidth, body.scrollWidth);
+    if (natural > available + 1) {
+      scale = Math.max(0.5, available / natural);
+      body.style.zoom = String(scale);
     }
   }
   addEventListener("message", ({ source, data }) => {
