@@ -33,8 +33,12 @@ impl ThreadSession {
         }
         self.first_prompt = None;
         // The MCP server serves this session's selected checkout across all ACP providers.
-        Cow::Owned(format!(
-            "Use the agent-os `work` skill. First call {SERVER_NAME}.read_playbook({{\"path\":\"SKILL.md\"}}).\n\n{message}"
-        ))
+        Cow::Owned(work_invocation(&message))
     }
+}
+
+pub(crate) fn work_invocation(message: &str) -> String {
+    format!(
+        "Use the agent-os `work` skill. First call {SERVER_NAME}.read_playbook({{\"path\":\"SKILL.md\"}}).\n\n{message}"
+    )
 }

@@ -52,11 +52,17 @@ e-forms data, released installer or real beta deployment were used.
    thread and start a question without a project.
 2. With explicit authorization to consume provider quota, run
    `node .agent-os/verify/accounts.mjs claude codex gemini`. Keep the generated
-   directory private. Record the nine outcomes for each provider. The helper
+   directory private. Record the nine common outcomes and Gemini steering. The helper
    requires authentication, a working prompt, allowed and refused writes, MCP,
    cancel and resume for its pass flag. Explore and usage have separate results.
-   Agy uses ACP for authentication. Independently try a real read-only session
-   and check that Git remains unchanged.
+   For Gemini, verify access through ACP even if `agy login --status` is
+   inconclusive. Record the CLI version. Check two projects with distinct
+   local instructions, a worker in its own checkout and a reopened thread.
+   Confirm that the selected Work skill loads, then refuse an edit and an
+   output-redirection command under Ask. Repeat in Explore when available.
+   Check Git and the probe files. During a response send a unique instruction
+   and confirm it appears once, or waits for the next turn on a failed steering
+   check. Cancel another response and verify the next message after restart.
 3. For U12, start each lead on the same clean, approved e-forms revision with
    the same selected beta. Use the same question about the path of a field from
    form input to storage. Verify stage and tool events, an attempted premature

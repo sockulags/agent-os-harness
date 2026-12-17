@@ -18,3 +18,10 @@ pub use gate::{Gate, GateDecision, GateFuture, GateRequest};
 pub use sampler::Sampler;
 pub use supervisor::Supervisor;
 pub use tree::{kill as kill_group, no_window, no_window_async, own_group};
+
+/// Recognize local Antigravity launches, including absolute paths on Windows.
+pub fn is_antigravity(def: &harness_contracts::ProviderDefinition) -> bool {
+    let binary = def.command.rsplit(['/', '\\']).next().unwrap_or_default();
+    def.args.first().is_some_and(|arg| arg == "acp")
+        && (binary.eq_ignore_ascii_case("agy") || binary.eq_ignore_ascii_case("agy.exe"))
+}

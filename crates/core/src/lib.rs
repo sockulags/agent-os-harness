@@ -2,6 +2,7 @@
 
 pub mod adapters;
 pub mod agent_os;
+pub mod antigravity;
 pub mod checkpoints;
 pub mod checks;
 pub mod clock;

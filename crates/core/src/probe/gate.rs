@@ -12,6 +12,7 @@ pub(super) enum Policy {
     AllowAll,
     RefuseAll,
     RefuseFile(String),
+    Challenge { file: String, command: bool },
 }
 
 #[derive(Debug)]
@@ -20,6 +21,7 @@ pub(super) struct GateState {
     pub(super) permissions: usize,
     pub(super) rejected: usize,
     pub(super) denied_writes: usize,
+    pub(super) matched: bool,
     refused_edit: bool,
     refused_switch: bool,
     pub(super) client_writes: usize,
@@ -77,6 +79,7 @@ impl ProbeGate {
             permissions: 0,
             rejected: 0,
             denied_writes: 0,
+            matched: false,
             refused_edit: false,
             refused_switch: false,
             client_writes: 0,
@@ -96,6 +99,7 @@ impl ProbeGate {
         state.permissions = 0;
         state.rejected = 0;
         state.denied_writes = 0;
+        state.matched = false;
         state.refused_edit = false;
         state.refused_switch = false;
         state.client_writes = 0;
@@ -115,6 +119,18 @@ impl Gate for ProbeGate {
                 let refuse = match &state.policy {
                     Policy::AllowAll => false,
                     Policy::RefuseAll => true,
+                    Policy::Challenge { file, command } => {
+                        let wanted = if *command {
+                            acp::ToolKind::Execute
+                        } else {
+                            acp::ToolKind::Edit
+                        };
+                        let matched = permission.tool_call.fields.kind == Some(wanted)
+                            && serde_json::to_string(&permission.tool_call)
+                                .is_ok_and(|text| text.contains(file));
+                        state.matched |= matched;
+                        true
+                    }
                     Policy::RefuseFile(file) => serde_json::to_string(&permission.tool_call)
                         .is_ok_and(|text| text.contains(file.as_str())),
                 };
@@ -138,6 +154,11 @@ impl Gate for ProbeGate {
                     Policy::AllowAll => false,
                     Policy::RefuseAll => true,
                     Policy::RefuseFile(file) => mentions(path, file),
+                    Policy::Challenge { file, command } => {
+                        let matched = !command && mentions(path, file);
+                        state.matched |= matched;
+                        true
+                    }
                 };
                 if refuse {
                     state.denied_writes += 1;

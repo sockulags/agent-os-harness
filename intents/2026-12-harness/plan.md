@@ -1297,3 +1297,13 @@ Expose the host's gate and display capabilities in the relevant MCP tool descrip
 
 Check the exact ACP message, the skill returned over MCP, a beta fetch during a thread,
 resuming, compaction, busy recovery, a failed checkout and switching from Explore.
+
+### U152 Verify Gemini through Google Antigravity ACP
+
+Implement spec 94 for the built-in agy provider. Start each process in its own
+ACP directory, check the installed server and account, and test the actual Work
+invocation through HTTP MCP in a temporary project. Verify both file and terminal
+refusals separately in each mode. Bind the results to the current launch.
+Enable Google's concurrent prompt only after a successful steering probe.
+Exercise failures, login, recovery, cancellation and steering with the scripted
+provider. Use the private Windows account checks for real signed-in evidence.

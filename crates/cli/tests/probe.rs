@@ -81,7 +81,7 @@ fn a_working_agent_passes_all_nine_checks() {
 
     assert_eq!(fake.status, ProviderStatus::Ready);
     assert!(fake.launch_id.is_some());
-    for id in CheckId::ALL {
+    for id in CheckId::COMMON {
         assert_eq!(
             status(fake, id),
             CheckStatus::Pass,

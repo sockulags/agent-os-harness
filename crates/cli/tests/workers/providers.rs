@@ -93,3 +93,42 @@ async fn resumed_workers_use_the_newly_verified_command_and_refuse_stale_reports
     assert!(delegate().is_err());
     session.close().await;
 }
+
+#[tokio::test]
+async fn gemini_builder_runs_in_its_own_worktree_in_default_mode() {
+    let world = World::new();
+    let mut deps = world.harness(|_| {}).await;
+    let bin = world
+        .root
+        .path()
+        .join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
+    let mut def = fake("gemini", &world.agent_state);
+    def.command = bin.display().to_string();
+    def.args = vec!["acp".into()];
+    def.env.insert("FAKE_ACP_AGY".into(), "1.5.32".into());
+    let report =
+        harness_core::probe::probe_provider(&def, &deps.settings.probe, &deps.mcp, &|_| {}).await;
+    deps.probe.as_mut().unwrap().providers.push(report);
+    deps.providers.push(def);
+    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), "say ready")
+        .await
+        .unwrap();
+    let workers = session.workers();
+    workers
+        .override_provider("builder", Some("gemini".into()))
+        .unwrap();
+    let builder = workers.delegate("builder", "check project mode").unwrap();
+    let rows = workers.wait(std::slice::from_ref(&builder.id)).await;
+    assert_eq!(
+        rows[0].as_ref().unwrap().state,
+        WorkerState::Done,
+        "{rows:?}"
+    );
+    assert!(
+        agent_text(&world.entries(&session), Some(&builder.id))
+            .iter()
+            .any(|text| text.contains("verified default"))
+    );
+    session.close().await;
+}

@@ -39,7 +39,7 @@ pub fn builtin() -> Vec<ProviderDefinition> {
             command: "agy".into(),
             args: vec!["acp".into()],
             env: Default::default(),
-            login_hint: Some("Sign in once by opening Antigravity.".into()),
+            login_hint: Some(crate::antigravity::LOGIN_HINT.into()),
         },
     ]
 }

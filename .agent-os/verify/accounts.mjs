@@ -17,7 +17,10 @@ const options = { cwd: dir, windowsHide: true, encoding: "utf8",
   env: { ...process.env, HARNESS_HOME: join(dir, "home") } };
 
 function login(id) {
-  if (id === "gemini") return "ACP only";
+  if (id === "gemini") {
+    const status = spawnSync("agy.exe", ["login", "--status"], { ...options, timeout: 10000, stdio: "ignore" });
+    return status.status === 0 ? "signed in" : "ACP only";
+  }
   const args = id === "codex" ? ["login", "status"] : ["auth", "status", "--json"];
   const result = spawnSync(id + ".exe", args, { ...options, timeout: 30000 });
   if (result.error || result.status !== 0) return "unconfirmed";

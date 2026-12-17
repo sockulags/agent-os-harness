@@ -661,6 +661,16 @@ settings page, and every change can be undone.
     again. There is no separate work queue and no model suggestion from completion history:
     a worker that finished is not evidence of a good result.
 
+94. Gemini runs through Antigravity CLI in the project's directory, including for
+    resumed threads and workers in separate checkouts. Lucas can check sign-in or
+    start Google sign-in explicitly. The provider probe verifies HTTP MCP and the
+    short Work entry from spec 15. Work requires observed editor and command refusals
+    in Default mode. Explore requires independent evidence for both in a read-only
+    candidate mode. A previous single-path approval cannot enable either.
+    Before sending a message into a running Gemini turn, verify that an instruction
+    receives a reply and returns its marker once. Otherwise use the queue.
+    Do not repeat a message whose delivery is uncertain.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.

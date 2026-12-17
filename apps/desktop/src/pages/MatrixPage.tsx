@@ -1,3 +1,4 @@
+import { GeminiAccount, type GeminiLogin } from "./GeminiAccount";
 import type { ProviderVersion } from "../contracts/ProviderVersion";
 import type { VersionAction } from "../contracts/VersionAction";
 import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
@@ -131,7 +132,7 @@ function Problems({ report }: { report: ProviderReport }) {
   }
   return (
     <ul className="flex flex-col gap-2 border-l-2 border-amber-500/60 pl-3" aria-label={`Problems for ${providerName(report.provider)}`}>
-      {report.status !== "ready" && report.statusDetail && problems.length === 0 && (
+      {report.status !== "ready" && report.statusDetail && (problems.length === 0 || report.status === "notSignedIn") && (
         <li className="text-sm">
           <span className="font-medium text-amber-950 dark:text-amber-200">{PROVIDER_LABEL[report.status]}</span>
           <span className="block font-mono text-xs text-muted-foreground">{report.statusDetail}</span>
@@ -176,7 +177,7 @@ function AllChecks({ report }: { report: ProviderReport }) {
 }
 
 /** Spec 65: everything about one provider in one group, with its own probe. */
-function Provider({ report, choice, probe, onProbe, onSave }: { report: ProviderReport; choice: MainAgentChoice | undefined; probe: ProbeRun; onProbe(): void; onSave(key: string, value: string): void }) {
+function Provider({ report, choice, probe, onProbe, onSave, onGeminiAccount }: { onGeminiAccount?: GeminiLogin; report: ProviderReport; choice: MainAgentChoice | undefined; probe: ProbeRun; onProbe(): void; onSave(key: string, value: string): void }) {
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
@@ -193,6 +194,9 @@ function Provider({ report, choice, probe, onProbe, onSave }: { report: Provider
             {mine ? "Probing…" : "Probe"}
           </Button>
         </header>
+        {report.provider === "gemini" && onGeminiAccount && (
+          <GeminiAccount run={onGeminiAccount} disabled={probe.running} agent={report.agent} />
+        )}
         {mine ? (
           <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
             {probe.lines.at(-1) ?? "Starting…"}
@@ -261,6 +265,7 @@ function AdapterVersions({ versions, busy, onChange }: {
 }
 
 interface Props {
+  onGeminiAccount?: GeminiLogin;
   versions?: ProviderVersion[];
   onVersion?(provider: string | null, action: VersionAction): void;
   loaded: Loaded;
@@ -292,7 +297,7 @@ function ProbeAll({ probe, onRunProbe }: { probe: ProbeRun; onRunProbe(provider:
   );
 }
 
-export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion }: Props) {
+export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount }: Props) {
   const adapters = onVersion && <AdapterVersions versions={versions} busy={probe.running} onChange={onVersion} />;
   if (loaded.state === "loading") return null;
   if (loaded.state === "error") {
@@ -305,10 +310,20 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     );
   }
   const { matrix } = loaded;
+  const setup = onGeminiAccount && !matrix?.providers.some((p) => p.provider === "gemini") && (
+    <Panel className="gap-3">
+      <header className="flex items-center justify-between">
+        <h3 className="font-heading font-semibold">Gemini</h3>
+        <Button size="sm" variant="outline" disabled={probe.running} onClick={() => onRunProbe("gemini")}>Probe Gemini</Button>
+      </header>
+      <GeminiAccount run={onGeminiAccount} disabled={probe.running} />
+    </Panel>
+  );
   if (!matrix || matrix.providers.length === 0) {
     return (
       <Page title="Providers">
         {adapters}
+        {setup}
         <Panel>
           <p className="text-sm text-muted-foreground">No probe yet.</p>
         </Panel>
@@ -318,9 +333,11 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   }
   return (
     <Page title="Providers" description={`Last probe ${matrix.date}`}>
+      {setup}
       {matrix.providers.map((report) => (
         <Provider
           key={report.provider}
+          onGeminiAccount={onGeminiAccount}
           report={report}
           choice={choices.find((choice) => choice.provider === report.provider)}
           probe={probe}

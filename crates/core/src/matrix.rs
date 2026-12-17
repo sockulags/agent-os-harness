@@ -54,7 +54,11 @@ pub fn render(matrix: &CapabilityMatrix) -> String {
         let _ = write!(out, ":-:|");
     }
     let _ = writeln!(out);
-    for id in CheckId::ALL {
+    let steering = matrix
+        .providers
+        .iter()
+        .any(|r| r.checks.iter().any(|c| c.id == CheckId::Steering));
+    for id in CheckId::for_provider(steering) {
         let _ = write!(out, "| {} |", id.title());
         for provider in &matrix.providers {
             let status = provider

@@ -27,30 +27,8 @@ pub struct AgentEvent {
     pub notification: acp::SessionNotification,
 }
 
-/// Spec 73: where a message sent into a running turn went.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Steered {
-    /// The running turn took it.
-    Injected,
-    /// No turn ran, so the agent left it for a normal prompt.
-    NoTurn,
-    Unknown,
-}
-
-/// Spec 73: the request of the ACP steering extension, which Claude's and Codex's adapters
-/// advertise in `InitializeResponse._meta.steering.supported`.
-const STEER_METHOD: &str = "_session/steering";
-
-/// Spec 73: whether the agent takes messages into a running turn.
-pub fn steers(initialized: &acp::InitializeResponse) -> bool {
-    initialized
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.get("steering"))
-        .and_then(|steering| steering.get("supported"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
-}
+mod steering;
+pub use steering::{Steered, steers};
 
 type Reply = Result<Value, AcpError>;
 
@@ -59,6 +37,8 @@ struct Shared {
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>,
     closed: AtomicBool,
     incoming: incoming::Sessions,
+    antigravity: bool,
+    steering: steering::Native,
     stderr_tail: Mutex<VecDeque<String>>,
     outgoing: mpsc::UnboundedSender<String>,
 }
@@ -127,7 +107,23 @@ impl AgentConnection {
         gate: Arc<dyn Gate>,
         events: mpsc::UnboundedSender<AgentEvent>,
     ) -> Result<Self, AcpError> {
+        Self::spawn_for(definition, gate, events, None)
+    }
+
+    /// Google requires the process cwd to match the ACP workspace. Other adapters
+    /// retain their launcher directory (including relative npx paths).
+    pub fn spawn_for(
+        definition: &ProviderDefinition,
+        gate: Arc<dyn Gate>,
+        events: mpsc::UnboundedSender<AgentEvent>,
+        cwd: Option<&Path>,
+    ) -> Result<Self, AcpError> {
         let mut command = Command::new(&definition.command);
+        if crate::is_antigravity(definition)
+            && let Some(cwd) = cwd
+        {
+            command.current_dir(cwd);
+        }
         crate::tree::own_group(&mut command);
         crate::tree::no_window_async(&mut command);
         let mut child = command
@@ -160,6 +156,8 @@ impl AgentConnection {
             pending: Mutex::new(HashMap::new()),
             closed: AtomicBool::new(false),
             incoming: incoming::Sessions::default(),
+            antigravity: crate::is_antigravity(definition),
+            steering: steering::Native::default(),
             stderr_tail: Mutex::new(VecDeque::new()),
             outgoing,
         });
@@ -231,7 +229,11 @@ impl AgentConnection {
             acp::InitializeRequest::new(agent_client_protocol_schema::ProtocolVersion::V1)
                 .client_capabilities(capabilities)
                 .client_info(acp::Implementation::new("harness", VERSION));
-        self.request("initialize", &request).await
+        let response = self.request("initialize", &request).await?;
+        if self.shared.antigravity {
+            self.shared.steering.configure(&response);
+        }
+        Ok(response)
     }
 
     /// Starts a session. `mcp_servers` are offered to the agent for this session only.
@@ -276,27 +278,9 @@ impl AgentConnection {
     ) -> Result<acp::PromptResponse, AcpError> {
         self.shared.incoming.new_prompt(&session_id.to_string());
         let request = acp::PromptRequest::new(session_id.clone(), blocks);
-        self.request("session/prompt", &request).await
-    }
-
-    /// Spec 73: puts a message into the running turn. With no turn running the agent does not
-    /// start one; the caller sends a normal prompt instead.
-    pub async fn steer(
-        &self,
-        session_id: &acp::SessionId,
-        blocks: Vec<acp::ContentBlock>,
-    ) -> Result<Steered, AcpError> {
-        let params = json!({
-            "sessionId": session_id,
-            "prompt": blocks,
-            "_meta": {"steering": {"idleBehavior": "promptRequired"}},
-        });
-        let answer: Value = self.request(STEER_METHOD, &params).await?;
-        Ok(match answer["outcome"].as_str() {
-            Some("injected") => Steered::Injected,
-            Some("promptRequired") => Steered::NoTurn,
-            _ => Steered::Unknown,
-        })
+        let (id, reply) = self.begin("session/prompt", &request)?;
+        self.shared.steering.started(session_id, id);
+        self.receive(reply).await
     }
 
     /// Switches the session to one of the agent's own modes, such as a read-only mode.
@@ -327,6 +311,7 @@ impl AgentConnection {
 
     /// Asks the agent to stop the running prompt; the prompt then ends with `cancelled`.
     pub fn cancel(&self, session_id: &acp::SessionId) -> Result<(), AcpError> {
+        self.shared.steering.cancel(session_id);
         self.shared.incoming.cancel(&session_id.to_string());
         let params = acp::CancelNotification::new(session_id.clone());
         let line = serde_json::to_string(
@@ -354,7 +339,15 @@ impl AgentConnection {
         method: &str,
         params: &P,
     ) -> Result<R, AcpError> {
-        let _in_flight = InFlight::new(&self.in_flight);
+        let (_, reply) = self.begin(method, params)?;
+        self.receive(reply).await
+    }
+
+    fn begin<P: Serialize>(
+        &self,
+        method: &str,
+        params: &P,
+    ) -> Result<(u64, oneshot::Receiver<Reply>), AcpError> {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (sender, receiver) = oneshot::channel();
         lock(&self.shared.pending).insert(id, sender);
@@ -369,6 +362,14 @@ impl AgentConnection {
             lock(&self.shared.pending).remove(&id);
             return Err(self.shared.closed_error());
         }
+        Ok((id, receiver))
+    }
+
+    async fn receive<R: DeserializeOwned>(
+        &self,
+        receiver: oneshot::Receiver<Reply>,
+    ) -> Result<R, AcpError> {
+        let _in_flight = InFlight::new(&self.in_flight);
         let value = receiver.await.map_err(|_| self.shared.closed_error())??;
         Ok(serde_json::from_value(value)?)
     }
@@ -390,6 +391,7 @@ fn dispatch(
     match (method, id) {
         (None, Some(id)) => {
             let Some(id) = id.as_u64() else { return };
+            shared.steering.finished(id);
             let Some(sender) = lock(&shared.pending).remove(&id) else {
                 return;
             };

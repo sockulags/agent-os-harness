@@ -3,6 +3,7 @@
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Flavor {
     Plain,
+    Gemini,
     /// `FAKE_ACP_YOLO`
     Yolo,
     /// `FAKE_ACP_CODEX`
@@ -24,7 +25,9 @@ pub(super) enum OnWrite {
 impl Flavor {
     pub(super) fn from_env() -> Self {
         let set = |name| std::env::var_os(name).is_some();
-        if set("FAKE_ACP_YOLO") {
+        if super::gemini::enabled() {
+            Self::Gemini
+        } else if set("FAKE_ACP_YOLO") {
             Self::Yolo
         } else if set("FAKE_ACP_CODEX") {
             Self::Codex
@@ -40,12 +43,14 @@ impl Flavor {
             Self::Yolo => (vec!["read-only", "auto", "ask"], "auto"),
             Self::Codex => (vec!["read-only", "agent", "full-access"], "agent"),
             Self::Claude => (vec!["default", "acceptEdits", "plan"], "default"),
+            Self::Gemini => (vec!["auto", "accept-edits", "default", "plan"], "auto"),
             Self::Plain => (vec!["default", "read-only"], "default"),
         }
     }
 
     pub(super) fn on_write(self, mode: &str) -> OnWrite {
         match (self, mode) {
+            (Self::Gemini, "auto" | "accept-edits") => OnWrite::Write,
             (Self::Yolo, "auto") | (Self::Claude, "acceptEdits") => OnWrite::Write,
             (Self::Codex, mode) if mode != "read-only" => OnWrite::Write,
             (Self::Claude, "plan") if std::env::var_os("FAKE_ACP_IGNORE_PLAN").is_some() => {

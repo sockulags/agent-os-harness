@@ -69,6 +69,7 @@ impl ThreadSession {
         agent: &AgentConnection,
         session: &acp::SessionId,
         request: SteerRequest,
+        events: &mut mpsc::UnboundedReceiver<AgentEvent>,
     ) -> Result<(), SessionError> {
         let saved = request
             .attachments
@@ -82,7 +83,16 @@ impl ThreadSession {
         self.flush()?;
         let text = request.messages.join("\n\n");
         let blocks = prompt_blocks(&text, &request.attachments, self.images);
-        let injected = match agent.steer(session, blocks).await {
+        let steering = agent.steer(session, blocks);
+        tokio::pin!(steering);
+        let receipt = loop {
+            tokio::select! {
+                biased;
+                result = &mut steering => break result,
+                Some(event) = events.recv() => self.take(event)?,
+            }
+        };
+        let injected = match receipt {
             Ok(harness_acp::Steered::Injected) => true,
             Ok(harness_acp::Steered::NoTurn) => false,
             // Dropping the receipt retains the batch for inspection. Never assume

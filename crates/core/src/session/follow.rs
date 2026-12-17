@@ -238,18 +238,21 @@ impl ThreadSession {
             tokio::select! {
                 biased;
                 Some(event) = events.recv() => if let Err(error) = self.take(event) { break Err(error); },
-                Some(request) = steering.recv() => if let Err(error) = self.steer_in(&agent, &session, request).await { break Err(error); },
                 response = &mut prompt => {
                     while let Ok(event) = events.try_recv() {
                         if let Err(error) = self.take(event) { break 'stream Err(error); }
                     }
                     break response.map_err(SessionError::from);
                 }
+                Some(request) = steering.recv() => if let Err(error) = self.steer_in(&agent, &session, request, &mut events).await { break Err(error); },
             }
         };
         self.events = Some(events);
         self.steering = Some(steering);
-        if self.exploring() && result.is_err() {
+        if (self.exploring() && result.is_err())
+            || (harness_acp::is_antigravity(&self.provider)
+                && matches!(&result, Err(SessionError::Gate(_))))
+        {
             self.stop_agent().await;
             lock(&self.thread).forget_session()?;
             self.mode_handover();

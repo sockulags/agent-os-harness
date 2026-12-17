@@ -18,6 +18,25 @@ use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
+async fn gemini_account(
+    threads: tauri::State<'_, std::sync::Arc<threads::Threads>>,
+    sign_in: bool,
+) -> Result<String, String> {
+    static ACCOUNT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _guard = ACCOUNT
+        .try_lock()
+        .map_err(|_| "A Gemini account check is already running.".to_owned())?;
+    let deps = threads.deps();
+    settings::check_provider(&deps.settings, "gemini")?;
+    let provider = deps
+        .providers
+        .iter()
+        .find(|def| def.id == "gemini")
+        .ok_or("Gemini is unavailable.")?;
+    harness_core::antigravity::account(provider, sign_in).await
+}
+
+#[tauri::command]
 fn app_version() -> &'static str {
     VERSION
 }
@@ -238,6 +257,7 @@ pub fn run() {
             #[cfg(windows)]
             choose_project,
             threads::probe_matrix,
+            gemini_account,
             threads::provider_versions,
             threads::sync_providers,
             theme_override,
