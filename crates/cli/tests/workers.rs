@@ -1,5 +1,3 @@
-//! U14 ground truth: the fake agent as main agent delegating to fake workers.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,6 +17,8 @@ mod providers;
 use providers::{fake, ready};
 #[path = "workers/reserve.rs"]
 mod reserve;
+#[path = "workers/skills.rs"]
+mod skills;
 
 const WORKER_RULES: &str = "# Worker rules\nNever push.";
 
@@ -110,6 +110,7 @@ impl World {
         )
         .unwrap();
         SessionDeps {
+            legacy_workflow: true,
             home,
             mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
             settings,
@@ -137,7 +138,6 @@ impl World {
     }
 }
 
-/// A main agent step that calls one of Harness's tools.
 fn call(tool: &str, arguments: Value) -> String {
     format!("Call the tool {tool} of the MCP server named harness with arguments {arguments}")
 }

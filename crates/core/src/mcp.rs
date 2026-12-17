@@ -1,8 +1,5 @@
 //! Harness's MCP server for agents: streamable HTTP on 127.0.0.1, inside the Harness process.
-//!
-//! Each agent session gets its own token, sent by the agent as `Authorization: Bearer <token>`.
-//! The token picks the session's tool handler, so one server serves every session and a request
-//! without a known token is refused. Answers are plain JSON; the server opens no event streams.
+//! Bearer tokens select a session handler. Unknown tokens are refused.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -56,6 +53,12 @@ pub type ToolFuture = Pin<Box<dyn Future<Output = ToolOutcome> + Send>>;
 /// Runs the tools for one agent session.
 pub trait ToolHandler: Send + Sync {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture;
+
+    fn allows(&self, name: &str) -> bool {
+        self.tools()
+            .as_array()
+            .is_some_and(|tools| tools.iter().any(|t| t["name"] == name))
+    }
 
     /// The tools this session lists and may call, with their input schemas.
     fn tools(&self) -> Value {
@@ -269,13 +272,7 @@ async fn handle(State(sessions): State<Sessions>, headers: HeaderMap, body: Byte
         "tools/list" => json!({"jsonrpc": "2.0", "id": id, "result": {"tools": handler.tools()}}),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
-            let listed = handler.tools();
-            let known = listed
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|tool| tool["name"] == name);
-            if !known {
+            if !handler.allows(name) {
                 rpc_error(id, -32602, &format!("no tool named `{name}`"))
             } else {
                 let arguments = params.get("arguments").cloned().unwrap_or(json!({}));

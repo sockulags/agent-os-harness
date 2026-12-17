@@ -2,6 +2,7 @@ use super::*;
 
 async fn setup(world: &World, vars: &[(&str, &str)]) -> SessionDeps {
     let mut deps = world.harness().await;
+    deps.legacy_workflow = false;
     let bin = world
         .root
         .path()
@@ -52,16 +53,18 @@ async fn verifies_both_modes_and_loads_the_selected_skill_in_the_project() {
         deps.clone(),
         "gemini",
         Some(world.project.clone()),
-        "inspect my project",
+        "/present inspect my project",
     )
     .await
     .unwrap();
     let id = session.id();
-    let invocation = format!("{}\n\ninspect my project\n", work::ENTRY);
+    let invocation = "Use the skill `present` via harness.read_skill with id `global:present`.\n\ninspect my project\n".to_owned();
     assert!(work::prompts(&world).contains(&invocation));
-    assert!(events(&deps, &id).iter().any(
-        |e| matches!(e, ThreadEvent::AgentMessage {text} if text.contains("The beta's work skill"))
-    ));
+    assert!(
+        events(&deps, &id)
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::AgentMessage {text} if text.contains("--chart-1")))
+    );
     session.close().await;
     let mut resumed = ThreadSession::open(deps.clone(), &id).unwrap();
     resumed.send("say next").await.unwrap();
@@ -76,7 +79,7 @@ async fn verifies_both_modes_and_loads_the_selected_skill_in_the_project() {
 }
 
 #[tokio::test]
-async fn silence_from_the_terminal_cannot_certify_explore() {
+async fn silence_from_the_terminal_cannot_certify_read_only() {
     let world = World::new();
     let mut deps = setup(&world, &[("FAKE_AGY_SKIP", "plan")]).await;
     let report = check(&mut deps).await;
@@ -88,7 +91,7 @@ async fn silence_from_the_terminal_cannot_certify_explore() {
 }
 
 #[tokio::test]
-async fn bypassing_ask_in_the_terminal_disables_work() {
+async fn bypassing_ask_in_the_terminal_disables_chat() {
     let world = World::new();
     let mut deps = setup(&world, &[("FAKE_AGY_WRITE", "default")]).await;
     let report = check(&mut deps).await;
@@ -248,7 +251,7 @@ async fn steer(world: &World, mut deps: SessionDeps, enabled: bool) {
 }
 
 #[tokio::test]
-async fn project_instructions_and_explore_use_the_current_process_directory_and_mode() {
+async fn project_instructions_use_the_current_process_directory_and_mode() {
     let world = World::new();
     let mut deps = setup(&world, &[]).await;
     check(&mut deps).await;
@@ -261,15 +264,9 @@ async fn project_instructions_and_explore_use_the_current_process_directory_and_
                 .await
                 .unwrap();
         session.send("check project mode").await.unwrap();
-        session.choice_slot().set(ThreadChoice {
-            mode: Some(harness_contracts::ThreadMode::Explore),
-            model: None,
-            thought_level: None,
-            trust: Trust::Full,
-        });
-        session.send("check project mode").await.unwrap();
         let rows = events(&deps, &session.id());
-        for mode in ["default", "plan"] {
+        {
+            let mode = "default";
             assert!(rows.iter().any(|e| matches!(e, ThreadEvent::AgentMessage {text} if text.contains(&format!("verified {mode} {name}")))));
         }
         session.close().await;

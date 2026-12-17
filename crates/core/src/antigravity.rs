@@ -8,7 +8,7 @@ use tokio::process::Command;
 
 pub const LOGIN_HINT: &str = "Sign in with Antigravity CLI using agy login (1.5.28+) or start agy interactively, then run Probe Gemini.";
 pub const INSTALL_HINT: &str = "Install Antigravity CLI 1.5.26 or newer, check agy --version and agy acp --help and restart Harness. On Windows check %LOCALAPPDATA%\\agy\\bin on PATH.";
-const UPDATE: &str = "Gemini needs HTTP MCP to load the work skill. Update Antigravity CLI to 1.5.26 or newer, then run Probe Gemini.";
+const UPDATE: &str = "Gemini needs HTTP MCP to use Harness tools. Update Antigravity CLI to 1.5.26 or newer, then run Probe Gemini.";
 
 fn version(text: &str) -> Option<(u32, u32, u32)> {
     let mut parts = text.trim().trim_start_matches('v').split(['.', '-', '+']);

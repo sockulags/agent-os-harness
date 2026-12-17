@@ -11,6 +11,7 @@ async fn a_small_update_does_not_transfer_old_turns_or_worker_transcripts() {
     let root = tempfile::tempdir().unwrap();
     let settings = Settings::default();
     let deps = SessionDeps {
+        legacy_workflow: false,
         home: root.path().into(),
         mcp: std::sync::Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
         settings,

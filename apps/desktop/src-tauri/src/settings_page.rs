@@ -1,9 +1,9 @@
 //! Spec 53: the settings page. Lucas's changes go through the same check and log as the main
 //! agent's, with Lucas as the author; open threads pick them up on their next turn.
 
-use harness_contracts::{AgentOsSource, SettingScope, SettingsPage};
+use harness_contracts::{SettingScope, SettingsPage, SkillChange, SkillInfo};
 use harness_core::settings_change::{ChangeRequest, SettingsFiles, typed_value};
-use harness_core::{agent_os, paths};
+use harness_core::{paths, skills::Catalog};
 
 fn files() -> Result<SettingsFiles, String> {
     paths::harness_home()
@@ -49,32 +49,37 @@ pub fn undo_setting_change(change: u64) -> Result<(), String> {
     files()?.undo(change, None).map(|_| ())
 }
 
-fn agent_os_settings() -> Result<(harness_contracts::AgentOsSettings, std::path::PathBuf), String> {
-    let home = paths::harness_home().ok_or("no home folder for Harness")?;
-    let settings = harness_core::settings::load_from(&home.join("settings.json"))?;
-    Ok((settings.agent_os, home))
+fn catalog(project: Option<String>, provider: String) -> Result<Catalog, String> {
+    let home = paths::harness_home().ok_or("No Harness home folder.")?;
+    Ok(Catalog::new(
+        &home,
+        project.as_deref().map(std::path::Path::new),
+        &provider,
+    ))
 }
 
-/// Spec 55: the agent-os source in use. Clones the repository on first use; never fetches.
 #[tauri::command]
-pub async fn agent_os_source() -> Result<AgentOsSource, String> {
-    let (settings, home) = agent_os_settings()?;
-    tauri::async_runtime::spawn_blocking(move || agent_os::source(&settings, &home))
+pub async fn skills(project: Option<String>, provider: String) -> Result<Vec<SkillInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || catalog(project, provider)?.list())
         .await
-        .map_err(|error| error.to_string())
+        .map_err(|e| e.to_string())?
 }
 
-/// Spec 55: fetches the newest commit of the chosen ref for threads that start from now on.
 #[tauri::command]
-pub async fn fetch_agent_os(use_main: bool) -> Result<AgentOsSource, String> {
-    let (settings, home) = agent_os_settings()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        if use_main {
-            agent_os::use_latest_main(&home)
-        } else {
-            agent_os::fetch(&settings, &home)
-        }
-    })
-    .await
-    .map_err(|error| error.to_string())?
+pub async fn read_skill(
+    project: Option<String>,
+    provider: String,
+    id: String,
+    version: Option<u32>,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || catalog(project, provider)?.inspect(&id, version))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn change_skill(change: SkillChange) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || catalog(None, String::new())?.change(change))
+        .await
+        .map_err(|e| e.to_string())?
 }

@@ -153,11 +153,18 @@ fn new_id(created_at: &str) -> String {
 fn read_meta(dir: &Path) -> Result<ThreadMeta, LedgerError> {
     let path = dir.join(META);
     let text = std::fs::read_to_string(&path).map_err(io(&path))?;
-    serde_json::from_str(&text).map_err(|error| LedgerError::Corrupt {
-        path,
-        line: 1,
-        message: error.to_string(),
-    })
+    let mut meta: ThreadMeta =
+        serde_json::from_str(&text).map_err(|error| LedgerError::Corrupt {
+            path,
+            line: 1,
+            message: error.to_string(),
+        })?;
+    if meta.mode == harness_contracts::ThreadMode::Explore {
+        meta.mode = harness_contracts::ThreadMode::Work;
+        meta.session_id = None;
+        meta.trust = harness_contracts::Trust::Ask;
+    }
+    Ok(meta)
 }
 
 fn write_meta(dir: &Path, meta: &ThreadMeta) -> Result<(), LedgerError> {

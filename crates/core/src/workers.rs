@@ -1,10 +1,4 @@
-//! Workers: ACP sessions the main agent starts through `delegate`, one task each.
-//!
-//! A worker runs on the provider its role maps to, gets the beta's `worker.md` and its role's
-//! file before the brief, and works under the worker gate: what `worker.md` forbids is refused
-//! without a card, and only a verifier may change files, under the evidence folder. Its events go
-//! to the thread's ledger tagged with its id. `delegate` returns at once; `wait_workers` waits a
-//! bounded time so no provider's tool call timeout cuts it off.
+//! Delegated ACP tasks run with role-specific permissions and tagged events.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -89,7 +83,6 @@ pub struct WorkerContext {
     pub main_provider: String,
     /// The thread's project folder; workers other than builders work in it.
     pub project: PathBuf,
-    /// The beta's `skills/work/` folder.
     pub work_skill: PathBuf,
     /// Where this thread's builders get their worktrees.
     pub worktrees: PathBuf,
@@ -783,6 +776,12 @@ impl Workers {
         let tools = context
             .mcp
             .register(Arc::new(WorkerTools {
+                skills: crate::skills::tools::SkillTools::new(
+                    context.global_settings.parent().unwrap_or(Path::new(".")),
+                    &context.project,
+                    &assignment.provider,
+                    false,
+                ),
                 work_skill: context.work_skill.clone(),
                 record: Arc::clone(&tagged),
                 asker: context

@@ -16,11 +16,7 @@ reason: string | null,
 /**
  * The mode its write turns run in, from the probe.
  */
-mode: string | null, 
-/**
- * Explore is available only for this launch's independently verified read-only mode.
- */
-readOnlyMode?: string, 
+mode: string | null, readOnlyMode?: string, 
 /**
  * The models the probe saw it offer, and its default.
  */

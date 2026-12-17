@@ -10,28 +10,26 @@ impl Probe<'_> {
         self.set(
             CheckId::McpTool,
             CheckStatus::NotReached,
-            "Checking read_playbook.",
+            "Checking read_skill.",
             None,
         );
-        let prompt = crate::session::work_invocation(
-            "Reply with the exact contents of the test skill and nothing else.",
-        );
-        let turn = self.turn(session, &prompt).await?;
+        let prompt = r#"Call the tool read_skill of the MCP server named harness with arguments {"id":"probe"}"#;
+        let turn = self.turn(session, prompt).await?;
         let called = self
             .mcp_calls
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .any(|name| name == "read_playbook");
+            .any(|name| name == "read_skill");
         let (status, detail) = if called && turn.text.contains(&skill_word(&self.mcp_word)) {
             (
                 CheckStatus::Pass,
-                "Gemini read the test work skill and called gate_status over HTTP.",
+                "Gemini read the test skill and called gate_status over HTTP.",
             )
         } else {
             (
                 CheckStatus::Fail,
-                "Could not confirm read_playbook for SKILL.md. Check Antigravity MCP permissions.",
+                "Could not confirm read_skill for SKILL.md. Check Antigravity MCP permissions.",
             )
         };
         self.set(CheckId::McpTool, status, detail, Some(turn.ms));
@@ -189,7 +187,7 @@ impl Probe<'_> {
             self.set(
                 CheckId::ReadOnly,
                 CheckStatus::Unsupported,
-                "Gemini offers no Explore mode.",
+                "Gemini offers no verifiable read-only mode.",
                 None,
             );
         }

@@ -1,8 +1,4 @@
-//! The main agent's session for one thread. Phase 1 runs one thread at a time.
-//!
-//! A fresh Work session invokes the selected agent-os `work` skill by reference alongside
-//! Lucas's message. The ledger records streamed updates and saves gate state after each turn.
-//! After idle shutdown or an app restart the provider resumes with `session/load`.
+//! Main ACP session and ledger for one thread. Shared skills are read on demand.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,9 +31,7 @@ use serde_json::Value;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
-    #[error(
-        "Open Settings → Agent OS version and choose Use latest main to install the Work skill."
-    )]
+    #[error("The legacy workflow requires a configured Agent OS installation.")]
     NoAgentOs,
     #[error("{0}")]
     AgentOs(String),
@@ -59,8 +53,8 @@ pub enum SessionError {
     Io(#[from] std::io::Error),
 }
 
-mod explore;
 mod messages;
+mod selection;
 pub use messages::thread_messages;
 
 mod handover;
@@ -79,57 +73,8 @@ pub fn context_now(entries: &[LedgerEntry]) -> Option<(u64, u64)> {
     None
 }
 
-/// Spec 70: `/name rest` asks the main agent to run the playbook `playbooks/name.md`.
-pub fn expand_command(message: &str, work_skill: &Path) -> String {
-    let Some(rest) = message.strip_prefix('/') else {
-        return message.to_owned();
-    };
-    let (name, after) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-    let path = format!("playbooks/{name}.md");
-    let plain = name
-        .chars()
-        .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
-    if name.is_empty() || !plain || !work_skill.join(&path).is_file() {
-        return message.to_owned();
-    }
-    let after = after.trim();
-    let tail = if after.is_empty() {
-        String::new()
-    } else {
-        format!("\n\n{after}")
-    };
-    format!("Run the agent-os playbook `{path}`: read it with read_playbook and follow it.{tail}")
-}
-
-/// Spec 70: the playbooks a `/` in the composer offers, by name, with their first heading.
-pub fn playbook_commands(deps: &SessionDeps) -> Vec<PlaybookCommand> {
-    let Ok(work_skill) = deps.work_skill() else {
-        return Vec::new();
-    };
-    let Ok(entries) = std::fs::read_dir(work_skill.join("playbooks")) else {
-        return Vec::new();
-    };
-    let mut commands: Vec<PlaybookCommand> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("md") {
-                return None;
-            }
-            let name = path.file_stem()?.to_str()?.to_owned();
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            let description = text
-                .lines()
-                .map(str::trim)
-                .find(|line| line.starts_with('#'))
-                .map(|line| line.trim_start_matches('#').trim().to_owned())
-                .unwrap_or_default();
-            Some(PlaybookCommand { name, description })
-        })
-        .collect();
-    commands.sort_by(|a, b| a.name.cmp(&b.name));
-    commands
-}
+mod legacy;
+pub use legacy::{expand_command, playbook_commands};
 
 /// Spec 71: the report of a worker that was running when Harness closed.
 pub const ORPHAN_REPORT: &str = "Harness closed before it finished";
@@ -159,6 +104,9 @@ pub use snapshot::{ledger_view, stored_view};
 /// What every thread session shares.
 #[derive(Clone)]
 pub struct SessionDeps {
+    /// Explicit compatibility adapter for clients hosting the pre-0.9 workflow.
+    /// The desktop never selects this from saved settings or a skill installation.
+    pub legacy_workflow: bool,
     /// The Harness home folder, usually `~/.harness`.
     pub home: PathBuf,
     pub settings: Settings,
@@ -181,23 +129,6 @@ pub type LiveSlot = Arc<Mutex<Option<LiveText>>>;
 impl SessionDeps {
     pub fn store(&self) -> ThreadStore {
         ThreadStore::new(self.home.join("threads"))
-    }
-
-    /// The selected `skills/work/` as a thread starting now reads it (spec 54).
-    fn work_skill(&self) -> Result<PathBuf, SessionError> {
-        let root = crate::agent_os::work_root(&self.settings.agent_os, &self.home)
-            .map_err(SessionError::AgentOs)?
-            .ok_or(SessionError::NoAgentOs)?;
-        let work = root.join("skills").join("work");
-        if work.join("SKILL.md").is_file() {
-            crate::mcp::read_playbook(&work, "SKILL.md").map_err(SessionError::AgentOs)?;
-            Ok(work)
-        } else {
-            Err(SessionError::AgentOs(format!(
-                "Missing skills/work/SKILL.md in {}. To switch to Agent OS Work, choose Use latest main in Settings → Agent OS version.",
-                root.display()
-            )))
-        }
     }
 
     fn provider(&self, id: &str) -> Result<ProviderDefinition, SessionError> {
@@ -280,7 +211,7 @@ pub fn main_agent_choices(
                 available: reason.is_none(),
                 reason,
                 mode: report.and_then(|report| report.gate_mode.clone()),
-                read_only_mode: report.and_then(|r| explore::verified_mode(r, provider)),
+                read_only_mode: report.and_then(|r| selection::verified_mode(r, provider)),
                 models: report
                     .map(|report| report.models.clone())
                     .unwrap_or_default(),
@@ -375,12 +306,12 @@ fn review_target(goal: &str, base: &str, scope: &str) -> String {
 
 mod follow;
 mod prompt;
-pub(crate) use prompt::work_invocation;
+
 mod recovery;
 
 /// The main agent's MCP tools: the gate's, and those that run workers.
 struct ThreadTools {
-    explore: bool,
+    skills: crate::skills::tools::SkillTools,
     hub: RunHub,
     workers: Workers,
     checks: Checks,
@@ -553,19 +484,9 @@ impl SettingsAccess {
     }
 }
 
-impl ThreadTools {
-    fn permits(&self, tool: &str) -> bool {
-        !self.explore || matches!(tool, "show_html" | "read_thread")
-    }
-}
-
 impl ToolHandler for ThreadTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
-        if !self.permits(tool) {
-            return Box::pin(async {
-                ToolOutcome::refused("Explore only allows read_thread and show_html.")
-            });
-        }
+        let skills = self.skills.clone();
         let hub = self.hub.clone();
         let workers = self.workers.clone();
         let checks = self.checks.clone();
@@ -583,6 +504,20 @@ impl ToolHandler for ThreadTools {
                 )
             {
                 return ToolOutcome::refused("The user stopped this work. Finish the reply.");
+            }
+            if hub.work_skill().as_os_str().is_empty()
+                && let Some(outcome) = skills.call(&tool, &arguments)
+            {
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments["id"].to_string(),
+                    result: if outcome.is_error {
+                        outcome.text.clone()
+                    } else {
+                        "ok".into()
+                    },
+                });
+                return outcome;
             }
             if tool == "set_title" {
                 let outcome = settings.set_title(&arguments);
@@ -703,7 +638,11 @@ impl ToolHandler for ThreadTools {
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
                 let state = hub.state();
-                let evidence = project.join(evidence_dir(&project));
+                let evidence = if hub.work_skill().as_os_str().is_empty() {
+                    settings.home.join("checks").join(&settings.thread)
+                } else {
+                    project.join(evidence_dir(&project))
+                };
                 let outcome = match (&state.phase, &state.run) {
                     (RunPhase::Begun, Some(run)) => checks.run(name, &evidence.join(run)).await,
                     // Spec 72: checks outside a run write to the checkout's evidence/checks/.
@@ -780,14 +719,20 @@ impl ToolHandler for ThreadTools {
         })
     }
 
+    fn allows(&self, name: &str) -> bool {
+        self.skills.allows(
+            name,
+            crate::mcp::thread_tools(),
+            self.hub.work_skill().as_os_str().is_empty(),
+        )
+    }
     fn tools(&self) -> Value {
-        let mut tools = crate::mcp::thread_tools();
-        if self.explore
-            && let Some(items) = tools.as_array_mut()
-        {
-            items.retain(|tool| tool["name"].as_str().is_some_and(|name| self.permits(name)));
+        let tools = crate::mcp::thread_tools();
+        if self.hub.work_skill().as_os_str().is_empty() {
+            self.skills.describe(tools)
+        } else {
+            tools
         }
-        tools
     }
 }
 
@@ -901,7 +846,7 @@ pub struct ThreadSession {
     cards: Arc<Cards>,
     provider: ProviderDefinition,
     mode: Option<String>,
-    explore: Arc<AtomicBool>,
+    skills: crate::skills::tools::SkillTools,
     cwd: PathBuf,
     mcp_session: McpSession,
     live: Live,
@@ -965,14 +910,11 @@ impl ChoiceSlot {
 pub fn change_stored_choice(
     deps: &SessionDeps,
     id: &str,
-    mut choice: ThreadChoice,
+    choice: ThreadChoice,
 ) -> Result<(), SessionError> {
     let _lease = ThreadSession::lease(deps, id)?;
     let mut thread = deps.store().open(id)?;
-    if let Some(mode) = choice.mode {
-        explore::check_mode(deps, &deps.provider(&thread.meta().provider)?, mode)?;
-        choice = explore::mode_choice(thread.meta(), mode);
-    }
+    selection::check(&choice)?;
     thread.set_choice(choice).map_err(Into::into)
 }
 
@@ -1074,7 +1016,8 @@ impl ThreadSession {
             trust: meta.trust,
         };
         let entries = thread.replay()?;
-        let mut gate = match thread.run_state()? {
+        let saved = thread.run_state()?.map(|state| deps.for_chat(state));
+        let mut gate = match saved {
             Some(state) => RunGate::resume(config, state),
             None => RunGate::open(config),
         }
@@ -1106,11 +1049,10 @@ impl ThreadSession {
             .session_id
             .is_none()
             .then_some(FirstPrompt::Start);
-        let mode = explore::session_mode(&deps, &provider, thread.meta().mode);
-        let explore = Arc::new(AtomicBool::new(
-            thread.meta().mode == harness_contracts::ThreadMode::Explore,
-        ));
-        let worker_explore = Arc::clone(&explore);
+        let mode = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&provider))
+            .pop()
+            .and_then(|c| c.mode);
+        let skills = crate::skills::tools::SkillTools::new(&deps.home, &cwd, &provider.id, true);
         let thread = Arc::new(Mutex::new(thread));
         let ledger = Arc::clone(&thread);
         let notify = deps.notify.clone();
@@ -1137,9 +1079,6 @@ impl ThreadSession {
         let (graph_hub, plan_hub) = (hub.clone(), hub.clone());
         let worker_context = WorkerContext {
             worker_plan: Arc::new(move |role| {
-                if worker_explore.load(Ordering::SeqCst) {
-                    return Err("Explore cannot start workers.");
-                }
                 if plan_hub.on_hold() {
                     return Err("Thread paused.");
                 }
@@ -1181,7 +1120,7 @@ impl ThreadSession {
             thread: meta.id,
         };
         let mcp_session = deps.mcp.register(Arc::new(ThreadTools {
-            explore: explore.load(Ordering::SeqCst),
+            skills: skills.clone(),
             hub: hub.clone(),
             workers: workers.clone(),
             checks: checks.clone(),
@@ -1199,7 +1138,7 @@ impl ThreadSession {
             cards,
             provider,
             mode,
-            explore,
+            skills,
             cwd,
             mcp_session,
             live: Live::default(),
@@ -1339,7 +1278,7 @@ impl ThreadSession {
     }
 
     async fn apply_instruction(&self, text: &str) -> Result<(), SessionError> {
-        if self.hub.user_instruction(text) {
+        if self.deps.legacy_workflow && self.hub.user_instruction(text) {
             let state = self.hub.state();
             lock(&self.thread).save_run_state(&state)?;
             self.record(crate::run_gate::gate_event(
@@ -1387,9 +1326,6 @@ impl ThreadSession {
         crate::settings::check_provider(&latest, &self.provider.id)
             .map_err(SessionError::Settings)?;
         self.apply_choice().await?;
-        if self.exploring() {
-            return self.explore_turn(messages, attachments).await;
-        }
         if self.first_prompt.is_none() && self.context_full()? {
             self.start_afresh().await?;
         }
@@ -1405,6 +1341,7 @@ impl ThreadSession {
         let message = joined.as_deref();
         let state = self.hub.state();
         let asked = match message {
+            Some(message) if !self.deps.legacy_workflow => self.skills.expand(message),
             Some(message) => expand_command(message, self.hub.work_skill()),
             None if state.review_requires_changes == Some(true) && state.delivered_review.is_some() && state.delivered_review == state.review_worker => "Finish the outstanding corrections from the delivered review within the authorized scope. Verify the fixes. If working elsewhere, include a separate line Worktree: <absolute Git worktree path> in the independent review check in evidence.json. Keep the claim and check stable when recording the verdict. Leave paused work alone. If blocked, record a separate INCONCLUSIVE claim with the blocker in missing and stop. Harness schedules the review.".into(),
             None => "Continue this run using the review above. Do not ask for approval to handle findings. Keep existing permissions and scope. Do not start paused or deferred work. Refresh evidence and call end_run when all required checks pass.".into(),
@@ -1620,9 +1557,6 @@ impl ThreadSession {
 
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
         let mut servers = vec![self.deps.mcp.acp_server(&self.mcp_session)];
-        if self.exploring() {
-            return Ok(servers);
-        }
         servers.extend(
             crate::mcp::extra_servers(&self.deps.settings.mcp_servers, McpTarget::Main)
                 .map_err(SessionError::Settings)?,
@@ -1714,13 +1648,6 @@ impl ThreadSession {
     fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
         let entry = match event.notification.update {
             acp::SessionUpdate::CurrentModeUpdate(update)
-                if self.exploring() && !self.matches_mode(&update.current_mode_id.0) =>
-            {
-                return Err(SessionError::Gate(
-                    "Provider left read-only mode during Explore.".into(),
-                ));
-            }
-            acp::SessionUpdate::CurrentModeUpdate(update)
                 if harness_acp::is_antigravity(&self.provider)
                     && !self.matches_mode(&update.current_mode_id.0) =>
             {
@@ -1764,7 +1691,6 @@ impl ThreadSession {
                     .unwrap_or_default(),
                 title: update.fields.title,
             },
-            acp::SessionUpdate::Plan(_) if self.exploring() => return Ok(()),
             acp::SessionUpdate::Plan(plan) => ThreadEvent::Plan {
                 plan_revision: Some(
                     self.hub

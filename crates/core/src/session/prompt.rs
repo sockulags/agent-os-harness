@@ -28,10 +28,13 @@ impl ThreadSession {
             Some(context) => Cow::Owned(format!("{context}\n\n{text}")),
             None => Cow::Borrowed(text),
         };
-        if !fresh || self.exploring() {
+        if !fresh {
             return message;
         }
         self.first_prompt = None;
+        if !self.deps.legacy_workflow {
+            return message;
+        }
         // The MCP server serves this session's selected checkout across all ACP providers.
         Cow::Owned(work_invocation(&message))
     }

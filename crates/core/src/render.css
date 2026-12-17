@@ -19,6 +19,7 @@
   img, video, canvas, svg { max-width: 100% }
   img, video, svg[viewBox]:not([height]) { height: auto }
   svg { font-family: inherit }
+  svg text:not([fill]):not([fill] *) { fill: currentColor }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
   th, td { padding: .6em .8em; text-align: start; border-bottom: 1px solid var(--border) }
   th { background: var(--muted); font-weight: 600 }

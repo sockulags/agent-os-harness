@@ -12,8 +12,6 @@ import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
-import { ModePicker } from "./ModePicker";
-import type { ThreadMode } from "../contracts/ThreadMode";
 import type { Trust } from "../contracts/Trust";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
@@ -32,6 +30,9 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
+  skills?: {name:string;description:string}[];
+  onScope?(project:string|null,provider:string): void;
+
   restore?: boolean;
   mediaSrc?(path: string): string;
   choices: MainAgentChoice[];
@@ -49,7 +50,7 @@ interface Props {
 }
 
 const TRUST: { value: Trust; label: string; note: string }[] = [
-  { value: "ask", label: "Ask me", note: "follows every Agent OS step, shows its plan first, and every change and command waits for your yes" },
+  { value: "ask", label: "Ask me", note: "asks before each change or command" },
   { value: "standard", label: "Auto", note: "runs on its own; only merge, deploy, force-push, deleting data or messages wait for your yes" },
   { value: "full", label: "Full", note: "nothing waits" },
 ];
@@ -76,7 +77,7 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -101,19 +102,22 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
-  const [mode, setMode] = useState<ThreadMode>(saved?.mode ?? "work");
-  const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
+  const [trust, setTrust] = useState<Trust | null>(saved?.mode === "explore" ? "ask" : saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
+  useEffect(()=>onScope?.(path || null, chosen ?? ""),[path,chosen,onScope]);
+  const suggestions = /^\/[\w:-]*$/.test(message) ? skills.filter(skill=>skill.name.toLowerCase().startsWith(message.slice(1).toLowerCase())) : [];
+  const [picked,setPicked]=useState(0);
+  const selectSkill=(name:string)=>{setMessage(`/${name} `); setPicked(0);composer.current?.focus();};
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const level = trust ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
-    if (restore) saveNew({ mode, trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
-  }, [restore, mode, message, project, provider, models, pending, level]);
+    if (restore) saveNew({ trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
+  }, [restore, message, project, provider, models, pending, level]);
   useEffect(() => {
     if (restore) return onNewCleared(() => {
       setMessage("");
@@ -153,9 +157,8 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
     previews.current.delete(item.preview);
     setPending((items) => items.filter((entry) => entry.file.path !== path));
   };
-  const supported = choice?.available === true && Boolean(choice.readOnlyMode);
   const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
-  const ready = !missingModel && (mode === "work" || supported) && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
+  const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const night = useNightBrief(message, (text) => {
@@ -165,7 +168,6 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
         // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
         thoughtLevel: null,
         trust: level,
-        ...(mode === "explore" ? { mode } : {}),
       }, pending.map(({ file }) => file));
   });
   const start = () => { if (ready) night.submit(); };
@@ -208,6 +210,11 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
+          {suggestions.length>0 && <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-44 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 shadow-lg">
+            {suggestions.map((skill,i)=><button type="button" key={skill.name} role="option" aria-selected={i===picked%suggestions.length}
+              className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-foreground/5 aria-selected:bg-foreground/10" onMouseDown={e=>e.preventDefault()} onClick={()=>selectSkill(skill.name)}>
+                <span className="font-mono">/{skill.name}</span><span className="truncate text-muted-foreground">{skill.description}</span>
+            </button>)}</div>}
           <NightOptions text={message} update={setMessage} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
@@ -225,6 +232,12 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
+              if (!event.nativeEvent.isComposing && suggestions.length && !event.shiftKey && ["ArrowUp","ArrowDown","Enter","Tab"].includes(event.key)) {
+                event.preventDefault();
+                if (event.key.startsWith("Arrow")) setPicked((picked+suggestions.length+(event.key==="ArrowUp"?-1:1))%suggestions.length);
+                else selectSkill(suggestions[picked%suggestions.length]!.name);
+                return;
+              }
               // As in a thread: Enter starts, Shift+Enter is a new line.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -268,8 +281,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
               </DropdownMenu>
             )}
             <Reasoning choice={choice} />
-            <ModePicker mode={mode} supported={supported} onChange={setMode} />
-            {mode === "work" && <DropdownMenu>
+            <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}
                 <IconChevronDown data-icon="inline-end" />
@@ -289,7 +301,7 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
                   </DropdownMenuRadioGroup>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
-            </DropdownMenu>}
+            </DropdownMenu>
             <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
             <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-xl" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
@@ -313,9 +325,6 @@ export function NewThreadPage({ restore, mediaSrc, choices, projectChoices, prep
                 Use provider default
               </Button>
             </p>}
-            {choice?.available && mode === "explore" && !supported && (
-              <p>Explore needs a verified read-only mode. Choose another provider or switch to Work to allow changes.</p>
-            )}
           </div>
         )}
         {choice && !choice.available && (

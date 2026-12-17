@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import { AgentOsVersion, repositoryLabel } from "./AgentOsVersion";
-import type { useAgentOs } from "./useAgentOs";
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
 import type { LoggedChange } from "../contracts/LoggedChange";
 import type { SettingValue } from "../contracts/SettingValue";
@@ -22,7 +20,6 @@ interface Props {
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
   onUndo(change: number): void;
-  agentOs: ReturnType<typeof useAgentOs>;
 }
 
 /** Keys other sections own: the pickers live on Providers, the content source has its own group. */
@@ -37,6 +34,16 @@ function label(key: string): string {
 function shown(json: string | null): string {
   if (json === null) return "unset";
   return json.startsWith('"') ? (JSON.parse(json) as string) : json;
+}
+
+// Do not display credentials or query strings from a configured Git remote.
+function repositoryLabel(repo: string | null) {
+  if (!repo) return "Git repository";
+  try {
+    const url = new URL(repo);
+    if (url.host) return (url.host === "github.com" ? "" : url.host + "/") + url.pathname.replace(/^\//, "").replace(/\.git$/, "");
+  } catch { /* local path or SSH shorthand */ }
+  return repo.split("@").pop()?.split(/[?#]/)[0] || "Git repository";
 }
 
 function historyValue(key: string, value: string | null) {
@@ -118,7 +125,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo, agentOs }: Props) {
+export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -152,8 +159,6 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
           {updateError && <ErrorText>{updateError}</ErrorText>}
         </Panel>
       </section>
-      <AgentOsVersion agentOs={agentOs} onUse={(ref) =>
-        onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page")} />
       {error && <ErrorText>{error}</ErrorText>}
       {sections.map((section) => (
         <section key={section} aria-label={settingWords(section)}>

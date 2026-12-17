@@ -25,7 +25,7 @@ impl ThreadSession {
     }
 
     /// Spec 70: the thread goes on with another provider as its main agent. It starts a new
-    /// session with the work skill and the latest messages.
+    /// session with the latest messages.
     pub fn switch_main_agent(
         deps: SessionDeps,
         id: &str,
@@ -45,7 +45,6 @@ impl ThreadSession {
         let lease = Self::lease(&deps, id)?;
         let store = deps.store();
         let meta = store.meta(id)?;
-        explore::check_mode(&deps, &definition, meta.mode)?;
         if let Some(project) = &meta.project {
             let scoped = crate::settings::for_project(&deps.settings, Path::new(project))
                 .map_err(SessionError::Settings)?;
@@ -271,25 +270,8 @@ impl ThreadSession {
                 (created.session_id, created.modes, created.config_options)
             }
         };
-        crate::antigravity::mode(
-            &self.provider,
-            modes.as_ref(),
-            self.mode.as_deref(),
-            self.exploring(),
-        )
-        .map_err(SessionError::Gate)?;
-        if self.exploring()
-            && !modes.as_ref().is_some_and(|m| {
-                m.available_modes
-                    .iter()
-                    .any(|mode| self.matches_mode(&mode.id.0))
-            })
-        {
-            agent.stop().await;
-            return Err(SessionError::Gate(
-                "Provider does not offer read-only mode. No prompt sent.".into(),
-            ));
-        }
+        crate::antigravity::mode(&self.provider, modes.as_ref(), self.mode.as_deref(), false)
+            .map_err(SessionError::Gate)?;
         let current = modes.map(|modes| modes.current_mode_id);
         let (model, thought_level) = {
             let thread = lock(&self.thread);
@@ -326,8 +308,7 @@ impl ThreadSession {
             .await;
         }
         if let Some(mode) = &self.mode
-            && (self.exploring()
-                || harness_acp::is_antigravity(&self.provider)
+            && (harness_acp::is_antigravity(&self.provider)
                 || current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str()))
             && let Err(error) = agent.set_mode(&session, mode).await
         {

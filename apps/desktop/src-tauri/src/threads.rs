@@ -226,6 +226,7 @@ impl Threads {
         let install_providers = versions.installation_targets(&targets);
         let threads = Arc::new(Self::new(
             SessionDeps {
+                legacy_workflow: false,
                 providers,
                 home,
                 settings,
@@ -1060,12 +1061,6 @@ pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), 
     session::undo_setting(&threads.deps(), &id, change, hub.as_ref())
         .map(|_| ())
         .map_err(|error| error.to_string())
-}
-
-/// Spec 70: the playbooks the composer offers after `/`.
-#[tauri::command]
-pub fn playbook_commands(threads: Shared<'_>) -> Vec<harness_contracts::PlaybookCommand> {
-    session::playbook_commands(&threads.deps())
 }
 
 /// Spec 70: a new thread with the same project, main agent, picks and first message.

@@ -2,6 +2,7 @@ use super::*;
 
 /// A worker's MCP tools.
 pub(super) struct WorkerTools {
+    pub(super) skills: crate::skills::tools::SkillTools,
     pub(super) work_skill: PathBuf,
     pub(super) record: Tagged,
     /// None when Lucas turned worker questions off.
@@ -14,6 +15,11 @@ const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice yo
 
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
+        if self.work_skill.as_os_str().is_empty()
+            && let Some(result) = self.skills.call(tool, &arguments)
+        {
+            return Box::pin(async move { result });
+        }
         let outcome = match tool {
             "read_playbook" => {
                 let path = arguments["path"].as_str().unwrap_or_default();
@@ -65,7 +71,18 @@ impl ToolHandler for WorkerTools {
         Box::pin(async move { outcome })
     }
 
+    fn allows(&self, name: &str) -> bool {
+        self.skills.allows(
+            name,
+            mcp::worker_tools(),
+            self.work_skill.as_os_str().is_empty(),
+        )
+    }
     fn tools(&self) -> Value {
-        mcp::worker_tools()
+        if self.work_skill.as_os_str().is_empty() {
+            self.skills.describe(mcp::worker_tools())
+        } else {
+            mcp::worker_tools()
+        }
     }
 }

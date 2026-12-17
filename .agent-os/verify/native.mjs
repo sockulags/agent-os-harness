@@ -10,8 +10,6 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(join(process.env.APPDATA, "npm/node_modules/agent-video/package.json"));
 const { chromium } = require("playwright");
 const bin = name => join(root, "target/debug", name + ".exe");
-const beta = process.env.AGENT_OS_BETA ?? join(process.env.USERPROFILE, ".codex/plugins/cache/agent-os-beta-local/agent-os-beta/0.0.1");
-await readFile(join(beta, "skills/work/SKILL.md"));
 const output = resolve(process.argv[2] ?? "target/evidence");
 await mkdir(output, { recursive: true });
 const dir = await mkdtemp(join(output, "native-"));
@@ -27,7 +25,7 @@ const definitions = ["claude", "codex", "gemini"].map(id => ({
 for (const { id } of definitions) await mkdir(join(dir, id));
 const file = join(home, "providers.json");
 await writeFile(file, JSON.stringify(definitions));
-await writeFile(join(home, "settings.json"), JSON.stringify({ agentOs: { path: beta }, updates: { endpoint: "" } }));
+await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
 const probe = spawnSync(bin("harness"), ["probe", ...definitions.map(d => d.id),
   "--providers", file, "--out", join(dir, "probe.md")], {
   env, cwd: dir, windowsHide: true, timeout: 120000, encoding: "utf8",

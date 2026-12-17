@@ -16,31 +16,8 @@ use tokio::time::timeout;
 
 use crate::mcp::{McpServer, McpSession, ToolFuture, ToolHandler, ToolOutcome};
 
-/// The probe's MCP tools: `gate_status` answers with a word only this probe knows.
-struct ProbeTools {
-    word: String,
-    calls: Arc<Mutex<Vec<String>>>,
-}
-
-impl ToolHandler for ProbeTools {
-    fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
-        self.calls
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(tool.to_owned());
-        let outcome = if tool == "gate_status" {
-            ToolOutcome::ok(self.word.clone())
-        } else if tool == "read_playbook" && arguments["path"] == "SKILL.md" {
-            ToolOutcome::ok(gemini::skill_word(&self.word))
-        } else {
-            ToolOutcome::refused(
-                "the probe only answers gate_status and read_playbook for SKILL.md",
-            )
-        };
-        Box::pin(async move { outcome })
-    }
-}
-
+mod tools;
+use tools::ProbeTools;
 mod gate;
 mod gemini;
 use gate::{Policy, ProbeGate};

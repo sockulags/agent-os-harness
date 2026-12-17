@@ -1,9 +1,4 @@
-//! The agent-os beta's run rules, enforced on what Harness sees over ACP and MCP.
-//!
-//! The beta enforces them with `gate.mjs` as a host hook. Harness has no host hook: it sees the
-//! agent's permission requests and file writes as the ACP client, and gate commands arrive as MCP
-//! tool calls. The wording of refusals follows the beta, with its shell commands replaced by the
-//! tools that stand for them. Phase 1 has one working tree: the thread's project folder.
+//! ACP permissions, plan approval and compatibility with recorded workflow state.
 
 use std::future::Future;
 use std::path::{Component, Path, PathBuf};
@@ -507,9 +502,8 @@ impl RunGate {
         plan.pending
     }
 
-    /// Ask me adds plan, orchestration and approval rules. Quality applies at every trust level.
     pub fn run_rules(&self) -> bool {
-        self.config.trust == Trust::Ask
+        !self.config.work_skill.as_os_str().is_empty() && self.config.trust == Trust::Ask
     }
 
     /// Spec 72: the agent is told to end its turn and wait for Lucas's answer.
@@ -596,8 +590,14 @@ impl RunGate {
         missing
     }
 
-    /// Spec 19: a file edit, delete or move, by permission request or client write.
     pub fn check_change(&mut self, paths: &[PathBuf], subject: &str) -> Outcome {
+        if self.config.work_skill.as_os_str().is_empty() {
+            return Outcome {
+                allowed: true,
+                events: vec![],
+                message: "Project permissions apply.".into(),
+            };
+        }
         let places: Vec<Place> = paths.iter().map(|path| self.place(path)).collect();
         let decide = |allowed: bool, reason: String| Outcome {
             events: vec![gate_event(
@@ -1225,7 +1225,7 @@ impl RunHub {
         let gate = self.0.lock();
         if closing(&gate.state) {
             PlanApproval::Closed
-        } else if !gate.run_rules() || !gate.config.settings.plan_first {
+        } else if gate.trust() != Trust::Ask || !gate.config.settings.plan_first {
             PlanApproval::NotRequired
         } else if gate.state.plan_approved {
             PlanApproval::Approved(gate.state.plan_revision)

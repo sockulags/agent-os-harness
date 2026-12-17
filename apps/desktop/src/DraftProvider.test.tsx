@@ -12,7 +12,6 @@ afterEach(() => {
 it.each([
   ["gemini", "", "work", /Gemini is no longer available/, "Use Claude"],
   ["claude", "retired", "work", /retired is no longer offered/, "Use provider default"],
-  ["claude", "", "explore", /Explore needs a verified read-only mode/, "Work"],
 ] as const)("recovers a saved %s %s %s choice without silently changing it", async (provider, model, mode, reason, action) => {
   saveNew({ provider, message: "Behåll mitt uppdrag", files: [], models: { [provider]: model }, mode, trust: "ask", project: null });
   const calls = api();

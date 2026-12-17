@@ -240,6 +240,7 @@ mod tests {
             cpu_time_ms: None,
         };
         let deps = session::SessionDeps {
+            legacy_workflow: false,
             home,
             mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
             settings,

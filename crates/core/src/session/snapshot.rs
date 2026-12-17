@@ -15,7 +15,7 @@ pub fn ledger_view(
     let (state, running) = match live {
         Some((hub, running)) => (hub.state(), running),
         None => {
-            let mut state = store.run_state(id)?.unwrap_or_default();
+            let mut state = deps.for_chat(store.run_state(id)?.unwrap_or_default());
             RunGate::replay_plan(&mut state, &entries);
             (state, false)
         }
@@ -33,4 +33,25 @@ pub fn ledger_view(
     );
     view.follow_up = deps.settings.threads.follow_up;
     Ok(view)
+}
+
+impl SessionDeps {
+    // Preserve historical records and pause requests. Old workflow blockers must not
+    // restart review or stop a new conversation, even before its first new message.
+    pub(super) fn for_chat(&self, state: RunState) -> RunState {
+        if self.legacy_workflow
+            || state.phase == RunPhase::Ended
+            || (state.run.is_none()
+                && state.quality_issue.is_none()
+                && state.blocked.is_none()
+                && !crate::run_gate::closing(&state))
+        {
+            return state;
+        }
+        RunState {
+            plan_revision: state.plan_revision,
+            user_paused: state.user_paused,
+            ..Default::default()
+        }
+    }
 }

@@ -38,16 +38,8 @@ impl Controls {
     }
 
     pub(super) async fn apply_picker(&self, choice: ThreadChoice) -> Result<(), String> {
-        if let Some(mode) = choice.mode {
-            let mut slot = self
-                .session
-                .try_lock()
-                .map_err(|_| "Wait for the current turn to finish.")?;
-            let session = slot.as_mut().ok_or("Thread is closing.")?;
-            return session
-                .apply_mode(mode)
-                .await
-                .map_err(|error| error.to_string());
+        if choice.mode == Some(harness_contracts::ThreadMode::Explore) {
+            return Err("Conversation modes have been retired.".into());
         }
         self.choice.set(choice);
         // When no turn holds the session, the choice is saved now; otherwise the next turn takes it.

@@ -8,6 +8,17 @@ pub(super) fn worker_prompt(
     brief: &str,
     asks: bool,
 ) -> Result<String, String> {
+    if work_skill.as_os_str().is_empty() {
+        let review = if role == Role::Reviewer {
+            " Explain findings by severity and end with APPROVED, CHANGES_REQUESTED or INCONCLUSIVE."
+        } else {
+            ""
+        };
+        return Ok(format!(
+            "You are a {} worker. Stay within this brief and report the result to the main agent. {NEVER}{review}\n\n{brief}",
+            role.name()
+        ));
+    }
     let read = |relative: &str| {
         mcp::read_playbook(work_skill, relative)
             .map_err(|reason| format!("cannot brief a {}: {reason}", role.name()))

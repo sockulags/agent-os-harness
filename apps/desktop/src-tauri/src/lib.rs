@@ -172,7 +172,7 @@ fn main_window(
     material: WindowMaterial,
 ) -> tauri::Result<()> {
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-        .title("Agent OS")
+        .title("Harness")
         .inner_size(1100.0, 760.0)
         .min_inner_size(640.0, 480.0)
         // Spec 68: files dropped on the composer reach the page as a drop, not as a window event.
@@ -301,7 +301,6 @@ pub fn run() {
             threads::undo_setting,
             threads::answer_card,
             threads::dismiss_card,
-            threads::playbook_commands,
             threads::rerun_thread,
             threads::switch_main_agent,
             updates::update_ready,
@@ -327,8 +326,9 @@ pub fn run() {
             settings_page::save_preferences,
             settings_page::change_setting,
             settings_page::undo_setting_change,
-            settings_page::agent_os_source,
-            settings_page::fetch_agent_os
+            settings_page::skills,
+            settings_page::read_skill,
+            settings_page::change_skill
         ]))
         .setup(move |app| {
             let handle = app.handle();

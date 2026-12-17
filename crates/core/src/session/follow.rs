@@ -92,7 +92,7 @@ impl ThreadSession {
     }
 
     pub async fn follow_reviews(&mut self, stopped: &AtomicBool) {
-        if self.exploring() {
+        if !self.deps.legacy_workflow {
             return;
         }
         let mut rounds = 0;
@@ -249,9 +249,8 @@ impl ThreadSession {
         };
         self.events = Some(events);
         self.steering = Some(steering);
-        if (self.exploring() && result.is_err())
-            || (harness_acp::is_antigravity(&self.provider)
-                && matches!(&result, Err(SessionError::Gate(_))))
+        if harness_acp::is_antigravity(&self.provider)
+            && matches!(&result, Err(SessionError::Gate(_)))
         {
             self.stop_agent().await;
             lock(&self.thread).forget_session()?;
@@ -325,7 +324,7 @@ impl ThreadSession {
                     missing: None,
                 };
             }
-            if self.exploring() {
+            if !self.deps.legacy_workflow {
                 break TurnOutcome {
                     stop_reason,
                     missing: None,
@@ -410,7 +409,7 @@ impl ThreadSession {
                 }
             }
         };
-        if !self.exploring() && self.hub.state().phase == RunPhase::Ended {
+        if self.deps.legacy_workflow && self.hub.state().phase == RunPhase::Ended {
             self.record_run()?;
             self.workers.run_ended();
         }
@@ -431,6 +430,7 @@ impl ThreadSession {
             return Err(error);
         }
         let outcome = self.prepare_and_turn(messages, attachments).await;
+        self.skills.finish_turn();
         self.finish_steering();
         if let Err(error) = &outcome {
             if !matches!(error, SessionError::Checkout(_)) {

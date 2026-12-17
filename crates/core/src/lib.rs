@@ -28,6 +28,7 @@ pub mod session;
 pub mod settings;
 pub mod settings_change;
 pub mod sidebar;
+pub mod skills;
 pub mod update;
 pub mod versions;
 pub mod view;

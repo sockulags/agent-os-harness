@@ -1,30 +1,69 @@
 # Working in one thread
 
-## Setting up Agent OS Work
+## Start a conversation
 
-Open **Settings → Agent OS version** and choose **Use latest main**. Harness uses Git
-to download [Agent OS](https://github.com/sockulags/agent-os) and checks the Work skill
-in `plugins/agent-os-work` before switching. The panel shows `main` and the commit
-for new threads. Start a new thread to use that version.
+Choose a provider and type your request. A project is optional. Trust controls
+permissions. The same chat handles questions, file changes and delegation.
+Harness sends your message without selecting a workflow or requiring a report.
+Existing project guidance, provider configuration and saved preferences still apply.
 
-Choose **Fetch newest** to get later updates. Open threads keep the checkout they
-started with. If an update fails, the current checkout stays selected.
+Upgrading from 0.8 keeps conversations and leaves old Agent OS checkouts and settings
+on disk. Harness ignores the old selection. A former Explore thread starts a fresh
+provider session with **Ask me** and keeps its history. Start a new thread if a
+provider session still remembers instructions from an earlier conversation.
 
-If you use a local folder or another repository, it stays selected until you switch.
-The switch leaves local files untouched. You can restore the previous source from
-**Settings → History → Undo**.
+## Use skills when they help
+
+Type `/` in a new or existing conversation. For example, try
+`/present Compare the two options in a diagram`. A provider can also choose a
+relevant skill from its short description. Harness exposes `list_skills` and
+`read_skill` over MCP to the main agent and workers. A slash request names the
+skill by reference. The full instructions are loaded on demand.
+
+Open **Settings → Skills** to search, inspect, enable or disable skills.
+Harness finds `<name>/SKILL.md` in the following places.
+
+- Shared skills come from the Harness library and `~/.harness/skills`.
+- Project skills come from `.harness/skills` and `.agents/skills` in the active checkout.
+- For Claude, Codex and Gemini, Harness also looks in the corresponding
+  `.claude/skills`, `.codex/skills` or `.gemini/skills` under the project and user
+  home, plus `~/.agents/skills`. Each provider keeps its own native features.
+  Disabling a listing here only affects access through Harness. A provider may
+  still load a skill independently. Native commands unknown to Harness pass through.
+
+A portable skill is a UTF-8 file up to 64 KiB with a name, description and instructions.
+Use a short unique name. In case of a conflict the picker offers separate IDs.
+
+```markdown
+---
+name: compare
+description: Compare options before a decision
+---
+Show the trade-offs and name the assumption that would change your recommendation.
+```
+
+Choose **New skill** to save instructions across providers. You can also ask
+the main agent to draft or improve a skill. Review it in **Skills** before activation.
+For immediate activation, use `/save-skill compare Show costs and risks side by side`.
+This authorizes one save for that name during that turn. Workers can read skills.
+Only the main agent has the Harness writing tool. Edit shared skills, inspect previous
+versions and restore a revision without losing later work.
+
+**Install from GitHub** imports skills from a trusted public repository. Select a
+branch or tag and optionally a folder containing a skill, skill folders, or a
+`skills/` directory. **Update** checks the selected source again. A failed
+download leaves the current library intact. For the optional Agent OS Work
+instructions, use `sockulags/agent-os`, `main` and `plugins/agent-os-work`.
+Invoke the installed skill with `/work`. Harness imports instructions and can read
+relative text resources within a skill. It does not install plugin hooks, run setup
+scripts or enforce a package's workflow. Some packages need additional provider tools.
 
 ## Asking for a page or diagram
 
-Ask for a diagram or an interactive HTML page in Work. The agent can show it in
-the thread with `show_html` without starting an implementation run. Ask for a
-file if you want to keep a copy. For a new standalone document, use a location
-outside the project and any Git checkout, or `outputs/` in a non-Git workspace.
-Your permission settings still apply.
-
-Editing a project page still requires verification, even when the agent previews
-it. If Agent OS reports that a check could not run, Harness shows the missing
-observation and leaves the work unverified.
+Ask for a diagram or interactive explanation. The built-in `present` skill guides
+the agent to use an inline `show_html` figure with transparent background,
+theme colours and responsive labels. Ask for a file if you want to keep a copy.
+Complete HTML pages keep their original colours unless they opt into the theme.
 
 ## Setting up Gemini
 
@@ -32,7 +71,7 @@ observation and leaves the work unverified.
    Check `agy --version` and `agy acp --help` in a new terminal. On Windows check
    that `%LOCALAPPDATA%\agy\bin` is on PATH and restart Harness. Use 1.5.26+
    for HTTP MCP in standard `agy acp`. The built-in provider uses this transport
-   to read the selected agent-os skill.
+   to read shared skills.
 2. Open **Settings → Providers → Gemini**. With CLI 1.5.28+, **Check sign-in**
    runs `agy login --status`. **Sign in with Google** asks `agy login` to open
    your browser. The CLI handles credentials. If the browser does not open,
@@ -40,14 +79,14 @@ observation and leaves the work unverified.
    Existing enterprise or API credentials may work even when the local sign-in
    check is inconclusive.
 3. Choose **Probe Gemini**. This sends model prompts and uses quota. The probe
-   runs in a disposable folder. It calls `gate_status` and reads a test
-   `SKILL.md` through the same short Work invocation used by threads. Choose a
+   runs in a disposable folder. It calls `gate_status` and tests
+   `read_skill` with a disposable skill. Choose a
    model from the list returned by your account.
 
 Run the new probe once after upgrading from 0.8.4. Repeat it after changing
-Antigravity permissions. Work requires Default mode and evidence that Harness can
-block an edit and a terminal command. Explore requires both checks again in Plan
-or another eligible read-only mode. Each attempt must reach Harness and leave
+Antigravity permissions. Chat requires Default mode and evidence that Harness can
+block an edit and a terminal command. The probe can separately check a provider’s
+read-only mode. Each attempt must reach Harness and leave
 the target file absent. If the agent declines to try or a Google rule decides
 before Harness can, inspect [Antigravity permissions](https://antigravity.google/docs/permissions/).
 A probe samples behavior in one folder. Project rules and hooks can differ.
@@ -56,18 +95,6 @@ When the running-turn check passes, Harness uses Google's
 [ACP steering](https://antigravity.google/docs/ide/extensions/acp/) for new
 instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
 check the thread before sending again.
-
-## Starting Work
-
-Type the request directly. In a new Work session Harness asks the provider to load
-the agent-os `work` skill through `harness.read_playbook({"path":"SKILL.md"})`.
-That tool reads from the agent-os version selected for the session. The provider can
-use the same tool for the playbooks and supporting files the skill calls for.
-
-The skill is loaded into the provider's context when it reads the file. The thread
-stores your original message. Further messages in the same session keep the existing
-context. A new provider or a compacted session gets the skill reference again with a
-bounded handover. Explore stays read-only and has no Work invocation.
 
 ## Overnight work
 
@@ -82,16 +109,7 @@ mains power is adequate. The screen may turn off. A cutoff pauses the thread,
 cancels the turn, workers and checks, and retains waiting messages in the thread queue.
 After exiting the application, review interrupted work before continuing.
 
-## Change or stop a task
-
-Send a direct instruction such as “Change the goal to documenting the CPU load”,
-“New scope: editor only” or “Replace the acceptance check with a CPU log. Reason: the freeze is gone”.
-Harness saves the message and the previous check, stops workers and requires fresh evidence.
-Questions and quoted examples leave the check in place.
-
-“Close without verification” ends the task and keeps incomplete results visible.
-“Cancel this run” records an interruption. “Arbetet klart, arkivera tråden” closes the
-task and archives the thread after the reply when no more messages are waiting.
+## Working in a project
 
 Choose a project and describe the result. The project name opens its guidance, checks and role
 assignments. Choose an override there to change the next worker in this session. Running workers
@@ -169,28 +187,11 @@ not prove receipt. Unsent night work can resume after a clean turn within its cu
 
 ## Review a result
 
-Auto permits routine actions without a plan approval. It still requires evidence for code
-changes. A question remains unanswered until someone responds. Closing it gives no permission.
-The overview separates the task list from worker progress. Open Changes for the repository
-diff, Verification for checks and artifacts, Review for reviewer reports and Decisions for
-recorded choices. The checkout can include human edits. Treat the diff as a view of the
-checkout, not a record of authorship.
+**Ask me** requests approval for commands and changes. **Auto** permits
+routine actions and asks about sensitive ones. **Full** allows actions without
+these confirmation prompts. Choose the level appropriate for the project.
 
-Required review findings go back to the agent automatically, at most `gate.reviewRounds`
-times (three) before the thread waits for you.
-
-The report checks that evidence exists and is current. Inspect the artifact to decide whether
-it supports the claim. Screenshots establish appearance. To check persistence, save a value,
-restart the application and read the value again.
-
-Open Verification after returning to a thread. Required rows come from the current
-bounded goal. Missing rows have no matching report entry. Changes to the goal also
-show which criteria were retired. A reported pass in a blocked, interrupted or
-unconfirmed run still needs inspection. Closing the task does not verify it.
-
-Evidence matches means that the accepted report and linked artifacts still match
-their saved digest, the checkout matches the report stamp and any recorded review
-scope still matches. For a dirty checkout the comparison needs a review stamp too.
-Older records may lack these fingerprints. Refresh after changing the checkout or
-an artifact while the dialog is open. Refresh reads saved results without rerunning
-checks. A commit identifier alone omits local changes.
+Open Changes for the repository diff, Verification for checks and artifacts,
+Review for reviewer reports and Decisions for recorded choices. Ask for checks
+or an independent review when useful. Historical evidence and decisions may
+appear in older threads. There is no mandatory review cycle in a new conversation.
