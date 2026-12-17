@@ -135,5 +135,6 @@
   ["U147", "Readable diagrams and movable windows"],
   ["U148", "Keep the window smooth while threads work"],
   ["U149", "Preserve instructions and current evidence through a full working day"],
-  ["U150", "Integrate desktop visuals, Claude Explore and checkout timing"]
+  ["U150", "Integrate desktop visuals, Claude Explore and checkout timing"],
+  ["U151", "Invoke the selected work skill by reference"]
 ]

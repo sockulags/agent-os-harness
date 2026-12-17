@@ -25,7 +25,7 @@ impl ThreadSession {
     }
 
     /// Spec 70: the thread goes on with another provider as its main agent. It starts a new
-    /// session that first reads the preamble, the work skill and the latest messages.
+    /// session with the work skill and the latest messages.
     pub fn switch_main_agent(
         deps: SessionDeps,
         id: &str,
@@ -182,8 +182,8 @@ impl ThreadSession {
         ) {
             entries.pop();
         }
-        let context = self.fresh_prompt(&entries, &self.provider.id,
-            "The previous provider session was busy. Continue from the recorded thread. Check the current files, workers and evidence first. Do not repeat external actions or assume earlier requests are still pending.")?;
+        let context = self.handover_context(&entries, &self.provider.id,
+            "The previous provider session was busy. Continue from the recorded thread. Check the current files, workers and evidence first. Do not repeat external actions or assume earlier requests are still pending.");
         lock(&self.thread).forget_session()?;
         self.recovery = Some(context);
         self.context_sent = None;

@@ -206,17 +206,10 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
     );
     assert!(matches!(&tail[1], ThreadEvent::RunEnded { run } if run == "look"));
 
-    // The first prompt was the preamble, the work skill, then the message.
-    let sent = std::fs::read_dir(&world.agent_state)
-        .unwrap()
-        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
-        .collect::<String>();
-    let preamble = sent
-        .find("Harness runs the agent-os beta's gate itself")
-        .unwrap();
-    let skill = sent.find("The beta's work skill.").unwrap();
-    let message = sent.find("plan: playbooks/investigation.md").unwrap();
-    assert!(preamble < skill && skill < message);
+    assert_eq!(
+        work::prompts(&world),
+        [format!("{}\n\n{INVESTIGATION}\n", work::ENTRY)]
+    );
 
     // Spec 28: the agent stops when idle, and comes back with session/load.
     let idle = Duration::from_secs(deps.settings.agents.idle_stop_seconds);
@@ -1028,3 +1021,5 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
 mod explore;
 #[path = "session/model.rs"]
 mod model;
+#[path = "session/work.rs"]
+mod work;

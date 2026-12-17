@@ -1287,3 +1287,13 @@ visible and reject an unattempted write as evidence for Explore.
 Verify in one build with the scripted Claude and Codex probes, a live-to-finished diagram,
 a picture next to an active composer, and cold starts on Windows. Track real account
 and Windows compositor observations separately.
+
+### U151 Invoke the selected work skill by reference
+
+Use the session's agent-os checkout as the source for `work` and explicit playbooks.
+Replace the startup instructions from U10 and subsequent prompt additions with the
+single invocation in spec 15. Keep permissions, review and evidence checks in Harness.
+Expose the host's gate and display capabilities in the relevant MCP tool descriptions.
+
+Check the exact ACP message, the skill returned over MCP, a beta fetch during a thread,
+resuming, compaction, busy recovery, a failed checkout and switching from Explore.

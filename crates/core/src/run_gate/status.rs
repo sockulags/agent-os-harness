@@ -1,5 +1,12 @@
 use super::*;
 
+impl RunHub {
+    /// Slash commands and read_playbook must use the same checkout even after a fetch.
+    pub(crate) fn work_skill(&self) -> &Path {
+        &self.0.work_skill
+    }
+}
+
 impl RunGate {
     pub(super) fn decision_status(&self) -> Vec<String> {
         let state = &self.state;

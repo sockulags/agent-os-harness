@@ -1,5 +1,17 @@
 # Working in one thread
 
+## Starting Work
+
+Type the request directly. In a new Work session Harness asks the provider to load
+the agent-os `work` skill through `harness.read_playbook({"path":"SKILL.md"})`.
+That tool reads from the agent-os version selected for the session. The provider can
+use the same tool for the playbooks and supporting files the skill calls for.
+
+The skill is loaded into the provider's context when it reads the file. The thread
+stores your original message. Further messages in the same session keep the existing
+context. A new provider or a compacted session gets the skill reference again with a
+bounded handover. Explore stays read-only and has no Work invocation.
+
 ## Overnight work
 
 Start an idle thread with `/night until 08:00 Run the agreed tests and report the results`.

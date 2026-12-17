@@ -31,7 +31,7 @@
 //! `steered: <text>` and ends that turn; with no open turn it answers `promptRequired`.
 //!
 //! A prompt with a blank line runs only its last block (before an "Attached by Lucas:" list), line by line, in one turn: that is the
-//! message after the preamble Harness puts first. A line `wait` there ends the steps and leaves
+//! message after any session context. A line `wait` there ends the steps and leaves
 //! the turn open until it is cancelled.
 //!
 //! Environment:
