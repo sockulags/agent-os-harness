@@ -127,6 +127,7 @@ impl World {
             ..Settings::default()
         };
         SessionDeps {
+            legacy_workflow: true,
             home: self.root.path().join("home"),
             mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
             settings,
@@ -415,18 +416,11 @@ async fn without_a_project_the_thread_runs_in_a_scratch_folder() {
 }
 
 #[tokio::test]
-async fn a_thread_does_not_start_without_agent_os_or_with_an_unfit_provider() {
+async fn normal_chat_still_requires_a_provider_with_verified_permissions() {
     let world = World::new();
     let mut deps = world.harness().await;
+    deps.legacy_workflow = false;
     deps.settings.agent_os.path = None;
-    let error = ThreadSession::start(deps.clone(), "fake", None, "hi")
-        .await
-        .err()
-        .unwrap();
-    assert!(matches!(error, SessionError::NoAgentOs));
-    assert!(error.to_string().contains("Use latest main"));
-
-    let mut deps = world.harness().await;
     deps.probe = Some(matrix(vec![report("fake", None, CheckStatus::Pass)]));
     let error = ThreadSession::start(deps, "fake", None, "hi")
         .await
@@ -1017,9 +1011,9 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     session.close().await;
 }
 
-#[path = "session/explore.rs"]
-mod explore;
 #[path = "session/model.rs"]
 mod model;
+#[path = "session/skills.rs"]
+mod skills;
 #[path = "session/work.rs"]
 mod work;

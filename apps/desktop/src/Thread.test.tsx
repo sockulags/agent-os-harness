@@ -1086,7 +1086,7 @@ describe("spec 68: media in the thread", () => {
     render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false })} initial={thread} />);
     const box = (await screen.findByLabelText("Message")) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "/inv" } });
-    const list = screen.getByRole("listbox", { name: "Playbooks" });
+    const list = screen.getByRole("listbox", { name: "Skills" });
     expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual(["/investigationInvestigation"]);
     fireEvent.keyDown(box, { key: "Enter" });
     expect(box.value).toBe("/investigation ");

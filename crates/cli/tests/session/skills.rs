@@ -1,0 +1,184 @@
+use super::*;
+use harness_contracts::{SkillChange, ThreadMode};
+use harness_core::skills::Catalog;
+
+async fn standalone(world: &World) -> SessionDeps {
+    let mut deps = world.harness().await;
+    deps.legacy_workflow = false;
+    deps.settings.agent_os = Default::default();
+    std::fs::remove_dir_all(&world.beta).unwrap();
+    deps
+}
+
+#[tokio::test]
+async fn ordinary_chat_and_file_edits_need_neither_a_skill_nor_a_run() {
+    let world = World::new();
+    let deps = standalone(&world).await;
+    let (mut session, outcome) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say Hello",
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(work::prompts(&world), ["say Hello\n"]);
+    let path = world.project.join("out.html");
+    let outcome = session
+        .send(&format!("write {}", path.display()))
+        .await
+        .unwrap();
+    assert_eq!(outcome.missing, None);
+    assert!(path.exists());
+    assert!(session.hub().state().run.is_none());
+    assert!(!world.project.join(".agent-os").exists());
+    let id = session.id();
+    session.close().await;
+    let mut session = ThreadSession::open(deps, &id).unwrap();
+    session.send("say Another").await.unwrap();
+    assert_eq!(
+        work::prompts(&world),
+        [format!(
+            "say Hello\nwrite {}\nsay Another\n",
+            path.display()
+        )]
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn present_reads_instructions_on_demand_and_renders_in_the_reply() {
+    let world = World::new();
+    let mut deps = standalone(&world).await;
+    deps.providers[0].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        serde_json::json!([{
+            "contains": "global:present",
+            "reply": "Call the tool read_skill of the MCP server named harness with arguments {\"id\":\"global:present\"}\nCall the tool show_html of the MCP server named harness with arguments {\"title\":\"Signe\",\"html\":\"<figure>Seven endpoints</figure>\"}"
+        }]).to_string(),
+    );
+    let (session, outcome) =
+        ThreadSession::start(deps.clone(), "fake", None, "/present Visa Signe")
+            .await
+            .unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(
+        work::prompts(&world),
+        [
+            "Use the skill `present` via harness.read_skill with id `global:present`.\n\nVisa Signe\n"
+        ]
+    );
+    let history = events(&deps, &session.id());
+    assert!(
+        history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::AgentMessage{text} if text.contains("--chart-1")))
+    );
+    assert!(
+        history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::Render{title,..} if title=="Signe"))
+    );
+    assert!(
+        !history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::StageBegun { .. }))
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn main_agent_can_propose_then_share_a_skill_across_providers() {
+    let world = World::new();
+    let deps = standalone(&world).await;
+    let markdown = "---\nname: expenses\ndescription: Check receipts\n---\nList costs.";
+    let message = format!(
+        "Call the tool write_skill of the MCP server named harness with arguments {}",
+        serde_json::json!({"markdown":markdown})
+    );
+    let (session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &message)
+            .await
+            .unwrap();
+    let other = Catalog::new(&deps.home, None, "gemini");
+    assert!(
+        other
+            .list()
+            .unwrap()
+            .iter()
+            .any(|s| s.draft && s.name == "expenses" && !s.enabled)
+    );
+    other
+        .change(SkillChange::Publish {
+            name: "expenses".into(),
+            markdown: markdown.into(),
+        })
+        .unwrap();
+    assert_eq!(other.inspect("global:expenses", None).unwrap(), markdown);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_legacy_explore_thread_retains_history_and_resets_the_session_and_trust() {
+    let world = World::new();
+    let deps = standalone(&world).await;
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say Hello",
+    )
+    .await
+    .unwrap();
+    let id = session.id();
+    session.close().await;
+    deps.store()
+        .update_meta(&id, |m| {
+            m.mode = ThreadMode::Explore;
+            m.trust = Trust::Full;
+            m.session_id = Some("old".into());
+        })
+        .unwrap();
+    let meta = deps.store().meta(&id).unwrap();
+    assert_eq!(meta.trust, Trust::Ask);
+    assert_eq!(meta.mode, ThreadMode::Work);
+    assert!(meta.session_id.is_none());
+    assert!(
+        events(&deps, &id)
+            .iter()
+            .any(|e| matches!(e,ThreadEvent::UserMessage{text,..} if text=="say Hello"))
+    );
+}
+
+#[tokio::test]
+async fn stale_settings_and_an_old_blocker_do_not_reactivate_a_workflow() {
+    let world = World::new();
+    let mut deps = standalone(&world).await;
+    deps.settings.agent_os.path = Some(world.beta.display().to_string());
+    let (session, _) = ThreadSession::start(deps.clone(), "fake", None, "say Hello")
+        .await
+        .unwrap();
+    let id = session.id();
+    session.close().await;
+    let thread = deps.store().open(&id).unwrap();
+    let stale = harness_contracts::RunState {
+        run: Some("old-report".into()),
+        phase: RunPhase::Begun,
+        quality_issue: Some("missing report".into()),
+        ..Default::default()
+    };
+    thread.save_run_state(&stale).unwrap();
+    drop(thread);
+    assert!(
+        session::stored_view(&deps, &id)
+            .unwrap()
+            .run
+            .quality_issue
+            .is_none()
+    );
+    let mut reopened = ThreadSession::open(deps, &id).unwrap();
+    assert!(reopened.hub().state().run.is_none());
+    assert_eq!(reopened.send("say Another").await.unwrap().missing, None);
+    reopened.close().await;
+}

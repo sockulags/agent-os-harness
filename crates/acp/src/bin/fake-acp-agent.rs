@@ -267,9 +267,9 @@ impl Agent {
             .ok()
             .and_then(|json| serde_json::from_str::<Vec<Value>>(&json).ok())
             .unwrap_or_default();
-        let message = if gemini::enabled() && text.starts_with("Use the agent-os `work` skill.") {
-            // Follow the same short instruction that is sent in a real Work thread.
-            r#"Call the tool read_playbook of the MCP server named harness with arguments {"path":"SKILL.md"}"#
+        let message = if gemini::enabled() && text.starts_with("Use the skill `present`") {
+            // Follow the explicit skill request sent from a chat.
+            r#"Call the tool read_skill of the MCP server named harness with arguments {"id":"global:present"}"#
         } else {
             &message
         };

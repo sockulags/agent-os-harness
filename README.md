@@ -1,6 +1,10 @@
 # Harness
 
 Harness is a Windows desktop app for running coding agents with your own provider accounts.
+Start a chat with Claude, Codex or Gemini. Use `/present` for inline diagrams
+and open Settings → Skills for optional instructions shared across providers.
+No Agent OS installation is required.
+
 See the [desktop guide](docs/thread.md) and [release instructions](docs/releasing.md).
 
 ## Verification
@@ -12,8 +16,7 @@ and Chromium available. From the repository root run
 
     node .agent-os/verify/check.mjs
 
-This checks a browser preview. For desktop recovery install the Agent OS beta plugin
-or set AGENT_OS_BETA to its plugin directory. Then run
+This checks a browser preview. For desktop recovery run
 
     pnpm --dir apps/desktop build
     cargo build --locked -p harness-desktop --features tauri/custom-protocol

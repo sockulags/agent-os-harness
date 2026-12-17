@@ -15,7 +15,7 @@ import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
-import { useAgentOs } from "./pages/useAgentOs";
+import { SkillsPage, useSkills } from "./pages/SkillsPage";
 import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
@@ -134,8 +134,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       (failure: unknown) => setError(message(failure)),
     );
   }, [api]);
-  const agentOs = useAgentOs(api, onSettings, loadSettings);
-  const { playbooks } = agentOs;
+  const skills = useSkills(api, page.kind === "thread" ? view : null, dialog === "skills");
+  const playbooks = skills.commands;
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
@@ -382,19 +382,19 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             <IconLayoutSidebar className="size-4.5" />
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
-          {/* Pages without a header of their own still get a strip to drag the window by. */}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
-      {/* The transcript and work panel scroll independently. An outer scrollbar shifts both. */}
       <main
         className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
         inert={pendingId !== null && page.kind !== "new"}
         aria-busy={pendingId !== null}
       >
+        {page.kind === "thread" && skills.items.some(s => s.draft) &&
+          <button className="shrink-0 bg-primary/10 px-14 py-2 text-sm text-primary hover:underline" onClick={() => setDialog("skills")}>Review pending skill proposals</button>}
         {page.kind === "new" && (
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage
+            <NewThreadPage skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices}
@@ -487,6 +487,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               }}
             />
           )}
+          {dialog === "skills" && <SkillsPage library={skills} />}
           {dialog === "settings" && (
             <SettingsPage
               page={settings}
@@ -507,18 +508,17 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               }}
               onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setUpdateError(message(failure)))}
               error={error}
-              agentOs={agentOs}
               onChange={(key, value, reason) => {
                 setError(null);
                 // The row that made the change shows why it was refused.
                 return api.changeSetting(key, value, reason).then(async () => {
-                  await Promise.all([loadSettings(), key.startsWith("agentOs.") && agentOs.refresh()]);
+                  await loadSettings();
                 });
               }}
               onUndo={(change) => {
                 setError(null);
                 api.undoSettingChange(change).then(
-                  () => Promise.all([loadSettings(), agentOs.refresh()]),
+                  loadSettings,
                   (failure: unknown) => setError(message(failure)),
                 );
               }}

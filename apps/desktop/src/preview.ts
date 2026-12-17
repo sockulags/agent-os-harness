@@ -9,7 +9,7 @@ import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
 const SKETCHES: Record<string, string> = import.meta.glob("./fixtures/media/*.png", { eager: true, query: "?url", import: "default" });
 import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
-import { SAMPLE_SETTINGS, SAMPLE_SOURCE } from "./fixtures/sample-settings";
+import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
@@ -18,7 +18,7 @@ const sampleRoutes = new Map<string, string>();
 const sampleHolds = new Set<string>();
 const sampleUndone = new Set<string>();
 const holdUpdates = new Set<(id: string) => void>();
-let previewSource = SAMPLE_SOURCE;
+import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
 let previewRows = SAMPLE_ROWS;
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
@@ -297,11 +297,7 @@ export const previewApi: Api = {
   steerTurn: async () => undefined,
   unqueueMessage: async () => null,
   dismissCard: async () => undefined,
-  playbookCommands: async () => [
-    { name: "bug-fix", description: "Bug fix" },
-    { name: "investigation", description: "Investigation" },
-    { name: "review", description: "Review a change" },
-  ],
+  ...previewSkills,
   rerunThread: async () => SAMPLE_META.id,
   switchMainAgent: async () => undefined,
   checkForUpdates: async () => { throw new Error("Updates are unavailable in preview."); },
@@ -323,22 +319,8 @@ export const previewApi: Api = {
   settingsPage: async () => SAMPLE_SETTINGS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
-  changeSetting: async (key, value) => {
-    if (key === "agentOs.ref") {
-      const ref = JSON.parse(value) as string;
-      previewSource = { ...previewSource, ref, mainActive: previewSource.officialRepo && ref === "main" };
-    }
-  },
+  changeSetting: async () => undefined,
   undoSettingChange: async () => undefined,
-  agentOsSource: async () => previewSource,
-  fetchAgentOs: async (useMain) => {
-    if (useMain) previewSource = {
-      ...SAMPLE_SOURCE, officialRepo: true, mainActive: true, ref: "main",
-      repo: "https://github.com/sockulags/agent-os.git", folder: "plugins/agent-os-work",
-      commit: "09fd7d2801c59cf64a1c4367415dc1e7b5655511",
-    };
-    return previewSource;
-  },
   resources: async () => SAMPLE_RESOURCES,
   stopProcess: async () => undefined,
   runProbe: async () => SAMPLE_MATRIX,

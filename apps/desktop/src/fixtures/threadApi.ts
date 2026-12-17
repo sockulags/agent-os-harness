@@ -46,18 +46,14 @@ export function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = 
     },
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
-    agentOsSource: async () => {
-      throw new Error("no agent-os in this test");
-    },
-    fetchAgentOs: async () => {
-      throw new Error("no agent-os in this test");
-    },
+    skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),
+    readSkill: async () => "",
+    changeSkill: async () => undefined,
     resources: async () => ({ rows: [], sampleSeconds: 2 }),
     stopProcess: async () => undefined,
     answerCard: vi.fn(async () => undefined),
     onThreadChanged: () => () => undefined,
     onThreadLive: () => () => undefined,
-    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
     rerunThread: vi.fn(async () => "t-new"),
     switchMainAgent: vi.fn(async () => undefined),
     checkForUpdates: async () => null,

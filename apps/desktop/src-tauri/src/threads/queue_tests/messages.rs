@@ -23,6 +23,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
     )
     .unwrap();
     let deps = SessionDeps {
+        legacy_workflow: false,
         home: home.path().to_owned(),
         mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
         settings,

@@ -138,7 +138,7 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
         })
         .await
         .unwrap_err();
-    assert!(error.contains("Explore requires"), "{error}");
+    assert!(error.contains("retired"), "{error}");
     assert_eq!(controls.choice.peek(), Some(pending));
     assert_eq!(controls.hub.trust(), Trust::Full);
     assert_eq!(deps.store().meta(&id).unwrap().mode, ThreadMode::Work);
@@ -151,61 +151,6 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
     assert_eq!(meta.model.as_deref(), Some("next"));
     assert_eq!(meta.mode, ThreadMode::Work);
     assert!(controls.choice.peek().is_none());
-}
-
-#[tokio::test]
-async fn successful_mode_switch_ignores_stale_picker_values() {
-    use harness_contracts::ThreadMode;
-    let (_home, mut deps, threads) = test_threads().await;
-    let mut report = ready(&deps.providers[0]);
-    enable_explore(&mut report);
-    deps.probe = Some(CapabilityMatrix {
-        date: "today".into(),
-        os: "test".into(),
-        harness_version: "test".into(),
-        providers: vec![report],
-    });
-    let stale = |mode| ThreadChoice {
-        model: Some("old".into()),
-        thought_level: Some("low".into()),
-        trust: Trust::Full,
-        mode,
-    };
-    let mut thread = deps.store().create("mode", "fake", None).unwrap();
-    let id = thread.meta().id.clone();
-    thread.set_choice(stale(None)).unwrap();
-    let controls = threads
-        .adopt(ThreadSession::open_owned(deps.clone(), &id).unwrap())
-        .await;
-    let running = controls.session.lock().await;
-    controls
-        .apply_picker(ThreadChoice {
-            trust: Trust::Ask,
-            model: Some("next".into()),
-            thought_level: Some("high".into()),
-            mode: None,
-        })
-        .await
-        .unwrap();
-    assert_eq!(controls.hub.trust(), Trust::Full);
-    drop(running);
-
-    let check = |mode| {
-        let saved = deps.store().meta(&id).unwrap();
-        assert_eq!(saved.mode, mode);
-        assert_eq!(saved.trust, Trust::Ask);
-        assert_eq!(saved.model.as_deref(), Some("next"));
-        assert_eq!(saved.thought_level.as_deref(), Some("high"));
-    };
-    for mode in [ThreadMode::Explore, ThreadMode::Work] {
-        controls.apply_picker(stale(Some(mode))).await.unwrap();
-        check(mode);
-        assert_eq!(controls.hub.trust(), Trust::Ask);
-        assert!(controls.choice.peek().is_none());
-    }
-    threads.retire_idle_session(&id).await.unwrap();
-    session::change_stored_choice(&deps, &id, stale(Some(ThreadMode::Explore))).unwrap();
-    check(ThreadMode::Explore);
 }
 
 #[tokio::test]

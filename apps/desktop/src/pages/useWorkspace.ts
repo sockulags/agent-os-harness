@@ -6,7 +6,7 @@ import { read, write } from "./localDraft";
 function savedSection(restore: boolean) {
   const section = restore ? read("harness.section") : "";
   switch (section) {
-    case "settings": case "preferences": case "resources": case "providers":
+    case "skills": case "settings": case "preferences": case "resources": case "providers":
       return { settings: section as SettingsSection, mission: null };
     case "inbox": case "overview":
       return { settings: null, mission: section as MissionView };

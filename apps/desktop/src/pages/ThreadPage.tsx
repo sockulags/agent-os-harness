@@ -10,7 +10,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
 import { elapsed } from "./Working";
-import { ModePicker, TRUST, TRUST_LABEL, TRUST_ORDER } from "./ModePicker";
+import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
@@ -113,7 +113,6 @@ const ChoiceMenus = memo(function ChoiceMenus({
   agents = [],
   onSwitchAgent,
   busy = false,
-  activeWork,
 }: {
   meta: ThreadView["meta"];
   choice: MainAgentChoice | null;
@@ -121,7 +120,6 @@ const ChoiceMenus = memo(function ChoiceMenus({
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
   busy?: boolean;
-  activeWork: boolean;
 }) {
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
@@ -170,8 +168,7 @@ const ChoiceMenus = memo(function ChoiceMenus({
         </DropdownMenuContent>
       </DropdownMenu>
       <Reasoning choice={choice} level={meta.thoughtLevel} />
-      <ModePicker mode={meta.mode} busy={activeWork} supported={choice?.available === true && Boolean(choice.readOnlyMode)} onChange={(mode) => onChoice({ ...current, mode })} />
-      {meta.mode === "work" && <DropdownMenu>
+      <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
         >
@@ -193,7 +190,7 @@ const ChoiceMenus = memo(function ChoiceMenus({
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
         </DropdownMenuContent>
-      </DropdownMenu>}
+      </DropdownMenu>
     </>
   );
 });
@@ -623,7 +620,7 @@ export function ThreadPage({
   // Spec 70: the earlier message being changed, and the highlighted `/` command.
   const [editing, setEditing] = useState<string | null>(null);
   const [pick, setPick] = useState(0);
-  const slash = /^\/[\w-]*$/.test(draft) ? draft.slice(1).toLowerCase() : null;
+  const slash = /^\/[\w:-]*$/.test(draft) ? draft.slice(1).toLowerCase() : null;
   const commands = slash === null ? [] : playbooks.filter((command) => command.name.toLowerCase().startsWith(slash));
   const complete = (command: PlaybookCommand) => {
     setDraft(`/${command.name} `);
@@ -911,8 +908,8 @@ export function ThreadPage({
               </div>}
               {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
                 {commands.length > 0 && (
-                  // Spec 70: `/` offers the agent-os playbooks.
-                  <div className={cn("absolute bottom-full left-0 z-20 mb-2 w-80 overflow-hidden rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Playbooks">
+                  // Available skills for this conversation.
+                  <div className={cn("absolute bottom-full left-0 z-20 mb-2 max-h-56 w-80 max-w-full overflow-auto rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Skills">
                     {commands.map((command, index) => (
                       <button
                         key={command.name}
@@ -987,7 +984,7 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} activeWork={activeWork} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex items-center gap-2">

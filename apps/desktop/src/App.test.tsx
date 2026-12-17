@@ -50,18 +50,14 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     },
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
-    agentOsSource: async () => {
-      throw new Error("no agent-os in this test");
-    },
-    fetchAgentOs: async () => {
-      throw new Error("no agent-os in this test");
-    },
+    skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),
+    readSkill: async () => "",
+    changeSkill: async () => undefined,
     resources: async () => ({ rows: [], sampleSeconds: 2 }),
     stopProcess: async () => undefined,
     answerCard: async () => undefined,
     onThreadChanged: () => () => undefined,
     onThreadLive: () => () => undefined,
-    playbookCommands: async () => [{ name: "bug-fix", description: "Bug fix" }, { name: "investigation", description: "Investigation" }],
     rerunThread: async () => "t-new",
     switchMainAgent: async () => undefined,
     checkForUpdates: async () => null,
@@ -112,7 +108,7 @@ describe("providers (spec 65)", () => {
   it("puts each provider in its own group with only its problems", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    expect(await screen.findByTitle("Agent OS v1.2.3")).toBeTruthy();
+    expect(await screen.findByTitle("Harness v1.2.3")).toBeTruthy();
     const claude = await screen.findByRole("region", { name: "Claude" });
     expect(within(claude).getByText("Ready")).toBeTruthy();
     // Nothing went wrong, so there is nothing to list.

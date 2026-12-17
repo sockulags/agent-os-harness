@@ -8,8 +8,9 @@ use ts_rs::TS;
 mod agent_os;
 mod project_git;
 mod project_memory;
+mod skills;
 mod viewer;
-pub use {agent_os::*, project_git::*, project_memory::*, viewer::*};
+pub use {agent_os::*, project_git::*, project_memory::*, skills::*, viewer::*};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -1380,7 +1381,6 @@ pub struct MainAgentChoice {
     pub reason: Option<String>,
     /// The mode its write turns run in, from the probe.
     pub mode: Option<String>,
-    /// Explore is available only for this launch's independently verified read-only mode.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub read_only_mode: Option<String>,

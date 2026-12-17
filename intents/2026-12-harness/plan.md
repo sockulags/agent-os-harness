@@ -1332,3 +1332,10 @@ show_html. Distinguish new documents outside source control from project edits.
 Honor the selected Work report and protect code verification, checkout freshness,
 explicit goals, existing reviews and permission prompts. Exercise a blocked
 browser observation, direct output, a mixed turn and a new turn.
+
+### U156 Standalone Harness with optional skills
+
+Cover specs 95 through 97. Test ordinary chat, edits and worker delegation without
+Agent OS, migration of old threads, provider discovery, on-demand reads, safe
+resources, draft approval, explicit named saves and version restore. Exercise the
+GitHub installer and the presentation skill in light and dark themes.

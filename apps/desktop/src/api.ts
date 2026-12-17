@@ -12,7 +12,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
-import type { AgentOsSource } from "./contracts/AgentOsSource";
+import type { SkillInfo } from "./contracts/SkillInfo";
+import type { SkillChange } from "./contracts/SkillChange";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { FolderEntry } from "./contracts/FolderEntry";
 import type { FolderListing } from "./contracts/FolderListing";
@@ -21,7 +22,6 @@ import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
-import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
 import type { CheckpointAction } from "./contracts/CheckpointAction";
@@ -116,8 +116,6 @@ export interface Api {
   unqueueMessage(id: string, index: number, revision: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
-  /** Spec 70: the playbooks `/` offers in the composer. */
-  playbookCommands(): Promise<PlaybookCommand[]>;
   /** Spec 70: a new thread with the same project, agent, picks and first message; its id. */
   rerunThread(id: string): Promise<string>;
   /** Spec 70: the thread goes on with another main agent. */
@@ -147,10 +145,9 @@ export interface Api {
   /** Lucas's own change; `value` is JSON, or text for a string. */
   changeSetting(key: string, value: string, reason: string): Promise<void>;
   undoSettingChange(change: number): Promise<void>;
-  /** Spec 55: the agent-os source in use. */
-  agentOsSource(): Promise<AgentOsSource>;
-  /** Fetches the newest commit of the chosen ref, for threads that start from now on. */
-  fetchAgentOs(useMain: boolean): Promise<AgentOsSource>;
+  skills(project: string | null, provider: string): Promise<SkillInfo[]>;
+  readSkill(project: string | null, provider: string, id: string, version: number | null): Promise<string>;
+  changeSkill(change: SkillChange): Promise<void>;
   /** Spec 56: one sample of Harness and the running agents. */
   resources(): Promise<Resources>;
   /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
@@ -256,7 +253,6 @@ export const tauriApi: Api = {
   dismissDelivery: (id, items) => call<void>("dismiss_delivery", { id, items }),
   unqueueMessage: (id, index, revision) => call<WaitingMessage | null>("unqueue_message", { id, index, revision }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
-  playbookCommands: () => call<PlaybookCommand[]>("playbook_commands"),
   rerunThread: (id) => call<string>("rerun_thread", { id }),
   switchMainAgent: (id, provider, model) => call<void>("switch_main_agent", { id, provider, model: model ?? null }),
   checkForUpdates: () => call<string | null>("check_for_updates"),
@@ -274,8 +270,9 @@ export const tauriApi: Api = {
   savePreferences: (text) => call<void>("save_preferences", { text }),
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
-  agentOsSource: () => call<AgentOsSource>("agent_os_source"),
-  fetchAgentOs: (useMain) => call<AgentOsSource>("fetch_agent_os", { useMain }),
+  skills: (project, provider) => call<SkillInfo[]>("skills", {project,provider}),
+  readSkill: (project, provider, id, version) => call<string>("read_skill", {project, provider, id, version}),
+  changeSkill: (change) => call<void>("change_skill", {change}),
   resources: () => call<Resources>("resources"),
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),

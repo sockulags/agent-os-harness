@@ -685,6 +685,18 @@ settings page, and every change can be undone.
     receives a reply and returns its marker once. Otherwise use the queue.
     Do not repeat a message whose delivery is uncertain.
 
+95. From 0.9.0 there is one conversation. This supersedes earlier mode selectors,
+    automatic Agent OS entry, stage enforcement, evidence requirements and automatic
+    review cycles. Keep permissions, provider checks, delegation, saved work and history.
+    An old read-only conversation resumes with Ask me in a new provider session.
+96. Offer optional skills from the active provider, checkout and shared library. Give
+    agents concise metadata and load instructions on request. Only the main agent
+    can propose shared skills through Harness. Activation needs a reviewed draft
+    or explicit one-time user instruction for that name. Support manual editing,
+    GitHub updates, disabling and restoring versions. No package is a prerequisite.
+97. The editable present skill helps agents create responsive visual replies that
+    inherit the chat theme. Preserve the colours of standalone documents.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.

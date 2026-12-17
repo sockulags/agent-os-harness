@@ -92,7 +92,7 @@ impl ThreadSession {
                 reason,
             });
         }
-        explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
+        selection::check(&picked)?;
         let title: String = title_from
             .lines()
             .next()
