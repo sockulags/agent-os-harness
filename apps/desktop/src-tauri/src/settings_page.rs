@@ -66,9 +66,15 @@ pub async fn agent_os_source() -> Result<AgentOsSource, String> {
 
 /// Spec 55: fetches the newest commit of the chosen ref for threads that start from now on.
 #[tauri::command]
-pub async fn fetch_agent_os() -> Result<AgentOsSource, String> {
+pub async fn fetch_agent_os(use_main: bool) -> Result<AgentOsSource, String> {
     let (settings, home) = agent_os_settings()?;
-    tauri::async_runtime::spawn_blocking(move || agent_os::fetch(&settings, &home))
-        .await
-        .map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        if use_main {
+            agent_os::use_latest_main(&home)
+        } else {
+            agent_os::fetch(&settings, &home)
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

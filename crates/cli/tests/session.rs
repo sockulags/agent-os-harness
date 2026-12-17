@@ -424,7 +424,7 @@ async fn a_thread_does_not_start_without_agent_os_or_with_an_unfit_provider() {
         .err()
         .unwrap();
     assert!(matches!(error, SessionError::NoAgentOs));
-    assert!(error.to_string().contains("agentOs.path"));
+    assert!(error.to_string().contains("Use latest main"));
 
     let mut deps = world.harness().await;
     deps.probe = Some(matrix(vec![report("fake", None, CheckStatus::Pass)]));

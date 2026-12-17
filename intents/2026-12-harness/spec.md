@@ -334,7 +334,7 @@ settings page, and every change can be undone.
 
 ### agent-os version
 
-54. The settings `agentOs.repo`, `agentOs.ref` and `agentOs.folder` name where the beta comes
+54. The settings `agentOs.repo`, `agentOs.ref` and `agentOs.folder` name where Work comes
     from: a Git repository, a tag or branch, and the folder inside it that holds `skills/work/`.
     Harness keeps its own read-only checkout of that ref under `~/.harness/agent-os/` and reads
     the work skill there. `agentOs.path`, when set, wins: a local folder Harness reads as it is.
@@ -342,6 +342,11 @@ settings page, and every change can be undone.
     branches, and fetches the newest commit of the chosen ref on request. Each commit Harness
     uses gets its own read-only folder: a thread reads the folder of the commit in use when it
     started or was opened again, and a fetch never changes the files of a thread that is open.
+    **Use latest main** sets up `sockulags/agent-os` on `main` with the plugin at
+    `plugins/agent-os-work` even with no previous source, a local override or an older
+    beta folder. The switch checks that the Work skill is readable, respects locks,
+    and records a single change that Lucas can undo. **Fetch newest** updates the
+    selected version. A failed download leaves the existing selection usable.
 
 ### Resources
 

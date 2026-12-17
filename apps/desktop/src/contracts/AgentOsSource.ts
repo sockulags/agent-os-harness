@@ -6,6 +6,14 @@ import type { AgentOsKind } from "./AgentOsKind";
  */
 export type AgentOsSource = { kind: AgentOsKind, 
 /**
+ * The branch picker belongs to the upstream Agent OS repository.
+ */
+officialRepo: boolean, 
+/**
+ * The upstream main branch and Work folder are selected, with no local override.
+ */
+mainActive: boolean, 
+/**
  * The folder holding `skills/work/` that new threads read.
  */
 folder: string | null, repo: string | null, ref: string | null, 

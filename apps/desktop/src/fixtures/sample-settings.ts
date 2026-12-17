@@ -68,6 +68,8 @@ export const SAMPLE_SETTINGS: SettingsPage = {
 /** A recorded agent-os source: a checkout of a branch, with the repository's refs. */
 export const SAMPLE_SOURCE: AgentOsSource = {
   kind: "checkout",
+  mainActive: false,
+  officialRepo: false,
   folder: "C:/Users/you/.harness/agent-os/agent-os-3f9a1c20/8d1e5b7a90c4/experimental/agent-os-beta",
   repo: "https://github.com/example/agent-os",
   ref: "agent/beta-skeleton",

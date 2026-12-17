@@ -150,7 +150,7 @@ export interface Api {
   /** Spec 55: the agent-os source in use. */
   agentOsSource(): Promise<AgentOsSource>;
   /** Fetches the newest commit of the chosen ref, for threads that start from now on. */
-  fetchAgentOs(): Promise<AgentOsSource>;
+  fetchAgentOs(useMain: boolean): Promise<AgentOsSource>;
   /** Spec 56: one sample of Harness and the running agents. */
   resources(): Promise<Resources>;
   /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
@@ -275,7 +275,7 @@ export const tauriApi: Api = {
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),
   undoSettingChange: (change) => call<void>("undo_setting_change", { change }),
   agentOsSource: () => call<AgentOsSource>("agent_os_source"),
-  fetchAgentOs: () => call<AgentOsSource>("fetch_agent_os"),
+  fetchAgentOs: (useMain) => call<AgentOsSource>("fetch_agent_os", { useMain }),
   resources: () => call<Resources>("resources"),
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
