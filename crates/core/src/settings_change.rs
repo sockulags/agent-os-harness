@@ -8,6 +8,9 @@ use serde_json::{Map, Value};
 
 use crate::clock;
 
+mod permissions;
+use permissions::overlaps;
+
 // A change and its log entry share one sequence across all desktop sessions.
 static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -60,11 +63,27 @@ impl SettingsFiles {
 
     /// Changes one key after checking the file still reads as settings, then logs it.
     pub fn change(&self, request: ChangeRequest<'_>) -> Result<SettingChange, String> {
+        self.change_if_source(request, None)
+    }
+
+    pub(crate) fn change_if_source(
+        &self,
+        request: ChangeRequest<'_>,
+        expected: Option<&harness_contracts::AgentOsSettings>,
+    ) -> Result<SettingChange, String> {
         let _write = SETTINGS_WRITE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let key = request.key.trim();
         self.check_unlocked(key)?;
+        if let Some(expected) = expected
+            && &crate::settings::load_from(&self.global())?.agent_os != expected
+        {
+            return Err(
+                "The Agent OS source changed during the download. Reopen Settings and try again."
+                    .into(),
+            );
+        }
         if request.thread.is_some() {
             self.check_open_to_agent(key)?;
         }
@@ -74,18 +93,22 @@ impl SettingsFiles {
         let file = self.file_for(request.scope, request.project)?;
         let before = write_key(&file, key, request.value)?;
         let after = read_key(&file, key)?;
-        self.append(SettingChange {
+        let logged = self.append(SettingChange {
             id: 0,
             at: clock::now_utc(),
             thread: request.thread,
             scope: request.scope,
             file: file.display().to_string(),
             key: key.to_owned(),
-            before: before.map(|value| value.to_string()),
+            before: before.as_ref().map(Value::to_string),
             after: after.map(|value| value.to_string()),
             reason: request.reason.trim().to_owned(),
             undoes: None,
-        })
+        });
+        if logged.is_err() && expected.is_some() {
+            write_key(&file, key, before.unwrap_or(Value::Null))?;
+        }
+        logged
     }
 
     /// Writes back the value from before change `id`, as a new line naming it.
@@ -104,7 +127,7 @@ impl SettingsFiles {
         if let Some(later) = log.iter().find(|later| {
             later.change.id > id
                 && later.change.file == entry.change.file
-                && later.change.key == entry.change.key
+                && overlaps(&later.change.key, &entry.change.key)
         }) {
             return Err(format!(
                 "`{}` changed again after change {id}, in change {}; undo that one first",
@@ -159,7 +182,9 @@ impl SettingsFiles {
                     .find(|later| later.undoes == Some(change.id))
                     .map(|later| later.id);
                 let touched_later = changes.iter().any(|later| {
-                    later.id > change.id && later.file == change.file && later.key == change.key
+                    later.id > change.id
+                        && later.file == change.file
+                        && overlaps(&later.key, &change.key)
                 });
                 LoggedChange {
                     change: change.clone(),
@@ -222,42 +247,6 @@ impl SettingsFiles {
             &mut keys,
         );
         Ok(keys)
-    }
-
-    fn check_unlocked(&self, key: &str) -> Result<(), String> {
-        let settings = crate::settings::load_from(&self.global())?;
-        let mut locked = settings.settings.locked_keys;
-        locked.push(LOCK_LIST.into());
-        match locked
-            .iter()
-            .find(|lock| key == lock.as_str() || key.starts_with(&format!("{lock}.")))
-        {
-            Some(lock) => Err(format!(
-                "`{key}` is locked (setting settings.lockedKeys has `{lock}`); Lucas changes it himself"
-            )),
-            None => Ok(()),
-        }
-    }
-
-    /// Spec 49, rev 6: keys only Lucas changes, so an agent cannot loosen its own gate.
-    fn check_open_to_agent(&self, key: &str) -> Result<(), String> {
-        let settings = crate::settings::load_from(&self.global())?;
-        let mut locked = settings.settings.agent_locked_keys;
-        locked.push(AGENT_LOCK_LIST.into());
-        locked.extend([
-            "roles.allowedProviders".into(),
-            "roles.reserveModels".into(),
-        ]);
-        match locked.iter().find(|lock| {
-            key == lock.as_str()
-                || key.starts_with(&format!("{lock}."))
-                || lock.starts_with(&format!("{key}."))
-        }) {
-            Some(lock) => Err(format!(
-                "`{key}` is only Lucas's to change (setting settings.agentLockedKeys has `{lock}`); ask him with ask_user, saying what you would change and why"
-            )),
-            None => Ok(()),
-        }
     }
 
     fn append(&self, mut change: SettingChange) -> Result<SettingChange, String> {
@@ -344,7 +333,16 @@ fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, Stri
     if !value.is_null() {
         let read_back = serde_json::to_value(&settings)
             .map_err(|error| format!("could not encode the settings: {error}"))?;
-        if get(&read_back, &parts) != Some(&value) {
+        // Old local sources often contain only "path". Accept omitted optional
+        // fields on undo without silently accepting misspelled keys.
+        let actual = get(&read_back, &parts);
+        let partial_source = key == "agentOs"
+            && value.as_object().is_some_and(|fields| {
+                fields
+                    .iter()
+                    .all(|(field, v)| actual.and_then(|a| a.get(field)) == Some(v))
+            });
+        if !partial_source && actual != Some(&value) {
             return Err(format!(
                 "`{key}` is not a setting Harness knows, or cannot hold {value}"
             ));

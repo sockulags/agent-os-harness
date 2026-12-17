@@ -8,7 +8,31 @@ use std::path::{Path, PathBuf};
 use harness_contracts::{AgentOsKind, AgentOsSettings, AgentOsSource};
 use serde::{Deserialize, Serialize};
 
+use crate::settings_change::{ChangeRequest, SettingsFiles};
 use crate::worktree::git;
+
+const UPSTREAM: &str = "https://github.com/sockulags/agent-os.git";
+const WORK_PLUGIN: &str = "plugins/agent-os-work";
+
+fn main_settings() -> AgentOsSettings {
+    AgentOsSettings {
+        repo: Some(UPSTREAM.into()),
+        git_ref: Some("main".into()),
+        folder: Some(WORK_PLUGIN.into()),
+        path: None,
+    }
+}
+
+fn official_repo(settings: &AgentOsSettings) -> bool {
+    settings.path.is_none()
+        && settings.repo.as_deref().is_some_and(|url| {
+            let url = url.trim_end_matches('/').trim_end_matches(".git");
+            matches!(
+                url,
+                "https://github.com/sockulags/agent-os" | "git@github.com:sockulags/agent-os"
+            )
+        })
+}
 
 const MIRROR: &str = "repo.git";
 const CURRENT: &str = "current.json";
@@ -111,9 +135,11 @@ impl Checkouts {
 
     fn set_current(&self, current: &Current) -> Result<(), String> {
         let path = self.dir.join(CURRENT);
-        let text = serde_json::to_string(current).unwrap_or_default();
-        std::fs::write(&path, text)
-            .map_err(|error| format!("could not write {}: {error}", path.display()))
+        let temp = tempfile::NamedTempFile::new_in(&self.dir).map_err(|e| e.to_string())?;
+        serde_json::to_writer(temp.as_file(), current).map_err(|e| e.to_string())?;
+        temp.persist(&path)
+            .map_err(|e| format!("could not write {}: {e}", path.display()))?;
+        Ok(())
     }
 
     /// The commit's own folder, made on first use and never changed after.
@@ -191,31 +217,97 @@ pub fn work_root(settings: &AgentOsSettings, home: &Path) -> Result<Option<PathB
     Ok(Some(inside(root, settings.folder.as_deref())))
 }
 
-/// Spec 55: fetches the repository and moves new threads to the ref's newest commit. Threads
-/// already running keep their commit's folder.
-pub fn fetch(settings: &AgentOsSettings, home: &Path) -> Result<AgentOsSource, String> {
+/// Fetch and check the skill before changing the commit used by new threads.
+fn prepare(settings: &AgentOsSettings, home: &Path) -> Result<(Checkouts, Current), String> {
     let repo = settings
         .repo
         .as_deref()
-        .ok_or("agentOs.repo is not set, so there is nothing to fetch")?;
+        .ok_or("Choose Use latest main to install Agent OS.")?;
     let checkouts = Checkouts::new(home, repo);
     if checkouts.cloned() {
         checkouts.fetch()?;
     } else {
         checkouts.clone_mirror()?;
     }
-    let commit = checkouts.resolve(settings.git_ref.as_deref())?;
-    checkouts.set_current(&Current {
-        git_ref: settings.git_ref.clone(),
-        commit,
-    })?;
+    let git_ref = settings.git_ref.clone();
+    // A tag called main must not shadow the branch.
+    let reference = match git_ref.as_deref() {
+        Some("main") if official_repo(settings) => Some("refs/heads/main"),
+        other => other,
+    };
+    let commit = checkouts.resolve(reference)?;
+    let root = inside(checkouts.checkout(&commit)?, settings.folder.as_deref());
+    validate_work(&root)?;
+    Ok((checkouts, Current { git_ref, commit }))
+}
+
+fn validate_work(root: &Path) -> Result<(), String> {
+    let skill =
+        crate::mcp::read_playbook(&root.join("skills/work"), "SKILL.md").map_err(|err| {
+            format!(
+                "Cannot read skills/work/SKILL.md in {}. {err}",
+                root.display()
+            )
+        })?;
+    if skill.trim().is_empty() {
+        return Err("The Work skill is empty.".into());
+    }
+    Ok(())
+}
+
+pub fn fetch(settings: &AgentOsSettings, home: &Path) -> Result<AgentOsSource, String> {
+    if settings.path.is_some() {
+        return Err("Local folders are read directly.".into());
+    }
+    let (checkouts, current) = prepare(settings, home)?;
+    checkouts.set_current(&current)?;
     Ok(source(settings, home))
+}
+
+/// Switch the repository, ref, plugin folder and local override as one undoable change.
+pub fn use_latest_main(home: &Path) -> Result<AgentOsSource, String> {
+    install(home, main_settings())
+}
+
+fn install(home: &Path, target: AgentOsSettings) -> Result<AgentOsSource, String> {
+    let files = SettingsFiles::new(home);
+    let previous = crate::settings::load_from(&files.global())?.agent_os;
+    if previous == target {
+        return fetch(&target, home);
+    }
+    let (checkouts, current) = prepare(&target, home)?;
+    let prior = checkouts.current();
+    checkouts.set_current(&current)?;
+    if let Err(error) = files.change_if_source(
+        ChangeRequest {
+            scope: harness_contracts::SettingScope::Global,
+            project: None,
+            key: "agentOs",
+            value: serde_json::to_value(&target).map_err(|e| e.to_string())?,
+            reason: "Use the latest Agent OS Work from main",
+            thread: None,
+        },
+        Some(&previous),
+    ) {
+        if let Some(prior) = prior {
+            checkouts.set_current(&prior)?;
+        } else {
+            std::fs::remove_file(checkouts.dir.join(CURRENT)).map_err(|e| e.to_string())?;
+        }
+        return Err(error);
+    }
+    Ok(source(&target, home))
 }
 
 /// What the settings page shows about the source. Clones on first use, never fetches.
 pub fn source(settings: &AgentOsSettings, home: &Path) -> AgentOsSource {
+    let official_repo = official_repo(settings);
     let mut source = AgentOsSource {
         kind: AgentOsKind::Unset,
+        official_repo,
+        main_active: official_repo
+            && settings.git_ref.as_deref() == Some("main")
+            && settings.folder.as_deref() == Some(WORK_PLUGIN),
         folder: None,
         repo: settings.repo.clone(),
         git_ref: settings.git_ref.clone(),
@@ -235,6 +327,7 @@ pub fn source(settings: &AgentOsSettings, home: &Path) -> AgentOsSource {
     let checkouts = Checkouts::new(home, repo);
     match work_root(settings, home) {
         Ok(folder) => {
+            source.problem = folder.as_deref().and_then(|root| validate_work(root).err());
             source.folder = folder.map(|folder| folder.display().to_string());
             source.commit = checkouts.current().map(|current| current.commit);
         }
@@ -245,116 +338,4 @@ pub fn source(settings: &AgentOsSettings, home: &Path) -> AgentOsSource {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn run(dir: &Path, args: &[&str]) {
-        let mut all = vec![
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@example.test",
-            "-c",
-            "init.defaultBranch=main",
-        ];
-        all.extend_from_slice(args);
-        git(dir, &all).unwrap();
-    }
-
-    fn commit(repo: &Path, text: &str, tag: Option<&str>) {
-        let work = repo.join("beta").join("skills").join("work");
-        std::fs::create_dir_all(&work).unwrap();
-        std::fs::write(work.join("SKILL.md"), text).unwrap();
-        run(repo, &["add", "."]);
-        run(repo, &["commit", "-q", "-m", text]);
-        if let Some(tag) = tag {
-            run(repo, &["tag", tag]);
-        }
-    }
-
-    fn skill(root: &Path) -> String {
-        std::fs::read_to_string(root.join("skills").join("work").join("SKILL.md")).unwrap()
-    }
-
-    fn settings(repo: &Path, git_ref: Option<&str>) -> AgentOsSettings {
-        AgentOsSettings {
-            path: None,
-            repo: Some(repo.display().to_string()),
-            git_ref: git_ref.map(str::to_owned),
-            folder: Some("beta".into()),
-        }
-    }
-
-    #[test]
-    fn a_ref_gets_its_own_checkout_and_a_fetch_moves_only_new_threads() {
-        let scratch = tempfile::tempdir().unwrap();
-        let repo = scratch.path().join("agent-os");
-        std::fs::create_dir_all(&repo).unwrap();
-        run(&repo, &["init", "-q"]);
-        commit(&repo, "one", Some("v1"));
-        commit(&repo, "two", Some("v2"));
-        let home = scratch.path().join("home");
-
-        let first = work_root(&settings(&repo, Some("v1")), &home)
-            .unwrap()
-            .unwrap();
-        assert_eq!(skill(&first), "one");
-        let second = work_root(&settings(&repo, Some("v2")), &home)
-            .unwrap()
-            .unwrap();
-        assert_eq!(skill(&second), "two");
-        assert_eq!(skill(&first), "one", "the v1 folder stays as it was");
-
-        let main = settings(&repo, Some("main"));
-        let before = work_root(&main, &home).unwrap().unwrap();
-        assert_eq!(skill(&before), "two");
-        commit(&repo, "three", None);
-        assert_eq!(
-            work_root(&main, &home).unwrap().unwrap(),
-            before,
-            "no fetch, no change"
-        );
-        let fetched = fetch(&main, &home).unwrap();
-        let after = PathBuf::from(fetched.folder.unwrap());
-        assert_eq!(skill(&after), "three");
-        assert_eq!(
-            skill(&before),
-            "two",
-            "a running thread's folder never changes"
-        );
-        assert_eq!(fetched.kind, AgentOsKind::Checkout);
-        assert_eq!(fetched.commit.unwrap().len(), 40);
-        assert_eq!(fetched.refs, ["main", "v1", "v2"]);
-    }
-
-    #[test]
-    fn a_path_wins_and_an_unknown_ref_is_a_problem() {
-        let scratch = tempfile::tempdir().unwrap();
-        let repo = scratch.path().join("agent-os");
-        std::fs::create_dir_all(&repo).unwrap();
-        run(&repo, &["init", "-q"]);
-        commit(&repo, "one", Some("v1"));
-        let home = scratch.path().join("home");
-
-        let mut local = settings(&repo, Some("v1"));
-        local.path = Some("C:/code/beta".into());
-        assert_eq!(
-            work_root(&local, &home).unwrap(),
-            Some(PathBuf::from("C:/code/beta"))
-        );
-        assert_eq!(source(&local, &home).kind, AgentOsKind::Path);
-
-        let missing = source(&settings(&repo, Some("v9")), &home);
-        assert!(
-            missing
-                .problem
-                .unwrap()
-                .contains("`v9` is not a branch, tag or commit")
-        );
-        assert_eq!(missing.refs, ["main", "v1"]);
-        assert_eq!(
-            source(&AgentOsSettings::default(), &home).kind,
-            AgentOsKind::Unset
-        );
-    }
-}
+mod tests;

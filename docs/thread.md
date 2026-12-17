@@ -1,5 +1,19 @@
 # Working in one thread
 
+## Setting up Agent OS Work
+
+Open **Settings → Agent OS version** and choose **Use latest main**. Harness uses Git
+to download [Agent OS](https://github.com/sockulags/agent-os) and checks the Work skill
+in `plugins/agent-os-work` before switching. The panel shows `main` and the commit
+for new threads. Start a new thread to use that version.
+
+Choose **Fetch newest** to get later updates. Open threads keep the checkout they
+started with. If an update fails, the current checkout stays selected.
+
+If you use a local folder or another repository, it stays selected until you switch.
+The switch leaves local files untouched. You can restore the previous source from
+**Settings → History → Undo**.
+
 ## Setting up Gemini
 
 1. Install [Google Antigravity CLI](https://antigravity.google/docs/install/).

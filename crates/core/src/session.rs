@@ -36,7 +36,7 @@ use serde_json::Value;
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     #[error(
-        "set agentOs.repo (with ref and folder) or agentOs.path in settings.json to where the agent-os beta is, the folder holding skills/work/"
+        "Open Settings → Agent OS version and choose Use latest main to install the Work skill."
     )]
     NoAgentOs,
     #[error("{0}")]
@@ -183,7 +183,7 @@ impl SessionDeps {
         ThreadStore::new(self.home.join("threads"))
     }
 
-    /// The beta's `skills/work/` as a thread starting now reads it (spec 54).
+    /// The selected `skills/work/` as a thread starting now reads it (spec 54).
     fn work_skill(&self) -> Result<PathBuf, SessionError> {
         let root = crate::agent_os::work_root(&self.settings.agent_os, &self.home)
             .map_err(SessionError::AgentOs)?
@@ -194,9 +194,8 @@ impl SessionDeps {
             Ok(work)
         } else {
             Err(SessionError::AgentOs(format!(
-                "the agent-os folder is {}, but {} is missing; check agentOs.path, or agentOs.repo, ref and folder",
-                root.display(),
-                work.join("SKILL.md").display()
+                "Missing skills/work/SKILL.md in {}. To switch to Agent OS Work, choose Use latest main in Settings → Agent OS version.",
+                root.display()
             )))
         }
     }

@@ -120,7 +120,11 @@ describe("settings page", () => {
   });
 
   it("shows the Agent OS version with its commit, switches it and fetches the newest", async () => {
-    const calls = api();
+    const chosen = { ...SAMPLE_SOURCE, ref: "v0.19.1" };
+    const calls = api({
+      agentOsSource: vi.fn().mockResolvedValueOnce(SAMPLE_SOURCE).mockResolvedValue(chosen),
+      fetchAgentOs: vi.fn(async () => ({ ...chosen, commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678" })),
+    });
     render(<App api={calls} initial={settings} />);
 
     const panel = await screen.findByRole("region", { name: "Agent OS version" });
@@ -131,21 +135,71 @@ describe("settings page", () => {
     expect(calls.changeSetting).toHaveBeenCalledWith("agentOs.ref", '"v0.19.1"', "Chosen on the settings page");
     await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
 
-    fireEvent.click(within(panel).getByRole("button", { name: "Fetch newest" }));
+    fireEvent.click(await within(panel).findByRole("button", { name: "Fetch newest" }));
+    expect(calls.fetchAgentOs).toHaveBeenCalledWith(false);
     expect(await within(panel).findByText("a1b2c3d4e5f6")).toBeTruthy();
   });
 
-  it("says a local folder is read as it is", async () => {
-    render(
-      <App
-        api={api({ agentOsSource: async () => ({ ...SAMPLE_SOURCE, kind: "path", folder: "C:/code/beta", refs: [] }) })}
-        initial={settings}
-      />,
-    );
+  const main = {
+    ...SAMPLE_SOURCE, ref: "main", officialRepo: true, mainActive: true,
+    repo: "https://github.com/sockulags/agent-os.git", folder: "plugins/agent-os-work",
+    commit: "09fd7d2801c59cf64a1c4367415dc1e7b5655511",
+  };
 
-    const panel = await screen.findByRole("region", { name: "Agent OS version" });
-    expect((await within(panel).findByText("C:/code/beta")).closest("p")?.textContent).toContain("read as it is");
-    expect(within(panel).queryByRole("button")).toBeNull();
+  it.each(["path", "unset"] as const)("installs main from a %s source and refreshes the composer", async kind => {
+    const calls = api({
+      agentOsSource: async () => ({ ...SAMPLE_SOURCE, kind, folder: "C:/code/beta", refs: [], commit: null }),
+      fetchAgentOs: vi.fn(async () => main),
+      playbookCommands: vi.fn(async () => []),
+    });
+    render(<App api={calls} initial={settings} />);
+    const panel = within(await screen.findByRole("region", { name: "Agent OS version" }));
+    const button = await panel.findByRole("button", { name: "Use latest main" });
+    if (kind === "path") expect(panel.getByText("C:/code/beta").closest("p")?.textContent).toContain("read as it is");
+    expect(calls.fetchAgentOs).not.toHaveBeenCalled();
+    const previous = vi.mocked(calls.playbookCommands).mock.calls.length;
+    fireEvent.click(button);
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(calls.fetchAgentOs).toHaveBeenCalledWith(true);
+    expect(calls.changeSetting).not.toHaveBeenCalled();
+    expect(await panel.findByText("09fd7d2801c5")).toBeTruthy();
+    expect((panel.getByLabelText("Version") as HTMLSelectElement).value).toBe("main");
+    expect(panel.getByRole("status").textContent).toContain("ready");
+    expect(calls.settingsPage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(calls.playbookCommands).mock.calls.length).toBeGreaterThan(previous);
+    fireEvent.click(panel.getByRole("button", { name: "Fetch newest" }));
+    expect(await panel.findByText("Already up to date.")).toBeTruthy();
+    expect(calls.fetchAgentOs).toHaveBeenLastCalledWith(false);
+  });
+
+  it("switches the plugin folder too when main is picked from an old official beta", async () => {
+    const calls = api({
+      agentOsSource: async () => ({ ...SAMPLE_SOURCE, officialRepo: true }),
+      fetchAgentOs: vi.fn(async () => main),
+    });
+    render(<App api={calls} initial={settings} />);
+    const panel = within(await screen.findByRole("region", { name: "Agent OS version" }));
+    fireEvent.change(await panel.findByLabelText("Version"), { target: { value: "main" } });
+    expect(panel.queryByRole("button", { name: "Use this version" })).toBeNull();
+    expect(panel.queryByRole("button", { name: "Fetch newest" })).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Use latest main" }));
+    expect(await panel.findByText("09fd7d2801c5")).toBeTruthy();
+    expect(calls.fetchAgentOs).toHaveBeenCalledWith(true);
+    expect(calls.changeSetting).not.toHaveBeenCalled();
+  });
+
+  it("keeps a custom checkout visible after a failed download and allows retry", async () => {
+    const calls = api({ fetchAgentOs: vi.fn().mockRejectedValueOnce("Offline").mockResolvedValue(main) });
+    render(<App api={calls} initial={settings} />);
+    const panel = within(await screen.findByRole("region", { name: "Agent OS version" }));
+    const button = await panel.findByRole("button", { name: "Use latest main" });
+    fireEvent.click(button);
+    expect((await panel.findByRole("alert")).textContent).toBe("Offline");
+    expect(panel.getByText("8d1e5b7a90c4")).toBeTruthy();
+    expect(calls.settingsPage).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    expect(await panel.findByText("09fd7d2801c5")).toBeTruthy();
+    expect(panel.queryByRole("alert")).toBeNull();
   });
 });
 

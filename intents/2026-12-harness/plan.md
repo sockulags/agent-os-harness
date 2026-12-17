@@ -1316,3 +1316,11 @@ defaults for fragments. Open results in individual system windows with access to
 their selected files or page. Return marked pictures to the original draft.
 Check duplicate tool calls with a final link, replay, browser colours, window
 movement, keyboard controls, annotation, thread isolation and cleanup on exit.
+
+### U154 Get Agent OS Work from main in Settings
+
+Extend specs 54 and 55 with one action to fetch and select the official Work plugin.
+Keep local folders and custom repositories until the user switches. Validate the
+checkout before saving the source, record one change with Undo, and refresh the
+available playbooks. Check first use, migration from the old plugin, failed
+downloads, locked settings and existing sessions.

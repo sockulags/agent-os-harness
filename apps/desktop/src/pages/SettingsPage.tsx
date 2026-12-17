@@ -1,10 +1,12 @@
 import { useState } from "react";
 
-import type { AgentOsSource } from "../contracts/AgentOsSource";
+import { AgentOsVersion, repositoryLabel } from "./AgentOsVersion";
+import type { useAgentOs } from "./useAgentOs";
+import type { AgentOsSettings } from "../contracts/AgentOsSettings";
 import type { LoggedChange } from "../contracts/LoggedChange";
 import type { SettingValue } from "../contracts/SettingValue";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
-import { ErrorText, Page, Panel, selectClass } from "@/components/page";
+import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { settingWords } from "@/lib/utils";
@@ -20,15 +22,14 @@ interface Props {
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
   onUndo(change: number): void;
-  source: AgentOsSource | null;
-  fetching: boolean;
-  onFetch(): void;
+  agentOs: ReturnType<typeof useAgentOs>;
 }
 
 /** Keys other sections own: the pickers live on Providers, the content source has its own group. */
 const ELSEWHERE = ["pickers.", "agentOs."];
 
 function label(key: string): string {
+  if (key === "agentOs") return "Agent OS source";
   return key.split(".").slice(1).map(settingWords).join(" · ");
 }
 
@@ -38,53 +39,12 @@ function shown(json: string | null): string {
   return json.startsWith('"') ? (JSON.parse(json) as string) : json;
 }
 
-/** Spec 55: which version of the Agent OS content new threads use, and a fetch. */
-function Source({ source, fetching, onFetch, onUse }: { source: AgentOsSource; fetching: boolean; onFetch(): void; onUse(ref: string): void }) {
-  const [picked, setPicked] = useState(source.ref ?? "");
-  if (source.kind === "unset") {
-    return <p className="text-sm text-muted-foreground">No source set yet.</p>;
-  }
-  if (source.kind === "path") {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Local folder <code>{source.folder}</code>, read as it is.
-      </p>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Version"
-          className={`version-picker ${selectClass} max-w-72`}
-          value={picked}
-          onChange={(event) => setPicked(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && event.currentTarget.matches(":open")) event.stopPropagation();
-          }}
-        >
-          {source.ref === null && <option value="">default branch</option>}
-          {source.refs.map((ref) => (
-            <option key={ref} value={ref}>
-              {ref}
-            </option>
-          ))}
-        </select>
-        {picked !== (source.ref ?? "") && (
-          <Button variant="outline" onClick={() => onUse(picked)}>
-            Use this version
-          </Button>
-        )}
-        <Button variant="ghost" className="ml-auto" disabled={fetching} onClick={onFetch}>
-          {fetching ? "Fetching…" : "Fetch newest"}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Commit <code>{source.commit ? source.commit.slice(0, 12) : "none yet"}</code>. Open threads keep the version they started with.
-      </p>
-      {source.problem && <ErrorText>{source.problem}</ErrorText>}
-    </div>
-  );
+function historyValue(key: string, value: string | null) {
+  if (!value) return "unset";
+  if (key === "agentOs.repo") return repositoryLabel(shown(value));
+  if (key !== "agentOs") return shown(value);
+  const source: AgentOsSettings = JSON.parse(value);
+  return source.path || [repositoryLabel(source.repo), source.ref, source.folder].filter(Boolean).join(" · ");
 }
 
 /** One setting: its value, and an inline edit that saves on Enter. */
@@ -158,8 +118,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo, source, fetching, onFetch }: Props) {
-  const [sourceProblem, setSourceProblem] = useState<string | null>(null);
+export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo, agentOs }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -193,29 +152,8 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
           {updateError && <ErrorText>{updateError}</ErrorText>}
         </Panel>
       </section>
-      <section aria-label="Agent OS version">
-        <Panel className="gap-3">
-          <h3 className="font-heading text-base font-semibold">Agent OS version</h3>
-          {source ? (
-            <Source
-              key={`${source.ref ?? ""}-${source.commit ?? ""}`}
-              source={source}
-              fetching={fetching}
-              onFetch={onFetch}
-              onUse={(ref) => {
-                setSourceProblem(null);
-                onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page").then(
-                  () => undefined,
-                  (failure: unknown) => setSourceProblem(failure instanceof Error ? failure.message : String(failure)),
-                );
-              }}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">Reading…</p>
-          )}
-          {sourceProblem && <ErrorText>{sourceProblem}</ErrorText>}
-        </Panel>
-      </section>
+      <AgentOsVersion agentOs={agentOs} onUse={(ref) =>
+        onChange("agentOs.ref", JSON.stringify(ref), "Chosen on the settings page")} />
       {error && <ErrorText>{error}</ErrorText>}
       {sections.map((section) => (
         <section key={section} aria-label={settingWords(section)}>
@@ -242,7 +180,7 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
                     {label(line.change.key) || line.change.key}
                   </span>
                   <span className="font-mono text-xs">
-                    {shown(line.change.before)} → {shown(line.change.after)}
+                    {historyValue(line.change.key, line.change.before)} → {historyValue(line.change.key, line.change.after)}
                   </span>
                   <span className="col-span-full text-xs text-muted-foreground" title={line.change.reason}>
                     {who(line)} · {line.change.reason}

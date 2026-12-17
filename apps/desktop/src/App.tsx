@@ -15,11 +15,10 @@ import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
-import type { AgentOsSource } from "./contracts/AgentOsSource";
+import { useAgentOs } from "./pages/useAgentOs";
 import { useResources } from "./useResources";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
-import type { PlaybookCommand } from "./contracts/PlaybookCommand";
 import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -58,13 +57,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
   const [settings, setSettings] = useState<SettingsData | null>(null);
-  const [source, setSource] = useState<AgentOsSource | null>(null);
-  const [fetching, setFetching] = useState(false);
   const { resources, sampleResources } = useResources(api, dialog === "resources", setError);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
-  const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useThreadMedia(api, setError);
   useEffect(() => api.onViewerAnnotation?.(receiveAnnotation), [api]);
   const refreshList = useMemo(() => {
@@ -96,7 +92,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     api.mainAgents().then(setChoices, () => setChoices([]));
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
     api.updateReady().then((ready) => { if (ready) setUpdate(ready); }, () => {});
-    api.playbookCommands().then(setPlaybooks, () => setPlaybooks([]));
     refreshList();
   }, [api, refreshList]);
 
@@ -134,26 +129,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   const onSettings = dialog === "settings";
   const loadSettings = useCallback(() => {
-    api.agentOsSource().then(setSource, (failure: unknown) => setError(message(failure)));
     return api.settingsPage().then(
       (loaded) => setSettings(loaded),
       (failure: unknown) => setError(message(failure)),
     );
   }, [api]);
-  const fetchAgentOs = () => {
-    setError(null);
-    setFetching(true);
-    api.fetchAgentOs().then(
-      (loaded) => {
-        setFetching(false);
-        setSource(loaded);
-      },
-      (failure: unknown) => {
-        setFetching(false);
-        setError(message(failure));
-      },
-    );
-  };
+  const agentOs = useAgentOs(api, onSettings, loadSettings);
+  const { playbooks } = agentOs;
   useEffect(() => {
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
@@ -525,18 +507,18 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               }}
               onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setUpdateError(message(failure)))}
               error={error}
-              source={source}
-              fetching={fetching}
-              onFetch={fetchAgentOs}
+              agentOs={agentOs}
               onChange={(key, value, reason) => {
                 setError(null);
                 // The row that made the change shows why it was refused.
-                return api.changeSetting(key, value, reason).then(() => loadSettings());
+                return api.changeSetting(key, value, reason).then(async () => {
+                  await Promise.all([loadSettings(), key.startsWith("agentOs.") && agentOs.refresh()]);
+                });
               }}
               onUndo={(change) => {
                 setError(null);
                 api.undoSettingChange(change).then(
-                  () => loadSettings(),
+                  () => Promise.all([loadSettings(), agentOs.refresh()]),
                   (failure: unknown) => setError(message(failure)),
                 );
               }}

@@ -18,6 +18,7 @@ const sampleRoutes = new Map<string, string>();
 const sampleHolds = new Set<string>();
 const sampleUndone = new Set<string>();
 const holdUpdates = new Set<(id: string) => void>();
+let previewSource = SAMPLE_SOURCE;
 let previewThread = SAMPLE_META.id;
 let previewRows = SAMPLE_ROWS;
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
@@ -322,10 +323,22 @@ export const previewApi: Api = {
   settingsPage: async () => SAMPLE_SETTINGS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
-  changeSetting: async () => undefined,
+  changeSetting: async (key, value) => {
+    if (key === "agentOs.ref") {
+      const ref = JSON.parse(value) as string;
+      previewSource = { ...previewSource, ref, mainActive: previewSource.officialRepo && ref === "main" };
+    }
+  },
   undoSettingChange: async () => undefined,
-  agentOsSource: async () => SAMPLE_SOURCE,
-  fetchAgentOs: async () => SAMPLE_SOURCE,
+  agentOsSource: async () => previewSource,
+  fetchAgentOs: async (useMain) => {
+    if (useMain) previewSource = {
+      ...SAMPLE_SOURCE, officialRepo: true, mainActive: true, ref: "main",
+      repo: "https://github.com/sockulags/agent-os.git", folder: "plugins/agent-os-work",
+      commit: "09fd7d2801c59cf64a1c4367415dc1e7b5655511",
+    };
+    return previewSource;
+  },
   resources: async () => SAMPLE_RESOURCES,
   stopProcess: async () => undefined,
   runProbe: async () => SAMPLE_MATRIX,
