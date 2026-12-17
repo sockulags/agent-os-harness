@@ -2,6 +2,16 @@
   const post = (type, data) => parent.postMessage({ type, ...data }, "*");
   document.addEventListener("pointerenter", () => post("hover", { active: true }));
   document.addEventListener("pointerleave", () => post("hover", { active: false }));
+  const standalone = document.currentScript?.hasAttribute("data-standalone") === true;
+  // A low-priority layer supplies missing tokens. Inline styles would override
+  // :root rules and even lock a page's own light/dark palette in place.
+  let defaults;
+  if (!standalone) {
+    const sheet = document.createElement("style");
+    sheet.textContent = "@layer harness { :where(html) {} }";
+    document.head.prepend(sheet);
+    defaults = sheet.sheet.cssRules[0].cssRules[0].style;
+  }
   let library;
   let fontStarted = false;
   let palette = [];
@@ -37,15 +47,14 @@
     for (const instance of Object.values(chart.instances)) instance.update("none");
   }
   document.addEventListener("load", (event) => {
-    if (event.target instanceof HTMLScriptElement && window.Chart !== library) themeCharts();
+    if (!standalone && event.target instanceof HTMLScriptElement && window.Chart !== library) themeCharts();
   }, true);
   addEventListener("message", ({ source, data }) => {
-    if (source !== parent || data?.type !== "theme") return;
-    const root = document.documentElement;
+    if (!defaults || source !== parent || data?.type !== "theme") return;
     for (const [name, value] of Object.entries(data.variables)) {
-      if (name.startsWith("--")) root.style.setProperty(name, value);
+      if (name.startsWith("--")) defaults.setProperty(name, value);
     }
-    root.style.colorScheme = data.dark ? "dark" : "light";
+    defaults.colorScheme = data.dark ? "dark" : "light";
     // A sandboxed document cannot use the parent WebView's installed web fonts.
     if (!fontStarted && typeof data.outfit === "string" && data.outfit.startsWith("data:font/woff2;base64,")) {
       fontStarted = true;
@@ -69,14 +78,21 @@
   }, true);
   // In the thread the page has no scrollbars of its own: it grows to its height, and a page wider
   // than the thread is scaled down to fit. In a window it scrolls normally.
-  let inline = true;
+  let inline = !standalone;
+  let previousOverflow;
   let scale = 1;
   let resize = () => {};
   function fit() {
     const root = document.documentElement;
     const body = document.body;
     if (!body) return;
-    root.style.overflow = inline ? "hidden" : "";
+    if (inline && previousOverflow === undefined) {
+      previousOverflow = root.style.overflow;
+      root.style.overflow = "hidden";
+    } else if (!inline && previousOverflow !== undefined) {
+      root.style.overflow = previousOverflow;
+      previousOverflow = undefined;
+    }
     let next = 1;
     if (inline) {
       const natural = Math.max(root.scrollWidth, body.scrollWidth) / scale;
@@ -107,5 +123,5 @@
     addEventListener("resize", () => resize());
     resize();
   });
-  post("ready");
+  post("ready", { standalone });
 })();

@@ -137,5 +137,6 @@
   ["U149", "Preserve instructions and current evidence through a full working day"],
   ["U150", "Integrate desktop visuals, Claude Explore and checkout timing"],
   ["U151", "Invoke the selected work skill by reference"],
-  ["U152", "Verify Gemini through Google Antigravity ACP"]
+  ["U152", "Verify Gemini through Google Antigravity ACP"],
+  ["U153", "Show each result once and open it in a desktop window"]
 ]

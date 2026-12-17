@@ -1,5 +1,6 @@
 import { IconMaximize, IconMinimize, IconX } from "@tabler/icons-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { InViewer } from "./viewer-context";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -150,7 +151,27 @@ export function ResizeGrip(props: ReturnType<typeof useFloatingWindow>["grip"]) 
 export function FloatingWindow({ label, title, actions, onClose, onKey, children, bodyClassName }: {
   label: string; title: ReactNode; actions?: ReactNode; onClose(): void; onKey?(event: KeyboardEvent): void; children: ReactNode; bodyClassName?: string;
 }) {
-  const win = useFloatingWindow(true, onClose, onKey);
+  const native = useContext(InViewer);
+  const win = useFloatingWindow(!native, onClose, onKey);
+  useEffect(() => {
+    if (!native || !onKey) return;
+    const key = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && !event.isComposing && !document.querySelector("dialog[open]")) onKey(event);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [native, onKey]);
+  if (native) return (
+    <section aria-label={label} className="flex h-full min-h-0 flex-col">
+      <div className={cn(titleBarClass, "cursor-auto active:cursor-auto")}>
+        <span className="mr-auto min-w-0 truncate px-2 text-sm font-medium">{title}</span>
+        {actions}
+      </div>
+      <div className={cn("relative min-h-0 flex-1", bodyClassName)}>
+        <InViewer.Provider value={false}>{children}</InViewer.Provider>
+      </div>
+    </section>
+  );
   return createPortal(
     <div {...win.frame} aria-label={label} className={windowClass} onClick={(event) => event.stopPropagation()}>
       <div {...win.titleBar} className={titleBarClass}>

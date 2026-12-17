@@ -1,4 +1,5 @@
 import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline";
+import { useViewer } from "./viewer-context";
 import { VisualCopy, VisualPin } from "./visual-pin";
 import { observeTheme, visualTheme } from "./visual-theme";
 import { IconMaximize } from "@tabler/icons-react";
@@ -32,6 +33,7 @@ type Props = { id: string; title: string } & (
 
 export function RenderFrame(props: Props) {
   const { id, title } = props;
+  const openViewer = useViewer();
   const { maxHeight, src, log, source, thread } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -51,12 +53,18 @@ export function RenderFrame(props: Props) {
   useLayoutEffect(() => {
     const element = frame.current!;
     const errors = new Set<string>();
-    const theme = () => { sendTheme(element); sendMode(); };
+    const theme = () => {
+      if (!element.hasAttribute("data-standalone")) sendTheme(element);
+      sendMode();
+    };
     // Leaving an opaque iframe does not always dispatch pointerleave in WebView2.
     const clearHover = () => element.closest("[data-kind=render]")?.removeAttribute("data-frame-hover");
     const receive = ({ source, data }: MessageEvent) => {
       if (!source || source !== element.contentWindow) return;
-      if (data?.type === "ready") theme();
+      if (data?.type === "ready") {
+        element.toggleAttribute("data-standalone", data.standalone === true);
+        theme();
+      }
       if (data?.type === "hover") {
         clearHover();
         if (data.active === true) {
@@ -94,14 +102,17 @@ export function RenderFrame(props: Props) {
       scrolling={inline ? "no" : undefined}
       title={title}
       src={src(id)}
-      onLoad={(event) => { sendTheme(event.currentTarget); sendMode(); }}
-      className="block h-full min-h-0 w-full border-0 scheme-light dark:scheme-dark"
+      onLoad={(event) => {
+        if (!event.currentTarget.hasAttribute("data-standalone")) sendTheme(event.currentTarget);
+        sendMode();
+      }}
+      className="block h-full min-h-0 w-full border-0 scheme-light dark:scheme-dark data-standalone:bg-white data-standalone:scheme-light-dark!"
       style={inline ? { height: full } : undefined}
     />
   );
   if (props.full) return iframe;
 
-  // The same element becomes the floating window, so the page keeps running and keeps its state.
+  // Only the browser fallback expands in place. A native window has its own document.
   return (
     <VisualPin title={title}>{(pin) => (
       <div
@@ -122,7 +133,7 @@ export function RenderFrame(props: Props) {
               await navigator.clipboard.writeText(markup);
             }} />}
             {pin}
-            <button type="button" title="Open in a window" className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setExpanded(true)}>
+            <button type="button" title="Open in a window" className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => openViewer(title, { type: "page", id }, () => setExpanded(true))}>
               <IconMaximize aria-hidden className="size-4" /><span className="sr-only">Open in a window</span>
             </button>
           </div>

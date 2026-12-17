@@ -6,12 +6,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 mod project_git;
-pub use project_git::*;
+mod project_memory;
+mod viewer;
+pub use {project_git::*, project_memory::*, viewer::*};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-mod project_memory;
-pub use project_memory::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

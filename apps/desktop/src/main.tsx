@@ -1,9 +1,11 @@
+import { invoke } from "@tauri-apps/api/core";
 import { recoverLaunches } from "./pages/launchNotes";
 import { read } from "./pages/localDraft";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { type Api, inTauri, tauriApi } from "./api";
+import type { ViewerRequest } from "./contracts/ViewerRequest";
 import { App } from "./App";
 import { applyTheme, followColorScheme } from "./theme/tokens";
 import "./index.css";
@@ -28,6 +30,24 @@ async function start() {
   }
   applyTheme(await api.themeOverride().catch(() => null));
   followColorScheme(new URLSearchParams(window.location.search).get("theme"));
+
+  if (inTauri()) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    const current = getCurrentWindow();
+    if (current.label.startsWith("viewer-")) {
+      const root = document.getElementById("root")!;
+      try {
+        const [request, { ViewerApp }] = await Promise.all([
+          invoke<ViewerRequest>("viewer_content"),
+          import("./ViewerApp"),
+        ]);
+        createRoot(root).render(<ViewerApp api={api} request={request} close={() => void current.close()} />);
+      } catch (error) {
+        root.textContent = "Could not open this result. " + String(error);
+      }
+      return;
+    }
+  }
 
   const restore = inTauri() || new URLSearchParams(location.search).has("restore");
   if (restore) recoverLaunches();

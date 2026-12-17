@@ -1,3 +1,5 @@
+import type { ViewerRequest } from "./contracts/ViewerRequest";
+import type { ViewerAnnotation } from "./contracts/ViewerAnnotation";
 import { threadReader } from "./threadUpdates";
 import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
@@ -39,6 +41,9 @@ import type { WindowShell } from "./contracts/WindowShell";
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
   appVersion(): Promise<string>;
+  openViewer?(request: ViewerRequest): Promise<void>;
+  viewerAnnotation?(file: MediaFile, note: string): Promise<void>;
+  onViewerAnnotation?(callback: (annotation: ViewerAnnotation) => void): () => void;
   geminiAccount?(signIn: boolean): Promise<string>;
   providerVersions?(): Promise<ProviderVersion[]>;
   syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
@@ -177,6 +182,9 @@ const readThread = threadReader((id, previous) => call("thread_view", { id, prev
 
 export const tauriApi: Api = {
   appVersion: () => call<string>("app_version"),
+  openViewer: (request) => call<void>("open_viewer", { request }),
+  viewerAnnotation: (file, note) => call<void>("viewer_annotation", { file, note }),
+  onViewerAnnotation: (callback) => listenTo<ViewerAnnotation>("viewer-annotation", callback),
   geminiAccount: (signIn) => call<string>("gemini_account", { signIn }),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
   syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),

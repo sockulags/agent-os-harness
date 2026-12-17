@@ -32,7 +32,8 @@ import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { MarkdownCache } from "./components/markdown";
-import { RenderContext } from "./components/render-frame";
+import { receiveAnnotation } from "./pages/useThreadFiles";
+import { ThreadResults } from "./components/thread-results";
 import { ThreadPage } from "./pages/ThreadPage";
 
 type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
@@ -65,6 +66,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [update, setUpdate] = useState<string | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookCommand[]>([]);
   const media = useThreadMedia(api, setError);
+  useEffect(() => api.onViewerAnnotation?.(receiveAnnotation), [api]);
   const refreshList = useMemo(() => {
     const changed = new Set<string>();
     let full = true;
@@ -296,14 +298,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, setMission, refreshList, update]);
   const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
-    <RenderContext.Provider value={{
-      thread: view.meta.id,
-      maxHeight: view.renderMaxHeight,
-      src: api.renderSrc,
-      source: api.renderSource,
-      log: (id, lines) => void api.renderLog(view.meta.id, id, lines).catch((failure: unknown) => setError(message(failure))),
-    }}>
-      <ThreadPage
+    <ThreadResults api={api} view={view} onError={setError}>
+    <ThreadPage
         focusComposer={focusThread === page.id}
         onReview={api.threadReview}
         onArtifact={api.reviewArtifact}
@@ -369,7 +365,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         }}
         onUndoSetting={undoSetting}
       />
-    </RenderContext.Provider>
+    </ThreadResults>
     </MarkdownCache>
   ), [page, view, api, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (

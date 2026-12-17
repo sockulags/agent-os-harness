@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { ViewerAnnotation } from "../contracts/ViewerAnnotation";
 import type { MediaFile } from "../contracts/MediaFile";
 import { loadFiles, pendingFiles, saveFiles } from "./composeState";
 import { read, write } from "./localDraft";
@@ -23,6 +24,11 @@ function merge(id: string, files: MediaFile[], preview?: File) {
   });
   saveFiles(id, [...known, ...pendingFiles(added, () => "")]);
   notify(id, preview && added[0] ? { path: added[0].path, file: preview } : undefined);
+}
+
+export function receiveAnnotation({ thread, file, note }: ViewerAnnotation) {
+  merge(thread, [file]);
+  if (note) appendDraft(thread, note);
 }
 
 export function useThreadFiles(id: string, src: (path: string) => string, attach: (file: File) => Promise<MediaFile>) {

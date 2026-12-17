@@ -63,6 +63,22 @@ pub(crate) fn show(
     Ok((id, title.to_string(), height))
 }
 
+fn is_document(mut text: &str) -> bool {
+    while let Some(comment) = text.strip_prefix("<!--") {
+        let Some((_, rest)) = comment.split_once("-->") else {
+            return false;
+        };
+        text = rest.trim_start();
+    }
+    let tag = text
+        .split(|c: char| c.is_ascii_whitespace() || c == '>')
+        .next()
+        .unwrap_or_default();
+    ["<!doctype", "<html", "<head", "<body"]
+        .iter()
+        .any(|name| tag.eq_ignore_ascii_case(name))
+}
+
 pub fn store(
     home: &Path,
     thread: &str,
@@ -85,16 +101,14 @@ pub fn store(
     if source.len() as u64 > limit {
         return Err("page exceeds media.renderMaxKb".into());
     }
-    if !source
-        .trim_start_matches('\u{feff}')
-        .trim_start()
-        .starts_with('<')
-        || source.contains('\0')
-    {
+    let beginning = source.trim_start_matches('\u{feff}').trim_start();
+    if !beginning.starts_with('<') || source.contains('\0') {
         return Err("expected an HTML document or fragment".into());
     }
+    // The parser adds <html> to fragments. Preserve the author's choice across restarts.
+    let standalone = path.is_some() || is_document(beginning);
     let doc = Document::from(source.as_str());
-    if doc.select("head > *, body > *").is_empty() {
+    if doc.select("head > *, body > *").is_empty() && doc.select("body").text().trim().is_empty() {
         return Err("expected an HTML element".into());
     }
     // A saved file can be untrusted. Do not follow its image references outside its folder.
@@ -145,7 +159,8 @@ pub fn store(
     let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|error| error.to_string())?;
     file.write_all(page.as_bytes())
         .map_err(|error| error.to_string())?;
-    file.persist_noclobber(folder.join(format!("{id}.html")))
+    let suffix = if standalone { ".page.html" } else { ".html" };
+    file.persist_noclobber(folder.join(format!("{id}{suffix}")))
         .map_err(|error| error.to_string())?;
     Ok(id)
 }
@@ -156,12 +171,35 @@ pub fn source(
     id: &str,
     settings: &MediaSettings,
 ) -> Result<String, String> {
+    snapshot(home, thread, id, settings).map(|(html, _)| html)
+}
+
+fn snapshot(
+    home: &Path,
+    thread: &str,
+    id: &str,
+    settings: &MediaSettings,
+) -> Result<(String, bool), String> {
     if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("invalid page id".into());
     }
-    let path = folder(home, thread)?.join(format!("{id}.html"));
-    String::from_utf8(read(&path, u64::from(settings.render_max_kb) * 1024)?)
-        .map_err(|_| "invalid page".to_string())
+    let folder = folder(home, thread)?;
+    let document = folder.join(format!("{id}.page.html"));
+    let standalone = document.try_exists().map_err(|err| err.to_string())?;
+    let path = if standalone {
+        document
+    } else {
+        folder.join(format!("{id}.html"))
+    };
+    let text = String::from_utf8(read(&path, u64::from(settings.render_max_kb) * 1024)?)
+        .map_err(|_| "invalid page".to_string())?;
+    // Older builds stored both kinds together. A doctype survives the old serializer.
+    let complete = standalone
+        || text
+            .trim_start()
+            .get(..9)
+            .is_some_and(|s| s.eq_ignore_ascii_case("<!doctype"));
+    Ok((text, complete))
 }
 
 pub fn page(
@@ -171,12 +209,17 @@ pub fn page(
     settings: &MediaSettings,
     bridge: &str,
 ) -> Result<String, String> {
-    let source = source(home, thread, id, settings)?;
+    let (source, standalone) = snapshot(home, thread, id, settings)?;
     let doc = Document::from(source.as_str());
-    doc.select("head").prepend_html(format!(
-        "<style>{}</style><script>{bridge}</script>",
-        include_str!("render.css")
-    ));
+    let inject = if standalone && doc.select("meta[name=harness-theme]").is_empty() {
+        format!("<script data-standalone>{bridge}</script>")
+    } else {
+        format!(
+            "<style>{}</style><script>{bridge}</script>",
+            include_str!("render.css")
+        )
+    };
+    doc.select("head").prepend_html(inject);
     // WebView2 maps the custom protocol to http://render.localhost.
     Ok(doc.html().replace("render://lib/chart.js", "/lib/chart.js"))
 }
@@ -247,11 +290,75 @@ mod tests {
         drop(base);
         let html = page(home.path(), "t1", &id, &settings, "report()").unwrap();
         assert!(html.contains("data:image/png;base64,cG5n"), "{html}");
-        assert!(html.contains("@layer harness"));
-        assert!(html.contains("var(--font-sans"));
+        assert!(html.contains("data-standalone"));
+        assert!(!html.contains("@layer harness"));
         assert!(html.find("report()").unwrap() < html.find("/lib/chart.js").unwrap());
         assert!(page(home.path(), "t2", &id, &settings, "").is_err());
         assert!(page(home.path(), "t1", "../x", &settings, "").is_err());
+    }
+
+    #[test]
+    fn documents_keep_their_own_palette_and_fragments_can_use_the_app_theme() {
+        let home = tempfile::tempdir().unwrap();
+        let settings = MediaSettings::default();
+        for (markup, themed) in [
+            ("<div>inline snippet</div>", true),
+            ("<header>Heading</header>", true),
+            (
+                "<!-- generated --> <HTML lang='sv'><body>Text</body></HTML>",
+                false,
+            ),
+            ("<!DOCTYPE html><body>Complete page</body>", false),
+            (
+                "<html><style>:root{--accent:red}</style><p>My palette</p></html>",
+                false,
+            ),
+            (
+                "<html><meta name=harness-theme><body>Integrated</body></html>",
+                true,
+            ),
+        ] {
+            let id = store(home.path(), "a", home.path(), Some(markup), None, &settings).unwrap();
+            let document = page(home.path(), "a", &id, &settings, "bridge()").unwrap();
+            assert_eq!(document.contains("@layer harness"), themed, "{document}");
+            assert_eq!(document.contains("data-standalone"), !themed);
+            assert!(document.contains("bridge()"));
+            assert!(
+                !source(home.path(), "a", &id, &settings)
+                    .unwrap()
+                    .contains("bridge()")
+            );
+        }
+    }
+
+    #[test]
+    fn files_without_a_doctype_and_legacy_documents_keep_browser_styles() {
+        let home = tempfile::tempdir().unwrap();
+        let settings = MediaSettings::default();
+        fs::write(home.path().join("test.html"), "<p>Use browser defaults</p>").unwrap();
+        let file = store(
+            home.path(),
+            "a",
+            home.path(),
+            None,
+            Some("test.html"),
+            &settings,
+        )
+        .unwrap();
+        let old = "a".repeat(32);
+        let path = folder(home.path(), "a")
+            .unwrap()
+            .join(format!("{old}.html"));
+        fs::write(
+            path,
+            "<!DOCTYPE html><html><body>Saved earlier</body></html>",
+        )
+        .unwrap();
+        for id in [file, old] {
+            let html = page(home.path(), "a", &id, &settings, "bridge()").unwrap();
+            assert!(html.contains("data-standalone"));
+            assert!(!html.contains("@layer harness"));
+        }
     }
 
     #[test]

@@ -98,7 +98,11 @@ impl Allowed {
             .insert(PathBuf::from(&file.path));
     }
 
-    fn check(&self, path: &str) -> Result<PathBuf, String> {
+    pub(crate) fn grant(&self, path: PathBuf) {
+        self.paths().insert(path);
+    }
+
+    pub(crate) fn check(&self, path: &str) -> Result<PathBuf, String> {
         let path = PathBuf::from(path);
         if self.paths().contains(&path)
             || self
@@ -219,7 +223,10 @@ pub fn protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
     builder
         .manage(Allowed::default())
         .register_uri_scheme_protocol(SCHEME, |context, request| {
-            serve(&context.app_handle().state::<Allowed>(), &request)
+            crate::viewer::access(context.app_handle(), context.webview_label(), |files, _| {
+                Ok(serve(files, &request))
+            })
+            .unwrap_or_else(|_| status(StatusCode::FORBIDDEN, "Viewer closed"))
         })
 }
 
@@ -255,32 +262,33 @@ pub fn save_attachment(
 /// Only the isolated render protocol may execute an HTML attachment.
 #[tauri::command]
 pub async fn preview_html(
-    allowed: State<'_, Allowed>,
-    renders: State<'_, crate::render::Allowed>,
+    window: tauri::WebviewWindow,
     threads: State<'_, std::sync::Arc<Threads>>,
     thread: String,
     path: String,
 ) -> Result<String, String> {
-    renders.check_thread(&thread)?;
-    let file = allowed.check(&path)?;
-    if !file
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
-    {
-        return Err("Not an HTML file".into());
-    }
-    let deps = threads.deps();
-    let base = file.parent().ok_or("Missing parent folder")?;
-    let id = harness_core::renders::store(
-        &deps.home,
-        &thread,
-        base,
-        None,
-        Some(&path),
-        &deps.settings.media,
-    )?;
-    renders.allow(&thread, &id)?;
-    Ok(id)
+    crate::viewer::access(window.app_handle(), window.label(), |allowed, renders| {
+        renders.check_thread(&thread)?;
+        let file = allowed.check(&path)?;
+        if !file
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+        {
+            return Err("Not an HTML file".into());
+        }
+        let deps = threads.deps();
+        let base = file.parent().ok_or("Missing parent folder")?;
+        let id = harness_core::renders::store(
+            &deps.home,
+            &thread,
+            base,
+            None,
+            Some(&path),
+            &deps.settings.media,
+        )?;
+        renders.allow(&thread, &id)?;
+        Ok(id)
+    })
 }
 
 fn launch(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
@@ -293,8 +301,10 @@ fn launch(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
 
 /// Opens a file the thread shows in the system's own app for it.
 #[tauri::command]
-pub fn open_media(allowed: State<'_, Allowed>, path: String) -> Result<(), String> {
-    let path = allowed.check(&path)?;
+pub fn open_media(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    let path = crate::viewer::access(window.app_handle(), window.label(), |files, _| {
+        files.check(&path)
+    })?;
     let program = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -307,8 +317,10 @@ pub fn open_media(allowed: State<'_, Allowed>, path: String) -> Result<(), Strin
 
 /// Shows a file the thread shows in its folder, selected where the system can.
 #[tauri::command]
-pub fn reveal_media(allowed: State<'_, Allowed>, path: String) -> Result<(), String> {
-    let path = allowed.check(&path)?;
+pub fn reveal_media(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    let path = crate::viewer::access(window.app_handle(), window.label(), |files, _| {
+        files.check(&path)
+    })?;
     if cfg!(windows) {
         let mut select = std::ffi::OsString::from("/select,");
         select.push(path.as_os_str());

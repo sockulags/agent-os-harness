@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "viewers",
+  "description": "A result window can close itself with Escape. Window decorations belong to the operating system.",
+  "windows": ["viewer-*"],
+  "permissions": ["core:window:allow-close", "notification:allow-is-permission-granted"]
+}

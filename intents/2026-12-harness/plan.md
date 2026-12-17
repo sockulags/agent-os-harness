@@ -1307,3 +1307,12 @@ refusals separately in each mode. Bind the results to the current launch.
 Enable Google's concurrent prompt only after a successful steering probe.
 Exercise failures, login, recovery, cancellation and steering with the scripted
 provider. Use the private Windows account checks for real signed-in evidence.
+
+### U153 Show each result once and open it in a desktop window
+
+Cover specs 68, 75 and 76. Combine repeated paths when building a turn for display,
+including older ledgers. Keep authored colours in standalone pages and offer theme
+defaults for fragments. Open results in individual system windows with access to
+their selected files or page. Return marked pictures to the original draft.
+Check duplicate tool calls with a final link, replay, browser colours, window
+movement, keyboard controls, annotation, thread isolation and cleanup on exit.

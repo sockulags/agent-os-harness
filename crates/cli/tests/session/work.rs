@@ -153,3 +153,34 @@ async fn fetching_a_new_beta_keeps_the_open_sessions_skill_and_slash_commands_to
     ));
     session.close().await;
 }
+
+#[tokio::test]
+async fn show_media_and_a_final_link_give_one_file_per_turn_even_on_replay() {
+    let world = World::new();
+    let deps = world.harness().await;
+    std::fs::write(world.project.join("shot.png"), b"png").unwrap();
+    let show = r#"Call the tool show_media of the MCP server named harness with arguments {"paths":["shot.png"]}"#;
+    let message = format!("{show}\n{show}\nsay Result [shot](./shot.png)");
+    let (mut session, _) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), &message)
+            .await
+            .unwrap();
+    let count = |items: &[ThreadItem]| {
+        items
+            .iter()
+            .filter_map(|item| match item {
+                ThreadItem::Agent { media, .. } => {
+                    Some(media.iter().map(|g| g.files.len()).sum::<usize>())
+                }
+                _ => None,
+            })
+            .sum::<usize>()
+    };
+    assert_eq!(count(&session.view().unwrap().items), 1);
+    let id = session.id();
+    session.send("say Result [again](shot.png)").await.unwrap();
+    session.close().await;
+    std::fs::remove_file(world.project.join("shot.png")).unwrap();
+    let replay = harness_core::session::stored_view(&deps, &id).unwrap();
+    assert_eq!(count(&replay.items), 2);
+}

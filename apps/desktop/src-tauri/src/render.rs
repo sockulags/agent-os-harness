@@ -1,10 +1,10 @@
 //! Only the current view grants access to a visual reply. No filesystem paths cross the URI.
 use std::collections::HashSet;
 use std::sync::Mutex;
+use tauri::Manager;
 
 use harness_contracts::{ThreadItem, ThreadView};
 use harness_core::{paths, renders, settings};
-use tauri::Manager;
 use tauri::http::{Request, Response, StatusCode, header};
 
 const BRIDGE: &str = include_str!("render-bridge.js");
@@ -20,6 +20,13 @@ struct Current {
 pub struct Allowed(Mutex<Current>);
 
 impl Allowed {
+    pub(crate) fn for_thread(thread: &str) -> Self {
+        Self(Mutex::new(Current {
+            thread: thread.to_owned(),
+            ids: HashSet::new(),
+        }))
+    }
+
     fn current(&self) -> std::sync::MutexGuard<'_, Current> {
         self.0
             .lock()
@@ -61,13 +68,19 @@ impl Allowed {
     }
 }
 
+pub(crate) fn owner(window: &tauri::WebviewWindow, id: &str) -> Result<Option<String>, String> {
+    crate::viewer::access(window.app_handle(), window.label(), |_, pages| {
+        Ok(pages.thread_for(id))
+    })
+}
+
 #[tauri::command]
 pub fn render_source(
-    allowed: tauri::State<'_, Allowed>,
+    window: tauri::WebviewWindow,
     thread: String,
     id: String,
 ) -> Result<String, String> {
-    if allowed.thread_for(&id).as_deref() != Some(&thread) {
+    if owner(&window, &id)?.as_deref() != Some(&thread) {
         return Err("The visual does not belong to the open thread.".into());
     }
     let home = paths::harness_home().ok_or("Missing Harness home")?;
@@ -105,7 +118,12 @@ pub fn protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
     builder
         .manage(Allowed::default())
         .register_uri_scheme_protocol("render", |context, request| {
-            serve(&context.app_handle().state::<Allowed>(), &request).unwrap_or_else(|| {
+            crate::viewer::access(context.app_handle(), context.webview_label(), |_, pages| {
+                Ok(serve(pages, &request))
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| {
                 Response::builder()
                     .status(StatusCode::NOT_FOUND)
                     .body(Vec::new())

@@ -456,7 +456,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_html",
-            "description": "Show an interactive HTML page via html or path. Use transparent fluid layout, inherited fonts and CSS variables --foreground, --muted-foreground, --border, --primary and --chart-1 through --chart-6. Harness provides the frame and adjusts height to fit. Avoid fixed heights and internal scrolling. Load render://lib/chart.js for offline charts and redraw on harness-theme. Label units and give conclusions in text. For flows, reply with a fenced diagram block containing JSON like {\"title\":\"Flow\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\"},{\"id\":\"b\",\"label\":\"Save\"}],\"edges\":[\"a -> b\"]}.",
+            "description": "Show an interactive HTML page via html or path. Files and complete documents retain browser styling. Use an HTML fragment or include <meta name=harness-theme> for the Harness theme, transparent fluid layout, inherited fonts and CSS variables --foreground, --muted-foreground, --border, --primary and --chart-1 through --chart-6. Harness provides the frame and adjusts height to fit. Avoid fixed heights and internal scrolling. Load render://lib/chart.js for offline charts and redraw on harness-theme. Label units and give conclusions in text. For flows, reply with a fenced diagram block containing JSON like {\"title\":\"Flow\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\"},{\"id\":\"b\",\"label\":\"Save\"}],\"edges\":[\"a -> b\"]}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
