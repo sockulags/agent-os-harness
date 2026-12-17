@@ -184,3 +184,37 @@ async fn show_media_and_a_final_link_give_one_file_per_turn_even_on_replay() {
     let replay = harness_core::session::stored_view(&deps, &id).unwrap();
     assert_eq!(count(&replay.items), 2);
 }
+
+#[tokio::test]
+async fn standalone_html_in_work_is_one_prompt_without_a_run_or_report() {
+    let world = World::new();
+    let mut deps = world.harness().await;
+    deps.providers[0].env.insert(
+        "FAKE_ACP_SCRIPTS".into(),
+        serde_json::json!([{
+            "contains": ENTRY,
+            "reply": "Call the tool read_playbook of the MCP server named harness with arguments {\"path\":\"SKILL.md\"}\nCall the tool show_html of the MCP server named harness with arguments {\"title\":\"Signe\",\"html\":\"<p>Seven endpoints</p>\"}"
+        }]).to_string(),
+    );
+    let message = "Visa Signe-anropen som ett HTML-diagram.";
+    let (session, outcome) =
+        ThreadSession::start(deps.clone(), "fake", Some(world.project.clone()), message)
+            .await
+            .unwrap();
+    assert_eq!(outcome.missing, None);
+    assert_eq!(prompts(&world), [format!("{ENTRY}\n\n{message}\n")]);
+    let history = events(&deps, &session.id());
+    assert!(
+        history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::Render{title,..} if title=="Signe"))
+    );
+    assert!(
+        !history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::StageBegun { .. }))
+    );
+    assert!(session.hub().state().run.is_none());
+    assert!(!world.project.join(".agent-os/evidence").exists());
+    session.close().await;
+}

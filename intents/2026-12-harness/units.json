@@ -139,5 +139,6 @@
   ["U151", "Invoke the selected work skill by reference"],
   ["U152", "Verify Gemini through Google Antigravity ACP"],
   ["U153", "Show each result once and open it in a desktop window"],
-  ["U154", "Get Agent OS Work from main in Settings"]
+  ["U154", "Get Agent OS Work from main in Settings"],
+  ["U155", "Deliver standalone visuals and respect Agent OS evidence verdicts"]
 ]

@@ -1610,6 +1610,7 @@ impl ThreadSession {
     }
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
+        self.hub.observe_delivery(&event);
         lock(&self.thread).append(event)?;
         if let Some(notify) = &self.deps.notify {
             notify(&self.id());
@@ -1637,7 +1638,6 @@ impl ThreadSession {
             if pending.thought {
                 return self.record(ThreadEvent::AgentThought { text: pending.text });
             }
-            // Spec 68: what the message names is looked up once, as it was when written.
             let groups = crate::media::find(&pending.text, &self.cwd, &self.deps.settings.media);
             self.record(ThreadEvent::AgentMessage { text: pending.text })?;
             if !groups.is_empty() {

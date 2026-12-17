@@ -92,6 +92,7 @@ impl RunGate {
     /// Lucas wrote: check the turn's end again and establish its baseline before ACP.
     pub fn lucas_wrote(&mut self) -> Result<(), String> {
         self.progress = Progress::default();
+        self.delivery = Default::default();
         let state = &mut self.state;
         // An idle chat does not own edits made between messages in a shared checkout.
         let idle = state.phase == RunPhase::Open
@@ -207,7 +208,9 @@ impl RunGate {
             None => {
                 let begun = self.state.phase == RunPhase::Begun
                     && !self.state.paused
-                    && (self.run_rules() || self.state.ending);
+                    && (self.run_rules()
+                        || self.state.ending
+                        || (!verified && self.delivery.shown));
                 let events =
                     if begun && can_finish && (!self.unfinished_plan() || self.state.ending) {
                         self.state.verified = verified.then_some(true);
