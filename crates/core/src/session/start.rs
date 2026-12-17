@@ -93,7 +93,6 @@ impl ThreadSession {
             });
         }
         explore::check_mode(&deps, &definition, picked.mode.unwrap_or_default())?;
-        let skill = std::fs::read_to_string(work_skill.join("SKILL.md"))?;
         let title: String = title_from
             .lines()
             .next()
@@ -133,8 +132,6 @@ impl ThreadSession {
             None => RunGate::open(config),
         }
         .map_err(SessionError::Gate)?;
-        let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
-        session.first_prompt = Some(FirstPrompt::Start(format!("{}\n\n{skill}", preamble())));
-        Ok(session)
+        Self::assemble(deps, thread, gate, definition, cwd, work_skill)
     }
 }

@@ -226,15 +226,7 @@ impl ThreadSession {
         } else {
             text
         };
-        let recovered = self
-            .recovery
-            .take()
-            .map(|context| format!("{context}\n\n{text}"));
-        let blocks = prompt_blocks(
-            recovered.as_deref().unwrap_or(text),
-            attachments,
-            self.images,
-        );
+        let blocks = prompt_blocks(&self.provider_prompt(text), attachments, self.images);
         let mut events = self.events.take().expect("a running agent has its events");
         let mut steering = self
             .steering
@@ -294,12 +286,8 @@ impl ThreadSession {
         }
         if let Err(reason) = self.hub.lucas_wrote() {
             // Keep the unsent first prompt and restore the context needed by Try again.
-            self.rules_told = None;
             self.preferences_sent = None;
             return Err(SessionError::Checkout(reason));
-        }
-        if !self.exploring() {
-            self.first_prompt = None;
         }
         // Only the first prompt of the turn carries the attachments; follow-ups are the gate's.
         let mut attached = attachments;

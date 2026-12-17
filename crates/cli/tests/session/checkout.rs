@@ -82,7 +82,7 @@ async fn unreadable_isolated_checkout_stops_before_provider_access() {
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect::<String>();
     assert_eq!(sent.matches("say Never").count(), 1);
-    assert!(sent.contains("Harness runs the agent-os beta's gate itself"));
+    assert!(sent.starts_with(work::ENTRY));
     session.close().await;
 }
 

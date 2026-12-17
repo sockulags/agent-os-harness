@@ -160,7 +160,6 @@ impl ThreadSession {
             self.mode = session_mode(&self.deps, &self.provider, mode);
             self.explore
                 .store(mode == ThreadMode::Explore, Ordering::SeqCst);
-            self.rules_told = None;
             self.context_sent = None;
             self.mode_handover();
         }

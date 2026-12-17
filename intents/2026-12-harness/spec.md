@@ -111,10 +111,13 @@ MCP tools that do the same, and the gate lives in Harness instead of a host hook
     their branch. The system's own file dialog is not the way in.
 14. The main agent's session starts in the mode the probe recorded as the provider's mode for
     write turns. A provider without one cannot be picked as main agent, and the picker says why.
-15. The first prompt of a thread carries a Harness preamble, then the beta's `skills/work/SKILL.md`
-    from the setting `agentOs.path`, then Lucas's message. The preamble maps each gate command to
-    its MCP tool and says that files under `skills/work/` are read through `read_playbook`. Without
-    `agentOs.path` the thread does not start and the app says which setting to set.
+15. On the first prompt of each fresh Work session, invoke the agent-os `work` skill by
+    reference through `harness.read_playbook({"path":"SKILL.md"})` and pass Lucas's message.
+    Keep the skill body, generic workflow instructions and trust reminders out of the prompt.
+    Preserve requested playbooks, attachments, saved preferences, relevant memory and handovers.
+    Use the checkout from 54 and 55 for the entry and its files. Refuse an unreadable entry
+    before starting. A successful `session/load` reuses context. A fresh session after a
+    handover or failed busy load gets one invocation. Explore gets none.
 
 ### Harness MCP server
 
@@ -479,8 +482,8 @@ settings page, and every change can be undone.
     `end_run`, `propose_plan` and the evidence report stay available, and a check runs without
     a run (its output goes to the evidence folder's `checks/`). What waits for Lucas is then
     only what the trust level says: at Auto the commands matching `gate.confirmPatterns`, at
-    Full nothing. A begun run at Auto or Full stays open until `end_run`. The main agent hears
-    which applies in a line at the top of Lucas's message, first and whenever it changes. No
+    Full nothing. A begun run at Auto or Full stays open until `end_run`. The gate enforces
+    the current permissions and reports them through `gate_status`. No
     follow-up chases a turn that ended to wait for Lucas's answer, and a run at Ask me that
     changed nothing ends quietly with the turn instead of asking for `end_run`. Workers keep
     their own gate (a builder writes only in its worktree; `gate.workerRefusePatterns`). The
@@ -520,9 +523,9 @@ settings page, and every change can be undone.
 75. Media shows by itself (Lucas, 2026-12-12: images often came as a link, and showed only when
     he asked). The main agent has `show_media` with paths (absolute or from the project): the
     files, any kind, and folders of images show in the thread at once; it hears which paths
-    were not found. The preamble tells it to show media that way or by naming the path, not by
-    a link alone. A message's paths also count inside Markdown links and images, angle-bracketed
-    targets with spaces, and `file://` URLs. Media shown during a turn stays in view under the
+    were not found. The `show_media` description explains how to display local files. Paths
+    also count inside Markdown links and images, angle-bracketed targets with spaces, and
+    `file://` URLs. Media shown during a turn stays in view under the
     turn's reply when the turn folds. In a message, a link to a local file and a Markdown image
     show as their words; web links stay links.
 
@@ -549,10 +552,9 @@ settings page, and every change can be undone.
        `--foreground`, `--muted`, `--border`, `--primary`, `--chart-1` to `--chart-6`, the
        fonts and the radius) and follows light and dark live. A bundled chart library is
        served at a fixed path inside the frame, so a chart works offline. Errors the page
-       logs reach the agent with its next message. The preamble tells the main agent to answer
-       data with a trend or a comparison as a chart this way, and to save a picture as a `.png`
-       with `show_media` when Lucas wants a file. Workers do not get the tool; their reports
-       can name a page for the main agent to show.
+       logs reach the agent with its next message. The `show_html` description covers charts
+       and the native diagram format. Use `show_media` for saved pictures. Only the main
+       agent can use `show_html`. Workers' reports can name a page for it to show.
     d. Files open in the app. In the viewer, a PDF shows in WebView2's own PDF view; CSV and TSV
        as a table (the first `media.tableRows` (5000) rows, sortable, with the count); Markdown
        rendered; HTML in the same sandbox as c; text and code coloured; audio with a player;

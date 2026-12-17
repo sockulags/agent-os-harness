@@ -130,9 +130,17 @@ async fn explore_survives_reopen_and_refuses_writes_and_workers_until_work_is_se
         .sum();
     assert_eq!(denied, 3);
 
+    assert_eq!(
+        work::prompts(&world).concat().matches(work::ENTRY).count(),
+        1
+    );
     session.choice_slot().set(pick(Some(ThreadMode::Work)));
     session.send(&write).await.unwrap();
     assert_eq!(session.view().unwrap().meta.mode, ThreadMode::Work);
+    assert_eq!(
+        work::prompts(&world).concat().matches(work::ENTRY).count(),
+        2
+    );
     assert_eq!(
         std::fs::read_to_string(file).unwrap(),
         "written by fake agent"

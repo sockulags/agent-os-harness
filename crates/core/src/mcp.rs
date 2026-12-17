@@ -306,7 +306,7 @@ pub fn tools() -> Value {
     json!([
         {
             "name": "read_playbook",
-            "description": "Read a file of the agent-os work skill, such as `playbooks/investigation.md` or `tools/how.md`. Paths are relative to `skills/work/`.",
+            "description": "Read the selected agent-os work skill (`SKILL.md`) or a file it references. Paths are relative to `skills/work/`.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"path": {"type": "string", "description": "Path under skills/work/."}},
@@ -315,7 +315,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "begin_stage",
-            "description": "Register the observable outcome and start a stage. The successful reply is your stage receipt. Reuse the run name for later stages. Only Ask me requires a task list first.",
+            "description": "Start or resume a stage with its observable outcome. This MCP session supplies the host binding and success is the receipt. Reuse the run name. Ask me requires a task list first.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -330,17 +330,17 @@ pub fn tools() -> Value {
         },
         {
             "name": "end_run",
-            "description": "Finish the run. Code changes need a current report with verified claims and a review. Read-only work needs no report.",
+            "description": "Finish the run. Code changes need verified evidence and review. Harness schedules required independent reviews. Read-only work needs no report.",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
             "name": "gate_status",
-            "description": "The open run, its stages, and what the gate will refuse next and why.",
+            "description": "Check the run, permissions and evidence instructions. Use begin_stage, gate_status and end_run for the work skill’s gate.mjs commands.",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
             "name": "write_task_list",
-            "description": "Write or replace your task list and show it beside the thread. At Ask me, write the list before begin_stage. For a dependency graph give every step a unique id, list prerequisites first in dependsOn, and use that id as the delegated worker group. Keep steps under 80 characters.",
+            "description": "Start a fresh list for new work or update the current list beside the thread. At Ask me, write the list before begin_stage. For a dependency graph give every step a unique id, list prerequisites first in dependsOn, and use that id as the delegated worker group. Keep steps under 80 characters.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"items": {"type": "array", "items": {
@@ -456,7 +456,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_html",
-            "description": "Show Lucas a self-contained HTML page above your reply. Pass html or path. Use the embedded fonts and CSS variables var(--foreground), var(--muted-foreground), var(--border), var(--primary) and var(--chart-1) through var(--chart-6). Fit the thread width; the page grows to its own height and never scrolls inside the thread, so do not set fixed heights or overflow. Use the inherited typeface, align values in columns and leave space between labels. Keep the background transparent. Omit outer borders, card wrappers, toolbars and page headers. Put the conclusion in the chat. Use <script src='render://lib/chart.js'></script> for offline charts. Label units and describe the result in text. Set height to your best guess in pixels within media.renderMaxHeight; Harness corrects it from the page.",
+            "description": "Show an interactive HTML page via html or path. Use transparent fluid layout, inherited fonts and CSS variables --foreground, --muted-foreground, --border, --primary and --chart-1 through --chart-6. Harness provides the frame and adjusts height to fit. Avoid fixed heights and internal scrolling. Load render://lib/chart.js for offline charts and redraw on harness-theme. Label units and give conclusions in text. For flows, reply with a fenced diagram block containing JSON like {\"title\":\"Flow\",\"nodes\":[{\"id\":\"a\",\"label\":\"Read\"},{\"id\":\"b\",\"label\":\"Save\"}],\"edges\":[\"a -> b\"]}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

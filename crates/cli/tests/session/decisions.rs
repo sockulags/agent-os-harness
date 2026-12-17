@@ -130,6 +130,7 @@ async fn busy_load_recovers_before_dispatch_and_never_resends_the_new_message() 
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect::<String>();
     assert!(sent.contains("previous provider session was busy"));
+    assert_eq!(sent.matches(work::ENTRY).count(), 2);
     assert_eq!(sent.matches("say fresh message").count(), 1);
     assert!(!sent.contains("say do not send"));
     resumed.close().await;
