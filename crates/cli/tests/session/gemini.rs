@@ -7,6 +7,11 @@ async fn setup(world: &World, vars: &[(&str, &str)]) -> SessionDeps {
         .root
         .path()
         .join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    // A concurrent fork can inherit the writable copy until exec, making the
+    // freshly copied program fail with ETXTBSY. Only the launch name needs to differ.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
+    #[cfg(not(unix))]
     std::fs::copy(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
     let def = &mut deps.providers[0];
     def.id = "gemini".into();
@@ -305,12 +310,10 @@ async fn older_cli_status_actions_never_launch_an_interactive_session() {
     let world = World::new();
     let deps = setup(&world, &[("FAKE_ACP_AGY", "1.5.27")]).await;
     for sign_in in [true, false] {
-        assert!(
-            harness_core::antigravity::account(&deps.providers[0], sign_in)
-                .await
-                .unwrap_err()
-                .contains("1.5.28")
-        );
+        let reason = harness_core::antigravity::account(&deps.providers[0], sign_in)
+            .await
+            .unwrap_err();
+        assert!(reason.contains("1.5.28"), "{reason}");
     }
     assert!(work::prompts(&world).is_empty());
 }
