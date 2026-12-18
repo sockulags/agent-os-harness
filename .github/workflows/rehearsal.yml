@@ -64,6 +64,14 @@ jobs:
             plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
           } | ConvertTo-Json -Depth 5 | Set-Content "$dir\previous.json"
 
+      - name: Add the UI driver to these disposable installers only
+        run: |
+          "VITE_REHEARSAL_HOME=$env:RUNNER_TEMP\harness-home" >> $env:GITHUB_ENV
+          "VITE_REHEARSAL_VERSION=$env:VERSION" >> $env:GITHUB_ENV
+          Copy-Item scripts\packaged-windows.mjs apps\desktop\rehearsal.mjs
+          $path = "apps\desktop\index.html"
+          (Get-Content $path -Raw).Replace('</body>', '<script type="module" src="/rehearsal.mjs"></script></body>') | Set-Content $path
+          # Never publish these installers. The release workflow checks out a clean tree.
       - name: Build the previous version (0.0.0)
         run: |
           pnpm --dir apps/desktop tauri build --bundles nsis --config "$env:WORK\previous.json"
@@ -92,14 +100,26 @@ jobs:
           "APP=$($exe.FullName)" >> $env:GITHUB_ENV
           Write-Output "installed $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
 
-      - name: Update it to the candidate through the updater
+      - name: Update the installed Windows app from Settings while exercising parallel threads
         run: |
-          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $env:WORK -PassThru
+          $public = New-Item -ItemType Directory "$env:WORK\public"
+          Copy-Item "$env:WORK\latest.json","$env:WORK\Harness_$($env:VERSION)_x64-setup.exe" $public
+          $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $public.FullName -PassThru
           $home_dir = "$env:RUNNER_TEMP\harness-home"
           New-Item -ItemType Directory -Force $home_dir | Out-Null
-          '{"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":0}}' |
+          '{"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":1800}}' |
             Set-Content "$home_dir\settings.json"
           $env:HARNESS_HOME = $home_dir
+          cargo build -p harness-cli --bins
+          if ($LASTEXITCODE) { throw "Could not build the test provider" }
+          $agent = (Resolve-Path target\debug\harness-fake-agent.exe).Path
+          $providers = @("codex","claude","gemini") | ForEach-Object { @{id=$_; command=$agent} }
+          $providers | ConvertTo-Json | Set-Content "$home_dir\providers.json"
+          target\debug\harness.exe probe codex --providers "$home_dir\providers.json" --out "$home_dir\probe.md"
+          if ($LASTEXITCODE) { throw "Test provider probe failed" }
+          git init -q "$home_dir\fixture"
+          git -C "$home_dir\fixture" -c user.email=harness@example.invalid -c user.name=Harness commit --allow-empty -m "Initial state"
+          if ($LASTEXITCODE) { throw "Fixture setup failed" }
           # The server takes a moment to listen; an update check before that fails outright.
           $deadline = (Get-Date).AddSeconds(30)
           do {
@@ -108,11 +128,24 @@ jobs:
             try { Invoke-WebRequest "http://127.0.0.1:8765/latest.json" -UseBasicParsing | Out-Null } catch { $up = $false }
           } until ($up -or (Get-Date) -gt $deadline)
           if (-not $up) { throw "the update server did not start" }
-          $app = Start-Process $env:APP -ArgumentList "--update-now" -PassThru -Wait `
-            -RedirectStandardError "$env:RUNNER_TEMP\update-now.err"
-          Write-Output "the previous version exited with $($app.ExitCode)"
-          Get-Content "$env:RUNNER_TEMP\update-now.err" -ErrorAction SilentlyContinue
-          if ($app.ExitCode -ne 0) { throw "the update did not start" }
+          function Invoke-HarnessRehearsal([string]$phase) {
+            $result = "$home_dir\preferences.md"
+            Set-Content -NoNewline -Path $result -Value $phase
+            $process = Start-Process $env:APP -PassThru -RedirectStandardError "$home_dir\$phase.err"
+            $deadline = (Get-Date).AddSeconds(150)
+            do {
+              Start-Sleep -Milliseconds 500
+              $report = Get-Content -Raw $result -ErrorAction SilentlyContinue
+              if ($report -like "passed $phase *") {
+                Write-Output $report
+                if ($phase -eq "after") { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+                return
+              }
+            } until ($report -like "failed *" -or $process.HasExited -or (Get-Date) -gt $deadline)
+            Get-Content "$home_dir\$phase.err" -ErrorAction SilentlyContinue
+            throw "Windows app test stopped at $report"
+          }
+          Invoke-HarnessRehearsal before
           # The updater hands over to the installer and exits, so wait for the installed file.
           $deadline = (Get-Date).AddMinutes(5)
           do {
@@ -121,6 +154,7 @@ jobs:
           } until ($version -eq $env:VERSION -or (Get-Date) -gt $deadline)
           Start-Sleep -Seconds 5
           Stop-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:APP)) -ErrorAction SilentlyContinue
+          Invoke-HarnessRehearsal after
           Stop-Process -Id $server.Id
           Write-Output "installed version is now $version"
           if ($version -ne $env:VERSION) { throw "expected $env:VERSION after the update" }

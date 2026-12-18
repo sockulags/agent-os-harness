@@ -34,9 +34,17 @@ pub fn update_ready(pending: tauri::State<'_, Pending>) -> Option<String> {
 /// Spec 70: installs the waiting update now; on Windows the installer takes over and starts
 /// the new version.
 #[tauri::command]
-pub fn restart_to_update(app: AppHandle) {
-    install_pending(&app);
-    app.restart();
+pub async fn restart_to_update(app: AppHandle) -> Result<(), String> {
+    let threads = app.try_state::<std::sync::Arc<crate::threads::Threads>>();
+    let _guard = match &threads {
+        Some(threads) => Some(threads.idle_for_update().await?),
+        None => None,
+    };
+    if update_ready(app.state()).is_none() {
+        return Err("No update is ready. Check for updates again.".into());
+    }
+    install(&app)?;
+    app.restart()
 }
 
 fn updater<R: Runtime>(
@@ -122,8 +130,14 @@ pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings
 
 /// Installs a downloaded update. On Windows the installer takes over and this process ends.
 pub fn install_pending<R: Runtime>(app: &AppHandle<R>) {
+    if let Err(error) = install(app) {
+        eprintln!("{error}");
+    }
+}
+
+fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let Some(pending) = app.try_state::<Pending>() else {
-        return;
+        return Ok(());
     };
     let found = pending
         .ready
@@ -131,10 +145,16 @@ pub fn install_pending<R: Runtime>(app: &AppHandle<R>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .take();
     if let Some((update, bytes)) = found
-        && let Err(error) = update.install(bytes)
+        && let Err(error) = update.install(&bytes)
     {
-        eprintln!("installing update {} failed: {error}", update.version);
+        let error = format!("Could not install update {}: {error}", update.version);
+        *pending
+            .ready
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((update, bytes));
+        return Err(error);
     }
+    Ok(())
 }
 
 /// `--update-now`: check, download and install at once, without a window.

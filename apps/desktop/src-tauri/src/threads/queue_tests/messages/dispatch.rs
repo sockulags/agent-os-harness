@@ -178,3 +178,37 @@ async fn taking_back_a_queued_question_prevents_later_delivery() {
     assert!(threads.controls(&id).is_none());
     assert!(threads.queued.check_idle(&id).is_ok());
 }
+
+#[tokio::test]
+async fn increasing_capacity_releases_waiters_and_protects_in_flight_work() {
+    let (home, deps, threads) = test_threads().await;
+    let threads = Arc::new(threads);
+    let id = deps
+        .store()
+        .create("queued", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    assert!(threads.idle_for_update().await.is_ok());
+    let first = threads.reserve_start(None).await.unwrap();
+    assert!(threads.idle_for_update().await.is_err());
+    let second = threads.reserve_start(None).await.unwrap();
+    assert!(threads.defer_if_busy(&id, "once", &[]).unwrap());
+    threads.dispatch_waiting().await;
+    assert!(!threads.running(&id));
+    std::fs::write(
+        home.path().join("settings.json"),
+        r#"{"threads":{"maxParallel":3}}"#,
+    )
+    .unwrap();
+    threads.capacity_changed();
+    threads.dispatch_waiting().await;
+    drop((first, second));
+    assert!(threads.running(&id));
+    assert!(threads.idle_for_update().await.is_err());
+    assert_eq!(
+        threads.queued.uncertain(&id).unwrap().unwrap(),
+        [message("once")]
+    );
+}

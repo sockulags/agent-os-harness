@@ -82,6 +82,11 @@ fn acquire(settings: &Path, project: &Path, project_limit: usize) -> Result<Opti
 }
 
 impl Workers {
+    /// Wake all local queues. Each must still acquire the global and project slots.
+    pub fn capacity_changed() {
+        RELEASED.notify_waiters();
+    }
+
     pub(super) async fn admit(
         &self,
         id: &str,

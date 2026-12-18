@@ -66,6 +66,7 @@ describe("settings page", () => {
     const row = (key: string) => screen.getByRole("listitem", { name: key });
     expect(within(workers).getByText("Max parallel")).toBeTruthy();
     expect(row("workers.maxParallel").textContent).toContain("3");
+    expect(row("workers.maxParallel").textContent).toContain("without restarting");
     expect(within(row("workers.waitSeconds")).getByTitle("Default")).toBeTruthy();
     // Locked keys cannot be changed, so they are not listed.
     expect(screen.queryByRole("listitem", { name: "mcp.port" })).toBeNull();

@@ -247,3 +247,15 @@ Open Changes for the repository diff, Verification for checks and artifacts,
 Review for reviewer reports and Decisions for recorded choices. Ask for checks
 or an independent review when useful. Historical evidence and decisions may
 appear in older threads. There is no mandatory review cycle in a new conversation.
+
+## Change parallel limits while working
+
+In Settings, edit **Threads → Max parallel** (default 3) for active threads or
+**Workers → Max parallel** (default 4) for Harness workers shared across threads.
+Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
+current work finish. A project's worker limit or an occupied checkout can still
+make a message wait. Provider-internal tasks use their provider's limits.
+
+On Windows, closing the main window during work normally hides it in the tray.
+Restart to update waits for you to finish or stop active work and try again.
+After a forced exit, review interrupted work and waiting messages before sending.
