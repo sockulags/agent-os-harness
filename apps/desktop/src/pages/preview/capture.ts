@@ -67,6 +67,9 @@ export async function windowStream(signal: AbortSignal) {
   video.muted = true;
   try {
     await video.play();
+    // The first shared frame can still show the system picker fading out.
+    // Wait for the transition to finish before looking for the preview edges.
+    await new Promise(resolve => window.setTimeout(resolve, 350));
     if (signal.aborted || track.readyState !== "live") throw Error("The selected window closed.");
     return { video, stop, track };
   } catch (error) {
