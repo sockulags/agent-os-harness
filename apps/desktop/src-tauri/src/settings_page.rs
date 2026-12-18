@@ -31,7 +31,12 @@ pub fn settings_page() -> Result<SettingsPage, String> {
 
 /// `value` is what Lucas typed: JSON, or plain text for a string.
 #[tauri::command]
-pub fn change_setting(key: String, value: String, reason: String) -> Result<(), String> {
+pub fn change_setting(
+    app: tauri::AppHandle,
+    key: String,
+    value: String,
+    reason: String,
+) -> Result<(), String> {
     files()?
         .change(ChangeRequest {
             scope: SettingScope::Global,
@@ -41,12 +46,27 @@ pub fn change_setting(key: String, value: String, reason: String) -> Result<(), 
             reason: &reason,
             thread: None,
         })
-        .map(|_| ())
+        .map(|change| wake_queues(&app, &change.key))
+}
+
+fn wake_queues(app: &tauri::AppHandle, key: &str) {
+    use tauri::Manager;
+    match key {
+        "threads.maxParallel" | "threads" => {
+            if let Some(threads) = app.try_state::<std::sync::Arc<crate::threads::Threads>>() {
+                threads.capacity_changed();
+            }
+        }
+        "workers.maxParallel" | "workers" => harness_core::workers::Workers::capacity_changed(),
+        _ => {}
+    }
 }
 
 #[tauri::command]
-pub fn undo_setting_change(change: u64) -> Result<(), String> {
-    files()?.undo(change, None).map(|_| ())
+pub fn undo_setting_change(app: tauri::AppHandle, change: u64) -> Result<(), String> {
+    files()?
+        .undo(change, None)
+        .map(|change| wake_queues(&app, &change.key))
 }
 
 fn catalog(project: Option<String>, provider: String) -> Result<Catalog, String> {

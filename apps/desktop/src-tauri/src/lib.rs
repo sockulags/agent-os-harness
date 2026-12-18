@@ -14,7 +14,7 @@ mod viewer;
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CapabilityMatrix, FolderListing, VERSION, WindowMaterial, WindowShell};
+use harness_contracts::{CapabilityMatrix, FolderListing, WindowMaterial, WindowShell};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -38,8 +38,8 @@ async fn gemini_account(
 }
 
 #[tauri::command]
-fn app_version() -> &'static str {
-    VERSION
+fn app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 #[cfg(windows)]

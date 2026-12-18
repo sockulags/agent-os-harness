@@ -62,6 +62,12 @@ function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: s
   const [problem, setProblem] = useState<string | null>(null);
   const save = () => {
     if (draft === null) return;
+    if (setting.key === "threads.maxParallel" || setting.key === "workers.maxParallel") {
+      if (/^\s*0\s*$/.test(draft)) {
+        setProblem("Choose at least one slot.");
+        return;
+      }
+    }
     setProblem(null);
     // A refused change keeps what Lucas typed, with the reason under it.
     onChange(setting.key, draft).then(
@@ -117,6 +123,12 @@ function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: s
           </form>
         )}
       </div>
+      {setting.key === "threads.maxParallel" && (
+        <p className="text-xs text-muted-foreground">Active threads, including background work. Saving rechecks the queue immediately. A busy checkout still has to be released.</p>
+      )}
+      {setting.key === "workers.maxParallel" && (
+        <p className="text-xs text-muted-foreground">Harness workers across all threads. Project limits still apply. Changes take effect without restarting or stopping active workers.</p>
+      )}
       {problem && <ErrorText className="text-xs">{problem}</ErrorText>}
     </li>
   );

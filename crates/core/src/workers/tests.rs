@@ -205,3 +205,30 @@ async fn only_current_unread_delegates_reach_the_lead() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn capacity_change_wakes_a_worker_without_finishing_its_sibling() {
+    let (dir, workers) = workers(false).await;
+    let file = dir.path().join("settings.json");
+    std::fs::write(&file, r#"{"workers":{"maxParallel":1}}"#).unwrap();
+    for id in ["w1", "w2"] {
+        workers
+            .table()
+            .insert(id.into(), test_entry(id, Role::Reader, WorkerState::Queued));
+    }
+    workers.admit("w1", Role::Reader).await.unwrap();
+    let waiting = workers.admit("w2", Role::Reader);
+    tokio::pin!(waiting);
+    tokio::select! {
+        biased;
+        _ = &mut waiting => panic!("worker started without capacity"),
+        () = std::future::ready(()) => {}
+    }
+    std::fs::write(file, r#"{"workers":{"maxParallel":2}}"#).unwrap();
+    Workers::capacity_changed();
+    tokio::time::timeout(Duration::from_secs(3), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(workers.table().values().all(|w| w.slot.is_some()));
+}
