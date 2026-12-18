@@ -1,10 +1,5 @@
-// Drive the installed WebView2 app only on the disposable Windows rehearsal runner.
-// The application has no test bridge. A local debugging port lives for this run only.
-import {spawn} from "node:child_process";
-import {setTimeout as delay} from "node:timers/promises";
-import {join} from "node:path";
-import {randomInt} from "node:crypto";
-
+// Only the rehearsal workflow adds this module to the two disposable installers.
+// Both the home path and the runner marker must match before a test can run.
 async function exercise(version, project, before) {
   const wait = async (label, check) => {
     for (let i = 0; i < 250; i++) {
@@ -63,47 +58,27 @@ async function exercise(version, project, before) {
   return "Two isolated checkouts, safe restart refusal, withdrawal, deferred delivery and independent stop passed";
 }
 
-async function run() {
-  const {APP, VERSION, HARNESS_HOME, GITHUB_ACTIONS} = process.env;
-  if (!APP || !VERSION || !HARNESS_HOME || !GITHUB_ACTIONS || process.platform !== "win32") throw Error("Run in Windows rehearsal");
-  const before = process.argv[2] === "before";
-  const port = randomInt(20000, 45000);
-  const child = spawn(APP, [], {env:{...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:"--remote-debugging-port=" + port,
-    WEBVIEW2_USER_DATA_FOLDER:join(HARNESS_HOME,"profile-" + port)}});
-  let ws;
+async function rehearsal() {
+  const call = (name,args = {}) => window.__TAURI_INTERNALS__.invoke(name,args);
+  const home = import.meta.env.VITE_REHEARSAL_HOME;
+  const version = import.meta.env.VITE_REHEARSAL_VERSION;
+  if (!home || !version) return;
+  const settings = await call("settings_page");
+  if (settings.globalFile !== home + "\\settings.json") return;
+  const phase = await call("preferences");
+  if (phase !== "before" && phase !== "after") return;
+  const report = text => call("save_preferences",{text});
   try {
-    let target;
-    for (let i = 0; i < 120 && !target; i++) {
-      await delay(250);
-      const pages = await fetch("http://127.0.0.1:" + port + "/json/list").then(r => r.json()).catch(() => []);
-      target = pages.find(p => p.type === "page" && /^https?:\/\/tauri\.localhost\//.test(p.url));
-    }
-    if (!target) throw Error("Installed app did not open its webview");
-    ws = new WebSocket(target.webSocketDebuggerUrl);
-    const result = await new Promise((resolve,reject) => {
-      ws.onopen = () => ws.send(JSON.stringify({id:1,method:"Runtime.evaluate",params:{
-        expression:"("+exercise.toString()+")("+[VERSION,join(HARNESS_HOME,"fixture"),before].map(x => JSON.stringify(x)).join(",")+")",
-        awaitPromise:true,returnByValue:true}}));
-      ws.onmessage = event => {
-        const {id,result,error} = JSON.parse(event.data);
-        if (id !== 1) return;
-        if (error || result.exceptionDetails) reject(Error(JSON.stringify(error || result.exceptionDetails)));
-        else resolve(result.result.value);
-      };
-      ws.onclose = () => reject(Error("Unexpected window close"));
-      ws.onerror = () => reject(Error("Debug connection failed"));
-    });
-    console.log(result);
+    const before = phase === "before";
+    await report("running " + phase);
+    const result = await exercise(version,home + "\\fixture",before);
+    await report("passed " + phase + " · " + result);
     if (before) {
-      ws.send(JSON.stringify({id:2,method:"Runtime.evaluate",params:{expression:
-        `[...document.querySelectorAll('[aria-label="Harness updates"] button')].find(x => x.textContent.trim() === "Restart to update").click()`}}));
-      while (child.exitCode === null) await delay(250);
-      if (child.exitCode !== 0) throw Error("Updater exited " + child.exitCode);
+      const buttons = document.querySelectorAll('[aria-label="Harness updates"] button');
+      [...buttons].find(el => el.textContent.trim() === "Restart to update").click();
     }
-  } finally {
-    ws?.close();
-    if (child.exitCode === null) child.kill();
+  } catch (error) {
+    await report("failed " + phase + " · " + String(error));
   }
 }
-const timer = setTimeout(() => { throw Error("Windows app timed out"); }, 150000);
-try { await run(); } finally { clearTimeout(timer); }
+void rehearsal();
