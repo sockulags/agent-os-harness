@@ -127,7 +127,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
 
-  const onSettings = dialog === "settings";
+  const onSettings = dialog === "settings" || dialog === "permissions";
   const loadSettings = useCallback(() => {
     return api.settingsPage().then(
       (loaded) => setSettings(loaded),
@@ -488,8 +488,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           )}
           {dialog === "skills" && <SkillsPage library={skills} />}
-          {dialog === "settings" && (
-            <SettingsPage
+          {onSettings && (
+            <SettingsPage permissions={dialog === "permissions"}
               page={settings}
               version={version}
               update={update}

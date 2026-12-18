@@ -1339,3 +1339,9 @@ Cover specs 95 through 97. Test ordinary chat, edits and worker delegation witho
 Agent OS, migration of old threads, provider discovery, on-demand reads, safe
 resources, draft approval, explicit named saves and version restore. Exercise the
 GitHub installer and the presentation skill in light and dark themes.
+
+### U157 Command permissions in Settings
+
+Cover spec 98. Exercise routine GitHub issue edits in a shell loop, separate
+merge, deletion and force push, and test compound commands, trust levels,
+worker limits, named checks, migration, next-turn reload and reset.

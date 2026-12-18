@@ -25,6 +25,7 @@ impl SettingsFiles {
         let mut locked = settings.settings.agent_locked_keys;
         locked.push(AGENT_LOCK_LIST.into());
         locked.extend([
+            "gate.permissions".into(),
             "roles.allowedProviders".into(),
             "roles.reserveModels".into(),
         ]);

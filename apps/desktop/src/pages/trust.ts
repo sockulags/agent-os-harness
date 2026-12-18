@@ -6,7 +6,7 @@ export const TRUST_LABEL: Record<ThreadView["meta"]["trust"], string> = { ask: "
 export const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 export const TRUST: Record<ThreadView["meta"]["trust"], string> = {
-  ask: "asks before each command or change",
-  standard: "runs on its own; asks only before merge, deploy, force-push, deleting data or sending messages",
-  full: "asks nothing",
+  ask: "asks before each permitted command or change",
+  standard: "uses the command rules in Settings → Permissions",
+  full: "skips confirmations, respects Deny rules",
 };

@@ -78,6 +78,11 @@ fn merge_project(
 ) -> Result<Settings, String> {
     let mut merged = serde_json::to_value(base)
         .map_err(|error| format!("could not encode the settings: {error}"))?;
+    // A project cannot grant itself access or replace the user's choices.
+    let mut values = values;
+    if let Some(gate) = values.get_mut("gate").and_then(Value::as_object_mut) {
+        gate.remove("permissions");
+    }
     overlay(&mut merged, values);
     let mut effective = parse(merged, local)?;
     effective

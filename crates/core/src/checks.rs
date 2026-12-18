@@ -135,9 +135,55 @@ impl Checks {
         inner.generation += 1;
     }
 
+    pub(crate) async fn run_for_thread(
+        &self,
+        name: &str,
+        hub: &crate::run_gate::RunHub,
+        home: &Path,
+        thread: &str,
+        project: &Path,
+    ) -> ToolOutcome {
+        use crate::run_gate::evidence_dir;
+        use harness_contracts::RunPhase;
+        let state = hub.state();
+        let evidence = if hub.work_skill().as_os_str().is_empty() {
+            home.join("checks").join(thread)
+        } else {
+            project.join(evidence_dir(project))
+        };
+        let folder = match (&state.phase, &state.run) {
+            (RunPhase::Begun, Some(run)) => evidence.join(run),
+            // Spec 72: checks outside a run write to the checkout's evidence/checks/.
+            _ if !hub.run_rules() => {
+                let _ = std::fs::create_dir_all(&evidence);
+                let ignore = evidence.join(".gitignore");
+                if !ignore.exists() {
+                    let _ = std::fs::write(&ignore, "*\n");
+                }
+                evidence
+            }
+            _ => {
+                return ToolOutcome::refused(
+                    "run_check saves its output in the run's evidence folder, so the run must have begun. Call begin_stage first.",
+                );
+            }
+        };
+        self.run_with_gate(name, &folder, Some(hub)).await
+    }
+
     /// Spec 32: starts the named check, or keeps waiting for it when it runs already, and
     /// answers once it ends or the wait is up. The output goes to `evidence/checks/`.
-    pub async fn run(&self, name: &str, evidence: &Path) -> ToolOutcome {
+    #[cfg(test)]
+    pub(crate) async fn run(&self, name: &str, evidence: &Path) -> ToolOutcome {
+        self.run_with_gate(name, evidence, None).await
+    }
+
+    async fn run_with_gate(
+        &self,
+        name: &str,
+        evidence: &Path,
+        hub: Option<&crate::run_gate::RunHub>,
+    ) -> ToolOutcome {
         let (settings, wait) = self.tuning();
         let Some(command) = settings.commands.get(name).cloned() else {
             let known: Vec<&str> = settings.commands.keys().map(String::as_str).collect();
@@ -157,10 +203,19 @@ impl Checks {
             .map(|running| running.done.clone());
         let mut done = match waiting {
             Some(done) => done,
-            None => match self.start(name, &command, evidence) {
-                Ok(done) => done,
-                Err(reason) => return ToolOutcome::refused(reason),
-            },
+            None => {
+                // Check the actual shell command once, never a later wait for the same check.
+                if let Some(hub) = hub
+                    && let harness_acp::GateDecision::Refuse { reason } =
+                        hub.check_command(command.clone()).await
+                {
+                    return ToolOutcome::refused(reason);
+                }
+                match self.start(name, &command, evidence) {
+                    Ok(done) => done,
+                    Err(reason) => return ToolOutcome::refused(reason),
+                }
+            }
         };
         let finished = tokio::time::timeout(wait, done.wait_for(|done| *done))
             .await

@@ -697,6 +697,11 @@ settings page, and every change can be undone.
 97. The editable present skill helps agents create responsive visual replies that
     inherit the chat theme. Preserve the colours of standalone documents.
 
+98. Settings offers Allow, Ask and Deny for each command category across
+    projects. Auto honors the strongest match. Deny also applies in Full and
+    Ask me. Existing choices survive the upgrade. A user can restore defaults
+    without editing JSON. Agents and project files cannot set these choices.
+
 ## Later phases (outline)
 
 - Phase 1, one thread: specified above.

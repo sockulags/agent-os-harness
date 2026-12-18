@@ -1,3 +1,4 @@
+import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { useNightBrief } from "./NightBrief";
 import { NightOptions } from "./NightOptions";
@@ -49,11 +50,7 @@ interface Props {
   listFolders(path: string | null): Promise<FolderListing>;
 }
 
-const TRUST: { value: Trust; label: string; note: string }[] = [
-  { value: "ask", label: "Ask me", note: "asks before each change or command" },
-  { value: "standard", label: "Auto", note: "runs on its own; only merge, deploy, force-push, deleting data or messages wait for your yes" },
-  { value: "full", label: "Full", note: "nothing waits" },
-];
+const TRUST = TRUST_ORDER.map((value) => ({ value, label: TRUST_LABEL[value], note: TRUST_NOTE[value] }));
 
 const chip = "font-normal data-popup-open:bg-muted";
 

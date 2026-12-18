@@ -69,17 +69,17 @@ impl RunGate {
             },
         }
         lines.push(match self.trust() {
-            Trust::Ask => "Every command and edit waits for Lucas.".into(),
-            Trust::Full => "Commands can run without a confirmation.".into(),
-            Trust::Standard => format!(
-                "Shell commands that match these patterns wait for Lucas's yes: {}.",
-                self.patterns
-                    .iter()
-                    .map(Regex::as_str)
-                    .collect::<Vec<_>>()
-                    .join("  ")
-            ),
+            Trust::Ask => "Every permitted command and edit waits for approval.".into(),
+            Trust::Full => "Commands skip confirmation. Explicit denials still apply.".into(),
+            Trust::Standard => "Auto follows Settings → Permissions and any custom confirmation patterns. Deny takes priority over Ask, then Allow.".into(),
         });
+        if !self.config.settings.permissions.is_empty() {
+            lines.push(format!(
+                "Command overrides {}",
+                serde_json::to_string(&self.config.settings.permissions)
+                    .expect("serializable permissions")
+            ));
+        }
         lines.join("\n")
     }
 }

@@ -141,5 +141,6 @@
   ["U153", "Show each result once and open it in a desktop window"],
   ["U154", "Get Agent OS Work from main in Settings"],
   ["U155", "Deliver standalone visuals and respect Agent OS evidence verdicts"],
-  ["U156", "Standalone Harness with optional skills"]
+  ["U156", "Standalone Harness with optional skills"],
+  ["U157", "Choose Allow, Ask or Deny for each command category"]
 ]

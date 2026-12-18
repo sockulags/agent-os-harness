@@ -202,7 +202,9 @@ pub struct RunGate {
     delivery: delivery::Delivery,
 }
 
+mod commands;
 mod patterns;
+pub(crate) use commands::{command_access, denied_category};
 pub(crate) use patterns::compile;
 
 pub(crate) fn gate_event(
@@ -658,14 +660,6 @@ impl RunGate {
     /// Spec 47: Lucas changed the thread's trust level; it holds from the next decision on.
     pub fn set_trust(&mut self, trust: Trust) {
         self.config.trust = trust;
-    }
-
-    /// Spec 23: the pattern a shell command matches, if it must wait for Lucas's yes.
-    pub fn confirmation_for(&self, command: &str) -> Option<String> {
-        self.patterns
-            .iter()
-            .find(|pattern| pattern.is_match(command))
-            .map(|pattern| pattern.as_str().to_owned())
     }
 
     fn baseline_problem(&self, stage: &str, run: &str, baseline: Option<&str>) -> Option<String> {
@@ -1319,26 +1313,6 @@ impl HubInner {
                 reason: outcome.message,
             }
         }
-    }
-
-    async fn command(self: Arc<Self>, command: String, title: Option<String>) -> GateDecision {
-        let (trust, pattern) = {
-            let gate = self.lock();
-            if gate.state.user_paused == Some(true) {
-                return GateDecision::Refuse {
-                    reason: "The user paused this thread.".into(),
-                };
-            }
-            (gate.trust(), gate.confirmation_for(&command))
-        };
-        let reason = match (trust, pattern) {
-            (Trust::Full, _) | (Trust::Standard, None) => return GateDecision::Allow,
-            (Trust::Standard, Some(pattern)) => format!("matches the pattern `{pattern}`"),
-            (Trust::Ask, _) => "the thread's trust level asks before every command".to_owned(),
-        };
-        let subject = permission::subject(command, title);
-        let question = format!("The agent wants to run `{subject}`. Allow it?");
-        self.confirm(subject, question, reason).await
     }
 
     /// Spec 47: at trust level ask, a change the run rules allow still waits for Lucas.

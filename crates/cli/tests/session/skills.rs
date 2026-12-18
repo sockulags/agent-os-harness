@@ -182,3 +182,59 @@ async fn stale_settings_and_an_old_blocker_do_not_reactivate_a_workflow() {
     assert_eq!(reopened.send("say Another").await.unwrap().missing, None);
     reopened.close().await;
 }
+
+#[tokio::test]
+async fn command_permissions_change_on_the_next_turn_in_an_open_thread() {
+    use harness_contracts::SettingScope;
+    use harness_core::settings_change::{ChangeRequest, SettingsFiles};
+    let world = World::new();
+    let deps = standalone(&world).await;
+    let (mut session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say Hello",
+    )
+    .await
+    .unwrap();
+    session.hub().set_trust(Trust::Standard);
+    let id = session.id();
+    let files = SettingsFiles::new(&deps.home);
+    let change = |key, value| {
+        files
+            .change(ChangeRequest {
+                scope: SettingScope::Global,
+                key,
+                value: serde_json::json!(value),
+                reason: "Permissions test",
+                thread: None,
+                project: None,
+            })
+            .unwrap()
+    };
+    let command = "gh issue edit 2523 --add-label status:claimed";
+    change("gate.permissions.githubIssues", "deny");
+    session.send(&format!("run {command}")).await.unwrap();
+    assert!(events(&deps,&id).iter().any(|e|matches!(e,ThreadEvent::Gate {rule,subject,..} if rule=="command-permission" && subject==command)));
+    // Also cover a named check that would run in Harness itself.
+    change("checks.commands.dry", "git push --dry-run");
+    change("gate.permissions.gitPush", "deny");
+    session.send(r#"Call the tool run_check of the MCP server named harness with arguments {"name":"dry"}"#).await.unwrap();
+    let history = events(&deps, &id);
+    assert!(
+        history
+            .iter()
+            .any(|e| matches!(e, ThreadEvent::ToolUse{tool,result,..}
+        if tool=="run_check" && result.contains("gate.permissions.gitPush")))
+    );
+    change("gate.permissions.githubIssues", "allow");
+    session.send(&format!("run {command}")).await.unwrap();
+    let history = events(&deps, &id);
+    assert!(history.iter().any(|e|matches!(e,ThreadEvent::AgentMessage {text} if text.contains(&format!("ran: {command}")))));
+    assert!(
+        !history
+            .iter()
+            .any(|e| matches!(e,ThreadEvent::Gate {rule,..} if rule=="confirm"))
+    );
+    session.close().await;
+}
