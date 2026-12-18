@@ -361,7 +361,8 @@ pub async fn send_message(
     if !controls.busy() {
         threads.queued.check_idle(&id)?;
     }
-    if attachments.is_empty() {
+    let changing = controls.choice.peek().is_some();
+    if attachments.is_empty() && !changing {
         controls.workers.set_aside(&message);
         if controls.active()
             && !other.unwrap_or(false)
@@ -390,7 +391,7 @@ pub async fn send_message(
             text: message,
             attachments,
         };
-        let batch = if steer {
+        let batch = if steer && !changing {
             threads.queued.start_steering(&id, Some(row.clone()))?
         } else {
             Vec::new()

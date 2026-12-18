@@ -761,6 +761,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
 
 fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     let mut view = snapshot_view(threads, id)?;
+    harness_core::view::answer_previews(&mut view);
     view.waiting_for_checkout = threads.deferred.contains(&view.meta.id).then_some(true);
     Ok(view)
 }
@@ -819,25 +820,7 @@ fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
 mod start;
 pub use start::*;
 
-/// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
-/// next turn; a turn that is running keeps what it started with.
-#[tauri::command]
-pub async fn change_choice(
-    threads: Shared<'_>,
-    id: String,
-    choice: ThreadChoice,
-) -> Result<(), String> {
-    let _admission = threads.admission.lock().await;
-    let Some(controls) = threads.controls(&id) else {
-        return session::change_stored_choice(&threads.deps(), &id, choice)
-            .map_err(|error| error.to_string());
-    };
-    controls.apply_picker(choice).await?;
-    if let Some(notify) = &threads.deps().notify {
-        notify(&id);
-    }
-    Ok(())
-}
+pub use choices::*;
 
 #[tauri::command]
 pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<Queued>, String> {
@@ -855,6 +838,9 @@ pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
         let controls = threads.activate(&id).await?;
         if !controls.busy() {
             return threads.send_waiting(controls);
+        }
+        if controls.choice.peek().is_some() {
+            return Err("Your model or permissions change applies to the next turn. The message stays queued.".into());
         }
         controls
     };

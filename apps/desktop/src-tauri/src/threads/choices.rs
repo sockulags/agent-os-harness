@@ -52,3 +52,23 @@ impl Controls {
         Ok(())
     }
 }
+
+/// Spec 58: a model, thought level or trust level picked in the thread. It holds from the
+/// next turn; a turn that is running keeps what it started with.
+#[tauri::command]
+pub async fn change_choice(
+    threads: Shared<'_>,
+    id: String,
+    choice: ThreadChoice,
+) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    let Some(controls) = threads.controls(&id) else {
+        return session::change_stored_choice(&threads.deps(), &id, choice)
+            .map_err(|error| error.to_string());
+    };
+    controls.apply_picker(choice).await?;
+    if let Some(notify) = &threads.deps().notify {
+        notify(&id);
+    }
+    Ok(())
+}

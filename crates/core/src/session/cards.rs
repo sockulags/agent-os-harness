@@ -38,6 +38,10 @@ pub(crate) fn visible(
     }
 }
 
+pub(crate) fn relay(question: &str, answer: &str) -> String {
+    format!("My answer to your question \"{question}\": {answer}")
+}
+
 impl Cards {
     pub(super) fn expire_permissions(&self) {
         let ids = lock(&self.pending)
@@ -124,10 +128,7 @@ impl Cards {
         {
             Answered::Delivered
         } else {
-            Answered::AsMessage(format!(
-                "My answer to your question \"{}\": {answer}",
-                card.question
-            ))
+            Answered::AsMessage(relay(&card.question, answer))
         }
     }
 }

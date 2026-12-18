@@ -144,5 +144,6 @@
   ["U156", "Standalone Harness with optional skills"],
   ["U157", "Choose Allow, Ask or Deny for each command category"],
   ["U158", "Order threads by user messages and track background work"],
-  ["U159", "Simplify the thread workspace and retire scheduled night work"]
+  ["U159", "Simplify the thread workspace and retire scheduled night work"],
+  ["U160", "Keep model selections, streamed replies and question answers consistent"]
 ]

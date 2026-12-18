@@ -7,6 +7,18 @@ pub(super) fn config_options(model: &str, effort: &str) -> Value {
     {
         models.push(json!({"value":"strong","name":"Strong"}));
     }
+    if std::env::var_os("FAKE_ACP_MODEL_ALIAS").is_some() {
+        models[0]["name"] = json!("Sonnet");
+        if let Some(strong) = models.get_mut(1) {
+            strong["name"] = json!("Opus");
+        }
+        models.push(json!({"value":"default","name":"Sonnet"}));
+    }
+    let model = if effort == "high" && std::env::var_os("FAKE_ACP_RESET_MODEL").is_some() {
+        "standard"
+    } else {
+        model
+    };
     json!([
         {
             "id": "model",
@@ -36,6 +48,13 @@ pub(super) fn scripted_update(text: &str) -> Option<Value> {
         "leave read-only" => Some(json!({
             "sessionUpdate": "current_mode_update", "currentModeId": "auto"
         })),
+        "background progress" => Some(json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": "diff-form", "status":"completed"
+        })),
+        "model fallback" => Some(json!({
+            "sessionUpdate":"config_option_update", "configOptions":config_options("standard","medium")
+        })),
+        "task progress" => Some(json!({"sessionUpdate":"plan","entries":[]})),
         "image" => Some(json!({
             "sessionUpdate": "agent_message_chunk",
             // The PNG signature is enough for the media fixture.

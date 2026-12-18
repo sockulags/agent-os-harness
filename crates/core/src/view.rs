@@ -10,6 +10,8 @@ use harness_contracts::{
 #[derive(Default)]
 struct Fold {
     items: Vec<ThreadItem>,
+    progress: bool,
+    relays: Vec<String>,
     subagents: Vec<SubagentRow>,
     input_tokens: u64,
     output_tokens: u64,
@@ -38,6 +40,8 @@ fn is_step(item: &ThreadItem) -> bool {
     }
 }
 
+mod transcript;
+pub use transcript::answer_previews;
 mod summary;
 use summary::{count, summary};
 mod turn;
@@ -91,259 +95,6 @@ impl Fold {
         items.append(&mut turn);
         self.items = turn::unique_media(items);
         self
-    }
-
-    fn take(&mut self, event: ThreadEvent, at: &str) {
-        let at = at.to_owned();
-        let item = match event {
-            ThreadEvent::SideQuestion { worker, text } => ThreadItem::Aside {
-                worker,
-                question: text,
-                answer: None,
-                at,
-            },
-            ThreadEvent::UserMessage { text, attachments } => {
-                self.turn_start = Some(at.clone());
-                self.turn_tokens = (0, 0);
-                ThreadItem::User {
-                    text,
-                    attachments,
-                    at,
-                    steered: false,
-                }
-            }
-            ThreadEvent::Steered { text, attachments } => ThreadItem::User {
-                text,
-                attachments,
-                at,
-                steered: true,
-            },
-            ThreadEvent::AgentMessage { text } => ThreadItem::Agent {
-                text,
-                at,
-                media: Vec::new(),
-                diffs: Vec::new(),
-            },
-            ThreadEvent::Render { id, title, height } => ThreadItem::Render {
-                id,
-                title,
-                height,
-                at,
-            },
-            ThreadEvent::RenderLog { .. } => return,
-            ThreadEvent::Media { groups } => match turn::last_media(&mut self.items) {
-                Some(media) => {
-                    media.extend(groups);
-                    return;
-                }
-                None => ThreadItem::Agent {
-                    text: String::new(),
-                    at,
-                    media: groups,
-                    diffs: Vec::new(),
-                },
-            },
-            ThreadEvent::AgentThought { text } => ThreadItem::Thought { text },
-            ThreadEvent::ToolCall {
-                id,
-                title,
-                kind,
-                status,
-                diffs,
-            } => {
-                self.helper_status(&id, Some(&status));
-                ThreadItem::Tool {
-                    id,
-                    title,
-                    kind,
-                    status,
-                    diffs,
-                }
-            }
-            ThreadEvent::Subagent { id, title } => {
-                self.subagents.push(SubagentRow {
-                    id,
-                    title,
-                    status: SubagentStatus::Pending,
-                });
-                return;
-            }
-            ThreadEvent::ToolCallUpdate {
-                id,
-                status,
-                title,
-                diffs,
-            } => {
-                self.helper_status(&id, status.as_deref());
-                let earlier = self
-                    .items
-                    .iter_mut()
-                    .rev()
-                    .flat_map(|item| match item {
-                        ThreadItem::Activity { steps, .. } => steps.iter_mut().rev().collect(),
-                        other => vec![other],
-                    })
-                    .find_map(|item| match item {
-                        ThreadItem::Tool {
-                            id: known,
-                            title: known_title,
-                            status: known_status,
-                            diffs: known_diffs,
-                            ..
-                        } if *known == id => Some((known_title, known_status, known_diffs)),
-                        _ => None,
-                    });
-                match earlier {
-                    Some((known_title, known_status, known_diffs)) => {
-                        if let Some(title) = title {
-                            *known_title = title;
-                        }
-                        if let Some(status) = status {
-                            *known_status = status;
-                        }
-                        // An update with content replaces the call's content (ACP).
-                        if !diffs.is_empty() {
-                            *known_diffs = diffs;
-                        }
-                        return;
-                    }
-                    None => ThreadItem::Tool {
-                        id,
-                        title: title.unwrap_or_default(),
-                        kind: String::new(),
-                        status: status.unwrap_or_default(),
-                        diffs,
-                    },
-                }
-            }
-            ThreadEvent::Plan { .. } => return,
-            ThreadEvent::Gate {
-                decision: Decision::Blocked,
-                ..
-            } => return,
-            ThreadEvent::Gate {
-                rule,
-                subject,
-                decision,
-                reason,
-            } => ThreadItem::Gate {
-                rule,
-                subject,
-                decision,
-                reason,
-            },
-            ThreadEvent::ToolUse {
-                tool,
-                arguments,
-                result,
-            } => ThreadItem::HarnessTool {
-                tool,
-                arguments,
-                result,
-            },
-            ThreadEvent::StageBegun {
-                run,
-                journey,
-                stage,
-            } => ThreadItem::Stage {
-                run,
-                journey,
-                stage,
-            },
-            ThreadEvent::RunEnded { run } => ThreadItem::RunEnded { run },
-            ThreadEvent::Card {
-                id,
-                question,
-                options,
-                recommended,
-                steps,
-                ..
-            } => ThreadItem::Card {
-                id,
-                question,
-                options,
-                answer: None,
-                dismissed: false,
-                at: at.to_owned(),
-                recommended,
-                steps,
-                auto: false,
-            },
-            ThreadEvent::CardAnswer {
-                id,
-                answer,
-                auto: by_harness,
-            } => {
-                for item in self.items.iter_mut() {
-                    if let ThreadItem::Card {
-                        id: known,
-                        answer: slot,
-                        dismissed,
-                        auto,
-                        ..
-                    } = item
-                        && *known == id
-                    {
-                        *dismissed = crate::session::dismissed(&answer);
-                        *slot = Some(answer.clone());
-                        *auto = by_harness;
-                    }
-                }
-                return;
-            }
-            ThreadEvent::Compacted { provider, auto } => ThreadItem::Compacted { provider, auto },
-            ThreadEvent::TurnEnded { stop_reason } => {
-                let millis = |time: &str| crate::clock::parse_utc_millis(time);
-                let seconds = self
-                    .turn_start
-                    .take()
-                    .and_then(|start| Some(millis(&at)?.saturating_sub(millis(&start)?) / 1000));
-                let (input_tokens, output_tokens) = std::mem::take(&mut self.turn_tokens);
-                self.turn_stats.push_back(TurnStats {
-                    seconds,
-                    input_tokens,
-                    output_tokens,
-                });
-                ThreadItem::TurnEnded { stop_reason }
-            }
-            ThreadEvent::Usage {
-                input_tokens,
-                output_tokens,
-            } => {
-                self.input_tokens += input_tokens;
-                self.output_tokens += output_tokens;
-                self.turn_tokens.0 += input_tokens;
-                self.turn_tokens.1 += output_tokens;
-                return;
-            }
-            ThreadEvent::Error { message } => ThreadItem::Error { message },
-            ThreadEvent::SettingChanged { change } => {
-                if let Some(undone) = change.undoes {
-                    for item in &mut self.items {
-                        if let ThreadItem::Setting {
-                            change: earlier,
-                            undone_by,
-                        } = item
-                            && earlier.id == undone
-                        {
-                            *undone_by = Some(change.id);
-                        }
-                    }
-                }
-                ThreadItem::Setting {
-                    change,
-                    undone_by: None,
-                }
-            }
-            ThreadEvent::MainAgentChanged { from, to } => ThreadItem::AgentChanged { from, to },
-            ThreadEvent::SessionStarted { .. }
-            | ThreadEvent::TaskLinks { .. }
-            | ThreadEvent::Context { .. }
-            | ThreadEvent::WorkerQueued { .. }
-            | ThreadEvent::WorkerStarted { .. }
-            | ThreadEvent::WorkerFinished { .. } => return,
-        };
-        self.push(item);
     }
 }
 
@@ -698,6 +449,7 @@ use activity::{current_step, latest_words};
 
 #[cfg(test)]
 mod tests {
+    mod messages;
     use super::*;
 
     fn entry(seq: u64, event: ThreadEvent) -> LedgerEntry {
