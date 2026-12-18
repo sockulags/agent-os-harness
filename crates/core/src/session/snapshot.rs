@@ -25,6 +25,12 @@ pub fn ledger_view(
         for worker in view.workers.iter_mut().filter(|w| !w.state.finished()) {
             worker.state = WorkerState::Stopped;
             worker.report = Some(ORPHAN_REPORT.into());
+            for (node, step) in view.graph.iter_mut().flatten().zip(&mut view.plan) {
+                if node.owner.as_ref() == Some(&worker.id) && node.waiting.is_empty() {
+                    node.status = "stopped".into();
+                    step.status = harness_contracts::StepStatus::Stopped;
+                }
+            }
         }
         for helper in view.subagents.iter_mut().filter(|h| h.status.active()) {
             helper.status = harness_contracts::SubagentStatus::Stopped;

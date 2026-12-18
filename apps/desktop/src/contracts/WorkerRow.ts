@@ -7,7 +7,11 @@ import type { WorkerState } from "./WorkerState";
 /**
  * One worker in the thread view: its row, and its own transcript built like the main one.
  */
-export type WorkerRow = { canRestart: boolean, restartProvider?: string, restartModels: Array<ModelOption>, routingReason?: string, id: string, role: Role, provider: string, 
+export type WorkerRow = { canRestart: boolean, 
+/**
+ * Replaced attempts remain inspectable but never count toward current progress.
+ */
+previousAttempt?: boolean, restartProvider?: string, restartModels: Array<ModelOption>, routingReason?: string, id: string, role: Role, provider: string, 
 /**
  * What the worker does, in plain words; none when the main agent gave no title.
  */

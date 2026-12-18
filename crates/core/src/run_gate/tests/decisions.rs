@@ -150,6 +150,7 @@ fn no_automatic_prompt_for_held_tasks() {
         gate.state.plan_approved = true;
     }
     hub.hold_tasks(vec![harness_contracts::TaskLink {
+        take_over_from: None,
         id: "b".into(),
         text: "Docs".into(),
         status: None,

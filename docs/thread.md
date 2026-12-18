@@ -143,6 +143,14 @@ and after session load. Probes run real turns and can consume provider usage.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
 - Open a waiting worker to see its question. Expand a finished worker to check its model and report.
+- When a task has an ID, the work overview counts it once across retries. A failed
+  attempt stays red until another worker takes over or the lead updates that task
+  to in progress or completed. If the written status is already the same, the lead
+  can set `takeOverFrom` to the failed worker ID in `write_task_list`.
+  Stopped attempts are neutral. Dependent tasks wait
+  for completion. Open **Previous attempts** to inspect reports, files and transcripts.
+- Without task IDs, Harness tracks explicit retries. It treats workers that happen
+  to share a title or a group as independent steps.
 - Search the sidebar for a thread, project, model or worker. While workers run,
   **Compare active files** lists potential overlaps and links to the affected threads.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.

@@ -337,7 +337,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "write_task_list",
-            "description": "Start a fresh list for new work or update the current list beside the thread. At Ask me, write the list before begin_stage. For a dependency graph give every step a unique id, list prerequisites first in dependsOn, and use that id as the delegated worker group. Keep steps under 80 characters.",
+            "description": "Start a fresh list for new work or update the current list beside the thread. At Ask me, write the list before begin_stage. For a dependency graph give every step a unique id, list prerequisites first in dependsOn, and use that id as the delegated worker group. After a worker fails or stops, set its step to in_progress to take over or completed when resolved. If repeating a status, name the worker in takeOverFrom. Keep steps under 80 characters.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"items": {"type": "array", "items": {
@@ -345,7 +345,7 @@ pub fn tools() -> Value {
                     "properties": {
                         "text": {"type": "string"},
                         "id": {"type": "string"},
-                        "dependsOn": {"type": "array", "items": {"type": "string"}},
+                        "dependsOn": {"type": "array", "items": {"type": "string"}}, "takeOverFrom": {"type": "string"},
                         "status": {"type": "string", "enum": ["pending", "in_progress", "completed"]},
                     },
                     "required": ["text"],

@@ -183,7 +183,7 @@ describe("thread view", () => {
     expect(within(card).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
     expect(within(card).getByRole("button", { name: "Show reviewer w2 on claude" })).toBeTruthy();
     const next = within(card).getByRole("button", { name: /#13 Export/ });
-    expect(within(next).getByRole("img", { name: "not started" })).toBeTruthy();
+    expect(within(next).getByRole("img", { name: "queued" })).toBeTruthy();
   });
 
   it("folds the card into a chip that drops it down over the chat", async () => {

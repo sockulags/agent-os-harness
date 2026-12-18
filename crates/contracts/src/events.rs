@@ -152,6 +152,10 @@ pub enum ThreadEvent {
     },
     /// The main agent delegated work; the worker waits for a free place.
     WorkerQueued {
+        /// Explicit retry of an earlier worker, even when no task graph exists.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        retry_of: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         routing_reason: Option<String>,

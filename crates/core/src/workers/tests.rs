@@ -163,6 +163,7 @@ async fn only_current_unread_delegates_reach_the_lead() {
             row.task.group = Some(TaskGroup {
                 name: "old".into(),
                 definition: Some(TaskLink {
+                    take_over_from: None,
                     id: "old".into(),
                     text: "prior task".into(),
                     status: None,

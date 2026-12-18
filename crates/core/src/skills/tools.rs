@@ -98,7 +98,7 @@ impl SkillTools {
             match item["name"].as_str() {
                 Some("write_task_list") => {
                     item["description"] = json!(
-                        "Create or update a task list. For dependencies, use unique step ids, list prerequisites first in dependsOn, and use that id as the delegated worker group."
+                        "Create or update a task list. For dependencies, use unique step ids, list prerequisites first in dependsOn, and use that id as the delegated worker group. After a worker fails or stops, set its step to in_progress to take over or completed when resolved. If repeating a status, name the worker in takeOverFrom."
                     )
                 }
                 Some("delegate") => {
