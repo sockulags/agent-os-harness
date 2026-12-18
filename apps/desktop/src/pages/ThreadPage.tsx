@@ -121,7 +121,7 @@ const ChoiceMenus = memo(function ChoiceMenus({
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
   const models = choice?.models ?? [];
-  const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
+  const modelName = choice?.allModels.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
   return (
     <>
       <DropdownMenu>

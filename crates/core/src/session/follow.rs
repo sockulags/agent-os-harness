@@ -204,7 +204,11 @@ impl ThreadSession {
             return Err(SessionError::Gate(reason));
         }
         self.reclaim_events().await?;
+        if self.model_change.take().is_some() {
+            self.stop_agent().await;
+        }
         let (agent, session) = self.agent().await?;
+        self.check_ready_events().await?;
         if self.hub.on_hold() {
             return Err(SessionError::Gate("The user paused this thread.".into()));
         }
@@ -277,6 +281,11 @@ impl ThreadSession {
             self.mode_handover();
         }
         self.flush()?;
+        if let Some(message) = self.model_change.as_ref() {
+            self.record(ThreadEvent::Error {
+                message: message.clone(),
+            })?;
+        }
         let response = result?;
         for row in reporting {
             self.workers.acknowledge_result(&row.id);

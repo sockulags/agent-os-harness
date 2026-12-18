@@ -1,3 +1,4 @@
+import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew } from "./pages/composeState";
@@ -120,14 +121,25 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     setError(null);
     api.undoSetting(page.id, change).catch((failure: unknown) => setError(message(failure)));
   }, [api, page]);
+  const [picks] = useState(threadSelection);
+  const selected = useRef(openId);
+  selected.current = openId;
+  const select = useCallback((id: string, update: () => Promise<void>) => {
+    setError(null);
+    void picks.select(id, update).then(() => {
+      if (reload.current?.id === id) reload.current.load();
+    }, failure => { if (selected.current === id) setError(message(failure)); });
+  }, [picks, reload]);
   const answerCard = useCallback((card: string, answer: string) => {
     if (page.kind !== "thread") return;
     setError(null);
-    api.answerCard(page.id, card, answer).catch((failure: unknown) => setError(message(failure)));
-  }, [api, page]);
+    picks.after(page.id, () => api.answerCard(page.id, card, answer)).then(() => {
+      refreshList.changed(page.id);
+      if (reload.current?.id === page.id) reload.current.load();
+    }, (failure: unknown) => setError(message(failure)));
+  }, [api, page, reload, refreshList, picks]);
 
   const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
-
   const onSettings = dialog === "settings" || dialog === "permissions";
   const loadSettings = useCallback(() => {
     return api.settingsPage().then(
@@ -236,8 +248,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     return () => window.removeEventListener("keydown", onKey);
   }, [compact]);
 
-  const selected = useRef(openId);
-  selected.current = openId;
   const act = useCallback((run: Promise<void>) =>
     run.then(
       () => refreshList(),
@@ -298,16 +308,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         headerInset={shell.customFrame}
         error={error}
         choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
-        onChoice={(picked) => {
-          setError(null);
-          api.changeChoice(page.id, picked).then(
-            () => { if (reload.current?.id === page.id) reload.current.load(); },
-            (failure: unknown) => setError(message(failure)),
-          );
-        }}
+        onChoice={picked => select(page.id, () => api.changeChoice(page.id, picked))}
         onSend={(text, attachments, other) => {
           setError(null);
-          const sent = other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments);
+          const sent = picks.after(page.id, () => other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
           return sent.then(() => true, (failure: unknown) => {
             if (selected.current === page.id) setError(message(failure));
             return false;
@@ -316,18 +320,14 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onAttach={api.saveAttachment}
         media={media}
         onStop={() => api.stopTurn(page.id)}
-        onSteer={() => void api.steerTurn(page.id).catch((failure: unknown) => setError(message(failure)))}
+        onSteer={() => void picks.after(page.id, () => api.steerTurn(page.id)).catch((failure: unknown) => setError(message(failure)))}
         onUnqueue={(index) => api.unqueueMessage(page.id, index, view.queueRevision)}
         onAnswer={answerCard}
         agents={choices}
         playbooks={playbooks}
         onRerun={() => actions.rerun(page.id)}
-        onSwitchAgent={(provider, model) => {
-          setError(null);
-          (model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider)).catch((failure: unknown) =>
-            setError(message(failure)),
-          );
-        }}
+        onSwitchAgent={(provider, model) => select(page.id, () =>
+          model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider))}
         onDismiss={dismissCard}
         onStopWorker={(worker) => {
           setError(null);
@@ -349,7 +349,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [page, view, api, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [page, view, api, picks, select, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
