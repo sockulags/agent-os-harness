@@ -19,18 +19,21 @@ import { cn, providerName } from "@/lib/utils";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { PlanStep } from "../contracts/PlanStep";
-import type { StepStatus } from "../contracts/StepStatus";
 import type { SubagentRow } from "../contracts/SubagentRow";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import { ReviewLinks, type ReviewControls } from "./ThreadReview";
 import type { WorkerRow } from "../contracts/WorkerRow";
 
-/** A dot's meaning: grey not started, teal pulsing working, green done, amber waits for Lucas, red stuck. */
-export type Dot = "waiting" | "working" | "done" | "needsYou" | "stuck";
+import { dotOf, overview, STEP_DOT, taskDot, visibleSteps, type Dot } from "./work-status";
+export { hasOpenQuestion } from "./work-status";
 
 const DOT_CLASS: Record<Dot, string> = {
   waiting: "bg-muted-foreground/30",
+  stopped: "bg-muted-foreground/60",
+  previous: "bg-muted-foreground/40",
+  queued: "bg-muted-foreground/40",
+  blocked: "bg-amber-500",
   working: "bg-teal-700 dark:bg-teal-300",
   done: "bg-emerald-500",
   needsYou: "bg-amber-500",
@@ -39,6 +42,10 @@ const DOT_CLASS: Record<Dot, string> = {
 
 const DOT_LABEL: Record<Dot, string> = {
   waiting: "not started",
+  stopped: "stopped",
+  previous: "previous attempt",
+  queued: "queued",
+  blocked: "blocked",
   working: "working",
   done: "done",
   needsYou: "waits for you",
@@ -52,36 +59,6 @@ const ROLE_STEP: Record<WorkerRow["role"], string> = {
   reviewer: "Review",
   judge: "Judge",
 };
-
-export function hasOpenQuestion(items: ThreadItem[]): boolean {
-  return items.some((item) => {
-    if (item.type === "card") return item.answer === null;
-    if (item.type === "turn") return hasOpenQuestion(item.items);
-    if (item.type === "activity") return hasOpenQuestion(item.steps);
-    return false;
-  });
-}
-
-export function dotOf(worker: WorkerRow): Dot {
-  switch (worker.state) {
-    case "queued":
-    case "stopped":
-      return "waiting";
-    case "done":
-      return "done";
-    case "failed":
-      return "stuck";
-    case "running":
-      return hasOpenQuestion(worker.items) ? "needsYou" : "working";
-  }
-}
-
-/** A group's dot: the most urgent of its steps; done only when every step is. */
-export function rollUp(dots: Dot[]): Dot {
-  if (dots.every((dot) => dot === "done")) return "done";
-  for (const dot of ["stuck", "needsYou", "working"] as const) if (dots.includes(dot)) return dot;
-  return dots.every((dot) => dot === "waiting") ? "waiting" : "working";
-}
 
 function DotMark({ dot }: { dot: Dot }) {
   if (dot === "done") return <IconCheck className="mt-1 size-3 shrink-0 text-emerald-700 dark:text-emerald-300" role="img" aria-label="done" />;
@@ -275,9 +252,8 @@ function Step({ worker, Item, onStop, onMessage, onRestart, models }: StepProps)
   );
 }
 
-function Group({ name, workers, Item, onStop, ...steering }: { name: string; workers: WorkerRow[]; Item: StepProps["Item"]; onStop(worker: string): void } & Steering) {
-  const dot = rollUp(workers.map(dotOf));
-  const [open, setOpen] = useState(dot !== "done" && dot !== "waiting");
+function Group({ name, dot, workers, Item, onStop, ...steering }: { name: string; dot: Dot; workers: WorkerRow[]; Item: StepProps["Item"]; onStop(worker: string): void } & Steering) {
+  const [open, setOpen] = useState(dot === "stuck" || dot === "working" || dot === "needsYou");
   return (
     <li className={cn("rounded-xl", open && "bg-muted/30")}>
       <button type="button" className="flex w-full items-start gap-2.5 px-2.5 py-1.5 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -296,37 +272,6 @@ function Group({ name, workers, Item, onStop, ...steering }: { name: string; wor
   );
 }
 
-interface WorkRow {
-  name: string | null;
-  workers: WorkerRow[];
-}
-
-/** Groups keep the order of their first worker; a worker without a group is its own row. */
-function workRows(workers: WorkerRow[]): WorkRow[] {
-  const rows: WorkRow[] = [];
-  for (const worker of workers) {
-    const known = worker.group === null ? undefined : rows.find((row) => row.name === worker.group);
-    if (known) known.workers.push(worker);
-    else rows.push({ name: worker.group, workers: [worker] });
-  }
-  return rows;
-}
-
-function progress(rows: WorkRow[]): string {
-  const done = rows.filter((row) => rollUp(row.workers.map(dotOf)) === "done").length;
-  const grouped = rows.some((row) => row.name !== null);
-  const noun = grouped ? "part" : "worker";
-  return `${done} of ${rows.length} ${noun}${rows.length === 1 ? "" : "s"} done`;
-}
-
-const STEP_DOT: Record<StepStatus, Dot> = { pending: "waiting", inProgress: "working", completed: "done" };
-
-/** A playbook the task list names, shown as its label rather than as a step. */
-function playbookOf(step: PlanStep): string | null {
-  const match = /^(?:skills\/work\/)?playbooks\/([\w-]+)\.md$/.exec(step.text.trim());
-  return match ? match[1]!.replaceAll("-", " ") : null;
-}
-
 /** Spec 72: the model's name as the pickers show it, or the provider's when none was set. */
 function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
   if (worker.model === null) return providerName(worker.provider);
@@ -336,7 +281,7 @@ function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
 
 /** Helpers the main agent started with its own tool: a dot and the title, like a worker. */
 function Subagent({ helper }: { helper: SubagentRow }) {
-  const dot = helper.status === "failed" || helper.status === "stopped" ? "stuck" : STEP_DOT[helper.status];
+  const dot = STEP_DOT[helper.status];
   return (
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
@@ -355,12 +300,12 @@ interface CardProps extends Steering {
 
 /** Spec 59: the thread's workers in one quiet card beside the chat, grouped by issue or unit. */
 export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
-  const { workers, plan, subagents, run, meta } = view;
-  const rows = workRows(workers);
+  const { plan, subagents, run, meta } = view;
+  const { rows, groups, previous, progress } = overview(view);
   const working = rows.length > 0 || subagents.length > 0;
   const stage = run.stage && run.stage !== "none" ? run.stage.replaceAll("-", " ") : null;
   return (
-    <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label={working || plan.length ? "Workers" : "Work overview"}>
+    <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label={working || previous.length || plan.length || view.graph ? "Workers" : "Work overview"}>
       <div className="mx-2.5 mb-1 flex flex-col gap-1.5 border-b pt-2 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
           <span className="text-sm font-semibold wrap-anywhere text-foreground first-letter:uppercase">{stage ?? "Thread"}{run.paused ? " · paused" : run.phase === "ended" ? " · ended" : ""}</span>
@@ -368,16 +313,16 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         </div>
         <RunGoal run={run} snapshot={review?.data?.verification} />
       </div>
-      {rows.length > 0 && (
-        <p className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{progress(rows)}</p>
+      {(rows.length > 0 || view.graph || (!plan.length && subagents.length > 0)) && (
+        <p className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">{progress}</p>
       )}
       {rows.length > 0 && (
         <ul className="flex flex-col gap-0.5">
-          {rows.map((row) =>
+          {rows.map((row, index) =>
             row.name === null ? (
               row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)
             ) : (
-              <Group key={row.name} name={row.name} workers={row.workers} Item={Item} onStop={onStop} {...steering} />
+              <Group key={row.name} dot={groups[index]!} name={row.name} workers={row.workers} Item={Item} onStop={onStop} {...steering} />
             ),
           )}
         </ul>
@@ -390,6 +335,16 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         </ul>
       )}
       {view.graph ? <ExecutionGraph graph={view.graph} onRestart={steering.onRestart} /> : plan.length > 0 && <TaskList plan={plan} open={!working} />}
+      {previous.length > 0 && (
+        <details className="mt-1 border-t pt-1">
+          <summary className="cursor-pointer px-2.5 py-2 text-muted-foreground">Previous attempts · {previous.length}</summary>
+          <ul aria-label="Previous attempts">
+            {previous.map((worker) => (
+              <Step key={worker.id} worker={worker} Item={Item} models={steering.models} onStop={() => onStop(worker.id)} />
+            ))}
+          </ul>
+        </details>
+      )}
       {review?.visible && <ReviewLinks review={review} />}
     </section>
   );
@@ -402,7 +357,7 @@ function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["g
       <h3 className="font-medium">Execution graph</h3>
       <ol className="space-y-2 pt-2">
         {graph.map(({ task, status, owner, waiting, retry }) => (
-          <li key={task.id} className="min-w-0 wrap-anywhere">
+          <li key={task.id} data-status={status} className="min-w-0 wrap-anywhere">
             {task.dependsOn.length > 0 && (
               <div className="mb-1 border-l border-current/20 pl-2 text-muted-foreground">
                 {waiting.length ? "Waiting for " + waiting.join(", ") : "After " + task.dependsOn.join(", ")} ↓
@@ -414,10 +369,12 @@ function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["g
               status === "blocked" && "border-amber-500/40 bg-amber-500/10",
             )}>
               <div className="flex flex-wrap items-baseline justify-between gap-1">
-                <strong className="font-mono">{task.id}</strong>
+                <strong className="flex items-start gap-1.5 font-mono"><DotMark dot={taskDot(status)} />{task.id}</strong>
                 <span className={cn(
                   "text-muted-foreground",
                   status === "failed" && "font-medium text-red-800 dark:text-red-300",
+                  status === "completed" && "text-emerald-800 dark:text-emerald-300",
+                  taskDot(status) === "working" && "text-teal-800 dark:text-teal-300",
                   status === "blocked" && "font-medium text-amber-800 dark:text-amber-300",
                 )}>{owner ?? "Lead"} · {status.replaceAll("_", " ")}</span>
               </div>
@@ -435,7 +392,7 @@ function ExecutionGraph({ graph, onRestart }: { graph: NonNullable<ThreadView["g
 
 function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }) {
   const [open, setOpen] = useState(startOpen);
-  const steps = plan.filter((step) => playbookOf(step) === null);
+  const steps = visibleSteps(plan);
   const done = steps.filter((step) => step.status === "completed").length;
   // Spec 72: the playbook's name is Agent OS's word; the steps say what it is.
   const heading = `${done} of ${steps.length} steps done`;
@@ -473,10 +430,7 @@ function TaskList({ plan, open: startOpen }: { plan: PlanStep[]; open: boolean }
  * card drops down over the chat, so the chat keeps its width.
  */
 export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
-  const { workers, plan } = view;
-  const rows = workRows(workers);
-  const dots = rows.map((row) => rollUp(row.workers.map(dotOf)));
-  const attention = dots.includes("stuck") ? ", worker failed" : dots.includes("needsYou") ? ", waiting for you" : "";
+  const { dots, done, attention, progress, failed } = overview(view);
   return (
     <Popover onOpenChange={(open) => { props.review?.setPopover(open); if (open) onOpen?.(); }}>
       <PopoverTrigger
@@ -486,19 +440,19 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
             variant="ghost"
             size="xs"
             className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", className)}
-            aria-label={rows.length > 0 ? `Work overview, ${progress(rows)}${attention}` : plan.length ? `Task list, ${plan.length} steps` : "Work overview"}
+            aria-label={dots.length ? `Work overview, ${progress}${attention}` : "Work overview"}
           />
         }
       >
         <span className="flex items-center gap-1" aria-hidden>
           {attention ? (
-            <IconAlertCircle className={dots.includes("stuck") ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />
+            <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />
           ) : dots.slice(0, 4).map((dot, index) => (
             <span key={index} className={cn("size-1.5 rounded-full", DOT_CLASS[dot], dot === "working" && "motion-safe:animate-pulse")} />
           ))}
         </span>
         <span>
-          {rows.length > 0 ? `${dots.filter((dot) => dot === "done").length}/${rows.length}` : plan.length ? `${plan.length} steps` : <IconLayoutSidebarRight />}
+          {dots.length ? `${done}/${dots.length}` : <IconLayoutSidebarRight />}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">

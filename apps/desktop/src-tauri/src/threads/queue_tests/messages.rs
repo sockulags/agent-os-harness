@@ -121,6 +121,7 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
         Notice::of(
             &before,
             &entries,
+            state.plan_revision,
             2,
             before.decisions.as_ref().and_then(|cards| cards.last())
         )
@@ -141,6 +142,7 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
         Notice::of(
             &after,
             &entries,
+            state.plan_revision,
             2,
             after.decisions.as_ref().and_then(|cards| cards.last())
         )

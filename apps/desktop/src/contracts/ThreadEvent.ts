@@ -40,7 +40,11 @@ auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "co
 /**
  * Spec 73: Harness did it because the context was full when Lucas sent.
  */
-auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", routingReason?: string, worker: string, role: Role, provider: string, 
+auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", 
+/**
+ * Explicit retry of an earlier worker, even when no task graph exists.
+ */
+retryOf?: string, routingReason?: string, worker: string, role: Role, provider: string, 
 /**
  * Spec 59: what the worker does, in plain words, as the main agent named it.
  */

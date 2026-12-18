@@ -348,6 +348,7 @@ impl ThreadSession {
                         .enumerate()
                         .map(|(i, (text, status))| harness_contracts::GraphNode {
                             task: harness_contracts::TaskLink {
+                                take_over_from: None,
                                 id: format!("step:{}", i + 1),
                                 text: text.into(),
                                 status: None,

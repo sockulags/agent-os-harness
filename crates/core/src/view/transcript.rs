@@ -113,6 +113,7 @@ impl Fold {
                 }
             }
             ThreadEvent::Subagent { id, title } => {
+                self.subagents.retain(|helper| helper.id != id);
                 self.subagents.push(SubagentRow {
                     id,
                     title,

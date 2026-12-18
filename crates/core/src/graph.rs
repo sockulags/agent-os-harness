@@ -37,17 +37,63 @@ pub fn links(items: &Value) -> Result<Vec<TaskLink>, String> {
 }
 
 pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<GraphNode>> {
+    work(entries, saved_revision).nodes
+}
+
+pub(crate) struct Work<'a> {
+    pub nodes: Option<Vec<GraphNode>>,
+    pub previous: BTreeSet<&'a str>,
+}
+
+impl Work<'_> {
+    pub fn steps<'a>(
+        &'a self,
+        plan: &'a crate::run_gate::PlanReplay<'_>,
+    ) -> impl Iterator<Item = (&'a str, &'a str)> {
+        self.nodes
+            .iter()
+            .flatten()
+            .map(|n| (n.task.text.as_str(), n.status.as_str()))
+            .chain(plan.steps().filter(|_| self.nodes.is_none()))
+    }
+}
+
+fn progress(task: &TaskLink) -> &str {
+    match task.status.as_deref() {
+        Some("inProgress") => "in_progress",
+        Some(status) => status,
+        None => "pending",
+    }
+}
+
+// A list rewrite can carry old statuses for every sibling. Only a change to this
+// step or naming the finished attempt transfers ownership back to the lead.
+fn taken_over(old: &TaskLink, new: &TaskLink, worker: &str, state: WorkerState) -> bool {
+    state.finished()
+        && match new.take_over_from.as_deref() {
+            Some(id) => id == worker,
+            None => progress(old) != progress(new),
+        }
+        && match progress(new) {
+            "in_progress" => true,
+            "completed" => state != WorkerState::Done,
+            _ => false,
+        }
+}
+
+pub(crate) fn work(entries: &[LedgerEntry], saved_revision: u64) -> Work<'_> {
     let mut links: &[TaskLink] = &[];
-    let mut latest = BTreeMap::new();
-    let mut states = BTreeMap::new();
-    let current = entries
-        .rsplit(|entry| {
-            entry.worker.is_none() && matches!(entry.event, ThreadEvent::RunEnded { .. })
-        })
-        .next()?;
+    let mut latest = BTreeMap::<&String, &String>::new();
+    let mut states = BTreeMap::<&String, WorkerState>::new();
+    let mut previous = BTreeSet::new();
     let mut revision = 0;
-    for entry in current {
+    for entry in entries {
         match &entry.event {
+            ThreadEvent::RunEnded { .. } if entry.worker.is_none() => {
+                revision = 0;
+                links = &[];
+                latest.clear();
+            }
             ThreadEvent::Plan {
                 plan_revision: Some(next),
                 ..
@@ -61,7 +107,7 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
                 plan_revision,
             } if entry.worker.is_none() => {
                 let owner_revision = plan_revision.unwrap_or(revision);
-                if owner_revision < saved_revision.max(revision) {
+                if owner_revision < revision {
                     continue;
                 }
                 if owner_revision > revision {
@@ -69,15 +115,20 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
                     links = &[];
                     latest.clear();
                 }
-                let previous: BTreeMap<_, _> = links.iter().map(|task| (&task.id, task)).collect();
+                let old_links: BTreeMap<_, _> = links.iter().map(|task| (&task.id, task)).collect();
                 let mut unchanged = BTreeSet::new();
                 for task in next {
-                    if previous
-                        .get(&task.id)
-                        .is_some_and(|old| same_task(old, task))
+                    if let Some(old) = old_links.get(&task.id)
+                        && same_task(old, task)
                         && task.depends_on.iter().all(|id| unchanged.contains(id))
                     {
                         unchanged.insert(&task.id);
+                        if let Some(worker) = latest.get(&task.id)
+                            && let Some(state) = states.get(worker)
+                            && taken_over(old, task, worker, *state)
+                        {
+                            latest.remove(&task.id);
+                        }
                     }
                 }
                 latest.retain(|group, _| unchanged.contains(group));
@@ -91,16 +142,30 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
             }
             ThreadEvent::WorkerQueued {
                 worker,
-                group: Some(group),
+                group,
+                retry_of,
                 ..
             } => {
-                latest.insert(group, worker);
+                if let Some(old) = retry_of {
+                    previous.insert(old.as_str());
+                }
+                if let Some(group) = group
+                    && links.iter().any(|t| &t.id == group)
+                {
+                    // Only the final owner of a linked step counts. A plain group
+                    // can contain independent workers, even with identical titles.
+                    previous.insert(worker.as_str());
+                    latest.insert(group, worker);
+                }
             }
             _ => {}
         }
     }
-    if links.is_empty() {
-        return None;
+    if links.is_empty() || revision < saved_revision {
+        return Work {
+            nodes: None,
+            previous,
+        };
     }
     let mut done = BTreeSet::new();
     let mut nodes = Vec::new();
@@ -112,16 +177,20 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
             .cloned()
             .collect();
         let owner = latest.get(&link.id).copied();
+        if let Some(id) = owner {
+            previous.remove(id.as_str());
+        }
         let state = owner.map(|id| states.get(id).copied().unwrap_or(WorkerState::Queued));
         let status = if !waiting.is_empty() {
             "blocked"
         } else {
             match state {
                 Some(WorkerState::Done) => "completed",
-                Some(WorkerState::Failed | WorkerState::Stopped) => "failed",
+                Some(WorkerState::Failed) => "failed",
+                Some(WorkerState::Stopped) => "stopped",
                 Some(WorkerState::Running) => "in_progress",
                 Some(WorkerState::Queued) => "queued",
-                None => link.status.as_deref().unwrap_or("pending"),
+                None => progress(link),
             }
         };
         if status == "completed" {
@@ -135,7 +204,10 @@ pub fn project(entries: &[LedgerEntry], saved_revision: u64) -> Option<Vec<Graph
             retry: false,
         });
     }
-    Some(nodes)
+    Work {
+        nodes: Some(nodes),
+        previous,
+    }
 }
 
 pub(crate) fn validate_resume(nodes: &[GraphNode], excluded: &[TaskLink]) -> Result<(), String> {
@@ -208,6 +280,7 @@ mod tests {
         let mut events = vec![
             tasks.clone(),
             entry(ThreadEvent::WorkerQueued {
+                retry_of: None,
                 worker: "w1".into(),
                 role: Role::Builder,
                 group: Some("a".into()),
@@ -242,6 +315,7 @@ mod tests {
         ]))
         .unwrap();
         let queued = |id: &str, group: &str| ThreadEvent::WorkerQueued {
+            retry_of: None,
             worker: id.into(),
             role: Role::Builder,
             group: Some(group.into()),

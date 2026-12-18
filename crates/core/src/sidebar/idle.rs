@@ -6,8 +6,11 @@ pub fn interrupted(entries: &[LedgerEntry]) -> bool {
     let mut ended = false;
     for entry in entries.iter().rev() {
         match &entry.event {
-            ThreadEvent::WorkerFinished { report, .. }
-                if report == crate::session::ORPHAN_REPORT =>
+            ThreadEvent::WorkerFinished { worker, report, .. }
+                if report == crate::session::ORPHAN_REPORT
+                    && !crate::graph::work(entries, 0)
+                        .previous
+                        .contains(worker.as_str()) =>
             {
                 return true;
             }
@@ -20,15 +23,16 @@ pub fn interrupted(entries: &[LedgerEntry]) -> bool {
     false
 }
 
-/// Only failures after the lead's last answer are still unaddressed. Ordinary tool
-/// errors during a turn can be handled by the agent and do not mark the thread stuck.
-fn late_failure(entries: &[LedgerEntry]) -> bool {
+/// For work outside the task graph, check the last result per ID after the lead's
+/// answer. Ordinary tool errors during a turn may already have been handled.
+fn late_failure(entries: &[LedgerEntry], previous: &std::collections::BTreeSet<&str>) -> bool {
+    let mut helpers = std::collections::HashSet::new();
     let mut failed = std::collections::HashSet::new();
     let mut finished = std::collections::HashSet::new();
     for entry in entries.iter().rev() {
         match &entry.event {
             ThreadEvent::WorkerFinished { worker, state, .. } if finished.insert(worker) => {
-                if *state == WorkerState::Failed {
+                if *state == WorkerState::Failed && !previous.contains(worker.as_str()) {
                     return true;
                 }
             }
@@ -37,7 +41,10 @@ fn late_failure(entries: &[LedgerEntry]) -> bool {
                 id,
                 status: Some(status),
                 ..
-            } if status == "failed" => {
+            }
+            | ThreadEvent::ToolCall { id, status, .. }
+                if helpers.insert(id) && status == "failed" =>
+            {
                 failed.insert(id);
             }
             ThreadEvent::UserMessage { .. }
@@ -53,7 +60,7 @@ fn late_failure(entries: &[LedgerEntry]) -> bool {
         })
 }
 
-pub(super) fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
+pub(super) fn idle_status(entries: &[LedgerEntry], plan_revision: u64) -> ThreadStatus {
     for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
         match &entry.event {
             ThreadEvent::Gate {
@@ -78,7 +85,15 @@ pub(super) fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
             _ => {}
         }
     }
-    if interrupted(entries) || late_failure(entries) {
+    let work = crate::graph::work(entries, plan_revision);
+    if interrupted(entries)
+        || work
+            .nodes
+            .iter()
+            .flatten()
+            .any(|node| node.status == "failed")
+        || late_failure(entries, &work.previous)
+    {
         ThreadStatus::Stuck
     } else {
         ThreadStatus::Idle

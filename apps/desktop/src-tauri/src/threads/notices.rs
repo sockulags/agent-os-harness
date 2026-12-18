@@ -104,7 +104,7 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
             entries.last().map_or(0, |entry| entry.seq),
         );
     for decision in pending {
-        Notice::of(&row, &entries, buttons, decision).show(app);
+        Notice::of(&row, &entries, key.plan_revision, buttons, decision).show(app);
     }
 }
 
@@ -118,10 +118,36 @@ pub(super) struct Notice {
     pub(super) card: Option<(String, Vec<String>)>,
 }
 
+fn current_problem(
+    entries: &[harness_contracts::LedgerEntry],
+    plan_revision: u64,
+    short: impl Fn(&str) -> String,
+) -> String {
+    use harness_contracts::ThreadEvent;
+    for entry in entries.iter().rev().filter(|e| e.worker.is_none()) {
+        match &entry.event {
+            ThreadEvent::Error { message } => return format!("Stopped: {}", short(message)),
+            ThreadEvent::UserMessage { .. }
+            | ThreadEvent::RunEnded { .. }
+            | ThreadEvent::TurnEnded { .. } => break,
+            _ => {}
+        }
+    }
+    harness_core::graph::project(entries, plan_revision)
+        .into_iter()
+        .flatten()
+        .find(|node| node.status == "failed")
+        .map_or_else(
+            || "Check the latest result or pending message.".to_owned(),
+            |node| format!("Task failed: {}", short(&node.task.text)),
+        )
+}
+
 impl Notice {
     pub(super) fn of(
         row: &ThreadRow,
         entries: &[harness_contracts::LedgerEntry],
+        plan_revision: u64,
         buttons: usize,
         decision: Option<&PendingDecision>,
     ) -> Self {
@@ -157,17 +183,7 @@ impl Notice {
                 "Harness closed before this work finished. Open the thread to continue.".into(),
                 None,
             ),
-            ThreadStatus::Stuck => (
-                main()
-                    .find_map(|entry| match &entry.event {
-                        ThreadEvent::Error { message } => {
-                            Some(format!("Stopped: {}", short(message)))
-                        }
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| "Check the latest result or pending message.".to_owned()),
-                None,
-            ),
+            ThreadStatus::Stuck => (current_problem(entries, plan_revision, short), None),
             _ => (
                 main()
                     .find_map(|entry| match &entry.event {
@@ -281,6 +297,40 @@ pub(super) fn stalled_notice(app: &AppHandle, view: &ThreadView) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notice_names_the_current_failed_task_and_never_reuses_an_older_error() {
+        use harness_contracts::{LedgerEntry, ThreadEvent};
+        let entry = |event| LedgerEntry {
+            seq: 0,
+            at: String::new(),
+            worker: None,
+            event,
+        };
+        let mut events = vec![entry(ThreadEvent::Error {
+            message: "old".into(),
+        })];
+        assert_eq!(current_problem(&events, 0, str::to_owned), "Stopped: old");
+        events.push(entry(ThreadEvent::UserMessage {
+            text: "new".into(),
+            attachments: vec![],
+        }));
+        events.push(entry(ThreadEvent::TaskLinks {
+            links: harness_core::graph::links(&serde_json::json!([
+                {"id":"a","text":"Read the file","status":"failed"}
+            ]))
+            .unwrap(),
+            plan_revision: Some(1),
+        }));
+        assert_eq!(
+            current_problem(&events, 1, str::to_owned),
+            "Task failed: Read the file"
+        );
+        assert_eq!(
+            current_problem(&events, 2, str::to_owned),
+            "Check the latest result or pending message."
+        );
+    }
 
     fn card(id: &str) -> PendingDecision {
         PendingDecision {

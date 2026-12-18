@@ -98,51 +98,8 @@ impl Fold {
     }
 }
 
-/// A worker's row while the ledger is read.
-struct Worker {
-    row: WorkerRow,
-    fold: Fold,
-}
-
-impl Worker {
-    fn new(id: String, role: Role, provider: String) -> Self {
-        Self {
-            row: WorkerRow {
-                can_restart: false,
-                restart_provider: None,
-                restart_models: Vec::new(),
-                routing_reason: None,
-                id,
-                role,
-                provider,
-                title: None,
-                group: None,
-                model: None,
-                model_set: false,
-                state: WorkerState::Queued,
-                report: None,
-                files: Vec::new(),
-                items: Vec::new(),
-                now: None,
-                input_tokens: 0,
-                output_tokens: 0,
-            },
-            fold: Fold::default(),
-        }
-    }
-}
-
-/// Finds a worker's row, adding one when the ledger names a worker it never queued.
-fn worker<'a>(workers: &'a mut Vec<Worker>, id: &str) -> &'a mut Worker {
-    let index = match workers.iter().rposition(|known| known.row.id == id) {
-        Some(index) => index,
-        None => {
-            workers.push(Worker::new(id.to_owned(), Role::Builder, String::new()));
-            workers.len() - 1
-        }
-    };
-    &mut workers[index]
-}
+mod work;
+use work::{Worker, worker};
 
 pub fn thread_view(
     meta: ThreadMeta,
@@ -163,6 +120,7 @@ pub fn thread_view(
                 provider,
                 title,
                 group,
+                ..
             } => {
                 let mut known = Worker::new(id, role, provider);
                 known.row.routing_reason = routing_reason;
@@ -223,6 +181,7 @@ pub fn thread_view(
             },
         }
     }
+    let work = crate::graph::work(entries, run.plan_revision);
     let workers: Vec<WorkerRow> = workers
         .into_iter()
         .map(|Worker { mut row, fold }| {
@@ -230,6 +189,8 @@ pub fn thread_view(
             if row.state == WorkerState::Running {
                 row.now = current_step(&fold.items).or_else(|| latest_words(&fold.items));
             }
+            row.previous_attempt =
+                (row.state.finished() && work.previous.contains(row.id.as_str())).then_some(true);
             row.items = fold.items;
             row.input_tokens = fold.input_tokens;
             row.output_tokens = fold.output_tokens;
@@ -318,14 +279,14 @@ pub fn thread_view(
             .as_ref()
             .and_then(|_| current_step(&main.items)),
         items: main.items,
-        plan: plan
-            .steps()
+        plan: work
+            .steps(&plan)
             .map(|(text, status)| PlanStep {
                 text: text.to_owned(),
                 status: StepStatus::from_acp(status),
             })
             .collect(),
-        graph: crate::graph::project(entries, run.plan_revision),
+        graph: work.nodes,
         subagents: main.subagents,
         workers,
         run,
@@ -801,6 +762,7 @@ mod tests {
             entry(
                 2,
                 ThreadEvent::WorkerQueued {
+                    retry_of: None,
                     routing_reason: Some("Project role".into()),
                     worker: "w1".into(),
                     role: Role::Builder,
@@ -847,6 +809,7 @@ mod tests {
             entry(
                 7,
                 ThreadEvent::WorkerQueued {
+                    retry_of: None,
                     routing_reason: None,
                     worker: "w2".into(),
                     role: Role::Reviewer,

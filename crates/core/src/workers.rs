@@ -23,38 +23,9 @@ pub struct Pick {
     pub model: Option<String>,
 }
 
-#[derive(Clone)]
-pub(crate) enum Selection {
-    Task(Pick),
-    Aside,
-    Retry {
-        plan_revision: Option<u64>,
-        previous_provider: String,
-        previous_model: Option<String>,
-        model: Option<String>,
-    },
-}
-
 use options::restricted_models;
-
-impl Selection {
-    fn retry(previous: &WorkerStatus, model: Option<String>, plan_revision: Option<u64>) -> Self {
-        Self::Retry {
-            plan_revision,
-            previous_provider: previous.provider.clone(),
-            previous_model: previous.ran_on.clone().or_else(|| previous.model.clone()),
-            model,
-        }
-    }
-
-    fn explicit_model(&self) -> bool {
-        match self {
-            Self::Task(pick) => pick.model.is_some(),
-            Self::Aside => false,
-            Self::Retry { model, .. } => model.is_some(),
-        }
-    }
-}
+mod selection;
+pub(crate) use selection::Selection;
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
 use crate::run_gate::{Asker, command_of, evidence_dir, gate_event, real};
@@ -601,6 +572,10 @@ impl Workers {
         (context.record)(
             None,
             ThreadEvent::WorkerQueued {
+                retry_of: match &pick {
+                    Selection::Retry { previous_id, .. } => Some(previous_id.clone()),
+                    _ => None,
+                },
                 routing_reason: Some(routing_reason),
                 worker: id.clone(),
                 role,
@@ -1181,7 +1156,8 @@ impl Workers {
                 let Some(entry) = table.get(&row.id) else {
                     continue;
                 };
-                if entry.task.aside
+                if row.previous_attempt == Some(true)
+                    || entry.task.aside
                     || entry.task.plan_revision != plan_revision
                     || entry.status.state == WorkerState::Queued
                     || entry.task.group.as_ref().is_some_and(|group| {
@@ -1205,7 +1181,7 @@ impl Workers {
             }
         }
         for node in graph {
-            node.retry = node.status == "failed"
+            node.retry = matches!(node.status.as_str(), "failed" | "stopped")
                 && view
                     .workers
                     .iter()

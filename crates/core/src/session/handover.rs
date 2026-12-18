@@ -70,7 +70,8 @@ pub(super) fn handover(
     }
     lines.extend(kept);
     let mut plan = String::new();
-    for (task, status) in crate::run_gate::PlanReplay::read(entries, plan_revision).steps() {
+    let replay = crate::run_gate::PlanReplay::read(entries, plan_revision);
+    for (task, status) in crate::graph::work(entries, plan_revision).steps(&replay) {
         if plan.is_empty() {
             plan.push_str("\n\nThe task list as it stands:");
         }

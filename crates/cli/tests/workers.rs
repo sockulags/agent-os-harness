@@ -347,81 +347,8 @@ async fn live_update_allows_a_new_provider_override_and_launch_in_the_open_sessi
     session.close().await;
 }
 
-#[tokio::test]
-async fn live_update_keeps_a_failed_prerequisite_and_retry_when_an_unrelated_step_is_added() {
-    let world = World::new();
-    let deps = world.harness(|_| {}).await;
-    let left = json!({"id":"left","text":"Left","status":"completed"});
-    let right = json!({"id":"right","text":"Right","status":"completed"});
-    let next = json!({"id":"b","text":"Next","dependsOn":["a"]});
-    let script = [
-        call(
-            "write_task_list",
-            json!({"items":[left,right,{"id":"a","text":"First","dependsOn":["left","right"]},next]}),
-        ),
-        call(
-            "delegate",
-            json!({"role":"reader","brief":"wait","group":"a"}),
-        ),
-        call("stop_worker", json!({"id":"w1"})),
-        call("wait_workers", json!({"ids":["w1"]})),
-        call(
-            "write_task_list",
-            json!({"items":[
-                {"id":"x","text":"Independent"},left,right,
-                {"id":"a","text":"First","status":"completed","dependsOn":["left","right"]},
-                next
-            ]}),
-        ),
-    ]
-    .join("\n");
-    let (mut session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
-        .await
-        .unwrap();
-    let view = session.view().unwrap();
-    let graph = view.graph.unwrap();
-    assert_eq!(graph[3].status, "failed");
-    assert_eq!(graph[3].owner.as_deref(), Some("w1"));
-    assert!(graph[3].retry && view.workers[0].can_restart);
-    assert_eq!(graph[4].waiting, ["a"]);
-    session
-        .send(&call(
-            "write_task_list",
-            json!({"items":[
-                {"id":"x","text":"Independent"},left,right,
-                {"id":"a","text":"First","status":"completed","dependsOn":["right","left"]},next
-            ]}),
-        ))
-        .await
-        .unwrap();
-    let reordered = session.view().unwrap();
-    let graph = reordered.graph.unwrap();
-    assert_eq!(graph[3].status, "failed");
-    assert_eq!(graph[3].owner.as_deref(), Some("w1"));
-    assert!(graph[3].retry && reordered.workers[0].can_restart);
-    assert_eq!(graph[4].waiting, ["a"]);
-    let workers = session.workers();
-    assert!(
-        workers
-            .delegate_task(
-                "reader",
-                "say forbidden",
-                None,
-                Some("b".into()),
-                Default::default()
-            )
-            .unwrap_err()
-            .contains("b waits for a")
-    );
-    let retry = workers.restart("w1", None).unwrap();
-    assert_eq!(
-        session.view().unwrap().graph.unwrap()[3].owner.as_deref(),
-        Some(retry.id.as_str())
-    );
-    workers.stop(&retry.id).unwrap();
-    workers.wait(&[retry.id]).await;
-    session.close().await;
-}
+#[path = "workers/tasks.rs"]
+mod tasks;
 
 #[tokio::test]
 async fn graph_retry_uses_the_new_provider_without_the_old_model() {
@@ -838,7 +765,8 @@ async fn check_graph_replacement(replacement: String) {
             .await
             .unwrap();
     let view = session.view().unwrap();
-    assert_eq!(view.plan[0].text, "Provider progress");
+    assert_eq!(view.plan[0].text, "First");
+    assert_eq!(view.plan[0].status, harness_contracts::StepStatus::Stopped);
     let graph = view.graph.unwrap();
     assert!(graph[0].retry);
     assert_eq!(graph[1].waiting, ["a"]);
@@ -1453,6 +1381,7 @@ async fn reopened_review_uses_an_allowed_provider_that_did_not_build() {
     let mut thread = deps.store().create("work", "fake", Some(&project)).unwrap();
     thread
         .append(ThreadEvent::WorkerQueued {
+            retry_of: None,
             worker: "w1".into(),
             role: Role::Builder,
             provider: "fake".into(),
@@ -1726,7 +1655,7 @@ async fn graph_retry_requires_a_live_task_after_provider_switch() {
     let reopened_view = reopened.view().unwrap();
     assert!(!reopened_view.workers[0].can_restart);
     let graph = reopened_view.graph.unwrap();
-    assert_eq!(graph[0].status, "failed");
+    assert_eq!(graph[0].status, "stopped");
     assert!(!graph[0].retry);
     assert_eq!(graph[1].waiting, ["a"]);
     reopened.close().await;
@@ -2244,7 +2173,7 @@ async fn saved_plan_ahead_of_ledger_invalidates_graph_and_worker_blockers() {
     resumed.close().await;
     let mut fresh = ThreadSession::switch_main_agent(deps, &id, "fake", None).unwrap();
     fresh.send("say returned").await.unwrap();
-    assert!(prompts().contains("The task list as it stands:\n- [pending] First\n- [pending] Next"));
+    assert!(prompts().contains("The task list as it stands:\n- [pending] First\n- [blocked] Next"));
     fresh.close().await;
 }
 
@@ -2577,6 +2506,7 @@ async fn a_reopened_thread_stops_workers_harness_lost_and_numbers_new_ones_after
     let mut thread = deps.store().create("t", "fake", Some(&project)).unwrap();
     thread
         .append(ThreadEvent::WorkerQueued {
+            retry_of: None,
             routing_reason: None,
             worker: "w1".into(),
             role: Role::Reader,

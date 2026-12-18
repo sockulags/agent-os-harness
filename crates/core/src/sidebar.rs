@@ -32,7 +32,7 @@ pub fn row(
     } else if running {
         ThreadStatus::Running
     } else {
-        let status = idle_status(entries);
+        let status = idle_status(entries, plan_revision);
         if matches!(
             status,
             ThreadStatus::Idle | ThreadStatus::Stuck | ThreadStatus::Blocked
@@ -150,6 +150,7 @@ mod tests {
                 1,
                 T,
                 ThreadEvent::WorkerQueued {
+                    retry_of: None,
                     worker: "a".into(),
                     role: harness_contracts::Role::Builder,
                     provider: "fake".into(),
