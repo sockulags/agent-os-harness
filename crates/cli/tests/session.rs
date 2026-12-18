@@ -320,7 +320,7 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
 }
 
 #[tokio::test]
-async fn spec_76_show_html_survives_restart_and_reports_errors_once() {
+async fn stored_visuals_survive_restart_without_forwarding_old_console_output() {
     let world = World::new();
     let deps = world.harness().await;
     let message = r#"Call the tool show_html of the MCP server named harness with arguments {"title":"Sales", "html":"<p>chart</p>", "height":300}"#;
@@ -350,7 +350,7 @@ async fn spec_76_show_html_survives_restart_and_reports_errors_once() {
     let mut session = ThreadSession::open(deps, &thread).unwrap();
     session.hub().record(ThreadEvent::RenderLog {
         id,
-        lines: vec!["sales_chart_failed".into()],
+        lines: vec!["Bearer fixture-private-value".into()],
     });
     session.send("check the chart").await.unwrap();
     session.send("next message").await.unwrap();
@@ -358,7 +358,7 @@ async fn spec_76_show_html_survives_restart_and_reports_errors_once() {
         .unwrap()
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
         .collect::<String>();
-    assert_eq!(sent.matches("sales_chart_failed").count(), 1);
+    assert_eq!(sent.matches("Bearer fixture-private-value").count(), 0);
     session.close().await;
 }
 

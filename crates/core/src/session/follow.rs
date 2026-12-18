@@ -300,18 +300,15 @@ impl ThreadSession {
         attachments: Vec<MediaFile>,
         mut delivered: Option<String>,
     ) -> Result<TurnOutcome, SessionError> {
-        // Read and mark the boundary together so a late frame error belongs to the next turn.
-        let mut prompt = {
-            let mut thread = lock(&self.thread);
-            let prompt = crate::renders::with_logs(&thread.replay()?, first_prompt);
-            if let Some(message) = message {
-                thread.append(ThreadEvent::UserMessage {
-                    text: message.to_owned(),
-                    attachments: attachments.clone(),
-                })?;
-            }
-            prompt
-        };
+        // Old ledgers may contain raw console output. Diagnostics now require
+        // the user's explicit selection in Preview and travel with the message.
+        let mut prompt = first_prompt;
+        if let Some(message) = message {
+            lock(&self.thread).append(ThreadEvent::UserMessage {
+                text: message.to_owned(),
+                attachments: attachments.clone(),
+            })?;
+        }
         if let Some(notify) = &self.deps.notify {
             notify(&self.id());
         }

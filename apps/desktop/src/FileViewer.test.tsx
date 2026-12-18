@@ -17,7 +17,7 @@ function openFile(name: string, text = "", tableRows = 5000) {
   };
   vi.stubGlobal("fetch", vi.fn(async () => new Response(text)));
   render(
-    <RenderContext.Provider value={{ thread: "thread-id", maxHeight: 1200, src: (id) => "render://" + id, log: vi.fn() }}>
+    <RenderContext.Provider value={{ thread: "thread-id", maxHeight: 1200, src: (id) => "render://" + id }}>
       <MediaContext.Provider value={media}>
         <FileRow file={{ path: "C:/files/" + name, bytes: 42, kind: "file" }} />
       </MediaContext.Provider>

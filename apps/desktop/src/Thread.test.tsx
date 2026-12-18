@@ -56,18 +56,18 @@ describe("thread view", () => {
     expect(screen.getByRole("button", { name: "Pin visual" })).toBeTruthy();
   });
 
-  it("reopens a stored visual reply and forwards its errors under the active thread and render IDs", async () => {
-    const renderLog = vi.fn(async () => undefined);
+  it("reopens a stored visual reply without sending raw page errors", async () => {
+    const sendMessage = vi.fn(async () => undefined);
     const items: ThreadItem[] = [
       { type: "render", id: "forecast", title: "Sales by month", height: 320, at: SAMPLE_META.createdAt },
       { type: "agent", text: "Sales rose.", media: [], diffs: [], at: SAMPLE_META.createdAt },
     ];
-    render(<App api={api({ ...SAMPLE_THREAD, items }, { renderLog })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, items }, { sendMessage })} initial={thread} />);
     const frame = await screen.findByTitle("Sales by month") as HTMLIFrameElement;
     expect(frame.src).toBe("render://localhost/forecast");
     expect(frame.compareDocumentPosition(screen.getByText("Sales rose.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent(window, new MessageEvent("message", { source: frame.contentWindow, data: { type: "error", message: "Bad label" } }));
-    expect(renderLog).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "forecast", ["Bad label"]);
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
   it("says in plain words what kind of work runs, folded tool calls and gate refusals", async () => {

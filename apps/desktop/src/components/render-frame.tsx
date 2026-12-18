@@ -11,14 +11,12 @@ interface RenderActions {
   maxHeight: number;
   src(id: string): string;
   source?(thread: string, id: string): Promise<string>;
-  log(id: string, lines: string[]): void;
 }
 
 export const RenderContext = createContext<RenderActions>({
   thread: "",
   maxHeight: 0,
   src: () => "about:blank",
-  log: () => undefined,
 });
 
 export function sendTheme(frame: HTMLIFrameElement) {
@@ -34,7 +32,7 @@ type Props = { id: string; title: string } & (
 export function RenderFrame(props: Props) {
   const { id, title } = props;
   const openViewer = useViewer();
-  const { maxHeight, src, log, source, thread } = useContext(RenderContext);
+  const { maxHeight, src, source, thread } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
@@ -45,14 +43,12 @@ export function RenderFrame(props: Props) {
   };
   const win = useFloatingWindow(expanded, close);
   const escape = useEffectEvent(() => { if (props.full || win.topmost()) close(); });
-  const report = useEffectEvent((message: string) => log(id, [message]));
   // Inline, the page fits the thread's width and grows to its own height: no scrollbars inside.
   const inline = !props.full && !expanded;
   const sendMode = useEffectEvent(() => frame.current?.contentWindow?.postMessage({ type: "mode", inline }, "*"));
 
   useLayoutEffect(() => {
     const element = frame.current!;
-    const errors = new Set<string>();
     const theme = () => {
       if (!element.hasAttribute("data-standalone")) sendTheme(element);
       sendMode();
@@ -75,12 +71,6 @@ export function RenderFrame(props: Props) {
       }
       if (data?.type === "escape") escape();
       if (data?.type === "height" && Number.isFinite(data.height)) setHeight(Math.ceil(data.height));
-      if (data?.type === "error" && typeof data.message === "string" && errors.size < 10) {
-        const message = data.message.trim().slice(0, 512);
-        if (!message || errors.has(message)) return;
-        errors.add(message);
-        report(message);
-      }
     };
     const disconnect = observeTheme(theme);
     window.addEventListener("message", receive);

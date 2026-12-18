@@ -31,7 +31,6 @@ function api(overrides: Partial<Api> = {}): Api {
     sendMessage: async () => undefined,
     saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
     renderSrc: (id: string) => `render://localhost/${id}`,
-    renderLog: async () => undefined,
     mediaSrc: (path: string) => `media://${path}`,
     previewHtml: vi.fn(async () => "preview-id"),
     openMedia: vi.fn(async () => undefined),

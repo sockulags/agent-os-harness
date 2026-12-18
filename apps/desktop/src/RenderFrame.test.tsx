@@ -16,7 +16,7 @@ function setup() {
   const log = vi.fn();
   const src = (id: string) => "http://render.localhost/" + id;
   render(
-    <RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src, log }}>
+    <RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src, ...{ log } }}>
       <RenderFrame id="plot" title="Forecast" height={320} />
     </RenderContext.Provider>,
   );
@@ -33,7 +33,7 @@ describe("Spec 76c visual replies", () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     try {
-      render(<RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src: () => "about:blank", source, log: vi.fn() }}>
+      render(<RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src: () => "about:blank", source }}>
         <RenderFrame id="plot" title="Forecast" height={320} />
       </RenderContext.Provider>);
       const frame = screen.getByTitle("Forecast") as HTMLIFrameElement;
@@ -119,15 +119,14 @@ describe("Spec 76c visual replies", () => {
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "theme", dark: true }), "*");
   });
 
-  it("reports bounded, distinct errors only from the reply", () => {
+  it("ignores raw console events even if a legacy log callback is present", () => {
     const { message, log } = setup();
     message({ type: "error", message: "other frame" }, window);
     message({ type: "error", message: "bad axis" });
     message({ type: "error", message: "bad axis" });
-    expect(log).toHaveBeenCalledExactlyOnceWith("plot", ["bad axis"]);
+    message({ type: "error", message: "Authorization: Bearer fixture-private-value" });
     for (let n = 0; n < 20; n++) message({ type: "error", message: n + "x".repeat(900) });
-    expect(log).toHaveBeenCalledTimes(10);
-    expect(log.mock.calls[1]![1][0]).toHaveLength(512);
+    expect(log).not.toHaveBeenCalled();
   });
 
   it("opens the same live document in a movable window and closes on Escape from the frame", () => {

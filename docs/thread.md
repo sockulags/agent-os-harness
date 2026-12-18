@@ -273,7 +273,8 @@ also load [the inspection script](../apps/desktop/src-tauri/src/preview-bridge.j
 for the duration of a test. It reports known control roles and their bounds,
 error counts and available HTTP error codes. No page text, input values, URLs,
 headers or console messages are copied by this script. Diagnostic counts are
-optional. A reported control is a visual hint. No source file is inferred.
+optional. Harness no longer forwards raw console output from inline results or
+older thread history to the agent on the next message. A reported control is a visual hint. No source file is inferred.
 
 Use **Snapshot** before adding notes to freeze the current view. In the system
 picker select this Harness window. Keep the whole preview visible. The two
