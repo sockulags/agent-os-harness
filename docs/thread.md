@@ -185,6 +185,18 @@ An interrupted delivery may already have reached the agent. Review unconfirmed
 messages before restoring or dismissing them. A recorded user line alone does
 not prove receipt. Unsent night work can resume after a clean turn within its cutoff.
 
+## Finding recent threads
+
+Within each sidebar section, pinned threads come first. The rest follow your
+last message, newest first. Sending a follow-up moves the thread immediately,
+even when the message waits in a queue. Replies, tool calls and background
+work leave that order alone. Older conversations use their recorded user
+messages or the thread creation time if no message was recorded.
+
+The thread stays in **In progress** while a worker or a provider helper is
+queued or running. You can message the lead while it is idle. Open questions
+still take priority in **Waiting for you**.
+
 ## Command permissions
 
 Open **Settings → Permissions** and keep the thread in **Auto**. For example,

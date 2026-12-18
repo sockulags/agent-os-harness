@@ -1,4 +1,4 @@
-use super::{RowKey, ThreadMeta, ThreadRow, ThreadStatus, Threads, sidebar};
+use super::{RowKey, ThreadMeta, ThreadRow, Threads, sidebar};
 use harness_core::ledger::ThreadStore;
 use std::collections::HashMap;
 
@@ -26,19 +26,24 @@ impl Rows {
             && *cached == key
         {
             row.meta = meta;
-            row.older =
-                row.status == ThreadStatus::Done && row.last_activity.as_str() < fold_before;
         } else {
             let entries = store.entries(&id).unwrap_or_default();
-            self.entries.insert(
-                id.clone(),
-                (
-                    key,
-                    sidebar::row(meta, &entries, key.plan_revision, key.running, fold_before),
-                ),
-            );
+            let mut row = sidebar::row(meta, &entries, key.plan_revision, key.running, fold_before);
+            if let Some(workers) = &mut row.active_workers
+                && let Some(live) = threads.controls(&id)
+            {
+                workers.extend(live.canceller.active_helpers());
+            }
+            self.entries.insert(id.clone(), (key, row));
         }
-        Ok(&self.entries[&id].1)
+        let row = &mut self.entries.get_mut(&id).expect("row loaded").1;
+        // A message can enter the queue without a new ledger entry. Use its original
+        // submit time even after the lead picks it up in a later batch.
+        if let Some(sent) = threads.queued.last_submission(&id) {
+            row.last_message_at = Some(sent);
+        }
+        row.fold(fold_before);
+        Ok(row)
     }
 }
 
@@ -86,7 +91,7 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
         .filter(|(_, row)| !row.meta.archived)
         .map(|(_, row)| {
             let mut row = row.clone();
-            row.older = row.status == ThreadStatus::Done && row.last_activity < fold;
+            row.fold(&fold);
             row
         })
         .collect();

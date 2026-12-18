@@ -201,6 +201,7 @@ impl ThreadSession {
             self.save_hold(true)?;
             return Err(SessionError::Gate(reason));
         }
+        self.reclaim_events().await?;
         let (agent, session) = self.agent().await?;
         if self.hub.on_hold() {
             return Err(SessionError::Gate("The user paused this thread.".into()));
@@ -318,6 +319,7 @@ impl ThreadSession {
                 stop_reason: stop_reason.clone(),
             })?;
             if self.hub.on_hold() || response.stop_reason != acp::StopReason::EndTurn {
+                self.helpers.stop(&self.hub);
                 self.hub.interrupted();
                 break TurnOutcome {
                     stop_reason,
@@ -430,6 +432,11 @@ impl ThreadSession {
             return Err(error);
         }
         let outcome = self.prepare_and_turn(messages, attachments).await;
+        if outcome.is_ok() {
+            self.watch_helpers();
+        } else {
+            self.helpers.stop(&self.hub);
+        }
         self.skills.finish_turn();
         self.finish_steering();
         if let Err(error) = &outcome {

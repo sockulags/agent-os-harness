@@ -94,6 +94,9 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
             })?;
         }
     }
+    for helper in view.subagents.into_iter().filter(|h| h.status.active()) {
+        thread.append(helpers::stopped(helper.id))?;
+    }
     Ok(view.workers.len() as u64)
 }
 
@@ -763,48 +766,9 @@ pub struct TurnOutcome {
     pub missing: Option<String>,
 }
 
-type Live = Arc<Mutex<Option<(Arc<AgentConnection>, acp::SessionId)>>>;
-
-/// Stops the running turn from outside the session, such as from the UI's stop button.
-#[derive(Clone)]
-pub struct Canceller(Live);
-
-impl Canceller {
-    /// Spec 56: the main agent's provider and process id while its process runs.
-    pub fn process(&self) -> Option<(String, u32)> {
-        let live = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (agent, _) = live.as_ref()?;
-        Some((agent.provider().to_owned(), agent.pid()?))
-    }
-
-    /// Spec 57: stops the running turn and the agent's process. The next message starts the
-    /// agent again and loads its session.
-    pub async fn stop_process(&self) {
-        let live = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        if let Some((agent, session)) = live {
-            let _ = agent.cancel(&session);
-            agent.stop().await;
-        }
-    }
-
-    pub fn cancel(&self) {
-        let live = self
-            .0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        if let Some((agent, session)) = live {
-            let _ = agent.cancel(&session);
-        }
-    }
-}
+mod helpers;
+pub use helpers::Canceller;
+use helpers::{Helpers, Live};
 
 /// Text chunks of one kind, joined until something else arrives.
 struct Pending {
@@ -833,6 +797,8 @@ pub struct ThreadSession {
     mcp_session: McpSession,
     live: Live,
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
+    helpers: Helpers,
+    background: Option<helpers::Background>,
     inbox: Option<follow::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
@@ -1125,6 +1091,8 @@ impl ThreadSession {
             mcp_session,
             live: Live::default(),
             events: None,
+            helpers: Helpers::default(),
+            background: None,
             inbox: None,
             receipt: None,
             last_turn: Instant::now(),
@@ -1219,10 +1187,6 @@ impl ThreadSession {
 
     pub fn workers(&self) -> &Workers {
         &self.workers
-    }
-
-    pub fn canceller(&self) -> Canceller {
-        Canceller(Arc::clone(&self.live))
     }
 
     /// Answers cards while a turn runs, such as from the UI.
@@ -1478,7 +1442,10 @@ impl ThreadSession {
     /// in so the caller's clock decides.
     pub async fn stop_if_idle(&mut self, now: Instant) -> bool {
         let idle = Duration::from_secs(self.deps.settings.agents.idle_stop_seconds);
-        if !self.agent_running() || now.saturating_duration_since(self.last_turn) < idle {
+        if self.helpers.active()
+            || !self.agent_running()
+            || now.saturating_duration_since(self.last_turn) < idle
+        {
             return false;
         }
         self.stop_agent().await;
@@ -1486,6 +1453,7 @@ impl ThreadSession {
     }
 
     async fn stop_agent(&mut self) {
+        self.stop_background().await;
         let live = self
             .live
             .lock()
@@ -1529,6 +1497,7 @@ impl ThreadSession {
     }
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
+        self.helpers.observe(&event, &self.provider.id);
         self.hub.observe_delivery(&event);
         lock(&self.thread).append(event)?;
         if let Some(notify) = &self.deps.notify {

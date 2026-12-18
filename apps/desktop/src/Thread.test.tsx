@@ -1143,7 +1143,7 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("spec 73: a model of another provider hands the thread over with that model", async () => {
-    const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] });
     render(<App api={calls} initial={thread} />);
     fireEvent.click(await screen.findByRole("button", { name: "Model" }));
     const codex = await screen.findByRole("group", { name: "Codex" });

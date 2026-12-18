@@ -179,6 +179,9 @@ pub struct WaitingMessage {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingInbox {
+    /// Preserved after delivery so a slow queue cannot move a thread up again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_submitted_at: Option<String>,
     #[serde(default)]
     pub revision: u32,
     pub pending: Vec<WaitingMessage>,

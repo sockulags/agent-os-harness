@@ -1,0 +1,46 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { api } from "./fixtures/threadApi";
+import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import type { ThreadView } from "./contracts/ThreadView";
+
+afterEach(cleanup);
+
+const thread = { kind: "thread", id: SAMPLE_META.id } as const;
+
+it("shows work between main turns and keeps composing available until helpers finish", async () => {
+  const view: ThreadView = {
+    ...SAMPLE_THREAD,
+    turnRunning: false,
+    workers: [],
+    subagents: [
+      { id: "one", title: "Read issues", status: "inProgress" },
+      { id: "two", title: "Check labels", status: "pending" },
+      { id: "three", title: "Old task", status: "stopped" },
+    ],
+  };
+  const pauseThread = vi.fn(async () => {});
+  render(<App api={api(view, { pauseThread })} initial={thread} />);
+  expect((await screen.findByLabelText("Working")).textContent).toContain("2 background agents");
+  expect(screen.getByPlaceholderText("Message the main agent")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Model" }));
+  const codex = await screen.findByRole("group", { name: "Codex" });
+  expect(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
+});
+
+it("removes background activity when helpers have completed, stopped or failed", async () => {
+  const view: ThreadView = {
+    ...SAMPLE_THREAD,
+    turnRunning: false,
+    workers: [],
+    subagents: [
+      { id: "one", title: "Read issues", status: "completed" },
+      { id: "two", title: "Check labels", status: "failed" },
+      { id: "three", title: "Old task", status: "stopped" },
+    ],
+  };
+  render(<App api={api(view)} initial={thread} />);
+  await screen.findByPlaceholderText("Message the main agent");
+  expect(screen.queryByLabelText("Working")).toBeNull();
+});

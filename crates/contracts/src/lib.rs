@@ -178,80 +178,8 @@ pub struct ThreadMeta {
     pub archived: bool,
 }
 
-/// Where a thread stands in the sidebar (spec 61). The core works it out; the UI only shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum ThreadStatus {
-    /// Verification has a documented obstacle. The run is still open.
-    Blocked,
-    /// Questions wait for Lucas's answer.
-    Waiting,
-    /// The last turn ended in an error, so nothing moves until Lucas steps in.
-    Stuck,
-    /// A turn or a worker runs.
-    Running,
-    /// Nothing runs and nothing waits.
-    Done,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ActiveWorker {
-    pub id: String,
-    pub title: Option<String>,
-    pub provider: String,
-    pub model: Option<String>,
-    pub state: WorkerState,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct PendingDecision {
-    pub id: String,
-    pub question: String,
-    pub options: Vec<String>,
-    pub recommended: Option<String>,
-    pub review_in_thread: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct ConflictThread {
-    pub id: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct PathConflict {
-    pub path: String,
-    pub contract: bool,
-    pub threads: Vec<ConflictThread>,
-}
-
-/// One row of the sidebar (spec 61).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ThreadRow {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub decisions: Option<Vec<PendingDecision>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub active_workers: Option<Vec<ActiveWorker>>,
-    pub meta: ThreadMeta,
-    pub status: ThreadStatus,
-    /// Questions without an answer, for the waiting count.
-    pub questions: u32,
-    /// The time of the thread's last ledger line, or when it was made.
-    pub last_activity: String,
-    /// A done thread idle longer than `threads.foldDoneAfterHours`, folded away in the sidebar.
-    pub older: bool,
-}
+mod sidebar;
+pub use sidebar::*;
 
 /// How the window is drawn (spec 62), so the UI paints the background the window lacks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1126,16 +1054,6 @@ impl StepStatus {
             _ => Self::Pending,
         }
     }
-}
-
-/// A helper the main agent started with its own tool.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct SubagentRow {
-    pub id: String,
-    pub title: String,
-    pub status: StepStatus,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

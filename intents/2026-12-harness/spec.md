@@ -380,12 +380,14 @@ settings page, and every change can be undone.
 61. The sidebar groups threads as Waiting for you, In progress and Done. The core works out each
     thread's status from its ledger and from whether its turn or a worker runs now: open questions
     (cards with no answer in a turn that has not ended) make it waiting, an error after Lucas's
-    last message makes it stuck, a running turn or worker makes it in progress, anything else is
+    last message makes it stuck, a live turn, worker or provider helper keeps it in progress, anything else is
     done. A row is the title on one line and the project below it; a running thread shows a small
     meter at the project line's end, a waiting one the number of questions, a stuck one "!". On
     hover the mark gives way to ⋯, the same menu as right-click: Pin, Rename, Stop (running only),
     Open folder, Archive; threads that do not run also get a quick Archive. Pinned threads come
-    first in their section, then the latest activity. Done threads idle longer than
+    first in their section, then the latest user message. Use submission time for queued messages
+    and include steering. Tool, worker and agent progress never change that order.
+    Done threads whose latest user message is older than
     `threads.foldDoneAfterHours` fold under "N older than a day". Archived threads leave the
     sidebar and keep their folder. New thread is the + in the sidebar's first row and Ctrl+N;
     Providers, Resources and Settings are icons at its foot.

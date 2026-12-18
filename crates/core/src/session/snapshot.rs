@@ -21,6 +21,15 @@ pub fn ledger_view(
         }
     };
     let mut view = crate::view::thread_view(meta, &entries, state, running);
+    if live.is_none() {
+        for worker in view.workers.iter_mut().filter(|w| !w.state.finished()) {
+            worker.state = WorkerState::Stopped;
+            worker.report = Some(ORPHAN_REPORT.into());
+        }
+        for helper in view.subagents.iter_mut().filter(|h| h.status.active()) {
+            helper.status = harness_contracts::SubagentStatus::Stopped;
+        }
+    }
     view.render_max_height = deps.settings.media.render_max_height;
     view.history_page_size = deps.settings.threads.history_page_size;
     view.thumbnails = deps.settings.media.thumbnails;

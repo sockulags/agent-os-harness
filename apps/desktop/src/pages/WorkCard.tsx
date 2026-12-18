@@ -336,12 +336,12 @@ function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
 
 /** Helpers the main agent started with its own tool: a dot and the title, like a worker. */
 function Subagent({ helper }: { helper: SubagentRow }) {
-  const dot = STEP_DOT[helper.status];
+  const dot = helper.status === "failed" || helper.status === "stopped" ? "stuck" : STEP_DOT[helper.status];
   return (
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">Helper{dot !== "done" && ` · ${DOT_LABEL[dot]}`}</span>
+      <span className="shrink-0 leading-5 text-muted-foreground">Helper{dot !== "done" && ` · ${dot === "stuck" ? helper.status : DOT_LABEL[dot]}`}</span>
     </li>
   );
 }

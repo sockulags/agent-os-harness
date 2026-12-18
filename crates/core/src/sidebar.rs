@@ -37,65 +37,35 @@ pub fn row(
     let last_activity = entries
         .last()
         .map_or_else(|| meta.created_at.clone(), |entry| entry.at.clone());
-    let older = status == ThreadStatus::Done && last_activity.as_str() < fold_before;
-    ThreadRow {
+    let last_message_at = entries
+        .iter()
+        .rev()
+        .find(|entry| {
+            entry.worker.is_none()
+                && matches!(
+                    entry.event,
+                    ThreadEvent::UserMessage { .. }
+                        | ThreadEvent::Steered { .. }
+                        | ThreadEvent::SideQuestion { .. }
+                )
+        })
+        .map(|entry| entry.at.clone());
+    let mut row = ThreadRow {
         decisions: (!decisions.is_empty()).then_some(decisions),
         active_workers: running.then(|| active_workers(entries)),
         meta,
         status,
         questions,
         last_activity,
-        older,
-    }
+        last_message_at,
+        older: false,
+    };
+    row.fold(fold_before);
+    row
 }
 
-fn active_workers(entries: &[LedgerEntry]) -> Vec<ActiveWorker> {
-    let mut active = std::collections::BTreeMap::new();
-    for entry in entries {
-        match &entry.event {
-            ThreadEvent::WorkerQueued {
-                worker,
-                provider,
-                title,
-                ..
-            } => {
-                active.insert(
-                    worker,
-                    ActiveWorker {
-                        id: worker.clone(),
-                        title: title.clone(),
-                        provider: provider.clone(),
-                        model: None,
-                        state: WorkerState::Queued,
-                    },
-                );
-            }
-            ThreadEvent::WorkerStarted {
-                worker,
-                provider,
-                model,
-                ..
-            } => {
-                let title = active.remove(worker).and_then(|row| row.title);
-                active.insert(
-                    worker,
-                    ActiveWorker {
-                        id: worker.clone(),
-                        title,
-                        provider: provider.clone(),
-                        model: model.clone(),
-                        state: WorkerState::Running,
-                    },
-                );
-            }
-            ThreadEvent::WorkerFinished { worker, .. } => {
-                active.remove(worker);
-            }
-            _ => {}
-        }
-    }
-    active.into_values().collect()
-}
+mod active;
+use active::active_workers;
 
 mod questions;
 use questions::open_questions;
@@ -104,14 +74,14 @@ mod idle;
 use idle::idle_status;
 pub use idle::interrupted;
 
-/// Rows in sidebar order: pinned first, then the latest activity first. Archived threads leave.
+/// Rows in sidebar order: pinned first, then the most recent user message. Archived threads leave.
 pub fn sorted(mut rows: Vec<ThreadRow>) -> Vec<ThreadRow> {
     rows.retain(|row| !row.meta.archived);
     rows.sort_by(|a, b| {
         b.meta
             .pinned
             .cmp(&a.meta.pinned)
-            .then_with(|| b.last_activity.cmp(&a.last_activity))
+            .then_with(|| b.recency().cmp(a.recency()))
             .then_with(|| b.meta.id.cmp(&a.meta.id))
     });
     rows
@@ -123,6 +93,7 @@ mod tests {
     use harness_contracts::Trust;
 
     mod interrupted;
+    mod recency;
 
     fn meta(id: &str) -> ThreadMeta {
         ThreadMeta {
@@ -443,13 +414,23 @@ mod tests {
         let completed = |time| {
             row(
                 meta("t"),
-                &[at(
-                    1,
-                    time,
-                    ThreadEvent::TurnEnded {
-                        stop_reason: "end_turn".into(),
-                    },
-                )],
+                &[
+                    at(
+                        1,
+                        time,
+                        ThreadEvent::UserMessage {
+                            text: "start".into(),
+                            attachments: vec![],
+                        },
+                    ),
+                    at(
+                        2,
+                        T,
+                        ThreadEvent::TurnEnded {
+                            stop_reason: "end_turn".into(),
+                        },
+                    ),
+                ],
                 0,
                 false,
                 &before,

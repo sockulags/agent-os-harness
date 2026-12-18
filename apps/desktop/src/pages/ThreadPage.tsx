@@ -9,12 +9,12 @@ import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { NightOptions } from "./NightOptions";
-import { elapsed } from "./Working";
+import { elapsed, BackgroundWork } from "./Working";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
-import { status } from "./runStatus";
+import { backgroundCount, status } from "./runStatus";
 import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -148,7 +148,7 @@ const ChoiceMenus = memo(function ChoiceMenus({
             others.map((agent) => {
               // Spec 73: a model of another provider hands the thread over to it with that model.
               const offered = agent.models.length > 0 ? agent.models : [{ id: "", name: "Default model" }];
-              const why = !agent.available ? (agent.reason ?? undefined) : busy ? "After this turn" : undefined;
+              const why = !agent.available ? (agent.reason ?? undefined) : busy ? "After this thread finishes working" : undefined;
               return (
                 <Fragment key={agent.provider}>
                   <DropdownMenuSeparator />
@@ -613,7 +613,7 @@ export function ThreadPage({
   const visual = useMemo(() => ({ pinned, pin, panel }), [pinned, panel]);
   const [previewOpen, showPreview] = useState(false);
   const held = Boolean(view.run.userPaused);
-  const activeWork = view.turnRunning || view.workers.some((worker) => worker.state === "running" || worker.state === "queued");
+  const activeWork = view.turnRunning || backgroundCount(view) > 0;
   const { pause, pausing, pauseError } = usePause(threadId, onPause);
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
@@ -793,12 +793,12 @@ export function ThreadPage({
                 </section>
               )}
               {!block && !view.turnRunning && onRerun && hasTurn && (
-                // Spec 70: the same work again in a fresh thread, for runs Lucas repeats.
                 <Button variant="ghost" size="xs" className="-mt-1 w-fit text-muted-foreground" onClick={onRerun} title="A new thread with the same project and first message">
                   <IconRepeat data-icon="inline-start" />
                   Run again in a new thread
                 </Button>
               )}
+              {!held && !view.turnRunning && <BackgroundWork view={view} />}
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive}>
                 {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
                   aria-expanded={details && !pinned} onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
@@ -984,7 +984,7 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={view.turnRunning} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex items-center gap-2">
