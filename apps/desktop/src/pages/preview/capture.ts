@@ -78,6 +78,8 @@ export async function windowStream(signal: AbortSignal) {
   }
 }
 
+class MissingPreview extends Error {}
+
 export function readFrame(video: HTMLVideoElement, area: Size | undefined, buffer?: CanvasRenderingContext2D) {
   const w = video.videoWidth, h = video.videoHeight;
   if (!w || !h || w*h > 20_000_000) throw Error("Window unavailable or too large to capture.");
@@ -86,17 +88,31 @@ export function readFrame(video: HTMLVideoElement, area: Size | undefined, buffe
   ctx.drawImage(video,0,0);
   if (!area) return ctx.canvas;
   const bounds = locate(ctx.getImageData(0,0,w,h), area);
-  if (!bounds) throw Error("Could not isolate the preview. Choose this Harness window and keep the preview fully visible.");
+  if (!bounds) throw new MissingPreview("Could not isolate the preview. Choose this Harness window and keep the preview fully visible.");
   const output = canvas(bounds.width, bounds.height);
   output.drawImage(ctx.canvas,-bounds.x,-bounds.y);
   return output.canvas;
 }
 
+// A picker fade can obscure the first frames. Only wait before capture starts.
+// Every encoded frame must still pass the original full boundary check.
+export async function firstFrame(feed: Awaited<ReturnType<typeof windowStream>>, area: Size | undefined,
+  signal: AbortSignal, buffer?: CanvasRenderingContext2D) {
+  for (let i = 0; ; i++) {
+    if (signal.aborted || feed.track.readyState !== "live" || feed.track.muted) throw Error("Window unavailable.");
+    try { return readFrame(feed.video,area,buffer); }
+    catch (error) {
+      if (!(error instanceof MissingPreview) || i === 9) throw error;
+      await new Promise(resolve => window.setTimeout(resolve,100));
+    }
+  }
+}
+
 export async function capture(area: Size, signal: AbortSignal) {
-  const {video,stop} = await windowStream(signal);
+  const feed = await windowStream(signal);
   try {
-    return readFrame(video,area);
-  } finally { stop(); }
+    return await firstFrame(feed,area,signal);
+  } finally { feed.stop(); }
 }
 
 export function crop(image: HTMLCanvasElement, size: Size, region: Region) {

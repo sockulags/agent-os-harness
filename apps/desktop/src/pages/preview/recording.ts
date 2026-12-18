@@ -1,4 +1,4 @@
-import { canvas, readFrame, windowStream } from "./capture";
+import { canvas, firstFrame, readFrame, windowStream } from "./capture";
 import type { Size } from "./model";
 
 export type Feed = Awaited<ReturnType<typeof windowStream>>;
@@ -13,10 +13,11 @@ export async function record(source: Feed | undefined, area: Size, signal: Abort
   const {video,track} = feed;
   let output: MediaStream | undefined;
   try {
-    if (signal.aborted || track.readyState !== "live" || track.muted) throw Error("Window unavailable.");
+    const bounds = source ? undefined : area;
+    const first = await firstFrame(feed,bounds,signal);
+    if (signal.aborted) throw Error("Recording cancelled.");
     const buffer = canvas(video.videoWidth,video.videoHeight);
-    const frame = () => readFrame(video,source ? undefined : area,buffer);
-    const first = frame();
+    const frame = () => readFrame(video,bounds,buffer);
     const scale = Math.min(1,1440 / Math.max(first.width,first.height));
     const surface = canvas(2*Math.ceil(first.width*scale/2),2*Math.ceil(first.height*scale/2));
     const draw = (image: HTMLCanvasElement) => {

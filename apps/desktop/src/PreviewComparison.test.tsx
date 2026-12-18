@@ -107,3 +107,34 @@ it("records only on request, releases discarded clips and sends only the selecte
   expect(files).toHaveLength(1);
   expect(files?.[0]?.type).toBe("video/webm");
 });
+
+it("waits for the first isolated preview without accepting a later missing boundary", async () => {
+  const controller = new AbortController();
+  const video = {videoWidth:160,videoHeight:140};
+  const source = {video,track:{readyState:"live"}} as unknown as recording.Feed;
+  const area = {width:160,height:100};
+  let reads = 0;
+  const pixels = () => {
+    const data = new Uint8ClampedArray(160*140*4);
+    if (++reads === 2) {
+      for (const top of [12,118]) for (let y=top; y<top+6; y++) for (let x=0; x<160; x++)
+        data.set([[244,16,203],[24,234,104],[36,82,251],[254,213,18]][Math.floor(x/40)]!, (y*160+x)*4);
+    }
+    return {width:160,height:140,data};
+  };
+  vi.spyOn(HTMLCanvasElement.prototype,"getContext").mockImplementation(function(this:HTMLCanvasElement) {
+    return {canvas:this,drawImage:vi.fn(),getImageData:pixels} as unknown as CanvasRenderingContext2D;
+  });
+  vi.useFakeTimers();
+  try {
+    const pending = capture.firstFrame(source,area,controller.signal);
+    await vi.advanceTimersByTimeAsync(100);
+    const frame = await pending;
+    expect(frame.width).toBe(158);
+    expect(reads).toBe(2);
+    expect(() => capture.readFrame(source.video,area)).toThrow(/isolate/);
+    controller.abort();
+    await expect(capture.firstFrame(source,area,controller.signal)).rejects.toThrow(/unavailable/);
+    expect(reads).toBe(3);
+  } finally { vi.useRealTimers(); }
+});
