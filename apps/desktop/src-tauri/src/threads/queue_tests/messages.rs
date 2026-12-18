@@ -43,6 +43,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
 }
 
 mod performance;
+mod recency;
 
 #[tokio::test]
 async fn busy_view_uses_the_new_run_before_its_first_save() {

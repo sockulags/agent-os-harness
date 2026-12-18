@@ -17,6 +17,10 @@ questions: number,
  */
 lastActivity: string, 
 /**
- * A done thread idle longer than `threads.foldDoneAfterHours`, folded away in the sidebar.
+ * When the user last sent a main-thread message, including queued and in-turn messages.
+ */
+lastMessageAt?: string, 
+/**
+ * A done thread whose latest message is older than `threads.foldDoneAfterHours`, folded away in the sidebar.
  */
 older: boolean, };

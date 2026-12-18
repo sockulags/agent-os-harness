@@ -30,6 +30,7 @@ impl Controls {
 
     pub(super) fn active(&self) -> bool {
         self.busy()
+            || self.canceller.has_helpers()
             || self
                 .workers
                 .all()

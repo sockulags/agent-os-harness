@@ -72,11 +72,16 @@ impl Queues {
         Ok(result)
     }
 
+    pub(super) fn last_submission(&self, id: &str) -> Option<String> {
+        self.load(id).ok()?.last_submitted_at
+    }
+
     pub(super) fn start_prompt(&self, id: &str, message: Queued) -> Result<Vec<Queued>, String> {
         self.change(id, |q| {
             if !q.claimed.is_empty() || !q.steering.is_empty() || !q.pending.is_empty() {
                 return Err("Review the waiting messages first.".into());
             }
+            q.last_submitted_at = Some(harness_core::clock::now_utc());
             q.claimed.push(message);
             Ok(q.claimed.clone())
         })?
@@ -93,7 +98,10 @@ impl Queues {
                 return Vec::new();
             }
             q.steering = match new {
-                Some(row) => vec![row],
+                Some(row) => {
+                    q.last_submitted_at = Some(harness_core::clock::now_utc());
+                    vec![row]
+                }
                 None => std::mem::take(&mut q.pending),
             };
             q.steering.clone()
@@ -158,7 +166,10 @@ impl Queues {
     }
 
     pub(super) fn push(&self, id: &str, message: Queued) -> Result<(), String> {
-        self.change(id, |q| q.pending.push(message))?;
+        self.change(id, |q| {
+            q.last_submitted_at = Some(harness_core::clock::now_utc());
+            q.pending.push(message);
+        })?;
         self.changed.notify_waiters();
         Ok(())
     }
@@ -256,6 +267,7 @@ impl Queues {
             };
             q.pending.insert(0, message(RECONCILE));
             if !guidance.trim().is_empty() {
+                q.last_submitted_at = Some(harness_core::clock::now_utc());
                 q.pending.push(message(guidance.trim()));
             }
             Ok(Self::claim(q))
@@ -356,6 +368,15 @@ pub async fn send_message(
                 .answer_aside(&message, &controls.hub.state())?
                 .is_some()
         {
+            // The question has already been accepted. Do not retry it on a metadata error.
+            if let Err(error) = controls.inbox.change(&id, |q| {
+                q.last_submitted_at = Some(harness_core::clock::now_utc());
+            }) {
+                eprintln!("Could not save side question time: {error}");
+            }
+            if let Some(notify) = &threads.deps().notify {
+                notify(&id);
+            }
             return Ok(());
         }
     }

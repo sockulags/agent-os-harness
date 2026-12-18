@@ -1345,3 +1345,10 @@ GitHub installer and the presentation skill in light and dark themes.
 Cover spec 98. Exercise routine GitHub issue edits in a shell loop, separate
 merge, deletion and force push, and test compound commands, trust levels,
 worker limits, named checks, migration, next-turn reload and reset.
+
+### U158 Order threads by user messages and track background work
+
+Cover spec 61. Check ordinary messages, steering, waiting batches and late
+delivery in the sidebar. Track provider helpers until their last update,
+including after the lead returns. Check cancellation, restart, pending
+questions and writing to the lead during background work.

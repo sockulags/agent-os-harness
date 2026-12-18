@@ -2,8 +2,8 @@
 
 use harness_contracts::{
     ContextUse, Decision, FileDiff, FollowUp, LedgerEntry, MediaGroup, MediaSettings, PlanStep,
-    RepeatedFailure, Role, RunState, StepStatus, SubagentRow, ThreadEvent, ThreadItem, ThreadMeta,
-    ThreadView, WorkerRow, WorkerState,
+    RepeatedFailure, Role, RunState, StepStatus, SubagentRow, SubagentStatus, ThreadEvent,
+    ThreadItem, ThreadMeta, ThreadView, WorkerRow, WorkerState,
 };
 
 /// A transcript being folded: the items and the tokens spent.
@@ -223,9 +223,7 @@ impl Fold {
                 status,
                 diffs,
             } => {
-                if let Some(helper) = self.subagents.iter_mut().find(|helper| helper.id == id) {
-                    helper.status = StepStatus::from_acp(&status);
-                }
+                self.helper_status(&id, Some(&status));
                 ThreadItem::Tool {
                     id,
                     title,
@@ -238,7 +236,7 @@ impl Fold {
                 self.subagents.push(SubagentRow {
                     id,
                     title,
-                    status: StepStatus::Pending,
+                    status: SubagentStatus::Pending,
                 });
                 return;
             }
@@ -248,12 +246,7 @@ impl Fold {
                 title,
                 diffs,
             } => {
-                if let (Some(helper), Some(status)) = (
-                    self.subagents.iter_mut().find(|helper| helper.id == id),
-                    &status,
-                ) {
-                    helper.status = StepStatus::from_acp(status);
-                }
+                self.helper_status(&id, status.as_deref());
                 let earlier = self
                     .items
                     .iter_mut()
@@ -751,6 +744,7 @@ pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
         })
     };
     let running = view.turn_running
+        || view.subagents.iter().any(|h| h.status.active())
         || view
             .workers
             .iter()
@@ -1316,7 +1310,7 @@ mod tests {
             [("one", StepStatus::Completed), ("two", StepStatus::Pending)]
         );
         assert_eq!(view.subagents.len(), 1);
-        assert_eq!(view.subagents[0].status, StepStatus::Completed);
+        assert_eq!(view.subagents[0].status, SubagentStatus::Completed);
     }
 
     #[test]

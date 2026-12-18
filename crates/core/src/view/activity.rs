@@ -25,3 +25,13 @@ pub(super) fn current_step(items: &[ThreadItem]) -> Option<String> {
         _ => None,
     }
 }
+
+impl super::Fold {
+    pub(super) fn helper_status(&mut self, id: &str, status: Option<&str>) {
+        if let Some(status) = status
+            && let Some(helper) = self.subagents.iter_mut().rev().find(|h| h.id == id)
+        {
+            helper.status = super::SubagentStatus::from_acp(status);
+        }
+    }
+}

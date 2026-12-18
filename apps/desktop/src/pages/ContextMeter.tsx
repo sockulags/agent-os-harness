@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn, providerName } from "@/lib/utils";
+import { backgroundCount } from "./runStatus";
 import type { ThreadView } from "../contracts/ThreadView";
 
 /** Spec 71: 12k, 1.2M. */
@@ -19,7 +20,7 @@ export function ContextMeter({ view, onCompact }: { view: ThreadView; onCompact?
   const radius = 6;
   const around = 2 * Math.PI * radius;
   const tone = share === null ? "text-muted-foreground/40" : share >= 0.85 ? "text-red-500" : share >= 0.6 ? "text-amber-500" : "text-primary";
-  const busy = view.turnRunning || view.workers.some((worker) => worker.state === "running" || worker.state === "queued");
+  const busy = view.turnRunning || backgroundCount(view) > 0;
   const label = share === null ? "Context: not reported yet" : `Context ${Math.round(share * 100)}% full`;
   return (
     <Popover>

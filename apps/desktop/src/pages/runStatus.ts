@@ -26,3 +26,15 @@ export function status(run: ThreadView["run"]): string {
   const kind = run.journey ? WORK_KIND[run.journey] : undefined;
   return kind ? `${kind} · ${phase}` : phase.charAt(0).toUpperCase() + phase.slice(1);
 }
+
+/** The lead can accept a new prompt while delegated work is still in progress. */
+export function backgroundCount(view: ThreadView): number {
+  let count = 0;
+  for (const worker of view.workers) {
+    if (worker.state === "queued" || worker.state === "running") count++;
+  }
+  for (const helper of view.subagents) {
+    if (helper.status === "pending" || helper.status === "inProgress") count++;
+  }
+  return count;
+}
