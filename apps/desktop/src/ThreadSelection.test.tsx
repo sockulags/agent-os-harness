@@ -42,3 +42,16 @@ it("keeps a failed model change from sending the draft on the previous model", a
   await picks.after("one",send);
   expect(send).toHaveBeenCalledOnce();
 });
+
+it("shows the live model name in the button and the checked row after resuming", async () => {
+  const models = [{id:"default",name:"Opus"}, {id:"strong",name:"Sonnet"}];
+  const claude = SAMPLE_CHOICES.find(agent => agent.provider === "claude")!;
+  const view = { ...SAMPLE_THREAD, meta:{ ...SAMPLE_META, model:"strong", confirmedModelName:"Opus" } };
+  const calls = api(view, { mainAgents: async () => [{...claude, models, allModels:models}] });
+  render(<App api={calls} initial={{kind:"thread", id:view.meta.id}} />);
+  const button = await screen.findByRole("button", {name:"Model"});
+  expect(button.textContent).toContain("Opus");
+  fireEvent.click(button);
+  const selected = await screen.findByRole("menuitemradio", {name:"Opus"});
+  expect(selected.getAttribute("aria-checked")).toBe("true");
+});

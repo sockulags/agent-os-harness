@@ -17,6 +17,10 @@ pub struct ThreadMeta {
     /// The main agent's model the user picked; none keeps the provider's default.
     #[serde(default)]
     pub model: Option<String>,
+    /// Name confirmed by the live session for the selected main model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub confirmed_model_name: Option<String>,
     /// The thought level the user picked; none keeps the provider's default.
     #[serde(default)]
     pub thought_level: Option<String>,
@@ -32,6 +36,15 @@ pub struct ThreadMeta {
     /// Spec 61: an archived thread leaves the sidebar; its folder stays.
     #[serde(default)]
     pub archived: bool,
+}
+
+impl ThreadMeta {
+    pub fn select_model(&mut self, model: Option<String>) {
+        if self.model != model {
+            self.confirmed_model_name = None;
+            self.model = model;
+        }
+    }
 }
 
 /// Where a thread stands in the sidebar (spec 61). The core works it out; the UI only shows it.

@@ -60,31 +60,32 @@ impl ThreadSession {
         if wanted != "default" {
             return Ok(wanted.into());
         }
-        let Some(picked) = self
-            .deps
-            .probe
-            .as_ref()
-            .and_then(|matrix| {
-                matrix
-                    .providers
-                    .iter()
-                    .find(|row| row.provider == self.provider.id)
-            })
-            .and_then(|row| row.models.iter().find(|m| m.id == wanted))
-        else {
+        let saved = lock(&self.thread).meta().confirmed_model_name.clone();
+        let Some(picked) = saved.as_deref().or_else(|| {
+            self.deps
+                .probe
+                .as_ref()
+                .and_then(|matrix| {
+                    matrix
+                        .providers
+                        .iter()
+                        .find(|row| row.provider == self.provider.id)
+                })
+                .and_then(|row| row.models.iter().find(|m| m.id == wanted))
+                .map(|m| m.name.as_str())
+        }) else {
             return Ok(wanted.into());
         };
         let (live, _) =
             crate::workers::select_options(options, acp::SessionConfigOptionCategory::Model);
-        if live.iter().any(|m| m.id == wanted && m.name == picked.name) {
+        if live.iter().any(|m| m.id == wanted && m.name == picked) {
             return Ok(wanted.into());
         }
-        let mut matches = live.iter().filter(|m| m.name == picked.name);
+        let mut matches = live.iter().filter(|m| m.name == picked);
         match (matches.next(), matches.next()) {
             (Some(found), None) => Ok(found.id.clone()),
             _ => Err(format!(
-                "{} is no longer the provider default. Refresh the provider and select a model. No prompt sent.",
-                picked.name
+                "{picked} is no longer the provider default. Refresh the provider and select a model. No prompt sent."
             )),
         }
     }
@@ -131,7 +132,7 @@ impl ThreadSession {
             }
         }
         if let Some(ref id) = target {
-            let (_, current) =
+            let (live, current) =
                 crate::workers::select_options(&options, acp::SessionConfigOptionCategory::Model);
             if current.as_ref() != Some(id)
                 || self.model_target(id, &options).map_err(selection_error)? != *id
@@ -141,13 +142,9 @@ impl ThreadSession {
                     current.as_deref().unwrap_or("no model")
                 )));
             }
-        }
-        if meta.model != target {
-            lock(&self.thread).set_choice(ThreadChoice {
-                model: target,
-                thought_level: meta.thought_level,
-                trust: meta.trust,
-            })?;
+            if let Some(selected) = live.into_iter().find(|m| m.id == *id) {
+                lock(&self.thread).confirm_main_model(selected.id, selected.name)?;
+            }
         }
         Ok(())
     }

@@ -799,7 +799,7 @@ fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
         (view.queued, view.queue_revision) = queued;
         let waiting = controls.choice.peek();
         if let Some(choice) = waiting {
-            view.meta.model = choice.model;
+            view.meta.select_model(choice.model);
             view.meta.thought_level = choice.thought_level;
             view.meta.trust = choice.trust;
         }

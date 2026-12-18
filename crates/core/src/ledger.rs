@@ -239,9 +239,25 @@ impl Thread {
     /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
     pub fn set_choice(&mut self, choice: ThreadChoice) -> Result<(), LedgerError> {
         self.change_meta(|meta| {
-            meta.model = choice.model;
+            meta.select_model(choice.model);
             meta.thought_level = choice.thought_level;
             meta.trust = choice.trust;
+        })
+    }
+
+    pub(crate) fn confirm_main_model(
+        &mut self,
+        id: String,
+        name: String,
+    ) -> Result<(), LedgerError> {
+        if self.meta.model.as_ref() == Some(&id)
+            && self.meta.confirmed_model_name.as_ref() == Some(&name)
+        {
+            return Ok(());
+        }
+        self.change_meta(|meta| {
+            meta.model = Some(id);
+            meta.confirmed_model_name = Some(name);
         })
     }
 
