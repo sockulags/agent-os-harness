@@ -7,7 +7,11 @@ use harness_contracts::{ThreadItem, ThreadView};
 use harness_core::{paths, renders, settings};
 use tauri::http::{Request, Response, StatusCode, header};
 
-const BRIDGE: &str = include_str!("render-bridge.js");
+const BRIDGE: &str = concat!(
+    include_str!("render-bridge.js"),
+    "\n",
+    include_str!("preview-bridge.js")
+);
 const CHART: &[u8] = include_bytes!("../../node_modules/chart.js/dist/chart.umd.js");
 
 #[derive(Default)]

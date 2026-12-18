@@ -146,5 +146,6 @@
   ["U158", "Order threads by user messages and track background work"],
   ["U159", "Simplify the thread workspace and retire scheduled night work"],
   ["U160", "Keep model selections, streamed replies and question answers consistent"],
-  ["U161", "Apply parallel limits live and protect running threads during updates"]
+  ["U161", "Apply parallel limits live and protect running threads during updates"],
+  ["U162", "Inspect HTML and web previews and attach reviewed visual feedback"]
 ]
