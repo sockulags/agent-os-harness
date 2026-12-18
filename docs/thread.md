@@ -185,11 +185,36 @@ An interrupted delivery may already have reached the agent. Review unconfirmed
 messages before restoring or dismissing them. A recorded user line alone does
 not prove receipt. Unsent night work can resume after a clean turn within its cutoff.
 
-## Review a result
+## Command permissions
 
-**Ask me** requests approval for commands and changes. **Auto** permits
-routine actions and asks about sensitive ones. **Full** allows actions without
-these confirmation prompts. Choose the level appropriate for the project.
+Open **Settings → Permissions** and keep the thread in **Auto**. For example,
+set **GitHub issues** to **Allow** to let the main agent label and comment on
+issues without stopping for approval. Leave **Merge**, **Force push** and
+**Destructive deletes** on **Ask** to keep those decisions separate. Deleting
+a GitHub issue belongs to Destructive deletes. Deleting a GitHub release does too.
+
+Choices save immediately across projects and apply from the next turn. Use
+the arrow beside a changed row to restore its earlier default. The Settings
+history also lets you undo a change. Only you can set these choices. A project
+file or an agent's settings tool cannot override them.
+
+- **Allow** lets the matching command through in Auto.
+- **Ask** prompts once for the command in Auto.
+- **Deny** refuses the command without a prompt at every trust level.
+
+When a command includes several recognized actions, Deny wins, then Ask.
+**Ask me** asks before every other command and change. **Full** skips
+confirmations and keeps explicit denials. Worker restrictions still apply.
+
+An unchanged row follows the existing confirmation patterns. A mixed row
+means those patterns cover only some actions in that category. Additional
+custom patterns can still ask in Auto, even for an allowed category.
+
+Harness matches shell commands submitted by a provider and the commands
+behind named checks. It cannot see inside every script, alias or provider
+tool. Providers can also request approval separately.
+
+## Review a result
 
 Open Changes for the repository diff, Verification for checks and artifacts,
 Review for reviewer reports and Decisions for recorded choices. Ask for checks

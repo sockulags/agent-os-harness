@@ -637,27 +637,9 @@ impl ToolHandler for ThreadTools {
             }
             if tool == "run_check" {
                 let name = arguments["name"].as_str().unwrap_or_default();
-                let state = hub.state();
-                let evidence = if hub.work_skill().as_os_str().is_empty() {
-                    settings.home.join("checks").join(&settings.thread)
-                } else {
-                    project.join(evidence_dir(&project))
-                };
-                let outcome = match (&state.phase, &state.run) {
-                    (RunPhase::Begun, Some(run)) => checks.run(name, &evidence.join(run)).await,
-                    // Spec 72: checks outside a run write to the checkout's evidence/checks/.
-                    _ if !hub.run_rules() => {
-                        let _ = std::fs::create_dir_all(&evidence);
-                        let ignore = evidence.join(".gitignore");
-                        if !ignore.exists() {
-                            let _ = std::fs::write(&ignore, "*\n");
-                        }
-                        checks.run(name, &evidence).await
-                    }
-                    _ => ToolOutcome::refused(
-                        "run_check saves its output in the run's evidence folder, so the run must have begun. Call begin_stage first.",
-                    ),
-                };
+                let outcome = checks
+                    .run_for_thread(name, &hub, &settings.home, &settings.thread, &project)
+                    .await;
                 hub.record(ThreadEvent::ToolUse {
                     tool,
                     arguments: arguments.to_string(),

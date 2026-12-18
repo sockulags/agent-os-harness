@@ -30,9 +30,9 @@ pub struct ThreadChoice {
 pub enum Trust {
     /// Every change and every command waits for a yes.
     Ask,
-    /// Commands matching `gate.confirmPatterns` wait.
+    /// Use command categories and custom confirmation patterns.
     #[default]
     Standard,
-    /// Nothing waits; the run rules still hold.
+    /// Skip confirmations while respecting explicit denials.
     Full,
 }

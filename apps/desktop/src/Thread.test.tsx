@@ -108,7 +108,7 @@ describe("thread view", () => {
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
-    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("asks only before merge");
+    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("uses the command rules in Settings → Permissions");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
     // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });

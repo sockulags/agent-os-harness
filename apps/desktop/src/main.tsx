@@ -16,6 +16,7 @@ function initialPage(last: string) {
   const thread = query.get("thread");
   if (thread) return { kind: "thread" as const, id: thread };
   if (query.get("page") === "providers") return { kind: "providers" as const };
+  if (query.get("page") === "permissions") return { kind: "permissions" as const };
   if (query.get("page") === "skills") return { kind: "skills" as const };
   if (query.get("page") === "settings") return { kind: "settings" as const };
   if (query.get("page") === "resources") return { kind: "resources" as const };

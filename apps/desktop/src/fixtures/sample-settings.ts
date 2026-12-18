@@ -5,6 +5,8 @@ import type { SettingsPage } from "../contracts/SettingsPage";
 export const SAMPLE_SETTINGS: SettingsPage = {
   globalFile: "C:/Users/you/.harness/settings.json",
   logFile: "C:/Users/you/.harness/settings-log.jsonl",
+  commandPermissions: (["githubIssues", "pullRequests", "workflows", "gitPush", "forcePush", "merge", "publish", "deploy", "delete", "database", "network", "messages"] as const)
+    .map(category => ({ category, selected: null, inherited: category === "gitPush" ? "allow" : "ask", locked: false })),
   values: [
     { key: "agentOs.path", value: '"C:/code/agent-os/experimental/agent-os-beta"', inFile: true, locked: false },
     { key: "mcp.port", value: "0", inFile: false, locked: true },

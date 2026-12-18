@@ -32,6 +32,8 @@ const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
 ].join("\n\n")).join("\n\n");
 
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
+let previewPermissions = SAMPLE_SETTINGS.commandPermissions;
+
 export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
@@ -316,10 +318,16 @@ export const previewApi: Api = {
     });
     holdUpdates.forEach(refresh => refresh(id));
   },
-  settingsPage: async () => SAMPLE_SETTINGS,
+  settingsPage: async () => ({ ...SAMPLE_SETTINGS, commandPermissions: previewPermissions }),
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
-  changeSetting: async () => undefined,
+  changeSetting: async (key, value) => {
+    if (!key.startsWith("gate.permissions.")) return;
+    previewPermissions = previewPermissions.map(row =>
+      key === "gate.permissions." + row.category
+        ? { ...row, selected: value === "allow" || value === "deny" || value === "ask" ? value : null } : row,
+    );
+  },
   undoSettingChange: async () => undefined,
   resources: async () => SAMPLE_RESOURCES,
   stopProcess: async () => undefined,

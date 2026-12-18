@@ -1,14 +1,15 @@
-import { IconBooks, IconCpu, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconBooks, IconShieldCheck, IconCpu, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "skills" | "providers" | "preferences" | "resources" | "settings";
+export type SettingsSection = "permissions" | "skills" | "providers" | "preferences" | "resources" | "settings";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
   { id: "skills", label: "Skills", icon: <IconBooks /> },
+  { id: "permissions", label: "Permissions", icon: <IconShieldCheck /> },
   { id: "preferences", label: "Preferences", icon: <IconMessageCircleUser /> },
   { id: "resources", label: "Resources", icon: <IconCpu /> },
   { id: "settings", label: "Settings", icon: <IconSettings /> },
@@ -38,7 +39,7 @@ export function SettingsDialog({ section, onSection, onClose, children }: Props)
           "dark:bg-stone-950/80 dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.035),transparent_70%)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
         )}
       >
-        <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-4 max-md:border-r-0 max-md:border-b max-sm:grid-cols-2 dark:border-white/[0.06]">
+        <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-3 max-md:border-r-0 max-md:border-b max-sm:grid-cols-2 dark:border-white/[0.06]">
           <DialogTitle className="sr-only">Settings</DialogTitle>
           {SECTIONS.map((item) => (
             <button

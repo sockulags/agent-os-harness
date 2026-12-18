@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 mod agent_os;
+mod gate;
+pub use gate::*;
 mod project_git;
 mod project_memory;
 mod skills;
@@ -366,6 +368,7 @@ pub struct SettingsPage {
     pub global_file: String,
     pub log_file: String,
     pub values: Vec<SettingValue>,
+    pub command_permissions: Vec<CommandAccess>,
     /// Newest first.
     pub log: Vec<LoggedChange>,
 }
@@ -908,125 +911,6 @@ pub struct ProjectContext {
     pub can_override: bool,
     pub checks: BTreeMap<String, String>,
     pub guidance: BTreeMap<String, String>,
-}
-
-/// The `gate` settings section.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct GateSettings {
-    /// Shell commands matching one of these patterns (regular expressions, case ignored) wait
-    /// for Lucas's yes, whatever the agent's mode.
-    #[serde(default = "default_confirm_patterns")]
-    pub confirm_patterns: Vec<String>,
-    /// Follow-up prompts in a row, when a turn ends with the run's rules unmet, before the turn
-    /// ends anyway and the thread shows what was missing.
-    #[serde(default = "default_follow_up_limit")]
-    pub follow_up_limit: u32,
-    /// Shell commands matching one of these are refused to every worker, without a card: what
-    /// the beta's `worker.md` says a worker never does.
-    #[serde(default = "default_worker_refuse_patterns")]
-    pub worker_refuse_patterns: Vec<String>,
-    /// How long `ask_user` holds the agent's tool call before it tells the agent to end its
-    /// turn; Lucas's later answer then arrives as his next message. Agents drop a tool call
-    /// they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
-    #[serde(default = "default_question_wait_seconds")]
-    pub question_wait_seconds: u64,
-    /// Workers may ask Lucas through `ask_user`; the card names the worker. Off, a worker
-    /// makes the choice it can undo and reports instead, as the beta's `worker.md` says.
-    #[serde(default = "yes")]
-    pub worker_questions: bool,
-    /// The main agent only orchestrates: the gate refuses its own edits to the project's code,
-    /// so the work goes to builders and its context stays short. Evidence and plans it may
-    /// still write. Spec 72: one of the run rules, which hold at trust Ask me only.
-    #[serde(default = "yes")]
-    pub orchestrate_only: bool,
-    /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker but a
-    /// reader starts until Lucas approved it. Spec 72: one of the run rules, which hold at
-    /// trust Ask me only.
-    #[serde(default = "yes")]
-    pub plan_first: bool,
-    /// Independent reviews in a row that send required fixes back to the main agent without
-    /// Lucas writing. Past this the thread stops as blocked and waits for him, so two agents
-    /// that keep disagreeing cannot spend quota all night.
-    #[serde(default = "default_review_rounds")]
-    pub review_rounds: u32,
-}
-
-/// Where a command starts: the start of the line, after a separator or `$(`, or after the
-/// (maybe quoted) script of a shell wrapper (`bash -lc`, `pwsh -Command`, `cmd /c`), then any `sudo`, `env`
-/// or `NAME=value` in front. Patterns begin here so a word in an argument does not count.
-const COMMAND_START: &str = r#"(?:^|[;&|(\n`]|\$\(|\s(?:-l?c|-Command|/c)\s+['"]?)\s*(?:(?:sudo|env|nohup|time)\s+|\w+=\S*\s+)*"#;
-
-fn at_command_start(patterns: &[&str]) -> Vec<String> {
-    patterns
-        .iter()
-        .map(|pattern| format!("{COMMAND_START}{pattern}"))
-        .collect()
-}
-
-fn default_worker_refuse_patterns() -> Vec<String> {
-    let mut patterns = at_command_start(&[r"git(?:\s+-C\s+\S+)?\s+push\b"]);
-    patterns.extend(default_confirm_patterns());
-    patterns
-}
-
-fn default_confirm_patterns() -> Vec<String> {
-    let mut patterns = at_command_start(&[
-        r"git(?:\s+-C\s+\S+)?\s+merge(?:\s|$)",
-        r"git(?:\s+-C\s+\S+)?\s+push\b[^;&|\n]*(?:--force\b|--force-with-lease\b|\s-f\b|\s\+\S)",
-        r"gh\s+pr\s+(?:merge|create|comment|edit|close|reopen|review)\b",
-        r"gh\s+issue\s+(?:create|comment|edit|close|reopen|delete)\b",
-        r"gh\s+release\s+(?:create|delete|edit|upload)\b",
-        r"gh\s+workflow\s+run\b",
-        r"gh\s+api\b[^;&|\n]*(?:\bmerge\b|\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--method\s+(?:POST|PUT|PATCH|DELETE)\b|\s-[fF]\s)",
-        r"(?:npm|pnpm|yarn|cargo|gem|poetry|uv)\s+publish\b",
-        r"(?:npm|pnpm|yarn)\s+(?:run\s+)?(?:deploy|release)\b",
-        r"twine\s+upload\b",
-        r"dotnet\s+nuget\s+push\b",
-        r"(?:vercel|netlify|flyctl|fly|firebase|wrangler)\b[^;&|\n]*\bdeploy\b",
-        r"vercel\b[^;&|\n]*\s--prod\b",
-        r"(?:terraform|pulumi)\s+(?:apply|up|destroy)\b",
-        r"kubectl\s+(?:apply|delete|rollout)\b",
-        r"helm\s+(?:install|upgrade|uninstall)\b",
-        r"rm\s+(?:-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-r\s+-f|-f\s+-r)",
-        r"(?:Remove-Item|rd|rmdir)\b[^;&|\n]*\s(?:-Recurse|/s)\b",
-        r"(?:curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b[^;&|\n]*(?:\s-X\s*(?:POST|PUT|PATCH|DELETE)\b|\s--request\s+(?:POST|PUT|PATCH|DELETE)\b|\s--data\b|\s-d\s|\s--post-data\b|\s-Method\s+(?:Post|Put|Patch|Delete)\b)",
-        r"(?:sendmail|mail|mailx|Send-MailMessage)\b",
-    ]);
-    // SQL runs inside a client's arguments, so these two cannot be tied to where a command starts.
-    patterns.extend([
-        r"\b(?:drop|truncate)\s+(?:table|database|schema)\b".to_owned(),
-        r"\bdelete\s+from\b".to_owned(),
-    ]);
-    patterns
-}
-
-fn default_follow_up_limit() -> u32 {
-    2
-}
-
-fn default_review_rounds() -> u32 {
-    3
-}
-
-fn default_question_wait_seconds() -> u64 {
-    45
-}
-
-impl Default for GateSettings {
-    fn default() -> Self {
-        Self {
-            confirm_patterns: default_confirm_patterns(),
-            follow_up_limit: default_follow_up_limit(),
-            worker_refuse_patterns: default_worker_refuse_patterns(),
-            question_wait_seconds: default_question_wait_seconds(),
-            worker_questions: true,
-            orchestrate_only: true,
-            plan_first: true,
-            review_rounds: default_review_rounds(),
-        }
-    }
 }
 
 /// One line of the thread view: the ledger with each tool call folded into one item and each

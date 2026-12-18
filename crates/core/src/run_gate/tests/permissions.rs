@@ -44,3 +44,134 @@ async fn command_prompt_and_record_share_a_subject_without_authorizing_the_tool(
         }
     }
 }
+
+use harness_contracts::{CommandCategory::*, CommandPermission::*};
+
+#[tokio::test]
+async fn issue_work_in_compound_commands_obeys_category_and_thread_trust() {
+    let dir = tempfile::tempdir().unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let record = events.clone();
+    let asker = Arc::new(Refuse(Mutex::default()));
+    let hub = RunHub::new(
+        gate(dir.path()),
+        Arc::new(move |event| record.lock().unwrap().push(event)),
+        asker.clone(),
+    );
+    let run = |cmd: &str| hub.0.clone().command(cmd.into(), None);
+    let claim = r#"ts=$(date -u +%FT%TZ); for p in "2523 fix/a" "2481 fix/b"; do set -- $p; gh issue edit $1 --add-label 'status:claimed' >/dev/null && gh issue comment $1 --body "Claimed, branch $2, $ts" >/dev/null && echo "claimed $1"; done"#;
+    let release = r#"gh issue edit 2505 --remove-label "status:claimed" >/dev/null && echo removed; for n in 2523 2481 2529; do gh issue view $n --json state; done"#;
+    hub.set_trust(Trust::Standard);
+    for cmd in [claim, release] {
+        assert!(matches!(run(cmd).await, GateDecision::Refuse { .. }));
+    }
+    assert_eq!(asker.0.lock().unwrap().len(), 2);
+    let mut settings = GateSettings {
+        permissions: [(GithubIssues, Allow), (ForcePush, Deny), (GitPush, Ask)].into(),
+        ..Default::default()
+    };
+    hub.set_settings(settings.clone()).unwrap();
+    for cmd in [claim, release, "gh issue view 1", "echo 'gh issue edit 1'"] {
+        assert!(matches!(run(cmd).await, GateDecision::Allow));
+    }
+    for cmd in [
+        "gh issue edit 1 && git push",
+        "gh issue comment 2; npm run deploy",
+        "gh issue delete 23",
+    ] {
+        assert!(matches!(run(cmd).await, GateDecision::Refuse { .. }));
+    }
+    assert_eq!(asker.0.lock().unwrap().len(), 5);
+    hub.set_trust(Trust::Ask);
+    assert!(matches!(run(claim).await, GateDecision::Refuse { .. }));
+    hub.set_trust(Trust::Full);
+    assert!(matches!(run("git push").await, GateDecision::Allow));
+    for trust in [Trust::Full, Trust::Ask, Trust::Standard] {
+        hub.set_trust(trust);
+        let cmd = "gh issue edit 1 && git push; git push --force-with-lease";
+        assert!(
+            matches!(run(cmd).await,GateDecision::Refuse { reason } if reason.contains("gate.permissions.forcePush"))
+        );
+        assert!(
+            matches!(events.lock().unwrap().last(), Some(ThreadEvent::Gate {rule,subject,decision:Decision::Refused,..}) if rule=="command-permission" && subject==cmd)
+        );
+    }
+    assert_eq!(asker.0.lock().unwrap().len(), 6);
+    settings.permissions.insert(GithubIssues, Deny);
+    hub.set_settings(settings).unwrap();
+    assert!(
+        matches!(hub.0.clone().command(String::new(),Some("gh issue edit 8".into())).await,GateDecision::Refuse {reason} if reason.contains("githubIssues"))
+    );
+}
+
+#[test]
+fn category_rules_distinguish_ordinary_work_from_deletion_merge_and_force_push() {
+    let settings = GateSettings {
+        confirm_patterns: vec![],
+        ..Default::default()
+    };
+    for (category, cmd) in [
+        (GithubIssues, "for n in 1 2; do gh issue edit $n; done"),
+        (PullRequests, "gh pr review 4 --approve"),
+        (Workflows, "gh workflow run publish.yml"),
+        (GitPush, "git push origin main"),
+        (ForcePush, "bash -lc 'git push -uf origin main'"),
+        (ForcePush, "git.exe -C \"a b\" push --mirror"),
+        (ForcePush, "git push origin +main"),
+        (Merge, "gh pr merge 1"),
+        (Merge, "gh -R org/repo pr merge 6"),
+        (GithubIssues, "gh --repo=org/repo issue comment 3"),
+        (Merge, "git merge --ff-only main"),
+        (Publish, "gh release create v4"),
+        (Deploy, "npm run deploy"),
+        (Delete, "gh.exe issue delete 6"),
+        (Delete, "gh release delete v4"),
+        (Delete, "pwsh -Command \"Remove-Item -Recurse tmp\""),
+        (Delete, "rm -rf tmp"),
+        (Database, "psql -c 'delete from customers'"),
+        (Network, "gh api -X PATCH /repos/a/b"),
+        (Messages, "mail -s subject team"),
+    ] {
+        for other in command_access(&settings, &[]) {
+            let rule = GateSettings {
+                permissions: [(other.category, Deny)].into(),
+                ..settings.clone()
+            };
+            assert_eq!(
+                denied_category(&rule, cmd).is_some(),
+                category == other.category,
+                "{cmd} / {:?}",
+                other.category
+            );
+        }
+    }
+}
+
+#[test]
+fn explicit_choices_preserve_extra_confirmation_patterns_and_inherit_old_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut gate = gate(dir.path());
+    let mut settings = GateSettings {
+        confirm_patterns: vec!["private-command".into()],
+        ..Default::default()
+    };
+    gate.set_settings(settings.clone()).unwrap();
+    assert!(gate.confirmation_for("gh issue edit 1").is_none());
+    settings.permissions = [
+        (GithubIssues, Ask),
+        (PullRequests, Allow),
+        (ForcePush, Allow),
+        (GitPush, Ask),
+    ]
+    .into();
+    gate.set_settings(settings).unwrap();
+    assert!(gate.confirmation_for("gh issue edit 1").is_some());
+    assert!(gate.confirmation_for("gh pr close 4").is_none());
+    assert!(gate.confirmation_for("git push -f").is_none());
+    assert!(gate.confirmation_for("git push -f; git push").is_some());
+    assert_eq!(
+        gate.confirmation_for("gh pr edit 2; private-command")
+            .as_deref(),
+        Some("private-command")
+    );
+}

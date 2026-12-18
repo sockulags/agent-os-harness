@@ -1,3 +1,4 @@
+import { PermissionsPage } from "./PermissionsPage";
 import { useState } from "react";
 
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
@@ -10,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { settingWords } from "@/lib/utils";
 
 interface Props {
+  permissions?: boolean;
   version: string | null;
   update: string | null;
   updateCheck: "idle" | "checking" | "current";
@@ -125,7 +127,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
+export function SettingsPage({ permissions, version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -133,6 +135,7 @@ export function SettingsPage({ version, update, updateCheck, updateError, onChec
       </Page>
     ) : null;
   }
+  if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange} />;
   const change = (key: string, value: string) => onChange(key, value, "Changed in settings");
   // Locked keys cannot be changed here, so they are left out rather than shown greyed.
   const shownValues = page.values.filter((setting) => !setting.locked && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));

@@ -17,6 +17,7 @@ pub(super) struct WorkerGate {
     /// Where the worker works: a builder's worktree, else the project.
     cwd: PathBuf,
     refuse: Vec<Regex>,
+    permissions: harness_contracts::GateSettings,
     record: Tagged,
 }
 
@@ -47,6 +48,7 @@ impl WorkerGate {
             evidence,
             cwd: real(cwd),
             refuse,
+            permissions: settings.gate.clone(),
             record,
         })
     }
@@ -101,6 +103,9 @@ impl WorkerGate {
     }
 
     fn command(&self, command: &str) -> GateDecision {
+        if let Some(reason) = crate::run_gate::denied_category(&self.permissions, command) {
+            return self.decide("command-permission", command, Some(reason));
+        }
         let refusal = self
             .refuse
             .iter()
@@ -191,4 +196,24 @@ fn linked_verifier_needs_a_begun_run_and_may_only_write_below_it() {
     assert!(!allowed(Begun, ".harness/evidence/b/log.txt"));
     assert!(!allowed(Begun, ".harness/evidence/a/../b/log.txt"));
     assert!(!allowed(Begun, ".agent-os/evidence/a/log.txt"));
+}
+
+#[test]
+fn command_permissions_can_only_tighten_worker_restrictions() {
+    use harness_contracts::{CommandCategory::*, CommandPermission::*};
+    let project = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    let worker = |s: &Settings| {
+        WorkerGate::new(Role::Builder, None, project.path(), s, Arc::new(|_| {})).unwrap()
+    };
+    settings.gate.permissions.insert(GithubIssues, Allow);
+    assert!(matches!(
+        worker(&settings).command("gh issue edit 1"),
+        GateDecision::Refuse { .. }
+    ));
+    settings.gate.worker_refuse_patterns.clear();
+    settings.gate.permissions.insert(GitPush, Deny);
+    assert!(
+        matches!(worker(&settings).command("git push"),GateDecision::Refuse {reason} if reason.contains("gitPush"))
+    );
 }

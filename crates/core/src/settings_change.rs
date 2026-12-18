@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::clock;
 
+mod page;
 mod permissions;
 use permissions::overlaps;
 
@@ -90,6 +91,13 @@ impl SettingsFiles {
         if request.reason.trim().is_empty() {
             return Err("say why: the reason goes into the settings log".into());
         }
+        if request.scope == SettingScope::Project
+            && (key == "gate.permissions" || key.starts_with("gate.permissions."))
+        {
+            return Err(
+                "Command permissions apply across projects. Change them in Settings.".into(),
+            );
+        }
         let file = self.file_for(request.scope, request.project)?;
         let before = write_key(&file, key, request.value)?;
         let after = read_key(&file, key)?;
@@ -105,7 +113,7 @@ impl SettingsFiles {
             reason: request.reason.trim().to_owned(),
             undoes: None,
         });
-        if logged.is_err() && expected.is_some() {
+        if logged.is_err() && (expected.is_some() || overlaps(key, "gate.permissions")) {
             write_key(&file, key, before.unwrap_or(Value::Null))?;
         }
         logged
@@ -193,44 +201,6 @@ impl SettingsFiles {
                 }
             })
             .collect())
-    }
-
-    /// Spec 53: the effective global settings key by key, and the log newest first.
-    pub fn page(&self) -> Result<SettingsPage, String> {
-        let file = read_file(&self.global())?;
-        let settings = crate::settings::load_from(&self.global())?;
-        let effective = serde_json::to_value(&settings)
-            .map_err(|error| format!("could not encode the settings: {error}"))?;
-        let mut keys = Vec::new();
-        leaves(&effective, "", &mut keys);
-        keys.retain(|key| key != "roles.reserveModels" && !key.starts_with("roles.reserveModels."));
-        keys.push("roles.reserveModels".into());
-        let mut locked = settings.settings.locked_keys.clone();
-        locked.push(LOCK_LIST.into());
-        let values = keys
-            .into_iter()
-            .map(|key| {
-                let parts: Vec<&str> = key.split('.').collect();
-                SettingValue {
-                    value: get(&effective, &parts)
-                        .map(Value::to_string)
-                        .unwrap_or_default(),
-                    in_file: get(&file, &parts).is_some(),
-                    locked: locked
-                        .iter()
-                        .any(|lock| key == lock.as_str() || key.starts_with(&format!("{lock}."))),
-                    key,
-                }
-            })
-            .collect();
-        let mut log = self.log()?;
-        log.reverse();
-        Ok(SettingsPage {
-            global_file: self.global().display().to_string(),
-            log_file: self.log_file().display().to_string(),
-            values,
-            log,
-        })
     }
 
     /// Grows with every logged change, so an open thread can tell the settings changed.
@@ -425,6 +395,7 @@ mod tests {
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
+    mod categories;
     mod reserve;
 
     #[test]
