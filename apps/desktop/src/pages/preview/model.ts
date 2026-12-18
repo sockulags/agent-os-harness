@@ -1,6 +1,6 @@
 import type { ThreadItem } from "@/contracts/ThreadItem";
 
-export type Target = { kind: "web"; url: string } | { kind: "prototype"; id: string; title: string };
+export type Target = {kind: "window"; id:string} | { kind: "web"; url: string } | { kind: "prototype"; id: string; title: string };
 export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
 export type Region = Point & Size;
@@ -42,15 +42,23 @@ export function dimensions(size: Size) {
 }
 
 export function label(target: Target) {
+  if (target.kind === "window") return "Chosen window " + target.id;
   return target.kind === "web" ? `Launch URL: ${target.url}` : `Launch prototype: ${target.id}`;
 }
 
 export function feedback(thread: string, target: Target, selection: Selection, extras: string[]) {
   return [
     `Visual preview feedback for thread ${thread} · ${label(target)} · Current location unverified`,
-    `View ${selection.version} · ${dimensions(selection.size)} CSS pixels. Regions are relative to the viewport, without verified code references.`,
+    `View ${selection.version} · ${dimensions(selection.size)} ${target.kind === "window" ? "capture" : "CSS"} pixels. Regions are relative to the viewport, without verified code references.`,
     ...selection.pins.map(({ region, comment, role }, i) =>
       `${i + 1}. At ${region.x},${region.y} · ${dimensions(region)}${role ? " · reported " + role : ""} · ${comment.trim()}`),
     ...extras,
   ].join("\n");
+}
+
+// A point on a static image has no DOM target. Offer a reviewable area.
+export function patch(region:Region,size:Size): Region {
+  if (region.width !== 1 || region.height !== 1) return region;
+  const x = Math.max(0, region.x-48), y = Math.max(0, region.y-32);
+  return {x,y,width:Math.min(size.width-x,96),height:Math.min(size.height-y,64)};
 }
