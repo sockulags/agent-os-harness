@@ -67,10 +67,13 @@ export function Recorder({ disabled, target, thread, send, size, version, source
       if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
     } finally { setStarting(false); setStop(undefined); onActive(false); }
   }
+  // Keep the frame still when switching modes or opening the picker on narrow screens.
+  const button = control + " w-[4.75rem] max-[30rem]:w-8";
   return <>
-    {stop ? <button className={control+" text-destructive"} onClick={stop}><IconPlayerStopFilled/>Stop recording</button> :
-      <button className={control} disabled={disabled || starting} title={source ? "Record this window for up to 12 seconds" : "Choose the Harness window to record just the preview for up to 12 seconds"}
-        onClick={() => void start()}><IconVideo/>{starting ? "Select window…" : "Record"}</button>}
+    {stop ? <button className={button+" text-destructive"} title="Stop recording" aria-label="Stop recording" onClick={stop}>
+      <IconPlayerStopFilled/><span className="max-[30rem]:sr-only">Stop</span></button> :
+      <button className={button} disabled={disabled || starting} title={source ? "Record this window for up to 12 seconds" : "Choose the Harness window to record just the preview for up to 12 seconds"}
+        onClick={() => void start()}><IconVideo/><span className="max-[30rem]:sr-only">{starting ? "Starting" : "Record"}</span></button>}
     {clip && <Review {...{clip,target,thread,send}} close={() => setClip(undefined)} />}
     {error && <button className="text-left text-destructive" onClick={() => setError("")}>{error} ×</button>}
   </>;

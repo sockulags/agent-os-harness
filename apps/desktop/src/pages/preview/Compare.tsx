@@ -26,8 +26,8 @@ function Panel({shot,thread,send}: {shot:Shot;thread:string;send:Submit}) {
     {current || reference ?
       <p className="text-muted-foreground">{current ? "Drag to comment on this snapshot." : "Reference from another thread. Feedback goes to the open thread."}</p> :
       <button className={control+" border"} onClick={() => setReference(true)}>Use as a reference in this thread</button>}
-    {selection && <Notes {...{target,selection,setSelection,image,busy}} thread={shot.thread} counts="" stale={false} onBusy={setBusy}
-      send={(text,files) => send(current ? text : `Reference only, from another thread.\n${text}`,files)} />}
+    {selection && <div className="min-w-0 [&>fieldset]:max-h-44"><Notes {...{target,selection,setSelection,image,busy}} thread={shot.thread} counts="" stale={false} onBusy={setBusy}
+      send={(text,files) => send(current ? text : `Reference only, from another thread.\n${text}`,files)} /></div>}
   </>;
 }
 
@@ -38,7 +38,7 @@ export function Compare({thread,send}: {thread:string;send:Submit}) {
   const first = shots.find(s => s.version === a) ?? shots.find(s => s.version !== b) ?? shots[0];
   const second = shots.find(s => s.version === b && s !== first) ?? shots.find(s => s !== first);
   function side(name:string, shot:Shot, other:Shot | undefined, select:(value:string)=>void) {
-    return <section aria-label={name} className="flex min-h-0 min-w-0 flex-col gap-2">
+    return <section aria-label={name} className="row-span-5 grid min-h-0 min-w-0 grid-rows-subgrid">
       <div className="flex items-center gap-1">
         <b className="text-sm">{name}</b>
         <select className="min-w-0 flex-1 truncate rounded-md border bg-background p-2" aria-label={`Snapshot ${name}`}
@@ -61,7 +61,7 @@ export function Compare({thread,send}: {thread:string;send:Submit}) {
     <p className="text-muted-foreground">Frozen snapshots · Kept in memory until you remove them or exit Harness.</p>
     {first && second && dimensions(first.size)!==dimensions(second.size) &&
       <p role="status">Different viewport sizes. Capture both at the same size for a direct comparison.</p>}
-    <div className="grid min-h-60 flex-1 grid-cols-2 gap-3">
+    <div className="grid min-h-60 min-w-[32rem] flex-1 grid-cols-2 grid-rows-[auto_auto_minmax(10rem,1fr)_auto_auto] gap-x-3 gap-y-2">
       {first && side("A",first,second,chooseA)}
       {second ? side("B",second,first,chooseB) :
         <p className="self-center text-center text-muted-foreground">Keep another snapshot here or in a different thread.</p>}

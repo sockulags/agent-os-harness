@@ -109,7 +109,8 @@ export function Stage({ hidden, target, thread, title, send }: {hidden: boolean;
       <button className={control} aria-label="Reload" title="Reload" onClick={() => { live(); setCounts(""); setReload(value => value+1); }}><IconRefresh/></button>
       <button className={control + " ml-auto"} aria-pressed={fit} onClick={() => setFit(!fit)}>Fit</button>
     </fieldset>
-      {!hidden && !inspect && !marking && !selection && <Recorder {...{thread,target,send,size,version}} onActive={value => {
+      {!hidden && !image && <Recorder disabled={inspect || marking || Boolean(selection)}
+        {...{thread,target,send,size,version}} onActive={value => {
         setRecording(value);
         if (value) setFit(true);
       }}/>}
