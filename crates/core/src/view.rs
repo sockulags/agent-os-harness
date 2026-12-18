@@ -152,7 +152,6 @@ pub fn thread_view(
 ) -> ThreadView {
     let mut main = Fold::default();
     let mut workers: Vec<Worker> = Vec::new();
-    // Spec 69: set while the main agent's latest turn has not ended.
     let mut turn_started_at: Option<String> = None;
     let mut context: Option<ContextUse> = None;
     for entry in entries {
@@ -472,6 +471,7 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Default::default(),
+            confirmed_model_name: None,
             done_through: None,
             pinned: false,
             archived: false,

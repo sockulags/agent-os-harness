@@ -337,7 +337,7 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
   const matches = term ? rows.filter(({ meta, activeWorkers }) =>
-    [meta.title, meta.project ?? "No project", meta.provider, meta.model,
+    [meta.title, meta.project ?? "No project", meta.provider, meta.model, meta.confirmedModelName,
       ...(activeWorkers ?? []).flatMap(worker => [worker.id, worker.title, worker.provider, worker.model])]
       .some(value => value?.toLowerCase().includes(term)),
   ).map(row => row.older ? { ...row, older: false } : row) : rows;

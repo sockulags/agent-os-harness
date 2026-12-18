@@ -1399,7 +1399,7 @@ impl ThreadSession {
         let thread = lock(&self.thread);
         let mut meta = thread.meta().clone();
         if let Some(choice) = self.choice.peek() {
-            meta.model = choice.model;
+            meta.select_model(choice.model);
             meta.thought_level = choice.thought_level;
             meta.trust = choice.trust;
         }

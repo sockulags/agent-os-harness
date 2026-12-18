@@ -73,6 +73,14 @@ async fn picks_the_named_model_when_the_default_id_changes_on_resume() {
         session.view().unwrap().meta.model.as_deref(),
         Some("strong")
     );
+    assert_eq!(
+        deps.store()
+            .meta(&session.id())
+            .unwrap()
+            .confirmed_model_name
+            .as_deref(),
+        Some("Opus")
+    );
     session.send("model fallback").await.unwrap();
     assert!(
         deps.store().entries(&session.id()).unwrap().iter().any(

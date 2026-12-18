@@ -54,7 +54,7 @@ impl ThreadSession {
         if from == provider {
             // Spec 73: the same provider keeps its session; only the model changes.
             if model.is_some() {
-                store.update_meta(id, |meta| meta.model = model)?;
+                store.update_meta(id, |meta| meta.select_model(model))?;
             }
             return Self::open_leased(deps, id, lease);
         }
@@ -62,6 +62,7 @@ impl ThreadSession {
             meta.provider = provider.to_owned();
             meta.session_id = None;
             meta.model = model;
+            meta.confirmed_model_name = None;
             meta.thought_level = None;
         })?;
         let intro = format!("You take over this thread as its main agent from {from}.");
