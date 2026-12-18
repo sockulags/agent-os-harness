@@ -5,9 +5,8 @@ name: Update rehearsal
 # result without a window. Runs on release pull requests (branch release/*), on pull requests
 # labelled "rehearsal", and by hand.
 #
-# Until a first release exists, "the previous release" is the same code built as 0.0.0 and signed
-# with a key made for this run, served from the runner. Once releases exist, set
-# REHEARSAL_FROM_RELEASE to install the real latest release instead.
+# The two disposable builds share this run's key and a UI driver. The release workflow separately
+# verifies the production signature and upgrades the previous public installer on a clean runner.
 
 on:
   pull_request:
@@ -69,6 +68,7 @@ jobs:
           "VITE_REHEARSAL_HOME=$env:RUNNER_TEMP\harness-home" >> $env:GITHUB_ENV
           "VITE_REHEARSAL_VERSION=$env:VERSION" >> $env:GITHUB_ENV
           Copy-Item scripts\packaged-windows.mjs apps\desktop\rehearsal.mjs
+          Copy-Item scripts\packaged-recovery.mjs apps\desktop\recovery.mjs
           $path = "apps\desktop\index.html"
           (Get-Content $path -Raw).Replace('</body>', '<script type="module" src="/rehearsal.mjs"></script></body>') | Set-Content $path
           # Never publish these installers. The release workflow checks out a clean tree.
@@ -107,19 +107,23 @@ jobs:
           $server = Start-Process python -ArgumentList "-m", "http.server", "8765", "--bind", "127.0.0.1", "--directory", $public.FullName -PassThru
           $home_dir = "$env:RUNNER_TEMP\harness-home"
           New-Item -ItemType Directory -Force $home_dir | Out-Null
-          '{"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":1800}}' |
+          '{"roles":{"reader":{"provider":"gemini"},"reviewer":{"provider":"claude"},"builder":{"provider":"codex"}},"updates":{"endpoint":"http://127.0.0.1:8765/latest.json","checkDelaySeconds":1800}}' |
             Set-Content "$home_dir\settings.json"
           $env:HARNESS_HOME = $home_dir
           cargo build -p harness-cli --bins
           if ($LASTEXITCODE) { throw "Could not build the test provider" }
           $agent = (Resolve-Path target\debug\harness-fake-agent.exe).Path
           $providers = @("codex","claude","gemini") | ForEach-Object { @{id=$_; command=$agent} }
-          $providers | ConvertTo-Json | Set-Content "$home_dir\providers.json"
-          target\debug\harness.exe probe codex --providers "$home_dir\providers.json" --out "$home_dir\probe.md"
+          $providers[2].env = @{FAKE_ACP_QUOTA="partial"}
+          $providers | ConvertTo-Json -Depth 4 | Set-Content "$home_dir\providers.json"
+          target\debug\harness.exe probe codex claude gemini --providers "$home_dir\providers.json" --out "$home_dir\probe.md"
           if ($LASTEXITCODE) { throw "Test provider probe failed" }
           git init -q "$home_dir\fixture"
           git -C "$home_dir\fixture" -c user.email=harness@example.invalid -c user.name=Harness commit --allow-empty -m "Initial state"
           if ($LASTEXITCODE) { throw "Fixture setup failed" }
+          git init -q "$home_dir\recovery"
+          git -C "$home_dir\recovery" -c user.email=harness@example.invalid -c user.name=Harness commit --allow-empty -m "Initial state"
+          if ($LASTEXITCODE) { throw "Recovery fixture setup failed" }
           # The server takes a moment to listen; an update check before that fails outright.
           $deadline = (Get-Date).AddSeconds(30)
           do {
@@ -138,7 +142,10 @@ jobs:
               $report = Get-Content -Raw $result -ErrorAction SilentlyContinue
               if ($report -like "passed $phase *") {
                 Write-Output $report
-                if ($phase -eq "after") { Stop-Process -Id $process.Id -ErrorAction SilentlyContinue }
+                if ($phase -ne "before") {
+                  if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+                  if (-not $process.WaitForExit(15000)) { throw "Test process did not exit" }
+                }
                 return
               }
             } until ($report -like "failed *" -or $process.HasExited -or (Get-Date) -gt $deadline)
@@ -155,6 +162,13 @@ jobs:
           Start-Sleep -Seconds 5
           Stop-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:APP)) -ErrorAction SilentlyContinue
           Invoke-HarnessRehearsal after
+          Invoke-HarnessRehearsal interrupt
+          Invoke-HarnessRehearsal reopen
+          $fixture = "$home_dir\recovery"
+          if ((Get-Content -Raw "$fixture\work.txt") -ne "green") { throw "Accepted work missing" }
+          if ((Get-Content -Raw "$fixture\short.html") -ne "<h1>Hi</h1>") { throw "HTML missing" }
+          if ((Test-Path "$fixture\held.txt") -or (Test-Path "$fixture\.agent-os")) { throw "Unexpected work after recovery" }
+          if ((git -C $fixture rev-list --count HEAD) -ne "1") { throw "Unexpected commit" }
           Stop-Process -Id $server.Id
           Write-Output "installed version is now $version"
           if ($version -ne $env:VERSION) { throw "expected $env:VERSION after the update" }

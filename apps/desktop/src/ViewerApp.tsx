@@ -47,7 +47,6 @@ export function ViewerApp({ api, request, close }: Props) {
     <InViewer.Provider value>
       <RenderContext.Provider value={{
         thread, src: api.renderSrc, maxHeight: 1200,
-        log: (id, lines) => void api.renderLog(thread, id, lines).catch((e: unknown) => setError(String(e))),
       }}>
         <MediaContext.Provider value={media}>
           <AnnotationContext.Provider value={viewerAnnotation ? async (file, note) => {

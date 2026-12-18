@@ -312,7 +312,6 @@ pub fn run() {
             threads::run_probe,
             threads::resources,
             threads::stop_process,
-            threads::render_log,
             render::render_source,
             media::review::git_review_view,
             media::review::close_git_review,

@@ -10,7 +10,7 @@ afterEach(cleanup);
 
 function setup(title = "Cart") {
   const send = vi.fn(async (_text: string) => true);
-  render(<RenderContext.Provider value={{ thread: "a", maxHeight: 600, src: id => "http://render.localhost/" + id, log: vi.fn() }}>
+  render(<RenderContext.Provider value={{ thread: "a", maxHeight: 600, src: id => "http://render.localhost/" + id }}>
     <ThreadPreview thread="a" items={[{ type: "render", title, id: "prototype1", at: "", height: 320 }]} send={send} />
   </RenderContext.Provider>);
   return send;

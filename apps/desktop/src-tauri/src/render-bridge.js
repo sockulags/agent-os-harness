@@ -65,14 +65,6 @@
     themeCharts();
     dispatchEvent(new Event("harness-theme"));
   });
-  const report = (message) => post("error", { message: String(message) });
-  const original = console.error.bind(console);
-  console.error = (...args) => {
-    original(...args);
-    report(args.map(String).join(" "));
-  };
-  addEventListener("error", (e) => report(e.message || "Page error"));
-  addEventListener("unhandledrejection", (e) => report(e.reason));
   addEventListener("keydown", (e) => {
     if (e.key === "Escape") post("escape");
   }, true);

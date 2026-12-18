@@ -719,42 +719,6 @@ pub async fn thread_review(
 mod history;
 pub use history::*;
 
-#[tauri::command]
-pub fn render_log(
-    threads: Shared<'_>,
-    window: tauri::WebviewWindow,
-    thread: String,
-    id: String,
-    lines: Vec<String>,
-) -> Result<(), String> {
-    if crate::render::owner(&window, &id)?.as_deref() != Some(&thread) {
-        return Err("page is not in this thread".into());
-    }
-    let lines: Vec<String> = lines
-        .into_iter()
-        .take(10)
-        .map(|line| line.chars().take(512).collect())
-        .collect();
-    if lines.is_empty() {
-        return Ok(());
-    }
-    let event = harness_contracts::ThreadEvent::RenderLog { id, lines };
-    let hub = threads
-        .controls(&thread)
-        .map(|controls| controls.hub.clone());
-    if let Some(hub) = hub {
-        hub.record(event);
-    } else {
-        threads
-            .deps()
-            .store()
-            .open(&thread)
-            .and_then(|mut saved| saved.append(event))
-            .map_err(|error| error.to_string())?;
-    }
-    Ok(())
-}
-
 async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     read_view(threads, id)
 }

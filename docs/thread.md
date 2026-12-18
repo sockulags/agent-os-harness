@@ -273,7 +273,8 @@ also load [the inspection script](../apps/desktop/src-tauri/src/preview-bridge.j
 for the duration of a test. It reports known control roles and their bounds,
 error counts and available HTTP error codes. No page text, input values, URLs,
 headers or console messages are copied by this script. Diagnostic counts are
-optional. A reported control is a visual hint. No source file is inferred.
+optional. Harness no longer forwards raw console output from inline results or
+older thread history to the agent on the next message. A reported control is a visual hint. No source file is inferred.
 
 Use **Snapshot** before adding notes to freeze the current view. In the system
 picker select this Harness window. Keep the whole preview visible. The two
@@ -287,3 +288,34 @@ Changing viewport, reloading or returning to Interact invalidates live notes.
 The inspection script also detects DOM changes during annotation. On other
 pages, including those drawn on canvas, live changes may go undetected. Use a
 snapshot for a precise reference. Opening another target clears the current notes.
+
+## Compare versions and share interactions
+
+* **Window** opens the system picker. Choose one application window. Use the
+  original app to interact. **Inspect** freezes its visible pixels for region
+  comments. Harness follows size changes in the live view. A frozen image
+  keeps its capture size. **Stop sharing** ends access and leaves the frozen
+  image available. If the window closes, pick again to reconnect. The system
+  picker prevents Harness from identifying native controls or source files.
+  Selecting Harness itself can create a mirror effect. Use **Snapshot** for
+  its embedded previews.
+* Choose **Keep** on a snapshot. Change the page or open another thread,
+  capture again and choose **Compare**. Each side shows a frozen view with a
+  thread title and a capture ID. Match viewport sizes before capture. The
+  IDs describe views, not repository commits. Mark either side independently.
+  For a different thread, choose **Use as a reference in this thread** first.
+  Feedback goes to the open thread. Snapshot comments carry no live diagnostics.
+  Switching comparisons can discard unsent comments. Remove images with the
+  trash icon. Up to eight snapshots (32 million pixels in total) stay in
+  memory in this Harness window until removed or the app exits.
+* In **Interact**, choose **Record** to capture up to 12 seconds of video
+  without audio. For an embedded view, choose this Harness window and leave
+  the preview visible. A desktop window uses the already selected stream.
+  **Stop recording** opens review. Check for private details, then discard
+  the clip or send it as a WebM attachment. The receiving agent needs a
+  compatible video tool to interpret it. There is no automatic redaction of
+  visible pixels. For sensitive screens, send only a text note.
+* The webview and system must support single-window sharing. Recording
+  additionally needs a WebM encoder. A lost preview boundary or a resize
+  during recording can require a new take. Entering Compare ends window
+  sharing. Desktop capture does not forward mouse or keyboard events.

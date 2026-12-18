@@ -37,8 +37,6 @@ export function ThreadResults({ api, view, onError, children }: {
     <ResultWindows api={api} thread={thread} tableRows={view.tableRows} onError={onError}>
       <RenderContext.Provider value={{
         thread, maxHeight: view.renderMaxHeight, src: api.renderSrc, source: api.renderSource,
-        log: (id, lines) => void api.renderLog(thread, id, lines).catch((failure: unknown) =>
-          onError(failure instanceof Error ? failure.message : String(failure))),
       }}>
         {children}
       </RenderContext.Provider>

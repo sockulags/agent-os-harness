@@ -166,7 +166,6 @@ pub fn restrict<R: Runtime>(
                 "viewer_content"
                     | "open_viewer"
                     | "theme_override"
-                    | "render_log"
                     | "preview_html"
                     | "reveal_media"
                     | "save_attachment"
