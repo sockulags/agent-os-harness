@@ -115,6 +115,7 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Trust::default(),
+            confirmed_model_name: None,
             done_through: None,
             pinned: false,
             archived: false,

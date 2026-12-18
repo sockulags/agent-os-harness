@@ -12,6 +12,11 @@ on disk. Harness ignores the old selection. A former Explore thread starts a fre
 provider session with **Ask me** and keeps its history. Start a new thread if a
 provider session still remembers instructions from an earlier conversation.
 
+A model change applies to the next turn. You can press Enter immediately.
+If a turn is already running, a follow-up waits for the selected model.
+Harness checks the model before sending. If the provider later reports a
+different model, check the reply before continuing.
+
 ## Use skills when they help
 
 Type `/` in a new or existing conversation. For example, try
@@ -135,6 +140,8 @@ and after session load. Probes run real turns and can consume provider usage.
   or choose Review in thread to inspect a plan or permission request in context.
 - In a thread, choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
+- An answered question shows your answer on the card. **Answer queued for the
+  main agent** means the reply still awaits delivery to the coordinator.
 - Open a waiting worker to see its question. Expand a finished worker to check its model and report.
 - Search the sidebar for a thread, project, model or worker. While workers run,
   **Compare active files** lists potential overlaps and links to the affected threads.

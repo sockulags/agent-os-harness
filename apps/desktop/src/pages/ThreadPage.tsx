@@ -1,3 +1,4 @@
+import { liveModels } from "../threadSelection";
 import { usePause } from "./usePause";
 import { useLaunchDelivery } from "./launchDelivery";
 import { PlanSteps } from "./PlanSteps";
@@ -93,7 +94,6 @@ interface Props {
   /** Spec 70: the providers that can be the main agent, to switch to mid-thread. */
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
-  /** Spec 70: the playbooks `/` offers. */
   playbooks?: PlaybookCommand[];
   /** Spec 70: a new thread with the same project and first message. */
   onRerun?(): void;
@@ -120,8 +120,8 @@ const ChoiceMenus = memo(function ChoiceMenus({
 }) {
   const others = agents.filter((agent) => agent.installed && agent.provider !== meta.provider);
   const current: ThreadChoice = { model: meta.model, thoughtLevel: meta.thoughtLevel, trust: meta.trust };
-  const models = choice?.models ?? [];
-  const modelName = models.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
+  const models = liveModels(meta, choice?.models ?? []);
+  const modelName = meta.confirmedModelName ?? choice?.allModels.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
   return (
     <>
       <DropdownMenu>

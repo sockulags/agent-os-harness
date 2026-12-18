@@ -54,7 +54,7 @@ impl ThreadSession {
         if from == provider {
             // Spec 73: the same provider keeps its session; only the model changes.
             if model.is_some() {
-                store.update_meta(id, |meta| meta.model = model)?;
+                store.update_meta(id, |meta| meta.select_model(model))?;
             }
             return Self::open_leased(deps, id, lease);
         }
@@ -62,6 +62,7 @@ impl ThreadSession {
             meta.provider = provider.to_owned();
             meta.session_id = None;
             meta.model = model;
+            meta.confirmed_model_name = None;
             meta.thought_level = None;
         })?;
         let intro = format!("You take over this thread as its main agent from {from}.");
@@ -273,40 +274,14 @@ impl ThreadSession {
         crate::antigravity::mode(&self.provider, modes.as_ref(), self.mode.as_deref(), false)
             .map_err(SessionError::Gate)?;
         let current = modes.map(|modes| modes.current_mode_id);
-        let (model, thought_level) = {
-            let thread = lock(&self.thread);
-            let meta = thread.meta();
-            // Spec 63: with no level of its own the main agent runs on the provider's reasoning.
-            let level = meta
-                .thought_level
-                .clone()
-                .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
-            (meta.model.clone(), level)
-        };
-        let mut options = options.unwrap_or_default();
-        if let Some(wanted) = model {
-            match crate::workers::confirm_model(&agent, &session, &options, &wanted).await {
-                Ok(Some(updated)) => options = updated,
-                Ok(None) => {}
-                Err(reason) => {
-                    agent.stop().await;
-                    return Err(SessionError::NotPickable {
-                        provider: self.provider.id.clone(),
-                        reason,
-                    });
-                }
-            }
+        if let Err(error) = self
+            .configure_model(&agent, &session, options.unwrap_or_default())
+            .await
+        {
+            agent.stop().await;
+            return Err(error);
         }
-        if thought_level.is_some() {
-            crate::workers::choose_option(
-                &agent,
-                &session,
-                &options,
-                acp::SessionConfigOptionCategory::ThoughtLevel,
-                thought_level.as_deref(),
-            )
-            .await;
-        }
+        self.model_change = None;
         if let Some(mode) = &self.mode
             && (harness_acp::is_antigravity(&self.provider)
                 || current.as_ref().map(|id| id.0.as_ref()) != Some(mode.as_str()))

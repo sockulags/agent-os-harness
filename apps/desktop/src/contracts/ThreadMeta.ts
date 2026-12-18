@@ -22,6 +22,10 @@ sessionId: string | null,
  */
 model: string | null, 
 /**
+ * Name confirmed by the live session for the selected main model.
+ */
+confirmedModelName?: string, 
+/**
  * The thought level the user picked; none keeps the provider's default.
  */
 thoughtLevel: string | null, trust: Trust, 

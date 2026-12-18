@@ -48,3 +48,119 @@ impl ThreadSession {
         });
     }
 }
+
+impl ThreadSession {
+    // A provider can publish a model name under "default" at probe time
+    // and bind that same id to a different model when a session resumes.
+    fn model_target(
+        &self,
+        wanted: &str,
+        options: &[acp::SessionConfigOption],
+    ) -> Result<String, String> {
+        if wanted != "default" {
+            return Ok(wanted.into());
+        }
+        let saved = lock(&self.thread).meta().confirmed_model_name.clone();
+        let Some(picked) = saved.as_deref().or_else(|| {
+            self.deps
+                .probe
+                .as_ref()
+                .and_then(|matrix| {
+                    matrix
+                        .providers
+                        .iter()
+                        .find(|row| row.provider == self.provider.id)
+                })
+                .and_then(|row| row.models.iter().find(|m| m.id == wanted))
+                .map(|m| m.name.as_str())
+        }) else {
+            return Ok(wanted.into());
+        };
+        let (live, _) =
+            crate::workers::select_options(options, acp::SessionConfigOptionCategory::Model);
+        if live.iter().any(|m| m.id == wanted && m.name == picked) {
+            return Ok(wanted.into());
+        }
+        let mut matches = live.iter().filter(|m| m.name == picked);
+        match (matches.next(), matches.next()) {
+            (Some(found), None) => Ok(found.id.clone()),
+            _ => Err(format!(
+                "{picked} is no longer the provider default. Refresh the provider and select a model. No prompt sent."
+            )),
+        }
+    }
+
+    pub(super) async fn configure_model(
+        &self,
+        agent: &AgentConnection,
+        session: &acp::SessionId,
+        mut options: Vec<acp::SessionConfigOption>,
+    ) -> Result<(), SessionError> {
+        let meta = lock(&self.thread).meta().clone();
+        let selection_error = |reason| SessionError::NotPickable {
+            provider: self.provider.id.clone(),
+            reason,
+        };
+        let target = meta
+            .model
+            .as_deref()
+            .map(|id| self.model_target(id, &options))
+            .transpose()
+            .map_err(selection_error)?;
+        if let Some(id) = &target
+            && let Some(updated) = crate::workers::confirm_model(agent, session, &options, id)
+                .await
+                .map_err(selection_error)?
+        {
+            options = updated;
+        }
+        let level = meta
+            .thought_level
+            .clone()
+            .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
+        if level.is_some() {
+            let (_, _, after) = crate::workers::choose_option(
+                agent,
+                session,
+                &options,
+                acp::SessionConfigOptionCategory::ThoughtLevel,
+                level.as_deref(),
+            )
+            .await;
+            if let Some(after) = after {
+                options = after;
+            }
+        }
+        if let Some(ref id) = target {
+            let (live, current) =
+                crate::workers::select_options(&options, acp::SessionConfigOptionCategory::Model);
+            if current.as_ref() != Some(id)
+                || self.model_target(id, &options).map_err(selection_error)? != *id
+            {
+                return Err(selection_error(format!(
+                    "Selected {id}, but the provider reports {}. No prompt sent.",
+                    current.as_deref().unwrap_or("no model")
+                )));
+            }
+            if let Some(selected) = live.into_iter().find(|m| m.id == *id) {
+                lock(&self.thread).confirm_main_model(selected.id, selected.name)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn observe_model(&mut self, options: &[acp::SessionConfigOption]) {
+        let Some(wanted) = lock(&self.thread).meta().model.clone() else {
+            return;
+        };
+        let (_, reported) =
+            crate::workers::select_options(options, acp::SessionConfigOptionCategory::Model);
+        if let Some(actual) = reported {
+            let changed = actual != wanted
+                || self.model_target(&wanted, options).ok().as_ref() != Some(&wanted);
+            self.model_change = changed.then(|| format!(
+                "The provider changed the selected model ({wanted}). It now reports {actual}. Check the reply before continuing."
+            ));
+        }
+    }
+}

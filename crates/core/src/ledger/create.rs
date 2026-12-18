@@ -29,6 +29,7 @@ impl ThreadStore {
             model: choice.model,
             thought_level: choice.thought_level,
             trust: choice.trust,
+            confirmed_model_name: None,
             done_through: None,
             pinned: false,
             archived: false,
