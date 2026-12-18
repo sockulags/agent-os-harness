@@ -21,7 +21,7 @@ export const RenderContext = createContext<RenderActions>({
   log: () => undefined,
 });
 
-function sendTheme(frame: HTMLIFrameElement) {
+export function sendTheme(frame: HTMLIFrameElement) {
   // A sandbox without allow-same-origin has an opaque origin.
   frame.contentWindow?.postMessage({ type: "theme", ...visualTheme(), outfit }, "*");
 }

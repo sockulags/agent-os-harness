@@ -259,3 +259,31 @@ make a message wait. Provider-internal tasks use their provider's limits.
 On Windows, closing the main window during work normally hides it in the tray.
 Restart to update waits for you to finish or stop active work and try again.
 After a forced exit, review interrupted work and waiting messages before sending.
+
+## Try and annotate a page
+
+Open **Preview** at the top of a thread. Choose an HTML attachment or inline page,
+or enter a local HTTP(S) server on localhost or 127.0.0.1. The server must permit
+sandboxed framing. Pick a viewport, use **Fit** to toggle scaling or expand the
+panel. Interact runs the page. Inspect blocks input and lets you click a control
+or drag a rectangle. Edit the numbered notes and send them together.
+
+HTML results include a small inspection script. A local development page can
+also load [the inspection script](../apps/desktop/src-tauri/src/preview-bridge.js)
+for the duration of a test. It reports known control roles and their bounds,
+error counts and available HTTP error codes. No page text, input values, URLs,
+headers or console messages are copied by this script. Diagnostic counts are
+optional. A reported control is a visual hint. No source file is inferred.
+
+Use **Snapshot** before adding notes to freeze the current view. In the system
+picker select this Harness window. Keep the whole preview visible. The two
+temporary coloured bars identify the preview within the window. Only their
+interior is retained. Review each crop and tick **Attach crop** for the ones you
+want to share. Check the content for sensitive information before sending.
+This requires a webview that supports sharing a single window. Visual notes
+without images work without capture permission.
+
+Changing viewport, reloading or returning to Interact invalidates live notes.
+The inspection script also detects DOM changes during annotation. On other
+pages, including those drawn on canvas, live changes may go undetected. Use a
+snapshot for a precise reference. Opening another target clears the current notes.
