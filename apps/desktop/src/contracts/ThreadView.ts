@@ -37,6 +37,10 @@ subagents: Array<SubagentRow>,
  */
 workers: Array<WorkerRow>, run: RunState, turnRunning: boolean, queued: Array<string>, queueRevision: number, 
 /**
+ * This session will deliver the pending messages when the checkout and a slot are free.
+ */
+waitingForCheckout?: boolean, 
+/**
  * Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
  */
 thumbnails: number, inputTokens: number, outputTokens: number, 

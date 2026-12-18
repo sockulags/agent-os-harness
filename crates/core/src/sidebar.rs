@@ -32,7 +32,16 @@ pub fn row(
     } else if running {
         ThreadStatus::Running
     } else {
-        idle_status(entries)
+        let status = idle_status(entries);
+        if matches!(
+            status,
+            ThreadStatus::Idle | ThreadStatus::Stuck | ThreadStatus::Blocked
+        ) && meta.done_through == Some(entries.last().map_or(0, |entry| entry.seq))
+        {
+            ThreadStatus::Done
+        } else {
+            status
+        }
     };
     let last_activity = entries
         .last()
@@ -106,7 +115,7 @@ mod tests {
             model: None,
             thought_level: None,
             trust: Trust::default(),
-            mode: Default::default(),
+            done_through: None,
             pinned: false,
             archived: false,
         }
@@ -294,7 +303,7 @@ mod tests {
 
         entries.push(at(7, T, reply("waiting", "Compact")));
         let done = row(meta("t"), &entries, 0, false, "");
-        assert_eq!((done.status, done.questions), (ThreadStatus::Done, 0));
+        assert_eq!((done.status, done.questions), (ThreadStatus::Idle, 0));
         assert!(done.decisions.is_none());
     }
 
@@ -350,7 +359,7 @@ mod tests {
         ];
         assert_eq!(
             row(meta("t"), &entries, 0, false, "").status,
-            ThreadStatus::Done
+            ThreadStatus::Idle
         );
     }
 
@@ -402,12 +411,12 @@ mod tests {
         ));
         assert_eq!(
             row(meta("t"), &entries, 0, false, "").status,
-            ThreadStatus::Done
+            ThreadStatus::Idle
         );
     }
 
     #[test]
-    fn done_threads_fold_after_the_set_hours() {
+    fn idle_threads_fold_after_the_set_hours() {
         let now = UNIX_EPOCH + std::time::Duration::from_secs(20_796 * 86_400 + 12 * 3600);
         let before = fold_before(now, 24);
         assert_eq!(before, "2026-12-08T12:00:00.000Z");
@@ -425,7 +434,7 @@ mod tests {
                     ),
                     at(
                         2,
-                        T,
+                        time,
                         ThreadEvent::TurnEnded {
                             stop_reason: "end_turn".into(),
                         },

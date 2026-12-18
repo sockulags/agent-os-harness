@@ -12,6 +12,7 @@ function api(overrides: Partial<Api> = {}): Api {
     ...previewApi,
     windowShell: async () => ({ glass: false, customFrame: false }),
     renameThread: async () => undefined,
+    markThread: async () => undefined,
     pinThread: async () => undefined,
     archiveThread: async () => undefined,
     stopThread: async () => undefined,

@@ -73,9 +73,9 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
       <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
         <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
         <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
-          <span className="mr-1">{held ? "Included when you resume" : view.turnRunning ? "Sends when this turn ends" : "Waiting"}</span>
+          <span className="mr-1">{held ? "Included when you resume" : view.waitingForCheckout ? "Queued · Sends when the checkout and a thread slot are free" : view.turnRunning ? "Sends when this turn ends" : "Waiting"}</span>
           {/* Spec 69: steer: stop the turn so this goes now. */}
-          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing || Boolean(items)}>
+          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing || view.waitingForCheckout || Boolean(items)}>
             Send now
           </Button>
           <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" disabled={busy} onClick={() => void unqueue(index, true)}>

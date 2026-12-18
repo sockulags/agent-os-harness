@@ -30,7 +30,7 @@
 //! Steering (`_session/steering`): while a `wait` turn is open, the agent answers
 //! `steered: <text>` and ends that turn; with no open turn it answers `promptRequired`.
 //!
-//! A prompt with a blank line runs only its last block (before an "Attached by Lucas:" list), line by line, in one turn: that is the
+//! A prompt with a blank line runs only its last block (before an "Attached by the user:" list), line by line, in one turn: that is the
 //! message after any session context. A line `wait` there ends the steps and leaves
 //! the turn open until it is cancelled.
 //!
@@ -260,7 +260,7 @@ impl Agent {
             .count();
         let message = text
             .rsplit("\n\n")
-            .find(|block| !block.starts_with("Attached by Lucas:"))
+            .find(|block| !block.starts_with("Attached by the user:"))
             .unwrap_or_default()
             .to_owned();
         let scripts = std::env::var("FAKE_ACP_SCRIPTS")

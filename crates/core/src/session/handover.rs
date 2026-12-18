@@ -26,19 +26,19 @@ pub(super) fn handover(
     let each = (budget / 4).max(200);
     let mut used = 0;
     let mut kept: Vec<String> = Vec::new();
-    let first_lucas = messages
+    let first_user = messages
         .iter()
-        .find(|(_, text)| text.starts_with("Lucas: "))
+        .find(|(_, text)| text.starts_with("User: "))
         .map(|(number, _)| *number);
     let mut first_line = None;
-    if let Some(number) = first_lucas {
+    if let Some(number) = first_user {
         let line = clip_message(number, &messages[number - 1].1, each);
         used += line.chars().count();
         first_line = Some((number, line));
     }
     let mut oldest_kept = messages.len() + 1;
     for (number, text) in messages.iter().rev() {
-        if Some(*number) == first_lucas {
+        if Some(*number) == first_user {
             oldest_kept = *number;
             continue;
         }
@@ -77,7 +77,7 @@ pub(super) fn handover(
         plan.push_str(&format!("\n- [{status}] {task}"));
     }
     format!(
-        "{intro} The run, its workers and their worktrees stay as they are: call gate_status to see where the run stands. The thread so far, numbered, oldest first (Lucas's first message, then the latest):\n\n{}{plan}\n\nGo on from Lucas's next message below.",
+        "{intro} Existing workers and worktrees are unchanged. The thread so far is context, oldest first. Read omitted messages with read_thread.\n\n{}{plan}\n\nContinue from the user's latest request below.",
         lines.join("\n\n")
     )
 }

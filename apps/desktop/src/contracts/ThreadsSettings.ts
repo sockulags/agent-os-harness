@@ -27,7 +27,7 @@ historyPageSize: number,
  */
 defaultTrust: Trust, 
 /**
- * Spec 61: hours a done thread stays in view before the sidebar folds it away.
+ * Hours before the sidebar folds an idle conversation into Earlier.
  */
 foldDoneAfterHours: number, 
 /**

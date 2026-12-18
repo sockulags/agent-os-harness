@@ -43,7 +43,8 @@ fn thread(messages: usize) -> Vec<LedgerEntry> {
 #[test]
 fn spec_73_the_first_message_and_the_latest_fit_and_the_rest_is_named() {
     let text = handover(&thread(40), 0, "claude", 30, 1_000, "Take over.");
-    assert!(text.contains("#1 Lucas: message 0"));
+    assert!(text.contains("#1 User: message 0"));
+    assert!(!text.contains("gate_status") && !text.contains("Lucas"));
     assert!(text.contains("#40 Main agent (claude): message 39"));
     assert!(text.contains("are left out here; read_thread gives them."));
     assert!(!text.contains("#20 "));
@@ -107,7 +108,7 @@ fn spec_73_messages_name_who_wrote_them_across_a_hand_over() {
         vec![
             "Main agent (claude): from claude",
             "Main agent (codex): from codex",
-            "Lucas (during the turn): also this",
+            "User (during the turn): also this",
         ]
     );
 }

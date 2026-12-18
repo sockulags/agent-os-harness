@@ -80,11 +80,11 @@ async fn late_helper_updates_change_the_sidebar_without_another_prompt() {
         )
         .status
     };
-    use harness_contracts::ThreadStatus::{Done, Running};
+    use harness_contracts::ThreadStatus::{Running, Stuck};
     assert_eq!(status(), Running);
     changed.notified().await;
     sender.send(finish("unrelated", "completed")).unwrap();
-    for (id, completion, expected) in [("a", "completed", Running), ("b", "failed", Done)] {
+    for (id, completion, expected) in [("a", "completed", Running), ("b", "failed", Stuck)] {
         sender.send(finish(id, completion)).unwrap();
         tokio::time::timeout(Duration::from_secs(3), changed.notified())
             .await

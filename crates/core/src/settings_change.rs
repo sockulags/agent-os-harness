@@ -462,7 +462,7 @@ mod tests {
     }
 
     #[test]
-    fn the_agent_cannot_loosen_its_own_gate_but_lucas_can() {
+    fn the_agent_cannot_loosen_its_own_gate_but_the_user_can() {
         let home = tempfile::tempdir().unwrap();
         let files = SettingsFiles::new(home.path());
         for key in [
@@ -474,13 +474,13 @@ mod tests {
             let error = files
                 .change(request(key, serde_json::json!([])))
                 .unwrap_err();
-            assert!(error.contains("only Lucas's"), "{key}: {error}");
+            assert!(error.contains("only be changed by the user"), "{error}");
         }
         assert!(files.log().unwrap().is_empty());
 
-        let mut by_lucas = request("gate.confirmPatterns", serde_json::json!(["^npm publish"]));
-        by_lucas.thread = None;
-        files.change(by_lucas).unwrap();
+        let mut by_user = request("gate.confirmPatterns", serde_json::json!(["^npm publish"]));
+        by_user.thread = None;
+        files.change(by_user).unwrap();
         files
             .change(request(
                 "roles.builder.provider",

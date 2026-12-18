@@ -13,6 +13,7 @@ export function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = 
     mainAgents: async () => SAMPLE_CHOICES,
     windowShell: async () => ({ glass: false, customFrame: false }),
     renameThread: async () => undefined,
+    markThread: async () => undefined,
     pinThread: async () => undefined,
     archiveThread: async () => undefined,
     stopThread: async () => undefined,

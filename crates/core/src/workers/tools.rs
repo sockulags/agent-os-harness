@@ -11,7 +11,7 @@ pub(super) struct WorkerTools {
     pub(super) label: String,
 }
 
-const WORKER_LATE_ANSWER: &str = "Lucas has not answered yet. Make the choice you can undo, say in your report which you made and that Lucas has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. His answer goes to the main agent.";
+const WORKER_LATE_ANSWER: &str = "The user has not answered yet. Make the choice you can undo, say in your report which you made and that the user has the question, and go on; for product behavior, a public interface, a new dependency or a system outside this repository, stop and report instead. The answer goes to the main agent.";
 
 impl ToolHandler for WorkerTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {

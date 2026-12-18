@@ -19,12 +19,12 @@ pub fn thread_messages(entries: &[LedgerEntry], agent: &str) -> Vec<(usize, Stri
             continue;
         }
         let text = match (&entry.worker, &entry.event) {
-            (None, ThreadEvent::UserMessage { text, .. }) => format!("Lucas: {}", text.trim()),
+            (None, ThreadEvent::UserMessage { text, .. }) => format!("User: {}", text.trim()),
             (None, ThreadEvent::SideQuestion { worker, text }) => {
                 format!("Side question to {worker} (context only): {}", text.trim())
             }
             (None, ThreadEvent::Steered { text, .. }) => {
-                format!("Lucas (during the turn): {}", text.trim())
+                format!("User (during the turn): {}", text.trim())
             }
             (None, ThreadEvent::AgentMessage { text }) => {
                 format!("Main agent ({agent}): {}", text.trim())

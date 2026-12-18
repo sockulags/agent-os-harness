@@ -2,7 +2,7 @@ use super::*;
 
 fn message(text: &str) -> Queued {
     Queued {
-        night: None,
+        legacy_limits: None,
         text: text.into(),
         attachments: Vec::new(),
     }
@@ -280,7 +280,7 @@ fn first_resume_prompt_carries_worker_reply_messages_and_attachments_in_order() 
         .push(
             "form",
             Queued {
-                night: None,
+                legacy_limits: None,
                 text: "Use this layout.".into(),
                 attachments: vec![file.clone()],
             },
@@ -320,39 +320,6 @@ fn switching_threads_preserves_paused_messages_without_crossing_projects() {
 }
 
 #[tokio::test]
-async fn expired_assignment_stays_queued_and_does_not_roll_over_to_tomorrow() {
-    let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("night", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
-    let controls = threads.activate(&id).await.unwrap();
-    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
-    threads.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
-        let _ = sent.send(());
-    }));
-    let night = super::super::night::Night {
-        reserve: 0,
-        stop: Some(chrono::Local::now() - chrono::Duration::minutes(1)),
-    };
-    threads
-        .run_turn_with(controls.clone(), "unsent".into(), vec![], Some(night))
-        .unwrap();
-    done.recv().await.unwrap();
-    assert!(controls.hub.on_hold());
-    assert!(!controls.busy());
-    assert!(!controls.running.load(Ordering::SeqCst));
-    assert_eq!(threads.queued.texts(&id).unwrap(), ["unsent"]);
-    assert_eq!(
-        deps.store().run_state(&id).unwrap().unwrap().user_paused,
-        Some(true)
-    );
-}
-
-#[tokio::test]
 async fn another_owner_rejects_activation_before_scheduling() {
     let (_home, deps, threads) = test_threads().await;
     let id = deps
@@ -370,41 +337,29 @@ async fn another_owner_rejects_activation_before_scheduling() {
 }
 
 #[tokio::test]
-async fn restart_claims_an_unsent_assignment_once_and_honours_the_original_cutoff() {
+async fn retired_limits_never_autoresume_or_discard_waiting_messages() {
     let (_home, deps, threads) = test_threads().await;
-    let mut thread = deps.store().create("night", "fake", None).unwrap();
-    let id = thread.meta().id.clone();
-    thread
-        .append(harness_contracts::ThreadEvent::TurnEnded {
-            stop_reason: "end_turn".into(),
-        })
-        .unwrap();
-    let mut task = message("do not replay yesterday");
-    task.night = Some(harness_contracts::WaitingNight {
-        reserve: 0,
-        stop: Some(1),
-    });
-    threads.queued.push(&id, task).unwrap();
-    drop(thread);
-    drop(threads);
-    let next = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
-    let (sent, mut done) = tokio::sync::mpsc::unbounded_channel();
-    next.deps.lock().unwrap().notify = Some(Arc::new(move |_| {
-        let _ = sent.send(());
-    }));
-    assert!(next.recover_one(&id).await.unwrap());
-    done.recv().await.unwrap();
-    assert!(next.controls(&id).unwrap().hub.on_hold());
-    assert_eq!(next.queued.texts(&id).unwrap(), ["do not replay yesterday"]);
-    assert_eq!(deps.store().entries(&id).unwrap().len(), 1);
-    drop(next);
-    let reopened = Threads::new(deps.clone(), deps.providers.clone(), Default::default());
-    assert!(reopened.recover_one(&id).await.is_err());
-    assert!(reopened.controls(&id).is_none());
-    assert_eq!(
-        reopened.queued.texts(&id).unwrap(),
-        ["do not replay yesterday"]
-    );
+    let id = deps
+        .store()
+        .create("old", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let file = deps.home.join("threads").join(&id).join("waiting.json");
+    std::fs::write(&file, br#"{"pending":[{"night":{"reserve":25,"stop":1},"text":"saved","attachments":[]}],"claimed":[]}"#).unwrap();
+    let q = &threads.queued;
+    q.push(&id, message("new")).unwrap();
+    assert!(q.claim_pending(&id).is_err());
+    assert!(q.start_steering(&id, None).is_err());
+    assert!(q.resume(&id, "").is_err());
+    let controls = threads.activate(&id).await.unwrap();
+    assert!(q.next_batch(&controls).unwrap().is_empty());
+    let (texts, revision) = q.snapshot(&id).unwrap();
+    assert_eq!(texts, ["saved", "new"]);
+    let old = q.remove(&id, 0, revision).unwrap().unwrap();
+    assert_eq!(old.legacy_limits.unwrap().reserve, 25);
+    assert_eq!(q.claim_pending(&id).unwrap(), [message("new")]);
 }
 
 #[tokio::test]
@@ -423,19 +378,14 @@ async fn two_windows_cannot_claim_the_same_saved_message() {
         kind: MediaKind::Image,
         bytes: 5,
     });
-    row.night = Some(harness_contracts::WaitingNight {
-        reserve: 0,
-        stop: None,
-    });
     threads.queued.push(&id, row.clone()).unwrap();
-    assert!(!threads.recover_one(&id).await.unwrap());
     assert!(threads.queued.check_idle(&id).is_err());
     assert_eq!(threads.queued.texts(&id).unwrap(), ["keep the attachment"]);
     let a = Queues::new(&deps.home);
     let b = Queues::new(&deps.home);
     let mut results = std::thread::scope(|scope| {
-        let first = scope.spawn(|| a.claim_night(&id).unwrap());
-        let second = b.claim_night(&id).unwrap();
+        let first = scope.spawn(|| a.claim_pending(&id).unwrap());
+        let second = b.claim_pending(&id).unwrap();
         [first.join().unwrap(), second].concat()
     });
     assert_eq!(results.pop(), Some(row));
@@ -477,7 +427,6 @@ async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay()
     let view = open_view(&next, id.clone()).await.unwrap();
     assert_eq!(view.uncertain, Some(vec![row.clone()]));
     assert!(next.queued.claim_pending(&id).unwrap().is_empty());
-    assert!(!next.recover_one(&id).await.unwrap());
     next.queued.acknowledge(&id, &[row]).unwrap();
     assert!(next.queued.uncertain(&id).unwrap().is_none());
 }

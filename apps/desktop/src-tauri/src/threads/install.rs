@@ -6,9 +6,9 @@ pub fn install(app: &tauri::App, settings: Settings) {
     match tauri::async_runtime::block_on(Threads::start(handle, settings)) {
         Ok(threads) => {
             threads.watch_idle();
+            threads.watch_checkout();
             threads.watch_clock(app.handle().clone());
-            app.manage(threads.clone());
-            tauri::async_runtime::spawn(threads.recover_waiting());
+            app.manage(threads);
         }
         Err(error) => eprintln!("threads are unavailable: {error}"),
     }
@@ -17,6 +17,6 @@ pub fn install(app: &tauri::App, settings: Settings) {
 #[cfg(windows)]
 impl Threads {
     pub(crate) fn has_work(&self) -> bool {
-        self.all().iter().any(|controls| controls.active())
+        self.deferred.any() || self.all().iter().any(|controls| controls.active())
     }
 }

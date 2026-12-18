@@ -40,7 +40,11 @@ impl Queues {
     }
 
     // One writer across windows. Publish a complete replacement before returning a batch.
-    fn change<T>(&self, id: &str, edit: impl FnOnce(&mut WaitingInbox) -> T) -> Result<T, String> {
+    pub(super) fn change<T>(
+        &self,
+        id: &str,
+        edit: impl FnOnce(&mut WaitingInbox) -> T,
+    ) -> Result<T, String> {
         let _access = self
             .access
             .lock()
@@ -72,8 +76,12 @@ impl Queues {
         Ok(result)
     }
 
-    pub(super) fn last_submission(&self, id: &str) -> Option<String> {
-        self.load(id).ok()?.last_submitted_at
+    pub(super) fn summary(&self, id: &str) -> (Option<String>, bool) {
+        let Ok(q) = self.load(id) else {
+            return (None, true);
+        };
+        let pending = !q.claimed.is_empty() || !q.pending.is_empty() || !q.steering.is_empty();
+        (q.last_submitted_at, pending)
     }
 
     pub(super) fn start_prompt(&self, id: &str, message: Queued) -> Result<Vec<Queued>, String> {
@@ -94,8 +102,9 @@ impl Queues {
         new: Option<Queued>,
     ) -> Result<Vec<Queued>, String> {
         self.change(id, |q| {
+            Self::check_limits(q)?;
             if !q.steering.is_empty() || (new.is_some() && !q.pending.is_empty()) {
-                return Vec::new();
+                return Ok(Vec::new());
             }
             q.steering = match new {
                 Some(row) => {
@@ -104,8 +113,8 @@ impl Queues {
                 }
                 None => std::mem::take(&mut q.pending),
             };
-            q.steering.clone()
-        })
+            Ok(q.steering.clone())
+        })?
     }
 
     pub(super) fn finish_steering(
@@ -128,14 +137,14 @@ impl Queues {
         Ok(())
     }
 
-    pub(super) fn has_night(&self, id: &str) -> Result<bool, String> {
-        let q = self.load(id)?;
-        Ok(q.claimed.is_empty()
-            && q.steering.is_empty()
-            && q.pending.first().is_some_and(|item| item.night.is_some()))
+    pub(super) fn check_limits(q: &WaitingInbox) -> Result<(), String> {
+        if q.pending.iter().any(|m| m.legacy_limits.is_some()) {
+            return Err("This queue has an old assignment with retired limits. Take it back and review it before sending again.".into());
+        }
+        Ok(())
     }
 
-    fn claim(q: &mut WaitingInbox) -> Vec<Queued> {
+    pub(super) fn claim(q: &mut WaitingInbox) -> Vec<Queued> {
         if !q.claimed.is_empty() || !q.steering.is_empty() {
             return Vec::new();
         }
@@ -143,18 +152,11 @@ impl Queues {
         q.claimed.clone()
     }
 
-    pub(super) fn claim_night(&self, id: &str) -> Result<Vec<Queued>, String> {
-        self.change(id, |q| {
-            if q.pending.first().is_some_and(|row| row.night.is_some()) {
-                Self::claim(q)
-            } else {
-                Vec::new()
-            }
-        })
-    }
-
     pub(super) fn claim_pending(&self, id: &str) -> Result<Vec<Queued>, String> {
-        self.change(id, Self::claim)
+        self.change(id, |q| {
+            Self::check_limits(q)?;
+            Ok(Self::claim(q))
+        })?
     }
 
     pub(super) fn acknowledge(&self, id: &str, batch: &[Queued]) -> Result<(), String> {
@@ -192,6 +194,7 @@ impl Queues {
             if controls.hub.on_hold()
                 || controls.stopped.load(Ordering::SeqCst)
                 || q.pending.is_empty()
+                || Self::check_limits(q).is_err()
                 || !q.claimed.is_empty()
                 || !q.steering.is_empty()
             {
@@ -257,11 +260,9 @@ impl Queues {
             if !q.claimed.is_empty() || !q.steering.is_empty() {
                 return Err("Review the unconfirmed delivery first.".into());
             }
-            for policy in q.pending.iter_mut().filter_map(|m| m.night.as_mut()) {
-                policy.stop = None;
-            }
+            Self::check_limits(q)?;
             let message = |text: &str| Queued {
-                night: None,
+                legacy_limits: None,
                 text: text.into(),
                 attachments: Vec::new(),
             };
@@ -337,7 +338,7 @@ impl Threads {
         if waiting.is_empty() {
             return Ok(());
         }
-        self.schedule(controls, Some(waiting), None);
+        self.schedule(controls, waiting);
         Ok(())
     }
 }
@@ -350,16 +351,17 @@ pub async fn send_message(
     attachments: Option<Vec<MediaFile>>,
     other: Option<bool>,
 ) -> Result<(), String> {
-    let night = night::request(&message)?;
     let admission = threads.admission.lock().await;
     threads.check_hold(&id)?;
     let attachments = attachments.unwrap_or_default();
-    threads.admit_existing(&id)?;
+    if threads.defer_if_busy(&id, &message, &attachments)? {
+        return Ok(());
+    }
     let controls = threads.activate(&id).await?;
     if !controls.busy() {
         threads.queued.check_idle(&id)?;
     }
-    if night.is_none() && attachments.is_empty() {
+    if attachments.is_empty() {
         controls.workers.set_aside(&message);
         if controls.active()
             && !other.unwrap_or(false)
@@ -381,15 +383,14 @@ pub async fn send_message(
         }
     }
     if controls.busy() {
-        let policy = controls.waiting_policy(night.as_ref());
         let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
             != other.unwrap_or(false);
         let row = Queued {
-            night: policy,
+            legacy_limits: None,
             text: message,
             attachments,
         };
-        let batch = if steer && night.is_none() {
+        let batch = if steer {
             threads.queued.start_steering(&id, Some(row.clone()))?
         } else {
             Vec::new()
@@ -413,5 +414,5 @@ pub async fn send_message(
         }
         return Ok(());
     }
-    threads.run_turn_with(controls, message, attachments, night)
+    threads.run_turn_with(controls, message, attachments)
 }

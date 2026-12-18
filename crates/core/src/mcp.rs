@@ -355,7 +355,7 @@ pub fn tools() -> Value {
         },
         {
             "name": "ask_user",
-            "description": "Ask Lucas a question on a card in the thread. Put each choice in `options` as a short label, not in the question text: the card shows them as buttons. Without options he types an answer. If he has not answered within a short while you are told so: end your turn then, and his answer arrives as his next message.",
+            "description": "Ask a question in the thread. Provide short button labels in options, or omit them for free text. If the card stays unanswered, wait for the user's next message.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -375,7 +375,7 @@ pub fn thread_tools() -> Value {
     let more = json!([
         {
             "name": "propose_plan",
-            "description": "Show Lucas your plan on a card before the work starts, and wait for his answer. The steps also become your task list. At trust Ask me (and unless gate.planFirst is off) only readers can be delegated before he approves; at Auto and Full the plan is welcome but not required. \"Run it\" approves; rejection or dismissal means hold. Revise only when Lucas requests changes.",
+            "description": "Offer a plan for approval. Its steps become the task list. A rejection or dismissal leaves dependent work on hold.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -394,9 +394,9 @@ pub fn thread_tools() -> Value {
                     "role": {"type": "string", "enum": ["reader", "builder", "verifier", "reviewer", "judge"]},
                     "provider": {"type": "string", "description": "Optional provider ID for this task only. The project allowlist and thread overrides still apply. Omit for automatic routing."},
                     "brief": {"type": "string", "description": "The whole task: files, target shape, the check that decides done."},
-                    "title": {"type": "string", "description": "What the worker does, in a few plain words Lucas understands without the code, such as \"Fix the form and add a test\" or \"Review the fix\". Shown in the thread."},
+                    "title": {"type": "string", "description": "Short task title, such as \"Fix the form and add a test\" or \"Review the fix\". Shown in the thread."},
                     "group": {"type": "string", "description": "The issue or plan unit this task belongs to, such as \"#43 Address picker in checkout\". Tasks with the same group show together; leave it out for a single task."},
-                    "model": {"type": "string", "description": "A model for this worker, over the role's setting. Only the models Lucas keeps for the role's provider are allowed; leave it out to use the role's."},
+                    "model": {"type": "string", "description": "Optional model from the provider's allowed list."},
                 },
                 "required": ["role", "brief"],
             },
@@ -439,15 +439,15 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "read_preferences",
-            "description": "Lucas's preferences in his own words (preferences.md): how he wants work split between roles, providers and models.",
+            "description": "Read user preferences from preferences.md.",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
             "name": "write_preferences",
-            "description": "Replace Lucas's preferences with a new text, only when he asks you to help write or change them. Show him the text in your reply; he can edit it under Settings → Preferences.",
+            "description": "Update preferences only at the user's request. Show the saved text in your reply.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"text": {"type": "string", "description": "The whole new text, in Lucas's words and plain language."}},
+                "properties": {"text": {"type": "string", "description": "Full replacement text."}},
                 "required": ["text"],
             },
         },
@@ -469,7 +469,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "show_media",
-            "description": "Show Lucas images, videos, folders of images or files in the thread, under your message: screenshots you took, renders, charts, logs. He sees them inline at once; a link or a file:// URL alone does not show them. Use it whenever you made or found something he should look at.",
+            "description": "Display images, videos, files or folders of images inline in the conversation.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"paths": {"type": "array", "items": {"type": "string"}, "description": "Absolute paths, or paths relative to the project."}},
@@ -478,7 +478,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "set_title",
-            "description": "Name this thread in Lucas's sidebar: a few plain words for the goal, verb first, such as \"Fix lost postcode in the address form\". Call it once you understand the work, and again only if the goal changes.",
+            "description": "Give this thread a short title describing the goal. Update it only when the goal changes.",
             "inputSchema": {
                 "type": "object",
                 "properties": {"title": {"type": "string", "description": "Three to seven words, sentence case, no ids or paths."}},
@@ -487,7 +487,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "read_thread",
-            "description": "Read this thread's earlier messages in full: Lucas's, the main agent's and finished workers' reports, numbered from 1 as in the thread you were handed. Use it when a message you need was left out or cut.",
+            "description": "Read earlier messages and finished worker reports by number, including text omitted during handover.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -503,7 +503,7 @@ pub fn thread_tools() -> Value {
         },
         {
             "name": "change_setting",
-            "description": "Change one Harness setting. Harness checks the value, writes it, logs it with your reason, and Lucas can undo it from the thread. The thread uses it from its next turn; new workers from their next delegate. Provider connections and the keys in settings.lockedKeys cannot be changed.",
+            "description": "Change an unlocked Harness setting and explain why. The user can undo it. Applies from the next turn or delegation.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

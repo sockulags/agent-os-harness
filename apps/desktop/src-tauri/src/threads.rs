@@ -37,7 +37,6 @@ struct Controls {
     directory: PathBuf,
     inbox: Arc<Queues>,
     pause: Box<dyn Fn() -> Result<(), session::SessionError> + Send + Sync>,
-    night: Mutex<Option<harness_contracts::WaitingNight>>,
     scheduled: AtomicBool,
     stopped: AtomicBool,
     id: String,
@@ -58,12 +57,15 @@ use harness_contracts::WaitingMessage as Queued;
 use inbox::Queues;
 
 mod choices;
+mod deferred;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RowKey {
     length: u64,
     running: bool,
     plan_revision: u64,
+    idle: Option<ThreadStatus>,
+    done_through: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -171,6 +173,7 @@ pub struct Threads {
     draft_checkout: Mutex<start::DraftCheckout>,
     /// A paused thread keeps its own messages when another thread is opened.
     queued: Arc<Queues>,
+    deferred: deferred::Deferred,
     /// Keeps the last sample, so CPU shares are measured between two of them (spec 56).
     sampler: Mutex<harness_acp::Sampler>,
     history: Mutex<harness_core::history::HistoryCache>,
@@ -206,6 +209,12 @@ impl Threads {
         let notify: session::Notify = Arc::new(move |id: &str| {
             let _ = app.emit(CHANGED, id.to_owned());
             notice(&app, id);
+            if let Some(threads) = app.try_state::<Arc<Threads>>()
+                && threads.deferred.any()
+                && !threads.running(id)
+            {
+                threads.deferred.wake();
+            }
             #[cfg(windows)]
             crate::background::schedule(&app);
         });
@@ -269,6 +278,7 @@ impl Threads {
             probing: tokio::sync::Mutex::new(()),
             catalog: Mutex::new(ProviderCatalog { targets, versions }),
             queued: Arc::new(Queues::new(&deps.home)),
+            deferred: Default::default(),
             deps: Mutex::new(deps),
             sessions: Mutex::default(),
             admission: Default::default(),
@@ -319,20 +329,6 @@ impl Threads {
         Ok(())
     }
 
-    fn sidebar_revision(
-        &self,
-        store: &harness_core::ledger::ThreadStore,
-        id: &str,
-    ) -> Result<u64, String> {
-        if let Some(controls) = self.controls(id) {
-            return Ok(controls.hub.plan_revision());
-        }
-        store
-            .run_state(id)
-            .map(|state| state.map_or(0, |run| run.plan_revision))
-            .map_err(|error| error.to_string())
-    }
-
     fn running(&self, id: &str) -> bool {
         self.controls(id).is_some_and(|c| c.active())
     }
@@ -341,8 +337,7 @@ impl Threads {
         let controls = Arc::new(Controls {
             directory: session.directory().to_owned(),
             inbox: Arc::clone(&self.queued),
-            pause: Box::new(session.deadline_pause()),
-            night: Mutex::default(),
+            pause: Box::new(session.pause_handle()),
             scheduled: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             id: session.id(),
@@ -480,7 +475,7 @@ pub async fn list_threads(
     .map_err(|error| error.to_string())?
 }
 
-mod rows;
+pub(crate) mod rows;
 use rows::thread_rows;
 
 fn change_meta(
@@ -519,6 +514,7 @@ pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     if threads.running(&id) {
         return Err("stop the thread before you archive it".into());
     }
+    threads.queued.check_idle(&id)?;
     change_meta(&threads, &id, |meta| meta.archived = true)?;
     release_copy(&threads, &id);
     Ok(())
@@ -764,6 +760,12 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
 }
 
 fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
+    let mut view = snapshot_view(threads, id)?;
+    view.waiting_for_checkout = threads.deferred.contains(&view.meta.id).then_some(true);
+    Ok(view)
+}
+
+fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     if let Some(controls) = threads.controls(&id) {
         let running = controls.busy();
         let queued = threads.queued.snapshot(&id)?;
@@ -826,10 +828,6 @@ pub async fn change_choice(
     choice: ThreadChoice,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    if choice.mode.is_some() {
-        threads.check_session_change(&id)?;
-        threads.queued.check_idle(&id)?;
-    }
     let Some(controls) = threads.controls(&id) else {
         return session::change_stored_choice(&threads.deps(), &id, choice)
             .map_err(|error| error.to_string());
@@ -872,8 +870,7 @@ pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {
         .iter()
         .flat_map(|queued| queued.attachments.clone())
         .collect();
-    let injected = !waiting.iter().any(|m| m.night.is_some())
-        && controls.steerer.steer_batch(message, attachments).await?;
+    let injected = controls.steerer.steer_batch(message, attachments).await?;
     threads.queued.finish_steering(&id, &waiting, injected)?;
     let _admission = threads.admission.lock().await;
     if controls.busy() {
@@ -898,6 +895,7 @@ pub fn unqueue_message(
     revision: u32,
 ) -> Result<Option<Queued>, String> {
     let taken = threads.queued.remove(&id, index, revision);
+    threads.deferred.wake();
     if let Some(notify) = &threads.deps().notify {
         notify(&id);
     }
@@ -916,29 +914,6 @@ pub fn message_worker(
         Some(controls) => controls.workers.message(&worker, &text),
         _ => Err("the thread is not open, so it has no running workers".into()),
     }
-}
-
-#[tauri::command]
-pub async fn start_review(threads: Shared<'_>, id: String) -> Result<(), String> {
-    let _admission = threads.admission.lock().await;
-    threads.check_hold(&id)?;
-    if threads.running(&id) {
-        return Err("Wait for this thread to finish its current work.".into());
-    }
-    threads.admit_existing(&id)?;
-    let controls = threads.activate(&id).await?;
-    threads.queued.check_idle(&id)?;
-    let mut session = controls
-        .session
-        .try_lock()
-        .map_err(|_| "The thread is busy.")?;
-    session.as_mut().ok_or("Thread changed.")?.start_review()?;
-    drop(session);
-    threads.schedule(controls, None, None);
-    if let Some(notify) = threads.deps().notify {
-        notify(&id);
-    }
-    Ok(())
 }
 
 /// Spec 71: runs a worker's task again, on another model or the role's.
@@ -1085,18 +1060,16 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         model: meta.model,
         thought_level: meta.thought_level,
         trust: meta.trust,
-        mode: Some(meta.mode),
     };
     let project = meta.project.map(PathBuf::from);
     let project = threads.admit(None, project)?;
-    let night = night::request(&message)?;
     let mut session =
         ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
             .map_err(|error| error.to_string())?;
     let new_id = session.id();
     session.own_thread().map_err(|error| error.to_string())?;
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments, night)?;
+    threads.run_turn_with(controls, message, attachments)?;
     Ok(new_id)
 }
 
@@ -1179,7 +1152,7 @@ async fn answer_card_in(
         threads.queued.push(
             &id,
             Queued {
-                night: controls.waiting_policy(None),
+                legacy_limits: None,
                 text: message,
                 attachments: Vec::new(),
             },
@@ -1288,9 +1261,9 @@ use notices::Notice;
 use notices::{notice, stalled_notice};
 
 mod install;
-mod night;
 #[cfg(any(windows, test))]
 mod toast;
+mod turns;
 pub use install::install;
 
 #[cfg(test)]

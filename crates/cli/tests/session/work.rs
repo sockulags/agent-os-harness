@@ -104,7 +104,7 @@ async fn compaction_invokes_work_once_before_the_recorded_conversation() {
         assert!(!text.contains("The beta's work skill."));
     }
     let next = sent.iter().find(|s| s.ends_with("say continue\n")).unwrap();
-    assert!(next.contains("#1 Lucas: say previous"));
+    assert!(next.contains("#1 User: say previous"));
     fresh.close().await;
 }
 

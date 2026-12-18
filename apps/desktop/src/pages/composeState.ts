@@ -1,4 +1,3 @@
-import type { ThreadMode } from "../contracts/ThreadMode";
 import type { Trust } from "../contracts/Trust";
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -7,7 +6,6 @@ import { read, write } from "./localDraft";
 
 type NewDraft = {
   trust: Trust;
-  mode?: ThreadMode;
   project: FolderEntry | null;
   message: string;
   provider: string | null;
@@ -25,14 +23,14 @@ function isFile(value: MediaFile) {
 
 export function recoverNew(): NewDraft | null {
   try {
-    const data: NewDraft = JSON.parse(read(newKey));
+    const { mode, ...data }: NewDraft & { mode?: unknown } = JSON.parse(read(newKey));
     const { project, message, provider, models, files } = data;
     if (typeof message !== "string" || !nullable(provider) || !models ||
       !Object.values(models).every(value => typeof value === "string") ||
       !Array.isArray(files) || !files.every(isFile)) return null;
     if (project !== null && (typeof project.name !== "string" || typeof project.path !== "string" ||
       typeof project.repo !== "boolean" || !nullable(project.branch))) return null;
-    if (data.mode !== undefined && data.mode !== "work" && data.mode !== "explore") return null;
+    if (mode !== undefined && mode !== "work") data.trust = "ask";
     if (!["standard", "ask", "full"].includes(data.trust)) data.trust = "ask";
     return data;
   } catch {

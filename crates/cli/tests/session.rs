@@ -383,7 +383,7 @@ async fn spec_75_show_media_puts_the_files_in_the_thread_on_their_own() {
         })
         .unwrap();
     assert!(
-        result.contains("Lucas sees 1") && result.contains("gone.png"),
+        result.contains("The user sees 1") && result.contains("gone.png"),
         "{result}"
     );
     let view = harness_core::session::stored_view(&deps, &session.id()).unwrap();
@@ -474,7 +474,6 @@ async fn spec_46_the_picked_model_and_thought_level_are_set_on_start_and_after_a
         Some(world.project.clone()),
         "which model\nwhich effort",
         ThreadChoice {
-            mode: None,
             model: Some("strong".into()),
             thought_level: Some("high".into()),
             trust: Trust::Full,
@@ -528,7 +527,6 @@ async fn spec_58_a_choice_made_in_the_thread_holds_from_the_next_turn() {
     .unwrap();
     let id = session.id();
     let picked = ThreadChoice {
-        mode: None,
         model: Some("strong".into()),
         thought_level: Some("high".into()),
         trust: Trust::Ask,
@@ -1006,7 +1004,7 @@ async fn spec_73_another_provider_and_model_take_over_and_read_the_thread() {
     assert!(!sent.contains("Retired value A1"));
     let read = said.last().unwrap();
     assert!(read.contains("Messages #1 to #2 of"), "{read}");
-    assert!(read.contains("#1 Lucas: say first"), "{read}");
+    assert!(read.contains("#1 User: say first"), "{read}");
     assert!(read.contains("#2 Main agent (fake): first"), "{read}");
     session.close().await;
 }

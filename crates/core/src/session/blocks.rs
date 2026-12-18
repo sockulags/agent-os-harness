@@ -9,7 +9,7 @@ pub(super) fn prompt_blocks(
 ) -> Vec<acp::ContentBlock> {
     let mut text = text.to_owned();
     if !attachments.is_empty() {
-        text.push_str("\n\nAttached by Lucas:");
+        text.push_str("\n\nAttached by the user:");
         for file in attachments {
             text.push_str(&format!("\n- {}", file.path));
         }

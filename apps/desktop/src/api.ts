@@ -57,6 +57,7 @@ export interface Api {
   /** Spec 61: the sidebar's rows, in order, with each thread's status. */
   listThreads(changed?: string[]): Promise<ThreadRow[]>;
   renameThread(id: string, title: string): Promise<void>;
+  markThread(id: string, done: boolean, activity: string): Promise<void>;
   pinThread(id: string, pinned: boolean): Promise<void>;
   archiveThread(id: string): Promise<void>;
   /** Stops a thread's turn, its workers and its agent. */
@@ -129,7 +130,6 @@ export interface Api {
   /** Spec 71: Lucas's words for one worker. */
   messageWorker(id: string, worker: string, text: string): Promise<void>;
   /** Spec 71: runs a worker's task again, on another model or the role's. */
-  startReview?(id: string): Promise<void>;
   restartWorker(id: string, worker: string, model: string | null): Promise<void>;
   /** Spec 71: the main agent goes on in a fresh session. */
   compactThread(id: string): Promise<void>;
@@ -193,6 +193,7 @@ export const tauriApi: Api = {
   windowShell: () => call<WindowShell>("window_shell"),
   listThreads: changed => call<ThreadRow[]>("list_threads", { changed: changed ?? null }),
   renameThread: (id, title) => call<void>("rename_thread", { id, title }),
+  markThread: (id, done, activity) => call<void>("mark_thread", { id, done, activity }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
   archiveThread: (id) => call<void>("archive_thread", { id }),
   stopThread: (id) => call<void>("stop_thread", { id }),
@@ -260,7 +261,6 @@ export const tauriApi: Api = {
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),
-  startReview: (id) => call<void>("start_review", { id }),
   restartWorker: (id, worker, model) => call<void>("restart_worker", { id, worker, model }),
   compactThread: (id) => call<void>("compact_thread", { id }),
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),

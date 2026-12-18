@@ -153,14 +153,20 @@ fn new_id(created_at: &str) -> String {
 fn read_meta(dir: &Path) -> Result<ThreadMeta, LedgerError> {
     let path = dir.join(META);
     let text = std::fs::read_to_string(&path).map_err(io(&path))?;
-    let mut meta: ThreadMeta =
+    // Never reuse an old read-only session as a write-enabled chat.
+    #[derive(serde::Deserialize)]
+    struct Stored {
+        mode: Option<String>,
+        #[serde(flatten)]
+        meta: ThreadMeta,
+    }
+    let Stored { mode, mut meta } =
         serde_json::from_str(&text).map_err(|error| LedgerError::Corrupt {
             path,
             line: 1,
             message: error.to_string(),
         })?;
-    if meta.mode == harness_contracts::ThreadMode::Explore {
-        meta.mode = harness_contracts::ThreadMode::Work;
+    if mode.as_deref().is_some_and(|m| m != "work") {
         meta.session_id = None;
         meta.trust = harness_contracts::Trust::Ask;
     }
@@ -236,12 +242,6 @@ impl Thread {
             meta.model = choice.model;
             meta.thought_level = choice.thought_level;
             meta.trust = choice.trust;
-            if let Some(mode) = choice.mode
-                && mode != meta.mode
-            {
-                meta.mode = mode;
-                meta.session_id = None;
-            }
         })
     }
 

@@ -30,7 +30,7 @@ pub(super) fn worker_prompt(
     }
     // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
     let asking = if asks {
-        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only Lucas can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
+        "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only the user can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
     } else {
         ""
     };

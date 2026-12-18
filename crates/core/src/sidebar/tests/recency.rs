@@ -50,7 +50,10 @@ fn only_main_messages_and_steering_advance_the_order() {
     );
     let older = lead(&entries);
     assert_eq!(older.last_activity, last);
-    assert!(older.older);
+    assert!(
+        !older.older,
+        "a fresh result stays visible without reordering"
+    );
     assert_eq!(sorted(vec![older, other.clone()])[0].meta.id, "a");
     entries.push(at(
         6,

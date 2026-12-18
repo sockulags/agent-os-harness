@@ -188,7 +188,7 @@ impl Checks {
         let Some(command) = settings.commands.get(name).cloned() else {
             let known: Vec<&str> = settings.commands.keys().map(String::as_str).collect();
             return ToolOutcome::refused(if known.is_empty() {
-                "no checks are set. Lucas names them in the project's .harness/settings.json under checks.commands.".to_owned()
+                "no checks are set. The user names them in the project's .harness/settings.json under checks.commands.".to_owned()
             } else {
                 format!(
                     "no check named `{name}`; the checks are {}",

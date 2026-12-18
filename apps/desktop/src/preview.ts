@@ -47,9 +47,12 @@ export const previewApi: Api = {
     if (query.has("empty")) return [];
     if (!query.has("visual")) return previewRows;
     const { meta } = visualThread(query.get("thread") ?? "lookup");
-    return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "done" } : row);
+    return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "idle" } : row);
   },
   renameThread: async () => undefined,
+  markThread: async (id, done) => {
+    previewRows = previewRows.map(row => row.meta.id === id ? { ...row, status: done ? "done" : "idle" } : row);
+  },
   pinThread: async () => undefined,
   archiveThread: async () => undefined,
   stopThread: async () => undefined,

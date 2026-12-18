@@ -87,7 +87,7 @@ const INTERRUPTS: [&str; 2] = ["pause-safely", "session-pickup"];
 
 const HOW_TO_BEGIN: &str = "Read the playbook with read_playbook. Call begin_stage with journey, stage, run (a short name) and check (the observable outcome). Add baseline, a path under the run's evidence folder, for a stage that needs one.";
 const ORCHESTRATE_ONLY: &str = "You orchestrate in this thread (gate.orchestrateOnly): changes to the code go to a builder through delegate, with a brief that names the files and the check that decides done. Evidence and plans you may write yourself.";
-const LATE_ANSWER: &str = "Lucas has not answered yet; the card stays open in the thread. End your turn now without guessing: his answer arrives as his next message.";
+const LATE_ANSWER: &str = "The user has not answered yet; the card stays open in the thread. End your turn now without guessing: the answer will arrive as the next message.";
 const TASK_LIST_FIRST: &str = "The playbook steps are not in the task list yet. Copy them into your task list (your plan), with the playbook path as the first item, then call begin_stage again. Without a task tool of your own, use write_task_list.";
 
 /// Where the gate's rules live and how they are tuned.
@@ -1080,7 +1080,7 @@ pub struct CardRequest {
 
 /// Spec 71: the answer on a plan card that approves it.
 pub const PLAN_RUN: &str = "Run it";
-const PLAN_LATE: &str = "Lucas has not answered yet; the plan card stays open in the thread. End your turn now: his answer arrives as his next message, and \"Run it\" there approves the plan.";
+const PLAN_LATE: &str = "The user has not answered yet; the plan card stays open in the thread. End your turn now: the answer will arrive as the next message, and \"Run it\" there approves the plan.";
 #[derive(Clone, Copy)]
 pub(crate) enum PlanApproval {
     Closed,
@@ -1101,7 +1101,7 @@ impl PlanApproval {
     }
 }
 
-const PLAN_FIRST: &str = "Propose your plan with propose_plan first: no worker other than a reader starts until Lucas approved it (gate.planFirst).";
+const PLAN_FIRST: &str = "Propose your plan with propose_plan first: no worker other than a reader starts until the user approves it (gate.planFirst).";
 
 pub type AskFuture = Pin<Box<dyn Future<Output = String> + Send>>;
 
@@ -1342,11 +1342,11 @@ impl HubInner {
                 "confirm",
                 &subject,
                 Decision::Allowed,
-                "Lucas said yes",
+                "The user said yes",
             ));
             GateDecision::Allow
         } else {
-            let reason = "Lucas did not allow this. Do not do it another way; say what you wanted to do and why.".to_owned();
+            let reason = "The user did not allow this. Do not do it another way; say what you wanted to do and why.".to_owned();
             (self.record)(gate_event("confirm", &subject, Decision::Refused, &reason));
             GateDecision::Refuse { reason }
         }
@@ -1506,7 +1506,7 @@ impl ToolHandler for RunHub {
                                 if answer == PLAN_RUN && hub.lock().approve_plan(revision) =>
                             {
                                 ToolOutcome::ok(
-                                    "Lucas approved the plan. Go ahead with it, and keep the task list current.",
+                                    "The user approved the plan. Go ahead with it, and keep the task list current.",
                                 )
                             }
                             Ok(answer)
@@ -1520,7 +1520,7 @@ impl ToolHandler for RunHub {
                                 )
                             }
                             Ok(answer) => ToolOutcome::ok(format!(
-                                "Lucas wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
+                                "The user wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
                             )),
                             Err(_) => {
                                 hub.lock().awaiting_lucas();
@@ -1712,7 +1712,7 @@ mod tests {
         assert!(!hub.state().plan_approved, "{}", reply.text);
         assert!(reply.text.contains("not approved"), "{}", reply.text);
         current.send(PLAN_RUN.into()).unwrap();
-        assert!(second.await.unwrap().text.contains("Lucas approved"));
+        assert!(second.await.unwrap().text.contains("The user approved"));
         assert!(hub.state().plan_approved);
     }
 

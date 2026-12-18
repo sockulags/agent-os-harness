@@ -30,7 +30,7 @@ function fixture(api, sample) {
   }
   api.threadView = async id => structuredClone(views[id]);
   api.listThreads = async () => Object.values(views).map(({ meta }) =>
-    ({ meta, status: "done", questions: 0, lastActivity: meta.createdAt, older: false }));
+    ({ meta, status: "idle", questions: 0, lastActivity: meta.createdAt, older: false }));
   api.onOpenThread = open => { window.selectThread = open; return () => {}; };
   api.startThread = () => new Promise(resolve => { window.finish = () => resolve("shortcase"); });
   api.sendMessage = async (id, text) => { window.sent = { id, text, ms: performance.now() - window.started }; };

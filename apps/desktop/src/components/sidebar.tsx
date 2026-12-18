@@ -1,7 +1,12 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import {
-  IconLayoutDashboard,
+  IconSearch,
+  IconCheck,
+  IconRestore,
+  IconClock,
+  IconPlayerPause,
+  IconFiles,
   IconInbox,
   IconArchive,
   IconRepeat,
@@ -17,9 +22,9 @@ import {
 } from "@tabler/icons-react";
 import { memo, type ReactNode, useMemo, useEffect, useRef, useState } from "react";
 
-import type { MissionView } from "./mission-control";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
+import { read, write } from "../pages/localDraft";
 import { SELECTED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/agent-os.svg";
@@ -29,6 +34,7 @@ export type SidebarPage = "new" | null;
 export interface ThreadActions {
   open(id: string): void;
   rename(id: string, title: string): void;
+  mark(row: ThreadRow, done: boolean): void;
   pin(id: string, pinned: boolean): void;
   archive(id: string): void;
   stop(id: string): void;
@@ -45,7 +51,8 @@ interface Props {
   page: SidebarPage;
   version: string | null;
   onNew(): void;
-  onOverview(view: MissionView): void;
+  canCompare: boolean;
+  onTool(tool: "inbox" | "conflicts"): void;
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
@@ -56,8 +63,11 @@ interface Props {
 }
 
 const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
-  { label: "Waiting for you", statuses: ["waiting", "blocked", "stuck"] },
-  { label: "In progress", statuses: ["running"] },
+  { label: "Waiting for you", statuses: ["waiting"] },
+  { label: "Problems", statuses: ["blocked", "stuck"] },
+  { label: "In progress", statuses: ["running", "queued"] },
+  { label: "Paused", statuses: ["paused"] },
+  { label: "Recent", statuses: ["idle"] },
   { label: "Done", statuses: ["done"] },
 ];
 
@@ -83,8 +93,25 @@ function Meter({ active }: { active: boolean }) {
 }
 
 function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
-  if (row.status === "running") return <Meter active={current} />;
-  if (row.status === "done") return null;
+  const key = `harness.thread.${row.meta.id}.result`;
+  const seen = read(key);
+  useEffect(() => {
+    // Baseline older installs once. A running thread can finish in the background.
+    if (row.status === "running") {
+      if (seen !== "pending") write(key, "pending");
+    } else if (row.status === "idle" && (current || !seen) && seen !== row.lastActivity) {
+      write(key, row.lastActivity);
+    }
+  }, [current, key, seen, row.status, row.lastActivity]);
+  if (row.status === "done") return <IconCheck className="size-4 text-muted-foreground" aria-label="Marked done" />;
+  if (row.status === "running") return <>
+    {!!row.activeWorkers?.length && <span className="mr-1 tabular-nums text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
+    <Meter active={current} />
+  </>;
+  if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="Waiting for a free checkout or thread slot" />;
+  if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
+  if (row.status === "idle") return !current && seen && seen !== row.lastActivity
+    ? <span className="size-2 rounded-full bg-teal-600 dark:bg-teal-300" role="img" aria-label="Unread result" title="Unread result" /> : null;
   const stuck = row.status === "stuck";
   return (
     <span
@@ -111,10 +138,12 @@ function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => vo
       : { label: "Pin", icon: <IconPin />, run: () => actions.pin(id, true) },
     { label: "Rename", icon: <IconPencil />, run: startRename },
   ];
+  if (row.status === "done") items.push({ label: "Reopen", icon: <IconRestore />, run: () => actions.mark(row, false) });
+  if (["idle", "blocked", "stuck"].includes(row.status)) items.push({ label: "Mark as done", icon: <IconCheck />, run: () => actions.mark(row, true) });
   if (row.status === "running") items.push({ label: "Stop", icon: <IconPlayerStop />, run: () => actions.stop(id) });
   items.push({ label: "Run again", icon: <IconRepeat />, run: () => actions.rerun(id) });
   if (row.meta.project) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
-  if (row.status !== "running") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
+  if (row.status !== "running" && row.status !== "queued") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
   return items;
 }
 
@@ -145,7 +174,7 @@ const Row = memo(function Row({ row, current, actions }: { row: ThreadRow; curre
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
-  const compact = row.status === "done" && !current && !row.meta.pinned && !renaming;
+  const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const project = row.meta.project ? folderName(row.meta.project) : "No project";
@@ -232,7 +261,7 @@ const Row = memo(function Row({ row, current, actions }: { row: ThreadRow; curre
                   menuOpen ? "flex" : "hidden group-hover/row:flex group-focus-within/row:flex",
                 )}
               >
-                {row.status !== "running" && (
+                {row.status !== "running" && row.status !== "queued" && (
                   <button type="button" className={quiet} aria-label={`Archive ${row.meta.title}`} title="Archive" onClick={() => actions.archive(row.meta.id)}>
                     <IconArchive />
                   </button>
@@ -250,8 +279,13 @@ const Row = memo(function Row({ row, current, actions }: { row: ThreadRow; curre
 
 function Section({ label, rows, current, actions }: { label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
-  const recent = rows.filter((row) => !row.older || row.meta.id === current);
-  const older = rows.filter((row) => row.older && row.meta.id !== current);
+  const older = rows.filter(row => {
+    if (!row.older || row.meta.id === current) return false;
+    const seen = read(`harness.thread.${row.meta.id}.result`);
+    return !seen || seen === row.lastActivity;
+  });
+  const hidden = new Set(older);
+  const recent = rows.filter(row => !hidden.has(row));
   if (rows.length === 0) return null;
   return (
     <section className="pb-3" aria-label={label}>
@@ -272,7 +306,7 @@ function Section({ label, rows, current, actions }: { label: string; rows: Threa
           onClick={() => setShowOlder(!showOlder)}
         >
           <IconChevronRight className={cn("size-3 transition-transform", showOlder && "rotate-90")} />
-          {showOlder ? "Hide older" : `${older.length} older than a day`}
+          {showOlder ? "Hide earlier" : `Earlier · ${older.length}`}
         </button>
       )}
     </section>
@@ -298,8 +332,15 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 }
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, rows, current, page, version, onNew, onOverview, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
+export function Sidebar({ git, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, actions, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = term ? rows.filter(({ meta, activeWorkers }) =>
+    [meta.title, meta.project ?? "No project", meta.provider, meta.model,
+      ...(activeWorkers ?? []).flatMap(worker => [worker.id, worker.title, worker.provider, worker.model])]
+      .some(value => value?.toLowerCase().includes(term)),
+  ).map(row => row.older ? { ...row, older: false } : row) : rows;
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
@@ -320,15 +361,21 @@ export function Sidebar({ git, rows, current, page, version, onNew, onOverview, 
         </button>
       </div>
       <div className="mb-2 flex items-center gap-1 border-b border-foreground/8 pb-2">
-        <button type="button" onClick={() => onOverview("overview")} className="flex flex-1 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-foreground/5">
-          <IconLayoutDashboard className="size-4 text-teal-700 dark:text-teal-300" />
-          Mission Control
-        </button>
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-foreground/5 focus-within:ring-1 focus-within:ring-ring/40">
+          <IconSearch className="size-4 shrink-0" />
+          <input type="search" aria-label="Search threads" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => { if (event.key === "Escape") setQuery(""); }}
+            className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+        </label>
+        {canCompare && rows.some(row => row.activeWorkers?.length) && (
+          <button type="button" onClick={() => onTool("conflicts")} aria-label="Compare active files" title="Compare active files"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
+        )}
         {git}
         {hasDecisions && (
-          <button type="button" onClick={() => onOverview("inbox")} aria-label="Open decision inbox"
+          <button type="button" onClick={() => onTool("inbox")} aria-label="Open decision inbox" title="Open decision inbox"
             className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
-            <IconInbox className="size-4" /> Inbox
+            <IconInbox className="size-4" />
           </button>
         )}
       </div>
@@ -337,12 +384,13 @@ export function Sidebar({ git, rows, current, page, version, onNew, onOverview, 
           <Section
             key={section.label}
             label={section.label}
-            rows={rows.filter((row) => section.statuses.includes(row.status))}
+            rows={matches.filter((row) => section.statuses.includes(row.status))}
             current={current}
             actions={actions}
           />
         ))}
-        {rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Select New to start one.</p>}
+        {term && !matches.length && <p className="px-2.5 py-2 text-xs text-muted-foreground">No matching threads</p>}
+        {!term && rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Select New to start one.</p>}
       </div>
       <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
         {/* Spec 64: Providers, Resources and Settings live in one dialog. */}

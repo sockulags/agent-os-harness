@@ -1,6 +1,57 @@
 use super::{RowKey, ThreadMeta, ThreadRow, Threads, sidebar};
+use harness_contracts::ThreadStatus;
 use harness_core::ledger::ThreadStore;
 use std::collections::HashMap;
+
+impl RowKey {
+    pub(super) fn read(
+        threads: &Threads,
+        store: &ThreadStore,
+        id: &str,
+    ) -> Result<(Self, Option<String>), String> {
+        let running = threads.running(id);
+        let (plan_revision, paused) = if let Some(controls) = threads.controls(id) {
+            (controls.hub.plan_revision(), controls.hub.on_hold())
+        } else {
+            store
+                .run_state(id)
+                .map_err(|error| error.to_string())?
+                .map_or((0, false), |run| {
+                    (run.plan_revision, run.user_paused == Some(true))
+                })
+        };
+        let (sent, pending) = threads.queued.summary(id);
+        let idle = if running {
+            None
+        } else if paused {
+            Some(ThreadStatus::Paused)
+        } else if threads.deferred.contains(id) {
+            Some(ThreadStatus::Queued)
+        } else if pending {
+            Some(ThreadStatus::Stuck)
+        } else {
+            None
+        };
+        Ok((
+            Self {
+                length: store.ledger_len(id).unwrap_or(0),
+                running,
+                plan_revision,
+                idle,
+                done_through: None,
+            },
+            sent,
+        ))
+    }
+
+    pub(super) fn apply(&self, row: &mut ThreadRow) {
+        if let Some(status) = self.idle
+            && row.status != ThreadStatus::Waiting
+        {
+            row.status = status;
+        }
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Rows {
@@ -16,11 +67,8 @@ impl Rows {
         meta: ThreadMeta,
         fold_before: &str,
     ) -> Result<&ThreadRow, String> {
-        let key = RowKey {
-            length: store.ledger_len(&meta.id).unwrap_or(0),
-            running: threads.running(&meta.id),
-            plan_revision: threads.sidebar_revision(store, &meta.id)?,
-        };
+        let (mut key, sent) = RowKey::read(threads, store, &meta.id)?;
+        key.done_through = meta.done_through;
         let id = meta.id.clone();
         if let Some((cached, row)) = self.entries.get_mut(&id)
             && *cached == key
@@ -29,6 +77,7 @@ impl Rows {
         } else {
             let entries = store.entries(&id).unwrap_or_default();
             let mut row = sidebar::row(meta, &entries, key.plan_revision, key.running, fold_before);
+            key.apply(&mut row);
             if let Some(workers) = &mut row.active_workers
                 && let Some(live) = threads.controls(&id)
             {
@@ -39,7 +88,7 @@ impl Rows {
         let row = &mut self.entries.get_mut(&id).expect("row loaded").1;
         // A message can enter the queue without a new ledger entry. Use its original
         // submit time even after the lead picks it up in a later batch.
-        if let Some(sent) = threads.queued.last_submission(&id) {
+        if let Some(sent) = sent {
             row.last_message_at = Some(sent);
         }
         row.fold(fold_before);
@@ -120,4 +169,40 @@ pub(super) fn visit_rows(
         }
     }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn mark_thread(
+    threads: super::Shared<'_>,
+    id: String,
+    done: bool,
+    activity: String,
+) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    mark(&threads, &id, done, &activity)
+}
+
+pub(super) fn mark(threads: &Threads, id: &str, done: bool, activity: &str) -> Result<(), String> {
+    let store = threads.deps().store();
+    let through = if done {
+        let meta = store.meta(id).map_err(|e| e.to_string())?;
+        let entries = store.entries(id).map_err(|e| e.to_string())?;
+        let (key, _) = RowKey::read(threads, &store, id)?;
+        let row = sidebar::row(meta, &entries, key.plan_revision, key.running, "");
+        if key.running
+            || key.idle.is_some()
+            || row.questions > 0
+            || row.meta.archived
+            || row.last_activity != activity
+        {
+            return Err(
+                "The thread changed or still has pending work. Review it before marking it done."
+                    .into(),
+            );
+        }
+        Some(entries.last().map_or(0, |e| e.seq))
+    } else {
+        None
+    };
+    super::change_meta(threads, id, |meta| meta.done_through = through)
 }

@@ -33,7 +33,10 @@ impl Seen {
                 .filter(|card| !self.cards.contains(&card.id))
                 .map(Some)
                 .collect(),
-            ThreadStatus::Running => Vec::new(),
+            ThreadStatus::Running
+            | ThreadStatus::Queued
+            | ThreadStatus::Paused
+            | ThreadStatus::Done => Vec::new(),
             _ if before.is_some_and(|previous| previous != status) => vec![None],
             _ => Vec::new(),
         };
@@ -81,14 +84,14 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
     let Ok(meta) = store.meta(id) else {
         return;
     };
-    let running = threads.running(id);
     let Ok(entries) = store.entries(id) else {
         return;
     };
-    let Ok(revision) = threads.sidebar_revision(&store, id) else {
+    let Ok((key, _)) = RowKey::read(&threads, &store, id) else {
         return;
     };
-    let row = sidebar::row(meta, &entries, revision, running, "");
+    let mut row = sidebar::row(meta, &entries, key.plan_revision, key.running, "");
+    key.apply(&mut row);
     let pending = threads
         .notices
         .lock()
@@ -162,7 +165,7 @@ impl Notice {
                         }
                         _ => None,
                     })
-                    .unwrap_or_else(|| "Stopped on an error".to_owned()),
+                    .unwrap_or_else(|| "Check the latest result or pending message.".to_owned()),
                 None,
             ),
             _ => (
@@ -173,7 +176,7 @@ impl Notice {
                         }
                         _ => None,
                     })
-                    .unwrap_or_else(|| "Done".to_owned()),
+                    .unwrap_or_else(|| "Thread is idle".to_owned()),
                 None,
             ),
         };
@@ -326,7 +329,7 @@ mod tests {
         );
         assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
         assert!(seen.background(ThreadStatus::Waiting, &[b], 5).is_empty());
-        assert_eq!(seen.background(ThreadStatus::Done, &[], 6), vec![None]);
-        assert!(seen.background(ThreadStatus::Done, &[], 6).is_empty());
+        assert_eq!(seen.background(ThreadStatus::Idle, &[], 6), vec![None]);
+        assert!(seen.background(ThreadStatus::Idle, &[], 6).is_empty());
     }
 }

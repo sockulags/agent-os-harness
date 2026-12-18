@@ -10,6 +10,7 @@ pub async fn stop_thread(threads: Shared<'_>, id: String) -> Result<(), String> 
 pub async fn pause_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
     let admission = threads.admission.lock().await;
     let controls = threads.activate(&id).await?;
+    threads.deferred.remove(&id);
     controls.stopped.store(true, Ordering::SeqCst);
     controls.inbox.changed.notify_waiters();
     let persisted = (controls.pause)();
@@ -100,10 +101,7 @@ pub async fn resume_thread(
             return Err(reason);
         }
     };
-    let policy = (reserve > 0).then_some(night::Night {
-        reserve,
-        stop: None,
-    });
-    threads.schedule(controls.clone(), Some(message), policy);
+    controls.workers.set_quota_reserve(reserve);
+    threads.schedule(controls.clone(), message);
     Ok(())
 }
