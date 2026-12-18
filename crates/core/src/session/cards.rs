@@ -1,5 +1,16 @@
 use super::*;
 
+/// Closing a question without answering never grants permission.
+pub const DISMISSED: &str = "The user closed this question without answering. Nothing was approved. Leave dependent work on hold.";
+
+pub fn dismissed(answer: &str) -> bool {
+    answer == DISMISSED
+        || answer
+            == "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold."
+        || answer
+            == "Lucas closed this question without answering. Go on with your own best judgment."
+}
+
 const PERMISSION: &str = "card-permission-";
 const QUESTION: &str = "card-question-";
 
@@ -229,6 +240,17 @@ impl CardAnswerer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Closing a question without answering never grants permission.
+    pub const DISMISSED: &str = "The user closed this question without answering. Nothing was approved. Leave dependent work on hold.";
+
+    pub fn dismissed(answer: &str) -> bool {
+        answer == DISMISSED
+            || answer
+                == "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold."
+            || answer
+                == "Lucas closed this question without answering. Go on with your own best judgment."
+    }
 
     fn setup() -> (Arc<Cards>, Arc<Mutex<Vec<LedgerEntry>>>) {
         let events = Arc::new(Mutex::new(Vec::new()));

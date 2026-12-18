@@ -10,7 +10,7 @@ impl Drop for Lease {
 }
 
 impl ThreadSession {
-    pub fn deadline_pause(&self) -> impl Fn() -> Result<(), SessionError> + use<> {
+    pub fn pause_handle(&self) -> impl Fn() -> Result<(), SessionError> + use<> {
         let hub = self.hub.clone();
         let thread = self.thread.clone();
         let checks = self.checks.clone();
@@ -94,7 +94,7 @@ impl ThreadSession {
                 provider: provider.clone(),
                 auto: false,
             },
-            "You continue this thread in a fresh session: Lucas compacted it because the earlier session's context was getting full.",
+            "You continue this thread in a fresh session: the user compacted it because the earlier session's context was getting full.",
         )
     }
 
@@ -124,9 +124,9 @@ impl ThreadSession {
         let lease = Self::lease(&self.deps, &id)?;
         let stored = self.deps.store().meta(&id)?;
         let thread = lock(&self.thread);
-        if stored.mode != thread.meta().mode || stored.provider != thread.meta().provider {
+        if stored.provider != thread.meta().provider {
             return Err(SessionError::Gate(
-                "Thread mode or provider changed. Reopen this thread.".into(),
+                "Thread provider changed. Reopen this thread.".into(),
             ));
         }
         drop(thread);

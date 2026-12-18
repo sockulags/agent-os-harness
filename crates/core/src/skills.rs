@@ -41,7 +41,7 @@ pub(super) fn valid(name: &str) -> bool {
         && name
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-        && !matches!(name, "save-skill" | "night")
+        && name != "save-skill"
 }
 
 fn parse(markdown: &str) -> Result<(String, String), String> {
@@ -78,7 +78,10 @@ fn parse(markdown: &str) -> Result<(String, String), String> {
         }
     }
     if !valid(&name) {
-        return Err("Use 1–64 letters, digits, hyphens or underscores. The names night and save-skill are reserved.".into());
+        return Err(
+            "Use 1–64 letters, digits, hyphens or underscores. The name save-skill is reserved."
+                .into(),
+        );
     }
     if desc.trim().is_empty() || !lines.any(|l| !l.trim().is_empty()) {
         return Err("Include a description and instructions below the header.".into());

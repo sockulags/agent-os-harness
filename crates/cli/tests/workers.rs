@@ -193,7 +193,7 @@ async fn spec_63_workers_run_on_the_providers_reasoning_and_kept_models() {
     // A model Lucas does not keep for the provider is refused with the ones he keeps.
     let main = agent_text(&entries, None).join("\n");
     assert!(
-        main.contains("standard is not a model Lucas keeps for other; use one of strong"),
+        main.contains("standard is not a model the user keeps for other; use one of strong"),
         "{main}"
     );
 }
@@ -2007,7 +2007,7 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
         !entries
             .iter()
             .any(|entry| matches!(&entry.event, ThreadEvent::Card { .. })),
-        "a worker never reaches Lucas"
+        "a worker never reaches The user"
     );
     session.close().await;
 }
@@ -2040,7 +2040,7 @@ async fn a_workers_question_reaches_lucas_on_a_card_that_names_the_worker() {
             if question == "The reader (w1) asks: Which branch?" && options.len() == 2
     )));
     let reader = agent_text(&entries, Some("w1")).join("");
-    assert!(reader.contains("Lucas has not answered yet"), "{reader}");
+    assert!(reader.contains("The user has not answered yet"), "{reader}");
     let card = entries
         .iter()
         .find_map(|entry| match &entry.event {
@@ -2882,9 +2882,7 @@ async fn the_main_agent_helps_lucas_write_his_preferences_and_gets_them_next_tur
         .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap_or_default())
         .collect();
     assert_eq!(
-        prompts
-            .matches("Lucas's preferences, in his own words")
-            .count(),
+        prompts.matches("User preferences (preferences.md)").count(),
         1,
         "{prompts}"
     );

@@ -146,38 +146,6 @@ pub struct Resources {
     pub sample_seconds: u64,
 }
 
-/// What a thread is, kept beside its ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ThreadMeta {
-    pub id: String,
-    pub title: String,
-    /// The provider of the main agent.
-    pub provider: String,
-    /// The project folder, if the thread has one.
-    pub project: Option<String>,
-    pub created_at: String,
-    /// The agent's ACP session, once it has one, for `session/load` after a restart.
-    pub session_id: Option<String>,
-    /// The main agent's model Lucas picked; none keeps the provider's default.
-    #[serde(default)]
-    pub model: Option<String>,
-    /// The thought level Lucas picked; none keeps the provider's default.
-    #[serde(default)]
-    pub thought_level: Option<String>,
-    #[serde(default)]
-    pub trust: Trust,
-    #[serde(default)]
-    pub mode: ThreadMode,
-    /// Spec 61: pinned threads come first in their section.
-    #[serde(default)]
-    pub pinned: bool,
-    /// Spec 61: an archived thread leaves the sidebar; its folder stays.
-    #[serde(default)]
-    pub archived: bool,
-}
-
 mod sidebar;
 pub use sidebar::*;
 
@@ -1097,6 +1065,10 @@ pub struct ThreadView {
     pub queued: Vec<String>,
     #[serde(default)]
     pub queue_revision: u32,
+    /// This session will deliver the pending messages when the checkout and a slot are free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_for_checkout: Option<bool>,
     /// Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
     pub thumbnails: u32,
     #[ts(type = "number")]

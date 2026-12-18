@@ -11,7 +11,7 @@ fn agent_cannot_clear_parent_or_replace_provider_policy() {
         "roles.reserveModels.reader.model",
     ] {
         let error = files.change(request(key, Value::Null)).unwrap_err();
-        assert!(error.contains("only Lucas"), "{error}");
+        assert!(error.contains("only be changed by the user"), "{error}");
     }
     let mut edit = request(
         "roles.allowedProviders",

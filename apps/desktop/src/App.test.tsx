@@ -15,6 +15,7 @@ function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : nev
     mainAgents: async () => [],
     windowShell: async () => ({ glass: false, customFrame: false }),
     renameThread: async () => undefined,
+    markThread: async () => undefined,
     pinThread: async () => undefined,
     archiveThread: async () => undefined,
     stopThread: async () => undefined,

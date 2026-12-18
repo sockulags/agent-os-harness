@@ -179,14 +179,14 @@ async fn only_current_unread_delegates_reach_the_lead() {
         .call("wait_workers", &json!({"ids":["read"]}))
         .await
         .unwrap();
-    let ready = workers.delegated_results(2, || true).await;
+    let ready = workers.delegated_results(2, false, || true).await;
     let mut ids: Vec<_> = ready.iter().map(|row| row.id.as_str()).collect();
     ids.sort_unstable();
     assert_eq!(ids, ["builder", "failed", "reader", "review"]);
     for id in ids {
         workers.acknowledge_result(id);
     }
-    let next = workers.delegated_results(2, || true);
+    let next = workers.delegated_results(2, false, || true);
     tokio::pin!(next);
     tokio::select! {
         biased;
@@ -198,5 +198,10 @@ async fn only_current_unread_delegates_reach_the_lead() {
     assert_eq!(late.len(), 1);
     assert_eq!(late[0].report.as_deref(), Some("no edits needed"));
     workers.acknowledge_result("slow");
-    assert!(workers.delegated_results(2, || true).await.is_empty());
+    assert!(
+        workers
+            .delegated_results(2, false, || true)
+            .await
+            .is_empty()
+    );
 }

@@ -1,5 +1,5 @@
 use super::*;
-use harness_contracts::{SkillChange, ThreadMode};
+use harness_contracts::SkillChange;
 use harness_core::skills::Catalog;
 
 async fn standalone(world: &World) -> SessionDeps {
@@ -133,16 +133,15 @@ async fn a_legacy_explore_thread_retains_history_and_resets_the_session_and_trus
     .unwrap();
     let id = session.id();
     session.close().await;
-    deps.store()
-        .update_meta(&id, |m| {
-            m.mode = ThreadMode::Explore;
-            m.trust = Trust::Full;
-            m.session_id = Some("old".into());
-        })
-        .unwrap();
+    let path = deps.home.join("threads").join(&id).join("meta.json");
+    let mut stored = serde_json::to_value(deps.store().meta(&id).unwrap()).unwrap();
+    stored["mode"] = serde_json::json!("explore");
+    stored["trust"] = serde_json::json!("full");
+    stored["sessionId"] = serde_json::json!("old");
+    std::fs::write(&path, stored.to_string()).unwrap();
     let meta = deps.store().meta(&id).unwrap();
     assert_eq!(meta.trust, Trust::Ask);
-    assert_eq!(meta.mode, ThreadMode::Work);
+    assert!(serde_json::to_value(&meta).unwrap().get("mode").is_none());
     assert!(meta.session_id.is_none());
     assert!(
         events(&deps, &id)

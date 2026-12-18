@@ -11,20 +11,25 @@ pub fn thread_directory(
     thread_directory_with_settings(project, occupied, home, new_thread, &Default::default())
 }
 
-pub fn thread_directory_with_settings(
-    project: &Path,
-    occupied: &[&Path],
-    home: &Path,
-    new_thread: bool,
-    threads: &harness_contracts::ThreadsSettings,
-) -> Result<PathBuf, String> {
+pub fn checkout_in_use(project: &Path, occupied: &[&Path]) -> Result<bool, String> {
+    Ok(overlap(project, occupied)?.is_some())
+}
+
+struct Checkout {
+    folder: PathBuf,
+    boundary: PathBuf,
+    root: Option<PathBuf>,
+}
+
+fn resolve(path: &Path) -> Result<PathBuf, String> {
+    path.canonicalize()
+        .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
+}
+
+fn overlap(project: &Path, occupied: &[&Path]) -> Result<Option<Checkout>, String> {
     if occupied.is_empty() {
-        return Ok(project.to_owned());
+        return Ok(None);
     }
-    let resolve = |path: &Path| {
-        path.canonicalize()
-            .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
-    };
     let folder = resolve(project)?;
     let root = git(project, &["rev-parse", "--show-toplevel"])
         .ok()
@@ -41,9 +46,28 @@ pub fn thread_directory_with_settings(
             break;
         }
     }
-    if !shared {
+    Ok(shared.then_some(Checkout {
+        folder,
+        boundary,
+        root,
+    }))
+}
+
+pub fn thread_directory_with_settings(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    threads: &harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
+    let Some(Checkout {
+        folder,
+        boundary,
+        root,
+    }) = overlap(project, occupied)?
+    else {
         return Ok(project.to_owned());
-    }
+    };
     if !new_thread {
         return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
     }

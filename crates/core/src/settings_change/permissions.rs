@@ -13,7 +13,7 @@ impl SettingsFiles {
         locked.push(LOCK_LIST.into());
         match locked.iter().find(|lock| overlaps(key, lock)) {
             Some(lock) => Err(format!(
-                "`{key}` is locked (setting settings.lockedKeys has `{lock}`); Lucas changes it himself"
+                "`{key}` is locked (setting settings.lockedKeys has `{lock}`); only the user can change it"
             )),
             None => Ok(()),
         }
@@ -31,7 +31,7 @@ impl SettingsFiles {
         ]);
         match locked.iter().find(|lock| overlaps(key, lock)) {
             Some(lock) => Err(format!(
-                "`{key}` is only Lucas's to change (setting settings.agentLockedKeys has `{lock}`); ask him with ask_user, saying what you would change and why"
+                "`{key}` can only be changed by the user (settings.agentLockedKeys includes `{lock}`). Explain the proposed change with ask_user."
             )),
             None => Ok(()),
         }

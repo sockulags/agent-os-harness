@@ -92,7 +92,6 @@ impl ThreadSession {
                 reason,
             });
         }
-        selection::check(&picked)?;
         let title: String = title_from
             .lines()
             .next()

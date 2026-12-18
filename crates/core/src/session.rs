@@ -337,7 +337,7 @@ impl SettingsAccess {
         let current = crate::preferences::read(&self.home);
         if tool == "read_preferences" {
             return ToolOutcome::ok(if current.trim().is_empty() {
-                "Lucas has no preferences written yet.".to_owned()
+                "The user has no preferences written yet.".to_owned()
             } else {
                 current
             });
@@ -347,7 +347,7 @@ impl SettingsAccess {
         };
         match crate::preferences::write(&self.home, text) {
             Ok(()) => ToolOutcome::ok(format!(
-                "Saved. Lucas sees it under Settings → Preferences. The text before was:\n\n{current}"
+                "Saved. The user sees it under Settings → Preferences. The text before was:\n\n{current}"
             )),
             Err(error) => ToolOutcome::refused(format!("could not save the preferences: {error}")),
         }
@@ -469,7 +469,7 @@ impl SettingsAccess {
             Err(reason) => return ToolOutcome::refused(reason),
         };
         let text = format!(
-            "Change {}: `{}` in {} is now {} (was {}). This thread uses it from its next turn and new workers from their next delegate. Lucas can undo it from the thread.",
+            "Change {}: `{}` in {} is now {} (was {}). This thread uses it from its next turn and new workers from their next delegate. The user can undo it from the thread.",
             change.id,
             change.key,
             change.file,
@@ -556,7 +556,7 @@ impl ToolHandler for ThreadTools {
                         });
                         (
                             title,
-                            ToolOutcome::ok("Lucas sees the page in the thread now."),
+                            ToolOutcome::ok("The user sees the page in the thread now."),
                         )
                     }
                     Err(reason) => (String::new(), ToolOutcome::refused(reason)),
@@ -587,10 +587,10 @@ impl ToolHandler for ThreadTools {
                         missing.join(", ")
                     ))
                 } else if missing.is_empty() {
-                    ToolOutcome::ok(format!("Lucas sees {shown} in the thread now."))
+                    ToolOutcome::ok(format!("The user sees {shown} in the thread now."))
                 } else {
                     ToolOutcome::ok(format!(
-                        "Lucas sees {shown} in the thread now; not found: {}",
+                        "The user sees {shown} in the thread now; not found: {}",
                         missing.join(", ")
                     ))
                 };
@@ -745,18 +745,8 @@ pub enum Answered {
     AsMessage(String),
 }
 
-/// Spec 69: what the agent hears, and the card keeps, when Lucas closes a question unanswered.
-/// A gate asking for his yes reads it as no.
-pub const DISMISSED: &str = "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold.";
-
-pub fn dismissed(answer: &str) -> bool {
-    answer == DISMISSED
-        || answer
-            == "Lucas closed this question without answering. Go on with your own best judgment."
-}
-
 pub(crate) mod cards;
-pub use cards::CardAnswerer;
+pub use cards::{CardAnswerer, DISMISSED, dismissed};
 
 /// How a message's turn ended, after any follow-ups the gate asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -862,7 +852,6 @@ pub fn change_stored_choice(
 ) -> Result<(), SessionError> {
     let _lease = ThreadSession::lease(deps, id)?;
     let mut thread = deps.store().open(id)?;
-    selection::check(&choice)?;
     thread.set_choice(choice).map_err(Into::into)
 }
 
@@ -1308,10 +1297,11 @@ impl ThreadSession {
             Some(FirstPrompt::Start) | None => asked,
         };
         let mut delivered = None;
-        if let Some(worker) = state
-            .blocked
-            .as_ref()
-            .and_then(|block| block.worker.clone())
+        if self.deps.legacy_workflow
+            && let Some(worker) = state
+                .blocked
+                .as_ref()
+                .and_then(|block| block.worker.clone())
             && state.delivered_review.as_ref() != Some(&worker)
             && !self.review_is_stale(&state)
             && let Some(row) = self

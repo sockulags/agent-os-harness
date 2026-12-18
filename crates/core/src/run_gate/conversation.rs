@@ -8,6 +8,20 @@ pub(super) struct Progress {
 }
 
 impl RunHub {
+    /// One ordinary turn may collect the reports it asked for. No stage or review is implied.
+    pub(crate) fn chat_result_revision(&self) -> Option<u64> {
+        let gate = self.0.lock();
+        let state = &gate.state;
+        (!gate.awaiting_lucas
+            && !state.paused
+            && state.user_paused != Some(true)
+            && state.interrupted != Some(true)
+            && !state.ending
+            && !closing(state)
+            && gate.config.settings.follow_up_limit > 0)
+            .then_some(state.plan_revision)
+    }
+
     pub(crate) fn result_follow_up(&self, consume: Option<u64>) -> Option<u64> {
         let mut gate = self.0.lock();
         let state = &gate.state;

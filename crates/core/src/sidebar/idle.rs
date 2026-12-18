@@ -20,8 +20,39 @@ pub fn interrupted(entries: &[LedgerEntry]) -> bool {
     false
 }
 
-/// The main agent's last word was an error: after Lucas's last message, an error came and no
-/// turn ended cleanly after it.
+/// Only failures after the lead's last answer are still unaddressed. Ordinary tool
+/// errors during a turn can be handled by the agent and do not mark the thread stuck.
+fn late_failure(entries: &[LedgerEntry]) -> bool {
+    let mut failed = std::collections::HashSet::new();
+    let mut finished = std::collections::HashSet::new();
+    for entry in entries.iter().rev() {
+        match &entry.event {
+            ThreadEvent::WorkerFinished { worker, state, .. } if finished.insert(worker) => {
+                if *state == WorkerState::Failed {
+                    return true;
+                }
+            }
+            _ if entry.worker.is_some() => {}
+            ThreadEvent::ToolCallUpdate {
+                id,
+                status: Some(status),
+                ..
+            } if status == "failed" => {
+                failed.insert(id);
+            }
+            ThreadEvent::UserMessage { .. }
+            | ThreadEvent::TurnEnded { .. }
+            | ThreadEvent::RunEnded { .. } => break,
+            _ => {}
+        }
+    }
+    !failed.is_empty()
+        && entries.iter().rev().any(|entry| {
+            entry.worker.is_none()
+                && matches!(&entry.event, ThreadEvent::Subagent { id, .. } if failed.contains(id))
+        })
+}
+
 pub(super) fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
     for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
         match &entry.event {
@@ -47,9 +78,9 @@ pub(super) fn idle_status(entries: &[LedgerEntry]) -> ThreadStatus {
             _ => {}
         }
     }
-    if interrupted(entries) {
+    if interrupted(entries) || late_failure(entries) {
         ThreadStatus::Stuck
     } else {
-        ThreadStatus::Done
+        ThreadStatus::Idle
     }
 }

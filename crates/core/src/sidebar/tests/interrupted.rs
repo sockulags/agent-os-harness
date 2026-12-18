@@ -19,7 +19,7 @@ fn check(entries: &[LedgerEntry], running: bool, interrupted: bool, expected: Th
     let view = crate::view::thread_view(meta("t"), entries, RunState::default(), running);
     assert_eq!(view.interrupted, interrupted);
     assert_eq!(row.status, expected);
-    assert_eq!(row.older, expected == ThreadStatus::Done);
+    assert_eq!(row.older, expected == ThreadStatus::Idle);
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn expired_approval_leaves_the_interrupted_turn_visible_until_it_finishes() {
     entries.push(at(5, T, message()));
     check(&entries, true, false, ThreadStatus::Running);
     entries.push(at(6, T, end("end_turn")));
-    check(&entries, false, false, ThreadStatus::Done);
+    check(&entries, false, false, ThreadStatus::Idle);
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn normal_questions_errors_cancellation_and_orphan_workers_keep_their_own_states
         &[start.clone(), at(2, T, end("cancelled"))],
         false,
         false,
-        ThreadStatus::Done,
+        ThreadStatus::Idle,
     );
     let mut entries = vec![
         start,
@@ -108,5 +108,5 @@ fn normal_questions_errors_cancellation_and_orphan_workers_keep_their_own_states
     check(&entries, false, true, ThreadStatus::Stuck);
     entries.push(at(4, T, message()));
     entries.push(at(5, T, end("end_turn")));
-    check(&entries, false, false, ThreadStatus::Done);
+    check(&entries, false, false, ThreadStatus::Idle);
 }

@@ -22,7 +22,7 @@ pub fn for_prompt(text: &str) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| {
         format!(
-            "Lucas's preferences, in his own words (preferences.md). Follow them when you pick roles, providers and models for workers; they win over your own habits but not over the gate:\n\n{text}"
+            "User preferences (preferences.md). Follow these within current permissions.\n\n{text}"
         )
     })
 }

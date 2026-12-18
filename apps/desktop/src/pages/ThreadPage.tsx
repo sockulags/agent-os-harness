@@ -8,14 +8,13 @@ import { useReadingPosition } from "./useReadingPosition";
 import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
-import { NightOptions } from "./NightOptions";
 import { elapsed, BackgroundWork } from "./Working";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { Reasoning } from "./Reasoning";
 import { GitView } from "./GitView";
 import { short, compact, argumentsLine, sendHint } from "./threadLabels";
 import { backgroundCount, status } from "./runStatus";
-import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type ReactNode, memo, useCallback, useContext, useMemo, useState } from "react";
 import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -49,7 +48,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ContextMeter as Meter } from "./ContextMeter";
-import { useNightBrief } from "./NightBrief";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName, settingName } from "@/lib/utils";
 import { hasOpenQuestion, WorkCard, WorkChip } from "./WorkCard";
@@ -60,7 +58,6 @@ interface Props {
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
-  onStartReview?(): Promise<void>;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   onSend(message: string, attachments: MediaFile[], other?: boolean): void | Promise<boolean>;
@@ -579,7 +576,6 @@ export function ThreadPage({
   view,
   onReview,
   onArtifact,
-  onStartReview,
   onSend: submitMessage,
   onAttach,
   media,
@@ -631,14 +627,6 @@ export function ThreadPage({
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
-  const [startingReview, setStartingReview] = useState(false);
-  const refreshed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!block?.refreshReview || !block.worker || !onStartReview || held || view.turnRunning || refreshed.current === block.worker) return;
-    refreshed.current = block.worker;
-    setStartingReview(true);
-    void onStartReview().finally(() => setStartingReview(false));
-  }, [block, held, onStartReview, view.turnRunning]);
   const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
   const reviewed = !block?.refreshReview && block?.reviewState === "done";
   const blockTitle = block?.reviewState === "queued" ? "Independent review queued"
@@ -651,11 +639,12 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact, details);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
-  const { submit: send, dialog: nightDialog } = useNightBrief(draft, (typed, other) => {
+  const send = (other = false) => {
+    const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
-    const message = editing !== null && typed && !typed.startsWith("/night") ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
+    const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
     const sent = other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
     sent?.then((accepted) => {
@@ -667,7 +656,7 @@ export function ThreadPage({
     remove();
     setEditing(null);
     toBottom();
-  });
+  };
   const edit = useCallback((text: string) => {
     setEditing(text);
     setDraft(text);
@@ -694,7 +683,6 @@ export function ThreadPage({
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
-    {nightDialog}
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
@@ -778,14 +766,6 @@ export function ThreadPage({
                     {block.reason}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-3 empty:hidden">
-                    {block.needsReview && !reviewing && !held && onStartReview && (
-                      <Button size="sm" variant={reviewed ? "outline" : "default"} disabled={startingReview} onClick={() => {
-                        setStartingReview(true);
-                        void onStartReview().finally(() => setStartingReview(false));
-                      }}>
-                        {reviewed ? "Review again" : "Start review"}
-                      </Button>
-                    )}
                     {block.pullRequest && (
                       <a className="text-teal-800 underline underline-offset-4 dark:text-teal-300" href={block.pullRequest} target="_blank" rel="noreferrer">View PR</a>
                     )}
@@ -928,7 +908,6 @@ export function ThreadPage({
                     ))}
                   </div>
                 )}
-                <NightOptions text={draft} update={setDraft} />
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}

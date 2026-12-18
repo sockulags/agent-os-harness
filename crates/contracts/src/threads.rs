@@ -20,7 +20,7 @@ pub struct ThreadsSettings {
     /// The trust level the new-thread page preselects.
     #[serde(default)]
     pub default_trust: Trust,
-    /// Spec 61: hours a done thread stays in view before the sidebar folds it away.
+    /// Hours before the sidebar folds an idle conversation into Earlier.
     #[serde(default = "default_fold_done_after_hours")]
     #[ts(type = "number")]
     pub fold_done_after_hours: u64,

@@ -100,17 +100,7 @@ async fn failed_retirement_preserves_the_session_and_pending_choice() {
 
 #[tokio::test]
 async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
-    use harness_contracts::ThreadMode;
-    let (_home, mut deps, threads) = test_threads().await;
-    let mut report = ready(&deps.providers[0]);
-    enable_explore(&mut report);
-    report.launch_id = Some("stale-launch".into());
-    deps.probe = Some(CapabilityMatrix {
-        date: "today".into(),
-        os: "test".into(),
-        harness_version: "test".into(),
-        providers: vec![report],
-    });
+    let (_home, deps, threads) = test_threads().await;
     let mut thread = deps.store().create("pending", "fake", None).unwrap();
     let id = thread.meta().id.clone();
     thread
@@ -131,17 +121,10 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
     controls.apply_picker(pending.clone()).await.unwrap();
     drop(running);
 
-    let error = controls
-        .apply_picker(ThreadChoice {
-            mode: Some(ThreadMode::Explore),
-            ..pending.clone()
-        })
-        .await
-        .unwrap_err();
-    assert!(error.contains("retired"), "{error}");
+    let stale = r#"{"model":null,"thoughtLevel":null,"trust":"full","mode":"explore"}"#;
+    assert!(serde_json::from_str::<ThreadChoice>(stale).is_err());
     assert_eq!(controls.choice.peek(), Some(pending));
     assert_eq!(controls.hub.trust(), Trust::Full);
-    assert_eq!(deps.store().meta(&id).unwrap().mode, ThreadMode::Work);
 
     let mut slot = controls.session.lock().await;
     slot.as_mut().unwrap().apply_choice().await.unwrap();
@@ -149,7 +132,6 @@ async fn rejected_explore_keeps_the_earlier_pending_choice_for_the_next_turn() {
     let meta = deps.store().meta(&id).unwrap();
     assert_eq!(meta.trust, Trust::Ask);
     assert_eq!(meta.model.as_deref(), Some("next"));
-    assert_eq!(meta.mode, ThreadMode::Work);
     assert!(controls.choice.peek().is_none());
 }
 
@@ -207,19 +189,4 @@ async fn resumed_workers_follow_the_verified_launch_even_when_the_probe_finishes
     threads.install_catalog(&catalog);
     assert!(select(&controls.workers).is_err());
     assert!(select(&late.workers).is_err());
-}
-
-fn enable_explore(report: &mut ProviderReport) {
-    use harness_contracts::{CheckId, CheckResult, CheckStatus};
-    report.modes.push("read-only".into());
-    report.read_only_mode = Some("read-only".into());
-    for id in [CheckId::ReadOnly, CheckId::GateRefusedWrite] {
-        report.checks.push(CheckResult {
-            id,
-            title: id.title().into(),
-            status: CheckStatus::Pass,
-            detail: String::new(),
-            ms: None,
-        });
-    }
 }

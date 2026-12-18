@@ -431,7 +431,7 @@ impl Workers {
             } else if kept_only {
                 let kept: Vec<&str> = choice.models.iter().map(|m| m.id.as_str()).collect();
                 return Err(format!(
-                    "{} is not a model Lucas keeps for {}; use one of {}",
+                    "{} is not a model the user keeps for {}; use one of {}",
                     model,
                     assignment.provider,
                     kept.join(", ")
@@ -667,7 +667,7 @@ impl Workers {
                         report = entry
                             .stop_note
                             .take()
-                            .unwrap_or_else(|| "stopped by the main agent or Lucas".into());
+                            .unwrap_or_else(|| "stopped by the main agent or the user".into());
                     }
                     entry.slot = None;
                     entry.status.state = state;
@@ -1064,7 +1064,7 @@ impl Workers {
                     });
                 }
                 text = format!(
-                    "Lucas, who follows this thread, writes to you:\n\n{}\n\nTake it into account and go on with your task. Your report still goes to your parent.",
+                    "The user, who follows this thread, writes to you:\n\n{}\n\nTake it into account and go on with your task. Your report still goes to your parent.",
                     words.join("\n\n")
                 );
             };
@@ -1398,7 +1398,7 @@ impl Workers {
             .or_else(|| again.model.clone())
             .unwrap_or_else(|| again.provider.clone());
         let note = format!(
-            "Lucas ran this task again as {} on {on}; wait for that worker instead.",
+            "The user ran this task again as {} on {on}; wait for that worker instead.",
             again.id
         );
         {

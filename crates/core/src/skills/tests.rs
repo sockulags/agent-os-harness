@@ -28,7 +28,16 @@ fn metadata_is_bounded_and_instructions_are_read_only_when_requested() {
     let list = main.describe(crate::mcp::thread_tools());
     let json = list.to_string();
     assert!(json.contains("present") && json.contains("write_skill"));
-    assert!(!json.contains("Preserve uncertainty"));
+    for stale in [
+        "Lucas",
+        "gate_status",
+        "worker.md",
+        "begin_stage",
+        "read_playbook",
+        "Preserve uncertainty",
+    ] {
+        assert!(!json.contains(stale), "stale tool instructions: {stale}");
+    }
     for retired in ["begin_stage", "end_run", "read_playbook", "gate_status"] {
         assert!(!json.contains(retired), "{retired}");
         assert!(!main.allows(retired, crate::mcp::thread_tools(), true));

@@ -18,14 +18,6 @@ pub(super) fn verified_mode(
     .then(|| mode.clone())
 }
 
-pub(super) fn check(choice: &ThreadChoice) -> Result<(), SessionError> {
-    if choice.mode == Some(harness_contracts::ThreadMode::Explore) {
-        return Err(SessionError::Gate(
-            "Conversation modes have been retired. Start a regular chat.".into(),
-        ));
-    }
-    Ok(())
-}
 impl ThreadSession {
     pub(super) fn matches_mode(&self, id: &str) -> bool {
         self.mode.as_deref() == Some(id)
@@ -37,7 +29,6 @@ impl ThreadSession {
         let Some(choice) = self.choice.take() else {
             return Ok(());
         };
-        check(&choice)?;
         self.own_thread()?;
         let before = lock(&self.thread).meta().clone();
         if (before.model != choice.model || before.thought_level != choice.thought_level)

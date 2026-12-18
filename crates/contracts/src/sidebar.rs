@@ -1,5 +1,39 @@
 use super::*;
 
+/// What a thread is, kept beside its ledger.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadMeta {
+    pub id: String,
+    pub title: String,
+    /// The provider of the main agent.
+    pub provider: String,
+    /// The project folder, if the thread has one.
+    pub project: Option<String>,
+    pub created_at: String,
+    /// The agent's ACP session, once it has one, for `session/load` after a restart.
+    pub session_id: Option<String>,
+    /// The main agent's model the user picked; none keeps the provider's default.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The thought level the user picked; none keeps the provider's default.
+    #[serde(default)]
+    pub thought_level: Option<String>,
+    #[serde(default)]
+    pub trust: Trust,
+    /// Last ledger event the user marked done. A subsequent message reopens the thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub done_through: Option<u64>,
+    /// Spec 61: pinned threads come first in their section.
+    #[serde(default)]
+    pub pinned: bool,
+    /// Spec 61: an archived thread leaves the sidebar; its folder stays.
+    #[serde(default)]
+    pub archived: bool,
+}
+
 /// Where a thread stands in the sidebar (spec 61). The core works it out; the UI only shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -7,13 +41,19 @@ use super::*;
 pub enum ThreadStatus {
     /// Verification has a documented obstacle. The run is still open.
     Blocked,
-    /// Questions wait for Lucas's answer.
+    /// A question is awaiting an answer.
     Waiting,
-    /// The last turn ended in an error, so nothing moves until Lucas steps in.
+    /// The last turn ended in an error, so nothing moves until the user steps in.
     Stuck,
     /// A turn or a worker runs.
     Running,
-    /// Nothing runs and nothing waits.
+    /// Waiting for an available checkout or parallel slot.
+    Queued,
+    /// Explicitly paused, including saved quota pauses.
+    Paused,
+    /// An ordinary reply leaves the conversation open.
+    Idle,
+    /// Explicitly marked done by the user.
     Done,
 }
 
@@ -75,7 +115,7 @@ pub struct ThreadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_message_at: Option<String>,
-    /// A done thread whose latest message is older than `threads.foldDoneAfterHours`, folded away in the sidebar.
+    /// An idle thread whose latest message and result are older than `threads.foldDoneAfterHours`, folded away in the sidebar.
     pub older: bool,
 }
 
@@ -87,7 +127,10 @@ impl ThreadRow {
     }
 
     pub fn fold(&mut self, before: &str) {
-        self.older = self.status == ThreadStatus::Done && self.recency() < before;
+        self.older = self.status == ThreadStatus::Idle
+            && !self.meta.pinned
+            && self.recency() < before
+            && self.last_activity.as_str() < before;
     }
 }
 

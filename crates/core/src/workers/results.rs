@@ -83,9 +83,20 @@ impl Workers {
             .is_some_and(|entry| entry.delivery == Delivery::Seen)
     }
 
+    /// An intervening user message supersedes automatic delivery. The original
+    /// reports remain available through wait_workers and in the transcript.
+    pub(crate) fn clear_pending_delivery(&self) {
+        for entry in self.table().values_mut() {
+            if matches!(entry.delivery, Delivery::Pending(_)) {
+                entry.delivery = Delivery::Untracked;
+            }
+        }
+    }
+
     pub(crate) async fn delegated_results(
         &self,
         revision: u64,
+        collect_all: bool,
         authorized: impl Fn() -> bool,
     ) -> Vec<WorkerStatus> {
         loop {
@@ -96,7 +107,7 @@ impl Workers {
                 return Vec::new();
             }
             let (ready, running) = self.current_results(revision);
-            if !ready.is_empty() || !running {
+            if !running || (!collect_all && !ready.is_empty()) {
                 return ready;
             }
             changed.await;

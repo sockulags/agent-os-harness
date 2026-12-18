@@ -225,16 +225,16 @@ async fn ordinary_lead_turn_receives_manual_reports_once() {
 }
 
 #[tokio::test]
-async fn overnight_lead_receives_builder_changes_without_replaying_user_input() {
-    check_overnight_delivery(false).await;
+async fn delegated_lead_receives_builder_changes_without_replaying_user_input() {
+    check_delegated_delivery(false).await;
 }
 
 #[tokio::test]
-async fn overnight_lead_leaves_a_queued_correction_ahead_of_integration() {
-    check_overnight_delivery(true).await;
+async fn delegated_lead_leaves_a_queued_correction_ahead_of_integration() {
+    check_delegated_delivery(true).await;
 }
 
-async fn check_overnight_delivery(waiting: bool) {
+async fn check_delegated_delivery(waiting: bool) {
     let world = World::new();
     let mut deps = world
         .harness(|settings| {
@@ -250,10 +250,10 @@ async fn check_overnight_delivery(waiting: bool) {
             .await
             .unwrap();
     let input = [
-        call("begin_stage",json!({"journey":"something-new","stage":"feature","run":"night","check":"Create a file"})),
+        call("begin_stage",json!({"journey":"something-new","stage":"feature","run":"delegated","check":"Create a file"})),
         call("delegate",json!({"role":"builder","brief":"Create a file named built.txt containing exactly the text: built"})),
     ].join("\n");
-    session.watch_overnight(Arc::default(), move || waiting);
+    session.watch_inbox(Arc::default(), move || waiting);
     let (send, receipt) = tokio::sync::oneshot::channel();
     session.on_delivery(move || {
         send.send(()).unwrap();
@@ -277,7 +277,7 @@ async fn check_overnight_delivery(waiting: bool) {
         1
     );
     session.clear_delivery();
-    session.watch_overnight(Arc::default(), || false);
+    session.watch_inbox(Arc::default(), || false);
     session.send("say follow the correction").await.unwrap();
     let replies = agent_text(&world.entries(&session), None);
     assert_eq!(

@@ -21,6 +21,6 @@ lastActivity: string,
  */
 lastMessageAt?: string, 
 /**
- * A done thread whose latest message is older than `threads.foldDoneAfterHours`, folded away in the sidebar.
+ * An idle thread whose latest message and result are older than `threads.foldDoneAfterHours`, folded away in the sidebar.
  */
 older: boolean, };

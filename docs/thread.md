@@ -96,18 +96,12 @@ When the running-turn check passes, Harness uses Google's
 instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
 check the thread before sending again.
 
-## Overnight work
+## While you are away
 
-Start an idle thread with `/night until 08:00 Run the agreed tests and report the results`.
-The cutoff uses the next occurrence of that local time. Use `/night` without a time
-to stop when the assignment finishes. Starting with “Jag går och lägger mig.”
-also shows a time picker. The ordinary permissions still apply.
-
-On Windows the close button hides the window while work is active. Click the tray
-icon to return. During night work Harness requests that Windows stay awake when
-mains power is adequate. The screen may turn off. A cutoff pauses the thread,
-cancels the turn, workers and checks, and retains waiting messages in the thread queue.
-After exiting the application, review interrupted work before continuing.
+On Windows the close button hides the window while work is active. Click the
+tray icon to return. Your usual sleep settings apply. Review interrupted work
+after quitting the app. If an earlier version saved a message with an overnight
+cutoff, edit and send it again when you want to proceed.
 
 ## Working in a project
 
@@ -137,13 +131,13 @@ and after session load. Probes run real turns and can consume provider usage.
 ## Stay oriented
 
 - Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
-- Open Inbox beside Mission Control when decisions are waiting. Answer a question there
+- Open the decision inbox in the sidebar when decisions are waiting. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
 - In a thread, choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
 - Open a waiting worker to see its question. Expand a finished worker to check its model and report.
-- Open Mission Control to search across threads, projects and workers. A warning about
-  overlapping files links to each affected thread.
+- Search the sidebar for a thread, project, model or worker. While workers run,
+  **Compare active files** lists potential overlaps and links to the affected threads.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   The webview also saves draft attachment references. Keep the underlying files available.
 - Each file appears once per turn, even when the agent both shows it and links to it.
@@ -183,7 +177,12 @@ Accepting a send means the desktop has taken responsibility for it. A provider r
 acknowledges a prompt. In-turn delivery needs an explicit injection receipt.
 An interrupted delivery may already have reached the agent. Review unconfirmed
 messages before restoring or dismissing them. A recorded user line alone does
-not prove receipt. Unsent night work can resume after a clean turn within its cutoff.
+not prove receipt.
+
+If another thread is using this checkout or all slots are occupied, a follow-up
+waits in its original thread. A clock marks the queue. Harness sends it when
+the checkout and a slot are free. Use **Edit** or **Remove** to take it back.
+After restarting Harness, review waiting messages before sending them.
 
 ## Finding recent threads
 
@@ -193,9 +192,18 @@ even when the message waits in a queue. Replies, tool calls and background
 work leave that order alone. Older conversations use their recorded user
 messages or the thread creation time if no message was recorded.
 
-The thread stays in **In progress** while a worker or a provider helper is
-queued or running. You can message the lead while it is idle. Open questions
-still take priority in **Waiting for you**.
+- **Waiting for you** takes priority for open questions and decisions.
+- **Problems** flags a failed, interrupted or blocked turn.
+- **In progress** includes queued messages and active agents. A thread stays
+  here while workers or provider helpers are running, even if the lead replied.
+  You can message the lead while it is idle.
+- **Paused** keeps suspended work visible until you resume it.
+- **Recent** keeps answered conversations open. A dot marks an unread reply.
+  After a day without a message or new activity, read threads fold into
+  **Earlier**. Pinned threads and the current conversation stay visible.
+- **Done** is yours to choose. Open the thread menu and select **Mark as done**.
+  Select **Reopen** or send a new message to continue. **Archive** removes the
+  thread from the sidebar and can release a clean, saved worktree.
 
 ## Command permissions
 

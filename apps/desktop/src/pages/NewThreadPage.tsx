@@ -1,7 +1,5 @@
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
-import { useNightBrief } from "./NightBrief";
-import { NightOptions } from "./NightOptions";
 import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -99,7 +97,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
-  const [trust, setTrust] = useState<Trust | null>(saved?.mode === "explore" ? "ask" : saved?.trust ?? null);
+  const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
@@ -158,7 +156,8 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
-  const night = useNightBrief(message, (text) => {
+  const start = () => {
+    const text = message.trim();
     if (ready)
       onStart(chosen, project?.path ?? null, text, {
         model: model || null,
@@ -166,11 +165,9 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         thoughtLevel: null,
         trust: level,
       }, pending.map(({ file }) => file));
-  });
-  const start = () => { if (ready) night.submit(); };
+  };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
-      {night.dialog}
       <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
 
       <FolderPicker
@@ -212,7 +209,6 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
               className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-foreground/5 aria-selected:bg-foreground/10" onMouseDown={e=>e.preventDefault()} onClick={()=>selectSkill(skill.name)}>
                 <span className="font-mono">/{skill.name}</span><span className="truncate text-muted-foreground">{skill.description}</span>
             </button>)}</div>}
-          <NightOptions text={message} update={setMessage} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
             onPaste={(event) => {

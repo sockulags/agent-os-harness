@@ -35,7 +35,7 @@ describe("thread view", () => {
     const next = { ...SAMPLE_META, id: "another-thread", title: "Another project" };
     const calls = api(SAMPLE_THREAD, {
       listThreads: async () => [SAMPLE_META, next].map((meta) => ({
-        meta, status: "done" as const, questions: 0, lastActivity: meta.createdAt, older: false,
+        meta, status: "idle" as const, questions: 0, lastActivity: meta.createdAt, older: false,
       })),
       threadView: async (id) => ({ ...SAMPLE_THREAD, items, meta: id === next.id ? next : SAMPLE_META }),
     });
@@ -321,34 +321,31 @@ describe("thread view", () => {
     expect(openWebLink.mock.calls).toEqual([[url], [url]]);
   });
 
-  it("offers a fresh review in the blocked thread and links to its PR", async () => {
+  it("keeps historical review information and links without starting work", async () => {
     const blocked = {
       reason: "Independent review is missing.", needsReview: true, worker: null, reviewState: null,
       pullRequest: "https://github.com/example/project/pull/106",
     };
-    const startReview = vi.fn(async () => undefined);
-    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } }, { startReview });
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } });
     render(<App api={calls} initial={thread} />);
     const panel = await screen.findByRole("status", { name: "Run blocked" });
     expect(panel.textContent).toContain("Waiting for review");
     expect(within(panel).getByRole("link", { name: "View PR" }).getAttribute("href")).toBe(blocked.pullRequest);
-    fireEvent.click(within(panel).getByRole("button", { name: "Start review" }));
-    expect(startReview).toHaveBeenCalledWith(SAMPLE_META.id);
+    expect(within(panel).queryByRole("button", { name: "Start review" })).toBeNull();
     expect(calls.sendMessage).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Run again in a new thread" })).toBeNull();
   });
 
-  it("refreshes a legacy review once on opening without replaying the old prompt", async () => {
+  it("opens a legacy review without replaying the old prompt", async () => {
     const blocked = {
       reason: "Recheck the current unit", needsReview: true, worker: "w2", reviewState: "done" as const,
       pullRequest: null, refreshReview: true,
     };
-    const startReview = vi.fn(async () => undefined);
-    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } }, { startReview });
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, run: { ...SAMPLE_THREAD.run, blocked } });
     const result = render(<App api={calls} initial={thread} />);
     await screen.findByRole("status", { name: "Run blocked" });
     result.rerender(<App api={calls} initial={thread} />);
-    expect(startReview).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id);
+    expect(screen.queryByRole("button", { name: "Review again" })).toBeNull();
     expect(screen.queryByText("Continue with findings")).toBeNull();
     expect(calls.sendMessage).not.toHaveBeenCalled();
   });

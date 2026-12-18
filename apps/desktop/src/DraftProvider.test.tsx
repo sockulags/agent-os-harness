@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { App } from "./App";
 import { api } from "./fixtures/threadApi";
-import { saveNew } from "./pages/composeState";
 
 afterEach(() => {
   cleanup();
@@ -10,10 +9,10 @@ afterEach(() => {
 });
 
 it.each([
-  ["gemini", "", "work", /Gemini is no longer available/, "Use Claude"],
+  ["gemini", "", "explore", /Gemini is no longer available/, "Use Claude"],
   ["claude", "retired", "work", /retired is no longer offered/, "Use provider default"],
 ] as const)("recovers a saved %s %s %s choice without silently changing it", async (provider, model, mode, reason, action) => {
-  saveNew({ provider, message: "Behåll mitt uppdrag", files: [], models: { [provider]: model }, mode, trust: "ask", project: null });
+  localStorage.setItem("harness.new.draft", JSON.stringify({ provider, message: "Behåll mitt uppdrag", files: [], models: { [provider]: model }, mode, trust: mode === "explore" ? "full" : "ask", project: null }));
   const calls = api();
   render(<App api={calls} restore />);
   await screen.findByRole("radio", { name: "Claude" });

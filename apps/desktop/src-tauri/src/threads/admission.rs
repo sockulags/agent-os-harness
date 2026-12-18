@@ -14,6 +14,7 @@ impl Drop for Slot {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .retain(|path| !Arc::ptr_eq(path, &self.directory));
+        self.owner.deferred.wake();
     }
 }
 
@@ -23,7 +24,10 @@ impl Threads {
         project: Option<PathBuf>,
     ) -> Result<Slot, String> {
         let _admission = self.admission.lock().await;
-        let occupied = self.occupied(None, &self.deps())?.unwrap_or_default();
+        let occupied = self
+            .occupied(None, &self.deps())
+            .map_err(full)?
+            .unwrap_or_default();
         let directory = Arc::new(project);
         self.preparing
             .lock()
@@ -137,17 +141,17 @@ impl Threads {
         project: Option<PathBuf>,
     ) -> Result<Option<PathBuf>, String> {
         let deps = self.deps();
-        let Some(directories) = self.occupied(id, &deps)? else {
+        let Some(directories) = self.occupied(id, &deps).map_err(full)? else {
             return Ok(project);
         };
         self.checkout(&deps, project, directories, id.is_none())
     }
 
-    fn occupied(
+    pub(super) fn occupied(
         &self,
         id: Option<&str>,
         deps: &SessionDeps,
-    ) -> Result<Option<Vec<PathBuf>>, String> {
+    ) -> Result<Option<Vec<PathBuf>>, u32> {
         let active = self
             .all()
             .into_iter()
@@ -162,9 +166,7 @@ impl Threads {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if active.len() + preparing.len() >= limit as usize {
-            return Err(format!(
-                "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
-            ));
+            return Err(limit);
         }
         let directories = active
             .iter()
@@ -184,7 +186,7 @@ impl Threads {
         let Some(project) = project else {
             return Ok(None);
         };
-        // A thread waiting for Lucas, or paused while he edits, still owns its checkout,
+        // A thread waiting for the user or paused for edits still owns its checkout,
         // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
         // older threads may already share one folder.
         if new_thread && !directories.contains(&project) {
@@ -214,7 +216,6 @@ impl Threads {
         &self,
         project: &std::path::Path,
     ) -> Result<Vec<PathBuf>, String> {
-        let store = self.deps().store();
         let mut held = std::collections::HashSet::new();
         rows::visit_rows(
             self,
@@ -224,12 +225,7 @@ impl Threads {
                     return true;
                 };
                 if !held.contains(&path)
-                    && (row.status != ThreadStatus::Done
-                        || store
-                            .run_state(&row.meta.id)
-                            .ok()
-                            .flatten()
-                            .is_some_and(|run| run.user_paused == Some(true)))
+                    && !matches!(row.status, ThreadStatus::Idle | ThreadStatus::Done)
                     && path.is_dir()
                 {
                     held.insert(path);
@@ -242,6 +238,12 @@ impl Threads {
         }
         Ok(held.into_iter().collect())
     }
+}
+
+fn full(limit: u32) -> String {
+    format!(
+        "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
+    )
 }
 
 fn checkout_workers(configured: u32, concurrent: usize, cores: usize) -> u32 {

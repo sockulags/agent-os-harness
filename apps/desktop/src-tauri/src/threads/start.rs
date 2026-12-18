@@ -173,7 +173,6 @@ pub async fn start_thread(
     choice: ThreadChoice,
     attachments: Option<Vec<MediaFile>>,
 ) -> Result<String, String> {
-    let night = night::request(&message)?;
     let project = project
         .filter(|path| !path.trim().is_empty())
         .map(PathBuf::from);
@@ -189,7 +188,7 @@ pub async fn start_thread(
     let _admission = threads.admission.lock().await;
     let id = session.id();
     let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default(), night)?;
+    threads.run_turn_with(controls, message, attachments.unwrap_or_default())?;
     drop(slot);
     Ok(id)
 }

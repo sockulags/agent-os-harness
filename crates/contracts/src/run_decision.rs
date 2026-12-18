@@ -160,19 +160,14 @@ pub struct RunState {
     pub follow_ups: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WaitingNight {
-    #[serde(default)]
-    pub reserve: u8,
-    pub stop: Option<i64>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct WaitingMessage {
-    #[serde(default)]
+    /// Pre-0.9.2 assignments may have a deadline or quota limit. Keep the original
+    /// value on disk and require the user to take the message back before sending.
+    #[serde(default, rename = "night", skip_serializing_if = "Option::is_none")]
     #[ts(skip)]
-    pub night: Option<WaitingNight>,
+    pub legacy_limits: Option<LegacyLimits>,
     pub text: String,
     pub attachments: Vec<MediaFile>,
 }
@@ -189,4 +184,11 @@ pub struct WaitingInbox {
     /// A concurrent steering request has its own receipt, even for identical text.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steering: Vec<WaitingMessage>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LegacyLimits {
+    #[serde(default)]
+    pub reserve: u8,
+    pub stop: Option<i64>,
 }

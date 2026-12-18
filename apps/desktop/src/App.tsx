@@ -10,7 +10,7 @@ import { SoftLight } from "./SoftLight";
 import { read } from "./pages/localDraft";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import { PreferencesPage } from "./pages/PreferencesPage";
-import { MissionControl } from "./components/mission-control";
+import { ThreadTools } from "./components/thread-tools";
 import { Sidebar, type ThreadActions } from "./components/sidebar";
 import { WindowControls } from "./components/window-controls";
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
@@ -46,7 +46,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
   const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
-  const { mission, setMission, dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
+  const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
+  const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
@@ -191,7 +192,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const { navigation, rerun } = useRerun(api);
   const open = (next: Page) => {
     navigation.current++;
-    setMission(null);
+    setTool(null);
     setDrawer(false);
     setError(null);
     if (isSection(next)) {
@@ -249,11 +250,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         if (reload.current?.id === id) reload.current.load();
       });
     },
+    mark: (row, done) => void act(api.markThread(row.meta.id, done, row.lastActivity)),
     pin: (id, pinned) => void act(api.pinThread(id, pinned)),
     archive: (id) => {
-      void act(api.archiveThread(id)).then(() => {
+      void api.archiveThread(id).then(() => {
+        refreshList();
         if (selected.current === id) openRef.current({ kind: "new" });
-      });
+      }, failure => setError(message(failure)));
     },
     stop: (id) => void act(api.stopThread(id)),
     rerun: id => {
@@ -271,13 +274,14 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
       rows={threads} current={openId} page={page.kind === "new" ? "new" : null}
       settingsOpen={dialog !== null} version={version}
-      onOverview={(view) => { navigation.current++; setDrawer(false); setMission(view); refreshList(); }}
+      canCompare={Boolean(api.conflicts)}
+      onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, setMission, refreshList, update]);
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update]);
   const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
@@ -285,10 +289,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         focusComposer={focusThread === page.id}
         onReview={api.threadReview}
         onArtifact={api.reviewArtifact}
-        onStartReview={api.startReview && (() => {
-          setError(null);
-          return api.startReview!(page.id).catch((failure: unknown) => setError(message(failure)));
-        })}
         onPause={api.pauseThread}
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
@@ -439,17 +439,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       </main>
         </div>
       </div>
-      {mission && (
-        <MissionControl
-          view={mission}
-          onView={setMission}
+      {tool && (
+        <ThreadTools
+          tool={tool}
           scan={api.conflicts}
           rows={threads}
           onAnswer={async (thread, card, answer) => {
             await api.answerCard(thread, card, answer);
             refreshList();
           }}
-          onClose={() => setMission(null)}
+          onClose={() => setTool(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />
       )}
