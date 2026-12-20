@@ -1,0 +1,20 @@
+name: Measure Windows Git costs
+on:
+  push:
+    branches: [perf/native-checkout-test]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python .agent-os/verify/native-checkout.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkout-samples
+          path: worktree.json
