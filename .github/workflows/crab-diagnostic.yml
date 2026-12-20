@@ -1,55 +1,62 @@
-name: Build a clean Windows app for CrabOS field checks
+name: Check the paired portable launcher on Windows
 on:
   push:
     branches: [test/crabos-desktop-artifact]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
+  verify:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 59fedb9159c025dddfd8a0f2788512d31720c0ca
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: apps/desktop/package.json
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: apps/desktop/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: pnpm --dir apps/desktop install --frozen-lockfile --ignore-scripts
-      - name: Require clean production entry points
-        shell: pwsh
-        run: |
-          if ((git rev-parse HEAD) -ne '59fedb9159c025dddfd8a0f2788512d31720c0ca' -or
-              (git status --porcelain) -or $env:HARNESS_UPDATER_PUBKEY -or $env:VITE_REHEARSAL_HOME -or
-              (Select-String 'rehearsal|crab-test' apps/desktop/index.html)) { throw 'Unexpected build input' }
-      - run: pnpm --dir apps/desktop build
-      - run: cargo build --locked --release -p harness-desktop --features tauri/custom-protocol
-      - name: Check executable without opening accounts or checking for updates
-        shell: pwsh
-        run: |
-          $bin = (Resolve-Path target/release/harness-desktop.exe).Path
-          $out = Join-Path $env:RUNNER_TEMP 'version.txt'
-          $env:HARNESS_HOME = Join-Path $env:RUNNER_TEMP 'test-home'
-          $app = Start-Process $bin -ArgumentList '--self-check', $out -PassThru
-          if (!$app.WaitForExit(60000) -or $app.ExitCode -ne 0) { throw 'Windows self-check failed' }
-          if ((Get-Content $out -Raw).Trim() -ne '0.11.1') { throw 'Unexpected program version' }
-          if ((git diff --name-only HEAD)) { throw 'Unexpected modified sources' }
-          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/test-build"
-          Copy-Item $bin $dir
-          $sha = (Get-FileHash $bin).Hash
-          Write-Output "Verified Windows executable $sha"
-          @{commit=(git rev-parse HEAD);sha256=$sha;rust=(rustc --version);version='0.11.1';self_check=$true} | ConvertTo-Json | Set-Content "$dir/build.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: harness-clean-test-build
-          path: ${{ runner.temp }}/test-build/
-          if-no-files-found: error
-          retention-days: 1
+          github-token: ${{ github.token }}
+          run-id: 50667423271
+          path: 'test build'
+      - shell: powershell
+        working-directory: 'test build'
+        run: |
+          $expected = '03221ab684a9b45372b23859df988ecfaf62abfb12f3cf565613ebe49399a51b'
+          if ((Get-FileHash harness-desktop.exe).Hash -ne $expected) { throw 'Unexpected desktop binary' }
+          Invoke-WebRequest 'https://github.com/sockulags/crabos/releases/download/v1.1.1/CrabOS-1.1.1-windows-x64.zip' -OutFile crab.zip -UseBasicParsing
+          if ((Get-FileHash crab.zip).Hash -ne '20a978a1806d43dfcc30907033d9860c82c78d67f8e853e97b27715a882a4bbf') { throw 'Release mismatch' }
+          Expand-Archive crab.zip -DestinationPath CrabOS-1.1.1
+          Copy-Item ../scripts/Starta-Harness.ps1 ./Starta-Harness.ps1
+          $pathBefore = $env:Path
+          $dir = Join-Path $env:LOCALAPPDATA 'Harness-CrabOS-Preview'
+          if (Test-Path -LiteralPath $dir) { throw 'A profile already exists' }
+          .\Starta-Harness.ps1 -Action Check
+          .\Starta-Harness.ps1 -Action Status
+          if ($env:Path -ne $pathBefore -or $env:CRAB_HOME -or $env:HARNESS_CRAB_MODE) { throw 'Environment leaked' }
+          $agentQueue = Get-Content -Raw "$dir/queue/agents/jobs.json" | ConvertFrom-Json
+          $pool = Get-Content -Raw "$dir/queue/jobs.json" | ConvertFrom-Json
+          if ($agentQueue.limit -ne 4 -or $pool.limit -ne 2 -or $pool.reserve_mib -ne 2048 -or $pool.defer_cpu -ne 85) { throw 'Wrong initial budget' }
+          .\Starta-Harness.ps1 -FewerGitWorkers
+          $path = (Resolve-Path harness-desktop.exe).Path
+          $deadline = (Get-Date).AddSeconds(35)
+          do {
+            Start-Sleep -Milliseconds 500
+            $process = Get-Process -Name harness-desktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path }
+          } until ($process.MainWindowTitle -eq 'Harness' -or (Get-Date) -gt $deadline)
+          if ($process.MainWindowTitle -ne 'Harness') { throw 'No desktop window' }
+          $settings = Get-Content -Raw "$dir/harness-light/settings.json" | ConvertFrom-Json
+          if ($settings.threads.concurrentCheckoutWorkers -ne 1) { throw 'Worker override was not set' }
+          if (Test-Path "$dir/harness/settings.json") { throw 'Original settings were changed' }
+          if ($env:Path -ne $pathBefore -or $env:CRAB_HOME -or $env:HARNESS_CRAB_MODE -or $env:HARNESS_HOME) { throw 'Launch environment leaked' }
+          Write-Output 'Preview started, dedicated queues and environment restoration checked'
+          $process.Kill()
+          if (!$process.WaitForExit(15000)) { throw 'Application did not close' }
+          $config = "$dir/harness-light/settings.json"
+          '{"threads":{"concurrentCheckoutWorkers":2}}' | Set-Content -Encoding ascii $config
+          $before = (Get-FileHash $config).Hash
+          $refused = $false
+          try { .\Starta-Harness.ps1 -FewerGitWorkers } catch {
+            if ($_.Exception.Message -like '*profile was customized*') { $refused = $true } else { throw }
+          }
+          if (!$refused -or (Get-FileHash $config).Hash -ne $before) { throw 'User settings were not preserved' }
