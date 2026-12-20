@@ -37,6 +37,27 @@ A local experiment limited Git to four logical processors on the Windows fixture
 
 Twelve gave the lowest concurrent median and tied for the lowest single median on that machine. Storage, processor availability and other work can change these results. The full comparison still measures admission through adoption.
 
+### Optional worker count for simultaneous starts
+
+Set `threads.concurrentCheckoutWorkers` in global Harness settings to tune overlapping starts independently. For example, on a small Windows machine try the following inside the existing settings object.
+
+```json
+{
+  "threads": {
+    "checkoutWorkers": 12,
+    "concurrentCheckoutWorkers": 1
+  }
+}
+```
+
+This keeps the single checkout fast path. When two or more folder reservations are pending, each new isolated checkout uses the override. One worker lets different Git worktrees progress concurrently while Git writes files sequentially within each new checkout. Zero applies the existing automatic sharing rule. Omit the new key to keep the previous behavior. Project-local `checkoutWorkers` still takes precedence during the settings merge. Active conversations alone do not trigger this mode. A checkout that started earlier keeps its worker count. This setting operates independently of CrabOS and does not change agent or thread limits.
+
+On one four-core Windows Server 2022 runner, [20 measured trials per configuration](https://github.com/sockulags/agent-os-harness/actions/runs/50666035701) put the median for three simultaneous Git checkouts at 636 ms with twelve workers per checkout and 562 ms with one. Median host CPU time fell from 2.19 to 1.63 seconds. Other processes on the host contribute to that counter. A single checkout slowed from 280 ms to 455 ms.
+
+A [separate test of the original Harness binary](https://github.com/sockulags/agent-os-harness/actions/runs/50666530836) disabled parallel file writes for every checkout via Git's parallelism threshold. It alternated the default, serial, serial and default configurations. Across 40 measured observations per configuration the median for three starts fell from 1,203 to 1,023 ms. One start rose from 408 to 602 ms. These two experiments motivate the optional override. They do not measure its effect when only some starts overlap. Results vary with CPU, disk, host stalls and project size.
+
+Use the same pinned fixture, environment and test executable described below to compare the ignored test `concurrent_worker_latency` with `isolated_thread_latency`. The two run the same single and triple starts. The former opts into one worker for overlapping starts. Normal CI continues to use the default settings and regression limits.
+
 ## Optional preparation while composing
 
 Set `threads.prepareCheckout` to `true` in global Harness settings to prepare one detached copy while composing. It defaults to false. Selecting or restoring a busy Git project can run checkout hooks and filters before sending and uses disk space. Enable it only for trusted projects. Project settings alone cannot enable it.

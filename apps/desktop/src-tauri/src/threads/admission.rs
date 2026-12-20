@@ -203,6 +203,7 @@ impl Threads {
         let mut settings = deps.settings.threads.clone();
         settings.checkout_workers = checkout_workers(
             settings.checkout_workers,
+            settings.concurrent_checkout_workers,
             concurrent,
             std::thread::available_parallelism().map_or(1, usize::from),
         );
@@ -246,7 +247,18 @@ fn full(limit: u32) -> String {
     )
 }
 
-fn checkout_workers(configured: u32, concurrent: usize, cores: usize) -> u32 {
+fn checkout_workers(
+    configured: u32,
+    override_workers: Option<u32>,
+    concurrent: usize,
+    cores: usize,
+) -> u32 {
+    // Only new reservations see a change. Never restart an in-flight checkout.
+    let configured = if concurrent > 1 {
+        override_workers.unwrap_or(configured)
+    } else {
+        configured
+    };
     if configured != 0 || concurrent <= 1 {
         return configured;
     }
@@ -258,19 +270,33 @@ fn checkout_workers(configured: u32, concurrent: usize, cores: usize) -> u32 {
 
 #[test]
 fn automatic_checkout_keeps_parallel_io_on_small_hosts() {
-    assert_eq!(checkout_workers(0, 3, 2), 0);
-    assert_eq!(checkout_workers(0, 3, 4), 0);
-    assert_eq!(checkout_workers(0, 3, 16), 5);
-    assert_eq!(checkout_workers(0, 1, 16), 0);
+    assert_eq!(checkout_workers(0, None, 3, 2), 0);
+    assert_eq!(checkout_workers(0, None, 3, 4), 0);
+    assert_eq!(checkout_workers(0, None, 3, 16), 5);
+    assert_eq!(checkout_workers(0, None, 1, 16), 0);
     #[cfg(windows)]
     assert_eq!(
         checkout_workers(
             harness_contracts::ThreadsSettings::default().checkout_workers,
+            None,
             3,
             4
         ),
         12
     );
-    assert_eq!(checkout_workers(1, 3, 4), 1);
-    assert_eq!(checkout_workers(8, 3, 4), 8);
+    assert_eq!(checkout_workers(1, None, 3, 4), 1);
+    assert_eq!(checkout_workers(8, None, 3, 4), 8);
+}
+
+#[test]
+fn concurrent_workers_apply_only_to_overlapping_folder_starts() {
+    for count in [0, 1] {
+        assert_eq!(checkout_workers(12, Some(1), count, 4), 12);
+    }
+    for count in [2, 3] {
+        assert_eq!(checkout_workers(12, Some(1), count, 4), 1);
+        assert_eq!(checkout_workers(12, None, count, 4), 12);
+    }
+    assert_eq!(checkout_workers(12, Some(0), 3, 16), 5);
+    assert_eq!(checkout_workers(0, Some(2), 3, 16), 2);
 }
