@@ -60,6 +60,18 @@ pub fn thread_directory_with_settings(
     new_thread: bool,
     threads: &harness_contracts::ThreadsSettings,
 ) -> Result<PathBuf, String> {
+    thread_directory_with_policy(project, occupied, home, new_thread, || threads.clone())
+}
+
+/// Read current contention after Git resolves the source and before applying
+/// project settings. Other starts may have reserved slots during discovery.
+pub fn thread_directory_with_policy(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
     let Some(Checkout {
         folder,
         boundary,
@@ -95,7 +107,7 @@ pub fn thread_directory_with_settings(
     ));
     // The local provider policy may be ignored by Git. Keep it outside the checkout.
     let base = harness_contracts::Settings {
-        threads: threads.clone(),
+        threads: policy(),
         ..Default::default()
     };
     let settings = crate::settings::for_project(&base, project)?;
@@ -231,4 +243,13 @@ pub fn release_thread_copy(directory: &Path) -> Result<bool, String> {
     git(&origin, &["worktree", "remove", &root.to_string_lossy()])?;
     let _ = std::fs::remove_file(policy);
     Ok(true)
+}
+
+#[test]
+fn no_worker_policy_is_needed_for_an_unshared_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let dir = folder.path();
+    let selected =
+        thread_directory_with_policy(dir, &[], dir, true, || panic!("no checkout required"));
+    assert_eq!(selected.unwrap(), dir);
 }

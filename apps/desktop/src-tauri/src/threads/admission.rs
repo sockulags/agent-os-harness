@@ -193,28 +193,37 @@ impl Threads {
             directories.extend(self.held_directories(&project)?);
         }
         let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-        let concurrent = self
-            .preparing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-            .filter(|path| path.is_some())
-            .count();
-        let mut settings = deps.settings.threads.clone();
-        settings.checkout_workers = checkout_workers(
-            settings.checkout_workers,
-            checkout_override(
-                settings.concurrent_checkout_workers,
-                cfg!(windows)
-                    && (settings.checkout_workers
-                        == harness_contracts::ThreadsSettings::default().checkout_workers
-                        || matches!(harness_acp::crab::mode(), Ok(harness_acp::crab::Mode::Auto))),
-            ),
-            concurrent,
-            std::thread::available_parallelism().map_or(1, usize::from),
-        );
-        harness_core::worktree::thread_directory_with_settings(
-            &project, &occupied, &deps.home, new_thread, &settings,
+        harness_core::worktree::thread_directory_with_policy(
+            &project,
+            &occupied,
+            &deps.home,
+            new_thread,
+            || {
+                let concurrent = self
+                    .preparing
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .iter()
+                    .filter(|path| path.is_some())
+                    .count();
+                let mut settings = deps.settings.threads.clone();
+                settings.checkout_workers = checkout_workers(
+                    settings.checkout_workers,
+                    checkout_override(
+                        settings.concurrent_checkout_workers,
+                        cfg!(windows)
+                            && (settings.checkout_workers
+                                == harness_contracts::ThreadsSettings::default().checkout_workers
+                                || matches!(
+                                    harness_acp::crab::mode(),
+                                    Ok(harness_acp::crab::Mode::Auto)
+                                )),
+                    ),
+                    concurrent,
+                    std::thread::available_parallelism().map_or(1, usize::from),
+                );
+                settings
+            },
         )
         .map(Some)
     }
