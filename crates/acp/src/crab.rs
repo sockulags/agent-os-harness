@@ -68,7 +68,60 @@ pub fn label(kind: &str, name: &str) -> String {
     format!("harness-{kind}/{public}")
 }
 
-pub(crate) fn adapter(definition: &ProviderDefinition) -> io::Result<(Command, bool)> {
+// Starting the wrapper can succeed even if the actual provider is missing.
+// Preserve the ACP spawn error at this boundary, before opening the pipes.
+fn check_provider(
+    definition: &ProviderDefinition,
+    cwd: Option<&std::path::Path>,
+) -> io::Result<()> {
+    let program = std::path::Path::new(&definition.command);
+    let valid = |path: PathBuf| {
+        if path.is_file() {
+            return true;
+        }
+        if cfg!(windows) && path.extension().is_none() {
+            if path.with_extension("exe").is_file() {
+                return true;
+            }
+            if matches!(definition.command.as_str(), "npm" | "npx" | "yarn" | "pnpm") {
+                return path.with_extension("cmd").is_file();
+            }
+        }
+        false
+    };
+    let base = cwd.unwrap_or_else(|| std::path::Path::new("."));
+    let found = if program.components().count() > 1 {
+        valid(base.join(program))
+    } else {
+        let path = definition
+            .env
+            .iter()
+            .find(|(k, _)| {
+                if cfg!(windows) {
+                    k.eq_ignore_ascii_case("PATH")
+                } else {
+                    *k == "PATH"
+                }
+            })
+            .map(|(_, v)| std::ffi::OsString::from(v))
+            .or_else(|| std::env::var_os("PATH"))
+            .unwrap_or_default();
+        std::env::split_paths(&path).any(|dir| valid(base.join(dir).join(program)))
+    };
+    if found {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "provider executable not found",
+        ))
+    }
+}
+
+pub(crate) fn adapter(
+    definition: &ProviderDefinition,
+    cwd: Option<&std::path::Path>,
+) -> io::Result<(Command, bool)> {
     let managed = mode()?.agents();
     let mut command = if managed {
         // The supervisor uses the operator's queue, before applying provider settings.
@@ -86,6 +139,7 @@ pub(crate) fn adapter(definition: &ProviderDefinition) -> io::Result<(Command, b
             ));
         }
         let mut cmd = Command::new(binary()?);
+        check_provider(definition, cwd)?;
         cmd.args([
             "--agents",
             "exec",

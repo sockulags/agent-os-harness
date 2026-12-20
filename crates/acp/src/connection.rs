@@ -121,11 +121,14 @@ impl AgentConnection {
         events: mpsc::UnboundedSender<AgentEvent>,
         cwd: Option<&Path>,
     ) -> Result<Self, AcpError> {
-        let (mut command, managed) =
-            crate::crab::adapter(definition).map_err(|source| AcpError::Spawn {
-                command: definition.command.clone(),
-                source,
-            })?;
+        let (mut command, managed) = crate::crab::adapter(
+            definition,
+            cwd.filter(|_| crate::is_antigravity(definition)),
+        )
+        .map_err(|source| AcpError::Spawn {
+            command: definition.command.clone(),
+            source,
+        })?;
         if crate::is_antigravity(definition)
             && let Some(cwd) = cwd
         {
