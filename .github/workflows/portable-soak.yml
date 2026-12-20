@@ -1,0 +1,28 @@
+name: Portable Harness field test for CrabOS 1.1.1
+on:
+  push:
+    branches: [test/portable-windows-soak]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node --test .github/policy.test.mjs
+      - run: python .github/soak-kit/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harness-field-check
+          path: |
+            portable-soak.zip
+            portable-soak.zip.sha256
+            short.jsonl
+          if-no-files-found: error
