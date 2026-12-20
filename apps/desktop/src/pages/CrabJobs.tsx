@@ -14,7 +14,7 @@ const phase: Record<CrabPhase, string> = { running: "Running", waiting: "Queued"
 
 // Thread labels are display metadata. Cancellation always uses the full job ID.
 function identity(label: string | null) {
-  const match = /^(harness-(?:agent|check)\/[a-zA-Z0-9._-]+)@(t\d{14}-[a-fA-F0-9]{8})$/.exec(label ?? "");
+  const match = /^(harness-(?:agent|check)\/[a-zA-Z0-9._-]+)@(t\d{14}-[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{1,16})?)$/.exec(label ?? "");
   return { name: match?.[1] ?? (label || "Local job"), thread: match?.[2] };
 }
 

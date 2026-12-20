@@ -6,7 +6,7 @@ import type { CrabJob } from "./contracts/CrabJob";
 afterEach(cleanup);
 
 it("distinguishes identical providers and targets a single job in the selected thread", async () => {
-  const a = "t20261220214500-abcd1234", b = "t20261220214500-abcd1235";
+  const a = "t20261220214500-abcd1234", b = "t20261220214500-abcd1234-1";
   const job = (id: string, label: string): CrabJob => ({
     id: id.repeat(32), label, postgres: false, state: "running", usage: null, pid: 3,
   });

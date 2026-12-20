@@ -76,12 +76,16 @@ pub fn owned_label(mode: Mode, kind: &str, name: &str, thread: Option<&str>) -> 
     let mut result = label(kind, name);
     if mode == Mode::Auto
         && let Some(id) = thread
-        && id.len() == 24
+        && (24..=41).contains(&id.len())
         && id.is_ascii()
         && id.starts_with('t')
         && id[1..15].bytes().all(|b| b.is_ascii_digit())
         && id.as_bytes()[15] == b'-'
-        && id[16..].bytes().all(|b| b.is_ascii_hexdigit())
+        && id[16..24].bytes().all(|b| b.is_ascii_hexdigit())
+        && (id.len() == 24
+            || (id.len() > 25
+                && id.as_bytes()[24] == b'-'
+                && id[25..].bytes().all(|b| b.is_ascii_hexdigit())))
     {
         result.truncate(100 - 1 - id.len());
         result.push('@');
@@ -195,6 +199,11 @@ mod tests {
         assert_eq!(
             owned_label(mode, "check", "x@y", Some(id)),
             format!("harness-check/x_y@{id}")
+        );
+        let concurrent = format!("{id}-1a");
+        assert_eq!(
+            owned_label(mode, "agent", "x", Some(&concurrent)),
+            format!("harness-agent/x@{concurrent}")
         );
         for (m, t) in [
             (Mode::All, Some(id)),
