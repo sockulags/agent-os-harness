@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(dir=tmp) as d:
         binary = tmp/mode/'thread-tests.exe'
         build = json.loads(binary.with_name('build.json').read_text('utf-8-sig'))
         assert build['sha256'].lower() == hashlib.sha256(binary.read_bytes()).hexdigest()
-        assert build['revision'] == {'after':'ce10d0b2c84439756ac03177830cbc66bb763f3c','before':'44f3434737fb3840c31262170dfed38146244686'}[mode]
+        assert build['revision'] == {'after':'e451712d46306acbecb7a2d4485941d6c25087fd','before':'44f3434737fb3840c31262170dfed38146244686'}[mode]
         results["build"][mode]=build
         env = dict(os.environ, TEMP=str(tmp), TMP=str(tmp), STUDY_FIXTURE=d, HARNESS_CRAB_MODE='auto')
         lines = sp.check_output([binary,'isolated_thread_latency','--ignored','--nocapture'],
