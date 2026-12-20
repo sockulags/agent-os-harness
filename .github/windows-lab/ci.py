@@ -1,6 +1,7 @@
 """Exercise the unpacked kit in a path containing a space. Never simulate a Windows client."""
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess as sp
 from urllib.request import urlopen
@@ -26,13 +27,15 @@ with tempfile.TemporaryDirectory(prefix='CrabOS test ') as folder:
         if expected == 0:
             return json.loads(result.stdout)
     print(run('kontroll'))
-    print((root/'SHA256.json').read_text())
     run('native1', expected=1)
     assert not (root/'Matningar').exists()
-    powershell = dict(os.environ)
-    powershell.pop('PSModulePath', None)
+    powershell = {k:v for k,v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
+    shell = Path(os.environ['SystemRoot'])/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    sp.run([shell, '-NoProfile', '-Command',
+            '$PSVersionTable.PSVersion; Get-Command Get-FileHash,Get-CimInstance,ConvertTo-Json'],
+           cwd=root, env=powershell, check=True, timeout=30)
     for action in ('Check', 'Status'):
-        sp.run(['powershell.exe', '-NoProfile', '-File', '.\\Starta-Harness.ps1', '-Action', action],
+        sp.run([shell, '-NoProfile', '-File', '.\\Starta-Harness.ps1', '-Action', action],
                cwd=root, env=powershell, check=True, timeout=120)
     assert run('status')['agents'] == 0
     day = run('dag1', '--seconds', '1')
@@ -41,6 +44,19 @@ with tempfile.TemporaryDirectory(prefix='CrabOS test ') as folder:
     report = run('rapport')
     assert report['dag1'] == day and report['dag2'] == 'saknas' and report['desktop'] != 'counterbalanced'
     print('Empty queue, recording, overwrite refusal, incomplete results and server rejection verified.')
+    # Exercise report routing with generated fixtures only. No simulated
+    # measurement or host report is retained as a field result.
+    fixture = runpy.run_path('crabos/tests/field.py')['Evidence']()
+    fixture.setUp()
+    try:
+        fixture.series_pair(root/'Matningar/prov1', 1000)
+        fixture.series_pair(root/'Matningar/prov2', 3000, reverse=True)
+        assert run('rapport')['desktop']['status'] == 'counterbalanced'
+        (root/'Matningar/prov1/Native.json').write_bytes(b'{}')
+        run('rapport', expected=1)
+    finally:
+        fixture.doCleanups()
+    print('Synthetic report passed. A changed input was rejected.')
     py = tools/'python.exe'
     sp.run([py, '-B', tools/'desktop_series.py', '--help'], cwd=root, check=True)
     data = sp.check_output([py, '-B', 'benchmarks/node.py', '--repeat', '1'],
