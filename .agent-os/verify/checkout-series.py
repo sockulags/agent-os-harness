@@ -1,4 +1,4 @@
-"""Compare the unmodified Harness test binary with and without Git parallel file writes."""
+"""Compare adoptions with and without the global concurrent checkout worker override."""
 from hashlib import sha256
 from pathlib import Path
 import tempfile
@@ -7,13 +7,25 @@ import subprocess as sp
 import statistics
 import json
 import platform
+import ctypes
+import time
+
+
+def cpu_seconds():
+    idle, kernel, user = (ctypes.c_ulonglong() for _ in range(3))
+    if not ctypes.windll.kernel32.GetSystemTimes(
+            ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+        raise ctypes.WinError()
+    return (kernel.value + user.value - idle.value) / 10_000_000
+
 
 root = Path(os.environ["RUNNER_TEMP"])
 folder = root / 'thread-tests'
 binary = folder / 'thread-tests.exe'
 meta = json.loads((folder / 'build.json').read_text('utf-8-sig'))
 assert sha256(binary.read_bytes()).hexdigest() == meta['sha256'].lower()
-assert meta['revision'] == '7335b9ac14ad922ceb45f78851307f13977d6b40'
+assert meta['revision'] in ('59fedb9159c025dddfd8a0f2788512d31720c0ca',
+                            '13388f85ddb45d41f7f7a6a351fffb582308011e')
 print(meta, flush=True)
 fixture = json.loads(Path('.agent-os/verify/thread-reference.json').read_text())['fixture']
 data = dict(os=platform.platform(), git=sp.check_output(['git', '--version'], text=True).strip(),
@@ -21,17 +33,16 @@ data = dict(os=platform.platform(), git=sp.check_output(['git', '--version'], te
 with tempfile.TemporaryDirectory(dir=root) as src:
     sp.run(['git', 'clone', '--local', '--no-hardlinks', '--quiet', '--no-checkout', '.', src], check=True)
     sp.run(['git', '-C', src, 'checkout', '--quiet', '--detach', fixture], check=True)
-    for variant in ['default', 'serial', 'serial', 'default']:
+    for variant in ['default', 'overlap', 'overlap', 'default']:
         env = dict(os.environ, TEMP=str(root), TMP=str(root), STUDY_FIXTURE=src)
-        if variant == 'serial':
-            # Above the entire fixture. Keep the unmodified Harness binary and worker setting.
-            i = int(env.get('GIT_CONFIG_COUNT', '0'))
-            env['GIT_CONFIG_COUNT'] = str(i+1)
-            env['GIT_CONFIG_KEY_'+str(i)] = 'checkout.thresholdForParallelism'
-            env['GIT_CONFIG_VALUE_'+str(i)] = '500000'
-        output = sp.check_output([binary, 'isolated_thread_latency', '--ignored', '--nocapture'],
+        test = 'concurrent_worker_latency' if variant == 'overlap' else 'isolated_thread_latency'
+        cpu = cpu_seconds()
+        start = time.monotonic()
+        output = sp.check_output([binary, test, '--ignored', '--nocapture'],
                                  env=env, text=True, timeout=360)
-        row = dict(variant=variant)
+        row = dict(variant=variant, host_cpu_s=round(cpu_seconds()-cpu, 3),
+                   elapsed_s=round(time.monotonic()-start, 3))
+        print('Full invocation', row, flush=True)
         for tag in ['WORKSPACE 1 ', 'WORKSPACE 3 ', 'FLOOR ']:
             samples = [float(line.split()[-1]) for line in output.splitlines()
                        if line.startswith(tag) and int(line.split()[-2]) >= 3]

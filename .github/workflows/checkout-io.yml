@@ -1,4 +1,4 @@
-name: Checkout workers in Harness
+name: Validate the concurrent checkout worker override
 on:
   push:
     branches: [perf/windows-checkout-io]
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50658775836
+          run-id: 50667365260
           name: thread-tests
           path: ${{ runner.temp }}/thread-tests
       - run: python .agent-os/verify/checkout-series.py
