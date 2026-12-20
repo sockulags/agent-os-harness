@@ -35,7 +35,11 @@ assert text.count(old) == 1
 client.write_text(text.replace(old, replacement), encoding='utf-8')
 binary = Path(soak.test_program('.', 'harness-acp', ['--test', 'client']))
 shutil.copyfile(binary, out / 'client-test.exe')
-shutil.copyfile(binary.parents[1] / 'fake-acp-agent.exe', out / 'fake-acp-agent.exe')
+compiled = sp.check_output(['cargo', 'build', '--locked', '--message-format=json', '-p',
+                            'harness-acp', '--bin', 'fake-acp-agent'])
+fake, = (item['executable'] for item in map(json.loads, compiled.splitlines())
+         if item.get('executable') and item['target']['name'] == 'fake-acp-agent')
+shutil.copyfile(fake, out / 'fake-acp-agent.exe')
 shutil.copyfile(soak.test_program('.', 'harness-core', ['--lib']), out / 'core-test.exe')
 manifest = dict(harness=revision, kit=sp.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip(),
                 sha256={p.name: sha256(p.read_bytes()).hexdigest() for p in out.iterdir()})
