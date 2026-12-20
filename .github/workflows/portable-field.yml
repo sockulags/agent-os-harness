@@ -1,0 +1,29 @@
+name: Verify the native Windows field kit
+on:
+  push:
+    branches: [test/windows-field-kit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: node --test .github/policy.test.mjs
+      - uses: actions/checkout@v6
+        with:
+          repository: sockulags/crabos
+          ref: 5431515d3438203e9486b13294f98718f4cc5df7
+          path: crabos
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: harness-clean-test-build
+          github-token: ${{ github.token }}
+          run-id: 50667423271
+          path: app
+      - run: python .github/windows-lab/ci.py
