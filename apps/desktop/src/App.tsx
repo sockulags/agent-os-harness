@@ -473,7 +473,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           )}
           {dialog === "preferences" && <PreferencesPage load={api.preferences} save={api.savePreferences} />}
           {dialog === "resources" && (
-            <ResourcesPage
+            <ResourcesPage api={api}
               resources={resources}
               error={error}
               onStop={(row) => {

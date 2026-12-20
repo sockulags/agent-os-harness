@@ -327,3 +327,13 @@ snapshot for a precise reference. Opening another target clears the current note
   additionally needs a WebM encoder. A lost preview boundary or a resize
   during recording can require a new take. Entering Compare ends window
   sharing. Desktop capture does not forward mouse or keyboard events.
+
+## Optional CrabOS queue
+
+[CrabOS](https://github.com/sockulags/crabos) runs local development jobs. Harness works without it. To use the optional panel, set `HARNESS_CRAB_EXE` to an absolute path to a trusted installed `crab.exe` before starting Harness. Never use a binary inside an agent-writable checkout. To disable the panel, remove the variable and restart Harness.
+
+Open **Resources** for a snapshot of the account's CrabOS queue. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
+
+Check the label and short ID before selecting **Stop**, then **Confirm stop**. A stop request can discard a job's temporary database. It leaves the agent conversation open. Interrupted jobs require inspection in the CLI. The panel does not delete files.
+
+Choose the project's named checks explicitly to run them through CrabOS. See the [example project](https://github.com/sockulags/crabos/tree/main/examples/harness). The panel by itself does not redirect commands or change providers' permissions.
