@@ -1,0 +1,32 @@
+name: Compare automatic and manual checkout on the same host
+on:
+  push:
+    branches: [perf/automatic-starts]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [auto, manual]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50685080291
+          name: thread-tests
+          path: ${{ runner.temp }}/thread-tests
+      - run: python .agent-os/verify/automatic-starts.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starts-${{ matrix.first }}-first
+          path: starts-*.json
+          if-no-files-found: error
