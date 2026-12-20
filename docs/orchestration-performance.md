@@ -50,13 +50,19 @@ Set `threads.concurrentCheckoutWorkers` in global Harness settings to tune overl
 }
 ```
 
-This keeps the single checkout fast path. When two or more folder reservations are pending, each new isolated checkout uses the override. One worker lets different Git worktrees progress concurrently while Git writes files sequentially within each new checkout. Zero applies the existing automatic sharing rule. Omit the new key to keep the previous behavior. Project-local `checkoutWorkers` still takes precedence during the settings merge. Active conversations alone do not trigger this mode. A checkout that started earlier keeps its worker count. This setting operates independently of CrabOS and does not change agent or thread limits.
+This keeps the single checkout fast path. When two or more folder reservations are pending, each new isolated checkout uses the override. One worker lets different Git worktrees progress concurrently while Git writes files sequentially within each new checkout. Zero applies the existing automatic sharing rule. On Windows, omitting the new key selects one worker on overlapping starts when the standard worker count is in use, or when launched in CrabOS auto mode. Explicit concurrent settings, including zero, take precedence. Set both worker counts to 12 to retain the old Windows default for overlaps. Project-local `checkoutWorkers` still takes precedence during the settings merge. Active conversations alone do not trigger this mode. A checkout that started earlier keeps its worker count. This setting operates independently of CrabOS and does not change agent or thread limits.
 
 On one four-core Windows Server 2022 runner, [20 measured trials per configuration](https://github.com/sockulags/agent-os-harness/actions/runs/50666035701) put the median for three simultaneous Git checkouts at 636 ms with twelve workers per checkout and 562 ms with one. Median host CPU time fell from 2.19 to 1.63 seconds. Other processes on the host contribute to that counter. A single checkout slowed from 280 ms to 455 ms.
 
 A [separate test of the original Harness binary](https://github.com/sockulags/agent-os-harness/actions/runs/50666530836) disabled parallel file writes for every checkout via Git's parallelism threshold. It alternated the default, serial, serial and default configurations. Across 40 measured observations per configuration the median for three starts fell from 1,203 to 1,023 ms. One start rose from 408 to 602 ms. These two experiments motivate the optional override. They do not measure its effect when only some starts overlap. Results vary with CPU, disk, host stalls and project size.
 
 Use the same pinned fixture, environment and test executable described below to compare the ignored test `concurrent_worker_latency` with `isolated_thread_latency`. The two run the same single and triple starts. The former opts into one worker for overlapping starts. Normal CI continues to use the default settings and regression limits.
+
+### Git for Windows startup
+
+The standard Git for Windows installation can put its launcher in either bin or cmd and its runtime in ucrt64 or mingw64. Harness recognizes both layouts for new worktree creation, its initial path and baseline probes, and prepared validation. It sets HOME, MSYSTEM and PATH for the selected runtime. A custom executable, ambiguous installation or GIT_EXEC_PATH keeps the regular launcher. Set HARNESS_GIT_LAUNCHER=1 to force the regular launcher. Git still creates and populates the worktree and runs checkout hooks. No live files, Git indices or worktrees are shared.
+
+A [Windows Server 2022 experiment](https://github.com/sockulags/agent-os-harness/actions/runs/50690851020) timed ten groups of three Git worktrees per strategy. The previous launcher with twelve workers per checkout took 844 ms at the median. Direct invocation with one worker per checkout took 688 ms. These timings exclude the rest of the Harness admission path. The full benchmark continues to use the unmodified workspace fixture and limits.
 
 ## Optional preparation while composing
 

@@ -31,7 +31,7 @@ fn overlap(project: &Path, occupied: &[&Path]) -> Result<Option<Checkout>, Strin
         return Ok(None);
     }
     let folder = resolve(project)?;
-    let root = git(project, &["rev-parse", "--show-toplevel"])
+    let root = super::command::checkout_git(project, &["rev-parse", "--show-toplevel"])
         .ok()
         .map(|path| PathBuf::from(path.trim_end()));
     let boundary = match &root {
@@ -106,7 +106,7 @@ pub fn thread_directory_with_settings(
             .map_err(|e| e.to_string())?;
     }
     let add = || {
-        git(
+        super::command::checkout_git(
             &root,
             &[
                 "-c",
