@@ -11,6 +11,10 @@ pub struct ThreadsSettings {
     /// Git checkout workers for isolated threads. Zero selects the available cores.
     #[serde(default = "default_checkout_workers")]
     pub checkout_workers: u32,
+    /// Optional Git worker count per checkout while multiple folder starts overlap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub concurrent_checkout_workers: Option<u32>,
     /// Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
     #[serde(default)]
     pub prepare_checkout: bool,
@@ -121,6 +125,7 @@ impl Default for ThreadsSettings {
         Self {
             max_parallel: default_parallel_threads(),
             checkout_workers: default_checkout_workers(),
+            concurrent_checkout_workers: None,
             prepare_checkout: false,
             history_page_size: default_history_page_size(),
             default_trust: Trust::default(),
@@ -150,4 +155,26 @@ fn checkout_defaults_are_platform_specific_and_explicit_values_win() {
     assert_eq!(parse("{}"), expected);
     assert_eq!(parse(r#"{"checkoutWorkers":0}"#), 0);
     assert_eq!(parse(r#"{"checkoutWorkers":7}"#), 7);
+}
+
+#[test]
+fn concurrent_worker_override_is_optional_and_round_trips() {
+    let old = serde_json::from_str::<ThreadsSettings>(r#"{"checkoutWorkers":7}"#).unwrap();
+    assert_eq!(old.concurrent_checkout_workers, None);
+    assert!(
+        serde_json::to_value(old)
+            .unwrap()
+            .get("concurrentCheckoutWorkers")
+            .is_none()
+    );
+    for workers in [0, 1, 4] {
+        let config = serde_json::json!({"checkoutWorkers":7, "concurrentCheckoutWorkers":workers});
+        let settings: ThreadsSettings = serde_json::from_value(config).unwrap();
+        assert_eq!(settings.checkout_workers, 7);
+        assert_eq!(settings.concurrent_checkout_workers, Some(workers));
+        assert_eq!(
+            serde_json::to_value(settings).unwrap()["concurrentCheckoutWorkers"],
+            workers
+        );
+    }
 }

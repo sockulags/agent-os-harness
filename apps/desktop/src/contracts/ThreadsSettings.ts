@@ -15,6 +15,10 @@ maxParallel: number,
  */
 checkoutWorkers: number, 
 /**
+ * Optional Git worker count per checkout while multiple folder starts overlap.
+ */
+concurrentCheckoutWorkers?: number, 
+/**
  * Global opt-in. Selecting a busy repository may run Git checkout hooks before sending.
  */
 prepareCheckout: boolean, 

@@ -79,19 +79,28 @@ async fn targeted_sidebar_refresh_matches_a_full_read_after_pin_and_archive() {
 #[ignore = "manual timing on a local Git fixture"]
 async fn isolated_thread_latency() {
     for width in [1, 3] {
-        time_launches(width, false).await;
+        time_launches(width, false, None).await;
     }
 }
 
 #[tokio::test]
 #[ignore = "manual timing on a local Git fixture with draft preparation enabled"]
 async fn prepared_checkout_latency() {
-    time_launches(1, true).await;
+    time_launches(1, true, None).await;
 }
 
-async fn time_launches(width: usize, warm: bool) {
+#[tokio::test]
+#[ignore = "manual timing on the same Git fixture with a concurrent worker override"]
+async fn concurrent_worker_latency() {
+    for width in [1, 3] {
+        time_launches(width, false, Some(1)).await;
+    }
+}
+
+async fn time_launches(width: usize, warm: bool, concurrent_workers: Option<u32>) {
     let (home, mut deps, _) = test_threads().await;
     deps.settings.threads.max_parallel = 3;
+    deps.settings.threads.concurrent_checkout_workers = concurrent_workers;
     deps.settings.threads.prepare_checkout = warm;
     std::fs::write(
         home.path().join("settings.json"),
