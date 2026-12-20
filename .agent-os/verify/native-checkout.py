@@ -5,7 +5,12 @@ import tempfile, json, statistics, time, subprocess as sp, os
 fixture=json.loads(Path('.agent-os/verify/thread-reference.json').read_text())['fixture']
 data=[]
 def cmd(git, *args, **kw):return sp.check_output([git,*args],text=True,timeout=60,**kw).strip()
-direct=Path(os.environ['ProgramFiles'])/'Git/mingw64/bin/git.exe'
+import shutil
+root_git=Path(shutil.which('git')).parent.parent
+exec_path=Path(cmd('git','--exec-path'))
+paths=list(root_git.glob('*/bin/git.exe'))+[exec_path/'git.exe']
+direct=next((x for x in paths if x.is_file()),Path(shutil.which('git')))
+print('git',shutil.which('git'),exec_path,direct,flush=True)
 def sample(path):
     stamp=time.monotonic()
     exe=direct if name.startswith('direct') else 'git'
@@ -42,6 +47,7 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as root,ThreadPo
                 data.append(dict(name=name,workers=workers,trial=i,secs=dt,trace=rows))
                 assert all((p/'README.md').is_file() for p in copies)
             finally:
-                for p in copies:cmd('git','-C',repo,'worktree','remove','--force',p)
+                for p in copies:
+                    if (p/'.git').is_file():cmd('git','-C',repo,'worktree','remove','--force',p)
         print(i,[(name,w,round(statistics.median(max(v['secs']) for v in data if v['workers']==w and v['name']==name),3)) for name,w in settings],flush=True)
 Path('worktree.json').write_text(json.dumps(data))
