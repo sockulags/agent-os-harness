@@ -2,7 +2,6 @@
 //! builder starts from what the main agent sees, and its changes come back as one patch.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 /// Commits Harness makes inside a worktree carry this identity; they never reach a branch.
 const IDENTITY: [&str; 4] = [
@@ -19,65 +18,8 @@ pub struct Worktree {
     pub base: String,
 }
 
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
-    git_with_input(dir, args, None)
-}
-
-pub(crate) fn git_with_input(
-    dir: &Path,
-    args: &[&str],
-    input: Option<&[u8]>,
-) -> Result<String, String> {
-    let mut child = harness_acp::no_window(&mut Command::new("git"))
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("could not run git: {error}"))?;
-    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
-        use std::io::Write;
-        stdin
-            .write_all(input)
-            .map_err(|error| format!("could not feed git: {error}"))?;
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|error| format!("git did not finish: {error}"))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
-}
-
-pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let output = harness_acp::no_window(&mut Command::new("git"))
-        .arg("-C")
-        .arg(dir)
-        .args(args)
-        .output()
-        .map_err(|error| format!("could not run git: {error}"))?;
-    if output.status.success() {
-        Ok(output.stdout)
-    } else {
-        Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
-}
+mod command;
+pub(crate) use command::{git, git_bytes, git_with_input};
 
 pub fn thread_root(project: &Path) -> Option<&Path> {
     project.ancestors().find(|ancestor| {

@@ -6,6 +6,7 @@ use ts_rs::TS;
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CrabQueue {
+    pub version: u32,
     pub limit: u32,
     pub jobs: Vec<CrabJob>,
 }
@@ -17,6 +18,18 @@ pub struct CrabJob {
     pub label: Option<String>,
     pub state: CrabPhase,
     pub postgres: bool,
+    pub pid: u32,
+    #[serde(default)]
+    pub usage: Option<CrabUsage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CrabUsage {
+    pub processes: u32,
+    #[ts(type = "number")]
+    pub cpu_ms: u64,
+    pub peak_mib: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

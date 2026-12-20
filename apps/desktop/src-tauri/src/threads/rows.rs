@@ -150,7 +150,7 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
 pub(super) fn visit_rows(
     threads: &Threads,
     include: impl Fn(&ThreadMeta) -> bool,
-    mut visit: impl FnMut(ThreadRow) -> bool,
+    mut visit: impl FnMut(&ThreadRow) -> bool,
 ) -> Result<(), String> {
     let deps = threads.deps();
     let store = deps.store();
@@ -162,9 +162,9 @@ pub(super) fn visit_rows(
         .rows
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let metas = store.list().map_err(|error| error.to_string())?;
-    for meta in metas.into_iter().filter(include) {
-        if !visit(cache.update(threads, &store, meta, &fold)?.clone()) {
+    let metas = store.scan().map_err(|error| error.to_string())?;
+    for meta in metas.filter(include) {
+        if !visit(cache.update(threads, &store, meta, &fold)?) {
             break;
         }
     }

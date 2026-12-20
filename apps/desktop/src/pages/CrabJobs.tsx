@@ -76,8 +76,13 @@ export function CrabJobs({ load, cancel }: Props) {
                 <div className="min-w-0 flex-1 basis-32">
                   <div className="font-medium">{name}</div>
                   <span className="text-xs text-muted-foreground">
-                    {job.id.slice(0, 8)}{job.postgres && " · PostgreSQL"}
+                    {job.id.slice(0, 8)} · PID {job.pid}{job.postgres && " · PostgreSQL"}
                   </span>
+                  {job.usage && (
+                    <div className="text-xs tabular-nums text-muted-foreground">
+                      {job.usage.processes} processes · {job.usage.peak_mib} MiB peak · {(job.usage.cpu_ms / 1000).toFixed(2)} s CPU
+                    </div>
+                  )}
                 </div>
                 <span className="text-xs text-muted-foreground">{stopping ? "Stop requested" : phase[job.state]}</span>
                 {cancel && job.state !== "stale" && !stopping && (confirm === job.id ? (

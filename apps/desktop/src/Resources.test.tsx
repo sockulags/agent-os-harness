@@ -80,17 +80,18 @@ describe("optional CrabOS queue", () => {
   it("confirms by job ID, leaves interrupted jobs alone and refreshes on request", async () => {
     const id = "a".repeat(32);
     const jobs = [
-      { id, label: "Build", postgres: true, state: "running" as const },
-      { id: "b".repeat(32), label: "Tests", postgres: false, state: "stale" as const },
+      { id, pid: 426, usage: { processes: 3, peak_mib: 412, cpu_ms: 820 }, label: "Build", postgres: true, state: "running" as const },
+      { id: "b".repeat(32), label: "Tests", pid: 478, usage: null, postgres: false, state: "stale" as const },
     ];
     const calls = api({
-      crabQueue: vi.fn(async () => ({limit: 2, jobs: [...jobs]})),
+      crabQueue: vi.fn(async () => ({version: 1, limit: 2, jobs: [...jobs]})),
       cancelCrabJob: vi.fn(async () => { jobs.shift(); }),
     });
     render(<App api={calls} initial={page} />);
     const region = within(await screen.findByRole("region", { name: "CrabOS" }));
     expect(region.getByText(/1 running/)).toBeTruthy();
-    expect(region.getByText(/PostgreSQL/)).toBeTruthy();
+    expect(region.getByText(/PID 426 · PostgreSQL/)).toBeTruthy();
+    expect(region.getByText(/3 processes · 412 MiB peak · 0.82 s CPU/)).toBeTruthy();
     expect(region.queryByRole("button", { name: /Stop Tests/ })).toBeNull();
     fireEvent.click(region.getByRole("button", { name: /Stop Build/ }));
     fireEvent.click(region.getByRole("button", { name: "Keep" }));

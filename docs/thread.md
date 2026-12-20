@@ -332,7 +332,7 @@ snapshot for a precise reference. Opening another target clears the current note
 
 [CrabOS](https://github.com/sockulags/crabos) runs local development jobs. Harness works without it. To use the optional panel, set `HARNESS_CRAB_EXE` to an absolute path to a trusted installed `crab.exe` before starting Harness. Never use a binary inside an agent-writable checkout. To disable the panel, remove the variable and restart Harness.
 
-Open **Resources** for a snapshot of the account's CrabOS queue. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
+Open **Resources** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
 
 Check the label and short ID before selecting **Stop**, then **Confirm stop**. A stop request can discard a job's temporary database. It leaves the agent conversation open. Interrupted jobs require inspection in the CLI. The panel does not delete files.
 

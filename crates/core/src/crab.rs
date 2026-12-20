@@ -49,9 +49,11 @@ fn valid(id: &str) -> bool {
 fn decode(data: &[u8]) -> Result<CrabQueue, String> {
     const MISMATCH: &str = "Unsupported CrabOS queue format. Check the installed version.";
     let q: CrabQueue = serde_json::from_slice(data).map_err(|_| MISMATCH)?;
-    if !(1..=128).contains(&q.limit)
+    if q.version != 1
+        || !(1..=128).contains(&q.limit)
         || q.jobs.iter().any(|j| {
-            !valid(&j.id)
+            j.pid == 0
+                || !valid(&j.id)
                 || j.label
                     .as_ref()
                     .is_some_and(|label| label.len() > 100 || label.contains(char::is_control))
@@ -92,13 +94,13 @@ mod tests {
     use super::*;
     #[test]
     fn subset_and_incompatible_queue() {
-        let q=decode(br#"{"limit":2,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","postgres":true,"pid":10,"label":"build"}]}"#).unwrap();
+        let q=decode(br#"{"version":1,"limit":2,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","postgres":true,"pid":10,"label":"build"}]}"#).unwrap();
         assert_eq!(q.jobs[0].state, CrabPhase::Running);
         assert!(
-            decode(br#"{"limit":2,"jobs":[{"id":"--help","state":"waiting","postgres":false}]}"#)
+            decode(br#"{"version":1,"limit":2,"jobs":[{"pid":10,"id":"--help","state":"waiting","postgres":false}]}"#)
                 .is_err()
         );
-        assert!(decode(br#"{"version":2}"#).is_err());
+        assert!(decode(br#"{"version":2,"limit":2,"jobs":[]}"#).is_err());
     }
     #[tokio::test]
     async fn malformed_id_is_rejected_before_launch() {
