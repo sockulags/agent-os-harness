@@ -1,0 +1,28 @@
+name: Profile checkout work on Windows
+on:
+  push:
+    branches: [perf/checkout-regions]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50693885100
+          name: thread-tests
+          path: ${{ runner.temp }}/before
+      - run: python .agent-os/verify/regions.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: git-regions
+          path: regions.json
+          if-no-files-found: error
