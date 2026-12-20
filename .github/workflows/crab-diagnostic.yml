@@ -1,0 +1,55 @@
+name: Build a clean Windows app for CrabOS field checks
+on:
+  push:
+    branches: [test/crabos-desktop-artifact]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7335b9ac14ad922ceb45f78851307f13977d6b40
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm --dir apps/desktop install --frozen-lockfile --ignore-scripts
+      - name: Require clean production entry points
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '7335b9ac14ad922ceb45f78851307f13977d6b40' -or
+              (git status --porcelain) -or $env:HARNESS_UPDATER_PUBKEY -or $env:VITE_REHEARSAL_HOME -or
+              (Select-String 'rehearsal|crab-test' apps/desktop/index.html)) { throw 'Unexpected build input' }
+      - run: pnpm --dir apps/desktop build
+      - run: cargo build --locked --release -p harness-desktop --features tauri/custom-protocol
+      - name: Check executable without opening accounts or checking for updates
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path target/release/harness-desktop.exe).Path
+          $out = Join-Path $env:RUNNER_TEMP 'version.txt'
+          $env:HARNESS_HOME = Join-Path $env:RUNNER_TEMP 'test-home'
+          $app = Start-Process $bin -ArgumentList '--self-check', $out -PassThru
+          if (!$app.WaitForExit(60000) -or $app.ExitCode -ne 0) { throw 'Windows self-check failed' }
+          if ((Get-Content $out -Raw).Trim() -ne '0.11.1') { throw 'Unexpected program version' }
+          if ((git diff --name-only HEAD)) { throw 'Unexpected modified sources' }
+          $dir = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/test-build"
+          Copy-Item $bin $dir
+          $sha = (Get-FileHash $bin).Hash
+          Write-Output "Verified Windows executable $sha"
+          @{commit=(git rev-parse HEAD);sha256=$sha;rust=(rustc --version);version='0.11.1';self_check=$true} | ConvertTo-Json | Set-Content "$dir/build.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harness-clean-test-build
+          path: ${{ runner.temp }}/test-build/
+          if-no-files-found: error
+          retention-days: 1
