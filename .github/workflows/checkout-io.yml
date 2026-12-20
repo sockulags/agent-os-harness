@@ -1,21 +1,28 @@
-name: Checkout CPU and elapsed time
+name: Checkout workers in Harness
 on:
   push:
     branches: [perf/windows-checkout-io]
 permissions:
   contents: read
+  actions: read
 jobs:
-  git:
+  compare:
     runs-on: windows-2022
-    timeout-minutes: 17
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: python .agent-os/verify/checkout-io.py
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50658775836
+          name: thread-tests
+          path: ${{ runner.temp }}/thread-tests
+      - run: python .agent-os/verify/checkout-series.py
       - uses: actions/upload-artifact@v4
         with:
-          name: checkout-io
-          path: checkout-results.json
+          name: checkout-harness
+          path: harness-results.json
           if-no-files-found: error
