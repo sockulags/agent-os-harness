@@ -41,3 +41,5 @@ See [field checks for daily work](docs/phase-gates.md) for the latest local resu
 The numbered requirements and unit contracts are in
 [intents/2026-12-harness](intents/2026-12-harness): intent, spec and plan.
 The two historical U64 titles share one entry in [the unit registry](intents/2026-12-harness/units.json).
+
+[Optional CrabOS management for adapters and checks](docs/crabos.md)

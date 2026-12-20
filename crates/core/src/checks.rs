@@ -49,17 +49,31 @@ pub struct Checks {
 }
 
 /// The platform's shell, so a check is written as it would be typed.
-fn shell(command: &str) -> tokio::process::Command {
-    if cfg!(windows) {
-        let mut shell = tokio::process::Command::new("cmd");
-        shell.args(["/C", command]);
-        harness_acp::no_window_async(&mut shell);
-        shell
+fn shell(name: &str, command: &str) -> std::io::Result<(tokio::process::Command, bool)> {
+    use harness_acp::crab;
+    let (program, flag) = if cfg!(windows) {
+        ("cmd", "/C")
     } else {
-        let mut shell = tokio::process::Command::new("sh");
-        shell.args(["-c", command]);
-        shell
-    }
+        ("sh", "-c")
+    };
+    let managed = crab::mode()?.checks();
+    let mut shell = if managed {
+        let mut wrapper = tokio::process::Command::new(crab::binary()?);
+        wrapper.args([
+            "exec",
+            "--watch-stdin",
+            "--label",
+            &crab::label("check", name),
+            "--",
+            program,
+        ]);
+        wrapper
+    } else {
+        tokio::process::Command::new(program)
+    };
+    shell.args([flag, command]);
+    harness_acp::no_window_async(&mut shell);
+    Ok((shell, managed))
 }
 
 fn tail(path: &Path, lines: usize) -> String {
@@ -301,14 +315,18 @@ impl Checks {
         let err = out
             .try_clone()
             .map_err(|error| format!("could not share {}: {error}", path.display()))?;
-        let mut process = shell(command);
+        let (mut process, managed) = shell(name, command).map_err(|e| e.to_string())?;
         harness_acp::own_group(&mut process);
         let child = process
             .current_dir(&self.project)
-            .stdin(Stdio::null())
+            .stdin(if managed {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(err))
-            .kill_on_drop(true)
+            .kill_on_drop(!managed)
             .spawn();
         let cancel = Arc::new(tokio::sync::Notify::new());
         let (sender, receiver) = watch::channel(false);
@@ -338,16 +356,22 @@ impl Checks {
                 return Ok(receiver);
             }
         };
+        // Child::wait closes stdin. Keep a separate lifetime pipe until
+        // cancellation so CrabOS can reap the complete process tree.
+        let lifetime = child.stdin.take();
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
             let code = tokio::select! {
                 biased;
                 status = child.wait() => status.ok().and_then(|status| status.code()),
                 () = cancel.notified() => {
+                    drop(lifetime);
+                    if !managed || tokio::time::timeout(Duration::from_secs(8), child.wait()).await.is_err() {
                     if let Some(pid) = child.id() {
                         let _ = tokio::task::spawn_blocking(move || harness_acp::kill_group(pid)).await;
                     }
                     let _ = child.kill().await;
+                    }
                     None
                 }
             };

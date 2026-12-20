@@ -6,22 +6,26 @@ use std::process::Stdio;
 use std::time::Duration;
 
 fn binary() -> Result<Option<PathBuf>, String> {
-    let Some(value) = std::env::var_os("HARNESS_CRAB_EXE") else {
+    if std::env::var_os("HARNESS_CRAB_EXE").is_none()
+        && harness_acp::crab::mode().map_err(|e| e.to_string())? == harness_acp::crab::Mode::Manual
+    {
         return Ok(None);
     };
-    let path = PathBuf::from(value);
-    if !path.is_absolute()
-        || !path.is_file()
-        || (cfg!(windows)
-            && !path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
+    harness_acp::crab::binary()
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+async fn read_queue(exe: &Path) -> Result<CrabQueue, String> {
+    let args: &[&str] = if harness_acp::crab::mode()
+        .map_err(|e| e.to_string())?
+        .agents()
     {
-        return Err(
-            "Set HARNESS_CRAB_EXE to the absolute path of the installed CrabOS binary.".into(),
-        );
-    }
-    Ok(Some(path))
+        &["status", "--json", "--include-agents"]
+    } else {
+        &["status", "--json"]
+    };
+    decode(&invoke(exe, args).await?)
 }
 
 async fn invoke(exe: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
@@ -50,7 +54,7 @@ fn decode(data: &[u8]) -> Result<CrabQueue, String> {
     const MISMATCH: &str = "Unsupported CrabOS queue format. Check the installed version.";
     let q: CrabQueue = serde_json::from_slice(data).map_err(|_| MISMATCH)?;
     if q.version != 1
-        || !(1..=128).contains(&q.limit)
+        || !(1..=256).contains(&q.limit)
         || q.jobs.iter().any(|j| {
             j.pid == 0
                 || !valid(&j.id)
@@ -68,8 +72,7 @@ pub async fn snapshot() -> Result<Option<CrabQueue>, String> {
     let Some(exe) = binary()? else {
         return Ok(None);
     };
-    let data = invoke(&exe, &["status", "--json"]).await?;
-    decode(&data).map(Some)
+    read_queue(&exe).await.map(Some)
 }
 
 pub async fn cancel(id: &str) -> Result<(), String> {
@@ -77,7 +80,7 @@ pub async fn cancel(id: &str) -> Result<(), String> {
         return Err("Invalid CrabOS job.".into());
     }
     let exe = binary()?.ok_or("CrabOS is disabled.")?;
-    let q = decode(&invoke(&exe, &["status", "--json"]).await?)?;
+    let q = read_queue(&exe).await?;
     if !q
         .jobs
         .iter()
@@ -85,7 +88,14 @@ pub async fn cancel(id: &str) -> Result<(), String> {
     {
         return Err("The job has already ended. Refresh the queue.".into());
     }
-    invoke(&exe, &["cancel", id]).await?;
+    if harness_acp::crab::mode()
+        .map_err(|e| e.to_string())?
+        .agents()
+    {
+        invoke(&exe, &["cancel", "--include-agents", id]).await?;
+    } else {
+        invoke(&exe, &["cancel", id]).await?;
+    }
     Ok(())
 }
 
