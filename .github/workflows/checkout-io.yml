@@ -1,0 +1,21 @@
+name: Checkout CPU and elapsed time
+on:
+  push:
+    branches: [perf/windows-checkout-io]
+permissions:
+  contents: read
+jobs:
+  git:
+    runs-on: windows-2022
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python .agent-os/verify/checkout-io.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checkout-io
+          path: checkout-results.json
+          if-no-files-found: error
