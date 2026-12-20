@@ -121,9 +121,21 @@ impl AgentConnection {
         events: mpsc::UnboundedSender<AgentEvent>,
         cwd: Option<&Path>,
     ) -> Result<Self, AcpError> {
+        Self::spawn_owned(definition, gate, events, cwd, None)
+    }
+
+    /// Attribute managed processes to their originating Harness ledger.
+    pub fn spawn_owned(
+        definition: &ProviderDefinition,
+        gate: Arc<dyn Gate>,
+        events: mpsc::UnboundedSender<AgentEvent>,
+        cwd: Option<&Path>,
+        thread: Option<&str>,
+    ) -> Result<Self, AcpError> {
         let (mut command, managed) = crate::crab::adapter(
             definition,
             cwd.filter(|_| crate::is_antigravity(definition)),
+            thread,
         )
         .map_err(|source| AcpError::Spawn {
             command: definition.command.clone(),
