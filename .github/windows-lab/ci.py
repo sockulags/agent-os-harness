@@ -26,11 +26,14 @@ with tempfile.TemporaryDirectory(prefix='CrabOS test ') as folder:
         if expected == 0:
             return json.loads(result.stdout)
     print(run('kontroll'))
+    print((root/'SHA256.json').read_text())
     run('native1', expected=1)
     assert not (root/'Matningar').exists()
+    powershell = dict(os.environ)
+    powershell.pop('PSModulePath', None)
     for action in ('Check', 'Status'):
         sp.run(['powershell.exe', '-NoProfile', '-File', '.\\Starta-Harness.ps1', '-Action', action],
-               cwd=root, check=True, timeout=120)
+               cwd=root, env=powershell, check=True, timeout=120)
     assert run('status')['agents'] == 0
     day = run('dag1', '--seconds', '1')
     assert day['status'] == 'recorded' and day['jobs_at_last_sample'] == 0

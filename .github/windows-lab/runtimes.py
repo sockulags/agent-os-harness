@@ -42,7 +42,7 @@ def build(folder):
                     f.write(archive.read(name))
     if hashlib.sha256((folder / 'node.exe').read_bytes()).hexdigest() != '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6':
         raise RuntimeError('Unexpected Node executable')
-    (folder / 'sources.json').write_text(json.dumps([dict(url=u,sha256=h) for u,h in FILES],indent=2))
+    (folder / 'sources.json').write_bytes(json.dumps([dict(url=u,sha256=h) for u,h in FILES],indent=2).encode())
 
 
 if __name__ == '__main__':

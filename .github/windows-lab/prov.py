@@ -55,6 +55,9 @@ def collect(step):
     image = IMAGE if mode == 'Desktop' else None
     if step == 'desktop2':
         field.compare(RESULTS / 'prov1')
+    # A calling PowerShell 7 process can pass a module path incompatible with
+    # Windows PowerShell. Let the child resolve its own system modules.
+    os.environ.pop('PSModulePath', None)
     report = field.collect(argparse.Namespace(bundle=BUNDLE, directory=RESULTS / folder,
                                               mode=mode, image=image))
     if step == 'native2':
