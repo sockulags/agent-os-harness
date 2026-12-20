@@ -1,3 +1,5 @@
+import type { Api } from "../api";
+import { CrabJobs } from "./CrabJobs";
 import type { ResourceRow } from "../contracts/ResourceRow";
 import type { Resources } from "../contracts/Resources";
 import { ErrorText, Page, Panel } from "@/components/page";
@@ -5,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { providerName } from "@/lib/utils";
 
 interface Props {
+  api: Pick<Api, "crabQueue" | "cancelCrabJob">;
   resources: Resources | null;
   error: string | null;
   onStop(row: ResourceRow): void;
@@ -59,7 +62,7 @@ function Process({ row, onStop }: { row: ResourceRow; onStop(row: ResourceRow): 
 }
 
 /** Spec 56, 57 and 66: what the app uses in total, then each thread's agents in one group. */
-export function ResourcesPage({ resources, error, onStop }: Props) {
+export function ResourcesPage({ api, resources, error, onStop }: Props) {
   if (!resources) {
     return (
       <Page title="Resources">
@@ -79,6 +82,7 @@ export function ResourcesPage({ resources, error, onStop }: Props) {
         <Figure label="CPU" value={cpu(cpuTotal)} />
         <Figure label="Agents" value={String(agents.length)} />
       </Panel>
+      {api.crabQueue && <CrabJobs load={api.crabQueue} cancel={api.cancelCrabJob} />}
       {agents.length === 0 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
       {threads.map((thread) => {
         const rows = agents.filter((row) => (row.thread ?? "") === thread);

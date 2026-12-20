@@ -119,17 +119,24 @@ impl ThreadStore {
 
     /// Every thread, newest first. A folder without readable metadata is skipped.
     pub fn list(&self) -> Result<Vec<ThreadMeta>, LedgerError> {
-        let entries = match std::fs::read_dir(&self.root) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(io(&self.root)(error)),
-        };
-        let mut threads: Vec<ThreadMeta> = entries
-            .filter_map(Result::ok)
-            .filter_map(|entry| read_meta(&entry.path()).ok())
-            .collect();
+        let mut threads: Vec<_> = self.scan()?.collect();
         threads.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
         Ok(threads)
+    }
+
+    /// Unordered scan for admission. Stop opening metadata files as soon as the
+    /// caller knows it needs an isolated checkout. The sidebar still uses list().
+    pub fn scan(&self) -> Result<impl Iterator<Item = ThreadMeta>, LedgerError> {
+        let entries = match std::fs::read_dir(&self.root) {
+            Ok(entries) => Some(entries),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(io(&self.root)(error)),
+        };
+        Ok(entries
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter_map(|entry| read_meta(&entry.path()).ok()))
     }
 }
 

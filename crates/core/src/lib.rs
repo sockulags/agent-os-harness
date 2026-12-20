@@ -6,6 +6,7 @@ pub mod antigravity;
 pub mod checkpoints;
 pub mod checks;
 pub mod clock;
+pub mod crab;
 pub mod folders;
 pub mod graph;
 pub mod history;

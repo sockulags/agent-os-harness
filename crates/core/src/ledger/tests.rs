@@ -189,3 +189,30 @@ fn lists_threads_newest_first_and_refuses_odd_ids() {
     ));
     assert!(matches!(store.open("t0"), Err(LedgerError::NoThread(_))));
 }
+
+#[test]
+fn admission_reads_only_as_far_as_needed_and_keeps_sidebar_order_separate() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ThreadStore::new(dir.path().join("threads"));
+    assert_eq!(store.scan().unwrap().count(), 0);
+    for title in ["one", "two", "three"] {
+        store.create(title, "fake", Some("project")).unwrap();
+    }
+    let mut scan = store.scan().unwrap();
+    let first = scan.next().unwrap();
+    let listed = store.list().unwrap();
+    assert_eq!(listed.len(), 3);
+    for row in listed.iter().filter(|row| row.id != first.id) {
+        store
+            .update_meta(&row.id, |meta| meta.archived = true)
+            .unwrap();
+    }
+    let rest = scan.collect::<Vec<_>>();
+    assert_eq!(rest.len(), 2);
+    assert!(rest.iter().all(|row| row.archived));
+    assert!(
+        listed
+            .windows(2)
+            .all(|pair| pair[0].created_at >= pair[1].created_at)
+    );
+}

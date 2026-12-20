@@ -1,3 +1,4 @@
+import type { CrabQueue } from "./contracts/CrabQueue";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import type { ViewerAnnotation } from "./contracts/ViewerAnnotation";
 import { threadReader } from "./threadUpdates";
@@ -149,6 +150,8 @@ export interface Api {
   changeSkill(change: SkillChange): Promise<void>;
   /** Spec 56: one sample of Harness and the running agents. */
   resources(): Promise<Resources>;
+  crabQueue?(): Promise<CrabQueue | null>;
+  cancelCrabJob?(id: string): Promise<void>;
   /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
   stopProcess(thread: string, worker: string | null): Promise<void>;
   /** Probes every provider again; the result also becomes the latest probe. */
@@ -272,6 +275,8 @@ export const tauriApi: Api = {
   readSkill: (project, provider, id, version) => call<string>("read_skill", {project, provider, id, version}),
   changeSkill: (change) => call<void>("change_skill", {change}),
   resources: () => call<Resources>("resources"),
+  crabQueue: () => call<CrabQueue | null>("crab_queue"),
+  cancelCrabJob: (id) => call<void>("cancel_crab_job", { id }),
   stopProcess: (thread, worker) => call<void>("stop_process", { thread, worker }),
   runProbe: (provider) => call<CapabilityMatrix>("run_probe", { provider }),
   onThreadChanged: (callback) => listenTo("thread-changed", callback),

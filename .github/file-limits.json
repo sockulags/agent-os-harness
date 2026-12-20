@@ -15,6 +15,5 @@
   "crates/core/src/session.rs": 1515,
   "crates/core/src/settings_change.rs": 614,
   "crates/core/src/view.rs": 1292,
-  "crates/core/src/workers.rs": 1473,
-  "crates/core/src/worktree.rs": 533
+  "crates/core/src/workers.rs": 1473
 }

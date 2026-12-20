@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-
 mod agent_os;
+pub mod crab;
 mod gate;
 pub use gate::*;
 mod project_git;

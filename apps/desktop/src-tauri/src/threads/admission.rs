@@ -221,7 +221,7 @@ impl Threads {
             self,
             |meta| !meta.archived && meta.project.is_some(),
             |row| {
-                let Some(path) = row.meta.project.map(PathBuf::from) else {
+                let Some(path) = row.meta.project.as_ref().map(PathBuf::from) else {
                     return true;
                 };
                 if !held.contains(&path)
