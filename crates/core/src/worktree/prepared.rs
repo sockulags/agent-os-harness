@@ -1,6 +1,6 @@
 use super::*;
 
-mod validation;
+pub(super) mod validation;
 use validation::Git;
 
 /// One unpublished copy. Only a fresh validation can transfer it to a thread.
@@ -51,7 +51,7 @@ impl CheckedCheckout {
         if thread_root(path)? != path || !path.join(".git").is_file() {
             return None;
         }
-        let output = git_bytes(
+        let output = super::command::checkout_bytes(
             path,
             &[
                 "rev-parse",

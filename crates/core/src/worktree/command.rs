@@ -21,7 +21,37 @@ pub(crate) fn git_with_input(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<String, String> {
-    let mut child = git_command()
+    execute(git_command(), dir, args, input)
+}
+
+// Keep all other Git commands on the normal launcher. Checkout and its
+// metadata probes are latency sensitive when several worktrees start together.
+fn checkout_command() -> Command {
+    #[cfg(windows)]
+    if let Some(mut cmd) = super::prepared::validation::windows_git() {
+        if std::fs::File::open(r"\\.\CONIN$").is_err() {
+            harness_acp::no_window(&mut cmd);
+        }
+        return cmd;
+    }
+    git_command()
+}
+
+pub(super) fn checkout_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    execute(checkout_command(), dir, args, None)
+}
+
+pub(super) fn checkout_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    bytes(checkout_command(), dir, args)
+}
+
+fn execute(
+    mut cmd: Command,
+    dir: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Result<String, String> {
+    let mut child = cmd
         .arg("-C")
         .arg(dir)
         .args(args)
@@ -55,7 +85,11 @@ pub(crate) fn git_with_input(
 }
 
 pub(crate) fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
-    let output = git_command()
+    bytes(git_command(), dir, args)
+}
+
+fn bytes(mut cmd: Command, dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    let output = cmd
         .arg("-C")
         .arg(dir)
         .args(args)
