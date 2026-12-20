@@ -9,14 +9,15 @@ pub enum Mode {
     Checks,
     Agents,
     All,
+    Auto,
 }
 
 impl Mode {
     pub fn agents(self) -> bool {
-        matches!(self, Self::Agents | Self::All)
+        matches!(self, Self::Agents | Self::All | Self::Auto)
     }
     pub fn checks(self) -> bool {
-        matches!(self, Self::Checks | Self::All)
+        matches!(self, Self::Checks | Self::All | Self::Auto)
     }
 }
 
@@ -26,8 +27,9 @@ fn parse(value: Option<&str>) -> io::Result<Mode> {
         Some("checks") => Ok(Mode::Checks),
         Some("agents") => Ok(Mode::Agents),
         Some("all") => Ok(Mode::All),
+        Some("auto") => Ok(Mode::Auto),
         _ => Err(io::Error::other(
-            "HARNESS_CRAB_MODE must be manual, checks, agents or all",
+            "HARNESS_CRAB_MODE must be manual, checks, agents, all or auto",
         )),
     }
 }
@@ -66,6 +68,30 @@ pub fn label(kind: &str, name: &str) -> String {
         })
         .collect();
     format!("harness-{kind}/{public}")
+}
+
+// Keep the full ledger ID. A label is display metadata, never cancellation authority.
+// Only publish the generated ID shape, never arbitrary strings from a project.
+pub fn owned_label(mode: Mode, kind: &str, name: &str, thread: Option<&str>) -> String {
+    let mut result = label(kind, name);
+    if mode == Mode::Auto
+        && let Some(id) = thread
+        && (24..=41).contains(&id.len())
+        && id.is_ascii()
+        && id.starts_with('t')
+        && id[1..15].bytes().all(|b| b.is_ascii_digit())
+        && id.as_bytes()[15] == b'-'
+        && id[16..24].bytes().all(|b| b.is_ascii_hexdigit())
+        && (id.len() == 24
+            || (id.len() > 25
+                && id.as_bytes()[24] == b'-'
+                && id[25..].bytes().all(|b| b.is_ascii_hexdigit())))
+    {
+        result.truncate(100 - 1 - id.len());
+        result.push('@');
+        result.push_str(id);
+    }
+    result
 }
 
 // Starting the wrapper can succeed even if the actual provider is missing.
@@ -121,8 +147,10 @@ fn check_provider(
 pub(crate) fn adapter(
     definition: &ProviderDefinition,
     cwd: Option<&std::path::Path>,
+    thread: Option<&str>,
 ) -> io::Result<(Command, bool)> {
-    let managed = mode()?.agents();
+    let mode = mode()?;
+    let managed = mode.agents();
     let mut command = if managed {
         // The supervisor uses the operator's queue, before applying provider settings.
         if definition.env.keys().any(|key| {
@@ -144,7 +172,7 @@ pub(crate) fn adapter(
             "--agents",
             "exec",
             "--label",
-            &label("agent", &definition.id),
+            &owned_label(mode, "agent", &definition.id, thread),
             "--",
             &definition.command,
         ]);
@@ -159,6 +187,33 @@ pub(crate) fn adapter(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn thread_labels_remain_distinct_and_bounded() {
+        let mode = parse(Some("auto")).unwrap();
+        assert!(mode.agents() && mode.checks());
+        let id = "t20261220214500-abcd1234";
+        let name = &"x".repeat(120);
+        let label = owned_label(mode, "agent", name, Some(id));
+        assert_eq!(label.len(), 100);
+        assert!(label.ends_with(&format!("@{id}")));
+        assert_eq!(
+            owned_label(mode, "check", "x@y", Some(id)),
+            format!("harness-check/x_y@{id}")
+        );
+        let concurrent = format!("{id}-1a");
+        assert_eq!(
+            owned_label(mode, "agent", "x", Some(&concurrent)),
+            format!("harness-agent/x@{concurrent}")
+        );
+        for (m, t) in [
+            (Mode::All, Some(id)),
+            (mode, None),
+            (mode, Some("private/name")),
+        ] {
+            assert_eq!(owned_label(m, "agent", "x", t), "harness-agent/x");
+        }
+    }
+
     #[test]
     fn management_is_explicit_and_never_uses_an_unknown_mode() {
         assert_eq!(parse(None).unwrap(), Mode::Manual);

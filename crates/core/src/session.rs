@@ -1010,8 +1010,7 @@ impl ThreadSession {
         let hub = RunHub::new(gate, record, Arc::new(Arc::clone(&cards)));
         let _ = cards.approve_plan.set(hub.plan_approver());
         let worker_ledger = Arc::clone(&thread);
-        let worker_notify = deps.notify.clone();
-        let worker_id = lock(&thread).meta().id.clone();
+        let (worker_notify, worker_id) = (deps.notify.clone(), lock(&thread).meta().id.clone());
         let graph_store = deps.store();
         let graph_id = worker_id.clone();
         let (graph_hub, plan_hub) = (hub.clone(), hub.clone());
@@ -1034,6 +1033,7 @@ impl ThreadSession {
             main_provider: provider.id.clone(),
             project: cwd.clone(),
             work_skill,
+            thread_id: worker_id.clone(),
             worktrees: deps.home.join("worktrees").join(&worker_id),
             mcp: Arc::clone(&deps.mcp),
             record: Arc::new(move |worker, event| {

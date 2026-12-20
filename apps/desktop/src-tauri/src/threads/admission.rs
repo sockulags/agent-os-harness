@@ -203,7 +203,11 @@ impl Threads {
         let mut settings = deps.settings.threads.clone();
         settings.checkout_workers = checkout_workers(
             settings.checkout_workers,
-            settings.concurrent_checkout_workers,
+            checkout_override(
+                settings.concurrent_checkout_workers,
+                cfg!(windows)
+                    && matches!(harness_acp::crab::mode(), Ok(harness_acp::crab::Mode::Auto)),
+            ),
             concurrent,
             std::thread::available_parallelism().map_or(1, usize::from),
         );
@@ -245,6 +249,20 @@ fn full(limit: u32) -> String {
     format!(
         "All {limit} thread slots are busy. Wait for one to finish or increase threads.maxParallel."
     )
+}
+
+fn checkout_override(configured: Option<u32>, automatic: bool) -> Option<u32> {
+    configured.or(automatic.then_some(1))
+}
+
+#[test]
+fn automatic_launch_limits_only_overlapping_checkouts() {
+    let light = checkout_override(None, true);
+    assert_eq!(checkout_workers(12, light, 1, 4), 12);
+    assert_eq!(checkout_workers(12, light, 2, 4), 1);
+    assert_eq!(checkout_override(Some(4), true), Some(4));
+    assert_eq!(checkout_override(Some(0), true), Some(0));
+    assert_eq!(checkout_override(None, false), None);
 }
 
 fn checkout_workers(

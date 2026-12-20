@@ -42,28 +42,8 @@ type WorkerPlan = dyn Fn(Role) -> Result<Option<u64>, &'static str> + Send + Syn
 const REPLACED_PLAN: &str =
     "The plan for this task was replaced. Delegate a new task under the current plan.";
 
-/// What every worker of one thread shares.
-#[derive(Clone)]
-pub struct WorkerContext {
-    pub global_settings: PathBuf,
-    pub providers: Vec<ProviderDefinition>,
-    pub probe: Option<CapabilityMatrix>,
-    /// The thread's settings, with the project's file laid over the global ones.
-    pub settings: Settings,
-    /// The main agent's provider: roles without their own run there.
-    pub main_provider: String,
-    /// The thread's project folder; workers other than builders work in it.
-    pub project: PathBuf,
-    pub work_skill: PathBuf,
-    /// Where this thread's builders get their worktrees.
-    pub worktrees: PathBuf,
-    pub mcp: Arc<McpServer>,
-    pub record: WorkerRecorder,
-    pub worker_plan: Arc<WorkerPlan>,
-    pub check_group: Arc<GroupCheck>,
-    /// Puts a worker's question to Lucas on a card in the thread; none in tests.
-    pub asker: Option<Arc<dyn Asker>>,
-}
+mod context;
+pub use context::WorkerContext;
 
 type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Sync;
 
@@ -782,8 +762,14 @@ impl Workers {
                 return Err(REPLACED_PLAN.into());
             }
             let agent = Arc::new(
-                AgentConnection::spawn_for(&definition, Arc::new(gate), sender, Some(cwd))
-                    .map_err(|error| error.to_string())?,
+                AgentConnection::spawn_owned(
+                    &definition,
+                    Arc::new(gate),
+                    sender,
+                    Some(cwd),
+                    Some(&context.thread_id),
+                )
+                .map_err(|error| error.to_string())?,
             );
             if let Some(entry) = self.table().get_mut(id) {
                 entry.process = Some(Arc::clone(&agent));

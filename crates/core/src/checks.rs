@@ -49,21 +49,26 @@ pub struct Checks {
 }
 
 /// The platform's shell, so a check is written as it would be typed.
-fn shell(name: &str, command: &str) -> std::io::Result<(tokio::process::Command, bool)> {
+fn shell(
+    name: &str,
+    command: &str,
+    thread: Option<&str>,
+) -> std::io::Result<(tokio::process::Command, bool)> {
     use harness_acp::crab;
     let (program, flag) = if cfg!(windows) {
         ("cmd", "/C")
     } else {
         ("sh", "-c")
     };
-    let managed = crab::mode()?.checks();
+    let mode = crab::mode()?;
+    let managed = mode.checks();
     let mut shell = if managed {
         let mut wrapper = tokio::process::Command::new(crab::binary()?);
         wrapper.args([
             "exec",
             "--watch-stdin",
             "--label",
-            &crab::label("check", name),
+            &crab::owned_label(mode, "check", name, thread),
             "--",
             program,
         ]);
@@ -182,14 +187,15 @@ impl Checks {
                 );
             }
         };
-        self.run_with_gate(name, &folder, Some(hub)).await
+        self.run_with_gate(name, &folder, Some(hub), Some(thread))
+            .await
     }
 
     /// Spec 32: starts the named check, or keeps waiting for it when it runs already, and
     /// answers once it ends or the wait is up. The output goes to `evidence/checks/`.
     #[cfg(test)]
     pub(crate) async fn run(&self, name: &str, evidence: &Path) -> ToolOutcome {
-        self.run_with_gate(name, evidence, None).await
+        self.run_with_gate(name, evidence, None, None).await
     }
 
     async fn run_with_gate(
@@ -197,6 +203,7 @@ impl Checks {
         name: &str,
         evidence: &Path,
         hub: Option<&crate::run_gate::RunHub>,
+        thread: Option<&str>,
     ) -> ToolOutcome {
         let (settings, wait) = self.tuning();
         let Some(command) = settings.commands.get(name).cloned() else {
@@ -225,7 +232,7 @@ impl Checks {
                 {
                     return ToolOutcome::refused(reason);
                 }
-                match self.start(name, &command, evidence) {
+                match self.start(name, &command, evidence, thread) {
                     Ok(done) => done,
                     Err(reason) => return ToolOutcome::refused(reason),
                 }
@@ -277,6 +284,7 @@ impl Checks {
         name: &str,
         command: &str,
         evidence: &Path,
+        thread: Option<&str>,
     ) -> Result<watch::Receiver<bool>, String> {
         let folder = evidence.join("checks");
         std::fs::create_dir_all(&folder)
@@ -315,7 +323,7 @@ impl Checks {
         let err = out
             .try_clone()
             .map_err(|error| format!("could not share {}: {error}", path.display()))?;
-        let (mut process, managed) = shell(name, command).map_err(|e| e.to_string())?;
+        let (mut process, managed) = shell(name, command, thread).map_err(|e| e.to_string())?;
         harness_acp::own_group(&mut process);
         let child = process
             .current_dir(&self.project)
