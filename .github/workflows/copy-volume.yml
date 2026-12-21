@@ -1,0 +1,33 @@
+name: Compare packed object decoding for the same commit on NTFS
+on:
+  push:
+    branches: [perf/packed-fixture-205]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.version }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [2022, 2025]
+        first: [stock, stored]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50736297286
+          name: thread-tests
+          path: ${{ runner.temp }}/study-bin
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.version }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packed205-${{ matrix.version }}-${{ matrix.first }}
+          path: packed205-*.json
+          if-no-files-found: error
