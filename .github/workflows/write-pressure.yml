@@ -1,0 +1,33 @@
+name: Observe disk counters alongside independent Windows starts
+on:
+  push:
+    branches: [perf/windows-write-pressure]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  counters:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        slot: [A, B]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50701614181
+          name: thread-tests
+          path: ${{ runner.temp }}/tested
+      - run: python .agent-os/verify/write-pressure.py
+        env:
+          SLOT: ${{ matrix.slot }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk-pressure-${{ matrix.slot }}
+          path: pressure-*.json
+          if-no-files-found: error
