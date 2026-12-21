@@ -19,7 +19,7 @@ pub struct Worktree {
 }
 
 mod command;
-pub(crate) use command::{git, git_bytes, git_with_input};
+pub(crate) use command::{git, git_bytes, git_command, git_with_input};
 
 pub fn thread_root(project: &Path) -> Option<&Path> {
     project.ancestors().find(|ancestor| {
