@@ -1,0 +1,33 @@
+name: Compare independent worktrees on existing Windows NTFS volumes
+on:
+  push:
+    branches: [perf/drive-placement]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.version }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [2022, 2025]
+        first: [temp, local]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50726865721
+          name: thread-tests
+          path: ${{ runner.temp }}/study-bin
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.version }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drives-${{ matrix.version }}-${{ matrix.first }}
+          path: drives-*.json
+          if-no-files-found: error
