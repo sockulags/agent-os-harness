@@ -35,9 +35,11 @@ pub fn load_for_project(global: &Path, project: Option<&Path>) -> Result<Setting
 /// `base` with the project's `.harness/settings.json` laid over it key by key.
 /// A project's own settings file. A parallel thread's copy uses its origin's file.
 pub fn project_file(project: &Path) -> PathBuf {
-    crate::worktree::origin_project(project)
-        .join(".harness")
-        .join("settings.json")
+    at_origin(&crate::worktree::origin_project(project))
+}
+
+fn at_origin(origin: &Path) -> PathBuf {
+    origin.join(".harness").join("settings.json")
 }
 
 pub fn for_project(base: &Settings, project: &Path) -> Result<Settings, String> {
@@ -63,14 +65,28 @@ pub(crate) fn worker_settings(
     project: &Path,
     role: Role,
 ) -> Result<WorkerSettings, String> {
-    let local = project_file(project);
+    worker_admission(global, project, role).map(|(_, settings)| settings)
+}
+
+// Keep the project used to load settings and reserve a slot identical within
+// one attempt. A subsequent wake must resolve Git and read both files again.
+pub(crate) fn worker_admission(
+    global: &Path,
+    project: &Path,
+    role: Role,
+) -> Result<(PathBuf, WorkerSettings), String> {
+    let origin = crate::worktree::origin_project(project);
+    let local = at_origin(&origin);
     let values = read_value(&local)?;
     let project_model = values["roles"][role.name()]["model"].is_string();
     let settings = merge_project(&load_from(global)?, project, &local, values)?;
-    Ok(WorkerSettings {
-        settings,
-        project_model,
-    })
+    Ok((
+        origin,
+        WorkerSettings {
+            settings,
+            project_model,
+        },
+    ))
 }
 
 fn merge_project(
