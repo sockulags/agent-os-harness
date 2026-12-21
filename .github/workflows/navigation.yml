@@ -1,0 +1,33 @@
+name: Measure avoided checkout writes on a superseded folder selection
+on:
+  push:
+    branches: [perf/navigation-cost-208]
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Collect a test executable for the two public preparation paths
+        shell: pwsh
+        run: |
+          $build = cargo test --locked -p harness-core --test navigation --no-run --message-format=json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $test = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {
+            $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'navigation' -and $_.profile.test -and $_.executable
+          })
+          if ($test.Count -ne 1) { throw 'Expected one test binary' }
+          python .agent-os/verify/navigation.py $test[0].executable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navigation208
+          path: navigation.json
+          if-no-files-found: error
