@@ -305,3 +305,23 @@ In a [paired test of #203 and #204](https://github.com/sockulags/agent-os-harnes
 The desktop now checks for a pending send or folder change immediately after Git has written a draft. If a request is already pending it skips the optional comparison of Git launchers and the index refresh delay. All subsequent validation uses the ordinary launcher in this case. The source, HEAD, detached state, complete index, working files and provider limits are still checked before handoff. A dirty copy remains on disk. Speculative checkout requires a valid fresh settings read at preparation and at handoff.
 
 Ordinary reservations read the current parallel limit without copying the entire provider list and capability matrix under the admission lock. Malformed settings keep the most recent valid limit. Starts still recheck provider readiness and project settings after Git completes.
+
+### An optional local clone for repeated parallel work
+
+If several agents repeatedly check out a trusted project with large binary files, you can prepare a separate clone. This uses more disk space to reduce the CPU work Git does each time it writes a checkout. Keep the usual setup for occasional work. The standard launcher never repacks your project.
+
+Run this once from the Harness source directory with Node 24 and Git. Choose an existing private parent directory and a new destination outside the source. Use a local, clean and complete project whose hooks and filters you trust.
+
+```powershell
+node scripts/prepare-parallel-clone.mjs C:\Code\Project R:\Agents\Project
+```
+
+Review the reported revision, setup time and object sizes. Open the new folder in Harness only after the command succeeds. The new clone takes its committed files and history from your source at that moment. Its origin points to the local source. Fetch changes explicitly and transfer finished work through Git. Source edits do not propagate automatically. The clone has independent Git objects, files and indices. Harness still creates each isolated checkout through Git, runs the normal provider and policy checks and gives every concurrent thread a separate worktree.
+
+The script checks the source before and after cloning, refuses ignored project settings and verifies tracked `.harness/settings.json` byte for byte. As with a normal clone, repository-local Git configuration, ignored files, uncommitted work and local hooks are outside the committed project. Review these requirements and the available providers in the new location before use. Projects with submodules, shallow history, linked Git directories, alternate stores or sparse checkouts need the usual setup. The helper checks an upper bound of 100,000 objects and 512 MiB of stored or expanded Git objects. Generated filter output and future worktrees require additional disk space. A failure leaves any new directory intact for inspection.
+
+The one-time repack stores objects without deltas and uses compression level zero for that operation only. Later Git maintenance can change the encoding again. Reported byte counts use Git object sizes on disk and exclude filesystem overhead and checked-out files. The standard cold launch measurement still uses the original project and includes all three checkouts. No startup, history, file or isolation requirement has changed.
+
+[NTFS observations](https://github.com/sockulags/agent-os-harness/actions/runs/50738109785) and [ReFS observations](https://github.com/sockulags/agent-os-harness/actions/runs/50738597282) first tested the Git setting directly on disposable copies. Each host ran 20 single and 20 triple starts per encoding after three warmups. The two Server 2022 NTFS hosts reduced their three-start median from 1,031 and 1,004 ms to 488 and 486 ms. Both p95 values still exceeded 1,218.57 ms. On Server 2022 with ReFS, both orders met both limits even before repacking. On Server 2025, both filesystems had p95 overruns. The Git object store with metadata grew from about 85 to 144 MB for this image-heavy fixture. Repacking took 1.26 to 1.88 seconds in addition to cloning. No file system changes are made by the script.
+
+Run `node --test scripts/prepare-parallel-clone.test.mjs` to exercise settings, refusal paths and independent edits.
