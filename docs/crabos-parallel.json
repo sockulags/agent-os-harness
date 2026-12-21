@@ -1,0 +1,19 @@
+{
+  "status": "recorded",
+  "system": "win32",
+  "provider_verified": false,
+  "samples": 64,
+  "observed_s": 65.032,
+  "max_gap_s": 1.125,
+  "gap_warning": false,
+  "max_agents": 2,
+  "max_checks": 1,
+  "parallel_samples": 22,
+  "two_agent_cpu_deltas": 9,
+  "parallel_with_check_samples": 14,
+  "median_host_cpu_percent": 11.8,
+  "peak_host_used_mib": 26494,
+  "peak_job_mib": 1111,
+  "samples_with_stale": 0,
+  "jobs_at_last_sample": 0
+}

@@ -26,8 +26,11 @@ fn messages(deps: &SessionDeps, thread: &ThreadSession) -> Vec<String> {
 
 #[tokio::main]
 async fn main() {
-    if std::env::args().nth(1).as_deref() != Some("--live") {
-        eprintln!("Pass --live to send two requests each to signed-in Codex and Claude accounts.");
+    let mode = std::env::args().nth(1);
+    if !matches!(mode.as_deref(), Some("--live" | "--live-checks")) {
+        eprintln!(
+            "Use --live for two turns or --live-checks for one named check per signed-in provider."
+        );
         std::process::exit(2);
     }
     let root = PathBuf::from(std::env::var_os("HARNESS_HOME").unwrap());
@@ -43,6 +46,12 @@ async fn main() {
     probe.providers.extend(read("CLAUDE_REPORT").providers);
     let mut settings = Settings::default();
     settings.agents.idle_stop_seconds = 10;
+    if mode.as_deref() == Some("--live-checks") {
+        settings
+            .checks
+            .commands
+            .insert("verify".into(), "node --test verify.cjs".into());
+    }
     let deps = SessionDeps {
         legacy_workflow: false,
         home: root,
@@ -54,6 +63,60 @@ async fn main() {
         live: None,
     };
     let start = Instant::now();
+    if mode.as_deref() == Some("--live-checks") {
+        let run = |provider: &'static str| {
+            let deps = deps.clone();
+            async move {
+                let task = "Call only the Harness MCP tool run_check with name verify, then report the HTTP request count from its output. Do not edit files or run shell commands.";
+                let mut thread =
+                    ThreadSession::create(deps.clone(), provider, None, task, Default::default())
+                        .unwrap();
+                let count = if provider == "codex" { 173 } else { 229 };
+                let script = r#"const test = require('node:test')
+const assert = require('node:assert/strict')
+const http = require('node:http')
+const {once} = require('node:events')
+test('loopback preview', async () => {
+  const server = http.createServer((req, res) => res.end(req.url))
+  server.listen(0,'127.0.0.1')
+  await once(server, 'listening')
+  try {
+    for (let i=0; i<COUNT; i++) {
+      const r = await fetch('http://127.0.0.1:'+server.address().port+'/'+i)
+      assert.equal(await r.text(), '/'+i)
+      await new Promise(resolve => setTimeout(resolve, 30))
+    }
+    console.log('verified COUNT HTTP requests')
+  } finally { server.close() }
+})"#
+                .replace("COUNT", &count.to_string());
+                std::fs::write(thread.directory().join("verify.cjs"), script).unwrap();
+                let turn = thread.send(task).await.unwrap();
+                thread.drain_checks().await;
+                assert_eq!(turn.stop_reason, "end_turn");
+                let events = deps.store().open(&thread.id()).unwrap().replay().unwrap();
+                assert!(events.iter().any(|entry| matches!(&entry.event,
+                    ThreadEvent::ToolUse{tool,result,..} if tool=="run_check"
+                        && result.contains("exited with 0")
+                        && result.contains(&format!("verified {count} HTTP requests")))));
+                assert!(
+                    messages(&deps, &thread)
+                        .join("")
+                        .contains(&count.to_string())
+                );
+                println!(
+                    "{provider} verified {count} requests after {:?}",
+                    start.elapsed()
+                );
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(120), async {
+            tokio::join!(run("codex"), run("claude"));
+        })
+        .await
+        .unwrap();
+        return;
+    }
     let a = "Review a Windows benchmark. Four server processes use 83.85 MiB private together. One shared server uses 20.96 MiB. Clients separately use 80.56 vs 80.49 MiB. Calculate the server-only and combined reductions and explain one limitation in two sentences. Start with FIELD37. Use no tools and do not modify files.";
     let b = "Review a Windows CPU benchmark. Manual execution of 5 jobs uses 3.938 seconds of CPU. The same 5 jobs via a queue use 4.154. Calculate the overhead and give one measurement caveat in two sentences. Start with FIELD52. Use no tools and do not modify files.";
     let (left, right) = tokio::join!(
