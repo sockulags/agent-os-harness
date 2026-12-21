@@ -252,3 +252,32 @@ The worker slot covers checkout. Git runs outside the worker table lock. After c
 The status probe accepts up to 128 KiB. Each delayed input uses a budget of 512 KiB for patch bytes and new files, up to 128 untracked names. A process-wide 16 MiB reservation covers these payloads, including pending captures. This excludes Git process memory, temporary status output and bookkeeping. Larger changes, conflicts, unsupported inputs and insufficient reservations use the original immediate checkout. A queued input uses no stash and does not write the captured bytes to the source object store. Its contents live in the Harness process until checkout or cancellation. Git filters can run while capturing changes.
 
 Measure cancellation separately from successful checkout. [Before this extension](https://github.com/sockulags/agent-os-harness/actions/runs/50713983832), three successful cold starts took 990.19 ms median and 1419.74 ms p95 on Windows Server. The fixed limits remain 987.83 and 1218.57 ms. The queue optimization applies to delegated builders. A successful cold desktop start still needs all its files.
+
+### Place isolated thread checkouts on an existing local volume
+
+Set `HARNESS_THREAD_HOME` in the process that launches Harness. Choose an existing private absolute directory outside your repositories. For example, if you already use a suitable Windows volume at R, run these commands in the unpacked desktop directory.
+
+```powershell
+$folder = New-Item -ItemType Directory -Path 'R:\Private\Harness' -Force
+$env:HARNESS_THREAD_HOME = $folder.FullName
+.\harness-desktop.exe
+```
+
+The directory must remain available as long as a thread uses it. A missing or relative path rejects new parallel copies. A redirected thread-worktrees child is refused. Keep this folder private because it contains your source and provider policy. Quit Harness and clear the variable with `Remove-Item Env:HARNESS_THREAD_HOME` to use your normal profile for new checkouts. Existing threads retain their recorded paths. Never delete a worktree until you have saved all changes.
+
+The option affects new detached thread checkouts and prepared drafts under thread-worktrees. It preserves normal Git checkout, hooks, provider checks and the existing cleanup rules. It leaves session metadata, the original project, already running threads, delegated builder storage and the CrabOS queue in place. An empty value selects the existing default. Harness creates no volumes and changes no system settings.
+
+[Storage study](https://github.com/sockulags/agent-os-harness/actions/runs/50720863012) used the same Harness build, 495 files, three warmups and 20 measured starts per series on each host. It moved the entire temporary test directory, including the source clone. It used fresh scratch ReFS volumes on local virtual disk files. The following values in milliseconds describe the complete previous benchmark and cannot predict the effect of moving only the new thread directories.
+
+| Windows Server | First | Format | One median | One p95 | Three median | Three p95 |
+|---|---|---|---:|---:|---:|---:|
+| 2022 | ntfs | ntfs | 374.14 | 609.49 | 1082.28 | 1272.51 |
+| 2022 | ntfs | refs | 441.18 | 485.92 | 919.15 | 1066.59 |
+| 2022 | refs | refs | 331.20 | 359.68 | 647.87 | 916.42 |
+| 2022 | refs | ntfs | 301.85 | 953.24 | 1220.82 | 2640.10 |
+| 2025 | ntfs | ntfs | 476.77 | 1608.61 | 978.71 | 4319.83 |
+| 2025 | ntfs | refs | 533.34 | 744.68 | 1417.97 | 4027.66 |
+| 2025 | refs | refs | 472.45 | 685.38 | 961.05 | 1226.92 |
+| 2025 | refs | ntfs | 434.17 | 475.29 | 838.81 | 1311.67 |
+
+Only the two Server 2022 ReFS series met both fixed parallel limits of 987.83 and 1218.57 ms. Some single starts slowed down. Check your machine before opting in. The standard CI benchmark continues to use the normal temporary directory. A [separate block copying experiment](https://github.com/sockulags/agent-os-harness/actions/runs/50720347122) saved disk space but took about three times as long on the same volume. Harness continues to ask Git to populate each full detached worktree.

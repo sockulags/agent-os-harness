@@ -136,11 +136,7 @@ pub fn thread_directory_for_session(
         git(&root, &["cat-file", "-e", &object])
             .map_err(|_| "The selected subfolder is not in HEAD.")?;
     }
-    let parent = home.join("thread-worktrees");
-    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
-    if resolve(&parent)?.starts_with(&boundary) {
-        return Err("Cannot place a worktree inside the active project.".into());
-    }
+    let parent = super::location::parent(home, &boundary)?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
