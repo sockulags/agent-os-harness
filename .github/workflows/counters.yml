@@ -1,0 +1,32 @@
+name: Observe job and system I/O at each complete thread start
+on:
+  push:
+    branches: [perf/startup-counters-207]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sample:
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [1, 2, 3]
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50746383035
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-counters.py ${{ matrix.trial }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: counters207-${{ matrix.trial }}
+          path: counters207-*.json
+          if-no-files-found: error
