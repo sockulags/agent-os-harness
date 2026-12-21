@@ -1,0 +1,57 @@
+name: Compare two Windows builds with identical worktree checks
+on:
+  push:
+    branches: [perf/startup-cost-207]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-2022
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [1, 2]
+        first: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50741774111
+          name: thread-tests
+          path: ${{ runner.temp }}/study-bin
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50746383035
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.series }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: policy207-${{ matrix.series }}-${{ matrix.first }}
+          path: policy207-*.json
+          if-no-files-found: error
+  reload:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Read and validate 90 global settings files per batch
+        run: |
+          cargo test --locked -p harness-core --lib measure_settings_reload -- --ignored --nocapture | Tee-Object -FilePath reload-windows.log
+          if ($LASTEXITCODE -or (Select-String -Path reload-windows.log -Pattern '^RELOAD ').Count -ne 46) { throw "incomplete sample" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reload207
+          path: reload-windows.log
+          if-no-files-found: error
