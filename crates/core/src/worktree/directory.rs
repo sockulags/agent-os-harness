@@ -12,13 +12,14 @@ pub fn thread_directory(
 }
 
 pub fn checkout_in_use(project: &Path, occupied: &[&Path]) -> Result<bool, String> {
-    Ok(overlap(project, occupied)?.is_some())
+    Ok(overlap(project, occupied, true)?.is_some())
 }
 
 struct Checkout {
     folder: PathBuf,
     boundary: PathBuf,
     root: Option<PathBuf>,
+    ceiling: Option<std::ffi::OsString>,
 }
 
 fn resolve(path: &Path) -> Result<PathBuf, String> {
@@ -26,18 +27,39 @@ fn resolve(path: &Path) -> Result<PathBuf, String> {
         .map_err(|e| format!("Cannot resolve {}: {e}", path.display()))
 }
 
-fn overlap(project: &Path, occupied: &[&Path]) -> Result<Option<Checkout>, String> {
+fn overlap(
+    project: &Path,
+    occupied: &[&Path],
+    allow_exact: bool,
+) -> Result<Option<Checkout>, String> {
     if occupied.is_empty() {
         return Ok(None);
     }
     let folder = resolve(project)?;
-    let root = super::discovery::top(project, &folder);
-    let boundary = match &root {
-        Some(path) => resolve(path)?,
-        None => folder.clone(),
+    // With several active projects, the exact owner need not come first.
+    // Skip Git discovery, but preserve the traversal order and errors for
+    // earlier paths. Only a confirmed conventional root can use this path.
+    let ceiling = if allow_exact && super::exact::known_root(project, occupied) {
+        super::exact::ceiling(&folder)
+    } else {
+        None
+    };
+    let (root, boundary) = if ceiling.is_some() {
+        (Some(project.to_owned()), folder.clone())
+    } else {
+        let root = super::discovery::top(project, &folder);
+        let boundary = match &root {
+            Some(path) => resolve(path)?,
+            None => folder.clone(),
+        };
+        (root, boundary)
     };
     let mut shared = false;
     for path in occupied {
+        if ceiling.is_some() && *path == project {
+            shared = true;
+            break;
+        }
         let other = resolve(path)?;
         if other.starts_with(&boundary) || boundary.starts_with(&other) {
             shared = true;
@@ -48,6 +70,7 @@ fn overlap(project: &Path, occupied: &[&Path]) -> Result<Option<Checkout>, Strin
         folder,
         boundary,
         root,
+        ceiling,
     }))
 }
 
@@ -104,24 +127,12 @@ pub fn thread_directory_for_session(
     agent: Option<(&str, &harness_contracts::GateSettings)>,
     policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
 ) -> Result<PathBuf, String> {
-    let exact = new_thread && super::exact::known_root(project, occupied);
-    let known = if exact { Some(resolve(project)?) } else { None };
-    let ceiling = known.as_deref().and_then(super::exact::ceiling);
-    let checkout = if let Some(folder) = known
-        && ceiling.is_some()
-    {
-        Some(Checkout {
-            boundary: folder.clone(),
-            folder,
-            root: Some(project.to_owned()),
-        })
-    } else {
-        overlap(project, occupied)?
-    };
+    let checkout = overlap(project, occupied, new_thread)?;
     let Some(Checkout {
         folder,
         boundary,
         root,
+        ceiling,
     }) = checkout
     else {
         return Ok(project.to_owned());
