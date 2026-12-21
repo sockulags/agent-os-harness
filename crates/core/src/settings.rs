@@ -8,6 +8,9 @@ use serde_json::Value;
 
 use crate::paths;
 
+mod reload;
+pub use reload::SettingsReader;
+
 /// Settings from the Harness home folder, or the defaults when there is no file.
 pub fn load() -> Result<Settings, String> {
     match paths::harness_home() {
@@ -116,14 +119,23 @@ pub fn global_file() -> Option<std::path::PathBuf> {
     paths::harness_home().map(|home| home.join("settings.json"))
 }
 
-fn read_value(path: &Path) -> Result<Value, String> {
+fn read_text(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text)
-            .map_err(|error| format!("{} has an error: {error}", path.display())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok(Value::Object(Default::default()))
-        }
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
+    }
+}
+
+fn read_value(path: &Path) -> Result<Value, String> {
+    decode(path, read_text(path)?.as_deref())
+}
+
+fn decode(path: &Path, text: Option<&str>) -> Result<Value, String> {
+    match text {
+        Some(text) => serde_json::from_str(text)
+            .map_err(|error| format!("{} has an error: {error}", path.display())),
+        None => Ok(Value::Object(Default::default())),
     }
 }
 

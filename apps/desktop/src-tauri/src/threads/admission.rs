@@ -19,6 +19,12 @@ impl Drop for Slot {
 }
 
 impl Threads {
+    /// The shared deps with the settings as the file says now, since a thread or Lucas may
+    /// have changed them (spec 52). A file that does not load leaves the last good settings.
+    pub(crate) fn deps(&self) -> SessionDeps {
+        self.refresh_settings().0.clone()
+    }
+
     // Keep ordinary calls on their last good settings after a read failure.
     // Speculative work requires a successful read. Release the guard before
     // querying sessions or waiting on any other lock.
@@ -27,7 +33,11 @@ impl Threads {
             .deps
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let loaded = harness_core::settings::load_from(&deps.home.join("settings.json"));
+        let loaded = self
+            .settings_reader
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .load(&deps.home.join("settings.json"));
         let valid = loaded.is_ok();
         if let Ok(settings) = loaded {
             deps.settings = settings;

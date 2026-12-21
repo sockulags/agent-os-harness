@@ -193,7 +193,7 @@ pub(crate) fn restore_block(project: &Path, state: &mut RunState) {
 pub struct RunGate {
     config: RunConfig,
     project: PathBuf,
-    patterns: Vec<Regex>,
+    patterns: Arc<[Regex]>,
     state: RunState,
     /// Spec 72: the agent ended its turn to wait for Lucas's answer on a card; the turn's end
     /// sends no follow-up until his next message.
