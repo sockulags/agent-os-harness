@@ -277,6 +277,7 @@ impl Worktree {
 mod tests {
     use super::*;
     mod location;
+    mod mixed;
     mod prepared;
     mod snapshot;
 

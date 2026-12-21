@@ -26,7 +26,7 @@ pub(super) fn known_root(project: &Path, occupied: &[&Path]) -> bool {
         || project
             .components()
             .any(|part| part == std::path::Component::ParentDir)
-        || occupied.first() != Some(&project)
+        || !occupied.contains(&project)
         || std::env::vars_os().any(|(k, _)| {
             let name = k.to_string_lossy().to_ascii_uppercase();
             name.starts_with("GIT_CONFIG_")
