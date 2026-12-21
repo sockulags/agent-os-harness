@@ -198,12 +198,12 @@ impl Threads {
             directories.extend(self.held_directories(&project, deps)?);
         }
         let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-        harness_core::worktree::thread_directory_for_agent(
+        harness_core::worktree::thread_directory_for_session(
             &project,
             &occupied,
             &deps.home,
             new_thread,
-            provider,
+            provider.map(|name| (name, &deps.settings.gate)),
             || {
                 let concurrent = self
                     .preparing

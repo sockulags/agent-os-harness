@@ -230,3 +230,11 @@ experiment](https://github.com/sockulags/agent-os-harness/actions/runs/507033990
 left a background backlog of 2.7 to 5 seconds and had mixed latency results.
 Harness does not run that extra writer. The original reference, fixture,
 single-start controls and full independent files stay in place.
+
+### Project settings during concurrent starts
+
+Every admission still reads the local file and checks inherited provider limits. An absent file or an empty JSON object now uses a validated copy of the typed settings, avoiding serialization of the full configuration twice per isolated start. Invalid JSON, invalid routes and restricted provider sidecars keep their previous behavior. The path keeps no cached file contents or authorization decisions.
+
+When the desktop needs an isolated checkout it also checks the current effective confirmation expressions before asking Git to create it. A broken expression previously failed after the files and thread metadata were written. Valid project overrides of global patterns work as before. Session creation still reloads settings after Git returns and verifies the actual checkout. The early check protects rejected starts. It cannot remove the cost of writing 235 MiB for three successful copies of the reference fixture.
+
+On Windows Server 2022 the [previous main run](https://github.com/sockulags/agent-os-harness/actions/runs/50706097394) recorded 1038.55 ms median and 1293.35 ms p95 for three starts. Both exceed the fixed targets. Use the raw thread-performance artifact to check both percentiles separately from CI status.

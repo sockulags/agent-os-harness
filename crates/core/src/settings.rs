@@ -76,19 +76,27 @@ fn merge_project(
     local: &Path,
     values: Value,
 ) -> Result<Settings, String> {
-    let mut merged = serde_json::to_value(base)
-        .map_err(|error| format!("could not encode the settings: {error}"))?;
-    // A project cannot grant itself access or replace the user's choices.
-    let mut values = values;
-    if let Some(gate) = values.get_mut("gate").and_then(Value::as_object_mut) {
-        gate.remove("permissions");
-    }
-    overlay(&mut merged, values);
-    let mut effective = parse(merged, local)?;
-    effective
-        .roles
-        .reserve_models
-        .clone_from(&base.roles.reserve_models);
+    // Always read the project file. An absent or empty overlay needs no
+    // conversion of every global setting to JSON and back for each agent.
+    let mut effective = if values.as_object().is_some_and(|map| map.is_empty()) {
+        validate_routes(base).map_err(|reason| format!("{}: {reason}", local.display()))?;
+        base.clone()
+    } else {
+        let mut merged = serde_json::to_value(base)
+            .map_err(|error| format!("could not encode the settings: {error}"))?;
+        // A project cannot grant itself access or replace the user's choices.
+        let mut values = values;
+        if let Some(gate) = values.get_mut("gate").and_then(Value::as_object_mut) {
+            gate.remove("permissions");
+        }
+        overlay(&mut merged, values);
+        let mut effective = parse(merged, local)?;
+        effective
+            .roles
+            .reserve_models
+            .clone_from(&base.roles.reserve_models);
+        effective
+    };
     // A project may narrow the account's list, never widen it or clear it with null.
     let inherited = crate::worktree::thread_providers(project)?;
     for global in [base.roles.allowed_providers.as_ref(), inherited.as_ref()]
@@ -197,6 +205,36 @@ pub fn role_assignment(settings: &Settings, role: Role, main_provider: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_overlay_still_checks_inherited_policy_and_reloads_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("thread-worktrees/thread-test");
+        std::fs::create_dir_all(project.join(".harness")).unwrap();
+        let local = project.join(".harness/settings.json");
+        let mut base = Settings::default();
+        base.roles.allowed_providers = Some(vec!["a".into(), "b".into()]);
+        let load = |base: &Settings| merge_project(base, &project, &local, read_value(&local)?);
+        assert_eq!(load(&base).unwrap(), base);
+        let sidecar = project.with_extension("providers.json");
+        std::fs::write(&sidecar, r#"["b","c"]"#).unwrap();
+        std::fs::write(&local, "{}").unwrap();
+        assert_eq!(load(&base).unwrap().roles.allowed_providers.unwrap(), ["b"]);
+        std::fs::write(&local, r#"{"roles":{"allowedProviders":["a"]}}"#).unwrap();
+        assert!(
+            load(&base)
+                .unwrap()
+                .roles
+                .allowed_providers
+                .unwrap()
+                .is_empty()
+        );
+        std::fs::write(&local, "null").unwrap();
+        assert!(load(&base).is_err());
+        std::fs::remove_file(&local).unwrap();
+        base.roles.allowed_providers = Some(vec!["x".into(), "x".into()]);
+        assert!(load(&base).is_err());
+    }
 
     #[test]
     fn missing_values_take_defaults() {

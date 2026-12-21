@@ -83,6 +83,27 @@ pub fn thread_directory_for_agent(
     provider: Option<&str>,
     policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
 ) -> Result<PathBuf, String> {
+    let default_gate = harness_contracts::GateSettings::default();
+    thread_directory_for_session(
+        project,
+        occupied,
+        home,
+        new_thread,
+        provider.map(|p| (p, &default_gate)),
+        policy,
+    )
+}
+
+/// Check the effective confirmation rules before writing a copy. Carry only
+/// the local provider restriction into the sidecar, as before.
+pub fn thread_directory_for_session(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    agent: Option<(&str, &harness_contracts::GateSettings)>,
+    policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
     let exact = new_thread && super::exact::known_root(project, occupied);
     let known = if exact { Some(resolve(project)?) } else { None };
     let ceiling = known.as_deref().and_then(super::exact::ceiling);
@@ -131,13 +152,17 @@ pub fn thread_directory_for_agent(
         std::process::id()
     ));
     // The local provider policy may be ignored by Git. Keep it outside the checkout.
-    let base = harness_contracts::Settings {
+    let mut base = harness_contracts::Settings {
         threads: policy(),
         ..Default::default()
     };
+    if let Some((_, gate)) = agent {
+        base.gate.clone_from(gate);
+    }
     let settings = crate::settings::for_project(&base, project)?;
-    if let Some(provider) = provider {
+    if let Some((provider, _)) = agent {
         crate::settings::check_provider(&settings, provider)?;
+        crate::run_gate::compile(&settings.gate)?;
     }
     let allowed = settings.roles.allowed_providers;
     if let Some(allowed) = allowed {
