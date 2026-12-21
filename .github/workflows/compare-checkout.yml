@@ -1,0 +1,38 @@
+name: Compare old and new checkout on the same host
+on:
+  push:
+    branches: [perf/compare-discovery]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50693885100
+          name: thread-tests
+          path: ${{ runner.temp }}/before
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50698324570
+          name: thread-tests
+          path: ${{ runner.temp }}/after
+      - run: python .agent-os/verify/compare-checkout.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starts-${{ matrix.first }}-first
+          path: starts-*.json
+          if-no-files-found: error
