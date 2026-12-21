@@ -1,7 +1,7 @@
 use super::{RowKey, ThreadMeta, ThreadRow, Threads, sidebar};
 use harness_contracts::ThreadStatus;
 use harness_core::ledger::ThreadStore;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 impl RowKey {
     pub(super) fn read(
@@ -57,11 +57,24 @@ impl RowKey {
 pub(super) struct Rows {
     entries: HashMap<String, (RowKey, ThreadRow)>,
     complete: bool,
-    // Just an ID to try first. Never cache absence or a checkout decision.
-    last_held: Option<(std::path::PathBuf, String)>,
+    // Try the last owner of each recent folder first. Never cache absence
+    // or a decision to reuse a checkout.
+    recent: VecDeque<(std::path::PathBuf, String)>,
+    #[cfg(test)]
+    pub(super) scans: usize,
 }
 
 impl Rows {
+    #[cfg(test)]
+    pub(super) fn keep_latest_hint(&mut self) {
+        self.recent.truncate(1);
+    }
+
+    fn take_owner(&mut self, project: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
+        let index = self.recent.iter().position(|(path, _)| path == project)?;
+        self.recent.remove(index)
+    }
+
     fn update(
         &mut self,
         threads: &Threads,
@@ -169,14 +182,20 @@ pub(super) fn visit_rows(
     // queue state, active controls and the row key. A miss or changed owner
     // takes the complete scan, including other directories and nested paths.
     let exact = |m: &ThreadMeta| m.project.as_deref().map(std::path::Path::new) == Some(project);
-    if let Some((path, id)) = &cache.last_held
-        && path == project
-        && let Ok(meta) = store.meta(id)
+    // Take before revalidation. A stale, moved or retired owner is forgotten,
+    // even if the scan below fails to find a replacement.
+    if let Some((path, id)) = cache.take_owner(project)
+        && let Ok(meta) = store.meta(&id)
         && include(&meta)
         && exact(&meta)
         && !visit(cache.update(threads, &store, meta, &fold)?)
     {
+        cache.recent.push_front((path, id));
         return Ok(());
+    }
+    #[cfg(test)]
+    {
+        cache.scans += 1;
     }
     let metas = store.scan().map_err(|error| error.to_string())?;
     let mut others = Vec::new();
@@ -187,7 +206,9 @@ pub(super) fn visit_rows(
         }
         let row = cache.update(threads, &store, meta, &fold)?;
         if !visit(row) {
-            cache.last_held = Some((project.to_owned(), row.meta.id.clone()));
+            let id = row.meta.id.clone();
+            cache.recent.truncate(31);
+            cache.recent.push_front((project.to_owned(), id));
             return Ok(());
         }
     }
