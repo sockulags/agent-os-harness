@@ -351,3 +351,17 @@ Admission through adoption and the first turn are separate measurements. On the 
 Run `cargo test --locked -p harness-core run_gate::snapshot::tests` for a comparison with the previous byte format on an unborn branch, a clean commit, ignored plan changes, staged and unstaged edits, untracked files and deletion. The parser rejects truncated records and failed Git commands. Review still collects every path before examining file contents.
 
 The regular checkout benchmark creates clean copies at a busy project root. With no checkout hook it can record the expected clean baseline at admission. That path only needs the full check on the first turn. Keep the cold three-start limit unchanged when assessing changes to the later check.
+
+### Choose storage automatically for projects in different folders
+
+When projects live on different drives, one fixed checkout folder can put every write on the same disk. You can give Harness a list of existing private parent directories in the launch environment. For example, with your projects under `D:\Development` and `R:\Agents`, set this before launching Harness from the same PowerShell session.
+
+```powershell
+$env:HARNESS_THREAD_ROOTS = 'D:\Development;R:\Agents'
+```
+
+A new parallel thread for `R:\Agents\app` writes its complete checkout under `R:\Agents\thread-worktrees`. A different project under `D:\Development` uses that parent. If several entries contain the Git root, the most specific one wins. The check uses canonical paths and directory components. Projects outside the list still use HARNESS_THREAD_HOME when set, otherwise the usual profile. Setting only HARNESS_THREAD_HOME works as before. These options cover both cold starts and prepared thread copies. Existing threads keep their stored locations.
+
+Use private folders that you control. Other users with access could read code and local provider restrictions. Use the parent of the repository, never the checkout itself, a drive root, a shared directory or a path in Git metadata. List absolute paths separated by a semicolon on Windows or a colon on Unix. A missing or invalid entry prevents placing new copies until you correct it. A redirected thread-worktrees directory is refused. Project settings cannot set the list. To revert for future starts, remove the variable with `Remove-Item Env:HARNESS_THREAD_ROOTS` and relaunch. Leave existing worktrees in place while in use.
+
+The option never moves projects, creates volumes, changes system settings or repacks Git objects. The separate clone helper above remains optional. In [four paired measurements of #209](https://github.com/sockulags/agent-os-harness/actions/runs/50758057465), placing the project, temporary profile and worktrees together on ReFS with 64 KiB clusters met both fixed three-start limits for both clone strategies on three hosts. On the fourth host the p95 exceeded six seconds. [Changing only the checkout location](https://github.com/sockulags/agent-os-harness/actions/runs/50757132643) did not produce that result. Measure your own storage before selecting it. These measurements predate automatic selection. The normal benchmark and all limits remain unchanged.

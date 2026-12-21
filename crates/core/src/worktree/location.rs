@@ -7,7 +7,55 @@ use std::{
 };
 
 pub(super) fn parent(home: &Path, source: &Path) -> Result<PathBuf, String> {
-    choose(home, source, std::env::var_os("HARNESS_THREAD_HOME"))
+    let local = project_root(source, std::env::var_os("HARNESS_THREAD_ROOTS"))?;
+    choose(
+        home,
+        source,
+        local.or_else(|| std::env::var_os("HARNESS_THREAD_HOME")),
+    )
+}
+
+// Only the launcher can opt in. Resolve both sides of a match and use
+// path components, never a string prefix or a project-provided directory.
+fn project_root(source: &Path, roots: Option<OsString>) -> Result<Option<OsString>, String> {
+    let Some(roots) = roots.filter(|r| !r.is_empty()) else {
+        return Ok(None);
+    };
+    let mut best = None;
+    let mut depth = 0;
+    for entry in std::env::split_paths(&roots) {
+        if !entry.is_absolute() || entry.to_str().is_none() {
+            return Err("HARNESS_THREAD_ROOTS requires absolute private directories.".into());
+        }
+        let root = entry.canonicalize().map_err(|e| {
+            format!(
+                "Cannot resolve HARNESS_THREAD_ROOTS entry {}: {e}",
+                entry.display()
+            )
+        })?;
+        if !root.is_dir()
+            || root.parent().is_none()
+            || root
+                .components()
+                .any(|p| p.as_os_str().eq_ignore_ascii_case(".git"))
+        {
+            return Err(
+                "Choose private project parents outside Git metadata in HARNESS_THREAD_ROOTS."
+                    .into(),
+            );
+        }
+        if source == root {
+            return Err(
+                "HARNESS_THREAD_ROOTS needs a parent of the checkout, not the checkout itself."
+                    .into(),
+            );
+        }
+        if source.starts_with(&root) && root.components().count() > depth {
+            depth = root.components().count();
+            best = Some(entry.into_os_string());
+        }
+    }
+    Ok(best)
 }
 
 fn choose(home: &Path, source: &Path, value: Option<OsString>) -> Result<PathBuf, String> {
@@ -77,6 +125,43 @@ mod tests {
             choose(tmp.path(), &actual, Some(OsString::new())).unwrap(),
             tmp.path().join("thread-worktrees")
         );
+    }
+
+    #[test]
+    fn local_storage_is_explicit_and_specific() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outer = tmp.path().join("project collection");
+        let nested = outer.join("private");
+        let other = tmp.path().join("project collection-backup");
+        let source = nested.join("repo");
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir(&other).unwrap();
+        let project = source.canonicalize().unwrap();
+        let roots = std::env::join_paths([&nested, &outer]).unwrap();
+        assert_eq!(
+            project_root(&project, Some(roots.clone())).unwrap(),
+            Some(nested.clone().into_os_string())
+        );
+        assert_eq!(
+            project_root(&other.canonicalize().unwrap(), Some(roots)).unwrap(),
+            None
+        );
+        assert_eq!(project_root(&project, Some(OsString::new())).unwrap(), None);
+        let metadata = nested.join(".git");
+        fs::create_dir(&metadata).unwrap();
+        let file = outer.join("file");
+        fs::write(&file, "").unwrap();
+        for invalid in [
+            PathBuf::from("relative"),
+            outer.join("missing"),
+            metadata,
+            file,
+            source,
+        ] {
+            let list = std::env::join_paths([&outer, &invalid]).unwrap();
+            assert!(project_root(&project, Some(list)).is_err());
+        }
+        assert!(!outer.join("thread-worktrees").exists());
     }
 
     #[cfg(unix)]
