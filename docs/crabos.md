@@ -35,3 +35,48 @@ On Windows, auto also defaults to one Git checkout worker per new overlapping st
 ### Parked projects
 
 CrabOS can return an execution slot while an entire detached project sleeps. The supervisor stays alive and remains cancellable by its original job ID. In version 1 queue responses the optional `parked` flag distinguishes these running supervisors. Resources shows them separately. An older client can count them as running. An incoming connection or explicit start joins the normal queue and is counted as queued while waiting for capacity. Refresh the snapshot to see the transition. Opening the panel and cancelling still use the configured local executable. There is no background polling.
+
+### Windows 11 field checks with CrabOS 1.25
+
+The [sanitized samples](crabos-workstation.json) cover two concurrent Harness 0.11.1 CLI probes. Each used its own empty HARNESS_HOME and the same disposable CRAB_HOME, with auto mode, three agent slots and one check slot. Both providers passed all nine checks, including a real prompt, read-only enforcement, cancellation and resume. No stored account data, prompts or replies are included. Four consecutive samples saw two Harness-owned agent jobs. Two intervals had positive CPU deltas on both jobs. The final sample at 150.6 seconds saw no jobs. Job memory includes child processes. The CLI adapter's own memory would omit them.
+
+This short overlap demonstrates provider operation in scratch directories. Desktop interaction, sustained work and checks during live agent turns require separate evidence. The recorded probes ran in two processes because one invocation of probe_all iterates sequentially.
+
+The optional test below uses six independent Harness check runners in the same immutable fixture. It verifies four concurrent readers, cancellation of one active reader, admission of a waiting reader, independent output, a common server PID and an empty queue. It does not need provider accounts. Run from the Harness root in a fresh shell with Node 24 on PATH. Point the first variable at the extracted Windows bundle.
+
+```powershell
+$bundle = (Resolve-Path .\CrabOS).Path
+$env:HARNESS_CRAB_EXE = Join-Path $bundle crab.exe
+$env:CRAB_PARALLEL = Join-Path $bundle examples/parallel
+$env:HARNESS_CRAB_MODE = 'auto'
+$env:CRAB_HOME = Join-Path ([IO.Path]::GetTempPath()) (New-Guid).ToString()
+cargo test --locked -p harness-core --lib crab_parallel -- --ignored --nocapture
+```
+
+The queue directory must be new. Each check is a literal command of the form `crab compose exec --auto docs -- node read.cjs 0`. CrabOS recognizes this restricted argument syntax inside the managed check and avoids a second admission. Shell operators and quoting are outside this shortcut. Sharing requires the same directory and matching declared inputs. Independent writable checkouts are separate projects.
+
+### Parallel provider sessions and idle release
+
+Two real ThreadSession instances reviewed different benchmark inputs in separate scratch directories and then recovered their own identifiers after idle shutdown. This uses the current workflow with legacy_workflow disabled. Each test sends two requests per provider and may consume paid usage. Run only after opting in to both accounts. Use reports from fresh successful probes of the same Harness build, keep the full reports private and use a new HARNESS_HOME for each pass.
+
+```powershell
+$env:CODEX_REPORT = (Resolve-Path .\probe-codex\result.json).Path
+$env:CLAUDE_REPORT = (Resolve-Path .\probe-claude\result.json).Path
+$env:HARNESS_HOME = Join-Path ([IO.Path]::GetTempPath()) (New-Guid).ToString()
+$env:CRAB_HOME = Join-Path ([IO.Path]::GetTempPath()) (New-Guid).ToString()
+$env:HARNESS_CRAB_MODE = 'auto'
+& $env:HARNESS_CRAB_EXE --agents limit 3
+cargo test --locked -p harness-cli --test workstation -- --ignored --nocapture
+```
+
+For the direct control, use manual mode and a fresh home. The Rust test uses a ten second idle threshold in memory, waits eleven seconds, stops both providers through stop_if_idle, waits another four seconds and asks each thread for its original identifier. Both must give the right answer on the final line. An earlier exact message assertion failed because the adapter prepended a warning before a correct answer. The test reports that separately and rejects extra answer lines or a warning containing an identifier.
+
+| Observed on Windows 11 build 26300 | [Manual](crabos-manual2.jsonl) | [Auto](crabos-auto2.jsonl) |
+| --- | ---: | ---: |
+| Both first replies verified, seconds from start | 12.70 | 13.55 |
+| Both stopped, seconds from start | 23.83 | 24.74 |
+| Both resumed answers verified, seconds from start | 35.75 | 35.86 |
+| Peak sampled descendant private MiB | 1538.86 | 1538.70 |
+| Observed descendants left after exit | 0 | 0 |
+
+An external psutil 7.2.2 observer sampled all descendants of the test executable once per second and rechecked observed process identities three seconds after exit. Private memory and host use are in bytes. cpu_live is cumulative CPU seconds of processes still visible at each sample. Both modes had four consecutive samples with zero descendants during the idle interval. The automatic queue also drained. Active memory was effectively the same in this single pair. Idle release belongs to Harness in both modes. Model latency varies and these observations cannot establish a typical workday or a performance advantage.
