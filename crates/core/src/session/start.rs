@@ -37,11 +37,13 @@ impl ThreadSession {
     pub fn from_prepared(
         deps: SessionDeps,
         provider: &str,
-        prepared: crate::worktree::PreparedCheckout,
+        mut prepared: crate::worktree::PreparedCheckout,
         title: &str,
         picked: ThreadChoice,
     ) -> Result<Option<Self>, SessionError> {
-        let Some(copy) = prepared.check() else {
+        let Some(copy) = prepared.for_send(&deps.settings, provider, || {
+            deps.preflight_main_agent(provider).is_ok()
+        }) else {
             prepared.discard();
             return Ok(None);
         };

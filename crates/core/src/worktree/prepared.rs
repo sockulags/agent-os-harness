@@ -1,5 +1,6 @@
 use super::*;
 
+mod advance;
 pub(super) mod validation;
 use validation::Git;
 
@@ -274,18 +275,18 @@ impl PreparedCheckout {
         (common == self.common && commit == self.commit).then_some(top)
     }
 
-    pub(crate) fn check(&self) -> Option<CheckedCheckout> {
-        let top = std::thread::scope(|scope| {
+    fn verified_pair(&self) -> Option<(String, String)> {
+        let pair = std::thread::scope(|scope| {
             let source = scope.spawn(|| identity(self.git, &self.source));
             let copy = scope.spawn(|| self.matches_copy());
             let index = scope.spawn(|| self.full_index());
             self.clean()?;
             index.join().ok()??;
             let (_, common, commit) = source.join().ok()??;
-            if common != self.common || commit != self.commit {
+            if common != self.common {
                 return None;
             }
-            copy.join().ok()?
+            Some((copy.join().ok()??, commit))
         })?;
         let policy = crate::settings::for_project(&Default::default(), &self.source)
             .ok()?
@@ -294,12 +295,16 @@ impl PreparedCheckout {
         if policy != thread_providers(&self.path).ok()? {
             return None;
         }
-        Some(CheckedCheckout::clean_copy(
-            &self.path,
-            &self.source,
-            &top,
-            self.commit.clone(),
-        ))
+        Some(pair)
+    }
+
+    pub(crate) fn check(&self) -> Option<CheckedCheckout> {
+        let (top, source) = self.verified_pair()?;
+        (self.commit == source).then(|| self.checked(&top))
+    }
+
+    fn checked(&self, top: &str) -> CheckedCheckout {
+        CheckedCheckout::clean_copy(&self.path, &self.source, top, self.commit.clone())
     }
 
     pub fn discard(self) {
