@@ -112,7 +112,7 @@ export function CrabJobs({ load, cancel }: Props) {
                   </span>
                   {job.sharing && (
                     <div className="break-words text-xs tabular-nums text-muted-foreground">
-                      {job.sharing.services.join(", ")} · {job.sharing.clients} connected · {job.sharing.reuses} reuses
+                      {job.sharing.services.join(", ")} · {job.sharing.clients} connected · {job.sharing.reuses} {job.sharing.reuses === 1 ? "reuse" : "reuses"}
                     </div>
                   )}
                   {job.sharing && confirm === job.id && (
