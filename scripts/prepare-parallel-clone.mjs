@@ -10,7 +10,12 @@ const MiB = 1024 * 1024;
 const limit = 512 * MiB;
 
 function run(folder, ...args) {
+  return git(folder, args);
+}
+
+function git(folder, args, input) {
   return execFileSync("git", ["--no-optional-locks", "-C", folder, ...args], {
+    input,
     encoding: "utf8",
     maxBuffer: 16 * MiB,
     timeout: 120000,
@@ -55,7 +60,32 @@ function size(folder) {
   return { expanded, stored };
 }
 
-export function prepare(input, destination) {
+// Git reads the large blobs in the current tree for every isolated checkout.
+// Keep obsolete binaries and small objects compressed. Ask Git to write both
+// packs, handle all references and discard superseded packs in this new clone.
+function packCheckout(folder, revision) {
+  const rows = run(folder, "ls-tree", "-r", "--format=%(objecttype) %(objectsize) %(objectname)", revision);
+  const ids = new Set();
+  let bytes = 0;
+  for (const row of rows ? rows.split("\n") : []) {
+    const match = /^blob (\d+) ([0-9a-f]{40}|[0-9a-f]{64})$/.exec(row);
+    if (!match) throw Error("Expected regular Git blobs without submodules");
+    const [, size, id] = match;
+    if (Number(size) >= 64 * 1024 && !ids.has(id)) {
+      ids.add(id);
+      bytes += Number(size);
+    }
+  }
+  if (ids.size) {
+    const hash = git(folder, ["pack-objects", "--quiet", "--no-reuse-object", "--no-reuse-delta",
+      "--compression=0", "--window=0", ".git/objects/pack/pack"], [...ids].join("\n") + "\n");
+    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(hash)) throw Error("Unexpected pack identity");
+    run(folder, "repack", "-a", "-d", "-q", "--no-write-bitmap-index", "--keep-pack=pack-" + hash + ".pack");
+  }
+  return { blobs: ids.size, bytes };
+}
+
+export function prepare(input, destination, full = false) {
   const start = performance.now();
   for (const name of Object.keys(process.env)) {
     if (/^GIT_(DIR|WORK_TREE|COMMON_DIR|NAMESPACE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|CONFIG.*|QUARANTINE_PATH|SHALLOW_FILE|REPLACE_REF_BASE|TEMPLATE_DIR)$/i.test(name))
@@ -91,7 +121,17 @@ export function prepare(input, destination) {
   if (!settings.equals(policy(target))) throw Error("Project settings changed during clone");
   const initial = size(target);
   const beginPack = performance.now();
-  run(target, "-c", "pack.compression=0", "repack", "-a", "-d", "-f", "-F", "--window=0", "-q");
+  let checkout = null;
+  if (full) {
+    run(target, "-c", "pack.compression=0", "repack", "-a", "-d", "-f", "-F", "--window=0", "-q");
+  } else {
+    checkout = packCheckout(target, revision);
+  }
+  // A local clone can inherit a commit graph covering objects reachable only
+  // through remote refs or reflogs in the source. Repack can omit those objects.
+  const info = join(target, ".git", "objects", "info");
+  if ((full || checkout.blobs) && (entry(join(info, "commit-graph")) || entry(join(info, "commit-graphs"))))
+    run(target, "commit-graph", "write", "--reachable", "--no-progress");
   const packMs = performance.now() - beginPack;
   run(target, "fsck", "--connectivity-only", "--no-dangling");
   checkClean(target, revision);
@@ -99,14 +139,15 @@ export function prepare(input, destination) {
   if (!settings.equals(policy(source)) || !settings.equals(policy(target)))
     throw Error("Project settings changed during preparation");
   return { target, revision, beforeBytes: initial.stored, afterBytes: size(target).stored,
-    packMs, totalMs: performance.now() - start };
+    checkout, packMs, totalMs: performance.now() - start };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    if (process.argv.length !== 4)
-      throw Error("Usage: node scripts/prepare-parallel-clone.mjs SOURCE NEW_FOLDER");
-    console.log(JSON.stringify(prepare(process.argv[2], process.argv[3]), null, 2));
+    const full = process.argv[4] === "--full";
+    if (process.argv.length !== (full ? 5 : 4))
+      throw Error("Usage: node scripts/prepare-parallel-clone.mjs SOURCE NEW_FOLDER [--full]");
+    console.log(JSON.stringify(prepare(process.argv[2], process.argv[3], full), null, 2));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
