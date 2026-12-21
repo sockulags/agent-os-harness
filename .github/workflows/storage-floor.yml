@@ -1,0 +1,24 @@
+name: Measure the cost of independent bytes and Git checkout
+on:
+  push:
+    branches: [perf/checkout-storage-floor]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    strategy:
+      matrix:
+        first: [git, plain]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python .agent-os/verify/storage-floor.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storage-${{ matrix.first }}-first
+          path: storage-*.json
+          if-no-files-found: error
