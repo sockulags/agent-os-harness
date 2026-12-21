@@ -1,0 +1,39 @@
+name: Measure parallel first-turn checks on unchanged and changed worktrees
+on:
+  push:
+    branches: [perf/first-turn-209-metrics]
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/target"
+          foreach ($key in @('after','before')) {
+            $commit = if ($key -eq 'after') {'646f8c09304d8eef04495f1a4d2ff377f8000122'} else {'5b6815a3eb50fbde8eca43484a42f1855b247ebc'}
+            git worktree add --detach --quiet "$env:RUNNER_TEMP/$key" $commit
+            if ($LASTEXITCODE) {exit 1}
+            Copy-Item .agent-os/verify/stamp_cost.rs "$env:RUNNER_TEMP/$key/crates/core/tests/"
+            Push-Location "$env:RUNNER_TEMP/$key"
+            $build = cargo test --locked -p harness-core --test stamp_cost --no-run --message-format=json
+            if ($LASTEXITCODE) { $build | Select-Object -Last 6; exit 1 }
+            $test = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.target.name -eq 'stamp_cost' -and $_.executable })
+            if ($test.Count -ne 1) { throw 'Missing executable' }
+            Copy-Item $test[0].executable "$env:RUNNER_TEMP/$key.exe"
+            Pop-Location
+          }
+          python .agent-os/verify/stamp-cost.py "$env:RUNNER_TEMP/before.exe" "$env:RUNNER_TEMP/after.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stamp-cost
+          path: stamp-cost.json
+          if-no-files-found: error
