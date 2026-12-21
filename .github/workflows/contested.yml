@@ -1,0 +1,38 @@
+name: Compare contested draft starts on the same Windows checkout
+on:
+  push:
+    branches: [perf/draft-refresh-abba]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [204,205]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+      - run: pnpm --dir apps/desktop build
+      - shell: pwsh
+        run: |
+          Copy-Item .agent-os/verify/overlap.py "$env:RUNNER_TEMP/overlap.py"
+          python "$env:RUNNER_TEMP/overlap.py" ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: refresh-${{ matrix.first }}
+          path: refresh-*.json
+          if-no-files-found: error
