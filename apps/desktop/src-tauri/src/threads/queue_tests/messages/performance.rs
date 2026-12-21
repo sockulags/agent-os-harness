@@ -118,7 +118,10 @@ async fn time_launches(width: usize, warm: bool, concurrent_workers: Option<u32>
         deps.providers.clone(),
         Default::default(),
     ));
-    let project = home.path().join("repo");
+    let bench=std::env::var_os("STUDY_PROJECT_PARENT").map(|base|tempfile::tempdir_in(base).unwrap());
+    let dir=bench.as_ref().map_or(home.path(), |p|p.path());
+    let project = dir.join("repo");
+    println!("REPO {} HOME {}",project.display(),home.path().display());
     assert!(
         std::process::Command::new("git")
             .args(["clone", "--quiet", "--local", "--no-hardlinks"])
@@ -156,7 +159,7 @@ async fn time_launches(width: usize, warm: bool, concurrent_workers: Option<u32>
         // ten first starts each across the twenty measured pairs after warmup.
         let paired = !warm && width == 1;
         let git_first = i % 2 == 0;
-        let measure_git = || git_floor(&project, &home.path().join(format!("floor-{i}")), &deps, i);
+        let measure_git = || git_floor(&project, &dir.join(format!("floor-{i}")), &deps, i);
         if paired && git_first {
             measure_git();
         }
