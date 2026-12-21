@@ -122,3 +122,46 @@ fn fresh_thread_baseline_requires_a_detached_root_without_a_checkout_hook() {
     std::fs::write(path.join("custom-hooks/post-checkout"), "custom hook").unwrap();
     assert!(CheckedCheckout::fresh_baseline(&path).is_none());
 }
+
+#[test]
+fn validate_current_project_confirmation_rules_before_writing_a_copy() {
+    let repo = repo();
+    let project = repo.path().join("project");
+    let home = tempfile::tempdir().unwrap();
+    let mut gate = harness_contracts::GateSettings::default();
+    let launch = |rules: &harness_contracts::GateSettings| {
+        thread_directory_for_session(
+            &project,
+            &[&project],
+            home.path(),
+            true,
+            Some(("fake", rules)),
+            Default::default,
+        )
+    };
+    let local = project.join(".harness/settings.json");
+    std::fs::create_dir_all(local.parent().unwrap()).unwrap();
+    std::fs::write(
+        &local,
+        r#"{"gate":{"confirmPatterns":["["]},"roles":{"allowedProviders":["fake"]}}"#,
+    )
+    .unwrap();
+    assert!(launch(&gate).unwrap_err().contains("bad pattern"));
+    std::fs::remove_file(&local).unwrap();
+    gate.confirm_patterns = vec!["[".into()];
+    assert!(launch(&gate).unwrap_err().contains("bad pattern"));
+    assert!(!project.join(".git/worktrees").exists());
+    assert_eq!(
+        std::fs::read_dir(home.path().join("thread-worktrees"))
+            .unwrap()
+            .count(),
+        0
+    );
+    std::fs::write(&local, r#"{"gate":{"confirmPatterns":["ok"]}}"#).unwrap();
+    let copy = launch(&gate).unwrap();
+    assert_eq!(
+        git(&copy, &["rev-parse", "HEAD"]).unwrap(),
+        git(&project, &["rev-parse", "HEAD"]).unwrap()
+    );
+    assert_ne!(copy, project);
+}
