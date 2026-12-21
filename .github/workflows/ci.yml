@@ -35,6 +35,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - run: node --test .github/policy.test.mjs
+      - run: node --test scripts/prepare-parallel-clone.test.mjs
       - run: node --test .agent-os/verify/thread-limits.test.mjs .agent-os/verify/account-result.test.mjs
       - uses: Swatinem/rust-cache@v2
       - run: pnpm --dir apps/desktop install --frozen-lockfile
