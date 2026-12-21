@@ -11,6 +11,28 @@ impl Drop for Unpublished {
     }
 }
 
+impl SessionDeps {
+    /// Reject a known unusable provider before creating an isolated checkout.
+    /// Calls after checkout still apply the fresh settings and probe.
+    pub fn preflight_main_agent(&self, provider: &str) -> Result<(), SessionError> {
+        self.main_provider(provider).map(drop)
+    }
+
+    fn main_provider(&self, provider: &str) -> Result<ProviderDefinition, SessionError> {
+        let definition = self.provider(provider)?;
+        let choice = main_agent_choices(self.probe.as_ref(), std::slice::from_ref(&definition))
+            .pop()
+            .expect("one provider gives one choice");
+        if let Some(reason) = choice.reason {
+            return Err(SessionError::NotPickable {
+                provider: provider.to_owned(),
+                reason,
+            });
+        }
+        Ok(definition)
+    }
+}
+
 impl ThreadSession {
     pub fn from_prepared(
         deps: SessionDeps,
@@ -82,16 +104,7 @@ impl ThreadSession {
                 .map_err(SessionError::Settings)?;
         }
         let work_skill = deps.work_skill()?;
-        let definition = deps.provider(provider)?;
-        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(SessionError::NotPickable {
-                provider: provider.to_owned(),
-                reason,
-            });
-        }
+        let definition = deps.main_provider(provider)?;
         let title: String = title_from
             .lines()
             .next()

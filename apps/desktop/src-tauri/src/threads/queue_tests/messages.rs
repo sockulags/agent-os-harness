@@ -42,6 +42,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
     (home, deps, threads)
 }
 
+mod admission_cost;
 mod performance;
 mod recency;
 

@@ -78,7 +78,7 @@ impl Threads {
                 .iter()
                 .any(|c| c.active() && c.directory == project)
             || self
-                .held_directories(project)
+                .held_directories(project, &self.deps())
                 .is_ok_and(|paths| paths.iter().any(|path| path == project))
     }
 
