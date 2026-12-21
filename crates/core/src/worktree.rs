@@ -72,6 +72,7 @@ mod directory;
 mod discovery;
 mod edits;
 mod exact;
+mod location;
 mod pending;
 mod prepared;
 pub use directory::*;
@@ -271,6 +272,7 @@ impl Worktree {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod location;
     mod prepared;
 
     fn repo() -> tempfile::TempDir {
