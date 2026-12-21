@@ -31,9 +31,7 @@ fn overlap(project: &Path, occupied: &[&Path]) -> Result<Option<Checkout>, Strin
         return Ok(None);
     }
     let folder = resolve(project)?;
-    let root = super::command::checkout_git(project, &["rev-parse", "--show-toplevel"])
-        .ok()
-        .map(|path| PathBuf::from(path.trim_end()));
+    let root = super::discovery::top(project, &folder);
     let boundary = match &root {
         Some(path) => resolve(path)?,
         None => folder.clone(),
