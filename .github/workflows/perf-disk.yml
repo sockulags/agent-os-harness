@@ -1,0 +1,63 @@
+name: Time independent project setup and cold Windows worktrees on ReFS
+on:
+  push:
+    branches: [perf/prep-timing-212]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.series }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [2022, 2025]
+        first: [stock, selected]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Create one blank temporary virtual disk for this test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString()))
+          $file = Join-Path $dir 'scratch.vhdx'
+          if (Test-Path $file) { throw 'Expected a new file' }
+          "STUDY_DISK=$file" | Out-File $env:GITHUB_ENV -Append
+          "create vdisk file=`"$file`" maximum=24576 type=expandable" | Set-Content -Encoding ascii (Join-Path $dir 'create.txt')
+          diskpart.exe /s (Join-Path $dir 'create.txt')
+          if ($LASTEXITCODE -or !(Test-Path $file)) { throw 'Could not create the image' }
+          $volume = Mount-DiskImage -ImagePath $file -NoDriveLetter -PassThru
+          $disk = @($volume | Get-Disk)
+          if ($disk.Count -ne 1 -or $disk[0].IsSystem -or $disk[0].IsBoot -or $disk[0].Size -ne 24GB -or $disk[0].PartitionStyle -ne 'RAW' -or $disk[0].NumberOfPartitions -ne 0 -or $volume.ImagePath -ne $file) { throw 'Unexpected device' }
+          $part = $disk[0] | Initialize-Disk -PartitionStyle GPT -PassThru | New-Partition -UseMaximumSize -AssignDriveLetter
+          if (!$part.DriveLetter -or $part.DiskNumber -ne $disk[0].Number) { throw 'Unexpected new partition' }
+          $fs = $part | Format-Volume -FileSystem ReFS -AllocationUnitSize 65536 -NewFileSystemLabel 'copy-test' -Confirm:$false
+          if ($fs.FileSystem -ne 'ReFS') { throw 'Unexpected file system' }
+          "STUDY_DISK_ROOT=$($part.DriveLetter):\" | Out-File $env:GITHUB_ENV -Append
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50782067528
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.series }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: disk212-${{ matrix.series }}-${{ matrix.first }}
+          path: disk212-*.json
+          if-no-files-found: error
+      - name: Detach this run's temporary image
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:STUDY_DISK -and (Test-Path $env:STUDY_DISK)) {
+            if ((Get-DiskImage -ImagePath $env:STUDY_DISK).Attached) { Dismount-DiskImage -ImagePath $env:STUDY_DISK }
+            Remove-Item -LiteralPath $env:STUDY_DISK
+          }
