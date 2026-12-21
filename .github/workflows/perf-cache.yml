@@ -1,0 +1,36 @@
+name: Check the effect of Git for Windows filesystem caching on independent cold starts
+on:
+  push:
+    branches: [perf/git-cache-211]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.series }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [2022, 2025]
+        first: [toggle, stock]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50774531867
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.series }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cache211-${{ matrix.series }}-${{ matrix.first }}
+          path: cache211-*.json
+          if-no-files-found: error
