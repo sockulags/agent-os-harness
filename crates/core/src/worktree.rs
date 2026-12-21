@@ -69,6 +69,7 @@ pub(crate) fn thread_providers(project: &Path) -> Result<Option<Vec<String>>, St
 }
 
 mod directory;
+mod discovery;
 mod prepared;
 pub use directory::*;
 pub(crate) use prepared::CheckedCheckout;

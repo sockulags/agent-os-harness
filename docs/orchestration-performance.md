@@ -170,3 +170,21 @@ conversation DOM p95 (89.6 ms vs 88.5 ms). A separate Git Trace2 comparison
 measured a candidate cold checkout p95 of 850.5 ms with a p95 of 830.4 ms
 inside Git worktree creation. Local results are variable. The timing gate
 remains open. Run the existing Windows job without changing its limits.
+
+### Simultaneous source discovery
+
+When two starts are already probing the same canonical directory, they share
+the in-flight Git top-level query. The entry disappears before publishing the
+result, including on Git failure. Different directories proceed independently.
+This can remove two Git processes from a burst of three. Each reservation still
+checks its own occupied paths and project policy, creates its own detached
+worktree with Git, and validates its own baseline. No file contents or revision
+selection are cached.
+
+A [Git Trace2 run](https://github.com/sockulags/agent-os-harness/actions/runs/50697731962)
+on the previous build traced 184 root/baseline probes across 92 actual starts.
+The largest pauses occurred inside Git's unpack_trees operation. A separate
+[sustained Git-only trial](https://github.com/sockulags/agent-os-harness/actions/runs/50698009350)
+did not show a consistent advantage for more workers. These diagnostics do not
+establish end-to-end latency. Retain the single-start control, the original
+fixture and both parallel-start targets.
