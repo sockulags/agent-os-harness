@@ -205,3 +205,28 @@ each copy contained 495 files totalling 82,156,080 bytes. Three plain file
 copies alone took 828 and 1,074 ms at the median on the two NTFS hosts. Neither
 host supported extent cloning. Those copies were diagnostic controls only.
 Every measured Harness workspace must keep its own files and Git index.
+
+### Repeated starts in a busy project
+
+Admission tries the ID of the most recent exact held folder before scanning
+other sessions. It reloads metadata and checks the current row, queue and
+active controls. A stale hint, changed project or released thread falls back
+to a scan. Only the ID and folder are retained. No absence, permission, HEAD
+or successful checkout is cached. The scan prefers exact matches before
+loading potentially unrelated ledgers. Nested and overlapping workspaces
+still participate when there is no exact match.
+
+An unknown, disabled or unready provider can fail before a cold checkout.
+A project policy refusal can also stop work before the providers sidecar and
+Git worktree are written. Fresh project settings and probe checks still apply
+at session creation. Rejected starts use no extra checkout in these cases.
+They are excluded from the latency comparison, which uses successful starts.
+
+The [previous paired test](https://github.com/sockulags/agent-os-harness/actions/runs/50702590372)
+found median times of 1,309 and 1,695 ms for three cold starts on the two
+Windows hosts. [Volume counters](https://github.com/sockulags/agent-os-harness/actions/runs/50703164173)
+showed slower starts as sustained writes increased. An [early writeback
+experiment](https://github.com/sockulags/agent-os-harness/actions/runs/50703399036)
+left a background backlog of 2.7 to 5 seconds and had mixed latency results.
+Harness does not run that extra writer. The original reference, fixture,
+single-start controls and full independent files stay in place.

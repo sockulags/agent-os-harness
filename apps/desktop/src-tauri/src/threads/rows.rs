@@ -57,6 +57,8 @@ impl RowKey {
 pub(super) struct Rows {
     entries: HashMap<String, (RowKey, ThreadRow)>,
     complete: bool,
+    // Just an ID to try first. Never cache absence or a checkout decision.
+    last_held: Option<(std::path::PathBuf, String)>,
 }
 
 impl Rows {
@@ -149,10 +151,11 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
 
 pub(super) fn visit_rows(
     threads: &Threads,
+    deps: &super::SessionDeps,
+    project: &std::path::Path,
     include: impl Fn(&ThreadMeta) -> bool,
     mut visit: impl FnMut(&ThreadRow) -> bool,
 ) -> Result<(), String> {
-    let deps = threads.deps();
     let store = deps.store();
     let fold = sidebar::fold_before(
         std::time::SystemTime::now(),
@@ -162,8 +165,33 @@ pub(super) fn visit_rows(
         .rows
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // A held exact path proves a copy is necessary. Always reload metadata,
+    // queue state, active controls and the row key. A miss or changed owner
+    // takes the complete scan, including other directories and nested paths.
+    let exact = |m: &ThreadMeta| m.project.as_deref().map(std::path::Path::new) == Some(project);
+    if let Some((path, id)) = &cache.last_held
+        && path == project
+        && let Ok(meta) = store.meta(id)
+        && include(&meta)
+        && exact(&meta)
+        && !visit(cache.update(threads, &store, meta, &fold)?)
+    {
+        return Ok(());
+    }
     let metas = store.scan().map_err(|error| error.to_string())?;
+    let mut others = Vec::new();
     for meta in metas.filter(include) {
+        if !exact(&meta) {
+            others.push(meta);
+            continue;
+        }
+        let row = cache.update(threads, &store, meta, &fold)?;
+        if !visit(row) {
+            cache.last_held = Some((project.to_owned(), row.meta.id.clone()));
+            return Ok(());
+        }
+    }
+    for meta in others {
         if !visit(cache.update(threads, &store, meta, &fold)?) {
             break;
         }

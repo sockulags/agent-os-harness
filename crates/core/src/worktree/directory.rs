@@ -70,6 +70,19 @@ pub fn thread_directory_with_policy(
     new_thread: bool,
     policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
 ) -> Result<PathBuf, String> {
+    thread_directory_for_agent(project, occupied, home, new_thread, None, policy)
+}
+
+/// A rejected start must not write a providers file or allocate a worktree.
+/// Provider selection is checked again with global and local policy after Git.
+pub fn thread_directory_for_agent(
+    project: &Path,
+    occupied: &[&Path],
+    home: &Path,
+    new_thread: bool,
+    provider: Option<&str>,
+    policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
+) -> Result<PathBuf, String> {
     let exact = new_thread && super::exact::known_root(project, occupied);
     let known = if exact { Some(resolve(project)?) } else { None };
     let ceiling = known.as_deref().and_then(super::exact::ceiling);
@@ -123,6 +136,9 @@ pub fn thread_directory_with_policy(
         ..Default::default()
     };
     let settings = crate::settings::for_project(&base, project)?;
+    if let Some(provider) = provider {
+        crate::settings::check_provider(&settings, provider)?;
+    }
     let allowed = settings.roles.allowed_providers;
     if let Some(allowed) = allowed {
         let policy = serde_json::to_vec(&allowed).map_err(|e| e.to_string())?;
@@ -265,4 +281,34 @@ fn no_worker_policy_is_needed_for_an_unshared_folder() {
     let selected =
         thread_directory_with_policy(dir, &[], dir, true, || panic!("no checkout required"));
     assert_eq!(selected.unwrap(), dir);
+}
+
+#[test]
+fn provider_policy_refusal_writes_no_checkout_or_sidecar() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = tmp.path().join("project");
+    std::fs::create_dir_all(source.join(".harness")).unwrap();
+    git(&source, &["init", "-q"]).unwrap();
+    std::fs::write(
+        source.join(".harness/settings.json"),
+        r#"{"roles":{"allowedProviders":["allowed"]}}"#,
+    )
+    .unwrap();
+    let error = thread_directory_for_agent(
+        &source,
+        &[&source],
+        tmp.path(),
+        true,
+        Some("other"),
+        Default::default,
+    )
+    .unwrap_err();
+    assert!(error.contains("excludes other"), "{error}");
+    assert_eq!(
+        std::fs::read_dir(tmp.path().join("thread-worktrees"))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert!(!source.join(".git/worktrees").exists());
 }

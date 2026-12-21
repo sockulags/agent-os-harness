@@ -68,11 +68,15 @@ impl Threads {
                 session.own_thread().map_err(|error| error.to_string())?;
                 return Ok((session, message, slot));
             }
+            let deps = owner.deps();
+            deps.preflight_main_agent(&provider)
+                .map_err(|error| error.to_string())?;
             let project = owner.checkout(
-                &owner.deps(),
+                &deps,
                 slot.directory.as_ref().clone(),
                 occupied,
                 true,
+                Some(&provider),
             )?;
             let mut session = ThreadSession::after_checkout(
                 owner.deps(),
@@ -144,7 +148,7 @@ impl Threads {
         let Some(directories) = self.occupied(id, &deps).map_err(full)? else {
             return Ok(project);
         };
-        self.checkout(&deps, project, directories, id.is_none())
+        self.checkout(&deps, project, directories, id.is_none(), None)
     }
 
     pub(super) fn occupied(
@@ -182,6 +186,7 @@ impl Threads {
         project: Option<PathBuf>,
         mut directories: Vec<PathBuf>,
         new_thread: bool,
+        provider: Option<&str>,
     ) -> Result<Option<PathBuf>, String> {
         let Some(project) = project else {
             return Ok(None);
@@ -190,14 +195,15 @@ impl Threads {
         // so a new thread gets its own copy. Reopening keeps the earlier rule, because two
         // older threads may already share one folder.
         if new_thread && !directories.contains(&project) {
-            directories.extend(self.held_directories(&project)?);
+            directories.extend(self.held_directories(&project, deps)?);
         }
         let occupied = directories.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-        harness_core::worktree::thread_directory_with_policy(
+        harness_core::worktree::thread_directory_for_agent(
             &project,
             &occupied,
             &deps.home,
             new_thread,
+            provider,
             || {
                 let concurrent = self
                     .preparing
@@ -231,10 +237,13 @@ impl Threads {
     pub(super) fn held_directories(
         &self,
         project: &std::path::Path,
+        deps: &SessionDeps,
     ) -> Result<Vec<PathBuf>, String> {
         let mut held = std::collections::HashSet::new();
         rows::visit_rows(
             self,
+            deps,
+            project,
             |meta| !meta.archived && meta.project.is_some(),
             |row| {
                 let Some(path) = row.meta.project.as_ref().map(PathBuf::from) else {
