@@ -1,0 +1,39 @@
+name: Check repeated ownership reads and rejected workspace writes
+on:
+  push:
+    branches: [perf/admission-effects]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [old, new]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+      - run: pnpm --dir apps/desktop build
+      - run: python .agent-os/verify/admission-study.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admission-${{ matrix.first }}
+          path: admission-*.json
+          if-no-files-found: error
