@@ -1,0 +1,44 @@
+name: Repeat cold starts and the separate Git control on four hosts
+on:
+  push:
+    branches: [verify/cold-216]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [2022, 2025]
+        trial: [1, 2]
+    runs-on: windows-${{ matrix.system }}
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: method
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 139ec8d486e86a2b35596a54ec52f872e3763b9b
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50808990980
+          name: thread-tests
+          path: ${{ runner.temp }}/thread-tests
+      - shell: pwsh
+        working-directory: source
+        run: |
+          $env:TEMP = $env:TMP = $env:RUNNER_TEMP
+          python ../method/cold-repeats.py "$env:RUNNER_TEMP/thread-tests/thread-tests.exe" cold-${{ matrix.system }}-${{ matrix.trial }}.json
+          if ($LASTEXITCODE) {exit 1}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cold-${{ matrix.system }}-${{ matrix.trial }}
+          path: source/cold-${{ matrix.system }}-${{ matrix.trial }}.json
+          if-no-files-found: error
