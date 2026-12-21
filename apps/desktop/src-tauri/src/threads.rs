@@ -294,14 +294,7 @@ impl Threads {
     /// The shared deps with the settings as the file says now, since a thread or Lucas may
     /// have changed them (spec 52). A file that does not load leaves the last good settings.
     pub(crate) fn deps(&self) -> SessionDeps {
-        let mut deps = self
-            .deps
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Ok(settings) = harness_core::settings::load_from(&deps.home.join("settings.json")) {
-            deps.settings = settings;
-        }
-        deps.clone()
+        self.refresh_settings().0.clone()
     }
 
     pub(crate) fn project_workers(&self, id: &str) -> Option<Workers> {
