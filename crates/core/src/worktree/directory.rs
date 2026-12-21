@@ -70,11 +70,25 @@ pub fn thread_directory_with_policy(
     new_thread: bool,
     policy: impl FnOnce() -> harness_contracts::ThreadsSettings,
 ) -> Result<PathBuf, String> {
+    let exact = new_thread && super::exact::known_root(project, occupied);
+    let known = if exact { Some(resolve(project)?) } else { None };
+    let ceiling = known.as_deref().and_then(super::exact::ceiling);
+    let checkout = if let Some(folder) = known
+        && ceiling.is_some()
+    {
+        Some(Checkout {
+            boundary: folder.clone(),
+            folder,
+            root: Some(project.to_owned()),
+        })
+    } else {
+        overlap(project, occupied)?
+    };
     let Some(Checkout {
         folder,
         boundary,
         root,
-    }) = overlap(project, occupied)?
+    }) = checkout
     else {
         return Ok(project.to_owned());
     };
@@ -116,8 +130,9 @@ pub fn thread_directory_with_policy(
             .map_err(|e| e.to_string())?;
     }
     let add = || {
-        super::command::checkout_git(
+        super::command::add_worktree(
             &root,
+            ceiling.clone(),
             &[
                 "-c",
                 &format!("checkout.workers={}", settings.threads.checkout_workers),
