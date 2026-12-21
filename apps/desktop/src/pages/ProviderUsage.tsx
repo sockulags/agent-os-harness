@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { IconRefresh } from "@tabler/icons-react";
+
+import type { ProviderUsage } from "../contracts/ProviderUsage";
+import type { UsageWindow } from "../contracts/UsageWindow";
+import { Button } from "@/components/ui/button";
+import { cn, providerName } from "@/lib/utils";
+
+/** How old a reading may be before the page asks the provider again. */
+const STALE_SECONDS = 5 * 60;
+
+export interface UsageSource {
+  /** What was read before. Answers at once. */
+  providerUsage?(): Promise<ProviderUsage[]>;
+  /** Asks one provider's account for its limits. Takes seconds. */
+  refreshProviderUsage?(provider: string): Promise<ProviderUsage>;
+}
+
+export interface UsageState {
+  usage: Map<string, ProviderUsage>;
+  reading: Set<string>;
+  refresh(provider: string): void;
+}
+
+/** Shows the last reading at once, then reads stale providers in the background every few minutes. */
+export function useProviderUsage(api: UsageSource | undefined, providers: string[]): UsageState {
+  const load = api?.providerUsage;
+  const read = api?.refreshProviderUsage;
+  const [usage, setUsage] = useState(() => new Map<string, ProviderUsage>());
+  const [reading, setReading] = useState(() => new Set<string>());
+  const latest = useRef(usage);
+  latest.current = usage;
+  const busy = useRef(new Set<string>());
+  const refresh = useCallback((provider: string) => {
+    if (!read || busy.current.has(provider)) return;
+    busy.current.add(provider);
+    setReading(new Set(busy.current));
+    read(provider).then(
+      (fresh) => setUsage((old) => new Map(old).set(provider, fresh)),
+      (failure: unknown) => setUsage((old) => {
+        const before = old.get(provider);
+        return new Map(old).set(provider, { provider, supported: before?.supported ?? true, account: before?.account ?? null, problem: failure instanceof Error ? failure.message : String(failure), readAt: Math.floor(Date.now() / 1000) });
+      }),
+    ).finally(() => {
+      busy.current.delete(provider);
+      setReading(new Set(busy.current));
+    });
+  }, [read]);
+  const key = providers.join(" ");
+  useEffect(() => {
+    if (!load) return;
+    let live = true;
+    const stale = () => {
+      const now = Date.now() / 1000;
+      for (const provider of key.split(" ").filter(Boolean)) {
+        const known = latest.current.get(provider);
+        if (!known || now - known.readAt >= STALE_SECONDS) refresh(provider);
+      }
+    };
+    load().then((rows) => {
+      if (!live) return;
+      setUsage((old) => {
+        const next = new Map(old);
+        for (const row of rows) if (!next.has(row.provider)) next.set(row.provider, row);
+        latest.current = next;
+        return next;
+      });
+      stale();
+    }, stale);
+    const timer = window.setInterval(stale, STALE_SECONDS * 1000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [load, key, refresh]);
+  return { usage, reading, refresh };
+}
+
+function span(minutes: number): string {
+  if (minutes === 0) return "Limit";
+  if (minutes === 10080) return "Weekly";
+  if (minutes === 1440) return "Daily";
+  if (minutes % 60 === 0) return `${minutes / 60}-hour`;
+  return `${minutes}-minute`;
+}
+
+const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+function resets(at: number | null, now: number): string | null {
+  if (at === null) return null;
+  const date = new Date(at * 1000);
+  return `Resets ${at - now < 20 * 3600 ? CLOCK.format(date) : DAY.format(date)}`;
+}
+
+export function ago(at: number, now: number): string {
+  const seconds = Math.max(0, now - at);
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
+  return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+function fill(percent: number): string {
+  if (percent >= 90) return "bg-destructive";
+  if (percent >= 70) return "bg-amber-500";
+  return "bg-teal-600 dark:bg-teal-400";
+}
+
+function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
+  const label = w.scope ? `${w.scope} ${span(w.minutes).toLowerCase()}` : span(w.minutes);
+  const used = w.usedPercent;
+  const reset = resets(w.resetsAt, now);
+  return (
+    <li className="flex min-w-0 flex-col gap-1" aria-label={`${label} limit`}>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-medium">{label}</span>
+        <span className="tabular-nums">{used === null ? "Unknown" : `${Math.round(used)} % used`}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} used`}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined}>
+        {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.min(100, Math.max(used, 1))}%` }} />}
+      </div>
+      {reset && <span className="text-xs text-muted-foreground tabular-nums">{reset}</span>}
+    </li>
+  );
+}
+
+function extras(usage: ProviderUsage): string[] {
+  const account = usage.account;
+  if (!account) return [];
+  const lines: string[] = [];
+  if (account.creditBalance !== null) lines.push(`Credits left ${account.creditBalance}`);
+  if (account.creditsUsed !== null) lines.push(`Extra usage ${account.creditsUsed} credits`);
+  if (account.extraSpend) lines.push(`Extra usage ${account.extraSpend.currency} ${account.extraSpend.amount}`);
+  if (account.billed) lines.push(`Billed ${account.billed.currency} ${account.billed.amount}`);
+  return lines;
+}
+
+export function planName(plan: string | null | undefined): string | null {
+  if (!plan) return null;
+  return plan.charAt(0).toUpperCase() + plan.slice(1);
+}
+
+/** Spec 65: the provider's own account limits, as its last reading said. */
+export function UsageBlock({ provider, state }: { provider: string; state: UsageState }) {
+  const [all, setAll] = useState(false);
+  const usage = state.usage.get(provider);
+  const reading = state.reading.has(provider);
+  const now = Math.floor(Date.now() / 1000);
+  const windows = usage?.account?.windows ?? [];
+  const main = windows.filter((w) => w.scope === null);
+  const scoped = windows.filter((w) => w.scope !== null);
+  const shown = all ? windows : main.length ? main : scoped.slice(0, 2);
+  const hidden = windows.length - shown.length;
+  const name = providerName(provider);
+  if (usage && !usage.supported) {
+    return <p className="text-xs text-muted-foreground">{`${name} does not report account usage to Harness.`}</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label={`Usage for ${name}`}>
+      {shown.length > 0 && (
+        <ul className="grid gap-x-6 gap-y-2.5 @min-[30rem]:grid-cols-2">
+          {shown.map((w, index) => <Meter key={`${w.scope}-${w.minutes}-${index}`} window={w} now={now} />)}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        {extras(usage ?? { provider, supported: true, account: null, problem: null, readAt: 0 }).map((line) => <span key={line}>{line}</span>)}
+        {hidden > 0 && (
+          <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAll(true)}>
+            {`${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
+          </button>
+        )}
+        {usage?.problem && <span>{usage.account ? `Last reading failed. ${usage.problem}` : usage.problem}</span>}
+        {!usage && !reading && <span>No usage read yet.</span>}
+        <span className="ml-auto flex items-center gap-1 tabular-nums" aria-live="polite">
+          {reading ? "Reading usage…" : usage?.account ? `Updated ${ago(usage.account.checkedAt, now)}` : null}
+          <Button variant="ghost" size="xs" aria-label={`Read usage for ${name}`} disabled={reading} onClick={() => state.refresh(provider)}>
+            <IconRefresh className={cn(reading && "animate-spin")} />
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}

@@ -11,6 +11,7 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
+import { sampleUsage } from "./fixtures/sample-usage";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
@@ -38,6 +39,9 @@ export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
+  providerUsage: async () => [],
+  // A real read starts the provider's CLI and takes a few seconds.
+  refreshProviderUsage: (provider) => new Promise((done) => setTimeout(() => done(sampleUsage(provider)), 1200)),
   defaultTrust: async () => "standard",
   mainAgents: async () => SAMPLE_CHOICES,
   // `?glass` previews the see-through window; the screenshot script paints a desktop behind it.

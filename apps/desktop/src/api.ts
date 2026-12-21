@@ -11,6 +11,7 @@ import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
+import type { ProviderUsage } from "./contracts/ProviderUsage";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { SkillInfo } from "./contracts/SkillInfo";
@@ -47,6 +48,10 @@ export interface Api {
   onViewerAnnotation?(callback: (annotation: ViewerAnnotation) => void): () => void;
   geminiAccount?(signIn: boolean): Promise<string>;
   providerVersions?(): Promise<ProviderVersion[]>;
+  /** The account usage read so far. Starts no process. */
+  providerUsage?(): Promise<ProviderUsage[]>;
+  /** Asks one provider's account for its limits now. */
+  refreshProviderUsage?(provider: string): Promise<ProviderUsage>;
   syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
   onVersionsChanged?(callback: () => void): () => void;
   probeMatrix(): Promise<CapabilityMatrix | null>;
@@ -186,6 +191,8 @@ export const tauriApi: Api = {
   onViewerAnnotation: (callback) => listenTo<ViewerAnnotation>("viewer-annotation", callback),
   geminiAccount: (signIn) => call<string>("gemini_account", { signIn }),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
+  providerUsage: () => call<ProviderUsage[]>("provider_usage"),
+  refreshProviderUsage: (provider) => call<ProviderUsage>("refresh_provider_usage", { provider }),
   syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),
   onVersionsChanged: (callback) => listenTo("provider-versions-changed", callback),
   probeMatrix: () => call<CapabilityMatrix | null>("probe_matrix"),

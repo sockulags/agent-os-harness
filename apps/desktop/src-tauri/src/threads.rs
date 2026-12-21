@@ -532,7 +532,7 @@ fn release_copy(threads: &Threads, id: &str) {
 }
 
 mod admission;
-mod catalog;
+pub(crate) mod catalog;
 pub(crate) mod pausing;
 
 #[tauri::command]

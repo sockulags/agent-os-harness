@@ -275,6 +275,8 @@ pub fn run() {
             threads::probe_matrix,
             gemini_account,
             threads::provider_versions,
+            threads::catalog::provider_usage,
+            threads::catalog::refresh_provider_usage,
             threads::sync_providers,
             theme_override,
             threads::main_agents,

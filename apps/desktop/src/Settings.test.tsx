@@ -126,15 +126,18 @@ describe("providers page", () => {
     const calls = api();
     render(<App api={calls} initial={{ kind: "providers" }} />);
 
-    const claude = await screen.findByRole("group", { name: "Models for Claude" });
-    expect(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }).getAttribute("aria-checked")).toBe("true");
-    expect(within(claude).getByRole("checkbox", { name: "Haiku 5.5" }).getAttribute("aria-checked")).toBe("false");
+    const region = await screen.findByRole("region", { name: "Claude" });
+    expect(within(region).queryByRole("group", { name: "Models for Claude" })).toBeNull();
+    fireEvent.click(await within(region).findByRole("button", { name: /Models and reasoning/ }));
+    const claude = within(region).getByRole("group", { name: "Models for Claude" });
+    expect((within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }) as HTMLInputElement).checked).toBe(true);
+    expect((within(claude).getByRole("checkbox", { name: "Haiku 5.5" }) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.models", '["default"]', "Picked on the Providers page");
 
-    const reasoning = screen.getAllByRole("radiogroup", { name: "Reasoning" })[0] as HTMLElement;
-    expect(within(reasoning).getByRole("radio", { name: "Default (Medium)" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
+    const reasoning = within(region).getByRole("combobox", { name: "Reasoning" }) as HTMLSelectElement;
+    expect(reasoning.selectedOptions[0]?.textContent).toBe("Default (Medium)");
+    fireEvent.change(reasoning, { target: { value: "high" } });
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
   });
 
@@ -143,10 +146,12 @@ describe("providers page", () => {
     const calls = api({ mainAgents: async () => [claude] });
     render(<App api={calls} initial={{ kind: "providers" }} />);
 
-    const reasoning = (await screen.findAllByRole("radiogroup", { name: "Reasoning" }))[0] as HTMLElement;
-    expect(within(reasoning).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Default", "High"]);
-    expect(within(reasoning).getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
+    const region = await screen.findByRole("region", { name: "Claude" });
+    fireEvent.click(await within(region).findByRole("button", { name: /Models and reasoning/ }));
+    const reasoning = within(region).getByRole("combobox", { name: "Reasoning" }) as HTMLSelectElement;
+    expect([...reasoning.options].map((option) => option.textContent)).toEqual(["Default", "High"]);
+    expect(reasoning.selectedOptions[0]?.textContent).toBe("Default");
+    fireEvent.change(reasoning, { target: { value: "high" } });
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
   });
 });
