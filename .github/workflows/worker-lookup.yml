@@ -1,0 +1,38 @@
+name: Measure worker project policy and slot acquisition
+on:
+  push:
+    branches: [perf/worker-lookup-215]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  lookup:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [2022, 2025]
+    runs-on: windows-${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: Check linked worktree slot behavior and compare both paths
+        shell: pwsh
+        run: |
+          $build = cargo test --locked -p harness-core --lib --no-run --message-format=json
+          if ($LASTEXITCODE) {exit 1}
+          $tests = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test -and $_.target.name -eq 'harness_core' })
+          if ($tests.Count -ne 1) {throw "Missing test executable"}
+          python .agent-os/verify/worker-lookup.py $tests[0].executable
+          if ($LASTEXITCODE) {exit 1}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: origin-${{ matrix.system }}
+          path: origin.json
+          if-no-files-found: error
