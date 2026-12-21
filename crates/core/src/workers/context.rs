@@ -1,5 +1,25 @@
 use super::*;
 
+impl WorkerContext {
+    pub(super) fn servers(
+        &self,
+        tools: &crate::mcp::McpSession,
+        settings: &Settings,
+        role: Role,
+        aside: bool,
+    ) -> Result<Vec<acp::McpServer>, String> {
+        let mut servers = vec![self.mcp.acp_server(tools)];
+        if !aside {
+            servers.extend(crate::crab::servers(
+                &settings.mcp_servers,
+                role.into(),
+                &self.thread_id,
+            )?);
+        }
+        Ok(servers)
+    }
+}
+
 /// What every worker of one thread shares.
 #[derive(Clone)]
 pub struct WorkerContext {

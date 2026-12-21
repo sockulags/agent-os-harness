@@ -1,5 +1,13 @@
 # Optional managed launches with CrabOS
 
+## Agent skills and live shared projects
+
+With a CrabOS build supporting `mcp --session --thread`, copy its skills/crabos folder into the separate Harness home under skills/crabos. Set `HARNESS_CRAB_SESSION_MCP=1` only in the trusted launch environment, then launch Harness with `crab auto --`. Keep CRAB_HOME absolute. Leave the flag unset for older binaries. Type `/crabos Run the configured docs check` in a new thread. The optional crabos-session server exposes queue capacity and per-thread counts to main and worker sessions without granting check execution. Use named run_check for project commands. MCP clients may apply their own tool policies.
+
+Refresh Settings → Resources for current connected clients and the cumulative number of repeat joins per live automatic Compose project. Includes waiting clients. Counts do not imply savings or distinct agents. Stop affects the whole shared project. Older queue responses work without these fields.
+
+## Manual setup
+
 Use a trusted, absolute path to the CrabOS 1.1 or later executable. The environment at Harness startup controls management. No project configuration can select the wrapper. Version 1.0 continues to support manual mode.
 
 ```powershell

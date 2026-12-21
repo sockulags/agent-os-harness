@@ -771,13 +771,7 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             crate::antigravity::compatible(&definition, &initialized)?;
-            let mut servers = vec![context.mcp.acp_server(&tools)];
-            if !aside {
-                servers.extend(crate::mcp::extra_servers(
-                    &settings.mcp_servers,
-                    assignment.role.into(),
-                )?);
-            }
+            let servers = context.servers(&tools, &settings, assignment.role, aside)?;
             let created = agent
                 .new_session(cwd, servers)
                 .await

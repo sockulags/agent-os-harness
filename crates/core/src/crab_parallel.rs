@@ -11,6 +11,31 @@ async fn six_readers_share_one_service() {
     let queue = env("CRAB_HOME");
     assert!(queue.is_absolute() && !queue.exists(), "use a new queue");
     let crab = env("HARNESS_CRAB_EXE");
+    if std::env::var("HARNESS_CRAB_SESSION_MCP").as_deref() == Ok("1") {
+        let id = "t20261220214500-abcd1234-1";
+        let servers = crate::crab::servers(&[], harness_contracts::McpTarget::Main, id).unwrap();
+        let server = serde_json::to_value(&servers[0]).unwrap();
+        assert_eq!(
+            server["args"],
+            serde_json::json!(["mcp", "--session", "--thread", id])
+        );
+        assert_eq!(server["env"][0]["value"], queue.to_str().unwrap());
+        let sharing = env("CRAB_PARALLEL").join("../../skills/crabos/SKILL.md");
+        let skills = tempfile::tempdir().unwrap();
+        let local = skills.path().join("skills/crabos");
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::copy(sharing, local.join("SKILL.md")).unwrap();
+        for provider in ["codex", "claude"] {
+            let catalog = crate::skills::Catalog::new(skills.path(), None, provider);
+            assert!(
+                catalog
+                    .list()
+                    .unwrap()
+                    .iter()
+                    .any(|skill| skill.name == "crabos" && skill.enabled)
+            );
+        }
+    }
     assert!(crab.is_absolute());
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();

@@ -63,7 +63,7 @@ export function CrabJobs({ load, cancel }: Props) {
     let running = 0, waiting = 0, parked = 0;
     const threadIds = new Set<string>();
     const jobs = (queue?.jobs ?? []).map(job => {
-      const row = identity(job.label);
+      const row = identity(job.sharing ? "Automatic Compose" : job.label);
       if (row.thread) threadIds.add(row.thread);
       const asleep = job.state === "running" && job.parked;
       if (asleep) parked++;
@@ -110,6 +110,14 @@ export function CrabJobs({ load, cancel }: Props) {
                   <span className="text-xs text-muted-foreground">
                     {job.id.slice(0, 8)} · PID {job.pid}{job.postgres && " · PostgreSQL"}
                   </span>
+                  {job.sharing && (
+                    <div className="break-words text-xs tabular-nums text-muted-foreground">
+                      {job.sharing.services.join(", ")} · {job.sharing.clients} connected · {job.sharing.reuses} reuses
+                    </div>
+                  )}
+                  {job.sharing && confirm === job.id && (
+                    <p className="text-xs text-destructive">Stopping this project disconnects all its clients.</p>
+                  )}
                   {job.usage && (
                     <div className="text-xs tabular-nums text-muted-foreground">
                       {job.usage.processes} processes · {job.usage.peak_mib} MiB peak · {(job.usage.cpu_ms / 1000).toFixed(2)} s CPU
