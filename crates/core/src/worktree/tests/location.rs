@@ -13,6 +13,7 @@ fn selected_home_keeps_policy_and_independent_files() {
                 "--exact",
                 "worktree::tests::location::selected_home_keeps_policy_and_independent_files",
             ])
+            .env_remove("HARNESS_THREAD_ROOTS")
             .env("HARNESS_THREAD_HOME", &dir)
             .env("HARNESS_TEST_LOCATION_CHILD", "yes")
             .status()
@@ -74,4 +75,78 @@ fn selected_home_keeps_policy_and_independent_files() {
         std::fs::read_to_string(first.join("README.md")).unwrap(),
         "one"
     );
+}
+
+#[test]
+fn concurrent_starts_follow_their_own_roots() {
+    if std::env::var_os("HARNESS_TEST_ROOTS_CHILD").is_none() {
+        let a = repo();
+        let b = repo();
+        let fallback = tempfile::tempdir().unwrap();
+        let list = std::env::join_paths([a.path(), b.path()]).unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "worktree::tests::location::concurrent_starts_follow_their_own_roots",
+            ])
+            .env("HARNESS_THREAD_ROOTS", list)
+            .env("HARNESS_THREAD_HOME", fallback.path())
+            .env("HARNESS_TEST_ROOTS_CHILD", "yes")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        for dir in [a.path(), b.path(), fallback.path()] {
+            assert!(dir.join("thread-worktrees").is_dir());
+        }
+        return;
+    }
+    let roots = std::env::var_os("HARNESS_THREAD_ROOTS").unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let other = repo();
+    let destinations = std::env::split_paths(&roots)
+        .map(|root| (root.join("project"), root))
+        .chain([(
+            other.path().join("project"),
+            PathBuf::from(std::env::var_os("HARNESS_THREAD_HOME").unwrap()),
+        )]);
+    std::thread::scope(|scope| {
+        let home = home.path();
+        for (project, root) in destinations {
+            scope.spawn(move || {
+                let allowed = project.join(".harness");
+                std::fs::create_dir_all(&allowed).unwrap();
+                std::fs::write(
+                    allowed.join("settings.json"),
+                    r#"{"roles":{"allowedProviders":["local"]}}"#,
+                )
+                .unwrap();
+                let ready = PreparedCheckout::prepare(
+                    &project,
+                    home,
+                    &harness_contracts::ThreadsSettings {
+                        prepare_checkout: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                let copy = thread_directory(&project, &[&project], home, true).unwrap();
+                assert_eq!(copy.parent().unwrap(), root.join("thread-worktrees"));
+                assert!(copy.with_extension("providers.json").is_file());
+                let draft = ready.check().unwrap();
+                assert_eq!(draft.path.parent(), copy.parent());
+                assert_ne!(draft.path, copy);
+                std::fs::write(copy.join("README.md"), "one thread").unwrap();
+                for dir in [&draft.path, &project] {
+                    assert_eq!(
+                        std::fs::read_to_string(dir.join("README.md")).unwrap(),
+                        "readme\n"
+                    );
+                }
+                ready.discard();
+                assert!(!draft.path.exists());
+                assert!(!release_thread_copy(&copy).unwrap());
+            });
+        }
+    });
+    assert!(!home.path().join("thread-worktrees").exists());
 }
