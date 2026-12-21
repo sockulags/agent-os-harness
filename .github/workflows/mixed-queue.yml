@@ -1,0 +1,30 @@
+name: Measure three queued follow-ups and an unrelated free project
+on:
+  push:
+    branches: [perf/mixed-queue-cost-213]
+permissions:
+  contents: read
+jobs:
+  queue:
+    runs-on: windows-${{ matrix.server }}
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [2022, 2025]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: Build both revisions and run in both orders
+        run: python .agent-os/verify/mixed.py ${{ matrix.server }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mixed-${{ matrix.server }}
+          path: mixed.json
+          if-no-files-found: error
