@@ -70,6 +70,7 @@ pub(crate) fn thread_providers(project: &Path) -> Result<Option<Vec<String>>, St
 
 mod directory;
 mod discovery;
+mod edits;
 mod exact;
 mod pending;
 mod prepared;

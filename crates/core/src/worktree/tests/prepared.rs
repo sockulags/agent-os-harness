@@ -174,14 +174,14 @@ fn delayed_builder_keeps_the_queued_commit_and_never_borrows_later_edits() {
     let original = git(&project, &["rev-parse", "HEAD"]).unwrap();
     let readme = project.join("README.md");
     std::fs::write(&readme, "new").unwrap();
-    assert!(PendingBuilder::capture(&project).is_none());
+    assert!(PendingBuilder::capture(&project).is_some());
     git(&project, &["add", "README.md"]).unwrap();
-    assert!(PendingBuilder::capture(&project).is_none());
+    assert!(PendingBuilder::capture(&project).is_some());
     let mut args = IDENTITY.to_vec();
     args.extend(["commit", "-q", "-m", "move"]);
     git(&project, &args).unwrap();
     std::fs::write(project.join("src/surprise"), "late").unwrap();
-    assert!(PendingBuilder::capture(&project).is_none());
+    assert!(PendingBuilder::capture(&project).is_some());
     let tree = save
         .checkout(&project, &repo.path().join("queued"))
         .unwrap();
@@ -195,4 +195,64 @@ fn delayed_builder_keeps_the_queued_commit_and_never_borrows_later_edits() {
     assert!(tree.accept(&project).is_err());
     assert_eq!(std::fs::read_to_string(readme).unwrap(), "new");
     tree.remove(&project).unwrap();
+}
+
+#[test]
+fn queued_edits_are_private_and_keep_the_delegated_content() {
+    use std::fs;
+    let repo = repo();
+    let project = repo.path().join("project");
+    let readme = project.join("README.md");
+    let binary = project.join("src/blob");
+    let extra = project.join("untracked dir/å file");
+    fs::write(&readme, "staged").unwrap();
+    fs::write(&binary, [0, 1, 2, 0, 3]).unwrap();
+    git(&project, &["add", "."]).unwrap();
+    fs::write(&readme, "unstaged").unwrap();
+    git(&project, &["mv", "src/lib.rs", "src/renamed.rs"]).unwrap();
+    fs::create_dir_all(extra.parent().unwrap()).unwrap();
+    fs::write(&extra, [9, 0, 8]).unwrap();
+    let first = PendingBuilder::capture(&project).unwrap();
+    let second = PendingBuilder::capture(&project).unwrap();
+    assert!(!project.join(".git/worktrees").exists());
+    fs::write(&extra, "new").unwrap();
+    fs::remove_file(&binary).unwrap();
+    fs::write(&readme, "later").unwrap();
+    git(&project, &["add", "."]).unwrap();
+    let mut args = IDENTITY.to_vec();
+    args.extend(["commit", "-qm", "move"]);
+    git(&project, &args).unwrap();
+    for (id, queued) in [("first", first), ("second", second)] {
+        let copy = queued.checkout(&project, &repo.path().join(id)).unwrap();
+        let path = &copy.path;
+        assert_eq!(fs::read(path.join("README.md")).unwrap(), b"unstaged");
+        assert_eq!(fs::read(path.join("src/blob")).unwrap(), [0, 1, 2, 0, 3]);
+        assert_eq!(
+            fs::read(path.join("untracked dir/å file")).unwrap(),
+            [9, 0, 8]
+        );
+        assert!(path.join("src/renamed.rs").is_file());
+        assert!(!path.join("src/lib.rs").exists());
+        assert!(copy.changed_files().unwrap().is_empty());
+        fs::write(path.join("README.md"), id).unwrap();
+    }
+    assert_eq!(
+        fs::read(repo.path().join("first/README.md")).unwrap(),
+        b"first"
+    );
+    assert_eq!(fs::read(&readme).unwrap(), b"later");
+}
+
+#[test]
+fn queued_copies_use_the_eager_path_for_large_input() {
+    use std::fs;
+    let repo = repo();
+    let project = repo.path().join("project");
+    fs::write(project.join("extra"), vec![7; 512 * 1024 + 1]).unwrap();
+    assert!(PendingBuilder::capture(&project).is_none());
+    fs::remove_file(project.join("extra")).unwrap();
+    fs::write(project.join("README.md"), vec![b'a'; 512 * 1024 + 1]).unwrap();
+    assert!(PendingBuilder::capture(&project).is_none());
+    fs::write(project.join("README.md"), "small").unwrap();
+    assert!(PendingBuilder::capture(&project).is_some());
 }

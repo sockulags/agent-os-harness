@@ -236,7 +236,7 @@ async fn capacity_change_wakes_a_worker_without_finishing_its_sibling() {
 }
 
 #[tokio::test]
-async fn cancelled_clean_builder_uses_no_disk_checkout_and_dirty_input_is_kept() {
+async fn cancelled_clean_and_dirty_builders_skip_checkout() {
     let (home, seed) = workers(false).await;
     let mut ctx = seed.0.context.clone();
     ctx.project = home.path().join("source");
@@ -296,15 +296,10 @@ async fn cancelled_clean_builder_uses_no_disk_checkout_and_dirty_input_is_kept()
     std::fs::write(project.join("local"), "untracked").unwrap();
     let dirty = launch();
     std::fs::write(&file, "changed again").unwrap();
-    let copy = ctx.worktrees.join(&dirty);
-    assert_eq!(
-        std::fs::read_to_string(copy.join("README.md")).unwrap(),
-        "edited"
-    );
-    assert_eq!(
-        std::fs::read_to_string(copy.join("local")).unwrap(),
-        "untracked"
-    );
+    tokio::task::yield_now().await;
+    assert!(!ctx.worktrees.exists());
+    assert!(!project.join(".git/worktrees").exists());
+    assert_eq!(queue.table()[&dirty].status.state, WorkerState::Queued);
     queue.stop(&dirty).unwrap();
     tokio::time::timeout(Duration::from_secs(10), async {
         while [&clean, &dirty]
@@ -317,4 +312,5 @@ async fn cancelled_clean_builder_uses_no_disk_checkout_and_dirty_input_is_kept()
     .await
     .unwrap();
     assert!(!ctx.worktrees.join(clean).exists());
+    assert!(!ctx.worktrees.join(dirty).exists());
 }

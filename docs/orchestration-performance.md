@@ -241,8 +241,14 @@ On Windows Server 2022 the [previous main run](https://github.com/sockulags/agen
 
 ### Queued builders in clean projects
 
-At delegation Harness checks Git status, including untracked files, without writing the index. For clean input it records the exact commit and waits for a worker slot before creating the detached worktree. A builder cancelled while waiting leaves no checkout. A missing commit fails the job. Staged, unstaged, untracked and uncertain inputs retain the eager snapshot so later changes cannot replace the delegated files.
+At delegation Harness checks Git status, including untracked files, without writing the index. For clean input it records the exact commit and waits for a worker slot before creating the detached worktree. A builder cancelled while waiting leaves no checkout. A missing commit fails the job. For small local changes the queue retains a binary Git patch against the same commit and copies the bytes and permissions of regular untracked files. The builder restores this input in the new worktree, even if HEAD or local files changed while it waited.
 
 The worker slot covers checkout. Git runs outside the worker table lock. After checkout Harness verifies the detached commit, reloads policy and checks cancellation before starting a provider. Stopping during Git can still leave a registered worktree. This mechanism limits concurrent checkout work and saves writes for cancelled builders. It does not accelerate the separate desktop benchmark of three successful cold thread starts.
 
 [Main before this change](https://github.com/sockulags/agent-os-harness/actions/runs/50709683723) recorded 1007.86 ms median and 1274.62 ms p95 for those three starts, above the reference of 987.83 and 1218.57 ms respectively.
+
+### Limits for queued local changes
+
+The status probe accepts up to 128 KiB. Each delayed input uses a budget of 512 KiB for patch bytes and new files, up to 128 untracked names. A process-wide 16 MiB reservation covers these payloads, including pending captures. This excludes Git process memory, temporary status output and bookkeeping. Larger changes, conflicts, unsupported inputs and insufficient reservations use the original immediate checkout. A queued input uses no stash and does not write the captured bytes to the source object store. Its contents live in the Harness process until checkout or cancellation. Git filters can run while capturing changes.
+
+Measure cancellation separately from successful checkout. [Before this extension](https://github.com/sockulags/agent-os-harness/actions/runs/50713983832), three successful cold starts took 990.19 ms median and 1419.74 ms p95 on Windows Server. The fixed limits remain 987.83 and 1218.57 ms. The queue optimization applies to delegated builders. A successful cold desktop start still needs all its files.
