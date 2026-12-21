@@ -165,3 +165,34 @@ fn validate_current_project_confirmation_rules_before_writing_a_copy() {
     );
     assert_ne!(copy, project);
 }
+
+#[test]
+fn delayed_builder_keeps_the_queued_commit_and_never_borrows_later_edits() {
+    let repo = repo();
+    let project = repo.path().join("project");
+    let save = PendingBuilder::capture(&project).unwrap();
+    let original = git(&project, &["rev-parse", "HEAD"]).unwrap();
+    let readme = project.join("README.md");
+    std::fs::write(&readme, "new").unwrap();
+    assert!(PendingBuilder::capture(&project).is_none());
+    git(&project, &["add", "README.md"]).unwrap();
+    assert!(PendingBuilder::capture(&project).is_none());
+    let mut args = IDENTITY.to_vec();
+    args.extend(["commit", "-q", "-m", "move"]);
+    git(&project, &args).unwrap();
+    std::fs::write(project.join("src/surprise"), "late").unwrap();
+    assert!(PendingBuilder::capture(&project).is_none());
+    let tree = save
+        .checkout(&project, &repo.path().join("queued"))
+        .unwrap();
+    assert_eq!(git(&tree.path, &["rev-parse", "HEAD^"]).unwrap(), original);
+    assert_eq!(
+        std::fs::read_to_string(tree.path.join("README.md")).unwrap(),
+        "readme\n"
+    );
+    assert!(!tree.path.join("src/surprise").exists());
+    std::fs::write(tree.path.join("README.md"), "builder").unwrap();
+    assert!(tree.accept(&project).is_err());
+    assert_eq!(std::fs::read_to_string(readme).unwrap(), "new");
+    tree.remove(&project).unwrap();
+}
