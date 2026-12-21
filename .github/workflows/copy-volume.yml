@@ -1,0 +1,37 @@
+name: Compare CPU and peak commit during preparation and use of independent agent clones
+on:
+  push:
+    branches: [perf/clone-cpu-205]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.version }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [2022, 2025]
+        first: [stock, prepared]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test scripts/prepare-parallel-clone.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50736297286
+          name: thread-tests
+          path: ${{ runner.temp }}/study-bin
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.version }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cpu205-${{ matrix.version }}-${{ matrix.first }}
+          path: cpu205-*.json
+          if-no-files-found: error
