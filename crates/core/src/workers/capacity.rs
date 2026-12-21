@@ -65,10 +65,10 @@ fn reserve(folder: &Path, limit: usize) -> Result<Option<File>, String> {
     Ok(Some(file))
 }
 
-fn acquire(settings: &Path, project: &Path, project_limit: usize) -> Result<Option<Slot>, String> {
+fn acquire(settings: &Path, origin: &Path, project_limit: usize) -> Result<Option<Slot>, String> {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut key = DefaultHasher::new();
-    real(&worktree::origin_project(project)).hash(&mut key);
+    real(origin).hash(&mut key);
     let folder = settings.with_file_name("worker-slots");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let guard = open(&folder.join("admission"))?;
@@ -100,8 +100,11 @@ impl Workers {
             tokio::pin!(changed, released);
             changed.as_mut().enable();
             released.as_mut().enable();
-            let current =
-                crate::settings::worker_settings(&context.global_settings, &context.project, role)?;
+            let (origin, current) = crate::settings::worker_admission(
+                &context.global_settings,
+                &context.project,
+                role,
+            )?;
             let limit = Self::worker_limit(&current.settings)?;
             let occupied = self
                 .table()
@@ -109,7 +112,7 @@ impl Workers {
                 .filter(|entry| entry.slot.is_some())
                 .count();
             if occupied < limit
-                && let Some(slot) = acquire(&context.global_settings, &context.project, limit)?
+                && let Some(slot) = acquire(&context.global_settings, &origin, limit)?
             {
                 let mut table = self.table();
                 let entry = table
@@ -177,5 +180,84 @@ mod tests {
         assert!(acquire(&settings, home.path(), 1).unwrap().is_some());
         drop(slot);
         assert!(acquire(&settings, &project, 1).unwrap().is_some());
+    }
+
+    fn checkout(home: &Path) -> (PathBuf, PathBuf) {
+        let source = home.join("project");
+        std::fs::create_dir_all(source.join("src")).unwrap();
+        let git = |args: &[&str]| worktree::git(&source, args).unwrap();
+        git(&["init", "-q"]);
+        std::fs::write(source.join("src/file"), "original").unwrap();
+        git(&["add", "src/file"]);
+        git(&[
+            "-c",
+            "user.name=Harness",
+            "-c",
+            "user.email=worker@example.com",
+            "commit",
+            "-qm",
+            "initial",
+        ]);
+        let copy = worktree::thread_directory(&source, &[&source], home, true).unwrap();
+        (source, copy)
+    }
+
+    #[test]
+    fn linked_workers_read_the_origin_limit_again_on_each_wake() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("settings.json");
+        let (source, copy) = checkout(dir.path());
+        let source = source.join("src");
+        let copy = copy.join("src");
+        let policy = source.join(".harness/settings.json");
+        std::fs::create_dir(source.join(".harness")).unwrap();
+        std::fs::create_dir(copy.join(".harness")).unwrap();
+        std::fs::write(
+            copy.join(".harness/settings.json"),
+            r#"{"workers":{"maxParallel":4}}"#,
+        )
+        .unwrap();
+        let attempt = |limit| {
+            let (origin, current) =
+                crate::settings::worker_admission(&global, &copy, Role::Reader).unwrap();
+            assert_eq!(real(&origin), real(&source));
+            let effective = Workers::worker_limit(&current.settings).unwrap();
+            assert_eq!(effective, limit);
+            acquire(&global, &origin, effective).unwrap()
+        };
+        let active = acquire(&global, &source, 1).unwrap().unwrap();
+        std::fs::write(&policy, r#"{"workers":{"maxParallel":1}}"#).unwrap();
+        assert!(attempt(1).is_none());
+        std::fs::write(&policy, r#"{"workers":{"maxParallel":2}}"#).unwrap();
+        let second = attempt(2).unwrap();
+        assert!(attempt(2).is_none());
+        drop((active, second));
+        std::fs::write(&policy, "{").unwrap();
+        assert!(crate::settings::worker_admission(&global, &copy, Role::Reader).is_err());
+    }
+
+    #[test]
+    #[ignore = "paired timing for one worktree admission with and without a second Git lookup"]
+    fn worker_origin_latency() {
+        let home = tempfile::tempdir().unwrap();
+        let global = home.path().join("settings.json");
+        let (source, copy) = checkout(home.path());
+        let expected = real(&source);
+        for i in 0..23 {
+            for again in [i % 2 == 0, i % 2 != 0] {
+                let start = std::time::Instant::now();
+                let (mut origin, current) =
+                    crate::settings::worker_admission(&global, &copy, Role::Reader).unwrap();
+                let limit = Workers::worker_limit(&current.settings).unwrap();
+                if again {
+                    origin = worktree::origin_project(&copy);
+                }
+                let slot = acquire(&global, &origin, limit).unwrap().unwrap();
+                let elapsed = start.elapsed();
+                assert_eq!(real(&origin), expected);
+                drop(slot);
+                println!("ORIGIN {i} {again} {}", elapsed.as_nanos());
+            }
+        }
     }
 }
