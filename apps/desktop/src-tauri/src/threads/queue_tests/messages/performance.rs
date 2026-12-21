@@ -277,3 +277,27 @@ async fn a_single_draft_never_queues_sibling_starts_and_a_cancelled_claim_can_be
     assert!(!threads.request_draft(None));
     threads.prepare_draft();
 }
+
+#[tokio::test]
+async fn each_reservation_observes_the_latest_valid_limit() {
+    let (home, mut deps, threads) = test_threads().await;
+    let threads = Arc::new(threads);
+    let file = home.path().join("settings.json");
+    let first = threads.reserve_start(None).await.unwrap();
+    deps.settings.threads.max_parallel = 1;
+    deps.settings.threads.prepare_checkout = true;
+    std::fs::write(&file, serde_json::to_vec(&deps.settings).unwrap()).unwrap();
+    assert!(threads.reserve_start(None).await.is_err());
+    std::fs::write(&file, "{").unwrap();
+    assert!(threads.reserve_start(None).await.is_err());
+    {
+        let (current, valid) = threads.refresh_settings();
+        assert!(!valid);
+        assert!(current.settings.threads.prepare_checkout);
+        assert_eq!(current.settings.threads.max_parallel, 1);
+    }
+    deps.settings.threads.max_parallel = 2;
+    std::fs::write(&file, serde_json::to_vec(&deps.settings).unwrap()).unwrap();
+    let second = threads.reserve_start(None).await.unwrap();
+    drop((first, second));
+}

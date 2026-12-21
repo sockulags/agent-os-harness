@@ -19,13 +19,32 @@ impl Drop for Slot {
 }
 
 impl Threads {
+    // Keep ordinary calls on their last good settings after a read failure.
+    // Speculative work requires a successful read. Release the guard before
+    // querying sessions or waiting on any other lock.
+    pub(super) fn refresh_settings(&self) -> (std::sync::MutexGuard<'_, SessionDeps>, bool) {
+        let mut deps = self
+            .deps
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let loaded = harness_core::settings::load_from(&deps.home.join("settings.json"));
+        let valid = loaded.is_ok();
+        if let Ok(settings) = loaded {
+            deps.settings = settings;
+        }
+        (deps, valid)
+    }
+
     pub(super) async fn reserve_start(
         self: &Arc<Self>,
         project: Option<PathBuf>,
     ) -> Result<Slot, String> {
         let _admission = self.admission.lock().await;
+        // Admission needs one number. Avoid cloning every provider, skill
+        // setting and capability matrix under the global admission lock.
+        let limit = self.refresh_settings().0.settings.threads.max_parallel;
         let occupied = self
-            .occupied(None, &self.deps())
+            .occupied_at_limit(None, limit)
             .map_err(full)?
             .unwrap_or_default();
         let directory = Arc::new(project);
@@ -158,6 +177,10 @@ impl Threads {
         id: Option<&str>,
         deps: &SessionDeps,
     ) -> Result<Option<Vec<PathBuf>>, u32> {
+        self.occupied_at_limit(id, deps.settings.threads.max_parallel)
+    }
+
+    fn occupied_at_limit(&self, id: Option<&str>, limit: u32) -> Result<Option<Vec<PathBuf>>, u32> {
         let active = self
             .all()
             .into_iter()
@@ -166,7 +189,7 @@ impl Threads {
         if active.iter().any(|c| Some(c.id.as_str()) == id) {
             return Ok(None);
         }
-        let limit = deps.settings.threads.max_parallel.max(1);
+        let limit = limit.max(1);
         let preparing = self
             .preparing
             .lock()

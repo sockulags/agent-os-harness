@@ -69,17 +69,17 @@ impl Threads {
         project: &std::path::Path,
         signal: std::sync::mpsc::Receiver<()>,
     ) -> Option<PreparedCheckout> {
-        let deps = self.deps();
-        let settings = harness_core::settings::load_from(&deps.home.join("settings.json")).ok()?;
-        if !settings.threads.prepare_checkout || !self.needs_copy(project, &[]) {
+        let (home, settings) = {
+            let (deps, loaded) = self.refresh_settings();
+            if !loaded || !deps.settings.threads.prepare_checkout {
+                return None;
+            }
+            (deps.home.clone(), deps.settings.clone())
+        };
+        if !self.needs_copy(project, &[]) {
             return None;
         }
-        PreparedCheckout::prepare_draft(project, &deps.home, &settings, |delay| {
-            !matches!(
-                signal.recv_timeout(delay),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-            )
-        })
+        PreparedCheckout::prepare_with_signal(project, &home, &settings, &signal)
     }
 
     fn needs_copy(&self, project: &std::path::Path, occupied: &[PathBuf]) -> bool {
@@ -142,8 +142,10 @@ impl Threads {
             state.requested = None;
             state.ready.take()?
         };
-        let enabled = harness_core::settings::load_from(&self.deps().home.join("settings.json"))
-            .is_ok_and(|settings| settings.threads.prepare_checkout);
+        let enabled = {
+            let (deps, loaded) = self.refresh_settings();
+            loaded && deps.settings.threads.prepare_checkout
+        };
         if enabled && copy.source() == project && self.needs_copy(project, occupied) {
             return Some(copy);
         }
