@@ -256,3 +256,5 @@ fn queued_copies_use_the_eager_path_for_large_input() {
     fs::write(project.join("README.md"), "small").unwrap();
     assert!(PendingBuilder::capture(&project).is_some());
 }
+
+mod advance;
