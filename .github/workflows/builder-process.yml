@@ -1,0 +1,29 @@
+name: Account CPU and IO for all processes during six queued delegations
+on:
+  push:
+    branches: [perf/builder-process-accounting]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 29
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [old, new]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: python .agent-os/verify/builder-process.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-cost-${{ matrix.first }}
+          path: job-cost-*.json
+          if-no-files-found: error
