@@ -32,10 +32,15 @@ impl Target {
 
 /// One sample of every target. A process that ended since it was listed is left out.
 pub fn sample(sampler: &mut Sampler, targets: Vec<Target>, sample_seconds: u64) -> Resources {
+    let mut seen = std::collections::HashSet::new();
+    let targets: Vec<_> = targets.into_iter().filter(|t| seen.insert(t.pid)).collect();
     let pids: Vec<(String, u32)> = targets
         .iter()
         .map(|target| (target.pid.to_string(), target.pid))
         .collect();
+    #[cfg(windows)]
+    let samples = sampler.agent_trees(&pids, std::time::Instant::now());
+    #[cfg(not(windows))]
     let samples = sampler.sample(&pids, std::time::Instant::now());
     let rows = targets
         .into_iter()
@@ -56,6 +61,7 @@ pub fn sample(sampler: &mut Sampler, targets: Vec<Target>, sample_seconds: u64) 
         .collect();
     Resources {
         rows,
+        private_agent_trees: cfg!(windows).then_some(true),
         sample_seconds,
     }
 }

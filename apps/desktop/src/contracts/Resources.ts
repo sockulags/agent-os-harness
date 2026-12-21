@@ -4,4 +4,8 @@ import type { ResourceRow } from "./ResourceRow";
 /**
  * Spec 56: the resources page.
  */
-export type Resources = { rows: Array<ResourceRow>, sampleSeconds: number, };
+export type Resources = { rows: Array<ResourceRow>, 
+/**
+ * Windows private bytes for Harness itself and each live agent tree.
+ */
+privateAgentTrees?: boolean, sampleSeconds: number, };

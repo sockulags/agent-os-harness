@@ -28,7 +28,7 @@ function what(row: ResourceRow): string {
 }
 
 function memory(bytes: number): string {
-  return `${Math.round(bytes / (1024 * 1024)).toLocaleString("en-US")} MB`;
+  return `${Math.round(bytes / (1024 * 1024)).toLocaleString("en-US")} MiB`;
 }
 
 function cpu(percent: number | null): string {
@@ -78,10 +78,13 @@ export function ResourcesPage({ api, resources, error, onStop }: Props) {
     <Page title="Resources">
       {error && <ErrorText>{error}</ErrorText>}
       <Panel className="@container flex-row flex-wrap justify-between gap-3" aria-label="In total">
-        <Figure label="Memory" value={memory(total)} />
+        <Figure label={resources.privateAgentTrees ? "Private memory" : "Memory"} value={memory(total)} />
         <Figure label="CPU" value={cpu(cpuTotal)} />
         <Figure label="Agents" value={String(agents.length)} />
       </Panel>
+      {resources.privateAgentTrees && agents.length > 0 && (
+        <p className="text-xs text-muted-foreground">Agent figures include running child processes.</p>
+      )}
       {api.crabQueue && <CrabJobs load={api.crabQueue} cancel={api.cancelCrabJob} />}
       {agents.length === 0 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
       {threads.map((thread) => {

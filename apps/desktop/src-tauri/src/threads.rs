@@ -901,7 +901,7 @@ pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<()
 }
 
 /// Spec 56: one sample of Harness and the open thread's agent processes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resources(threads: Shared<'_>) -> Resources {
     let deps = threads.deps();
     let mut targets = vec![Target::harness()];
