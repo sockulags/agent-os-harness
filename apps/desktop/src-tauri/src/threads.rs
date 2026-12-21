@@ -165,6 +165,7 @@ impl ProviderCatalog {
 
 pub struct Threads {
     deps: Mutex<SessionDeps>,
+    settings_reader: Mutex<harness_core::settings::SettingsReader>,
     probing: tokio::sync::Mutex<()>,
     catalog: Mutex<ProviderCatalog>,
     sessions: Mutex<HashMap<String, Arc<Controls>>>,
@@ -280,6 +281,7 @@ impl Threads {
             queued: Arc::new(Queues::new(&deps.home)),
             deferred: Default::default(),
             deps: Mutex::new(deps),
+            settings_reader: Mutex::default(),
             sessions: Mutex::default(),
             admission: Default::default(),
             preparing: Mutex::default(),
@@ -289,12 +291,6 @@ impl Threads {
             rows: Mutex::default(),
             notices: Mutex::default(),
         }
-    }
-
-    /// The shared deps with the settings as the file says now, since a thread or Lucas may
-    /// have changed them (spec 52). A file that does not load leaves the last good settings.
-    pub(crate) fn deps(&self) -> SessionDeps {
-        self.refresh_settings().0.clone()
     }
 
     pub(crate) fn project_workers(&self, id: &str) -> Option<Workers> {
