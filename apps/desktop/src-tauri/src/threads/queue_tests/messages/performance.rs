@@ -301,3 +301,29 @@ async fn each_reservation_observes_the_latest_valid_limit() {
     let second = threads.reserve_start(None).await.unwrap();
     drop((first, second));
 }
+
+#[tokio::test]
+async fn returning_to_the_same_folder_does_not_revive_a_retired_draft() {
+    let (home, _, threads) = test_threads().await;
+    let a = home.path().join("a");
+    let b = home.path().join("b");
+    assert!(threads.request_draft(Some(a.clone())));
+    let first = threads.take_draft_signal();
+    assert!(threads.draft_current(&a));
+    assert!(!threads.request_draft(Some(a.clone())));
+    assert!(threads.draft_current(&a));
+    assert!(!threads.request_draft(Some(b)));
+    assert!(!threads.draft_current(&a));
+    assert!(!threads.request_draft(Some(a.clone())));
+    assert!(!threads.draft_current(&a));
+    assert_eq!(
+        first.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Disconnected)
+    );
+    let _new = threads.take_draft_signal();
+    assert!(threads.draft_current(&a));
+    assert!(!threads.request_draft(None));
+    assert!(!threads.draft_current(&a));
+    threads.prepare_draft();
+    assert!(threads.ready_path().is_none());
+}
