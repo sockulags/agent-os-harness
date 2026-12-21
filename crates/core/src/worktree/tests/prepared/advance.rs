@@ -143,3 +143,69 @@ fn rewriting_the_source_keeps_a_draft_that_still_references_its_old_tip() {
         "private tip"
     );
 }
+
+#[test]
+#[ignore = "controlled temporary checkout, synchronized with process-tree metrics"]
+fn measure_advanced_draft() {
+    fn signal(line: &str) {
+        use std::io::Write;
+        println!("{line}");
+        std::io::stdout().flush().unwrap();
+        let mut input = String::new();
+        std::io::stdin().read_line(&mut input).unwrap();
+        assert_eq!(input.trim(), "go");
+    }
+    let project = PathBuf::from(std::env::var_os("ISOLATED_MEASUREMENT").unwrap());
+    assert_eq!(
+        git(&project, &["rev-parse", "HEAD"]).unwrap().trim(),
+        "6a281cb5886b6dd514ad3f479d65024e7eaaee32"
+    );
+    let home = tempfile::tempdir().unwrap();
+    let settings = settings();
+    for i in 0..23 {
+        let first = i % 2 == 0;
+        for update in [first, !first] {
+            let mut draft =
+                PreparedCheckout::prepare_draft(&project, home.path(), &settings, |_| true)
+                    .unwrap();
+            let original = draft.path().to_owned();
+            std::fs::write(
+                project.join("README.md"),
+                format!("updated {i:03} {}\n", u8::from(update)),
+            )
+            .unwrap();
+            save(&project);
+            signal(&format!(
+                "BEFORE {i} {} {}",
+                u8::from(update),
+                original.display()
+            ));
+            let start = std::time::Instant::now();
+            let checked = if update {
+                draft.for_send(&settings, "first", || true).unwrap()
+            } else {
+                assert!(draft.check().is_none());
+                draft.discard();
+                let new = thread_directory_with_settings(
+                    &project,
+                    &[&project],
+                    home.path(),
+                    true,
+                    &settings.threads,
+                )
+                .unwrap();
+                CheckedCheckout::fresh_baseline(&new).unwrap()
+            };
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(checked.path == original, update);
+            assert_eq!(original.exists(), update);
+            signal(&format!("AFTER {elapsed} {}", checked.path.display()));
+            assert_eq!(
+                checked.commit,
+                git(&project, &["rev-parse", "HEAD"]).unwrap().trim()
+            );
+            assert!(release_thread_copy(&checked.path).unwrap());
+            assert!(!checked.path.exists());
+        }
+    }
+}
