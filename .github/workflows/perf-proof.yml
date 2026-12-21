@@ -1,0 +1,36 @@
+name: Time independent project setup and cold Windows worktrees on NTFS
+on:
+  push:
+    branches: [perf/measure-preparation-212]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-${{ matrix.series }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [2022, 2025]
+        first: [stock, selected]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50782067528
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.series }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof212-${{ matrix.series }}-${{ matrix.first }}
+          path: proof212-*.json
+          if-no-files-found: error
