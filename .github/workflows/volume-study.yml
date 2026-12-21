@@ -1,0 +1,32 @@
+name: Measure the same complete Git fixture on two local volumes
+on:
+  push:
+    branches: [perf/checkout-volumes]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [runner, profile]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50708674964
+          name: thread-tests
+          path: ${{ runner.temp }}/tested
+      - run: python .agent-os/verify/volume-study.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volume-${{ matrix.first }}-first
+          path: volume-*.json
+          if-no-files-found: error
