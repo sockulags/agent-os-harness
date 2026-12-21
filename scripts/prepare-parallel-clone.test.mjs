@@ -85,3 +85,60 @@ test("does not silently drop ignored project settings or accept repository redir
   }
   assert.equal(statSync(target, {throwIfNoEntry:false}), undefined);
 });
+
+test("only distinct large files at the selected commit need fast storage", t => {
+  const {source, target} = repository(t);
+  const historic = Buffer.alloc(2 * 1024 * 1024, 8);
+  writeFileSync(join(source, "old.bin"), historic);
+  git(source, "add", "old.bin");
+  git(source, "commit", "-qm", "old");
+  git(source, "rm", "-q", "old.bin");
+  writeFileSync(join(source, "duplicate.bin"), readFileSync(join(source, "test.bin")));
+  writeFileSync(join(source, "threshold"), Buffer.alloc(65536, 5));
+  writeFileSync(join(source, "small"), Buffer.alloc(65535, 1));
+  git(source, "add", ".");
+  git(source, "commit", "-qm", "current files");
+  const original = git(source, "count-objects", "-v");
+  const reduced = prepare(source, target);
+  const full = prepare(source, target + " full", true);
+  assert.deepEqual(reduced.checkout, {blobs: 2, bytes: 3 * 65536});
+  assert.equal(full.checkout, null);
+  assert.ok(reduced.afterBytes < full.afterBytes - historic.length / 2);
+  assert.equal(git(source, "count-objects", "-v"), original);
+  assert.deepEqual(execFileSync("git", ["-C", target, "show", "HEAD^:old.bin"],
+    {maxBuffer: 3 * 1024 * 1024}), historic);
+  for (const folder of [target, full.target]) {
+    git(folder, "fsck", "--full", "--no-dangling");
+    assert.equal(git(folder, "rev-list", "--all"), git(source, "rev-list", "--all"));
+  }
+});
+
+test("a small checkout needs no repack even with an old binary in history", t => {
+  const {source, target} = repository(t);
+  git(source, "rm", "-q", "test.bin");
+  git(source, "commit", "-qm", "small tree");
+  const result = prepare(source, target);
+  assert.deepEqual(result.checkout, {blobs: 0, bytes: 0});
+  assert.equal(result.afterBytes, result.beforeBytes);
+  git(target, "fsck", "--full", "--no-dangling");
+});
+
+test("the clone's commit graph only covers retained objects", t => {
+  const {source, target} = repository(t);
+  const head = git(source, "rev-parse", "HEAD");
+  const tree = git(source, "rev-parse", "HEAD^{tree}");
+  const other = git(source, "commit-tree", tree, "-p", head, "-m", "remote only");
+  git(source, "update-ref", "refs/remotes/upstream/other", other);
+  git(source, "repack", "-adq");
+  git(source, "commit-graph", "write", "--reachable", "--split");
+  const oldGraph = join(source, ".git/objects/info/commit-graphs/commit-graph-chain");
+  const before = readFileSync(oldGraph);
+  for (const full of [false, true]) {
+    const result = prepare(source, target + Number(full), full);
+    git(result.target, "fsck", "--full", "--no-dangling");
+    git(result.target, "commit-graph", "verify");
+    assert.equal(git(result.target, "rev-parse", "HEAD"), head);
+    assert.equal(git(source, "rev-parse", "refs/remotes/upstream/other"), other);
+    assert.deepEqual(readFileSync(oldGraph), before);
+  }
+});
