@@ -116,9 +116,12 @@ export function prepare(input, destination, full = false) {
     throw Error("Insufficient space for an independent clone and temporary pack");
   // Never reuse or remove an existing directory, even after a failed clone.
   mkdirSync(target, { mode: 0o700 });
-  run(parent, "clone", "--local", "--no-hardlinks", "--quiet", "--", source, target);
-  checkClean(target, revision);
-  if (!settings.equals(policy(target))) throw Error("Project settings changed during clone");
+  // Read each large compressed blob for the pack before materializing any
+  // working files. The original clone inflated them once for checkout and
+  // immediately again to write the fast pack.
+  run(parent, "clone", "--local", "--no-hardlinks", "--no-checkout", "--quiet", "--", source, target);
+  if (run(target, "rev-parse", "--verify", "HEAD^{commit}") !== revision)
+    throw Error("Project changed during clone");
   const initial = size(target);
   const beginPack = performance.now();
   let checkout = null;
@@ -134,12 +137,17 @@ export function prepare(input, destination, full = false) {
     run(target, "commit-graph", "write", "--reachable", "--no-progress");
   const packMs = performance.now() - beginPack;
   run(target, "fsck", "--connectivity-only", "--no-dangling");
+  // Preserve the attached branch or detached HEAD selected by clone. A plain
+  // checkout runs normal filters and hooks and won't force away local edits.
+  const materialize = performance.now();
+  run(target, "checkout", "--quiet");
+  const checkoutMs = performance.now() - materialize;
   checkClean(target, revision);
   checkClean(source, revision);
   if (!settings.equals(policy(source)) || !settings.equals(policy(target)))
     throw Error("Project settings changed during preparation");
   return { target, revision, beforeBytes: initial.stored, afterBytes: size(target).stored,
-    checkout, packMs, totalMs: performance.now() - start };
+    checkout, packMs, checkoutMs, totalMs: performance.now() - start };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -142,3 +142,25 @@ test("the clone's commit graph only covers retained objects", t => {
     assert.deepEqual(readFileSync(oldGraph), before);
   }
 });
+
+test("first checkout uses the packed tree and keeps clone's branch selection", t => {
+  const {source, target} = repository(t);
+  git(source, "switch", "-qc", "dev");
+  writeFileSync(join(source, ".gitattributes"), "*.dat text eol=crlf\n");
+  writeFileSync(join(source, "lines.dat"), "A\r\nB\r\n");
+  git(source, "add", ".");
+  git(source, "commit", "-qm", "tree with attributes");
+  for (const detached of [false, true]) {
+    if (detached) {
+      git(source, "checkout", "--quiet", "--detach");
+      git(source, "commit", "--allow-empty", "-qm", "detached commit");
+    }
+    const result = prepare(source, target + Number(detached));
+    assert.ok(result.checkoutMs > 0 && result.totalMs >= result.checkoutMs + result.packMs);
+    assert.equal(git(result.target, "branch", "--show-current"), detached ? "" : "dev");
+    assert.equal(git(result.target, "status", "--porcelain"), "");
+    assert.equal(readFileSync(join(result.target, "lines.dat"), "utf8"), "A\r\nB\r\n");
+    assert.deepEqual(readFileSync(join(result.target, "test.bin")), Buffer.alloc(128 * 1024, 7));
+    git(result.target, "fsck", "--full", "--no-dangling");
+  }
+});
