@@ -1,0 +1,39 @@
+name: Compare two Windows builds with identical worktree checks
+on:
+  push:
+    branches: [perf/startup-cost-209]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  copy:
+    runs-on: windows-2022
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [1, 2]
+        first: [before, after]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50750749021
+          name: thread-tests
+          path: ${{ runner.temp }}/study-bin
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50755159403
+          name: thread-tests
+          path: ${{ runner.temp }}/candidate
+      - run: python .agent-os/verify/start-volume.py ${{ matrix.series }} ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stamp209-${{ matrix.series }}-${{ matrix.first }}
+          path: stamp209-*.json
+          if-no-files-found: error
