@@ -234,3 +234,87 @@ async fn capacity_change_wakes_a_worker_without_finishing_its_sibling() {
         .unwrap();
     assert!(workers.table().values().all(|w| w.slot.is_some()));
 }
+
+#[tokio::test]
+async fn cancelled_clean_builder_uses_no_disk_checkout_and_dirty_input_is_kept() {
+    let (home, seed) = workers(false).await;
+    let mut ctx = seed.0.context.clone();
+    ctx.project = home.path().join("source");
+    ctx.work_skill = PathBuf::new();
+    ctx.settings.workers.max_parallel = 1;
+    std::fs::write(
+        &ctx.global_settings,
+        serde_json::to_vec(&ctx.settings).unwrap(),
+    )
+    .unwrap();
+    let launch = provider("claude");
+    ctx.probe = Some(CapabilityMatrix {
+        date: String::new(),
+        os: String::new(),
+        harness_version: String::new(),
+        providers: vec![
+            serde_json::from_value(json!({
+                "provider": launch.id, "launchId":crate::versions::launch_id(&launch),
+                "command": launch.command, "status":"ready", "statusDetail":"",
+                "loadSession":false,"modes":[],"gateMode":"guarded",
+                "checks":[{"id":"mcpTool","title":"MCP","status":"pass","detail":""}]
+            }))
+            .unwrap(),
+        ],
+    });
+    ctx.providers = vec![launch];
+    let project = &ctx.project;
+    std::fs::create_dir(project).unwrap();
+    let file = project.join("README.md");
+    std::fs::write(&file, "base").unwrap();
+    let git = |args: &[&str]| crate::worktree::git(project, args).unwrap();
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-qm",
+        "start",
+    ]);
+    let queue = Workers::new(ctx.clone());
+    queue.table().insert(
+        "occupied".into(),
+        test_entry("occupied", Role::Reader, WorkerState::Running),
+    );
+    queue.admit("occupied", Role::Reader).await.unwrap();
+    let launch = || queue.delegate("builder", "Work on README").unwrap().id;
+    let clean = launch();
+    tokio::task::yield_now().await;
+    assert!(!ctx.worktrees.exists());
+    assert!(!project.join(".git/worktrees").exists());
+    assert_eq!(queue.table()[&clean].status.state, WorkerState::Queued);
+    queue.stop(&clean).unwrap();
+    std::fs::write(&file, "edited").unwrap();
+    std::fs::write(project.join("local"), "untracked").unwrap();
+    let dirty = launch();
+    std::fs::write(&file, "changed again").unwrap();
+    let copy = ctx.worktrees.join(&dirty);
+    assert_eq!(
+        std::fs::read_to_string(copy.join("README.md")).unwrap(),
+        "edited"
+    );
+    assert_eq!(
+        std::fs::read_to_string(copy.join("local")).unwrap(),
+        "untracked"
+    );
+    queue.stop(&dirty).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while [&clean, &dirty]
+            .iter()
+            .any(|id| queue.table()[*id].status.state != WorkerState::Stopped)
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(!ctx.worktrees.join(clean).exists());
+}

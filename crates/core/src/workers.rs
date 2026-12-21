@@ -49,6 +49,7 @@ type GroupCheck = dyn Fn(&str) -> Result<Option<GraphNode>, String> + Send + Syn
 
 mod capacity;
 mod catalog;
+mod checkout;
 mod quota;
 
 struct Entry {
@@ -498,17 +499,7 @@ impl Workers {
         let prompt = worker_prompt(&context.work_skill, role, brief, asks)?;
 
         let id = format!("w{}", self.0.next.fetch_add(1, Ordering::SeqCst));
-        let worktree = if role == Role::Builder {
-            Some(worktree::create(
-                &context.project,
-                &context.worktrees.join(&id),
-            )?)
-        } else {
-            None
-        };
-        let cwd = worktree
-            .as_ref()
-            .map_or_else(|| context.project.clone(), |tree| tree.path.clone());
+        let (worktree, pending) = self.builder_input(role, &id)?;
         let status = WorkerStatus {
             routing_reason: Some(routing_reason.clone()),
             id: id.clone(),
@@ -580,9 +571,9 @@ impl Workers {
                     }
                 },
             };
-            if workers.stopped_before_start(&id) {
+            let Some((cwd, current)) = workers.start_admitted(&id, current, pending).await else {
                 return;
-            }
+            };
             let result = workers
                 .run(&id, current, pick, &cwd, &prompt, evidence)
                 .await;

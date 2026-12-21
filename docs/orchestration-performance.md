@@ -238,3 +238,11 @@ Every admission still reads the local file and checks inherited provider limits.
 When the desktop needs an isolated checkout it also checks the current effective confirmation expressions before asking Git to create it. A broken expression previously failed after the files and thread metadata were written. Valid project overrides of global patterns work as before. Session creation still reloads settings after Git returns and verifies the actual checkout. The early check protects rejected starts. It cannot remove the cost of writing 235 MiB for three successful copies of the reference fixture.
 
 On Windows Server 2022 the [previous main run](https://github.com/sockulags/agent-os-harness/actions/runs/50706097394) recorded 1038.55 ms median and 1293.35 ms p95 for three starts. Both exceed the fixed targets. Use the raw thread-performance artifact to check both percentiles separately from CI status.
+
+### Queued builders in clean projects
+
+At delegation Harness checks Git status, including untracked files, without writing the index. For clean input it records the exact commit and waits for a worker slot before creating the detached worktree. A builder cancelled while waiting leaves no checkout. A missing commit fails the job. Staged, unstaged, untracked and uncertain inputs retain the eager snapshot so later changes cannot replace the delegated files.
+
+The worker slot covers checkout. Git runs outside the worker table lock. After checkout Harness verifies the detached commit, reloads policy and checks cancellation before starting a provider. Stopping during Git can still leave a registered worktree. This mechanism limits concurrent checkout work and saves writes for cancelled builders. It does not accelerate the separate desktop benchmark of three successful cold thread starts.
+
+[Main before this change](https://github.com/sockulags/agent-os-harness/actions/runs/50709683723) recorded 1007.86 ms median and 1274.62 ms p95 for those three starts, above the reference of 987.83 and 1218.57 ms respectively.
