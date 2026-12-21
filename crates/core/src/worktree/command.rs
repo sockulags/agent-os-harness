@@ -119,3 +119,31 @@ fn bytes(mut cmd: Command, dir: &Path, args: &[&str]) -> Result<Vec<u8>, String>
         ))
     }
 }
+
+/// Bound optional queue probes before buffering their output. A failed probe
+/// leaves the normal synchronous checkout responsible for diagnostics.
+pub(super) fn limited(dir: &Path, args: &[&str], limit: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut child = checkout_command()
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut out = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .unwrap()
+        .take(limit as u64 + 1)
+        .read_to_end(&mut out);
+    if read.is_err() || out.len() > limit {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    child.wait().ok()?.success().then_some(out)
+}
