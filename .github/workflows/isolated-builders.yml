@@ -1,0 +1,25 @@
+name: Verify three concurrent writable builders pinned before HEAD moved
+on:
+  push:
+    branches: [perf/prove-builder-isolation]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: python .agent-os/verify/isolated-builders.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-builders
+          path: isolation.json
+          if-no-files-found: error
