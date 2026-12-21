@@ -17,6 +17,10 @@ pub struct CrabJob {
     pub id: String,
     pub label: Option<String>,
     pub state: CrabPhase,
+    /// A live supervisor without a reserved execution slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parked: Option<bool>,
     pub postgres: bool,
     pub pid: u32,
     #[serde(default)]

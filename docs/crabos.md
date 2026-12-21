@@ -31,3 +31,7 @@ Set `HARNESS_CRAB_MODE=auto` at launch with a trusted `HARNESS_CRAB_EXE`. This e
 Thread IDs include creation time. No prompt, project path or conversation title is attached. Labels are hints from a local process. They cannot authorize a stop. A stop still targets the full CrabOS job ID after confirmation. Use plain named check commands so the integration wraps each one just once. The existing permission check runs before launch.
 
 On Windows, auto also defaults to one Git checkout worker per new overlapping start. A single start keeps its usual worker count. An explicit `threads.concurrentCheckoutWorkers` setting takes precedence, including zero. Existing checkouts keep their settings. No settings file is rewritten.
+
+### Parked projects
+
+CrabOS can return an execution slot while an entire detached project sleeps. The supervisor stays alive and remains cancellable by its original job ID. In version 1 queue responses the optional `parked` flag distinguishes these running supervisors. Resources shows them separately. An older client can count them as running. An incoming connection or explicit start joins the normal queue and is counted as queued while waiting for capacity. Refresh the snapshot to see the transition. Opening the panel and cancelling still use the configured local executable. There is no background polling.

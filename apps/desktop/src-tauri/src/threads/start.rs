@@ -6,6 +6,7 @@ pub(super) struct DraftCheckout {
     requested: Option<PathBuf>,
     ready: Option<PreparedCheckout>,
     working: bool,
+    claimant: std::sync::Weak<()>,
     changed: Arc<tokio::sync::Notify>,
     interrupt: Option<std::sync::mpsc::Sender<()>>,
     signal: Option<std::sync::mpsc::Receiver<()>>,
@@ -19,19 +20,29 @@ impl Drop for DraftCheckout {
     }
 }
 
+// Exactly one start can benefit from the current draft. A weak reference
+// releases its claim if the future is cancelled, including during the wait.
+pub(super) struct DraftClaim(Arc<()>);
+
 impl Threads {
-    pub(super) async fn wait_for_draft(&self, project: &std::path::Path) {
-        let changed = {
-            let state = self.draft();
-            if !state.working || state.requested.as_deref() != Some(project) {
-                return;
+    pub(super) async fn wait_for_draft(&self, project: &std::path::Path) -> Option<DraftClaim> {
+        let (claim, changed) = {
+            let mut state = self.draft();
+            if state.requested.as_deref() != Some(project) || state.claimant.upgrade().is_some() {
+                return None;
+            }
+            let claim = DraftClaim(Arc::new(()));
+            state.claimant = Arc::downgrade(&claim.0);
+            if !state.working {
+                return Some(claim);
             }
             if let Some(interrupt) = &state.interrupt {
                 let _ = interrupt.send(());
             }
-            Arc::clone(&state.changed).notified_owned()
+            (claim, Arc::clone(&state.changed).notified_owned())
         };
         changed.await;
+        Some(claim)
     }
 
     #[cfg(test)]
@@ -119,10 +130,13 @@ impl Threads {
         &self,
         project: &std::path::Path,
         occupied: &[PathBuf],
+        claim: &DraftClaim,
     ) -> Option<PreparedCheckout> {
         let copy = {
             let mut state = self.draft();
-            if state.requested.as_deref() != Some(project) {
+            if state.requested.as_deref() != Some(project)
+                || !state.claimant.ptr_eq(&Arc::downgrade(&claim.0))
+            {
                 return None;
             }
             state.requested = None;
@@ -142,6 +156,8 @@ impl Threads {
         if state.requested == project {
             return false;
         }
+        // Navigating away and back to the same path creates a new request.
+        state.claimant = std::sync::Weak::new();
         state.requested = project;
         if state.requested.is_some() {
             let (send, receive) = std::sync::mpsc::channel();

@@ -221,8 +221,14 @@ async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
     clear();
     assert!(!abandoned.exists());
     request();
-    let prepared = threads.take_draft(&project, &[]).unwrap();
-    assert!(threads.take_draft(&project, &[]).is_none());
+    let old = threads.wait_for_draft(&project).await.unwrap();
+    clear();
+    request();
+    let claim = threads.wait_for_draft(&project).await.unwrap();
+    assert!(threads.take_draft(&project, &[], &old).is_none());
+    assert!(threads.wait_for_draft(&project).await.is_none());
+    let prepared = threads.take_draft(&project, &[], &claim).unwrap();
+    assert!(threads.take_draft(&project, &[], &claim).is_none());
     performance::assert_rejected_draft_released(&deps, prepared);
     let copy = threads.admit(None, Some(project.clone())).unwrap().unwrap();
     assert_ne!(copy, project);

@@ -106,6 +106,9 @@ mod tests {
     fn subset_and_incompatible_queue() {
         let q=decode(br#"{"version":1,"limit":2,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","postgres":true,"pid":10,"label":"build"}]}"#).unwrap();
         assert_eq!(q.jobs[0].state, CrabPhase::Running);
+        assert_eq!(q.jobs[0].parked, None);
+        let q=decode(br#"{"version":1,"limit":1,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","parked":true,"postgres":false,"pid":11}]}"#).unwrap();
+        assert_eq!(q.jobs[0].parked, Some(true));
         assert!(
             decode(br#"{"version":1,"limit":2,"jobs":[{"pid":10,"id":"--help","state":"waiting","postgres":false}]}"#)
                 .is_err()

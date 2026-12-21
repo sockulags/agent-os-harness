@@ -11,7 +11,7 @@ async fn waiting_for_a_draft_does_not_hold_admission_and_releases_on_navigation(
     tokio::pin!(wait);
     tokio::select! {
         biased;
-        () = &mut wait => panic!("a checkout is still in flight"),
+        _ = &mut wait => panic!("a checkout is still in flight"),
         guard = threads.admission.lock() => drop(guard),
     }
     assert_eq!(signal.try_recv(), Ok(()));
@@ -20,7 +20,7 @@ async fn waiting_for_a_draft_does_not_hold_admission_and_releases_on_navigation(
         signal.try_recv(),
         Err(std::sync::mpsc::TryRecvError::Disconnected)
     );
-    wait.await;
+    assert!(wait.await.is_some());
     threads.prepare_draft();
     assert!(threads.ready_path().is_none());
 }
@@ -247,4 +247,33 @@ pub(super) fn assert_rejected_draft_released(
     );
     assert!(!unpublished.exists());
     assert_eq!(deps.store().list().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_single_draft_never_queues_sibling_starts_and_a_cancelled_claim_can_be_reused() {
+    let (home, _, threads) = test_threads().await;
+    let folder = home.path();
+    assert!(threads.request_draft(Some(folder.to_owned())));
+    let signal = threads.take_draft_signal();
+    for _ in 0..2 {
+        let wait = threads.wait_for_draft(folder);
+        tokio::pin!(wait);
+        tokio::select! {
+            biased;
+            _ = &mut wait => panic!("the claimant must wait for the pending copy"),
+            () = std::future::ready(()) => {}
+        }
+        assert_eq!(signal.try_recv(), Ok(()));
+        for _ in 0..2 {
+            tokio::select! {
+                biased;
+                claim = threads.wait_for_draft(folder) => assert!(claim.is_none()),
+                () = std::future::ready(()) => panic!("a sibling waited for a claimed draft"),
+            }
+        }
+        assert!(signal.try_recv().is_err());
+        // Dropping the future must make the same pending request claimable.
+    }
+    assert!(!threads.request_draft(None));
+    threads.prepare_draft();
 }

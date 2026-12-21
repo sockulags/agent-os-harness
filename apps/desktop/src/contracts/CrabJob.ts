@@ -2,4 +2,8 @@
 import type { CrabPhase } from "./CrabPhase";
 import type { CrabUsage } from "./CrabUsage";
 
-export type CrabJob = { id: string, label: string | null, state: CrabPhase, postgres: boolean, pid: number, usage: CrabUsage | null, };
+export type CrabJob = { id: string, label: string | null, state: CrabPhase, 
+/**
+ * A live supervisor without a reserved execution slot.
+ */
+parked?: boolean, postgres: boolean, pid: number, usage: CrabUsage | null, };
