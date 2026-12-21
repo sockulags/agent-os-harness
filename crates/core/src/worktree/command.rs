@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 /// These jobs redirect every stream. On Windows creating an extra hidden
 /// console for every Git query is expensive. Reuse an attached console when
 /// possible. A GUI process without a console still needs CREATE_NO_WINDOW.
-fn git_command() -> Command {
+pub(crate) fn git_command() -> Command {
     let mut command = Command::new("git");
     if cfg!(windows) && std::fs::File::open(r"\\.\CONIN$").is_err() {
         harness_acp::no_window(&mut command);

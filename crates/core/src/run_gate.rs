@@ -3,7 +3,6 @@
 use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 use std::pin::Pin;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -227,14 +226,6 @@ fn now_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
-fn mtime_ms(path: &Path) -> Option<u64> {
-    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
-    modified
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .map(|since| since.as_millis() as u64)
-}
-
 /// The path with every existing part resolved, so links and `..` cannot hide where it points.
 /// `..` is applied first, by name: a folder that does not exist yet cannot be resolved later.
 pub(crate) fn real(path: &Path) -> PathBuf {
@@ -266,21 +257,11 @@ pub(crate) fn real(path: &Path) -> PathBuf {
     resolved
 }
 
-/// FNV-1a: a stamp must stay the same across Harness versions, which std's hasher does not
-/// promise.
-pub(crate) fn fnv(parts: &[String]) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for part in parts {
-        for byte in part.bytes().chain(std::iter::once(0)) {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-    }
-    format!("{hash:016x}")
-}
+pub(crate) use snapshot::fnv;
+use snapshot::{changed_files, mtime_ms, snapshot};
 
 fn git(project: &Path, args: &[&str]) -> Option<String> {
-    let output = harness_acp::no_window(&mut Command::new("git"))
+    let output = crate::worktree::git_command()
         .arg("-C")
         .arg(project)
         .args(args)
@@ -294,33 +275,6 @@ fn git(project: &Path, args: &[&str]) -> Option<String> {
 
 /// The project's Harness settings: Harness and Lucas change them, not the work (spec 48).
 pub const PROJECT_SETTINGS: &str = ".harness/settings.json";
-
-/// Files that differ from HEAD in the working tree, leaving out evidence, plans and the
-/// project's Harness settings.
-fn changed_files(project: &Path) -> Option<Vec<PathBuf>> {
-    let mut args = vec![
-        "status",
-        "--porcelain=v1",
-        "-z",
-        "-uall",
-        "--no-renames",
-        "--",
-        ":(top)",
-    ];
-    let excludes: Vec<String> = [evidence_dir(project), PROJECT_SETTINGS]
-        .into_iter()
-        .chain(PLAN_PATHS)
-        .map(|name| format!(":(top,exclude){name}"))
-        .collect();
-    args.extend(excludes.iter().map(String::as_str));
-    Some(
-        git(project, &args)?
-            .split_terminator('\0')
-            .filter(|line| line.len() > 3)
-            .map(|line| project.join(&line[3..]))
-            .collect(),
-    )
-}
 
 /// One value for the commit and the changed files with their sizes and times. A different value
 /// means the working tree changed. None outside a git repository.
@@ -337,7 +291,6 @@ struct Snapshot {
 }
 
 mod snapshot;
-use snapshot::snapshot;
 
 /// Match the beta's evidence-report.mjs: HEAD and the first 12 hex digits of SHA256
 /// over the working diff followed by untracked names. File times also cover untracked edits.
