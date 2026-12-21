@@ -281,3 +281,11 @@ The option affects new detached thread checkouts and prepared drafts under threa
 | 2025 | refs | ntfs | 434.17 | 475.29 | 838.81 | 1311.67 |
 
 Only the two Server 2022 ReFS series met both fixed parallel limits of 987.83 and 1218.57 ms. Some single starts slowed down. Check your machine before opting in. The standard CI benchmark continues to use the normal temporary directory. A [separate block copying experiment](https://github.com/sockulags/agent-os-harness/actions/runs/50720347122) saved disk space but took about three times as long on the same volume. Harness continues to ask Git to populate each full detached worktree.
+
+### Starting a builder with an isolated Git index
+
+A queued builder adds a detached Git worktree at its pinned commit and restores any captured edits. The baseline then stages the files, makes the same private commit and resolves its actual ID. On a standard Git for Windows installation those last three commands now use the same direct executable selection as the queued checkout. This avoids launching an extra Windows wrapper for each command. A nonstandard launcher, ambiguous installation or `HARNESS_GIT_LAUNCHER` override keeps the usual Git command. No provider or project policy is cached. Both the queued and immediate paths still run Git in the builder's copy. A failing commit hook fails the snapshot.
+
+Run `cargo test -p harness-core worktree::tests::snapshot` to check a custom hooks directory, an untracked file, the original commit, the detached parent and the hook refusal. This change concerns delegated builders. The cold desktop thread benchmark creates no builder snapshots and still has the same independent limits.
+
+In a [separate control](https://github.com/sockulags/agent-os-harness/actions/runs/50724387367), moving the full benchmark to a fresh scratch NTFS volume did not reproduce the earlier ReFS result. The two Server 2022 parallel p95 values on fresh NTFS were 2408.66 and 2392.80 ms. Both Server 2025 runs also exceeded 1218.57 ms. These are isolated temporary disks on CI hosts. Keep the default location unless you have measured your hardware.

@@ -120,7 +120,9 @@ pub fn create(project: &Path, path: &Path) -> Result<Worktree, String> {
 
 /// Commits everything in the worktree on its detached HEAD and returns the commit.
 fn snapshot(path: &Path, message: &str) -> Result<String, String> {
-    git(path, &["add", "-A"])?;
+    // Use the same Git for Windows selection as worktree add. Keep the real
+    // index, commit (including its hooks), and final HEAD query in the copy.
+    command::checkout_git(path, &["add", "-A"])?;
     let mut args: Vec<&str> = IDENTITY.to_vec();
     args.extend([
         "commit",
@@ -130,8 +132,10 @@ fn snapshot(path: &Path, message: &str) -> Result<String, String> {
         "-m",
         message,
     ]);
-    git(path, &args)?;
-    Ok(git(path, &["rev-parse", "HEAD"])?.trim().to_owned())
+    command::checkout_git(path, &args)?;
+    Ok(command::checkout_git(path, &["rev-parse", "HEAD"])?
+        .trim()
+        .to_owned())
 }
 
 /// Retain just the last accepted patch. Only edits of existing files can be
@@ -274,6 +278,7 @@ mod tests {
     use super::*;
     mod location;
     mod prepared;
+    mod snapshot;
 
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
