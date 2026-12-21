@@ -26,3 +26,22 @@ it("distinguishes identical providers and targets a single job in the selected t
   fireEvent.click(screen.getByText("Confirm stop"));
   await waitFor(() => expect(cancel).toHaveBeenCalledExactlyOnceWith("3".repeat(32)));
 });
+
+it("keeps parked projects cancellable and counts a pending wake once", async () => {
+  const job: CrabJob = {
+    id: "a".repeat(32), label: "Compose demo", postgres: false, state: "running", parked: true, usage: null, pid: 17,
+  };
+  const cancel = vi.fn(async (_id: string) => {});
+  const load = vi.fn(async () => ({ version: 1, limit: 1, jobs: [job] }));
+  render(<CrabJobs load={load} cancel={cancel} />);
+  expect(await screen.findByText("Parked")).toBeTruthy();
+  expect(screen.getByText(/0 running · 0 queued · 1 parked · 1 slot/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Stop Compose demo aaaaaaaa" }));
+  job.parked = false;
+  job.state = "waiting";
+  fireEvent.click(screen.getByText("Confirm stop"));
+  await waitFor(() => expect(cancel).toHaveBeenCalledExactlyOnceWith(job.id));
+  expect(await screen.findByText(/0 running · 1 queued · 1 slot/)).toBeTruthy();
+  expect(screen.queryByText("Parked")).toBeNull();
+  expect(load).toHaveBeenCalledTimes(2);
+});

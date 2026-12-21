@@ -48,14 +48,16 @@ impl Threads {
         choice: ThreadChoice,
     ) -> Result<(ThreadSession, String, Slot), String> {
         let mut slot = self.reserve_start(project).await?;
-        if let Some(project) = slot.directory.as_deref() {
-            self.wait_for_draft(project).await;
-        }
+        let claim = match slot.directory.as_deref() {
+            Some(project) => self.wait_for_draft(project).await,
+            None => None,
+        };
         tokio::task::spawn_blocking(move || {
             let owner = &slot.owner;
             let occupied = std::mem::take(&mut slot.occupied);
-            if let Some(source) = slot.directory.as_deref()
-                && let Some(copy) = owner.take_draft(source, &occupied)
+            if let Some(claim) = claim
+                && let Some(source) = slot.directory.as_deref()
+                && let Some(copy) = owner.take_draft(source, &occupied, &claim)
                 && let Some(mut session) = ThreadSession::from_prepared(
                     owner.deps(),
                     &provider,

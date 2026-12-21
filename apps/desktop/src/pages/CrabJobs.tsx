@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconRefresh } from "@tabler/icons-react";
 import { ErrorText, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,8 @@ export function CrabJobs({ load, cancel }: Props) {
       const result = await load();
       if (request.current === current) {
         setQueue(result);
-        setPending((ids) => ids.filter((key) => result?.jobs.some((job) => job.id === key)));
+        const present = new Set(result?.jobs.map((job) => job.id));
+        setPending((ids) => ids.filter((key) => present.has(key)));
       }
     } catch (reason) {
       if (request.current === current) {
@@ -58,12 +59,23 @@ export function CrabJobs({ load, cancel }: Props) {
     return () => { request.current++; };
   }, [update]);
 
+  const { jobs, threads, running, waiting, parked } = useMemo(() => {
+    let running = 0, waiting = 0, parked = 0;
+    const threadIds = new Set<string>();
+    const jobs = (queue?.jobs ?? []).map(job => {
+      const row = identity(job.label);
+      if (row.thread) threadIds.add(row.thread);
+      const asleep = job.state === "running" && job.parked;
+      if (asleep) parked++;
+      else if (job.state === "running") running++;
+      else if (job.state === "waiting") waiting++;
+      return { job, ...row, status: asleep ? "Parked" : phase[job.state] };
+    });
+    return { jobs, threads: Array.from(threadIds).sort(), running, waiting, parked };
+  }, [queue]);
+  const stoppingIds = useMemo(() => new Set(pending), [pending]);
   if (!queue && !error) return null;
-  const jobs = (queue?.jobs ?? []).map(job => ({ job, ...identity(job.label) }));
-  const threads = Array.from(new Set(jobs.flatMap(row => row.thread ? [row.thread] : []))).sort();
   const active = threads.includes(filter) ? filter : "";
-  const running = queue?.jobs.filter((job) => job.state === "running").length ?? 0;
-  const waiting = queue?.jobs.filter((job) => job.state === "waiting").length ?? 0;
   return (
     <Panel className="@container gap-2" role="region" aria-label="CrabOS" aria-busy={busy}>
       <div className="flex items-center justify-between gap-2">
@@ -74,7 +86,7 @@ export function CrabJobs({ load, cancel }: Props) {
       </div>
       {error && <ErrorText>{error}</ErrorText>}
       {queue && <p className="text-xs text-muted-foreground" aria-live="polite">
-        {running} running · {waiting} queued · {queue.limit} slots across this account
+        {running} running · {waiting} queued{parked > 0 && ` · ${parked} parked`} · {queue.limit} {queue.limit === 1 ? "slot" : "slots"} across this account
       </p>}
       {threads.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -88,8 +100,8 @@ export function CrabJobs({ load, cancel }: Props) {
       )}
       {queue && queue.jobs.length > 0 && (
         <ul className="flex flex-col divide-y border-t">
-          {jobs.filter(row => !active || row.thread === active).map(({ job, name, thread }) => {
-            const stopping = pending.includes(job.id) && job.state !== "stale";
+          {jobs.filter(row => !active || row.thread === active).map(({ job, name, thread, status }) => {
+            const stopping = stoppingIds.has(job.id) && job.state !== "stale";
             return (
               <li key={job.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
                 <div className="min-w-0 flex-1 basis-32">
@@ -104,7 +116,7 @@ export function CrabJobs({ load, cancel }: Props) {
                     </div>
                   )}
                 </div>
-                <span className="text-xs text-muted-foreground">{stopping ? "Stop requested" : phase[job.state]}</span>
+                <span className="text-xs text-muted-foreground">{stopping ? "Stop requested" : status}</span>
                 {cancel && job.state !== "stale" && !stopping && (confirm === job.id ? (
                   <span className="flex gap-1">
                     <Button variant="ghost" size="xs" onClick={() => setConfirm(null)}>Keep</Button>
