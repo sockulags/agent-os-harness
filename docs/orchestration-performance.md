@@ -188,3 +188,20 @@ The largest pauses occurred inside Git's unpack_trees operation. A separate
 did not show a consistent advantage for more workers. These diagnostics do not
 establish end-to-end latency. Retain the single-start control, the original
 fixture and both parallel-start targets.
+
+### Direct admission at an occupied root
+
+An exact match with the first occupied path already proves a new thread needs
+an isolated copy. For an ordinary non-bare repository root, Harness can ask Git
+to create that worktree directly. It limits discovery to the selected folder
+for this command so a missing repository cannot redirect the copy into its
+parent. A subfolder, linked checkout, include, custom work tree or repository
+environment override keeps the discovery path. The checkout command and its
+hooks still run, and the fresh detached baseline is still checked with Git.
+
+This removes one serial process launch per qualifying group. It leaves the
+full workspace in place. In the [storage experiment](https://github.com/sockulags/agent-os-harness/actions/runs/50700027347)
+each copy contained 495 files totalling 82,156,080 bytes. Three plain file
+copies alone took 828 and 1,074 ms at the median on the two NTFS hosts. Neither
+host supported extent cloning. Those copies were diagnostic controls only.
+Every measured Harness workspace must keep its own files and Git index.

@@ -41,6 +41,20 @@ pub(super) fn checkout_git(dir: &Path, args: &[&str]) -> Result<String, String> 
     execute(checkout_command(), dir, args, None)
 }
 
+pub(super) fn add_worktree(
+    dir: &Path,
+    ceiling: Option<std::ffi::OsString>,
+    args: &[&str],
+) -> Result<String, String> {
+    let mut cmd = checkout_command();
+    // If the repository is removed or malformed, never fall through to a
+    // parent checkout. Keep the selected Git launcher and all hook settings.
+    if let Some(ceiling) = ceiling {
+        cmd.env("GIT_CEILING_DIRECTORIES", ceiling);
+    }
+    execute(cmd, dir, args, None)
+}
+
 pub(super) fn checkout_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     bytes(checkout_command(), dir, args)
 }
