@@ -1,0 +1,31 @@
+name: Revalidate alternating owner hints on Windows
+on:
+  push:
+    branches: [perf/alternating-owners-214]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  lookup:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [2022, 2025]
+    runs-on: windows-${{ matrix.system }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50793663434
+          name: thread-tests
+          path: candidate
+      - run: python .agent-os/verify/check-hints.py ${{ matrix.system }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: history-${{ matrix.system }}
+          path: history.json
+          if-no-files-found: error
