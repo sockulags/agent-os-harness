@@ -57,7 +57,7 @@ The queue directory must be new. Each check is a literal command of the form `cr
 
 ### Parallel provider sessions and idle release
 
-Two real ThreadSession instances reviewed different benchmark inputs in separate scratch directories and then recovered their own identifiers after idle shutdown. This uses the current workflow with legacy_workflow disabled. Each test sends two requests per provider and may consume paid usage. Run only after opting in to both accounts. Use reports from fresh successful probes of the same Harness build, keep the full reports private and use a new HARNESS_HOME for each pass.
+Two real ThreadSession instances reviewed different benchmark inputs in separate scratch directories and then recovered their own identifiers after idle shutdown. This uses the current workflow with legacy_workflow disabled. Each live measurement sends two requests per provider and may consume paid usage. Run only after opting in to both accounts. Use reports from fresh successful probes of the same Harness build, keep the full reports private and use a new HARNESS_HOME for each pass.
 
 ```powershell
 $env:CODEX_REPORT = (Resolve-Path .\probe-codex\result.json).Path
@@ -66,10 +66,10 @@ $env:HARNESS_HOME = Join-Path ([IO.Path]::GetTempPath()) (New-Guid).ToString()
 $env:CRAB_HOME = Join-Path ([IO.Path]::GetTempPath()) (New-Guid).ToString()
 $env:HARNESS_CRAB_MODE = 'auto'
 & $env:HARNESS_CRAB_EXE --agents limit 3
-cargo test --locked -p harness-cli --test workstation -- --ignored --nocapture
+cargo run --locked -p harness-cli --example workstation -- --live
 ```
 
-For the direct control, use manual mode and a fresh home. The Rust test uses a ten second idle threshold in memory, waits eleven seconds, stops both providers through stop_if_idle, waits another four seconds and asks each thread for its original identifier. Both must give the right answer on the final line. An earlier exact message assertion failed because the adapter prepended a warning before a correct answer. The test reports that separately and rejects extra answer lines or a warning containing an identifier.
+For the direct control, use manual mode and a fresh home. The workstation example uses a ten second idle threshold in memory, waits eleven seconds, stops both providers through stop_if_idle, waits another four seconds and asks each thread for its original identifier. Both must give the right answer on the final line. An earlier exact message assertion failed because the adapter prepended a warning before a correct answer. The example reports that separately and rejects extra answer lines or a warning containing an identifier.
 
 | Observed on Windows 11 build 26300 | [Manual](crabos-manual2.jsonl) | [Auto](crabos-auto2.jsonl) |
 | --- | ---: | ---: |

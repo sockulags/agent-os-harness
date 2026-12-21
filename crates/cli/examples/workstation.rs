@@ -24,9 +24,12 @@ fn messages(deps: &SessionDeps, thread: &ThreadSession) -> Vec<String> {
         .collect()
 }
 
-#[tokio::test]
-#[ignore = "uses the signed-in Codex and Claude accounts"]
-async fn live_parallel_resume() {
+#[tokio::main]
+async fn main() {
+    if std::env::args().nth(1).as_deref() != Some("--live") {
+        eprintln!("Pass --live to send two requests each to signed-in Codex and Claude accounts.");
+        std::process::exit(2);
+    }
     let root = PathBuf::from(std::env::var_os("HARNESS_HOME").unwrap());
     assert!(root.is_absolute() && !root.exists());
     assert!(matches!(

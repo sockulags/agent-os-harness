@@ -14,6 +14,12 @@ async fn six_readers_share_one_service() {
     assert!(crab.is_absolute());
     let root = tempfile::tempdir().unwrap();
     let dir = root.path();
+    let signals = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    std::fs::write(
+        dir.join("notify"),
+        signals.local_addr().unwrap().port().to_string(),
+    )
+    .unwrap();
     for file in ["compose.yaml", "message.txt", "server.cjs"] {
         std::fs::copy(env("CRAB_PARALLEL").join(file), dir.join(file)).unwrap();
     }
@@ -29,6 +35,7 @@ require('node:http').get('http://127.0.0.1:'+process.env.PORT, res => {
     const row = JSON.parse(body)
     if (res.statusCode !== 200 || row.message !== expected) process.exit(1)
     fs.writeFileSync(id+'.ready', String(row.server))
+    require('node:net').connect(+fs.readFileSync('notify','utf8'),'127.0.0.1').end()
     const timer = setInterval(() => {
       if (!fs.existsSync('release')) return
       clearInterval(timer)
@@ -68,10 +75,11 @@ require('node:http').get('http://127.0.0.1:'+process.env.PORT, res => {
             .filter(|id| dir.join(format!("{id}.ready")).is_file())
             .collect::<Vec<usize>>()
     };
+    let signals = &signals;
     let wait = |n| async move {
         tokio::time::timeout(Duration::from_secs(15), async {
-            while ready().len() < n {
-                tokio::time::sleep(Duration::from_millis(25)).await;
+            for _ in 0..n {
+                signals.accept().await.unwrap();
             }
         })
         .await
@@ -82,8 +90,10 @@ require('node:http').get('http://127.0.0.1:'+process.env.PORT, res => {
     assert_eq!(first.len(), 4);
     let cancelled = first[0];
     checks[cancelled].cancel();
-    wait(5).await;
+    wait(1).await;
+    assert_eq!(ready().len(), 5);
     std::fs::write(dir.join("release"), "").unwrap();
+    wait(1).await;
     for (id, run) in runs.into_iter().enumerate() {
         let outcome = run.await.unwrap();
         assert_eq!(outcome.is_error, id == cancelled, "{}", outcome.text);
@@ -99,16 +109,8 @@ require('node:http').get('http://127.0.0.1:'+process.env.PORT, res => {
         .map(|id| std::fs::read_to_string(dir.join(format!("{id}.ready"))).unwrap())
         .collect();
     assert_eq!(servers.len(), 1);
-    tokio::time::timeout(Duration::from_secs(15), async {
-        loop {
-            let rows: serde_json::Value =
-                serde_json::from_slice(&cli(&["status", "--json"])).unwrap();
-            if rows["jobs"].as_array().unwrap().is_empty() {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-    })
-    .await
-    .unwrap();
+    // A final unrelated job cannot run until the shared supervisor releases the only slot.
+    cli(&["exec", "--timeout", "15", "--", "node", "--version"]);
+    let rows: serde_json::Value = serde_json::from_slice(&cli(&["status", "--json"])).unwrap();
+    assert!(rows["jobs"].as_array().unwrap().is_empty());
 }
