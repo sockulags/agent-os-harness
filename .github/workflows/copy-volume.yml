@@ -1,0 +1,52 @@
+name: Compare complete worktree copies on temporary storage
+on:
+  push:
+    branches: [perf/measure-refs-copy]
+permissions:
+  contents: read
+jobs:
+  copy:
+    runs-on: windows-2025
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        first: [git,clone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Create one blank temporary virtual disk for this test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([Guid]::NewGuid().ToString()))
+          $file = Join-Path $dir 'scratch.vhdx'
+          if (Test-Path $file) { throw 'Expected a new file' }
+          "STUDY_DISK=$file" | Out-File $env:GITHUB_ENV -Append
+          "create vdisk file=`"$file`" maximum=24576 type=expandable" | Set-Content -Encoding ascii (Join-Path $dir 'create.txt')
+          diskpart.exe /s (Join-Path $dir 'create.txt')
+          if ($LASTEXITCODE -or !(Test-Path $file)) { throw 'Could not create the image' }
+          $volume = Mount-DiskImage -ImagePath $file -NoDriveLetter -PassThru
+          $disk = @($volume | Get-Disk)
+          if ($disk.Count -ne 1 -or $disk[0].IsSystem -or $disk[0].IsBoot -or $disk[0].Size -ne 24GB -or $disk[0].PartitionStyle -ne 'RAW' -or $disk[0].NumberOfPartitions -ne 0 -or $volume.ImagePath -ne $file) { throw 'Unexpected device' }
+          $part = $disk[0] | Initialize-Disk -PartitionStyle GPT -PassThru | New-Partition -UseMaximumSize -AssignDriveLetter
+          if (!$part.DriveLetter -or $part.DiskNumber -ne $disk[0].Number) { throw 'Unexpected new partition' }
+          $fs = $part | Format-Volume -FileSystem ReFS -AllocationUnitSize 4096 -NewFileSystemLabel 'copy-test' -Confirm:$false
+          if ($fs.FileSystem -ne 'ReFS') { throw 'Unexpected file system' }
+          "STUDY_DISK_ROOT=$($part.DriveLetter):\" | Out-File $env:GITHUB_ENV -Append
+      - run: python .agent-os/verify/copy-volume.py ${{ matrix.first }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: copy-${{ matrix.first }}
+          path: copy-*.json
+          if-no-files-found: error
+      - name: Detach this run's temporary image
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:STUDY_DISK -and (Test-Path $env:STUDY_DISK)) {
+            if ((Get-DiskImage -ImagePath $env:STUDY_DISK).Attached) { Dismount-DiskImage -ImagePath $env:STUDY_DISK }
+            Remove-Item -LiteralPath $env:STUDY_DISK
+          }
