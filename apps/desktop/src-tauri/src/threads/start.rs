@@ -64,11 +64,21 @@ impl Threads {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    // The worker takes the receiver before discarding its previous copy.
+    // A pending receiver means a newer selection, even on an A -> B -> A move.
+    pub(super) fn draft_current(&self, project: &std::path::Path) -> bool {
+        let state = self.draft();
+        state.requested.as_deref() == Some(project) && state.signal.is_none()
+    }
+
     fn prepare_copy(
         &self,
         project: &std::path::Path,
         signal: std::sync::mpsc::Receiver<()>,
     ) -> Option<PreparedCheckout> {
+        if !self.draft_current(project) {
+            return None;
+        }
         let (home, settings) = {
             let (deps, loaded) = self.refresh_settings();
             if !loaded || !deps.settings.threads.prepare_checkout {
@@ -79,7 +89,9 @@ impl Threads {
         if !self.needs_copy(project, &[]) {
             return None;
         }
-        PreparedCheckout::prepare_with_signal(project, &home, &settings, &signal)
+        PreparedCheckout::prepare_if_current(project, &home, &settings, &signal, || {
+            self.draft_current(project)
+        })
     }
 
     fn needs_copy(&self, project: &std::path::Path, occupied: &[PathBuf]) -> bool {

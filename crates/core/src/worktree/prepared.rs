@@ -132,7 +132,7 @@ impl PreparedCheckout {
         settings: &harness_contracts::Settings,
         interrupted: impl FnOnce(std::time::Duration) -> bool,
     ) -> Option<Self> {
-        Self::prepare_inner(source, home, settings, || false, interrupted)
+        Self::prepare_inner(source, home, settings, || true, || false, interrupted)
     }
 
     /// A send or folder change can arrive while Git is writing the copy.
@@ -143,11 +143,24 @@ impl PreparedCheckout {
         settings: &harness_contracts::Settings,
         signal: &std::sync::mpsc::Receiver<()>,
     ) -> Option<Self> {
+        Self::prepare_if_current(source, home, settings, signal, || true)
+    }
+
+    /// A send still needs the worktree, but a newer folder selection can
+    /// retire a speculative request before Git starts writing it.
+    pub fn prepare_if_current(
+        source: &Path,
+        home: &Path,
+        settings: &harness_contracts::Settings,
+        signal: &std::sync::mpsc::Receiver<()>,
+        current: impl FnOnce() -> bool,
+    ) -> Option<Self> {
         use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
         Self::prepare_inner(
             source,
             home,
             settings,
+            current,
             || !matches!(signal.try_recv(), Err(TryRecvError::Empty)),
             |delay| !matches!(signal.recv_timeout(delay), Err(RecvTimeoutError::Timeout)),
         )
@@ -157,6 +170,7 @@ impl PreparedCheckout {
         source: &Path,
         home: &Path,
         settings: &harness_contracts::Settings,
+        current: impl FnOnce() -> bool,
         pending: impl FnOnce() -> bool,
         interrupted: impl FnOnce(std::time::Duration) -> bool,
     ) -> Option<Self> {
@@ -169,7 +183,7 @@ impl PreparedCheckout {
         let effective = crate::settings::for_project(settings, source).ok()?;
         crate::run_gate::compile(&effective.gate).ok()?;
         let (_, common, commit) = identity(Git::Normal, source)?;
-        if common.parent()? != source.canonicalize().ok()? {
+        if common.parent()? != source.canonicalize().ok()? || !current() {
             return None;
         }
         let path = thread_directory_with_settings(source, &[source], home, true, &settings.threads)
@@ -313,6 +327,7 @@ fn an_early_send_skips_optional_refresh_but_never_accepts_a_modified_copy() {
         tmp.path(),
         &settings,
         || true,
+        || true,
         |_| panic!("unnecessary refresh"),
     )
     .unwrap();
@@ -340,4 +355,50 @@ fn an_early_send_skips_optional_refresh_but_never_accepts_a_modified_copy() {
         copy.discard();
         assert!(!path.exists());
     }
+}
+
+#[test]
+fn retired_draft_does_not_register_a_git_worktree_or_run_a_checkout() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    git(&project, &["init", "--quiet"]).unwrap();
+    std::fs::write(project.join("file"), "one").unwrap();
+    git(&project, &["add", "file"]).unwrap();
+    let mut args = IDENTITY.to_vec();
+    args.extend(["commit", "-qm", "one"]);
+    git(&project, &args).unwrap();
+    let mut settings = harness_contracts::Settings::default();
+    settings.threads.prepare_checkout = true;
+    let (send, signal) = std::sync::mpsc::channel();
+    // An early send can already be pending when the folder changes.
+    send.send(()).unwrap();
+    let mut reached = false;
+    let before = git(&project, &["worktree", "list", "--porcelain"]).unwrap();
+    let retired =
+        PreparedCheckout::prepare_if_current(&project, temp.path(), &settings, &signal, || {
+            reached = true;
+            false
+        });
+    assert!(reached && retired.is_none());
+    assert_eq!(
+        git(&project, &["worktree", "list", "--porcelain"]).unwrap(),
+        before
+    );
+    assert!(!temp.path().join("thread-worktrees").exists());
+    assert_eq!(signal.try_recv(), Ok(()));
+    send.send(()).unwrap();
+    let copy =
+        PreparedCheckout::prepare_if_current(&project, temp.path(), &settings, &signal, || true)
+            .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(copy.path().join("file")).unwrap(),
+        "one"
+    );
+    assert!(copy.check().is_some());
+    copy.discard();
+    assert_eq!(
+        git(&project, &["worktree", "list", "--porcelain"]).unwrap(),
+        before
+    );
 }
