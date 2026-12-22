@@ -10,10 +10,11 @@ import { mergedHere, recordMerge } from "./mergeHistory";
 import type { ProjectIssue } from "@/contracts/ProjectIssue";
 import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "./ProjectButton";
+import type { WatchApi } from "./WatchPull";
 
 export type GitViewProps = {
   standalone?(): void;
-  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare">;
+  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare"> & WatchApi;
   view: ThreadView;
   src(path: string): string;
   prepare(text: string): void;

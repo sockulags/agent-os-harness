@@ -21,6 +21,7 @@ function initialPage(last: string) {
   if (query.get("page") === "permissions") return { kind: "permissions" as const };
   if (query.get("page") === "skills") return { kind: "skills" as const };
   if (query.get("page") === "settings") return { kind: "settings" as const };
+  if (query.get("page") === "automations") return { kind: "automations" as const };
   if (query.get("page") === "storage") return { kind: "storage" as const };
   if (query.get("page") === "resources") return { kind: "resources" as const };
   if (last) return { kind: "thread" as const, id: last };

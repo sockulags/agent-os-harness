@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ProjectGit } from "@/contracts/ProjectGit";
 import type { ProjectPull } from "@/contracts/ProjectPull";
 import type { GitViewProps as Props } from "./GitView";
+import { WatchPull } from "./WatchPull";
 
 const note = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -97,6 +98,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
             </Button>
           ))}
         </div>
+        <WatchPull api={api} thread={id} repository={repository} number={number} />
         {changed && (
           <div role="status">
             Updated since {prior.slice(0, 8)} → {prior.slice(41)}. Earlier evidence is outdated.

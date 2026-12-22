@@ -303,6 +303,17 @@ pub(super) fn stalled_notice(app: &AppHandle, view: &ThreadView) {
     .show(app);
 }
 
+/// Something a schedule or a watched pull request needs the user for.
+pub(crate) fn automation_notice(app: &AppHandle, title: &str, body: &str) {
+    use tauri_plugin_notification::NotificationExt;
+    let wanted = app
+        .try_state::<Arc<Threads>>()
+        .is_some_and(|threads| threads.deps().settings.threads.notify);
+    if wanted {
+        let _ = app.notification().builder().title(title).body(body).show();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

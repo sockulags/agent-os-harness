@@ -10,6 +10,8 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { Automations } from "./contracts/Automations";
+import type { ScheduleDraft } from "./contracts/ScheduleDraft";
 import type { AppHealth } from "./contracts/AppHealth";
 import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
 import type { StorageUse } from "./contracts/StorageUse";
@@ -76,6 +78,17 @@ export interface Api {
   deleteThread?(id: string): Promise<void>;
   storage?(): Promise<StorageUse>;
   removeUnusedAdapters?(): Promise<void>;
+  /** Scheduled threads and watched pull requests. */
+  automations?(): Promise<Automations>;
+  saveSchedule?(draft: ScheduleDraft): Promise<void>;
+  enableSchedule?(id: string, enabled: boolean): Promise<void>;
+  deleteSchedule?(id: string): Promise<void>;
+  /** Starts a run now, besides the planned ones. */
+  runSchedule?(id: string): Promise<void>;
+  /** Failed checks and new comments on the pull request wake the thread `id`. */
+  watchPull?(id: string, number: number): Promise<void>;
+  unwatchPull?(repository: string, number: number): Promise<void>;
+  onAutomationsChanged?(callback: () => void): () => void;
   appHealth?(): Promise<AppHealth>;
   openLogs?(): Promise<void>;
   reportUiError?(message: string): Promise<void>;
@@ -225,6 +238,14 @@ export const tauriApi: Api = {
   searchThreads: (words) => call<ThreadHit[]>("search_threads", { words }),
   restoreThread: (id) => call<void>("restore_thread", { id }),
   deleteThread: (id) => call<void>("delete_thread", { id }),
+  automations: () => call<Automations>("automations"),
+  saveSchedule: (draft) => call<void>("save_schedule", { draft }),
+  enableSchedule: (id, enabled) => call<void>("enable_schedule", { id, enabled }),
+  deleteSchedule: (id) => call<void>("delete_schedule", { id }),
+  runSchedule: (id) => call<void>("run_schedule", { id }),
+  watchPull: (id, number) => call<void>("watch_pull", { id, number }),
+  unwatchPull: (repository, number) => call<void>("unwatch_pull", { repository, number }),
+  onAutomationsChanged: (callback) => listenTo("automations-changed", callback),
   storage: () => call<StorageUse>("storage"),
   removeUnusedAdapters: () => call<void>("remove_unused_adapters"),
   appHealth: () => call<AppHealth>("app_health"),

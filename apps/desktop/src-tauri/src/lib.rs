@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod automations;
 #[cfg(windows)]
 mod background;
 mod health;
@@ -294,6 +295,13 @@ pub fn run() {
             project_git::git_diff,
             project_git::git_compare,
             project_git::git_merge,
+            automations::automations,
+            automations::save_schedule,
+            automations::enable_schedule,
+            automations::delete_schedule,
+            automations::run_schedule,
+            automations::watch_pull,
+            automations::unwatch_pull,
             open_web_link,
             window_shell,
             list_folders,
@@ -382,6 +390,7 @@ pub fn run() {
             match &mode {
                 Mode::Window => {
                     threads::install(app, settings.clone());
+                    automations::install(app);
                     main_window(app, shell, material)?;
                     #[cfg(windows)]
                     if let Err(error) = background::install(handle) {

@@ -1,3 +1,4 @@
+import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
@@ -70,6 +71,7 @@ export const previewApi: Api = {
       createdAt: meta.createdAt, bytes: 1_240_000, folderMissing: index === 1 })),
   }),
   removeUnusedAdapters: async () => undefined,
+  ...sampleAutomations,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Harness preview",

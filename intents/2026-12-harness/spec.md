@@ -28,7 +28,7 @@ the reasoning.
 | Provider connection | ACP for all three; `codex app-server` only if the probe shows ACP missing something |
 | Main agent | Chosen among the same agents that can be workers |
 | Autonomy | Set by the playbook (agent-os beta); merge, deploy, data deletion, force-push, messages and tracker writes need Lucas's yes |
-| Away from the desk | Beta's `autonomous-run`; no scheduled threads |
+| Away from the desk | Beta's `autonomous-run`; schedules and watched pull requests start work in the open app (spec 99, 100) |
 | Settings | Files: global under `~/.harness`, one per repo that overrides; the main agent edits them with a log and Undo; it never touches provider connections |
 | agent-os | Read as is, from a chosen version (tag, branch or local folder); never changed by Harness |
 | Look | shadcn/ui with Lucas's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
@@ -703,6 +703,17 @@ settings page, and every change can be undone.
     projects. Auto honors the strongest match. Deny also applies in Full and
     Ask me. Existing choices survive the upgrade. A user can restore defaults
     without editing JSON. Agents and project files cannot set these choices.
+
+99. Lucas can schedule threads by local time and weekday. This supersedes "no scheduled
+    threads". Every run is a new thread under the ordinary permissions. A due run starts at
+    most once, also after a crash, and never beside the previous run. A run missed the same day
+    is caught up; earlier ones are skipped and reported. There is no server, so nothing runs
+    while Harness is closed.
+100. A thread can watch a pull request. Failed checks, once all have finished, and comments from
+    people with access to the repository wake it when it is idle. Each revision and comment
+    counts once. Three failed revisions in a row stop the wakes for checks. The agent's own
+    comments, other people's and closed pull requests never wake a thread. GitHub text is
+    passed on as information and grants nothing.
 
 ## Later phases (outline)
 

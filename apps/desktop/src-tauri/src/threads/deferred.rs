@@ -164,4 +164,44 @@ impl Threads {
             }
         });
     }
+
+    /// Whether Harness may send the thread a message of its own. It never interrupts a turn,
+    /// lifts a pause or jumps ahead of messages the user has waiting.
+    pub(crate) fn can_wake(&self, id: &str) -> bool {
+        !self.running(id)
+            && !self.deferred.contains(id)
+            && self.check_hold(id).is_ok()
+            && self.queued.check_idle(id).is_ok()
+            && self
+                .deps()
+                .store()
+                .meta(id)
+                .is_ok_and(|meta| !meta.archived)
+    }
+
+    pub(crate) fn is_gone(&self, id: &str) -> bool {
+        matches!(
+            self.deps().store().meta(id),
+            Err(harness_core::ledger::LedgerError::NoThread(_))
+        )
+    }
+
+    /// Sends `text` to an idle thread. `claim` runs first, under the same lock, and records that
+    /// the text is on its way. False when the thread is not free or the claim no longer holds.
+    pub(crate) async fn wake(
+        &self,
+        id: &str,
+        text: String,
+        claim: impl FnOnce() -> Result<bool, String>,
+    ) -> Result<bool, String> {
+        let _admission = self.admission.lock().await;
+        if !self.can_wake(id) || !claim()? {
+            return Ok(false);
+        }
+        if !self.defer_if_busy(id, &text, &[])? {
+            let controls = self.activate(id).await?;
+            self.run_turn_with(controls, text, Vec::new())?;
+        }
+        Ok(true)
+    }
 }

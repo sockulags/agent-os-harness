@@ -1,5 +1,42 @@
 use super::*;
 
+/// A worker's kind of task, as the agent-os beta's `roles.md` names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    Reader,
+    Builder,
+    Verifier,
+    Reviewer,
+    Judge,
+}
+
+impl Role {
+    pub const ALL: [Role; 5] = [
+        Role::Reader,
+        Role::Builder,
+        Role::Verifier,
+        Role::Reviewer,
+        Role::Judge,
+    ];
+
+    /// The name the beta uses, also the file name under `workers/`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Reader => "reader",
+            Role::Builder => "builder",
+            Role::Verifier => "verifier",
+            Role::Reviewer => "reviewer",
+            Role::Judge => "judge",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Role> {
+        Role::ALL.into_iter().find(|role| role.name() == name)
+    }
+}
+
 /// Where one role runs. Both fields are optional: no provider means the main agent's provider,
 /// no model means the provider's default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
