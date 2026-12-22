@@ -99,7 +99,6 @@ export interface Api {
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
   renderSrc(id: string): string;
-  renderSource?(thread: string, id: string): Promise<string>;
   mediaSrc(path: string): string;
   previewHtml(thread: string, path: string): Promise<string>;
   /** Opens a file the thread shows in the system's own app. */
@@ -244,7 +243,6 @@ export const tauriApi: Api = {
     });
   },
   renderSrc: (id) => convertFileSrc(id, "render"),
-  renderSource: (thread, id) => call<string>("render_source", { thread, id }),
   mediaSrc: (path) => convertFileSrc(path, "media"),
   previewHtml: (thread, path) => call<string>("preview_html", { thread, path }),
   openMedia: (path) => call<void>("open_media", { path }),
