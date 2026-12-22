@@ -129,7 +129,7 @@ export function RenderFrame(props: Props) {
             </button>
           </div>
         )}
-        {!expanded && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{title}</p>}
+        {!expanded && <p className="mb-2 text-[0.9375rem] font-semibold leading-relaxed">{title}</p>}
         <div className={expanded ? "min-h-0 flex-1 p-4" : "relative overflow-hidden"} style={folded ? { height: maxHeight } : undefined}>
           {iframe}
           {folded && (

@@ -10,10 +10,11 @@ import { mergedHere, recordMerge } from "./mergeHistory";
 import type { ProjectIssue } from "@/contracts/ProjectIssue";
 import type { ThreadView } from "@/contracts/ThreadView";
 import type { ProjectApi } from "./ProjectButton";
+import type { WatchApi } from "./WatchPull";
 
 export type GitViewProps = {
   standalone?(): void;
-  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare">;
+  api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare"> & WatchApi;
   view: ThreadView;
   src(path: string): string;
   prepare(text: string): void;
@@ -120,13 +121,15 @@ function ThreadGit(props: GitViewProps) {
   return (
     <>
       {!props.standalone && <Button
-        size="icon-sm"
+        size="xs"
         variant="ghost"
+        className="h-7 rounded-lg px-1.5 text-muted-foreground"
         aria-label="Project Git"
-        title="Project Git"
+        title="Pull requests, issues and changes on GitHub"
         onClick={() => setOpen(true)}
       >
-        <IconBrandGithub />
+        <IconBrandGithub className="size-4" />
+        <span className="hidden @min-[48rem]:inline">Git</span>
       </Button>}
       {mountDialog && <Dialog open={open} onOpenChange={(next) => {
         if (!next) { clearSearch(); props.standalone?.(); }

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
+import { projectPath } from "@/lib/project";
 import { Button } from "./ui/button";
 
 interface Props {
@@ -68,7 +69,7 @@ export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
             <button type="button" className="text-left text-sm font-medium wrap-anywhere text-teal-800 hover:underline dark:text-teal-300" onClick={() => onOpen(row.meta.id)}>
               {row.meta.title}
             </button>
-            <span className="break-all">{row.meta.project ?? "No project"} · {row.meta.provider}</span>
+            <span className="break-all">{projectPath(row) ?? "No project"} · {row.meta.provider}</span>
           </div>
           {row.decisions?.map(card => (
             <Decision key={card.id} meta={row.meta} card={card} onOpen={onOpen} onAnswer={onAnswer} />

@@ -1,3 +1,4 @@
+import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
@@ -11,6 +12,7 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
+import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
@@ -59,15 +61,12 @@ export const previewApi: Api = {
   },
   pinThread: async () => undefined,
   archiveThread: async (id) => { previewRows = previewRows.filter(row => row.meta.id !== id); },
+  searchThreads: async (words) => previewRows.filter(({ meta }) => meta.id === "t9" || meta.id === "t4").filter(() => "the receipts keep their colours in print".includes(words.toLowerCase()))
+    .map(({ meta }) => ({ id: meta.id, excerpt: "…so the receipts keep their colours in print, also in the dark theme…" })),
   restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
   deleteThread: async () => undefined,
-  storage: async () => ({
-    folder: "C:\\Users\\you\\.harness", unusedAdapters: 84_000_000,
-    areas: [{ name: "threads", bytes: 41_200_000 }, { name: "media", bytes: 512_000_000 }, { name: "adapters", bytes: 301_000_000 }],
-    archived: SAMPLE_ROWS.slice(-2).map(({ meta }, index) => ({ id: meta.id, title: meta.title, project: meta.project,
-      createdAt: meta.createdAt, bytes: 1_240_000, folderMissing: index === 1 })),
-  }),
-  removeUnusedAdapters: async () => undefined,
+  ...sampleStorage,
+  ...sampleAutomations,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Harness preview",
@@ -304,6 +303,7 @@ export const previewApi: Api = {
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
+  sendLater: async () => undefined,
   saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,

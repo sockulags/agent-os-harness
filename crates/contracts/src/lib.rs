@@ -593,7 +593,7 @@ pub struct Settings {
     pub window: WindowSettings,
     #[serde(default)]
     pub media: MediaSettings,
-    /// Spec 63: the models the pickers offer and the reasoning level, by provider.
+    /// Spec 63: the models the pickers offer and the starting reasoning level, by provider.
     #[serde(default)]
     pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
@@ -605,49 +605,14 @@ pub struct Settings {
 }
 
 mod storage;
-pub use storage::{AppHealth, ArchivedThread, StorageArea, StorageUse};
+pub use storage::*;
 mod servers;
 pub use servers::{ApprovedServers, ExtraMcpServer, McpTarget};
 
-/// A worker's kind of task, as the agent-os beta's `roles.md` names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum Role {
-    Reader,
-    Builder,
-    Verifier,
-    Reviewer,
-    Judge,
-}
-
-impl Role {
-    pub const ALL: [Role; 5] = [
-        Role::Reader,
-        Role::Builder,
-        Role::Verifier,
-        Role::Reviewer,
-        Role::Judge,
-    ];
-
-    /// The name the beta uses, also the file name under `workers/`.
-    pub fn name(self) -> &'static str {
-        match self {
-            Role::Reader => "reader",
-            Role::Builder => "builder",
-            Role::Verifier => "verifier",
-            Role::Reviewer => "reviewer",
-            Role::Judge => "judge",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Role> {
-        Role::ALL.into_iter().find(|role| role.name() == name)
-    }
-}
-
 mod roles;
-pub use roles::{RoleSetting, RolesSettings};
+pub use roles::{Role, RoleSetting, RolesSettings};
+mod automations;
+pub use automations::*;
 
 fn yes() -> bool {
     true
@@ -750,7 +715,7 @@ pub struct RoleAssignment {
     pub role: Role,
     pub provider: String,
     pub model: Option<String>,
-    /// The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
+    /// The thread's reasoning level, on the main agent's provider only (spec 63).
     #[serde(default)]
     pub thought_level: Option<String>,
 }
@@ -951,10 +916,10 @@ pub struct ThreadView {
     pub queued: Vec<String>,
     #[serde(default)]
     pub queue_revision: u32,
-    /// This session will deliver the pending messages when the checkout and a slot are free.
+    /// This session will deliver the pending messages by itself once this is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub waiting_for_checkout: Option<bool>,
+    pub waits_for: Option<QueueWait>,
     /// Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
     pub thumbnails: u32,
     #[ts(type = "number")]
@@ -1053,8 +1018,8 @@ pub struct MainAgentChoice {
     /// Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
     /// Lucas keeps in the pickers.
     pub all_models: Vec<ModelOption>,
-    /// Spec 63: the provider's own thought level Lucas set for it, used by every thread and
-    /// worker on it; none keeps the provider's default.
+    /// Spec 63: the thought level a thread starts on when it has not picked one; none keeps
+    /// the provider's default.
     pub reasoning: Option<String>,
 }
 
@@ -1066,7 +1031,7 @@ pub struct ProviderPicker {
     /// The models to offer; empty offers every model the probe saw.
     #[serde(default)]
     pub models: Vec<String>,
-    /// The provider's own thought level for every thread and worker on it.
+    /// The thought level for a thread that has not picked one.
     #[serde(default)]
     pub reasoning: Option<String>,
 }

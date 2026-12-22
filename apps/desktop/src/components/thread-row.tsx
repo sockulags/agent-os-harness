@@ -1,0 +1,247 @@
+import { ContextMenu } from "@base-ui/react/context-menu";
+import { Menu } from "@base-ui/react/menu";
+import {
+  IconArchive, IconCheck, IconClock, IconDots, IconFolderOpen, IconPencil, IconPin, IconPinnedOff,
+  IconPlayerPause, IconPlayerStop, IconRepeat, IconRestore,
+} from "@tabler/icons-react";
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+
+import type { ThreadRow } from "@/contracts/ThreadRow";
+import { SELECTED } from "@/lib/glass";
+import { projectPath } from "@/lib/project";
+import { cn } from "@/lib/utils";
+import { read, write } from "../pages/localDraft";
+import { statusText, useMinute } from "./thread-status";
+
+export interface ThreadActions {
+  open(id: string): void;
+  rename(id: string, title: string): void;
+  mark(row: ThreadRow, done: boolean): void;
+  pin(id: string, pinned: boolean): void;
+  archive(id: string): void;
+  stop(id: string): void;
+  openFolder(id: string): void;
+  /** Spec 70: a new thread with the same project and first message. */
+  rerun(id: string): void;
+}
+
+/** The last part of a Windows or POSIX path. */
+export function folderName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+const MENU_POPUP =
+  "z-50 min-w-44 origin-(--transform-origin) rounded-2xl bg-popover/80 p-1 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none backdrop-blur-2xl backdrop-saturate-150 dark:ring-foreground/10";
+const MENU_ITEM =
+  "flex cursor-default items-center gap-2 rounded-xl px-2.5 py-1.5 outline-none select-none data-highlighted:bg-foreground/10 [&_svg]:size-4 [&_svg]:text-muted-foreground";
+
+/** Three bars that rise and fall while a thread works. */
+function Meter({ active }: { active: boolean }) {
+  return (
+    <span className="meter" data-active={active || undefined} role="img" aria-label="working">
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
+  const key = `harness.thread.${row.meta.id}.result`;
+  const seen = read(key);
+  useEffect(() => {
+    // Baseline older installs once. A running thread can finish in the background.
+    if (row.status === "running") {
+      if (seen !== "pending") write(key, "pending");
+    } else if (row.status === "idle" && (current || !seen) && seen !== row.lastActivity) {
+      write(key, row.lastActivity);
+    }
+  }, [current, key, seen, row.status, row.lastActivity]);
+  if (row.status === "done") return <IconCheck className="size-4 text-muted-foreground" aria-label="Marked done" />;
+  if (row.status === "running") return <>
+    {!!row.activeWorkers?.length && <span className="mr-1 tabular-nums text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
+    <Meter active={current} />
+  </>;
+  if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or for a free checkout or thread slot" />;
+  if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
+  if (row.status === "idle") return !current && seen && seen !== row.lastActivity
+    ? <span className="size-2 rounded-full bg-teal-600 dark:bg-teal-300" role="img" aria-label="Unread result" title="Unread result" /> : null;
+  const stuck = row.status === "stuck";
+  return (
+    <span
+      role="img"
+      aria-label={row.status === "blocked" ? "verification blocked" : stuck ? "stuck" : `${row.questions} ${row.questions === 1 ? "question" : "questions"}`}
+      className={cn(
+        "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] font-semibold",
+        stuck ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+      )}
+    >
+      {stuck || row.status === "blocked" ? "!" : row.questions}
+    </span>
+  );
+}
+
+type Item = { label: string; icon: ReactNode; run(): void };
+
+/** One menu for ⋯ and right-click, so a thread offers the same things either way. */
+function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => void): Item[] {
+  const id = row.meta.id;
+  const items: Item[] = [
+    row.meta.pinned
+      ? { label: "Unpin", icon: <IconPinnedOff />, run: () => actions.pin(id, false) }
+      : { label: "Pin", icon: <IconPin />, run: () => actions.pin(id, true) },
+    { label: "Rename", icon: <IconPencil />, run: startRename },
+  ];
+  if (row.status === "done") items.push({ label: "Reopen", icon: <IconRestore />, run: () => actions.mark(row, false) });
+  if (["idle", "blocked", "stuck"].includes(row.status)) items.push({ label: "Mark as done", icon: <IconCheck />, run: () => actions.mark(row, true) });
+  if (row.status === "running") items.push({ label: "Stop", icon: <IconPlayerStop />, run: () => actions.stop(id) });
+  items.push({ label: "Run again", icon: <IconRepeat />, run: () => actions.rerun(id) });
+  if (row.meta.project) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
+  if (row.status !== "running" && row.status !== "queued") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
+  return items;
+}
+
+function RenameField({ title, onDone }: { title: string; onDone(title: string | null): void }) {
+  const [value, setValue] = useState(title);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.select(), []);
+  return (
+    <input
+      ref={input}
+      aria-label="Thread title"
+      className="w-full min-w-0 rounded-md bg-transparent text-sm leading-5 font-medium outline-none ring-1 ring-ring/40"
+      value={value}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={() => onDone(value.trim() && value.trim() !== title ? value.trim() : null)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onDone(null);
+        }
+      }}
+    />
+  );
+}
+
+/** One thread: its title, and where it stands under it. An idle thread keeps to one line. */
+export const Row = memo(function Row({ row, current, actions, excerpt }: { row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
+  const [renaming, setRenaming] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
+  const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
+  const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
+  const text = statusText(row, useMinute(row.status === "running"));
+  const second = excerpt ?? text;
+  const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
+  const path = projectPath(row);
+  const project = path ? folderName(path) : "No project";
+  const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
+  const menu = useMemo(() => (
+    <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
+      <Menu.Trigger className={quiet} aria-label={`More for ${row.meta.title}`} title="More">
+        <IconDots />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner className="z-50 outline-none" align="end" sideOffset={4}>
+          <Menu.Popup className={MENU_POPUP}>
+            {items.map((item) => (
+              <Menu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
+                {item.icon}
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  ), [menuOpen, quiet, row.meta.title, items]);
+  const context = useMemo(() => (
+    <ContextMenu.Portal>
+      <ContextMenu.Positioner className="z-50 outline-none">
+        <ContextMenu.Popup className={MENU_POPUP} aria-label={`Thread ${row.meta.title}`}>
+          {items.map((item) => (
+            <ContextMenu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
+              {item.icon}
+              {item.label}
+            </ContextMenu.Item>
+          ))}
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  ), [row.meta.title, items]);
+  return (
+    <li>
+      <ContextMenu.Root>
+        <ContextMenu.Trigger
+          className={cn(
+            "group/row relative flex rounded-lg px-2.5 py-1.5 transition-colors duration-150",
+            current ? cn(SELECTED, "before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
+            menuOpen && !current && "bg-black/[0.035] dark:bg-white/[0.05]",
+          )}
+        >
+          {/* The whole row opens the thread; the quick buttons sit above it. */}
+          {!renaming && (
+            <button
+              type="button"
+              className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              aria-label={row.meta.title}
+              title={[row.meta.title, path ?? project, row.now].filter(Boolean).join(" · ")}
+              aria-current={current}
+              onClick={() => actions.open(row.meta.id)}
+            />
+          )}
+          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && !second && "text-muted-foreground")}>
+            {renaming ? (
+              <span className="pointer-events-auto">
+                <RenameField
+                  title={row.meta.title}
+                  onDone={(title) => {
+                    setRenaming(false);
+                    if (title) actions.rename(row.meta.id, title);
+                  }}
+                />
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1">
+                <span className={cn("block truncate text-sm leading-5", (attention || current) && "font-medium")} title={row.meta.title}>
+                  {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
+                  {row.meta.title}
+                </span>
+                {second && (
+                  <span className="flex min-w-0 gap-1 text-xs leading-4 text-muted-foreground">
+                    {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
+                      <span className="max-w-[45%] shrink-0 truncate">{project}</span>
+                      <span aria-hidden>·</span>
+                      <span className="min-w-0 truncate" data-thread-status>{text}</span>
+                    </>}
+                  </span>
+                )}
+              </span>
+            )}
+            <span className={cn("flex h-4 items-center gap-1.5 text-xs text-muted-foreground", !second && "max-w-[42%] shrink-0")}>
+              {!second && <span className={cn("truncate", menuOpen ? "hidden" : hideForActions)}>{project}</span>}
+              <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "hidden" : hideForActions)}>
+                <Mark row={row} current={current} />
+              </span>
+              <span
+                className={cn(
+                  "pointer-events-auto relative -mr-1 items-center",
+                  menuOpen ? "flex" : "hidden group-hover/row:flex group-focus-within/row:flex",
+                )}
+              >
+                {row.status !== "running" && row.status !== "queued" && (
+                  <button type="button" className={quiet} aria-label={`Archive ${row.meta.title}`} title="Archive" onClick={() => actions.archive(row.meta.id)}>
+                    <IconArchive />
+                  </button>
+                )}
+                {menu}
+              </span>
+            </span>
+          </span>
+        </ContextMenu.Trigger>
+        {context}
+      </ContextMenu.Root>
+    </li>
+  );
+});

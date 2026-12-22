@@ -4,6 +4,7 @@ pub mod adapters;
 pub mod agent_os;
 pub mod antigravity;
 mod atomic;
+pub mod automations;
 pub mod checkpoints;
 pub mod checks;
 pub mod clock;

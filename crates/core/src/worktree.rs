@@ -73,12 +73,16 @@ mod discovery;
 mod edits;
 mod exact;
 mod location;
+mod origin;
 mod pending;
 mod prepared;
+pub mod release;
 pub use directory::*;
+pub use origin::thread_origin;
 pub(crate) use pending::PendingBuilder;
 pub(crate) use prepared::CheckedCheckout;
 pub use prepared::PreparedCheckout;
+pub use release::release_thread_copy;
 
 /// Makes a worktree at `path` from the project's HEAD and copies the project's uncommitted
 /// changes and untracked files into it.
@@ -278,6 +282,7 @@ mod tests {
     use super::*;
     mod location;
     mod mixed;
+    mod origin;
     mod prepared;
     mod snapshot;
 

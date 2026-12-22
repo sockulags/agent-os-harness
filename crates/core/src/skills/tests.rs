@@ -98,7 +98,42 @@ fn editing_restoring_and_disabling_the_builtin_preserves_the_original() {
             .is_error
     );
     assert_eq!(tools.expand("/present a flow"), "/present a flow");
-    assert_eq!(tools.call("list_skills", &json!({})).unwrap().text, "[]");
+    let left = tools.call("list_skills", &json!({})).unwrap().text;
+    assert!(!left.contains("global:present") && left.contains("global:proof"));
+}
+
+#[test]
+fn a_skill_counts_anywhere_in_a_message_but_a_path_or_a_late_save_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = SkillTools::new(dir.path(), dir.path(), "fake", true);
+    let uses = |name: &str| {
+        format!("Use the skill `{name}` via harness.read_skill with id `global:{name}`.")
+    };
+    assert_eq!(
+        tools.expand("/present a flow"),
+        format!("{}\n\na flow", uses("present"))
+    );
+    let sentence = "Compare them with /present, then /proof. Use /present once.";
+    assert_eq!(
+        tools.expand(sentence),
+        format!("{}\n{}\n\n{sentence}", uses("present"), uses("proof"))
+    );
+    for plain in [
+        "Read /present/notes.md and docs/present",
+        "/unknown task",
+        "Later /save-skill bars",
+    ] {
+        assert_eq!(tools.expand(plain), plain);
+    }
+    // Words inside a sentence never grant saving.
+    tools
+        .call("write_skill", &json!({"markdown": skill("bars", "x")}))
+        .unwrap();
+    assert!(
+        Catalog::new(dir.path(), None, "fake")
+            .inspect("global:bars", None)
+            .is_err()
+    );
 }
 
 #[test]

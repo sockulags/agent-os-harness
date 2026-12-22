@@ -10,8 +10,11 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { Automations } from "./contracts/Automations";
+import type { ScheduleDraft } from "./contracts/ScheduleDraft";
 import type { AppHealth } from "./contracts/AppHealth";
 import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
+import type { CopyChanges } from "./contracts/CopyChanges";
 import type { StorageUse } from "./contracts/StorageUse";
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
@@ -26,6 +29,7 @@ import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
+import type { ThreadHit } from "./contracts/ThreadHit";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
@@ -70,9 +74,27 @@ export interface Api {
   pinThread(id: string, pinned: boolean): Promise<void>;
   archiveThread(id: string): Promise<void>;
   restoreThread?(id: string): Promise<void>;
+  /** Threads whose messages contain the words. */
+  searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
   storage?(): Promise<StorageUse>;
-  removeUnusedAdapters?(): Promise<void>;
+  /** Removes everything in the Harness home that can be made again. */
+  freeSpace?(): Promise<void>;
+  /** Removes one working copy, also with changes only it has. */
+  removeCopy?(path: string): Promise<void>;
+  /** What would be lost with a working copy. */
+  copyChanges?(path: string): Promise<CopyChanges>;
+  /** Scheduled threads and watched pull requests. */
+  automations?(): Promise<Automations>;
+  saveSchedule?(draft: ScheduleDraft): Promise<void>;
+  enableSchedule?(id: string, enabled: boolean): Promise<void>;
+  deleteSchedule?(id: string): Promise<void>;
+  /** Starts a run now, besides the planned ones. */
+  runSchedule?(id: string): Promise<void>;
+  /** Failed checks and new comments on the pull request wake the thread `id`. */
+  watchPull?(id: string, number: number): Promise<void>;
+  unwatchPull?(repository: string, number: number): Promise<void>;
+  onAutomationsChanged?(callback: () => void): () => void;
   appHealth?(): Promise<AppHealth>;
   openLogs?(): Promise<void>;
   reportUiError?(message: string): Promise<void>;
@@ -110,7 +132,9 @@ export interface Api {
   /** The folder picker: the folders in `path`, or the places to start from. */
   chooseProject?(): Promise<FolderEntry | null>;
   listFolders(path: string | null): Promise<FolderListing>;
-  startThread(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments?: MediaFile[]): Promise<string>;
+  startThread(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments?: MediaFile[], at?: number): Promise<string>;
+  /** Keeps the message in its idle thread until `at`, in Unix seconds. */
+  sendLater?(id: string, message: string, attachments: MediaFile[], at: number): Promise<void>;
   /** Spec 68: `attachments` are files `saveAttachment` saved. */
   /** Spec 73: `other` does what Send does not while a turn runs (Ctrl+Enter). */
   sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean): Promise<void>;
@@ -219,10 +243,21 @@ export const tauriApi: Api = {
   markThread: (id, done, activity) => call<void>("mark_thread", { id, done, activity }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
   archiveThread: (id) => call<void>("archive_thread", { id }),
+  searchThreads: (words) => call<ThreadHit[]>("search_threads", { words }),
   restoreThread: (id) => call<void>("restore_thread", { id }),
   deleteThread: (id) => call<void>("delete_thread", { id }),
+  automations: () => call<Automations>("automations"),
+  saveSchedule: (draft) => call<void>("save_schedule", { draft }),
+  enableSchedule: (id, enabled) => call<void>("enable_schedule", { id, enabled }),
+  deleteSchedule: (id) => call<void>("delete_schedule", { id }),
+  runSchedule: (id) => call<void>("run_schedule", { id }),
+  watchPull: (id, number) => call<void>("watch_pull", { id, number }),
+  unwatchPull: (repository, number) => call<void>("unwatch_pull", { repository, number }),
+  onAutomationsChanged: (callback) => listenTo("automations-changed", callback),
   storage: () => call<StorageUse>("storage"),
-  removeUnusedAdapters: () => call<void>("remove_unused_adapters"),
+  freeSpace: () => call<void>("free_space"),
+  removeCopy: (path) => call<void>("remove_copy", { path }),
+  copyChanges: (path) => call<CopyChanges>("copy_changes", { path }),
   appHealth: () => call<AppHealth>("app_health"),
   openLogs: () => call<void>("open_logs"),
   reportUiError: (message) => call<void>("report_ui_error", { message }),
@@ -264,8 +299,9 @@ export const tauriApi: Api = {
     ? () => call<FolderEntry | null>("choose_project")
     : undefined,
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
-  startThread: (provider, project, message, choice, attachments = []) =>
-    call<string>("start_thread", { provider, project, message, choice, attachments }),
+  startThread: (provider, project, message, choice, attachments = [], at) =>
+    call<string>("start_thread", { provider, project, message, choice, attachments, at: at ?? null }),
+  sendLater: (id, message, attachments, at) => call<void>("send_later", { id, message, attachments, at }),
   sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
   saveAttachment: async (file) => {
     // The bytes go as the raw body; the name rides in a header, URI-encoded.

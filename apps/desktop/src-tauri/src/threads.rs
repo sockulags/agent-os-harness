@@ -21,7 +21,7 @@ use harness_core::session::{
 };
 use harness_core::versions::Versions;
 use harness_core::workers::Workers;
-use harness_core::{paths, probe, providers, sidebar};
+use harness_core::{paths, probe, providers, sidebar, worktree::thread_origin};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CHANGED: &str = "thread-changed";
@@ -659,7 +659,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
 fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     let mut view = snapshot_view(threads, id)?;
     harness_core::view::answer_previews(&mut view);
-    view.waiting_for_checkout = threads.deferred.contains(&view.meta.id).then_some(true);
+    view.waits_for = threads.deferred.waits_for(&view.meta.id);
     Ok(view)
 }
 
@@ -687,7 +687,7 @@ fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
         let deps = threads.deps();
         let mut view = session::ledger_view(&deps, &id, Some((&controls.hub, running)))
             .map_err(|error| error.to_string())?;
-        controls.workers.mark_restarts(&mut view);
+        controls.mark_live(&mut view);
         harness_core::view::mark_repeated_failures(
             &mut view,
             deps.settings.threads.failure_warning_count,
@@ -696,9 +696,7 @@ fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
         (view.queued, view.queue_revision) = queued;
         let waiting = controls.choice.peek();
         if let Some(choice) = waiting {
-            view.meta.select_model(choice.model);
-            view.meta.thought_level = choice.thought_level;
-            view.meta.trust = choice.trust;
+            view.meta.choose(choice);
         }
         return Ok(view);
     }
@@ -944,7 +942,7 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         thought_level: meta.thought_level,
         trust: meta.trust,
     };
-    let project = meta.project.map(PathBuf::from);
+    let project = (meta.project.map(PathBuf::from)).map(|p| thread_origin(&p).unwrap_or(p));
     let project = threads.admit(None, project)?;
     let mut session =
         ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)
@@ -1138,7 +1136,7 @@ impl Threads {
     }
 }
 
-mod notices;
+pub(crate) mod notices;
 #[cfg(test)]
 use notices::Notice;
 use notices::{notice, stalled_notice};

@@ -23,7 +23,7 @@ import type { WorkersSettings } from "./WorkersSettings";
  */
 export type Settings = { agents: AgentsSettings, probe: ProbeSettings, updates: UpdateSettings, mcp: McpSettings, agentOs: AgentOsSettings, gate: GateSettings, roles: RolesSettings, workers: WorkersSettings, checks: ChecksSettings, threads: ThreadsSettings, settings: SettingsSettings, resources: ResourcesSettings, window: WindowSettings, media: MediaSettings, 
 /**
- * Spec 63: the models the pickers offer and the reasoning level, by provider.
+ * Spec 63: the models the pickers offer and the starting reasoning level, by provider.
  */
 pickers: { [key in string]: ProviderPicker }, 
 /**

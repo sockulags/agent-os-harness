@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod automations;
 #[cfg(windows)]
 mod background;
 mod health;
@@ -294,6 +295,13 @@ pub fn run() {
             project_git::git_diff,
             project_git::git_compare,
             project_git::git_merge,
+            automations::automations,
+            automations::save_schedule,
+            automations::enable_schedule,
+            automations::delete_schedule,
+            automations::run_schedule,
+            automations::watch_pull,
+            automations::unwatch_pull,
             open_web_link,
             window_shell,
             list_folders,
@@ -311,11 +319,14 @@ pub fn run() {
             threads::rename_thread,
             threads::pin_thread,
             threads::rows::mark_thread,
+            threads::rows::search::search_threads,
             threads::archive_thread,
             threads::restore_thread,
             threads::delete_thread,
             threads::storage,
-            threads::remove_unused_adapters,
+            threads::free_space,
+            threads::remove_copy,
+            threads::copy_changes,
             threads::pausing::stop_thread,
             threads::pausing::pause_thread,
             threads::pausing::resume_thread,
@@ -336,6 +347,7 @@ pub fn run() {
             threads::start_thread,
             threads::prepare_checkout,
             threads::inbox::send_message,
+            threads::inbox::send_later,
             threads::change_choice,
             threads::stop_turn,
             threads::default_trust,
@@ -381,6 +393,7 @@ pub fn run() {
             match &mode {
                 Mode::Window => {
                     threads::install(app, settings.clone());
+                    automations::install(app);
                     main_window(app, shell, material)?;
                     #[cfg(windows)]
                     if let Err(error) = background::install(handle) {

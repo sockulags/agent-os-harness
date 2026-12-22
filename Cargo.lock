@@ -395,6 +395,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bstr"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
+dependencies = [
+ "memchr",
+ "serde_core",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1520,7 +1530,7 @@ dependencies = [
 
 [[package]]
 name = "harness-acp"
-version = "0.11.1"
+version = "0.12.3"
 dependencies = [
  "agent-client-protocol-schema",
  "chrono",
@@ -1535,7 +1545,7 @@ dependencies = [
 
 [[package]]
 name = "harness-cli"
-version = "0.11.1"
+version = "0.12.3"
 dependencies = [
  "harness-acp",
  "harness-contracts",
@@ -1548,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "harness-contracts"
-version = "0.11.1"
+version = "0.12.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1557,12 +1567,13 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.11.1"
+version = "0.12.3"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "chrono",
  "dom_query",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "harness-acp",
  "harness-contracts",
  "minisign-verify",
@@ -1578,7 +1589,7 @@ dependencies = [
 
 [[package]]
 name = "harness-desktop"
-version = "0.11.1"
+version = "0.12.3"
 dependencies = [
  "harness-acp",
  "harness-contracts",
@@ -1594,7 +1605,7 @@ dependencies = [
  "tauri-winrt-notification",
  "tempfile",
  "tokio",
- "windows-version",
+ "windows-version 0.101.0",
 ]
 
 [[package]]
@@ -3638,9 +3649,12 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 
 [[package]]
 name = "similar"
-version = "2.7.0"
+version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
+dependencies = [
+ "bstr",
+]
 
 [[package]]
 name = "siphasher"
@@ -3938,7 +3952,7 @@ dependencies = [
  "url",
  "windows",
  "windows-core",
- "windows-version",
+ "windows-version 0.1.7",
  "x11-dl",
 ]
 
@@ -4144,7 +4158,7 @@ dependencies = [
  "tauri-plugin",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
- "windows-version",
+ "windows-version 0.1.7",
 ]
 
 [[package]]
@@ -4288,7 +4302,7 @@ checksum = "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36"
 dependencies = [
  "thiserror 2.0.21",
  "windows",
- "windows-version",
+ "windows-version 0.1.7",
 ]
 
 [[package]]
@@ -5080,7 +5094,7 @@ dependencies = [
  "objc2-quartz-core",
  "raw-window-handle",
  "windows-sys 0.61.2",
- "windows-version",
+ "windows-version 0.1.7",
 ]
 
 [[package]]
@@ -5287,6 +5301,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "windows-version"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c8d861d7568bdca5d67bd1ab90c74ab2ebd8165a0353e25608b2b0b05e180762"
+dependencies = [
+ "windows-link 0.101.0",
+]
+
+[[package]]
 name = "windows_aarch64_gnullvm"
 version = "0.42.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5446,7 +5469,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-core",
- "windows-version",
+ "windows-version 0.1.7",
  "x11-dl",
 ]
 

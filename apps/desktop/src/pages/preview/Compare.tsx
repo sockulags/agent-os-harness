@@ -41,7 +41,7 @@ export function Compare({thread,send}: {thread:string;send:Submit}) {
     return <section aria-label={name} className="row-span-5 grid min-h-0 min-w-0 grid-rows-subgrid">
       <div className="flex items-center gap-1">
         <b className="text-sm">{name}</b>
-        <select className="min-w-0 flex-1 truncate rounded-md border bg-background p-2" aria-label={`Snapshot ${name}`}
+        <select className="app-select min-w-0 flex-1 truncate rounded-md border bg-background p-2" aria-label={`Snapshot ${name}`}
           value={shot.version} onChange={event => select(event.target.value)}>
           {shots.map((option,i) => <option key={option.version} value={option.version} disabled={option === other}>
             {i+1} · {option.title} · {option.version.slice(0,8)}

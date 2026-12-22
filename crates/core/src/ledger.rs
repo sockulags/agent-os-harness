@@ -8,7 +8,9 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, RunState, ThreadChoice, ThreadEvent, ThreadMeta};
+use harness_contracts::{
+    LedgerEntry, LevelFallback, RunState, ThreadChoice, ThreadEvent, ThreadMeta,
+};
 
 use crate::clock;
 
@@ -164,6 +166,7 @@ fn unreadable(error: &LedgerError) {
 
 mod create;
 mod follow;
+mod search;
 pub use follow::Followed;
 
 fn new_id(created_at: &str) -> String {
@@ -276,11 +279,18 @@ impl Thread {
 
     /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
     pub fn set_choice(&mut self, choice: ThreadChoice) -> Result<(), LedgerError> {
-        self.change_meta(|meta| {
-            meta.select_model(choice.model);
-            meta.thought_level = choice.thought_level;
-            meta.trust = choice.trust;
-        })
+        self.change_meta(|meta| meta.choose(choice))
+    }
+
+    /// Remembers whether the live session could take the thought level.
+    pub(crate) fn set_level_fallback(
+        &mut self,
+        fallback: Option<LevelFallback>,
+    ) -> Result<(), LedgerError> {
+        if self.meta.level_fallback == fallback {
+            return Ok(());
+        }
+        self.change_meta(|meta| meta.level_fallback = fallback)
     }
 
     pub(crate) fn confirm_main_model(

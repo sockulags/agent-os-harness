@@ -1,5 +1,5 @@
 import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
-import { IconChevronRight, IconClipboardCheck, IconFiles, IconGitBranch, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
 import { memo, useMemo, useEffect, useRef, useState } from "react";
 
 import { CodeBlock, Markdown } from "@/components/markdown";
@@ -9,6 +9,7 @@ import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
 import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { asksForProof } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
 export type LoadArtifact = (id: string, run: string, path: string) => Promise<ArtifactPreview>;
@@ -32,6 +33,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   const [dialog, setDialog] = useState<{ id: string; section: Section } | null>(null);
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
+  const asked = useMemo(() => asksForProof(view.items), [view.items]);
   const section = dialog?.id === id ? dialog.section : null;
   const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.run.planRevision, view.run.acceptance, view.run.verified, view.run.blocked?.reason, view.run.interrupted, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
   const current = snapshot?.key === key ? snapshot : null;
@@ -53,6 +55,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     chip,
     setPopover,
     visible,
+    asked,
     id,
     artifact,
     section,
@@ -65,44 +68,44 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, current, needsLoad, visible]);
+  } : null, [load, id, artifact, section, current, needsLoad, visible, asked]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
 
+/** The changes, and the evidence when the user asked for it or a check says no. The whole report is in the thread's menu. */
 export function ReviewLinks({ review }: { review: ReviewControls }) {
-  const { data } = review;
-  const status = data?.verification?.status;
-  const rows = data && verificationRows(data);
-  const verified = rows?.filter((claim) => claim.verdict === "VERIFIED").length;
-  const links = [
-    ["Changes", IconFiles, data && `${data.files.length} ${data.files.length === 1 ? "file" : "files"}`],
-    ["Verification", IconListCheck, status ? verificationLabel[status] : rows && (rows.length ? `${verified}/${rows.length} passed` : "No claims")],
-    ["Review", IconClipboardCheck, data?.reviews.length],
-    ["Decisions", IconGitBranch, data?.decisions.length],
-  ] as const;
+  const { data, asked } = review;
+  if (review.error) {
+    return (
+      <div className="mt-1 border-t pt-2">
+        <Button size="sm" variant="secondary" className="w-full rounded-lg text-xs text-destructive" onClick={() => review.show("Report")}>Review unavailable</Button>
+      </div>
+    );
+  }
+  if (!data) return null;
+  const status = data.verification?.status;
+  const rows = verificationRows(data);
+  const confirmed = rows.filter((claim) => claim.verdict === "VERIFIED").length;
+  const failed = status === "failed" || status === "blocked" || rows.some((claim) => /^FAIL/i.test(claim.verdict));
+  const open = status ? status !== "current" : confirmed !== rows.length;
+  const links: { name: string; section: Section; Icon: typeof IconFiles; note: string; warn?: boolean }[] = [];
+  if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
+  if (failed || (asked && (rows.length || status))) {
+    links.push({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
+      note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
+  }
+  if (!links.length) return null;
   return (
-    <div className="mt-1 grid grid-cols-2 border-t pt-2">
-      <p className="col-span-full px-2.5 py-1 font-medium text-muted-foreground">Last snapshot</p>
-      {links.map(([name, Icon, count]) => (
-        <button key={name} type="button" className={cn(
-          "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/5",
-          (name === "Changes" || name === "Verification") && "col-span-full",
-        )} onClick={() => review.show(name)}>
+    <div className="mt-1 flex flex-col border-t pt-1">
+      {links.map(({ name, section, Icon, note, warn }) => (
+        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
-          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && (status ? status !== "current" : verified !== rows?.length) && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
-          {(name === "Changes" || name === "Verification") && <IconChevronRight className="size-3 text-muted-foreground" />}
+          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", warn && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{note}</span>
+          <IconChevronRight className="size-3 text-muted-foreground" />
         </button>
       ))}
-      <div className="col-span-full mt-1 flex items-center gap-1">
-        <Button size="sm" variant="secondary" className={cn("grow rounded-lg text-xs", review.error ? "text-destructive" : data?.warnings.length && "text-amber-800 dark:text-amber-300")} onClick={() => review.show("Report")}>
-          {review.error ? "Review unavailable" : data?.warnings.length ? "Open report with warnings" : "Open report"}
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Refresh review" title="Refresh review" disabled={review.loading} onClick={review.refresh}>
-          <IconRefresh className={cn("size-3.5", review.loading && "motion-safe:animate-spin")} />
-        </Button>
-      </div>
     </div>
   );
 }

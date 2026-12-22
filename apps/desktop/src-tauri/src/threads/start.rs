@@ -202,6 +202,7 @@ pub async fn start_thread(
     message: String,
     choice: ThreadChoice,
     attachments: Option<Vec<MediaFile>>,
+    at: Option<u64>,
 ) -> Result<String, String> {
     let project = project
         .filter(|path| !path.trim().is_empty())
@@ -211,14 +212,73 @@ pub async fn start_thread(
     {
         return Err(format!("{} is not a folder", project.display()));
     }
-    let (session, message, slot) = threads
+    threads
         .inner()
-        .prepare_start(provider, project, message, choice)
-        .await?;
-    let _admission = threads.admission.lock().await;
-    let id = session.id();
-    let controls = threads.adopt(session).await;
-    threads.run_turn_with(controls, message, attachments.unwrap_or_default())?;
-    drop(slot);
-    Ok(id)
+        .begin(
+            provider,
+            project,
+            message,
+            choice,
+            attachments.unwrap_or_default(),
+            at,
+        )
+        .await
+}
+
+impl Threads {
+    /// Starts a thread and its first turn, for the start page and for schedules. With `at` the
+    /// first message waits in the thread until then.
+    pub(super) async fn begin(
+        self: &Arc<Self>,
+        provider: String,
+        project: Option<PathBuf>,
+        message: String,
+        choice: ThreadChoice,
+        attachments: Vec<MediaFile>,
+        at: Option<u64>,
+    ) -> Result<String, String> {
+        let (session, message, slot) = self
+            .prepare_start(provider, project, message, choice)
+            .await?;
+        let _admission = self.admission.lock().await;
+        let id = session.id();
+        let controls = self.adopt(session).await;
+        match at {
+            Some(at) => self.defer_until(&id, &message, &attachments, at)?,
+            None => self.run_turn_with(controls, message, attachments)?,
+        }
+        drop(slot);
+        Ok(id)
+    }
+
+    /// Why a schedule has to wait. Two runs of one schedule never overlap.
+    pub(crate) fn schedule_waits(&self, previous: Option<&str>) -> Option<String> {
+        if previous.is_some_and(|id| self.running(id)) {
+            return Some("The previous run is still working or waits for your answer.".into());
+        }
+        self.occupied(None, &self.deps())
+            .is_err()
+            .then(|| "All thread slots are busy.".into())
+    }
+
+    pub(crate) async fn start_scheduled(
+        self: &Arc<Self>,
+        schedule: &harness_contracts::ScheduledThread,
+    ) -> Result<String, String> {
+        let project = schedule.project.as_ref().map(PathBuf::from);
+        if let Some(project) = &project
+            && !project.is_dir()
+        {
+            return Err(format!("{} is not a folder", project.display()));
+        }
+        self.begin(
+            schedule.provider.clone(),
+            project,
+            schedule.message.clone(),
+            schedule.choice.clone(),
+            Vec::new(),
+            None,
+        )
+        .await
+    }
 }

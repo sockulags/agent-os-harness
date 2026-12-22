@@ -4,6 +4,7 @@ import type { FollowUp } from "./FollowUp";
 import type { GraphNode } from "./GraphNode";
 import type { LiveText } from "./LiveText";
 import type { PlanStep } from "./PlanStep";
+import type { QueueWait } from "./QueueWait";
 import type { RepeatedFailure } from "./RepeatedFailure";
 import type { RunState } from "./RunState";
 import type { SubagentRow } from "./SubagentRow";
@@ -37,9 +38,9 @@ subagents: Array<SubagentRow>,
  */
 workers: Array<WorkerRow>, run: RunState, turnRunning: boolean, queued: Array<string>, queueRevision: number, 
 /**
- * This session will deliver the pending messages when the checkout and a slot are free.
+ * This session will deliver the pending messages by itself once this is over.
  */
-waitingForCheckout?: boolean, 
+waitsFor?: QueueWait, 
 /**
  * Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
  */

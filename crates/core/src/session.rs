@@ -95,7 +95,7 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
         }
     }
     for helper in view.subagents.into_iter().filter(|h| h.status.active()) {
-        thread.append(helpers::stopped(helper.id))?;
+        thread.append(helpers::orphaned(helper.id))?;
     }
     Ok(view.workers.len() as u64)
 }
@@ -235,14 +235,8 @@ pub struct TurnOutcome {
 }
 
 mod helpers;
-pub use helpers::Canceller;
+pub use helpers::{ATTENTION, Canceller};
 use helpers::{Helpers, Live};
-
-/// Text chunks of one kind, joined until something else arrives.
-struct Pending {
-    thought: bool,
-    text: String,
-}
 
 enum FirstPrompt {
     Start,
@@ -270,10 +264,7 @@ pub struct ThreadSession {
     inbox: Option<follow::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
-    pending: Option<Pending>,
-    /// Spec 69: `pending` as the view sees it, and when it was last sent out.
-    words: LiveSlot,
-    words_sent: Option<Instant>,
+    stream: stream::Stream,
     first_prompt: Option<FirstPrompt>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,
@@ -284,8 +275,6 @@ pub struct ThreadSession {
     choice: ChoiceSlot,
     /// The agent takes image blocks in a prompt (ACP prompt capabilities).
     images: bool,
-    /// Spec 71: the context use last written to the ledger.
-    context_sent: Option<(u64, u64)>,
     model_change: Option<String>,
     /// Spec 73: messages for the running turn; taken out while a prompt runs.
     steering: Option<mpsc::UnboundedReceiver<SteerRequest>>,
@@ -397,7 +386,7 @@ impl ThreadSession {
     async fn start_afresh(&mut self) -> Result<(), SessionError> {
         self.stop_agent().await;
         lock(&self.thread).forget_session()?;
-        self.context_sent = None;
+        self.stream.context_sent = None;
         let provider = self.provider.id.clone();
         self.record(ThreadEvent::Compacted {
             provider: provider.clone(),
@@ -510,6 +499,7 @@ impl ThreadSession {
             probe: deps.probe.clone(),
             settings: deps.settings.clone(),
             main_provider: provider.id.clone(),
+            main_level: Arc::new(Mutex::new(lock(&thread).meta().thought_level.clone())),
             project: cwd.clone(),
             work_skill,
             thread_id: worker_id.clone(),
@@ -565,9 +555,7 @@ impl ThreadSession {
             inbox: None,
             receipt: None,
             last_turn: Instant::now(),
-            pending: None,
-            words: LiveSlot::default(),
-            words_sent: None,
+            stream: stream::Stream::default(),
             first_prompt,
             owner: None,
             recovery: None,
@@ -578,7 +566,6 @@ impl ThreadSession {
             memory_sent: None,
             choice: ChoiceSlot::default(),
             images: false,
-            context_sent: None,
             model_change: None,
             steering: Some(steering),
             steer_sender: Arc::new(Mutex::new(steer_sender)),
@@ -866,7 +853,7 @@ impl ThreadSession {
     /// True while a message's turn runs, readable without the session.
     /// Spec 69: what the main agent is writing now, for a view built while the turn runs.
     pub fn live_slot(&self) -> LiveSlot {
-        Arc::clone(&self.words)
+        Arc::clone(&self.stream.words)
     }
 
     pub fn running_flag(&self) -> Arc<AtomicBool> {
@@ -878,9 +865,7 @@ impl ThreadSession {
         let thread = lock(&self.thread);
         let mut meta = thread.meta().clone();
         if let Some(choice) = self.choice.peek() {
-            meta.select_model(choice.model);
-            meta.thought_level = choice.thought_level;
-            meta.trust = choice.trust;
+            meta.choose(choice);
         }
         let mut view = crate::view::thread_view(
             meta,
@@ -888,14 +873,14 @@ impl ThreadSession {
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
         );
-        self.workers.mark_restarts(&mut view);
+        self.mark_live(&mut view);
         view.undo_builder = self.workers.undoable_builder();
         view.render_max_height = self.deps.settings.media.render_max_height;
         view.history_page_size = self.deps.settings.threads.history_page_size;
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.table_rows = self.deps.settings.media.table_rows;
-        view.live = lock_words(&self.words).clone();
+        view.live = lock_words(&self.stream.words).clone();
         crate::view::mark_stalled(
             &mut view,
             crate::clock::now_millis(),
@@ -913,9 +898,12 @@ impl ThreadSession {
     /// in so the caller's clock decides.
     pub async fn stop_if_idle(&mut self, now: Instant) -> bool {
         let idle = Duration::from_secs(self.deps.settings.agents.idle_stop_seconds);
-        if self.helpers.active()
+        let background = self.background.as_ref();
+        let last = background.map_or(self.last_turn, |b| b.last_event().max(self.last_turn));
+        if self.helpers.active_within(now, idle)
+            || background.is_some_and(helpers::Background::working)
             || !self.agent_running()
-            || now.saturating_duration_since(self.last_turn) < idle
+            || now.saturating_duration_since(last) < idle
         {
             return false;
         }
@@ -968,13 +956,7 @@ impl ThreadSession {
     }
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
-        self.helpers.observe(&event, &self.provider.id);
-        self.hub.observe_delivery(&event);
-        lock(&self.thread).append(event)?;
-        if let Some(notify) = &self.deps.notify {
-            notify(&self.id());
-        }
-        Ok(())
+        self.sink().record(event)
     }
 
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {

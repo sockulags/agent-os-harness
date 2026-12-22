@@ -154,7 +154,7 @@ fn agent_text(entries: &[LedgerEntry], worker: Option<&str>) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn spec_63_workers_run_on_the_providers_reasoning_and_kept_models() {
+async fn spec_63_workers_elsewhere_keep_that_providers_default_level_and_kept_models() {
     let world = World::new();
     let deps = world
         .harness(|settings| {
@@ -188,8 +188,8 @@ async fn spec_63_workers_run_on_the_providers_reasoning_and_kept_models() {
         .unwrap();
 
     let entries = world.entries(&session);
-    // Reasoning is set to high for the provider on the Providers page, so the worker runs on high.
-    assert_eq!(agent_text(&entries, Some("w1")), ["effort: high"]);
+    // The starting level is for threads. A worker on another provider keeps its default.
+    assert_eq!(agent_text(&entries, Some("w1")), ["effort: medium"]);
     // A model Lucas does not keep for the provider is refused with the ones he keeps.
     let main = agent_text(&entries, None).join("\n");
     assert!(

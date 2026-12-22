@@ -6,6 +6,6 @@ import type { Role } from "./Role";
  */
 export type RoleAssignment = { role: Role, provider: string, model: string | null, 
 /**
- * The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
+ * The thread's reasoning level, on the main agent's provider only (spec 63).
  */
 thoughtLevel: string | null, };

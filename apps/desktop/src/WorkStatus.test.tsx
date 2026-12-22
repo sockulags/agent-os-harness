@@ -30,7 +30,7 @@ it("shows the lead's result in the overview and chip and keeps failed attempts i
   expect(chip.textContent).toBe("1/2");
   const card = within(screen.getByRole("region", { name: "Workers" }));
   expect(card.getByText("1 of 2 tasks done")).toBeTruthy();
-  const task = card.getByText("Lead · completed").closest("li")!;
+  const task = card.getByText("Build").closest("li")!;
   expect(within(task).getByRole("img", { name: "done" })).toBeTruthy();
   expect(card.queryByText(/Waiting for build/)).toBeNull();
   const toggle = card.getByText("Previous attempts · 1");

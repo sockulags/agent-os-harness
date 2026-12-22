@@ -1,7 +1,16 @@
 use super::*;
 
+/// The session's model did not offer the thought level the thread asks for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LevelFallback {
+    /// The name of the level it runs on instead; none when the model has no levels.
+    pub runs_on: Option<String>,
+}
+
 /// What a thread is, kept beside its ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadMeta {
@@ -21,9 +30,13 @@ pub struct ThreadMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub confirmed_model_name: Option<String>,
-    /// The thought level the user picked; none keeps the provider's default.
+    /// The thought level the user picked; none keeps the provider's starting level.
     #[serde(default)]
     pub thought_level: Option<String>,
+    /// Set by the live session when it could not take the thought level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub level_fallback: Option<LevelFallback>,
     #[serde(default)]
     pub trust: Trust,
     /// Last ledger event the user marked done. A subsequent message reopens the thread.
@@ -42,8 +55,19 @@ impl ThreadMeta {
     pub fn select_model(&mut self, model: Option<String>) {
         if self.model != model {
             self.confirmed_model_name = None;
+            self.level_fallback = None;
             self.model = model;
         }
+    }
+
+    /// Takes what the user picked in the composer.
+    pub fn choose(&mut self, choice: ThreadChoice) {
+        self.select_model(choice.model);
+        if self.thought_level != choice.thought_level {
+            self.level_fallback = None;
+            self.thought_level = choice.thought_level;
+        }
+        self.trust = choice.trust;
     }
 }
 
@@ -119,6 +143,10 @@ pub struct ThreadRow {
     #[ts(optional)]
     pub active_workers: Option<Vec<ActiveWorker>>,
     pub meta: ThreadMeta,
+    /// The project folder a separate worktree came from. None when the thread works in the project itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub origin: Option<String>,
     pub status: ThreadStatus,
     /// Questions without an answer, for the waiting count.
     pub questions: u32,
@@ -128,6 +156,18 @@ pub struct ThreadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_message_at: Option<String>,
+    /// What a running thread's lead is doing now, in one short line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub now: Option<String>,
+    /// When the running turn began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub turn_started_at: Option<String>,
+    /// The task list's progress while the thread runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub steps: Option<StepCount>,
     /// An idle thread whose latest message and result are older than `threads.foldDoneAfterHours`, folded away in the sidebar.
     pub older: bool,
 }
@@ -164,7 +204,7 @@ impl SubagentStatus {
             "in_progress" | "inProgress" => Self::InProgress,
             "completed" => Self::Completed,
             "failed" => Self::Failed,
-            "stopped" | "cancelled" | "canceled" => Self::Stopped,
+            "stopped" | "cancelled" | "canceled" | "interrupted" => Self::Stopped,
             _ => Self::Pending,
         }
     }
@@ -182,4 +222,21 @@ pub struct SubagentRow {
     pub id: String,
     pub title: String,
     pub status: SubagentStatus,
+}
+
+/// How far a thread's task list has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StepCount {
+    pub done: u32,
+    pub total: u32,
+}
+
+/// A thread whose messages contain the searched words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThreadHit {
+    pub id: String,
+    /// The words around the latest match, on one line.
+    pub excerpt: String,
 }

@@ -28,6 +28,11 @@ export function useHistoryWindow(view: ThreadView, searching: boolean, viewport:
     setOffset(Math.max(0, first - size));
   }, [first, size, viewport]);
 
+  /** Draws row `index` now, if it is not there yet. */
+  const reach = useCallback((index: number) => {
+    if (index >= 0 && index < first) flushSync(() => setOffset(index));
+  }, [first]);
+
   useLayoutEffect(() => {
     const box = viewport.current;
     if (first < offset) setOffset(first);
@@ -51,5 +56,5 @@ export function useHistoryWindow(view: ThreadView, searching: boolean, viewport:
       if (fill !== null) cancelAnimationFrame(fill);
     };
   }, [first, offset, earlier, viewport, key]);
-  return { first, earlier, sentinel };
+  return { first, earlier, sentinel, reach };
 }

@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -102,7 +102,7 @@ function RouteDetails({
             </div>
             {data.canOverride && (
               <select
-                className="h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="app-select h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label={`Provider for ${role}`}
                 value={overrideProvider ?? ""}
                 onChange={(event) => change(role, event.currentTarget.value || null)}
@@ -242,7 +242,7 @@ export function PendingServers({ servers, saving, onApprove }: { servers: ExtraM
   );
 }
 
-export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta }) {
+export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: ThreadMeta; origin?: string }) {
   const routing = useContext(Routing);
   const [open, setOpen] = useState(false);
   const mountDialog = useDialogMount(open);
@@ -261,7 +261,8 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
     );
     return () => { active = false; };
   }, [projectServersWait, meta.id, meta.project]);
-  const name = meta.project?.split(/[\\/]/).filter(Boolean).at(-1) || meta.project;
+  const project = origin ?? meta.project;
+  const name = project?.split(/[\\/]/).filter(Boolean).at(-1) || project;
   const title = name ? `Project · ${name}` : "Worker routing";
 
   async function load() {
@@ -353,7 +354,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && (
                   <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
-                    <MapControl menu />
+                    <MapControl />
                     <ProjectNotes data={data} />
                     {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                     {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
