@@ -417,7 +417,9 @@ settings page, and every change can be undone.
 65. The Providers section shows one group per provider: its name (capitalised), its status and
     its own Probe button, then only what went wrong (failed checks with their detail; nothing
     when all is well), then its limits, one per line, and its models as buttons that turn on and
-    off what the composer shows. Every check and the adapter are one click away on the last line. Probing one provider replaces only its report in the
+    off what the composer shows. Every check and the adapter are one click away on the last line. A provider that is not installed
+    is one line after the others, with how to install it one click away; its checks, sign-in and
+    adapter are not shown, unless an adapter Harness manages needs the user. Probing one provider replaces only its report in the
     last probe; Probe all still probes them all. One probe runs at a time.
 66. The Resources section shows what the app uses in total (memory, CPU, agents), then one group
     per thread with its agents: role, provider, memory, CPU and Stop. Process ids and the app's

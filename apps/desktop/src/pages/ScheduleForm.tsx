@@ -94,7 +94,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
           })}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
         <label className={fieldClass}>
           Project
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>

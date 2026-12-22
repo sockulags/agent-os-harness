@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { IconChevronDown, IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
 
 import { GeminiAccount, type GeminiLogin } from "./GeminiAccount";
+import { MissingProvider, isMissing } from "./MissingProvider";
 import { AllChecks, PROVIDER_LABEL, Problems, VersionRow, versionNeedsUser } from "./ProviderHealth";
 import { ProviderModels } from "./ProviderPickers";
 import { UsageAge, UsageBlock, planName, useProviderUsage, type UsageSource, type UsageState } from "./ProviderUsage";
@@ -224,16 +225,18 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
       </Frame>
     );
   }
+  const versionOf = (report: ProviderReport) => versions.find((v) => v.provider === report.provider);
+  const missing = matrix.providers.filter((report) => isMissing(report, versionOf(report)));
   return (
     <Frame {...actions} description={`Last tested ${matrix.date}. A test sends a short prompt and uses a little quota.`}>
       {setup}
-      {matrix.providers.map((report) => (
+      {matrix.providers.filter((report) => !missing.includes(report)).map((report) => (
         <Provider
           key={report.provider}
           onGeminiAccount={onGeminiAccount}
           report={report}
           choice={choices.find((choice) => choice.provider === report.provider)}
-          version={versions.find((v) => v.provider === report.provider)}
+          version={versionOf(report)}
           usage={state}
           probe={probe}
           versionBusy={probe.running}
@@ -243,6 +246,9 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
         />
       ))}
       {loose}
+      {missing.map((report) => (
+        <MissingProvider key={report.provider} report={report} probe={probe} onProbe={() => onRunProbe(report.provider)} />
+      ))}
     </Frame>
   );
 }

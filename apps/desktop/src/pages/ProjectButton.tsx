@@ -102,7 +102,7 @@ function RouteDetails({
             </div>
             {data.canOverride && (
               <select
-                className="h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="app-select h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label={`Provider for ${role}`}
                 value={overrideProvider ?? ""}
                 onChange={(event) => change(role, event.currentTarget.value || null)}
