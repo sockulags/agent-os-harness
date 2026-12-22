@@ -13,13 +13,9 @@ pub(super) struct State {
     pub(super) rows: BTreeMap<String, ActiveWorker>,
     /// When the latest row ended. The idle clock starts there.
     pub(super) last: Option<Instant>,
-    /// A turn of the agent's own is in the ledger without its end.
-    pub(super) open: bool,
     /// The work was stopped on purpose. Rows still waiting in the queue are stopped too.
     pub(super) halted: bool,
     unattended: bool,
-    /// The event stream ended, so the process is gone.
-    gone: bool,
     lost: Vec<String>,
 }
 
@@ -27,18 +23,6 @@ impl Helpers {
     pub(super) fn call_attention(&self) {
         lock(&self.0).unattended = true;
         ATTENTION.notify_one();
-    }
-
-    /// Notes the start of a turn the agent took by itself. True while such a turn goes on.
-    pub(super) fn notes_turn(&self, event: &AgentEvent) -> bool {
-        if let acp::SessionUpdate::ToolCall(call) = &event.notification.update
-            && call.tool_call_id.0.starts_with(TURN)
-        {
-            lock(&self.0).halted = false;
-            self.add(&call.tool_call_id.0, TITLE, &event.provider);
-            return true;
-        }
-        lock(&self.0).rows.keys().any(|id| id.starts_with(TURN))
     }
 
     /// Ends every row. A turn has no call of its own in the ledger.
@@ -57,20 +41,12 @@ impl Helpers {
     pub(super) fn agent_gone(&self, hub: &RunHub) {
         let lost = self.close(hub, "failed");
         let mut state = lock(&self.0);
-        state.gone = true;
         state.lost.extend(lost);
         let call = !state.lost.is_empty();
         drop(state);
         if call {
             self.call_attention();
         }
-    }
-
-    /// After a prompt was answered, its end also closed any turn before it.
-    pub(super) fn turn_done(&self) {
-        let mut state = lock(&self.0);
-        state.halted = false;
-        state.open = state.rows.keys().any(|id| id.starts_with(TURN));
     }
 
     /// Working now, or until less than `idle` ago.
@@ -82,9 +58,6 @@ impl Helpers {
                 .is_some_and(|last| now.saturating_duration_since(last) < idle)
     }
 }
-
-/// How the sidebar names a turn the agent took by itself.
-const TITLE: &str = "Continuing after background work";
 
 impl Canceller {
     pub fn unattended(&self) -> bool {
@@ -119,77 +92,17 @@ impl ThreadSession {
         self.helpers.mark_live(view);
     }
 
-    pub(in crate::session) fn own_turn_started(&mut self, id: &str) -> Result<(), SessionError> {
-        self.flush()?;
-        self.helpers.add(id, TITLE, &self.provider.id);
-        lock(&self.helpers.0).open = true;
-        Ok(())
-    }
-
-    pub(in crate::session) fn own_turn_ended(
-        &mut self,
-        id: &str,
-        status: &str,
-    ) -> Result<(), SessionError> {
-        if SubagentStatus::from_acp(status).active() {
-            return Ok(());
-        }
-        self.flush()?;
-        self.helpers.update(id, status);
-        let open = std::mem::take(&mut lock(&self.helpers.0).open);
-        // During a prompt the turn goes on, and the prompt's answer ends it.
-        if !open || self.running.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        self.record(match status {
-            "failed" => ThreadEvent::Error {
-                message: "The agent could not finish its answer to a background command.".into(),
-            },
-            "stopped" => turn_ended("cancelled"),
-            _ => turn_ended("end_turn"),
-        })
-    }
-
-    /// The queue was read. Rows it brought back are ended when their work was stopped or lost.
-    pub(super) async fn settle_helpers(&mut self) {
-        let (halted, gone) = {
-            let mut state = lock(&self.helpers.0);
-            state.unattended = false;
-            (state.halted, std::mem::take(&mut state.gone))
-        };
-        if halted {
-            self.helpers.close(&self.hub, "stopped");
-        }
-        if gone {
-            let lost = self.helpers.close(&self.hub, "failed");
-            lock(&self.helpers.0).lost.extend(lost);
-            // The next message starts the agent again.
-            self.stop_agent().await;
-        }
-    }
-
-    /// Writes what the agent did by itself since its last prompt. Returns a message for the
-    /// thread when its process ended with work left, but never two in a row.
+    /// The stream has ended. Retire the dead connection before the next prompt.
     pub async fn attend(&mut self) -> Result<Option<String>, SessionError> {
-        if !std::mem::take(&mut lock(&self.helpers.0).unattended) {
-            return Ok(None);
-        }
-        let read = self.reclaim_events().await;
-        let (lost, cut) = {
+        let lost = {
             let mut state = lock(&self.helpers.0);
-            let working = state.rows.keys().any(|id| id.starts_with(TURN));
-            let cut = !working && std::mem::take(&mut state.open);
-            state.unattended = false;
-            (std::mem::take(&mut state.lost), cut)
+            if !std::mem::take(&mut state.unattended) {
+                return Ok(None);
+            }
+            std::mem::take(&mut state.lost)
         };
-        if cut {
-            self.flush()?;
-            self.record(turn_ended("cancelled"))?;
-        }
-        self.listen();
-        read?;
-        if let Some(notify) = &self.deps.notify {
-            notify(&self.id());
+        if self.background.is_some() {
+            self.stop_agent().await;
         }
         if lost.is_empty() || self.woken_for_loss()? {
             return Ok(None);
@@ -212,11 +125,5 @@ impl ThreadSession {
                 _ => None,
             })
             .unwrap_or(false))
-    }
-}
-
-fn turn_ended(reason: &str) -> ThreadEvent {
-    ThreadEvent::TurnEnded {
-        stop_reason: reason.into(),
     }
 }

@@ -82,7 +82,7 @@ impl Helpers {
         }
     }
 
-    fn add(&self, id: &str, title: &str, provider: &str) {
+    pub(super) fn add(&self, id: &str, title: &str, provider: &str) {
         // A background command or a turn is reported once it runs.
         let state = if id.starts_with(TASK) || id.starts_with(TURN) {
             WorkerState::Running
@@ -101,7 +101,7 @@ impl Helpers {
         );
     }
 
-    fn update(&self, id: &str, status: &str) -> bool {
+    pub(super) fn update(&self, id: &str, status: &str) -> bool {
         let mut live = lock(&self.0);
         let Some(row) = live.rows.get_mut(id) else {
             return false;
@@ -147,11 +147,6 @@ impl Helpers {
         self.close(hub, "stopped");
         let mut state = lock(&self.0);
         state.halted = true;
-        let open = state.open;
-        drop(state);
-        if open {
-            self.call_attention();
-        }
     }
 }
 
@@ -194,53 +189,8 @@ impl Canceller {
     }
 }
 
-type Events = mpsc::UnboundedReceiver<AgentEvent>;
-pub(super) struct Background {
-    resume: oneshot::Sender<()>,
-    task: tokio::task::JoinHandle<(Events, Vec<AgentEvent>)>,
-}
-
-impl Background {
-    // Listen until the next prompt takes the stream back. Leave provider events in order.
-    // They wait for the next turn, unless the agent started one itself.
-    fn watch(mut events: Events, helpers: Helpers, hub: RunHub, cwd: PathBuf) -> Self {
-        let (resume, mut signal) = oneshot::channel();
-        let task = tokio::spawn(async move {
-            let mut pending = Vec::new();
-            loop {
-                let event = tokio::select! {
-                    biased;
-                    _ = &mut signal => break,
-                    next = events.recv() => match next {
-                        Some(event) => event,
-                        None => {
-                            helpers.agent_gone(&hub);
-                            break;
-                        }
-                    }
-                };
-                if let Some(update) = helpers.late_update(&event.notification.update, &cwd) {
-                    hub.record(update);
-                } else {
-                    let own_turn = helpers.notes_turn(&event);
-                    pending.push(event);
-                    if own_turn {
-                        helpers.call_attention();
-                    }
-                }
-            }
-            (events, pending)
-        });
-        Self { resume, task }
-    }
-
-    async fn finish(self) -> Result<(Events, Vec<AgentEvent>), SessionError> {
-        let _ = self.resume.send(());
-        self.task
-            .await
-            .map_err(|error| SessionError::Gate(format!("Cannot recover provider events: {error}")))
-    }
-}
+mod background;
+pub(super) use background::Background;
 
 impl ThreadSession {
     pub fn canceller(&self) -> Canceller {
@@ -249,41 +199,6 @@ impl ThreadSession {
             helpers: self.helpers.clone(),
             hub: self.hub.clone(),
         }
-    }
-
-    pub(super) fn watch_helpers(&mut self) {
-        self.helpers.turn_done();
-        self.listen();
-    }
-
-    fn listen(&mut self) {
-        if let Some(events) = self.events.take() {
-            self.background = Some(Background::watch(
-                events,
-                self.helpers.clone(),
-                self.hub.clone(),
-                self.cwd.clone(),
-            ));
-        }
-    }
-
-    pub(super) async fn reclaim_events(&mut self) -> Result<(), SessionError> {
-        if let Some(background) = self.background.take() {
-            let (events, pending) = background.finish().await?;
-            self.events = Some(events);
-            for event in pending {
-                self.take(event)?;
-            }
-            self.settle_helpers().await;
-        }
-        Ok(())
-    }
-
-    pub(super) async fn stop_background(&mut self) {
-        if let Some(background) = self.background.take() {
-            let _ = background.finish().await;
-        }
-        self.helpers.stop(&self.hub);
     }
 }
 

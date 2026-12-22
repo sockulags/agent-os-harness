@@ -274,6 +274,10 @@ waits in its original thread. A clock marks the queue. Harness sends it when
 the checkout and a slot are free. Use **Edit** or **Remove** to take it back.
 After restarting Harness, review waiting messages before sending them.
 
+An agent can go on after it has answered, for example when a command it left
+running finishes. Its steps and its new answer appear in the thread as they
+happen, before anything you write next.
+
 ## Finding recent threads
 
 Within each sidebar section, pinned threads come first. The rest follow your

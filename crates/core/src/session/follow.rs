@@ -303,6 +303,8 @@ impl ThreadSession {
         // Old ledgers may contain raw console output. Diagnostics now require
         // the user's explicit selection in Preview and travel with the message.
         let mut prompt = first_prompt;
+        // What the agent wrote since its last turn belongs before this message.
+        let reclaimed = self.reclaim_events().await;
         if let Some(message) = message {
             lock(&self.thread).append(ThreadEvent::UserMessage {
                 text: message.to_owned(),
@@ -312,6 +314,7 @@ impl ThreadSession {
         if let Some(notify) = &self.deps.notify {
             notify(&self.id());
         }
+        reclaimed?;
         if let Err(reason) = self.hub.lucas_wrote() {
             // Keep the unsent first prompt and restore the context needed by Try again.
             self.preferences_sent = None;
@@ -465,7 +468,7 @@ impl ThreadSession {
         }
         let outcome = self.prepare_and_turn(messages, attachments).await;
         if outcome.is_ok() {
-            self.watch_helpers();
+            self.watch_background();
         } else {
             self.helpers.stop(&self.hub);
         }

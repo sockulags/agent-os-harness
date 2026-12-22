@@ -65,7 +65,7 @@ async fn late_helper_updates_change_the_sidebar_without_another_prompt() {
             stop_reason: "end_turn".into(),
         })
         .unwrap();
-    session.watch_helpers();
+    session.watch_background();
     assert_eq!(live.active_helpers().len(), 2);
     assert!(!session.view().unwrap().turn_running);
     let status = || {
@@ -83,7 +83,6 @@ async fn late_helper_updates_change_the_sidebar_without_another_prompt() {
     use harness_contracts::ThreadStatus::{Running, Stuck};
     assert_eq!(status(), Running);
     changed.notified().await;
-    sender.send(finish("unrelated", "completed")).unwrap();
     for (id, completion, expected) in [("a", "completed", Running), ("b", "failed", Stuck)] {
         sender.send(finish(id, completion)).unwrap();
         tokio::time::timeout(Duration::from_secs(3), changed.notified())
@@ -94,6 +93,7 @@ async fn late_helper_updates_change_the_sidebar_without_another_prompt() {
     let helpers = session.view().unwrap().subagents;
     assert_eq!(helpers[0].status, SubagentStatus::Completed);
     assert_eq!(helpers[1].status, SubagentStatus::Failed);
+    sender.send(finish("unrelated", "completed")).unwrap();
     session.reclaim_events().await.unwrap();
     assert!(session.events.is_some());
     assert!(
@@ -109,7 +109,7 @@ async fn a_new_turn_can_take_back_the_stream_and_cancellation_releases_the_threa
     let (sender, events) = mpsc::unbounded_channel();
     session.events = Some(events);
     start(&mut session, "a", "Agent");
-    session.watch_helpers();
+    session.watch_background();
     session.reclaim_events().await.unwrap();
     let live = session.canceller();
     assert!(live.has_helpers());
@@ -118,7 +118,7 @@ async fn a_new_turn_can_take_back_the_stream_and_cancellation_releases_the_threa
     session.take(event).unwrap();
     assert!(!live.has_helpers());
     start(&mut session, "b", "Task");
-    session.watch_helpers();
+    session.watch_background();
     live.cancel();
     assert!(!live.has_helpers());
     assert_eq!(
@@ -149,3 +149,103 @@ async fn old_unfinished_calls_do_not_reappear_as_live_after_a_restart() {
 }
 
 mod background;
+
+fn says(text: &str) -> AgentEvent {
+    event(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}))
+}
+
+fn result() -> AgentEvent {
+    event(json!({"sessionUpdate":"usage_update","used":10,"size":1000,
+        "cost":{"amount":0.1,"currency":"USD"}}))
+}
+
+/// The thread's messages and turn ends, in the order the ledger has them.
+fn told(session: &ThreadSession) -> Vec<String> {
+    let entries = session.deps.store().entries(&session.id()).unwrap();
+    entries
+        .into_iter()
+        .filter_map(|entry| match entry.event {
+            ThreadEvent::UserMessage { text, .. } => Some(format!("user: {text}")),
+            ThreadEvent::AgentMessage { text } => Some(format!("agent: {text}")),
+            ThreadEvent::TurnEnded { .. } => Some("end".into()),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn until(session: &ThreadSession, expected: &[&str]) {
+    let waited = tokio::time::timeout(Duration::from_secs(3), async {
+        while told(session) != expected {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    if waited.await.is_err() {
+        assert_eq!(told(session), expected);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_that_wakes_between_turns_is_shown_without_another_message() {
+    let (_home, mut session, _) = fixture().await;
+    let (sender, events) = mpsc::unbounded_channel();
+    session.events = Some(events);
+    session.watch_background();
+    sender.send(says("The tests ")).unwrap();
+    sender.send(says("passed.")).unwrap();
+    sender.send(result()).unwrap();
+    until(&session, &["agent: The tests passed.", "end"]).await;
+    // The next wake-up is its own turn, also when the context did not move.
+    sender.send(says("Lint too.")).unwrap();
+    sender.send(result()).unwrap();
+    until(
+        &session,
+        &["agent: The tests passed.", "end", "agent: Lint too.", "end"],
+    )
+    .await;
+    session.close().await;
+}
+
+#[tokio::test]
+async fn words_between_turns_stay_before_the_next_message() {
+    let (_home, mut session, _) = fixture().await;
+    let (sender, events) = mpsc::unbounded_channel();
+    session.events = Some(events);
+    session.watch_background();
+    sender.send(says("Shall I open a PR?")).unwrap();
+    // The fixture has no agent to start, so the turn fails after the message is saved.
+    assert!(session.send("merge this").await.is_err());
+    assert_eq!(
+        told(&session),
+        ["agent: Shall I open a PR?", "user: merge this"]
+    );
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_result_separates_two_answers_in_one_stream() {
+    let (_home, mut session, _) = fixture().await;
+    for update in [says("Done."), result(), says("Merging now.")] {
+        session.take(update).unwrap();
+    }
+    session.flush().unwrap();
+    assert_eq!(told(&session), ["agent: Done.", "agent: Merging now."]);
+    assert_eq!(session.view().unwrap().items.len(), 2);
+    session.close().await;
+}
+
+#[tokio::test]
+async fn a_command_started_between_turns_keeps_the_agent_alive() {
+    let (_home, mut session, changed) = fixture().await;
+    let (sender, events) = mpsc::unbounded_channel();
+    session.events = Some(events);
+    session.watch_background();
+    let call = json!({"sessionUpdate":"tool_call","toolCallId":"t","title":"cargo test",
+        "status":"in_progress"});
+    sender.send(event(call)).unwrap();
+    changed.notified().await;
+    assert!(session.background.as_ref().unwrap().working());
+    sender.send(finish("t", "completed")).unwrap();
+    changed.notified().await;
+    assert!(!session.background.as_ref().unwrap().working());
+    session.close().await;
+}

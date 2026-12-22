@@ -1,71 +1,135 @@
 use super::*;
 use harness_acp::tasks::{TASK, TURN};
 
-impl ThreadSession {
-    pub(super) fn flush(&mut self) -> Result<(), SessionError> {
+/// Text chunks of one kind, joined until something else arrives.
+struct Pending {
+    thought: bool,
+    text: String,
+}
+
+/// What the main agent is writing, on its way into the ledger.
+#[derive(Default)]
+pub(super) struct Stream {
+    pending: Option<Pending>,
+    /// Spec 69: `pending` as the view sees it, and when it was last sent out.
+    pub(super) words: LiveSlot,
+    words_sent: Option<Instant>,
+    /// Spec 71: the context use last written to the ledger.
+    pub(super) context_sent: Option<(u64, u64)>,
+}
+
+/// Where the stream is written. A turn and the watch between turns use the same one.
+pub(super) struct Sink<'a> {
+    pub(super) deps: &'a SessionDeps,
+    pub(super) thread: &'a Mutex<Thread>,
+    pub(super) hub: &'a RunHub,
+    pub(super) helpers: &'a Helpers,
+    pub(super) provider: &'a str,
+    pub(super) cwd: &'a Path,
+}
+
+impl Sink<'_> {
+    fn id(&self) -> String {
+        lock(self.thread).meta().id.clone()
+    }
+
+    pub(super) fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
+        self.helpers.observe(&event, self.provider);
+        self.hub.observe_delivery(&event);
+        lock(self.thread).append(event)?;
+        if let Some(notify) = &self.deps.notify {
+            notify(&self.id());
+        }
+        Ok(())
+    }
+}
+
+/// The agent closed a turn: only its result carries the cost so far.
+pub(super) fn ends_turn(update: &acp::SessionUpdate) -> bool {
+    matches!(update, acp::SessionUpdate::UsageUpdate(usage) if usage.cost.is_some())
+}
+
+impl Stream {
+    /// A stream for the time between turns, shown in the same place.
+    pub(super) fn between_turns(&self) -> Self {
+        Self {
+            words: Arc::clone(&self.words),
+            context_sent: self.context_sent,
+            ..Self::default()
+        }
+    }
+
+    /// The agent has written words that are not a thought.
+    pub(super) fn answering(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|pending| !pending.thought)
+    }
+
+    pub(super) fn flush(&mut self, sink: &Sink) -> Result<(), SessionError> {
         // Cleared before the ledger grows, so the refreshed view never shows the words twice.
         *lock_words(&self.words) = None;
         self.words_sent = None;
         if let Some(pending) = self.pending.take() {
             if pending.thought {
-                return self.record(ThreadEvent::AgentThought { text: pending.text });
+                return sink.record(ThreadEvent::AgentThought { text: pending.text });
             }
-            let groups = crate::media::find(&pending.text, &self.cwd, &self.deps.settings.media);
-            self.record(ThreadEvent::AgentMessage { text: pending.text })?;
+            let groups = crate::media::find(&pending.text, sink.cwd, &sink.deps.settings.media);
+            sink.record(ThreadEvent::AgentMessage { text: pending.text })?;
             if !groups.is_empty() {
-                self.record(ThreadEvent::Media { groups })?;
+                sink.record(ThreadEvent::Media { groups })?;
             }
         }
         Ok(())
     }
 
     /// Spec 68: an image block the agent sent is saved and shown under its message.
-    fn agent_image(&mut self, image: &acp::ImageContent) -> Result<(), SessionError> {
-        self.flush()?;
+    fn agent_image(&mut self, sink: &Sink, image: &acp::ImageContent) -> Result<(), SessionError> {
+        self.flush(sink)?;
         let saved = STANDARD
             .decode(&image.data)
             .map_err(|error| error.to_string())
             .and_then(|bytes| {
                 let name = format!("image.{}", crate::media::extension_for(&image.mime_type));
                 crate::media::save(
-                    &self.deps.home,
+                    &sink.deps.home,
                     &name,
                     &bytes,
-                    self.deps.settings.media.attachment_max_mb,
+                    sink.deps.settings.media.attachment_max_mb,
                 )
                 .map_err(|error| error.to_string())
             });
         match saved {
-            Ok(file) => self.record(ThreadEvent::Media {
+            Ok(file) => sink.record(ThreadEvent::Media {
                 groups: vec![MediaGroup {
                     folder: None,
                     files: vec![file],
                     total: 1,
                 }],
             }),
-            Err(message) => self.record(ThreadEvent::Error {
+            Err(message) => sink.record(ThreadEvent::Error {
                 message: format!("the agent's image could not be shown: {message}"),
             }),
         }
     }
 
-    fn chunk(&mut self, thought: bool, text: &str) -> Result<(), SessionError> {
+    fn chunk(&mut self, sink: &Sink, thought: bool, text: &str) -> Result<(), SessionError> {
         match &mut self.pending {
             Some(pending) if pending.thought == thought => pending.text.push_str(text),
             _ => {
-                self.flush()?;
+                self.flush(sink)?;
                 self.pending = Some(Pending {
                     thought,
                     text: text.to_owned(),
                 });
             }
         }
-        self.share_words();
+        self.share_words(sink);
         Ok(())
     }
 
     /// Spec 69: the words so far go to the view, at most every `threads.liveRefreshMs`.
-    fn share_words(&mut self) {
+    fn share_words(&mut self, sink: &Sink) {
         let Some(pending) = &self.pending else {
             return;
         };
@@ -74,43 +138,40 @@ impl ThreadSession {
             text: pending.text.clone(),
         };
         *lock_words(&self.words) = Some(words.clone());
-        let every = Duration::from_millis(self.deps.settings.threads.live_refresh_ms);
+        let every = Duration::from_millis(sink.deps.settings.threads.live_refresh_ms);
         let due = self.words_sent.is_none_or(|sent| sent.elapsed() >= every);
-        if let (true, Some(live)) = (due, &self.deps.live) {
+        if let (true, Some(live)) = (due, &sink.deps.live) {
             self.words_sent = Some(Instant::now());
-            live(&self.id(), &words);
+            live(&sink.id(), &words);
         }
     }
 
     /// One streamed update into the ledger. A plan is also the task list the gate waits for.
-    pub(super) fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
-        let entry = match event.notification.update {
-            acp::SessionUpdate::CurrentModeUpdate(update)
-                if harness_acp::is_antigravity(&self.provider)
-                    && !self.matches_mode(&update.current_mode_id.0) =>
-            {
-                return Err(SessionError::Gate(
-                    "Gemini left the verified permission mode.".into(),
-                ));
-            }
-            acp::SessionUpdate::ConfigOptionUpdate(update)
-                if lock(&self.thread).meta().session_id.as_deref()
-                    == Some(event.notification.session_id.0.as_ref()) =>
-            {
-                self.observe_model(&update.config_options);
-                return Ok(());
-            }
+    pub(super) fn take(
+        &mut self,
+        sink: &Sink,
+        update: acp::SessionUpdate,
+    ) -> Result<(), SessionError> {
+        let ended = ends_turn(&update);
+        let entry = match update {
             acp::SessionUpdate::AgentMessageChunk(chunk) => {
                 if let acp::ContentBlock::Image(image) = &chunk.content {
-                    return self.agent_image(image);
+                    return self.agent_image(sink, image);
                 }
-                return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(false, text));
+                return text_of(&chunk.content)
+                    .map_or(Ok(()), |text| self.chunk(sink, false, text));
             }
             acp::SessionUpdate::AgentThoughtChunk(chunk) => {
-                return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(true, text));
+                return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(sink, true, text));
             }
             acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TURN) => {
-                return self.own_turn_started(&call.tool_call_id.0);
+                self.flush(sink)?;
+                sink.helpers.add(
+                    &call.tool_call_id.0,
+                    "Continuing after background work",
+                    sink.provider,
+                );
+                return Ok(());
             }
             // The call that started the command is in the thread already.
             acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TASK) => {
@@ -123,19 +184,21 @@ impl ThreadSession {
                 if update.tool_call_id.0.starts_with(TURN) =>
             {
                 let status = helpers::call_status(&update).unwrap_or_default();
-                return self.own_turn_ended(&update.tool_call_id.0, &status);
+                self.flush(sink)?;
+                sink.helpers.update(&update.tool_call_id.0, &status);
+                return Ok(());
             }
             acp::SessionUpdate::ToolCall(call) => {
                 if starts_subagent(&call) {
-                    self.flush()?;
-                    self.record(ThreadEvent::Subagent {
+                    self.flush(sink)?;
+                    sink.record(ThreadEvent::Subagent {
                         id: call.tool_call_id.0.to_string(),
                         title: call.title.clone(),
                     })?;
                 }
                 ThreadEvent::ToolCall {
                     id: call.tool_call_id.0.to_string(),
-                    diffs: crate::media::diffs_of(&call.content, Some(&self.cwd)),
+                    diffs: crate::media::diffs_of(&call.content, Some(sink.cwd)),
                     title: call.title,
                     kind: plain(&call.kind),
                     status: plain(&call.status),
@@ -148,13 +211,13 @@ impl ThreadSession {
                     .fields
                     .content
                     .as_deref()
-                    .map(|content| crate::media::diffs_of(content, Some(&self.cwd)))
+                    .map(|content| crate::media::diffs_of(content, Some(sink.cwd)))
                     .unwrap_or_default(),
                 title: update.fields.title,
             },
             acp::SessionUpdate::Plan(plan) => ThreadEvent::Plan {
                 plan_revision: Some(
-                    self.hub
+                    sink.hub
                         .plan_progress(plan.entries.iter().map(|entry| plain(&entry.status))),
                 ),
                 statuses: plan
@@ -174,7 +237,7 @@ impl ThreadSession {
                     size != usage.size || used.abs_diff(usage.used) * 100 >= usage.size.max(1)
                 });
                 if !moved {
-                    return Ok(());
+                    return if ended { self.flush(sink) } else { Ok(()) };
                 }
                 self.context_sent = Some((usage.used, usage.size));
                 ThreadEvent::Context {
@@ -187,13 +250,61 @@ impl ThreadSession {
         // Context, plan and tool progress describe ongoing work. They may arrive
         // between two tokens of the same word. Only a new call starts a new item.
         if matches!(entry, ThreadEvent::ToolCall { .. }) {
-            self.flush()?;
+            self.flush(sink)?;
         }
-        self.record(entry)
+        sink.record(entry)?;
+        // The next words belong to another turn. Flushed after the usage, since the view
+        // joins an answer that a progress update split.
+        if ended { self.flush(sink) } else { Ok(()) }
     }
 }
 
 impl ThreadSession {
+    pub(super) fn sink(&self) -> Sink<'_> {
+        Sink {
+            deps: &self.deps,
+            thread: &self.thread,
+            hub: &self.hub,
+            helpers: &self.helpers,
+            provider: &self.provider.id,
+            cwd: &self.cwd,
+        }
+    }
+
+    pub(super) fn flush(&mut self) -> Result<(), SessionError> {
+        let mut stream = std::mem::take(&mut self.stream);
+        let result = stream.flush(&self.sink());
+        self.stream = stream;
+        result
+    }
+
+    /// One streamed update, during a turn or taken back from the time before it.
+    pub(super) fn take(&mut self, event: AgentEvent) -> Result<(), SessionError> {
+        match event.notification.update {
+            acp::SessionUpdate::CurrentModeUpdate(update)
+                if harness_acp::is_antigravity(&self.provider)
+                    && !self.matches_mode(&update.current_mode_id.0) =>
+            {
+                Err(SessionError::Gate(
+                    "Gemini left the verified permission mode.".into(),
+                ))
+            }
+            acp::SessionUpdate::ConfigOptionUpdate(update)
+                if lock(&self.thread).meta().session_id.as_deref()
+                    == Some(event.notification.session_id.0.as_ref()) =>
+            {
+                self.observe_model(&update.config_options);
+                Ok(())
+            }
+            update => {
+                let mut stream = std::mem::take(&mut self.stream);
+                let result = stream.take(&self.sink(), update);
+                self.stream = stream;
+                result
+            }
+        }
+    }
+
     // A resumed agent may publish config changes before the first prompt,
     // or between turns. Use the last announced value after setup.
     pub(super) async fn check_ready_events(&mut self) -> Result<(), SessionError> {
