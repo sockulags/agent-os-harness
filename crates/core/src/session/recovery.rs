@@ -63,6 +63,7 @@ impl ThreadSession {
             meta.session_id = None;
             meta.model = model;
             meta.confirmed_model_name = None;
+            meta.level_fallback = None;
             meta.thought_level = None;
         })?;
         let intro = format!("You take over this thread as its main agent from {from}.");

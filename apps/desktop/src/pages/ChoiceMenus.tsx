@@ -1,5 +1,6 @@
 import { liveModels } from "../threadSelection";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
+import { rememberLevel } from "./lastLevels";
 import { Reasoning } from "./Reasoning";
 import { Fragment, memo } from "react";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -74,7 +75,11 @@ export const ChoiceMenus = memo(function ChoiceMenus({
             })}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Reasoning choice={choice} level={meta.thoughtLevel} />
+      <Reasoning choice={choice} level={meta.thoughtLevel} fallback={meta.levelFallback} label="Reasoning, from the next reply"
+        onPick={(thoughtLevel) => {
+          rememberLevel(meta.provider, thoughtLevel);
+          onChoice({ ...current, thoughtLevel });
+        }} />
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}

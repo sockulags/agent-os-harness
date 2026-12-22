@@ -428,14 +428,7 @@ mod tests {
             provider: "fake".into(),
             project: None,
             created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            confirmed_model_name: None,
-            done_through: None,
-            pinned: false,
-            archived: false,
+            ..ThreadMeta::default()
         }
     }
 

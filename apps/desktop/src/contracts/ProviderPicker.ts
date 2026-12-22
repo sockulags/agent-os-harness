@@ -9,6 +9,6 @@ export type ProviderPicker = {
  */
 models: Array<string>, 
 /**
- * The provider's own thought level for every thread and worker on it.
+ * The thought level for a thread that has not picked one.
  */
 reasoning: string | null, };
