@@ -36,6 +36,7 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   useEffect(() => {
     if (visible || !view?.turnRunning) void refresh();
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not an element: the newest value is the one to pass
       ++request.current;
     };
   }, [refresh, visible, view?.turnRunning]);

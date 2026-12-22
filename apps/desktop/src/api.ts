@@ -10,6 +10,9 @@ import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import type { AppHealth } from "./contracts/AppHealth";
+import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
+import type { StorageUse } from "./contracts/StorageUse";
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
@@ -66,6 +69,17 @@ export interface Api {
   markThread(id: string, done: boolean, activity: string): Promise<void>;
   pinThread(id: string, pinned: boolean): Promise<void>;
   archiveThread(id: string): Promise<void>;
+  restoreThread?(id: string): Promise<void>;
+  deleteThread?(id: string): Promise<void>;
+  storage?(): Promise<StorageUse>;
+  removeUnusedAdapters?(): Promise<void>;
+  appHealth?(): Promise<AppHealth>;
+  openLogs?(): Promise<void>;
+  reportUiError?(message: string): Promise<void>;
+  /** Whether the project names MCP servers the user has not approved. */
+  projectServersWait?(id: string): Promise<boolean>;
+  /** Lets the project's agents start exactly these MCP servers. */
+  approveProjectServers?(id: string, servers: ExtraMcpServer[]): Promise<void>;
   /** Stops a thread's turn, its workers and its agent. */
   stopThread(id: string): Promise<void>;
   pauseThread?(id: string): Promise<void>;
@@ -205,6 +219,15 @@ export const tauriApi: Api = {
   markThread: (id, done, activity) => call<void>("mark_thread", { id, done, activity }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
   archiveThread: (id) => call<void>("archive_thread", { id }),
+  restoreThread: (id) => call<void>("restore_thread", { id }),
+  deleteThread: (id) => call<void>("delete_thread", { id }),
+  storage: () => call<StorageUse>("storage"),
+  removeUnusedAdapters: () => call<void>("remove_unused_adapters"),
+  appHealth: () => call<AppHealth>("app_health"),
+  openLogs: () => call<void>("open_logs"),
+  reportUiError: (message) => call<void>("report_ui_error", { message }),
+  projectServersWait: (id) => call<boolean>("project_servers_wait", { id }),
+  approveProjectServers: (id, servers) => call<void>("approve_project_servers", { id, servers }),
   stopThread: (id) => call<void>("stop_thread", { id }),
   pauseThread: (id) => call<void>("pause_thread", { id }),
   resumeThread: (id, guidance, releaseReserve, excluded) => call<void>("resume_thread", { id, guidance, releaseReserve, excluded }),

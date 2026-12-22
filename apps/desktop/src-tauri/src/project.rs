@@ -164,6 +164,18 @@ fn read_context(
     })
 }
 
+/// Whether the project names MCP servers the user has not approved, for a mark before they look.
+#[tauri::command(async)]
+pub fn project_servers_wait(threads: State<'_, Arc<Threads>>, id: String) -> Result<bool, String> {
+    let deps = threads.deps();
+    let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
+    let Some(project) = meta.project else {
+        return Ok(false);
+    };
+    settings::pending_servers(&deps.settings, Path::new(&project))
+        .map(|servers| !servers.is_empty())
+}
+
 /// The user read these servers and lets this project's agents start them.
 #[tauri::command]
 pub async fn approve_project_servers(

@@ -8,7 +8,9 @@ use serde_json::Value;
 
 use crate::paths;
 
+mod last_good;
 mod limits;
+pub use last_good::{keep, load_for_start};
 mod reload;
 pub use limits::{approve_servers, pending_servers};
 pub use reload::SettingsReader;

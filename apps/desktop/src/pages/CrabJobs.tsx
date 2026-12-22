@@ -56,6 +56,7 @@ export function CrabJobs({ load, cancel }: Props) {
 
   useEffect(() => {
     void update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not an element: the newest value is the one to pass
     return () => { request.current++; };
   }, [update]);
 

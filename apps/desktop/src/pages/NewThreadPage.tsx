@@ -37,6 +37,8 @@ interface Props {
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
   prepareCheckout?(project: string | null): Promise<void>;
+  /** Why the providers could not be read; an empty list alone means there are none. */
+  choicesError?: string | null;
   defaultTrust: Trust;
   onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[]): void;
   saveAttachment(file: File): Promise<MediaFile>;
@@ -72,7 +74,7 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -168,7 +170,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
-      <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
+      <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
         value={project}
@@ -192,7 +194,8 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         }}
       >
         {current?.error && <ErrorText>{current.error}</ErrorText>}
-        {!current?.error && offered.length === 0 && (
+        {!current?.error && offered.length === 0 && choicesError && <ErrorText>Could not load the providers: {choicesError}</ErrorText>}
+        {!current?.error && offered.length === 0 && !choicesError && (
           <p className="text-sm text-muted-foreground">
             No providers yet.{" "}
             <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>

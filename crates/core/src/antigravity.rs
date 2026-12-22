@@ -6,9 +6,9 @@ use harness_acp::{is_antigravity, schema as acp};
 use harness_contracts::ProviderDefinition;
 use tokio::process::Command;
 
-pub const LOGIN_HINT: &str = "Sign in with Antigravity CLI using agy login (1.5.28+) or start agy interactively, then run Probe Gemini.";
+pub const LOGIN_HINT: &str = "Sign in with Antigravity CLI using agy login (1.5.28+) or start agy interactively, then choose Test Gemini.";
 pub const INSTALL_HINT: &str = "Install Antigravity CLI 1.5.26 or newer, check agy --version and agy acp --help and restart Harness. On Windows check %LOCALAPPDATA%\\agy\\bin on PATH.";
-const UPDATE: &str = "Gemini needs HTTP MCP to use Harness tools. Update Antigravity CLI to 1.5.26 or newer, then run Probe Gemini.";
+const UPDATE: &str = "Gemini needs HTTP MCP to use Harness tools. Update Antigravity CLI to 1.5.26 or newer, then choose Test Gemini.";
 
 fn version(text: &str) -> Option<(u32, u32, u32)> {
     let mut parts = text.trim().trim_start_matches('v').split(['.', '-', '+']);
@@ -32,7 +32,7 @@ pub(crate) fn compatible(
         .any(|arg| arg.split('=').next() == Some("--dangerously-skip-permissions"))
     {
         return Err(
-            "Remove --dangerously-skip-permissions from the Gemini provider and run Probe again."
+            "Remove --dangerously-skip-permissions from the Gemini provider and test the connection again."
                 .into(),
         );
     }
@@ -113,7 +113,7 @@ pub(crate) fn mode(
     {
         return Ok(());
     }
-    Err("Gemini lacks a verified permission mode. Run Probe Gemini before continuing. No prompt sent.".into())
+    Err("Gemini lacks a verified permission mode. Choose Test Gemini before continuing. No prompt sent.".into())
 }
 
 // The CLI owns credentials and the browser. Never collect its output, tokens or login URLs.
@@ -175,7 +175,7 @@ pub async fn account(def: &ProviderDefinition, sign_in: bool) -> Result<String, 
     }
     if cli(def, &["login", "--status"], 10).await? {
         Ok(
-            "Antigravity CLI is signed in. Run Probe Gemini to check access and permissions."
+            "Antigravity CLI is signed in. Choose Test Gemini to check access and permissions."
                 .into(),
         )
     } else {

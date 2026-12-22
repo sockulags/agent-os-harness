@@ -78,7 +78,7 @@ pub(crate) fn owner(window: &tauri::WebviewWindow, id: &str) -> Result<Option<St
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn render_source(
     window: tauri::WebviewWindow,
     thread: String,

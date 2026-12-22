@@ -1,10 +1,10 @@
-import { IconBooks, IconShieldCheck, IconCpu, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconBooks, IconShieldCheck, IconCpu, IconDatabase, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "permissions" | "skills" | "providers" | "preferences" | "resources" | "settings";
+export type SettingsSection = "permissions" | "skills" | "providers" | "preferences" | "resources" | "storage" | "settings";
 
 const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
@@ -12,7 +12,8 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "permissions", label: "Permissions", icon: <IconShieldCheck /> },
   { id: "preferences", label: "Preferences", icon: <IconMessageCircleUser /> },
   { id: "resources", label: "Resources", icon: <IconCpu /> },
-  { id: "settings", label: "Settings", icon: <IconSettings /> },
+  { id: "storage", label: "Storage", icon: <IconDatabase /> },
+  { id: "settings", label: "General", icon: <IconSettings /> },
 ];
 
 interface Props {

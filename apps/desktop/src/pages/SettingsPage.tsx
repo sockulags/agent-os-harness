@@ -29,7 +29,8 @@ const ELSEWHERE = ["pickers.", "agentOs."];
 
 function label(key: string): string {
   if (key === "agentOs") return "Agent OS source";
-  return key.split(".").slice(1).map(settingWords).join(" · ");
+  const parts = key.split(".");
+  return (parts.length > 1 ? parts.slice(1) : parts).map(settingWords).join(" · ");
 }
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -153,7 +154,7 @@ export function SettingsPage({ permissions, version, update, updateCheck, update
   const shownValues = page.values.filter((setting) => !setting.locked && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
   const sections = [...new Set(shownValues.map((setting) => setting.key.split(".")[0] ?? ""))];
   return (
-    <Page title="Settings">
+    <Page title="General">
       <section aria-label="Harness updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">

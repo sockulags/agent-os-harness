@@ -29,14 +29,15 @@ export function GitView(props: GitViewProps) {
 function ThreadGit(props: GitViewProps) {
   const { api, view } = props;
   const { id } = view.meta;
-  const [open, setOpen] = useState(() => Boolean(props.standalone) || read("harness.activeGit") === id);
+  const standalone = Boolean(props.standalone);
+  const [open, setOpen] = useState(() => standalone || read("harness.activeGit") === id);
   const mountDialog = useDialogMount(open);
   const positionKey = "harness.git." + id;
   useEffect(() => {
-    if (props.standalone) return;
+    if (standalone) return;
     if (open) write("harness.activeGit", id);
     else if (read("harness.activeGit") === id) write("harness.activeGit", "");
-  }, [id, open]);
+  }, [id, open, standalone]);
   const [data, setData] = useState<ProjectGit>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,6 +71,7 @@ function ThreadGit(props: GitViewProps) {
     return () => {
       current = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a saved issue is restored once per load, not when the issue changes
   }, [open, refresh, api, id]);
 
   function clearSearch() {

@@ -8,9 +8,12 @@ pub fn install(app: &tauri::App, settings: Settings) {
             threads.watch_idle();
             threads.watch_checkout();
             threads.watch_clock(app.handle().clone());
-            app.manage(threads);
+            app.manage(threads.clone());
+            tauri::async_runtime::spawn_blocking(move || lifecycle::sweep_copies(&threads));
         }
-        Err(error) => eprintln!("threads are unavailable: {error}"),
+        Err(error) => app
+            .state::<crate::health::Health>()
+            .report(format!("Threads are unavailable: {error}")),
     }
 }
 

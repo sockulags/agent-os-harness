@@ -67,7 +67,7 @@ export function PermissionsPage({ rows, error, onChange }: Props) {
     <Page title="Permissions" description="Choose how Auto handles shell commands across projects. Changes save immediately and apply from the next turn.">
       <p className="text-sm text-muted-foreground">
         <strong className="font-medium text-foreground">Deny</strong> always blocks a matching command.
-        {" "}<strong className="font-medium text-foreground">Ask me</strong> asks for everything else.
+        {" "}<strong className="font-medium text-foreground">Ask me</strong> asks before every command, change and outside tool.
         {" "}<strong className="font-medium text-foreground">Full</strong> skips confirmations.
       </p>
       {error && <ErrorText>{error}</ErrorText>}

@@ -71,7 +71,10 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
     watch(id);
   }
 
+  // `watch` compares ids itself and must see the view of the render that selected the thread.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   useLayoutEffect(() => () => watch(null), [api]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   useLayoutEffect(() => { watch(openId); }, [api, openId, page]);
 
   return { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload };

@@ -12,6 +12,7 @@ function context(provider: string | null = null): ProjectContext {
     allowedProviders: ["claude", "codex"],
     availableProviders: ["codex"],
     canOverride: true,
+    pendingServers: [],
     routes: [{
       role: "builder",
       assignment: { role: "builder", provider: "codex", model: null, thoughtLevel: null },

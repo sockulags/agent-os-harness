@@ -104,9 +104,7 @@ pub(super) fn describe(name: &str, words: &[String]) -> Vec<String> {
             let writes = words.iter().any(|word| {
                 word.starts_with("--post-")
                     || word.starts_with("--body-")
-                    || word
-                        .strip_prefix("--method=")
-                        .is_some_and(|method| write_method(method))
+                    || word.strip_prefix("--method=").is_some_and(write_method)
             }) || pair(words, "--method").is_some_and(write_method);
             api_write("curl", writes)
         }

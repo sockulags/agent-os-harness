@@ -23,7 +23,7 @@ pub fn main_agent_choices(
                 )),
                 Some(report) if harness_acp::is_antigravity(provider)
                     && !crate::antigravity::work_verified(provider, report) =>
-                    Some("Run Probe Gemini to verify file and command permissions for the current CLI.".into()),
+                    Some("Choose Test Gemini to verify file and command permissions for the current CLI.".into()),
                 Some(report) if report.gate_mode.is_none() => Some(
                     "the probe found no mode in which Harness sees its writes before they happen"
                         .to_owned(),

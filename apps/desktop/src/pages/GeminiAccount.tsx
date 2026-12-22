@@ -31,7 +31,7 @@ export function GeminiAccount({ run, disabled, agent }: { run: GeminiLogin; disa
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Needs agy 1.5.28 or newer. Checking sign-in uses no model quota; a probe does.
+        Needs agy 1.5.28 or newer. Checking sign-in uses no model quota; a connection test does.
       </p>
       <p role="status" className="text-xs empty:hidden">{message}</p>
     </div>

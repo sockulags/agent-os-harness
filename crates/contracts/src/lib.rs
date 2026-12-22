@@ -529,6 +529,14 @@ pub struct UpdateSettings {
     #[serde(default = "default_check_delay_seconds")]
     #[ts(type = "number")]
     pub check_delay_seconds: u64,
+    /// Hours between later checks while the app stays open. 0 checks once.
+    #[serde(default = "default_check_every_hours")]
+    #[ts(type = "number")]
+    pub check_every_hours: u64,
+}
+
+fn default_check_every_hours() -> u64 {
+    6
 }
 
 fn default_check_delay_seconds() -> u64 {
@@ -546,6 +554,7 @@ impl Default for UpdateSettings {
         Self {
             endpoint: default_endpoint(),
             check_delay_seconds: default_check_delay_seconds(),
+            check_every_hours: default_check_every_hours(),
         }
     }
 }
@@ -595,6 +604,8 @@ pub struct Settings {
     pub project_servers: Vec<ApprovedServers>,
 }
 
+mod storage;
+pub use storage::{AppHealth, ArchivedThread, StorageArea, StorageUse};
 mod servers;
 pub use servers::{ApprovedServers, ExtraMcpServer, McpTarget};
 
