@@ -21,6 +21,7 @@ async fn workers(reviewer_other_provider: bool) -> (tempfile::TempDir, Workers) 
         probe: None,
         settings,
         main_provider: "claude".into(),
+        main_level: Arc::default(),
         project: dir.path().to_path_buf(),
         work_skill: dir.path().to_path_buf(),
         worktrees: dir.path().join("worktrees"),

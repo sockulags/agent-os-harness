@@ -132,3 +132,38 @@ async fn gemini_builder_runs_in_its_own_worktree_in_default_mode() {
     );
     session.close().await;
 }
+
+#[tokio::test]
+async fn spec_63_workers_on_the_main_agents_provider_follow_the_threads_level() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let ask = |worker: &str| {
+        [
+            call(
+                "delegate",
+                json!({"role": "reader", "brief": "which effort"}),
+            ),
+            call("wait_workers", json!({"ids": [worker]})),
+        ]
+        .join("\n")
+    };
+    let level = |level: &str| harness_contracts::ThreadChoice {
+        thought_level: Some(level.into()),
+        ..Default::default()
+    };
+    let (mut session, _) = ThreadSession::start_with(
+        deps,
+        "fake",
+        Some(world.project.clone()),
+        &ask("w1"),
+        level("high"),
+    )
+    .await
+    .unwrap();
+    session.choice_slot().set(level("low"));
+    session.send(&ask("w2")).await.unwrap();
+
+    let entries = world.entries(&session);
+    assert_eq!(agent_text(&entries, Some("w1")), ["effort: high"]);
+    assert_eq!(agent_text(&entries, Some("w2")), ["effort: low"]);
+}

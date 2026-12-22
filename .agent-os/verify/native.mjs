@@ -87,8 +87,10 @@ await launch("write", async page => {
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(prompt);
   const start = page.getByRole("button", { name: "Start thread" });
   await start.click({ trial: true });
-  assert.ok(await page.getByRole("radio", { name: "Gemini" }).isDisabled());
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("group", { name: "Gemini" }).getByText("Not available").waitFor();
   await capture(page, "start");
+  await page.keyboard.press("Escape");
   await start.click();
   await page.getByText(reply, { exact: true }).waitFor();
   await page.getByPlaceholder("Message the main agent").waitFor();

@@ -3,8 +3,8 @@ import { IconChevronDown, IconPlayerPlay, IconRefresh } from "@tabler/icons-reac
 
 import { GeminiAccount, type GeminiLogin } from "./GeminiAccount";
 import { AllChecks, PROVIDER_LABEL, Problems, VersionRow, versionNeedsUser } from "./ProviderHealth";
-import { ProviderPickers, pickerSummary } from "./ProviderPickers";
-import { UsageBlock, planName, useProviderUsage, type UsageSource, type UsageState } from "./ProviderUsage";
+import { ProviderModels } from "./ProviderPickers";
+import { UsageAge, UsageBlock, planName, useProviderUsage, type UsageSource, type UsageState } from "./ProviderUsage";
 import type { ProviderVersion } from "../contracts/ProviderVersion";
 import type { VersionAction } from "../contracts/VersionAction";
 import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
@@ -37,14 +37,13 @@ function Status({ label, tone }: { label: string; tone: Tone }) {
   );
 }
 
-/** A fold under the provider's main facts; only one is open at a time. */
-function Fold({ label, summary, open, onToggle }: { label: string; summary: string | null; open: boolean; onToggle(): void }) {
+/** The technical details, folded away under the provider's main facts. */
+function Fold({ summary, open, onToggle }: { summary: string; open: boolean; onToggle(): void }) {
   return (
     <button type="button" aria-expanded={open} onClick={onToggle}
-      className="flex min-w-0 items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-foreground/5 aria-expanded:bg-foreground/5">
+      className="-ml-1.5 flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 transition-colors hover:bg-foreground/5 hover:text-foreground">
       <IconChevronDown className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")} aria-hidden />
-      <span className="font-medium">{label}</span>
-      {summary && <span className="truncate text-muted-foreground">{summary}</span>}
+      <span className="truncate">{summary}</span>
     </button>
   );
 }
@@ -62,20 +61,21 @@ interface ProviderProps {
   onGeminiAccount?: GeminiLogin;
 }
 
-/** Spec 65: one provider in one group. Status, limits and problems show; settings and checks fold away. */
+/** Spec 65: one provider in one group. Status, problems, limits and models show; checks and the adapter fold away. */
 function Provider({ report, choice, version, usage, probe, versionBusy, onProbe, onSave, onVersion, onGeminiAccount }: ProviderProps) {
-  const [open, setOpen] = useState<"settings" | "health" | null>(null);
+  const [open, setOpen] = useState(false);
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
   const tone: Tone = report.status === "error" || limited ? (limited ? "warn" : "bad") : report.status === "ready" ? "good" : "warn";
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
   const name = providerName(report.provider);
   const plan = planName(usage.usage.get(report.provider)?.account?.plan);
-  const summary = pickerSummary(choice);
   const urgent = versionNeedsUser(version);
-  const toggle = (fold: "settings" | "health") => setOpen((now) => (now === fold ? null : fold));
-  const checks = report.checks.length ? `${report.checks.length} checks` : null;
-  const adapter = version?.active ? `adapter ${version.active}` : null;
+  const details = [
+    report.checks.length > 0 && `${report.checks.length} checks`,
+    version && (version.active ? `adapter ${version.active}` : "adapter"),
+  ].filter(Boolean).join(" · ");
+  const ready = report.status === "ready";
   return (
     <section aria-label={name}>
       <Panel className="@container gap-3">
@@ -99,20 +99,17 @@ function Provider({ report, choice, version, usage, probe, versionBusy, onProbe,
           <Problems report={report} />
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
-        {report.status === "ready" && <UsageBlock provider={report.provider} state={usage} />}
+        {ready && <UsageBlock provider={report.provider} state={usage} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
-        {(summary || checks || version) && (
-          <div className="-mx-2 -mb-1 flex flex-wrap gap-1 border-t border-black/[0.06] pt-2 dark:border-white/[0.06]">
-            {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
-            {summary && <Fold label="Models and reasoning" summary={summary} open={open === "settings"} onToggle={() => toggle("settings")} />}
-            {(checks || version) && (
-              <Fold label="Checks and adapter" summary={[checks, adapter].filter(Boolean).join(" · ") || null}
-                open={open === "health"} onToggle={() => toggle("health")} />
-            )}
+        {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
+        {choice && <ProviderModels choice={choice} onSave={onSave} />}
+        {(details || ready) && (
+          <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
+            {details && <Fold summary={details} open={open} onToggle={() => setOpen(!open)} />}
+            {ready && <UsageAge provider={report.provider} state={usage} />}
           </div>
         )}
-        {open === "settings" && choice && <ProviderPickers choice={choice} onSave={onSave} />}
-        {open === "health" && (
+        {open && (
           <div className="flex flex-col gap-3">
             {!urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
             {report.checks.length > 0 && <AllChecks report={report} />}

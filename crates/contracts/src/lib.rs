@@ -593,7 +593,7 @@ pub struct Settings {
     pub window: WindowSettings,
     #[serde(default)]
     pub media: MediaSettings,
-    /// Spec 63: the models the pickers offer and the reasoning level, by provider.
+    /// Spec 63: the models the pickers offer and the starting reasoning level, by provider.
     #[serde(default)]
     pub pickers: std::collections::BTreeMap<String, ProviderPicker>,
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
@@ -715,7 +715,7 @@ pub struct RoleAssignment {
     pub role: Role,
     pub provider: String,
     pub model: Option<String>,
-    /// The provider's reasoning level from the pickers (spec 63), once Harness has looked it up.
+    /// The thread's reasoning level, on the main agent's provider only (spec 63).
     #[serde(default)]
     pub thought_level: Option<String>,
 }
@@ -1018,8 +1018,8 @@ pub struct MainAgentChoice {
     /// Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
     /// Lucas keeps in the pickers.
     pub all_models: Vec<ModelOption>,
-    /// Spec 63: the provider's own thought level Lucas set for it, used by every thread and
-    /// worker on it; none keeps the provider's default.
+    /// Spec 63: the thought level a thread starts on when it has not picked one; none keeps
+    /// the provider's default.
     pub reasoning: Option<String>,
 }
 
@@ -1031,7 +1031,7 @@ pub struct ProviderPicker {
     /// The models to offer; empty offers every model the probe saw.
     #[serde(default)]
     pub models: Vec<String>,
-    /// The provider's own thought level for every thread and worker on it.
+    /// The thought level for a thread that has not picked one.
     #[serde(default)]
     pub reasoning: Option<String>,
 }

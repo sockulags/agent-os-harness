@@ -38,6 +38,6 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 /** A native select in the preset's input look; native so the keyboard and screen readers get the system control. */
 export const selectClass =
-  "h-8 w-full min-w-0 rounded-2xl border border-transparent bg-input/50 px-2.5 text-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
+  "app-select h-8 w-full min-w-0 rounded-2xl border border-transparent bg-input/50 px-2.5 text-sm outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const fieldClass = "flex flex-col gap-1.5 text-sm font-medium";

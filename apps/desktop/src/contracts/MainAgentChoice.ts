@@ -31,7 +31,7 @@ thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null,
  */
 allModels: Array<ModelOption>, 
 /**
- * Spec 63: the provider's own thought level Lucas set for it, used by every thread and
- * worker on it; none keeps the provider's default.
+ * Spec 63: the thought level a thread starts on when it has not picked one; none keeps
+ * the provider's default.
  */
 reasoning: string | null, };

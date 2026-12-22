@@ -15,7 +15,7 @@ it.each([
   localStorage.setItem("harness.new.draft", JSON.stringify({ provider, message: "Behåll mitt uppdrag", files: [], models: { [provider]: model }, mode, trust: mode === "explore" ? "full" : "ask", project: null }));
   const calls = api();
   render(<App api={calls} restore />);
-  await screen.findByRole("radio", { name: "Claude" });
+  await screen.findByRole("button", { name: "Model" });
   const start = screen.getByRole("button", { name: "Start thread" });
   expect(start.hasAttribute("disabled")).toBe(true);
   expect(screen.getByText(reason)).toBeTruthy();
