@@ -11,7 +11,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct Stream {
     pending: Option<Pending>,
-    /// Spec 69: `pending` as the view sees it, and when it was last sent out.
+    /// Spec 69: `pending` as the view sees it, and when it was last sent out or will be.
     pub(super) words: LiveSlot,
     words_sent: Option<Instant>,
     /// Spec 71: the context use last written to the ledger.
@@ -128,7 +128,8 @@ impl Stream {
         Ok(())
     }
 
-    /// Spec 69: the words so far go to the view, at most every `threads.liveRefreshMs`.
+    /// Spec 69: the words so far go to the view, at most every `threads.liveRefreshMs`. Words
+    /// that come sooner go out when that time is up, also when the agent writes nothing more.
     fn share_words(&mut self, sink: &Sink) {
         let Some(pending) = &self.pending else {
             return;
@@ -138,11 +139,32 @@ impl Stream {
             text: pending.text.clone(),
         };
         *lock_words(&self.words) = Some(words.clone());
+        let Some(live) = &sink.deps.live else {
+            return;
+        };
+        let now = Instant::now();
         let every = Duration::from_millis(sink.deps.settings.threads.live_refresh_ms);
-        let due = self.words_sent.is_none_or(|sent| sent.elapsed() >= every);
-        if let (true, Some(live)) = (due, &sink.deps.live) {
-            self.words_sent = Some(Instant::now());
-            live(&sink.id(), &words);
+        match self.words_sent.map(|sent| sent + every) {
+            Some(due) if due > now => {
+                // A time ahead of now means a send is already waiting.
+                if self.words_sent.is_some_and(|sent| sent > now) {
+                    return;
+                }
+                self.words_sent = Some(due);
+                let (live, slot, id) = (Arc::clone(live), Arc::clone(&self.words), sink.id());
+                tokio::spawn(async move {
+                    tokio::time::sleep_until(due.into()).await;
+                    // Held while sending, so the words cannot follow the message they became.
+                    let words = lock_words(&slot);
+                    if let Some(words) = words.as_ref() {
+                        live(&id, words);
+                    }
+                });
+            }
+            _ => {
+                self.words_sent = Some(now);
+                live(&sink.id(), &words);
+            }
         }
     }
 

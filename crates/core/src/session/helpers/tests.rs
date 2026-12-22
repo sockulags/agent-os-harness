@@ -222,6 +222,32 @@ async fn words_between_turns_stay_before_the_next_message() {
 }
 
 #[tokio::test]
+async fn words_that_arrive_within_the_refresh_pause_are_shown_without_more_words() {
+    let (_home, mut session, _) = fixture().await;
+    let (sent, mut heard) = mpsc::unbounded_channel();
+    session.deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
+        let _ = sent.send(words.text.clone());
+    }));
+    for text in ["The", " bug", " is found."] {
+        session.take(says(text)).unwrap();
+    }
+    assert_eq!(heard.recv().await.unwrap(), "The");
+    // The agent is silent now, as while it writes a long command.
+    let rest = tokio::time::timeout(Duration::from_secs(3), heard.recv()).await;
+    assert_eq!(rest.unwrap().unwrap(), "The bug is found.");
+    // Words that are a message already are not sent as live words again.
+    for text in ["", " Next."] {
+        session.take(says(text)).unwrap();
+    }
+    session.flush().unwrap();
+    while heard.try_recv().is_ok() {}
+    let pause = Duration::from_millis(session.deps.settings.threads.live_refresh_ms * 2);
+    tokio::time::sleep(pause).await;
+    assert!(heard.try_recv().is_err());
+    session.close().await;
+}
+
+#[tokio::test]
 async fn a_result_separates_two_answers_in_one_stream() {
     let (_home, mut session, _) = fixture().await;
     for update in [says("Done."), result(), says("Merging now.")] {
