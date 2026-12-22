@@ -17,7 +17,15 @@ export function SkillText({ text }: { text: string }) {
 
 /** Picking a skill with `/`, anywhere in the text. */
 export function useSkillPicker(commands: SkillCommand[], text: string, setText: (text: string) => void, field: RefObject<HTMLTextAreaElement | null>) {
-  const [caret, setCaret] = useState(text.length);
+  // Only where a `/word` is open. Following every move would render the whole thread again for each key.
+  const [caret, setCaret] = useState(() => slashAt(text, text.length) ? text.length : null);
+  const held = useRef(caret);
+  const move = (value: string, position: number) => {
+    const next = slashAt(value, position) ? position : null;
+    if (next === held.current) return;
+    held.current = next;
+    setCaret(next);
+  };
   const [picked, setPicked] = useState(0);
   const place = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -27,7 +35,7 @@ export function useSkillPicker(commands: SkillCommand[], text: string, setText: 
     place.current = null;
   }, [text, field]);
   const names = useMemo(() => new Set(commands.map((command) => command.name)), [commands]);
-  const word = slashAt(text, Math.min(caret, text.length));
+  const word = caret === null ? null : slashAt(text, Math.min(caret, text.length));
   const offered = word ? commands.filter((command) =>
     (command.name !== SAVE || word.start === 0)
     && [command.name, command.skill ?? ""].some((name) => name.toLowerCase().startsWith(word.query))) : [];
@@ -36,11 +44,11 @@ export function useSkillPicker(commands: SkillCommand[], text: string, setText: 
   const put = (next: string, position: number) => {
     place.current = position;
     setText(next);
-    setCaret(position);
+    move(next, position);
     setPicked(0);
   };
   const choose = (command: SkillCommand) => {
-    if (!word) return;
+    if (!word || caret === null) return;
     const before = `${text.slice(0, word.start)}/${command.name} `;
     put(before + text.slice(caret).replace(/^ /, ""), before.length);
   };
@@ -53,7 +61,7 @@ export function useSkillPicker(commands: SkillCommand[], text: string, setText: 
       .flatMap((name) => commands.find((command) => command.name === name) ?? []),
     // While the list is open the word is not finished.
     problem: offered.length ? null : skillProblem(text, commands),
-    follow: (element: HTMLTextAreaElement) => setCaret(element.selectionStart),
+    follow: (element: HTMLTextAreaElement) => move(element.value, element.selectionStart),
     /** Starts a `/` where the caret is. */
     start: () => {
       const from = field.current?.selectionStart ?? text.length;
