@@ -54,8 +54,9 @@ export function VisualPin({ title, children }: { title: string; children(control
   }, [panel]);
 
   const label = pinned ? "Unpin visual" : "Pin visual";
+  const hint = pinned ? "Return the visual to its place in the thread" : "Pin visual: keep it in view while you scroll and write";
   const control = context && (
-    <button type="button" aria-label={label} title={label} onClick={() => context.pin(pinned ? null : id)}
+    <button type="button" aria-label={label} title={hint} onClick={() => context.pin(pinned ? null : id)}
       className="grid size-8 shrink-0 place-items-center rounded-md text-foreground/75 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
       {pinned ? <IconPinnedOff aria-hidden className="size-4" /> : <IconPin aria-hidden className="size-4" />}
     </button>
