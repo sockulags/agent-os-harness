@@ -123,10 +123,8 @@ pub fn missed(schedule: &mut ScheduledThread, now: NaiveDateTime, at: &str) -> b
         return false;
     };
     let yesterday = now.date() - Days::new(1);
-    let Some(day) = yesterday
-        .iter_days()
-        .rev()
-        .take(7)
+    let Some(day) = (0..7)
+        .map(|back| yesterday - Days::new(back))
         .take_while(|day| *day > handled)
         .find(|day| runs_on(schedule, *day))
     else {
