@@ -192,6 +192,8 @@ export function ThreadPage({
     )}
     {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} origin={origin} />}
   </>, [view, threadId, projectApi, origin, media.src, onSend]);
+  const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.meta.project) ? () => review.show("Report") : undefined}
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />, [review, view, block, hasTurn, onRerun]);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
@@ -223,8 +225,7 @@ export function ThreadPage({
         {projectControls}
         <Button size="xs" variant="ghost" className="h-7 rounded-lg text-muted-foreground" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
-        <ThreadMenu onReport={review && (view.run.run || view.meta.project) ? () => review.show("Report") : undefined}
-          onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />
+        {menu}
         {hasWork && !view.turnRunning && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
