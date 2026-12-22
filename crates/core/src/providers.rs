@@ -4,7 +4,7 @@ use harness_contracts::ProviderDefinition;
 
 // Exact versions, so the adapter a thread runs is the one the probe checked (spec 5, rev 6).
 // A newer one comes with a Harness release, or through `providers.json`, and the probe runs again.
-const CLAUDE_AGENT_ACP: &str = "0.115.1";
+const CLAUDE_AGENT_ACP: &str = "0.119.1";
 const CODEX_ACP: &str = "2.14.1";
 
 fn npx() -> String {
