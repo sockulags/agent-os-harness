@@ -962,7 +962,7 @@ impl ThreadSession {
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
         let mut servers = vec![self.deps.mcp.acp_server(&self.mcp_session)];
         servers.extend(
-            crate::mcp::extra_servers(&self.deps.settings.mcp_servers, McpTarget::Main)
+            crate::crab::servers(&self.deps.settings.mcp_servers, McpTarget::Main, &self.id())
                 .map_err(SessionError::Settings)?,
         );
         Ok(servers)

@@ -99,9 +99,55 @@ pub async fn cancel(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Only a host opt-in enables the bundled inspection server. Never inherit
+/// an execution allowlist or command from a project for this connection.
+pub(crate) fn servers(
+    settings: &[harness_contracts::ExtraMcpServer],
+    target: harness_contracts::McpTarget,
+    thread: &str,
+) -> Result<Vec<harness_acp::schema::McpServer>, String> {
+    use harness_acp::schema::{McpServer, McpServerStdio};
+    let mut list = crate::mcp::extra_servers(settings, target)?;
+    if std::env::var_os("HARNESS_CRAB_SESSION_MCP").is_some_and(|s| s == "1") {
+        if settings
+            .iter()
+            .any(|server| server.name == "crabos-session")
+        {
+            return Err(
+                "The host already provides crabos-session. Rename the extra MCP server.".into(),
+            );
+        }
+        let exe = binary()?.ok_or("Missing CrabOS launcher")?;
+        let args = ["mcp", "--session", "--thread", thread]
+            .map(String::from)
+            .to_vec();
+        let mut server = McpServerStdio::new("crabos-session", exe).args(args);
+        if let Some(home) = std::env::var_os("CRAB_HOME") {
+            let home = PathBuf::from(home);
+            if !home.is_absolute() {
+                return Err("Use an absolute CRAB_HOME for session inspection.".into());
+            }
+            server = server.env(vec![harness_acp::schema::EnvVariable::new(
+                "CRAB_HOME",
+                home.to_str().ok_or("Invalid CRAB_HOME")?,
+            )]);
+        }
+        list.push(McpServer::Stdio(server));
+    }
+    Ok(list)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_compose_client_counts_are_preserved() {
+        let q=decode(br#"{"version":1,"limit":1,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","postgres":false,"pid":10,"sharing":{"clients":2,"reuses":3,"services":["docs"]}}]}"#).unwrap();
+        let group = q.jobs[0].sharing.as_ref().unwrap();
+        assert_eq!((group.clients, group.reuses), (2, 3));
+        assert_eq!(group.services, ["docs"]);
+    }
+
     #[test]
     fn subset_and_incompatible_queue() {
         let q=decode(br#"{"version":1,"limit":2,"jobs":[{"id":"0123456789abcdef0123456789abcdef","state":"running","postgres":true,"pid":10,"label":"build"}]}"#).unwrap();

@@ -32,18 +32,25 @@ describe("resources page", () => {
     render(<App api={api()} initial={page} />);
 
     const total = await screen.findByLabelText("In total");
-    expect(total.textContent).toContain("537 MB");
+    expect(total.textContent).toContain("537 MiB");
     expect(total.textContent).toContain("52 %");
     expect(total.textContent).toContain("3");
     const thread = screen.getByRole("region", { name: "Why does the address form lose the postcode?" });
     const rows = within(thread).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Main agent", "Builder w1", "Reviewer w2"]);
     expect(rows[1]?.textContent).toContain("Codex");
-    expect(rows[1]?.textContent).toContain("94 MB");
+    expect(rows[1]?.textContent).toContain("94 MiB");
     expect(rows[1]?.textContent).toContain("38 %");
     expect(rows[2]?.textContent).toContain("…");
     // No process ids and no row for Agent OS itself.
     expect(screen.queryByText(/pid/)).toBeNull();
+  });
+
+  it("identifies private memory and agent children on Windows", async () => {
+    const resources = async () => ({ ...SAMPLE_RESOURCES, privateAgentTrees: true });
+    render(<App api={api({ resources })} initial={page} />);
+    expect(await screen.findByText("Private memory")).toBeTruthy();
+    expect(screen.getByText("Agent figures include running child processes.")).toBeTruthy();
   });
 
   it("stops a worker or a main agent and samples again", async () => {

@@ -4,11 +4,16 @@ use std::time::Instant;
 use harness_contracts::ProcessSample;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
+#[cfg(windows)]
+mod trees;
+
 /// Reads CPU and memory of agent processes. CPU share is measured between two samples.
 /// On a platform sysinfo cannot read, samples are empty.
 pub struct Sampler {
     system: Option<System>,
     previous: HashMap<u32, (Instant, u64)>,
+    #[cfg(windows)]
+    tree_previous: HashMap<(u32, u32, u64), (Instant, u64)>,
 }
 
 impl Default for Sampler {
@@ -22,6 +27,8 @@ impl Sampler {
         Self {
             system: System::new().ok(),
             previous: HashMap::new(),
+            #[cfg(windows)]
+            tree_previous: HashMap::new(),
         }
     }
 
