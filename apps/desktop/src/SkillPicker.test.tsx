@@ -21,7 +21,9 @@ async function composer(kind: "new" | "thread", view: ThreadView = { ...SAMPLE_T
   const calls = api(view, { skills: async () => rows });
   render(<App api={calls} initial={kind === "new" ? { kind } : { kind, id: SAMPLE_META.id }} />);
   const field = await screen.findByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
-  await screen.findByRole("button", { name: "Use a skill" });
+  fireEvent.change(field, { target: { value: "/pre" } });
+  await screen.findByRole("option", { name: /present/ });
+  fireEvent.change(field, { target: { value: "" } });
   return { calls, field, type: (value: string) => fireEvent.change(field, { target: { value } }) };
 }
 
@@ -32,16 +34,30 @@ describe.each(["new", "thread"] as const)("skills in the composer of a %s", (kin
     fireEvent.keyDown(field, { key: "Enter" });
     expect(field.value).toBe("Compare them with /present ");
     expect(screen.queryByRole("listbox", { name: "Skills" })).toBeNull();
-    const marks = screen.getByRole("list", { name: "Skills in this message" });
-    expect(marks.textContent).toContain("/present");
-    expect(marks.textContent).toContain("About present");
+    expect(document.querySelector("[data-skill-mark]")!.textContent).toBe("/present");
+    expect(document.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toBe("/present: About present");
   });
 
-  it("opens the list from its button, also after text, and leaves saving to the start of a message", async () => {
+  it("says what a skill does while the pointer is on its name", async () => {
     const { field, type } = await composer(kind);
-    type("Look");
-    fireEvent.click(screen.getByRole("button", { name: "Use a skill" }));
-    expect(field.value).toBe("Look /");
+    type("Compare with /present now");
+    const mark = document.querySelector("[data-skill-mark]")!;
+    mark.getClientRects = () => [new DOMRect(100, 10, 60, 20)] as unknown as DOMRectList;
+    fireEvent.mouseMove(field, { clientX: 20, clientY: 15 });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.mouseMove(field, { clientX: 120, clientY: 15 });
+    expect(screen.getByRole("tooltip").textContent).toBe("/presentAbout present");
+    fireEvent.mouseLeave(field);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.click(field, { clientX: 120, clientY: 15 });
+    expect(screen.getByRole("tooltip")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "x" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("opens the list with a slash after text and leaves saving to the start of a message", async () => {
+    const { type } = await composer(kind);
+    type("Look /");
     const list = screen.getByRole("listbox", { name: "Skills" });
     expect(within(list).getByRole("option", { name: /present/ })).toBeTruthy();
     expect(within(list).queryByRole("option", { name: /save-skill/ })).toBeNull();
@@ -65,6 +81,8 @@ it("marks the skill in the sent message and sends the text unchanged", async () 
   const { calls, field, type } = await composer("thread", { ...SAMPLE_THREAD, turnRunning: false, items: [sent] });
   await waitFor(() => expect(document.querySelectorAll("[data-skill]")).toHaveLength(1));
   expect(document.querySelector("[data-skill]")!.parentElement!.textContent).toBe(sent.text);
+  fireEvent.click(document.querySelector("[data-skill]")!);
+  expect(await screen.findByText("About present")).toBeTruthy();
   type("Again with /present please");
   fireEvent.keyDown(field, { key: "Enter" });
   expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Again with /present please", []);

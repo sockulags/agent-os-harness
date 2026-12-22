@@ -1,6 +1,6 @@
 import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
-import { SkillButton, SkillList, SkillMarks, useSkillPicker } from "@/components/skill-picker";
+import { SkillField, SkillList, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
@@ -29,7 +29,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Textarea } from "@/components/ui/textarea";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
@@ -197,25 +196,23 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
           others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
           <SkillList picker={picker} />
-          <SkillMarks picker={picker} />
+          <SkillProblem picker={picker} />
           <PendingFiles pending={pending} onRemove={remove} />
-          <Textarea
+          <SkillField
+            picker={picker} field={composer}
             onPaste={(event) => {
               const files = Array.from(event.clipboardData.files);
               if (!files.length) return;
               event.preventDefault();
               attach(files);
             }}
-            ref={composer}
             autoFocus
             className="max-h-72 min-h-28 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
             aria-label="Message"
             placeholder="Describe the outcome or ask a question"
             value={message}
-            onChange={(event) => { setMessage(event.target.value); picker.follow(event.target); }}
-            onSelect={(event) => picker.follow(event.currentTarget)}
+            onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
-              if (picker.onKey(event)) return;
               // As in a thread: Enter starts, Shift+Enter is a new line.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -225,7 +222,6 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
           />
           <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             <AttachButton onFiles={attach} />
-            {skills.length > 0 && <SkillButton picker={picker} />}
             <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
               setProvider(picked);
               setModels({ ...models, [picked]: model });

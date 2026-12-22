@@ -77,9 +77,6 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         </details>
       )}
       {review?.visible && <ReviewLinks review={review} />}
-      {!working && !previous.length && !plan.length && !graph && review?.data?.files.length === 0 && (
-        <p className="px-2.5 pb-2 text-muted-foreground">No changes yet.</p>
-      )}
     </section>
   );
 });

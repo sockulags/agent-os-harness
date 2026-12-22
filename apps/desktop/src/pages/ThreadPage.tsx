@@ -8,7 +8,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ThreadMenu } from "./ThreadMenu";
-import { SkillButton, SkillList, SkillMarks, SkillNames, useSkillPicker } from "@/components/skill-picker";
+import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
 import { short, compact, sendHint } from "./threadLabels";
@@ -29,7 +29,6 @@ import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions }
 import { ErrorText } from "@/components/page";
 import { ThreadHold } from "@/components/thread-hold";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
@@ -148,9 +147,11 @@ export function ThreadPage({
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
-  const review = useThreadReview(view, onReview, onArtifact, details);
-  const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
-    || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
+  const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
+    || Boolean(view.run.acceptance || view.run.qualityIssue);
+  // Without tasks only the changes can fill the details, so look once the turn is over.
+  const review = useThreadReview(view, onReview, onArtifact, details || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
+  const hasWork = hasTasks || Boolean(review?.hasRows);
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
@@ -192,7 +193,7 @@ export function ThreadPage({
     )}
     {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} origin={origin} />}
   </>, [view, threadId, projectApi, origin, media.src, onSend]);
-  const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.meta.project) ? () => review.show("Report") : undefined}
+  const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
     onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />, [review, view, block, hasTurn, onRerun]);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
@@ -336,17 +337,17 @@ export function ThreadPage({
               </div>}
               {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
                 <SkillList picker={skills} />
-                <SkillMarks picker={skills} />
+                <SkillProblem picker={skills} />
                 <PendingFiles pending={pending} onRemove={remove} />
-                <Textarea
-                  ref={composerRef}
+                <SkillField
+                  picker={skills} field={composerRef}
                   autoFocus={focusComposer}
-                  onSelect={event => { rememberSelection(event.currentTarget); skills.follow(event.currentTarget); }}
+                  onSelect={event => rememberSelection(event.currentTarget)}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
                   value={draft}
                   placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
-                  onChange={(event) => { setDraft(event.target.value); skills.follow(event.target); }}
+                  onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
                     const files = Array.from(event.clipboardData?.files ?? []);
@@ -363,7 +364,6 @@ export function ThreadPage({
                     }
                   }}
                   onKeyDown={(event) => {
-                    if (skills.onKey(event)) return;
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
                     if (event.key === "ArrowUp" && !draft && lastSent?.text) {
                       event.preventDefault();
@@ -380,7 +380,6 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
-                  {playbooks.length > 0 && <SkillButton picker={skills} />}
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
