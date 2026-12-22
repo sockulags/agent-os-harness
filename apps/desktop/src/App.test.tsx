@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -122,10 +122,26 @@ describe("providers (spec 65)", () => {
 
     const gemini = screen.getByRole("region", { name: "Gemini" });
     expect(within(gemini).getByText("Not installed")).toBeTruthy();
-    const geminiProblems = within(gemini).getByRole("list", { name: "Problems for Gemini" });
-    expect(within(geminiProblems).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(geminiProblems).getByText("Starts and initializes")).toBeTruthy();
+    // Not having a provider is not a problem: one line, and how to install it on request.
+    expect(within(gemini).queryByRole("list")).toBeNull();
+    expect(within(gemini).queryByText(/was not found on PATH/)).toBeNull();
+    fireEvent.click(within(gemini).getByRole("button", { name: "How to install" }));
+    expect(within(gemini).getByText(/was not found on PATH/)).toBeTruthy();
     expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little quota.")).toBeTruthy();
+  });
+
+  it("hides sign-in and a self-installed adapter for a missing provider, but not a managed adapter that failed", async () => {
+    const version = { provider: "gemini", active: null, target: "Installed", previous: null, pinned: false, canPin: false, state: "failed", problem: "Install the CLI" } as const;
+    const show = (target: string) => render(<App api={api(SAMPLE_MATRIX, {
+      providerVersions: async () => [{ ...version, target }], syncProviders: async () => SAMPLE_MATRIX,
+    })} initial={providers} />);
+    show("Installed");
+    const gemini = await screen.findByRole("region", { name: "Gemini" });
+    await waitFor(() => expect(within(gemini).queryByText("Install the CLI")).toBeNull());
+    expect(within(gemini).queryByRole("group")).toBeNull();
+    cleanup();
+    show("2.0.0");
+    expect(await screen.findByText("Install the CLI")).toBeTruthy();
   });
 
   it("says how to test when there is none", async () => {

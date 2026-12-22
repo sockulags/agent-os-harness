@@ -2,6 +2,7 @@ import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
+import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
 import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,9 +12,9 @@ import type { MediaFile } from "../contracts/MediaFile";
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
-import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
+import { AgentPicker } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -58,25 +59,6 @@ const TRUST = TRUST_ORDER.map((value) => ({ value, label: TRUST_LABEL[value], no
 
 const chip = "font-normal data-popup-open:bg-muted";
 
-/** The provider's own values; "" keeps its default, named when the probe saw it. */
-function OptionGroup({ label, options, fallback, value, onChange }: { label: string; options: ModelOption[]; fallback: string | null; value: string; onChange(value: string): void }) {
-  if (options.length === 0) return null;
-  const named = options.find((option) => option.id === fallback)?.name ?? fallback;
-  return (
-    <DropdownMenuGroup>
-      <DropdownMenuLabel>{label}</DropdownMenuLabel>
-      <DropdownMenuRadioGroup value={value} onValueChange={(picked: string) => onChange(picked)}>
-        <DropdownMenuRadioItem value="">{`Provider default (${named ?? "unnamed"})`}</DropdownMenuRadioItem>
-        {options.map((option) => (
-          <DropdownMenuRadioItem key={option.id} value={option.id}>
-            {option.name}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuGroup>
-  );
-}
-
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
 export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
@@ -103,6 +85,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
+  const [levels, setLevels] = useState(lastLevels);
   const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
@@ -114,6 +97,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
+  const reasoning = offeredLevel(choice, levels);
   const level = trust ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
@@ -160,15 +144,13 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   };
   const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
   const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
-  const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
   const start = (at?: number) => {
     const text = message.trim();
     if (ready)
       onStart(chosen, project?.path ?? null, text, {
         model: model || null,
-        // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
-        thoughtLevel: null,
+        thoughtLevel: reasoning,
         trust: level,
       }, pending.map(({ file }) => file), at);
   };
@@ -249,40 +231,11 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
           />
           <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             <AttachButton onFiles={attach} />
-            {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
-            <div role="radiogroup" aria-label="Main agent" className="flex max-w-full flex-wrap rounded-xl bg-foreground/5 p-0.5">
-              {offered.map((known) => (
-                <button
-                  key={known.provider}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen === known.provider}
-                  aria-disabled={!known.available}
-                  onClick={() => setProvider(known.provider)}
-                  className="rounded-[10px] px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
-                >
-                  {providerName(known.provider)}
-                </button>
-              ))}
-            </div>
-            {choice && choice.available && choice.models.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={chip} aria-label="Model" />}>
-                  {modelName}
-                  <IconChevronDown data-icon="inline-end" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" className="w-auto min-w-48">
-                  <OptionGroup
-                    label="Model"
-                    options={choice.models}
-                    fallback={choice.defaultModel}
-                    value={model}
-                    onChange={(value) => setModels({ ...models, [choice.provider]: value })}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <Reasoning choice={choice} />
+            <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
+              setProvider(picked);
+              setModels({ ...models, [picked]: model });
+            }} />
+            {choice?.available && <Reasoning choice={choice} level={reasoning} onPick={(picked) => setLevels(rememberLevel(choice.provider, picked))} />}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}

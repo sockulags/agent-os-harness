@@ -115,16 +115,14 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
   const used = w.usedPercent;
   const reset = resets(w.resetsAt, now);
   return (
-    <li className="flex min-w-0 flex-col gap-1" aria-label={`${label} limit`}>
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="font-medium">{label}</span>
-        <span className="tabular-nums">{used === null ? "Unknown" : `${Math.round(used)} % used`}</span>
-      </div>
+    <li className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs tabular-nums @min-[32rem]:grid-cols-[6rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
+      <span className="truncate" title={label}>{label}</span>
       <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} used`}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined}>
         {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.min(100, Math.max(used, 1))}%` }} />}
       </div>
-      {reset && <span className="text-xs text-muted-foreground tabular-nums">{reset}</span>}
+      <span className="text-right">{used === null ? "Unknown" : `${Math.round(used)} % used`}</span>
+      {reset && <span className="col-start-2 col-end-4 text-muted-foreground @min-[32rem]:col-auto">{reset}</span>}
     </li>
   );
 }
@@ -151,6 +149,7 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
   const usage = state.usage.get(provider);
   const reading = state.reading.has(provider);
   const now = Math.floor(Date.now() / 1000);
+  const lines = usage ? extras(usage) : [];
   const windows = usage?.account?.windows ?? [];
   const main = windows.filter((w) => w.scope === null);
   const scoped = windows.filter((w) => w.scope !== null);
@@ -163,12 +162,12 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
   return (
     <div className="flex flex-col gap-2" role="group" aria-label={`Usage for ${name}`}>
       {shown.length > 0 && (
-        <ul className="grid gap-x-6 gap-y-2.5 @min-[30rem]:grid-cols-2">
+        <ul className="flex flex-col gap-2">
           {shown.map((w, index) => <Meter key={`${w.scope}-${w.minutes}-${index}`} window={w} now={now} />)}
         </ul>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {extras(usage ?? { provider, supported: true, account: null, problem: null, readAt: 0 }).map((line) => <span key={line}>{line}</span>)}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
+        {lines.map((line) => <span key={line}>{line}</span>)}
         {hidden > 0 && (
           <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAll(true)}>
             {`${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
@@ -176,13 +175,23 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
         )}
         {usage?.problem && <span>{usage.account ? `Last reading failed. ${usage.problem}` : usage.problem}</span>}
         {!usage && !reading && <span>No usage read yet.</span>}
-        <span className="ml-auto flex items-center gap-1 tabular-nums" aria-live="polite">
-          {reading ? "Reading usage…" : usage?.account ? `Updated ${ago(usage.account.checkedAt, now)}` : null}
-          <Button variant="ghost" size="xs" aria-label={`Read usage for ${name}`} disabled={reading} onClick={() => state.refresh(provider)}>
-            <IconRefresh className={cn(reading && "animate-spin")} />
-          </Button>
-        </span>
       </div>
     </div>
+  );
+}
+
+/** How old the limits are, and the button that reads them again. */
+export function UsageAge({ provider, state }: { provider: string; state: UsageState }) {
+  const usage = state.usage.get(provider);
+  const reading = state.reading.has(provider);
+  if (usage && !usage.supported) return null;
+  const age = usage?.account && `Limits updated ${ago(usage.account.checkedAt, Math.floor(Date.now() / 1000))}`;
+  return (
+    <span className="ml-auto flex items-center gap-1 tabular-nums" aria-live="polite">
+      {reading ? "Reading usage…" : age}
+      <Button variant="ghost" size="icon-xs" aria-label={`Read usage for ${providerName(provider)}`} disabled={reading} onClick={() => state.refresh(provider)}>
+        <IconRefresh className={cn(reading && "animate-spin")} />
+      </Button>
+    </span>
   );
 }

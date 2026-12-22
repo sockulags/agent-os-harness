@@ -174,11 +174,10 @@ describe("start page", () => {
   it("warns when the provider is nearly out and offers one that is not", async () => {
     const levels: Record<string, number> = { claude: 94, codex: 20 };
     render(<App api={api(SAMPLE_THREAD, { providerUsage: async () => [usage("claude", 94)], refreshProviderUsage: async (provider) => usage(provider, levels[provider] ?? 95) })} />);
-    fireEvent.click(await screen.findByRole("radio", { name: "Claude" }));
     const notice = await screen.findByRole("status", { name: "Usage limit" });
     expect(notice.textContent).toContain("Claude has 6 % left (5-hour)");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
-    expect(screen.getByRole("radio", { name: "Codex" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());
   });
 });

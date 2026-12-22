@@ -9,6 +9,7 @@ import type { ScheduleDraft } from "@/contracts/ScheduleDraft";
 import type { ScheduledThread } from "@/contracts/ScheduledThread";
 import type { Trust } from "@/contracts/Trust";
 import { message, providerName } from "@/lib/utils";
+import { levelOf } from "./Reasoning";
 import { DAYS } from "./scheduleWords";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 
@@ -26,6 +27,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
   const [project, setProject] = useState(schedule?.project ?? "");
   const [picked, setPicked] = useState(schedule?.provider ?? "");
   const [model, setModel] = useState(schedule?.choice.model ?? "");
+  const [level, setLevel] = useState(schedule?.choice.thoughtLevel ?? "");
   const [trust, setTrust] = useState<Trust>(schedule?.choice.trust ?? "standard");
   const [time, setTime] = useState(schedule?.time ?? "08:00");
   const [days, setDays] = useState(schedule?.days ?? [1, 2, 3, 4, 5]);
@@ -49,6 +51,8 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
   const agent = offered.find((choice) => choice.provider === provider);
   const providers = [...new Set([...(provider ? [provider] : []), ...offered.map((choice) => choice.provider)])];
   const models = agent?.models ?? [];
+  const levels = agent?.thoughtLevels ?? [];
+  const usual = levels.find((option) => option.id === levelOf(agent, null))?.name;
   const folders = [...new Set([...(project ? [project] : []), ...recentFolders])];
 
   const save = async () => {
@@ -57,7 +61,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
     try {
       await onSave({
         id: schedule?.id ?? null, provider, project: project || null, message: text, time, days,
-        choice: { model: model || null, thoughtLevel: schedule?.choice.thoughtLevel ?? null, trust },
+        choice: { model: model || null, thoughtLevel: level || null, trust },
       });
     } catch (failure) {
       setError(message(failure));
@@ -90,7 +94,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
           })}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
         <label className={fieldClass}>
           Project
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>
@@ -100,7 +104,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
         </label>
         <label className={fieldClass}>
           Provider
-          <select className={selectClass} value={provider} onChange={(event) => { setPicked(event.target.value); setModel(""); }}>
+          <select className={selectClass} value={provider} onChange={(event) => { setPicked(event.target.value); setModel(""); setLevel(""); }}>
             {providers.map((id) => <option key={id} value={id}>{providerName(id)}</option>)}
           </select>
         </label>
@@ -110,6 +114,14 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
             <option value="">Provider default</option>
             {model && !models.some((option) => option.id === model) && <option value={model}>{model}</option>}
             {models.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
+          </select>
+        </label>
+        <label className={fieldClass}>
+          Reasoning
+          <select className={selectClass} value={level} onChange={(event) => setLevel(event.target.value)}>
+            <option value="">{usual ? `Default (${usual})` : "Default"}</option>
+            {level && !levels.some((option) => option.id === level) && <option value={level}>{level}</option>}
+            {levels.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
           </select>
         </label>
         <label className={fieldClass}>

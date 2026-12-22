@@ -122,37 +122,26 @@ describe("settings page", () => {
 });
 
 describe("providers page", () => {
-  it("keeps the models and the reasoning level the pickers use, per provider", async () => {
+  it("picks the models the composer shows, and leaves reasoning to the composer", async () => {
     const calls = api();
     render(<App api={calls} initial={{ kind: "providers" }} />);
 
     const region = await screen.findByRole("region", { name: "Claude" });
-    expect(within(region).queryByRole("group", { name: "Models for Claude" })).toBeNull();
-    fireEvent.click(await within(region).findByRole("button", { name: /Models and reasoning/ }));
-    const claude = within(region).getByRole("group", { name: "Models for Claude" });
-    expect((within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }) as HTMLInputElement).checked).toBe(true);
-    expect((within(claude).getByRole("checkbox", { name: "Haiku 5.5" }) as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }));
+    const claude = await within(region).findByRole("group", { name: "Models for Claude" });
+    expect(within(claude).getByRole("button", { name: "Sonnet 5.5" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(claude).getByRole("button", { name: "Haiku 5.5" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(claude).getByRole("button", { name: "Sonnet 5.5" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.models", '["default"]', "Picked on the Providers page");
-
-    const reasoning = within(region).getByRole("combobox", { name: "Reasoning" }) as HTMLSelectElement;
-    expect(reasoning.selectedOptions[0]?.textContent).toBe("Default (Medium)");
-    fireEvent.change(reasoning, { target: { value: "high" } });
-    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+    expect(within(region).queryByText(/Reasoning/)).toBeNull();
   });
 
-  it("shows one Default when the agent offers a level called Default itself", async () => {
-    const claude = { ...SAMPLE_CHOICES[0]!, thoughtLevels: [{ id: "default", name: "Default" }, { id: "high", name: "High" }], defaultThoughtLevel: "default" };
+  it("keeps the last model on", async () => {
+    const claude = { ...SAMPLE_CHOICES[0]!, models: SAMPLE_CHOICES[0]!.allModels.slice(0, 1) };
     const calls = api({ mainAgents: async () => [claude] });
     render(<App api={calls} initial={{ kind: "providers" }} />);
-
-    const region = await screen.findByRole("region", { name: "Claude" });
-    fireEvent.click(await within(region).findByRole("button", { name: /Models and reasoning/ }));
-    const reasoning = within(region).getByRole("combobox", { name: "Reasoning" }) as HTMLSelectElement;
-    expect([...reasoning.options].map((option) => option.textContent)).toEqual(["Default", "High"]);
-    expect(reasoning.selectedOptions[0]?.textContent).toBe("Default");
-    fireEvent.change(reasoning, { target: { value: "high" } });
-    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+    const models = await screen.findByRole("group", { name: "Models for Claude" });
+    fireEvent.click(within(models).getByRole("button", { pressed: true }));
+    expect(calls.changeSetting).not.toHaveBeenCalled();
   });
 });
 

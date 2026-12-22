@@ -499,6 +499,7 @@ impl ThreadSession {
             probe: deps.probe.clone(),
             settings: deps.settings.clone(),
             main_provider: provider.id.clone(),
+            main_level: Arc::new(Mutex::new(lock(&thread).meta().thought_level.clone())),
             project: cwd.clone(),
             work_skill,
             thread_id: worker_id.clone(),
@@ -864,9 +865,7 @@ impl ThreadSession {
         let thread = lock(&self.thread);
         let mut meta = thread.meta().clone();
         if let Some(choice) = self.choice.peek() {
-            meta.select_model(choice.model);
-            meta.thought_level = choice.thought_level;
-            meta.trust = choice.trust;
+            meta.choose(choice);
         }
         let mut view = crate::view::thread_view(
             meta,

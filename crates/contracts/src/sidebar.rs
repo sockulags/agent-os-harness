@@ -1,7 +1,16 @@
 use super::*;
 
+/// The session's model did not offer the thought level the thread asks for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LevelFallback {
+    /// The name of the level it runs on instead; none when the model has no levels.
+    pub runs_on: Option<String>,
+}
+
 /// What a thread is, kept beside its ledger.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadMeta {
@@ -21,9 +30,13 @@ pub struct ThreadMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub confirmed_model_name: Option<String>,
-    /// The thought level the user picked; none keeps the provider's default.
+    /// The thought level the user picked; none keeps the provider's starting level.
     #[serde(default)]
     pub thought_level: Option<String>,
+    /// Set by the live session when it could not take the thought level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub level_fallback: Option<LevelFallback>,
     #[serde(default)]
     pub trust: Trust,
     /// Last ledger event the user marked done. A subsequent message reopens the thread.
@@ -42,8 +55,19 @@ impl ThreadMeta {
     pub fn select_model(&mut self, model: Option<String>) {
         if self.model != model {
             self.confirmed_model_name = None;
+            self.level_fallback = None;
             self.model = model;
         }
+    }
+
+    /// Takes what the user picked in the composer.
+    pub fn choose(&mut self, choice: ThreadChoice) {
+        self.select_model(choice.model);
+        if self.thought_level != choice.thought_level {
+            self.level_fallback = None;
+            self.thought_level = choice.thought_level;
+        }
+        self.trust = choice.trust;
     }
 }
 
