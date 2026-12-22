@@ -126,7 +126,7 @@ your answer.
 
 Open **Git** in a project thread, unfold a pull request and choose **Watch for this thread**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
-message in two cases.
+message in three cases.
 
 - Checks failed. Harness waits until every check has finished and tells of each revision once.
   After three failed revisions in a row it stops and notifies you, until the checks pass, someone
@@ -135,9 +135,25 @@ message in two cases.
   strangers never wake a thread. The agents comment with your GitHub account. Harness therefore
   takes comments from your account during a turn, and ten seconds around it, as the agent's own.
   Write those directly in the thread instead.
+- Every check has passed, and the thread left itself a task for that moment. Ask the agent for
+  example to merge when the checks are green. It starts the watch with its `watch_pull_request`
+  tool, and the task shows under the pull request and in **Automations**. The task is handed back
+  once, after two looks at the same revision, so checks that start late are counted. A pull request
+  needs at least one successful check. Skipped and neutral checks are allowed. Cancelled or unknown results prevent a green wake.
 
 A running, paused or archived thread is left alone. News waits until the thread is free. The watch
 ends when the pull request is merged or closed. The message gives no new permissions.
+
+## Background commands
+
+Claude can leave a command running and end its turn. The thread then stays **In progress** and its
+agent keeps running until the command is done. The agent answers the result by itself, and each
+step shows in the thread once it is done. **Stop** ends the commands too. Codex and Gemini do
+not report background commands, so their agents still stop after the idle time.
+
+If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
+from there. It does this once until you or another message reach the thread. If Harness itself was
+closed, the thread waits under **Problems** instead, with **Continue**.
 
 ## Working in a project
 

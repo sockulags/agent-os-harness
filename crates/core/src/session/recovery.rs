@@ -230,7 +230,7 @@ impl ThreadSession {
             Some(&self.cwd),
             Some(&self.id()),
         )?);
-        let initialized = agent.initialize().await?;
+        let initialized = agent.initialize_with_tasks().await?;
         crate::antigravity::compatible(&self.provider, &initialized).map_err(SessionError::Gate)?;
         self.images = initialized.agent_capabilities.prompt_capabilities.image;
         self.steers.store(

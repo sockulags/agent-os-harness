@@ -60,7 +60,8 @@ pub struct ScheduleRun {
     pub problem: Option<String>,
 }
 
-/// A pull request that wakes one thread on failed checks and new comments.
+/// A pull request that wakes one thread on failed checks, new comments and, when the thread left
+/// itself a task for it, passed checks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +78,12 @@ pub struct PullWatch {
     /// Wakes for failed checks since they last passed or someone commented.
     #[serde(default)]
     pub attempts: u32,
+    /// What the thread wants to do once every check has passed. It is told once.
+    #[serde(default)]
+    pub when_checks_pass: Option<String>,
+    /// The revision that had only passed checks at the last look.
+    #[serde(default)]
+    pub green_head: Option<String>,
     /// Comments already passed on or left out.
     #[serde(default)]
     pub seen: Vec<String>,

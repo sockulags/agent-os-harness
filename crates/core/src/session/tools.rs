@@ -220,6 +220,15 @@ impl ToolHandler for ThreadTools {
                 });
                 return outcome;
             }
+            if tool == crate::automations::request::TOOL {
+                let outcome = crate::automations::request::call(&settings.thread, &arguments).await;
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
             if tool == "show_html" {
                 let result = crate::settings::load_for_project(
                     &settings.home.join("settings.json"),
@@ -396,12 +405,12 @@ impl ToolHandler for ThreadTools {
     fn allows(&self, name: &str) -> bool {
         self.skills.allows(
             name,
-            crate::mcp::thread_tools(),
+            crate::automations::request::offer(crate::mcp::thread_tools()),
             self.hub.work_skill().as_os_str().is_empty(),
         )
     }
     fn tools(&self) -> Value {
-        let tools = crate::mcp::thread_tools();
+        let tools = crate::automations::request::offer(crate::mcp::thread_tools());
         if self.hub.work_skill().as_os_str().is_empty() {
             self.skills.describe(tools)
         } else {

@@ -1,4 +1,5 @@
 use super::*;
+use harness_acp::tasks::{TASK, TURN};
 
 impl ThreadSession {
     pub(super) fn flush(&mut self) -> Result<(), SessionError> {
@@ -108,6 +109,22 @@ impl ThreadSession {
             acp::SessionUpdate::AgentThoughtChunk(chunk) => {
                 return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(true, text));
             }
+            acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TURN) => {
+                return self.own_turn_started(&call.tool_call_id.0);
+            }
+            // The call that started the command is in the thread already.
+            acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TASK) => {
+                ThreadEvent::Subagent {
+                    id: call.tool_call_id.0.to_string(),
+                    title: call.title,
+                }
+            }
+            acp::SessionUpdate::ToolCallUpdate(update)
+                if update.tool_call_id.0.starts_with(TURN) =>
+            {
+                let status = helpers::call_status(&update).unwrap_or_default();
+                return self.own_turn_ended(&update.tool_call_id.0, &status);
+            }
             acp::SessionUpdate::ToolCall(call) => {
                 if starts_subagent(&call) {
                     self.flush()?;
@@ -126,7 +143,7 @@ impl ThreadSession {
             }
             acp::SessionUpdate::ToolCallUpdate(update) => ThreadEvent::ToolCallUpdate {
                 id: update.tool_call_id.0.to_string(),
-                status: update.fields.status.as_ref().map(plain),
+                status: helpers::call_status(&update),
                 diffs: update
                     .fields
                     .content

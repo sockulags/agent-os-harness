@@ -1,9 +1,13 @@
 use super::*;
+use harness_acp::tasks::TASK;
+use harness_contracts::SubagentStatus;
 
-/// A stopped thread can continue if the last main turn never ended, or it lost a worker.
+/// A stopped thread can continue if the last main turn never ended, or it lost a worker or a
+/// background command. The agent also starts turns by itself, without a user message.
 /// A provider error offers Try again instead. A new user message starts a fresh turn.
 pub fn interrupted(entries: &[LedgerEntry]) -> bool {
     let mut ended = false;
+    let mut worked = false;
     for entry in entries.iter().rev() {
         match &entry.event {
             ThreadEvent::WorkerFinished { worker, report, .. }
@@ -15,12 +19,36 @@ pub fn interrupted(entries: &[LedgerEntry]) -> bool {
                 return true;
             }
             _ if entry.worker.is_some() => {}
-            ThreadEvent::UserMessage { .. } => return !ended,
+            ThreadEvent::UserMessage { .. } => return !ended || lost_command(entries),
+            ThreadEvent::ToolCallUpdate {
+                id,
+                status: Some(status),
+                ..
+            } if id.starts_with(TASK) && status == "interrupted" => return true,
+            ThreadEvent::ToolCall { .. } | ThreadEvent::AgentMessage { .. } => worked = true,
+            ThreadEvent::TurnEnded { .. } if worked && !ended => return true,
             ThreadEvent::TurnEnded { .. } | ThreadEvent::Error { .. } => ended = true,
             _ => {}
         }
     }
-    false
+    lost_command(entries)
+}
+
+/// A background command without an end. It ended with Harness, unless the thread is live.
+fn lost_command(entries: &[LedgerEntry]) -> bool {
+    let mut ended = std::collections::HashSet::new();
+    entries.iter().rev().any(|entry| match &entry.event {
+        ThreadEvent::ToolCallUpdate {
+            id,
+            status: Some(status),
+            ..
+        } if id.starts_with(TASK) && !SubagentStatus::from_acp(status).active() => {
+            ended.insert(id);
+            false
+        }
+        ThreadEvent::Subagent { id, .. } => id.starts_with(TASK) && !ended.contains(id),
+        _ => false,
+    })
 }
 
 /// For work outside the task graph, check the last result per ID after the lead's

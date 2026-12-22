@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const watch: PullWatch = {
   repository: "team/project", number: 7, title: "Handle a paused thread", thread: "t1", since: "", failedHead: null,
-  attempts: 0, seen: [], lastWake: null, problem: null,
+  attempts: 0, whenChecksPass: null, greenHead: null, seen: [], lastWake: null, problem: null,
 };
 
 function open(all: Automations, overrides: Partial<Api> = {}) {
@@ -89,6 +89,16 @@ it("watches a pull request for this thread, and says when another one does", asy
   expect(await screen.findByText(/Wake this thread when/)).toBeTruthy();
   expect(watchPull).toHaveBeenCalledWith("t1", 7);
   expect(unwatchPull).toHaveBeenCalledWith("team/project", 7);
+});
+
+it("shows what the thread does once the checks pass", async () => {
+  const saved = { ...watch, whenChecksPass: "Merge it as asked" };
+  open({ schedules: [], watches: [saved] });
+  expect(await screen.findByText("When all checks pass: Merge it as asked")).toBeTruthy();
+  cleanup();
+  const calls = { automations: async () => ({ schedules: [], watches: [saved] }), watchPull: vi.fn(), unwatchPull: vi.fn() };
+  render(<WatchPull api={calls} thread="t1" repository="team/project" number={7} />);
+  expect(await screen.findByText(/told to: Merge it as asked/)).toBeTruthy();
 });
 
 it("names common sets of days", () => {

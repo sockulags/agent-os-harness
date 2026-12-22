@@ -101,22 +101,25 @@ async fn look(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
     }
 }
 
-/// The saved watch, unless it was stopped or moved to another thread meanwhile.
+/// A GitHub request can outlive an edit to the task on the same thread.
 fn same<'a>(all: &'a mut Automations, watch: &PullWatch) -> Option<&'a mut PullWatch> {
-    all.watches.iter_mut().find(|row| {
-        (&row.repository, row.number, &row.thread, &row.since)
-            == (&watch.repository, watch.number, &watch.thread, &watch.since)
-    })
+    all.watches.iter_mut().find(|row| **row == *watch)
 }
 
 fn remove(desk: &Desk, watch: &PullWatch) -> Result<(), String> {
     desk.change(|all| {
-        all.watches.retain(|row| {
-            (&row.repository, row.number, &row.thread)
-                != (&watch.repository, watch.number, &watch.thread)
-        });
+        all.watches.retain(|row| row != watch);
         Ok(())
     })
+}
+
+#[test]
+fn a_late_poll_cannot_claim_a_replaced_task() {
+    let mut all = Automations::default();
+    let watch = new_watch("team/project".into(), 7, "Fix".into(), "thread".into());
+    all.watches.push(watch.clone());
+    same(&mut all, &watch).unwrap().when_checks_pass = Some("Merge".into());
+    assert!(same(&mut all, &watch).is_none());
 }
 
 async fn look_at(
@@ -144,9 +147,9 @@ async fn look_at(
     })
     .await
     .map_err(|error| error.to_string())??;
-    let put = |next: PullWatch| {
+    let put = |expected: &PullWatch, next: PullWatch| {
         desk.change(|all| {
-            let found = same(all, watch);
+            let found = same(all, expected);
             let there = found.is_some();
             if let Some(row) = found {
                 *row = next;
@@ -160,8 +163,8 @@ async fn look_at(
                 .problem
                 .clone()
                 .filter(|_| watch.problem != next.problem);
-            put(next)?;
-            if let Some(problem) = stopped {
+            let saved = put(watch, next)?;
+            if let Some(problem) = stopped.filter(|_| saved) {
                 let title = format!("Pull request #{} needs you", watch.number);
                 crate::threads::notices::automation_notice(app, &title, &problem);
             }
@@ -172,10 +175,12 @@ async fn look_at(
             watch: next,
             message,
         } => {
-            let woken = threads.wake(&watch.thread, message, || put(next)).await;
+            let woken = threads
+                .wake(&watch.thread, message, || put(watch, next.clone()))
+                .await;
             if woken.is_err() {
                 // Nothing reached the thread, so the same news counts as new next time.
-                put(watch.clone())?;
+                put(&next, watch.clone())?;
             }
             woken.map(|_| ())
         }

@@ -101,7 +101,9 @@ fn check(row: &Value) -> Check {
         outcome: match result {
             "PENDING" | "EXPECTED" => Outcome::Pending,
             "FAILURE" | "ERROR" | "TIMED_OUT" | "STARTUP_FAILURE" => Outcome::Failed,
-            _ => Outcome::Passed,
+            "SUCCESS" => Outcome::Passed,
+            "SKIPPED" | "NEUTRAL" => Outcome::Skipped,
+            _ => Outcome::Inconclusive,
         },
     }
 }
@@ -167,7 +169,7 @@ mod tests {
             // A newer push cancels the older run.
             (
                 json!({"name":"a","status":"COMPLETED","conclusion":"CANCELLED"}),
-                Outcome::Passed,
+                Outcome::Inconclusive,
             ),
             (json!({"context":"a","state":"PENDING"}), Outcome::Pending),
             (json!({"context":"a","state":"ERROR"}), Outcome::Failed),
