@@ -148,6 +148,8 @@ async fn old_unfinished_calls_do_not_reappear_as_live_after_a_restart() {
     reopened.close().await;
 }
 
+mod background;
+
 fn says(text: &str) -> AgentEvent {
     event(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}))
 }

@@ -61,13 +61,19 @@ impl Watch {
             return;
         }
         self.follow(&update);
-        let ended = ends_turn(&update);
+        let terminal = match &update {
+            acp::SessionUpdate::ToolCallUpdate(call) if call.tool_call_id.0.starts_with(TURN) => {
+                call_status(call)
+            }
+            _ => None,
+        };
+        let ended = ends_turn(&update) || terminal.is_some();
         match self.helpers.late_update(&update, &self.cwd) {
             Some(update) => self.write(|_, sink| sink.record(update)),
             None => self.write(|stream, sink| stream.take(sink, update)),
         }
         if ended {
-            self.end();
+            self.end_as(terminal.as_deref().unwrap_or("completed"));
         }
     }
 
@@ -102,12 +108,27 @@ impl Watch {
     }
 
     fn end(&mut self) {
+        self.end_as("completed");
+    }
+
+    fn end_as(&mut self, status: &str) {
         lock(&self.activity).tools.clear();
         self.write(|stream, sink| stream.flush(sink));
         if std::mem::take(&mut self.open) {
             self.write(|_, sink| {
+                if status == "failed" {
+                    return sink.record(ThreadEvent::Error {
+                        message: "The agent could not finish its answer to a background command."
+                            .into(),
+                    });
+                }
                 sink.record(ThreadEvent::TurnEnded {
-                    stop_reason: "end_turn".into(),
+                    stop_reason: if status == "stopped" {
+                        "cancelled"
+                    } else {
+                        "end_turn"
+                    }
+                    .into(),
                 })
             });
         }
@@ -125,12 +146,22 @@ impl Watch {
                     while let Ok(event) = events.try_recv() {
                         self.take(event);
                     }
+                    if lock(&self.helpers.0).halted {
+                        self.end_as("stopped");
+                        self.helpers.stop(&self.hub);
+                    }
                     break;
                 }
                 next = events.recv() => match next {
                     Some(event) => self.take(event),
                     None => {
-                        self.helpers.stop(&self.hub);
+                        if lock(&self.helpers.0).halted {
+                            self.end_as("stopped");
+                            self.helpers.stop(&self.hub);
+                        } else {
+                            self.write(|stream,sink| stream.flush(sink));
+                            self.helpers.agent_gone(&self.hub);
+                        }
                         break;
                     }
                 },
@@ -166,6 +197,7 @@ impl ThreadSession {
         let Some(events) = self.events.take() else {
             return;
         };
+        lock(&self.helpers.0).halted = false;
         let activity = Arc::new(Mutex::new(Activity {
             last_event: Instant::now(),
             tools: BTreeSet::new(),
@@ -204,7 +236,13 @@ impl ThreadSession {
         while let Some(event) = self.events.as_mut().and_then(|e| e.try_recv().ok()) {
             self.take(event)?;
         }
-        self.flush()
+        self.flush()?;
+        // A new prompt can win the race with the desktop wake. Retire only the
+        // disconnected process, never the replacement started by that prompt.
+        if self.canceller().unattended() {
+            self.attend().await?;
+        }
+        Ok(())
     }
 
     pub(in crate::session) async fn stop_background(&mut self) {

@@ -27,6 +27,12 @@ pub(super) fn current_step(items: &[ThreadItem]) -> Option<String> {
 }
 
 impl super::Fold {
+    /// The agent has answered them by now, and their calls stay in the thread.
+    pub(super) fn drop_finished_tasks(&mut self) {
+        self.subagents
+            .retain(|row| row.status.active() || !row.id.starts_with(harness_acp::tasks::TASK));
+    }
+
     pub(super) fn helper_status(&mut self, id: &str, status: Option<&str>) {
         if let Some(status) = status
             && let Some(helper) = self.subagents.iter_mut().rev().find(|h| h.id == id)

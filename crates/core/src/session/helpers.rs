@@ -1,6 +1,10 @@
 //! A provider's own Agent/Task calls can outlive its prompt response.
 use super::*;
+use harness_acp::tasks::{TASK, TURN};
 use harness_contracts::{ActiveWorker, SubagentStatus};
+
+mod attend;
+pub use attend::ATTENTION;
 
 pub(super) type Live = Arc<Mutex<Option<(Arc<AgentConnection>, acp::SessionId)>>>;
 
@@ -54,26 +58,17 @@ impl Canceller {
 /// Only live provider events populate this map. A stale tool call in a restored
 /// transcript cannot keep the thread busy or reserve a parallel thread slot.
 #[derive(Clone, Default)]
-pub(super) struct Helpers(Arc<Mutex<BTreeMap<String, ActiveWorker>>>);
+pub(super) struct Helpers(Arc<Mutex<attend::State>>);
 
 impl Helpers {
     pub(super) fn active(&self) -> bool {
-        !lock(&self.0).is_empty()
+        !lock(&self.0).rows.is_empty()
     }
 
     pub(super) fn observe(&self, event: &ThreadEvent, provider: &str) {
         match event {
             ThreadEvent::Subagent { id, title } => {
-                lock(&self.0).insert(
-                    id.clone(),
-                    ActiveWorker {
-                        id: format!("helper:{id}"),
-                        provider: provider.into(),
-                        model: None,
-                        title: Some(title.clone()),
-                        state: WorkerState::Queued,
-                    },
-                );
+                self.add(id, title, provider);
             }
             ThreadEvent::ToolCall { id, status, .. }
             | ThreadEvent::ToolCallUpdate {
@@ -87,14 +82,34 @@ impl Helpers {
         }
     }
 
-    fn update(&self, id: &str, status: &str) -> bool {
+    pub(super) fn add(&self, id: &str, title: &str, provider: &str) {
+        // A background command or a turn is reported once it runs.
+        let state = if id.starts_with(TASK) || id.starts_with(TURN) {
+            WorkerState::Running
+        } else {
+            WorkerState::Queued
+        };
+        lock(&self.0).rows.insert(
+            id.to_owned(),
+            ActiveWorker {
+                id: format!("helper:{id}"),
+                provider: provider.into(),
+                model: None,
+                title: Some(title.to_owned()),
+                state,
+            },
+        );
+    }
+
+    pub(super) fn update(&self, id: &str, status: &str) -> bool {
         let mut live = lock(&self.0);
-        let Some(row) = live.get_mut(id) else {
+        let Some(row) = live.rows.get_mut(id) else {
             return false;
         };
         let status = SubagentStatus::from_acp(status);
         if !status.active() {
-            live.remove(id);
+            live.rows.remove(id);
+            live.last = Some(Instant::now());
         } else if status == SubagentStatus::InProgress {
             row.state = WorkerState::Running;
         }
@@ -105,7 +120,7 @@ impl Helpers {
         let (id, status, title, content) = match update {
             acp::SessionUpdate::ToolCallUpdate(update) => (
                 &update.tool_call_id.0,
-                plain(update.fields.status.as_ref()?),
+                call_status(update)?,
                 update.fields.title.as_ref(),
                 update.fields.content.as_deref(),
             ),
@@ -117,29 +132,48 @@ impl Helpers {
             ),
             _ => return None,
         };
-        self.update(id, &status)
-            .then(|| ThreadEvent::ToolCallUpdate {
-                id: id.to_string(),
-                status: Some(status),
-                title: title.cloned(),
-                diffs: content
-                    .map(|c| crate::media::diffs_of(c, Some(cwd)))
-                    .unwrap_or_default(),
-            })
+        // The words of a turn wait in the queue, so its end must wait behind them.
+        (!id.starts_with(TURN) && self.update(id, &status)).then(|| ThreadEvent::ToolCallUpdate {
+            id: id.to_string(),
+            status: Some(status),
+            title: title.cloned(),
+            diffs: content
+                .map(|c| crate::media::diffs_of(c, Some(cwd)))
+                .unwrap_or_default(),
+        })
     }
 
     pub(super) fn stop(&self, hub: &RunHub) {
-        let live = std::mem::take(&mut *lock(&self.0));
-        for id in live.into_keys() {
-            hub.record(stopped(id));
-        }
+        self.close(hub, "stopped");
+        let mut state = lock(&self.0);
+        state.halted = true;
     }
 }
 
-pub(super) fn stopped(id: String) -> ThreadEvent {
+/// The status in an update. ACP cannot say that work was stopped, see `harness_acp::tasks`.
+pub(super) fn call_status(update: &acp::ToolCallUpdate) -> Option<String> {
+    let status = plain(update.fields.status.as_ref()?);
+    Some(if harness_acp::tasks::stopped(update.meta.as_ref()) {
+        "stopped".into()
+    } else {
+        status
+    })
+}
+
+/// A helper whose agent ended with Harness. The thread offers to continue lost commands.
+pub(super) fn orphaned(id: String) -> ThreadEvent {
+    let status = if id.starts_with(TASK) {
+        "interrupted"
+    } else {
+        "stopped"
+    };
+    ended(id, status)
+}
+
+fn ended(id: String, status: &str) -> ThreadEvent {
     ThreadEvent::ToolCallUpdate {
         id,
-        status: Some("stopped".into()),
+        status: Some(status.into()),
         title: None,
         diffs: vec![],
     }
@@ -151,7 +185,7 @@ impl Canceller {
     }
 
     pub fn active_helpers(&self) -> Vec<ActiveWorker> {
-        lock(&self.helpers.0).values().cloned().collect()
+        lock(&self.helpers.0).rows.values().cloned().collect()
     }
 }
 

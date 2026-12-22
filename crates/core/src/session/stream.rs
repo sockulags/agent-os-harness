@@ -1,4 +1,5 @@
 use super::*;
+use harness_acp::tasks::{TASK, TURN};
 
 /// Text chunks of one kind, joined until something else arrives.
 struct Pending {
@@ -163,6 +164,30 @@ impl Stream {
             acp::SessionUpdate::AgentThoughtChunk(chunk) => {
                 return text_of(&chunk.content).map_or(Ok(()), |text| self.chunk(sink, true, text));
             }
+            acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TURN) => {
+                self.flush(sink)?;
+                sink.helpers.add(
+                    &call.tool_call_id.0,
+                    "Continuing after background work",
+                    sink.provider,
+                );
+                return Ok(());
+            }
+            // The call that started the command is in the thread already.
+            acp::SessionUpdate::ToolCall(call) if call.tool_call_id.0.starts_with(TASK) => {
+                ThreadEvent::Subagent {
+                    id: call.tool_call_id.0.to_string(),
+                    title: call.title,
+                }
+            }
+            acp::SessionUpdate::ToolCallUpdate(update)
+                if update.tool_call_id.0.starts_with(TURN) =>
+            {
+                let status = helpers::call_status(&update).unwrap_or_default();
+                self.flush(sink)?;
+                sink.helpers.update(&update.tool_call_id.0, &status);
+                return Ok(());
+            }
             acp::SessionUpdate::ToolCall(call) => {
                 if starts_subagent(&call) {
                     self.flush(sink)?;
@@ -181,7 +206,7 @@ impl Stream {
             }
             acp::SessionUpdate::ToolCallUpdate(update) => ThreadEvent::ToolCallUpdate {
                 id: update.tool_call_id.0.to_string(),
-                status: update.fields.status.as_ref().map(plain),
+                status: helpers::call_status(&update),
                 diffs: update
                     .fields
                     .content

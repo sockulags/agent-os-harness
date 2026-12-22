@@ -1,6 +1,7 @@
 //! Threads that start on a schedule and pull requests that wake a thread. This module decides
 //! what is due; the desktop app owns the timers, GitHub and the threads.
 
+pub mod request;
 mod schedule;
 mod watch;
 

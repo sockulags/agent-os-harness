@@ -95,7 +95,7 @@ fn close_orphan_workers(thread: &mut Thread, entries: &[LedgerEntry]) -> Result<
         }
     }
     for helper in view.subagents.into_iter().filter(|h| h.status.active()) {
-        thread.append(helpers::stopped(helper.id))?;
+        thread.append(helpers::orphaned(helper.id))?;
     }
     Ok(view.workers.len() as u64)
 }
@@ -235,7 +235,7 @@ pub struct TurnOutcome {
 }
 
 mod helpers;
-pub use helpers::Canceller;
+pub use helpers::{ATTENTION, Canceller};
 use helpers::{Helpers, Live};
 
 enum FirstPrompt {
@@ -874,7 +874,7 @@ impl ThreadSession {
             self.hub.state(),
             self.running.load(Ordering::SeqCst),
         );
-        self.workers.mark_restarts(&mut view);
+        self.mark_live(&mut view);
         view.undo_builder = self.workers.undoable_builder();
         view.render_max_height = self.deps.settings.media.render_max_height;
         view.history_page_size = self.deps.settings.threads.history_page_size;
@@ -901,7 +901,7 @@ impl ThreadSession {
         let idle = Duration::from_secs(self.deps.settings.agents.idle_stop_seconds);
         let background = self.background.as_ref();
         let last = background.map_or(self.last_turn, |b| b.last_event().max(self.last_turn));
-        if self.helpers.active()
+        if self.helpers.active_within(now, idle)
             || background.is_some_and(helpers::Background::working)
             || !self.agent_running()
             || now.saturating_duration_since(last) < idle
