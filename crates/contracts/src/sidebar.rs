@@ -128,6 +128,18 @@ pub struct ThreadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub last_message_at: Option<String>,
+    /// What a running thread's lead is doing now, in one short line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub now: Option<String>,
+    /// When the running turn began.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub turn_started_at: Option<String>,
+    /// The task list's progress while the thread runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub steps: Option<StepCount>,
     /// An idle thread whose latest message and result are older than `threads.foldDoneAfterHours`, folded away in the sidebar.
     pub older: bool,
 }
@@ -182,4 +194,21 @@ pub struct SubagentRow {
     pub id: String,
     pub title: String,
     pub status: SubagentStatus,
+}
+
+/// How far a thread's task list has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StepCount {
+    pub done: u32,
+    pub total: u32,
+}
+
+/// A thread whose messages contain the searched words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ThreadHit {
+    pub id: String,
+    /// The words around the latest match, on one line.
+    pub excerpt: String,
 }

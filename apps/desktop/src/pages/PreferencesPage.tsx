@@ -27,7 +27,7 @@ export function PreferencesPage({ load, save }: Props) {
     <Page title="Preferences" description="Describe how to split the work. The main agent uses these instructions to choose workers on its next turn.">
       <Textarea
         aria-label="Preferences"
-        className="min-h-56 rounded-2xl border-foreground/10 bg-white/70 p-4 text-[15px] leading-relaxed shadow-sm focus-visible:ring-teal-600/20 md:min-h-72 md:text-[15px] dark:bg-white/[0.05]"
+        className="min-h-56 rounded-2xl border-foreground/10 bg-white/70 p-4 text-[0.9375rem] leading-relaxed shadow-sm focus-visible:ring-teal-600/20 md:min-h-72 md:text-[0.9375rem] dark:bg-white/[0.05]"
         placeholder={"UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.\nAsk me before adding a dependency."}
         value={text ?? ""}
         disabled={text === null}

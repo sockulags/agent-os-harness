@@ -353,7 +353,7 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && (
                   <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
-                    <MapControl menu />
+                    <MapControl />
                     <ProjectNotes data={data} />
                     {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                     {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}

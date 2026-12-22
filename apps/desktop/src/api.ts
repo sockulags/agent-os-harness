@@ -26,6 +26,7 @@ import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
+import type { ThreadHit } from "./contracts/ThreadHit";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadLive } from "./contracts/ThreadLive";
 import type { ThreadView } from "./contracts/ThreadView";
@@ -70,6 +71,8 @@ export interface Api {
   pinThread(id: string, pinned: boolean): Promise<void>;
   archiveThread(id: string): Promise<void>;
   restoreThread?(id: string): Promise<void>;
+  /** Threads whose messages contain the words. */
+  searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
   storage?(): Promise<StorageUse>;
   removeUnusedAdapters?(): Promise<void>;
@@ -219,6 +222,7 @@ export const tauriApi: Api = {
   markThread: (id, done, activity) => call<void>("mark_thread", { id, done, activity }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),
   archiveThread: (id) => call<void>("archive_thread", { id }),
+  searchThreads: (words) => call<ThreadHit[]>("search_threads", { words }),
   restoreThread: (id) => call<void>("restore_thread", { id }),
   deleteThread: (id) => call<void>("delete_thread", { id }),
   storage: () => call<StorageUse>("storage"),

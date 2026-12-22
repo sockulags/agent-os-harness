@@ -9,10 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { folderName } from "../components/sidebar";
+import { folderName } from "../components/thread-row";
 import { cn } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
+/** Recent projects that get a button of their own; the rest are in the list. */
+const QUICK = 4;
 
 function savedProjects(): string[] {
   try {
@@ -133,8 +135,20 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
     }
   };
 
+  // The newest work first: most threads start where the last one was.
+  const quick = value ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
   return (
-    <div className="min-w-0">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {quick.length > 0 && (
+        <div role="group" aria-label="Recent projects" className="contents">
+          {quick.map((path) => (
+            <Button key={path} variant="outline" className="max-w-48 rounded-xl" title={path} onClick={() => void select(path)}>
+              <IconFolder data-icon="inline-start" className="text-muted-foreground" />
+              <span className="truncate">{folderName(path)}</span>
+            </Button>
+          ))}
+        </div>
+      )}
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
           aria-label={`Project: ${value?.name ?? "No project"}`}
@@ -280,6 +294,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
           {error && <ErrorText>{error}</ErrorText>}
         </PopoverContent>
       </Popover>
+      {error && !open && <ErrorText>{error}</ErrorText>}
       {storageError && <ErrorText>Could not save your project list on this device.</ErrorText>}
     </div>
   );

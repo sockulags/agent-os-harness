@@ -59,6 +59,8 @@ export const previewApi: Api = {
   },
   pinThread: async () => undefined,
   archiveThread: async (id) => { previewRows = previewRows.filter(row => row.meta.id !== id); },
+  searchThreads: async (words) => previewRows.filter(({ meta }) => meta.id === "t9" || meta.id === "t4").filter(() => "the receipts keep their colours in print".includes(words.toLowerCase()))
+    .map(({ meta }) => ({ id: meta.id, excerpt: "…so the receipts keep their colours in print, also in the dark theme…" })),
   restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
   deleteThread: async () => undefined,
   storage: async () => ({

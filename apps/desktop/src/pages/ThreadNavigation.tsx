@@ -102,7 +102,7 @@ type Props = {
   onNavigate(): void;
 };
 
-function reveal(element: HTMLElement) {
+export function reveal(element: HTMLElement) {
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {
     if (node instanceof HTMLDetailsElement) node.open = true;
   }

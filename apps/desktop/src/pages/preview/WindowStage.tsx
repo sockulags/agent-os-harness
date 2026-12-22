@@ -100,10 +100,7 @@ export function WindowStage({hidden, target, thread, title, send, source, close}
       {offline && !image && <div className="absolute inset-0 bg-muted" />}
       {image && <Shield size={size} pins={selection?.version === version ? selection.pins : []} add={add}/>}
     </Frame>
-    <div className="flex justify-between gap-2 text-muted-foreground">
-      <span>{image ? "Snapshot" : ended ? "Closed" : "Window"} · {dimensions(size)} px</span>
-      <span className="font-mono">{version.slice(0,8)}</span>
-    </div>
+    <p className="text-muted-foreground">{image ? "Snapshot" : ended ? "Closed" : "Window"} · {dimensions(size)} px</p>
     {error && <p role="alert">{error}</p>}
     {selection && <Notes key={selection.version} {...{thread,target,selection,setSelection,send,image}} counts=""
       stale={version !== selection.version} busy={busy} onBusy={setBusy}/>}

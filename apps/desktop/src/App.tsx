@@ -4,7 +4,7 @@ import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew } from "./pages/composeState";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
@@ -15,7 +15,9 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
-import { Sidebar, type ThreadActions } from "./components/sidebar";
+import { Sidebar } from "./components/sidebar";
+import { ShortcutList, useShortcuts } from "./components/shortcuts";
+import type { ThreadActions } from "./components/thread-row";
 import { WindowControls } from "./components/window-controls";
 import { useSkills } from "./pages/SkillsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
@@ -152,25 +154,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
 
-  // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-    if (event.key.toLowerCase() === "b" && !document.querySelector('[role="dialog"],dialog:modal')) {
-      event.preventDefault();
-      toggleSidebar();
-    } else if (event.key.toLowerCase() === "n") {
-      event.preventDefault();
-      open({ kind: "new" });
-    } else if (event.key === ",") {
-      event.preventDefault();
-      open({ kind: "settings" });
-    }
-  });
-  useEffect(() => {
-    const listen = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
-  }, []);
+  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, open });
 
   const rowsRef = useRef(threads);
   rowsRef.current = threads;
@@ -215,11 +199,12 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
+      onShortcuts={() => setListed(true)}
       onSettings={() => openRef.current({ kind: "settings" })}
-      actions={actions} update={update}
+      actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation]);
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed]);
   const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
@@ -323,7 +308,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage skills={playbooks} onScope={skills.scope}
+            <NewThreadPage usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError}
@@ -385,6 +370,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         setArchived(null);
         if (api.restoreThread) void act(api.restoreThread(id));
       }} />
+      <ShortcutList open={listed} onOpenChange={setListed} />
       <AppSettings api={api} section={dialog} providers={providers} skills={skills} version={version}
         update={update} setUpdate={setUpdate} error={error} setError={setError} onThreads={refreshList}
         onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)} />

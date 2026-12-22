@@ -164,6 +164,7 @@ fn unreadable(error: &LedgerError) {
 
 mod create;
 mod follow;
+mod search;
 pub use follow::Followed;
 
 fn new_id(created_at: &str) -> String {

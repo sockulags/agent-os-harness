@@ -1,3 +1,5 @@
+import { QuotaNotice } from "./QuotaNotice";
+import type { UsageSource } from "./ProviderUsage";
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { Reasoning } from "./Reasoning";
@@ -29,6 +31,8 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
+  /** Where to read how much is left of each provider's limits. */
+  usage?: UsageSource;
   skills?: {name:string;description:string}[];
   onScope?(project:string|null,provider:string): void;
 
@@ -74,7 +78,7 @@ function OptionGroup({ label, options, fallback, value, onChange }: { label: str
 }
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -206,6 +210,8 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         )}
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
+        {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider}
+          others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
           {suggestions.length>0 && <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-44 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 shadow-lg">
             {suggestions.map((skill,i)=><button type="button" key={skill.name} role="option" aria-selected={i===picked%suggestions.length}

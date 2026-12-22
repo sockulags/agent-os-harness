@@ -235,7 +235,7 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
       <>
         <VisualPin title={drawing.title}>{(pin) => (
           <div className="visual-inline relative min-w-0">
-            {titled && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{drawing.title}</p>}
+            {titled && <p className="mb-2 text-[0.9375rem] font-semibold leading-relaxed">{drawing.title}</p>}
             <button type="button" aria-label="Open diagram" aria-description={[drawing.title, drawing.description].filter(Boolean).join(". ")} onClick={() => openViewer(drawing.title, { type: "diagram", language, source }, () => setOpen(true))}
               className={(language === "diagram" ? "flex justify-start" : "grid place-items-center py-1") + " w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring"}>
               <span className="sr-only">{drawing.title}</span>

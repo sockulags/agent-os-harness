@@ -67,6 +67,11 @@ pub fn row(
         questions,
         last_activity,
         last_message_at,
+        now: running.then(|| doing::now(entries)).flatten(),
+        turn_started_at: running.then(|| doing::turn_started(entries)).flatten(),
+        steps: running
+            .then(|| doing::steps(entries, plan_revision))
+            .flatten(),
         older: false,
     };
     row.fold(fold_before);
@@ -75,6 +80,8 @@ pub fn row(
 
 mod active;
 use active::active_workers;
+
+mod doing;
 
 mod questions;
 use questions::open_questions;
