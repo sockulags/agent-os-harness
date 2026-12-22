@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { cn, providerName } from "@/lib/utils";
 import type { ProviderUsage } from "../contracts/ProviderUsage";
 import type { UsageWindow } from "../contracts/UsageWindow";
-import { resets, span, useProviderUsage, type UsageSource } from "./ProviderUsage";
+import { moment, resets, span, useProviderUsage, type UsageSource } from "./ProviderUsage";
 
 /** The composer only needs a rough reading; asking starts the provider's own program. */
 const FRESH_SECONDS = 15 * 60;
@@ -19,16 +19,26 @@ export function tightest(usage: ProviderUsage | undefined, now: number): (UsageW
   return found;
 }
 
+/** A minute after the last nearly used limit starts over. Unknown when one of them gives no time. */
+export function roomAgain(usage: ProviderUsage | undefined, now: number): number | null {
+  const full = (usage?.account?.windows ?? []).filter((window) => window.scope === null
+    && (window.usedPercent ?? 0) >= WARN && (window.resetsAt === null || window.resetsAt > now));
+  const times = full.flatMap((window) => window.resetsAt ?? []);
+  return times.length && times.length === full.length ? Math.max(...times) + 60 : null;
+}
+
 interface Props {
   source: UsageSource | undefined;
   provider: string | null;
   /** The other providers that can take over now. */
   others: string[];
   onSwitch?(provider: string): void;
+  /** Sends the draft once there is room again; `ready` when there is something to send. */
+  later?: { ready: boolean; send(at: number): void };
 }
 
 /** How much is left of the chosen provider's limit: silent while there is plenty, a warning near the end. */
-export function QuotaNotice({ source, provider, others, onSwitch }: Props) {
+export function QuotaNotice({ source, provider, others, onSwitch, later }: Props) {
   const { usage } = useProviderUsage(source, provider ? [provider] : [], FRESH_SECONDS);
   const now = Math.floor(Date.now() / 1000);
   const limit = provider ? tightest(usage.get(provider), now) : null;
@@ -40,6 +50,7 @@ export function QuotaNotice({ source, provider, others, onSwitch }: Props) {
     const known = rest.usage.get(other);
     return known !== undefined && (tightest(known, now)?.usedPercent ?? 0) < WARN;
   }) : undefined;
+  const again = low && later ? roomAgain(usage.get(provider), now) : null;
   const reset = resets(limit.resetsAt, now);
   const left = Math.max(0, 100 - Math.round(limit.usedPercent));
   return (
@@ -51,6 +62,9 @@ export function QuotaNotice({ source, provider, others, onSwitch }: Props) {
         {left === 0 ? `${providerName(provider)} has reached its limit` : `${providerName(provider)} has ${left} % left`}
         {` (${span(limit.minutes).toLowerCase()})`}{reset && `. ${reset}`}
       </span>
+      {again !== null && later && <Button type="button" size="xs" variant="outline" disabled={!later.ready}
+        title="The message waits in the thread. Harness has to stay open until then."
+        onClick={() => later.send(again)}>Send {moment(again, now)}</Button>}
       {free && onSwitch && <Button type="button" size="xs" variant="outline" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
     </div>
   );

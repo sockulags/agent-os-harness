@@ -338,9 +338,25 @@ impl Threads {
         if waiting.is_empty() {
             return Ok(());
         }
+        // Sent by hand, so nothing is left to send by itself later.
+        self.deferred.remove(id);
         self.schedule(controls, waiting);
         Ok(())
     }
+}
+
+/// Keeps a message in its idle thread until `at`, such as when the account's limit starts over.
+#[tauri::command]
+pub async fn send_later(
+    threads: Shared<'_>,
+    id: String,
+    message: String,
+    attachments: Vec<MediaFile>,
+    at: u64,
+) -> Result<(), String> {
+    let _admission = threads.admission.lock().await;
+    threads.check_hold(&id)?;
+    threads.defer_until(&id, &message, &attachments, at)
 }
 
 #[tauri::command]

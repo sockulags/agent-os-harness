@@ -172,6 +172,20 @@ pub struct WaitingMessage {
     pub attachments: Vec<MediaFile>,
 }
 
+/// What this session's queued messages wait for before Harness sends them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum QueueWait {
+    /// The checkout and a thread slot have to be free.
+    Checkout,
+    /// The user chose a time, in Unix seconds.
+    Time {
+        #[ts(type = "number")]
+        at: u64,
+    },
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingInbox {
     /// Preserved after delivery so a slow queue cannot move a thread up again.

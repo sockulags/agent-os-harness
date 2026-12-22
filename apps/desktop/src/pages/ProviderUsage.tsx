@@ -87,10 +87,13 @@ export function span(minutes: number): string {
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
+/** The time of day, with the weekday when it is not soon. */
+export function moment(at: number, now: number): string {
+  return (at - now < 20 * 3600 ? CLOCK : DAY).format(new Date(at * 1000));
+}
+
 export function resets(at: number | null, now: number): string | null {
-  if (at === null) return null;
-  const date = new Date(at * 1000);
-  return `Resets ${at - now < 20 * 3600 ? CLOCK.format(date) : DAY.format(date)}`;
+  return at === null ? null : `Resets ${moment(at, now)}`;
 }
 
 export function ago(at: number, now: number): string {

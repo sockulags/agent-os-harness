@@ -372,7 +372,8 @@ appear in older threads. There is no mandatory review cycle in a new conversatio
 ## Look and notifications
 
 **Settings → General** starts with theme, text size, density and notifications. The first
-three apply at once and stay on this computer. The rest of the settings file and its history
+three apply at once and stay on this computer. On Windows you can answer an ordinary question
+from its notification. A permission or a plan opens in the thread, where you see all of it. The rest of the settings file and its history
 are under **Advanced**.
 
 ## Watch a provider's limit
@@ -381,6 +382,13 @@ Harness reads the chosen provider's own account limits, at most every 15 minutes
 composer is open. From 70 % used, a line over the composer says how much is left and when the
 limit starts over. From 90 % it warns and offers another provider that has room. The warning
 never stops a message. Providers that report no usage show nothing.
+
+With a message written, the warning also offers to send it a minute after the limit starts over,
+for example **Send 18:35**. If several limits are nearly used, it waits for the last of them. The
+message stays in the thread, where you can choose **Send now**, **Edit** or remove it. This works
+in an idle thread and for a new one. More messages you send there line up behind it. Harness has
+to be open and the computer awake. If you quit Harness first, the message is kept but you send
+it yourself. An update also waits until the message has gone.
 
 ## Change parallel limits while working
 

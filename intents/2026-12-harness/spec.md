@@ -464,7 +464,8 @@ settings page, and every change can be undone.
     an earlier message and send it again; the agent hears which message it replaces. A
     notification says what happened in the thread's words (the question, the error, the
     reply's first line); on Windows a question with at most `threads.notifyButtons` (3)
-    options offers them as buttons, and a click on the notification opens the thread. The
+    options offers them as buttons, and a click on the notification opens the thread. A
+    permission or a plan offers only "Review in thread", since the notification cuts it. The
     work card shows what a running worker is on. A folded turn says how long it ran and its
     tokens. Lucas can hand the thread to another main agent: a new session that first reads
     the latest `threads.handoverMessages` (30) messages; the run and its workers stay. Pasted

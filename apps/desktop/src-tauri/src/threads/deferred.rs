@@ -1,15 +1,31 @@
 //! Keep a follow-up in its original thread when a different turn owns the checkout.
 //! Only the process that received Send may release this particular queue revision.
 use super::*;
+use harness_contracts::QueueWait;
+
+/// Clocks move while a computer sleeps, so a chosen time is looked at this often.
+const LOOK: Duration = Duration::from_secs(30);
+
+fn now() -> u64 {
+    harness_core::clock::now_millis() / 1000
+}
+
+#[derive(Clone)]
+struct Held {
+    id: String,
+    revision: u32,
+    /// Unix seconds before which the messages stay, when the user chose a time.
+    at: Option<u64>,
+}
 
 #[derive(Default)]
 pub(super) struct Deferred {
-    order: Mutex<Vec<(String, u32)>>,
+    order: Mutex<Vec<Held>>,
     changed: tokio::sync::Notify,
 }
 
 impl Deferred {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(String, u32)>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Held>> {
         self.order
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -20,11 +36,26 @@ impl Deferred {
     }
 
     pub(super) fn contains(&self, id: &str) -> bool {
-        self.lock().iter().any(|(key, _)| key == id)
+        self.lock().iter().any(|held| held.id == id)
     }
 
     pub(super) fn remove(&self, id: &str) {
-        self.lock().retain(|(key, _)| key != id);
+        self.lock().retain(|held| held.id != id);
+    }
+
+    pub(super) fn waits_for(&self, id: &str) -> Option<QueueWait> {
+        let at = self.lock().iter().find(|held| held.id == id)?.at;
+        Some(match at.filter(|at| *at > now()) {
+            Some(at) => QueueWait::Time { at },
+            None => QueueWait::Checkout,
+        })
+    }
+
+    /// How long until a chosen time may have come; none when no message waits for one.
+    fn next_look(&self) -> Option<Duration> {
+        let first = self.lock().iter().filter_map(|held| held.at).min()?;
+        let left = Duration::from_secs(first.saturating_sub(now()));
+        Some(left.clamp(Duration::from_secs(1), LOOK))
     }
 
     pub(super) fn wake(&self) {
@@ -62,15 +93,40 @@ impl Threads {
         text: &str,
         attachments: &[MediaFile],
     ) -> Result<bool, String> {
+        if !self.deferred.contains(id) && self.ready_to_send(id)? {
+            return Ok(false);
+        }
+        self.defer(id, text, attachments, None)?;
+        Ok(true)
+    }
+
+    /// Queues a message for an idle thread until `at`, in Unix seconds.
+    pub(super) fn defer_until(
+        &self,
+        id: &str,
+        text: &str,
+        attachments: &[MediaFile],
+        at: u64,
+    ) -> Result<(), String> {
+        if self.running(id) {
+            return Err("Wait for this thread and its workers to finish.".into());
+        }
+        self.defer(id, text, attachments, Some(at))
+    }
+
+    fn defer(
+        &self,
+        id: &str,
+        text: &str,
+        attachments: &[MediaFile],
+        at: Option<u64>,
+    ) -> Result<(), String> {
         let pending = self
             .deferred
             .lock()
             .iter()
-            .find(|(key, _)| key == id)
-            .map(|(_, rev)| *rev);
-        if pending.is_none() && self.ready_to_send(id)? {
-            return Ok(false);
-        }
+            .find(|held| held.id == id)
+            .map(|held| held.revision);
         let revision = self.queued.change(id, |q| {
             if !q.claimed.is_empty()
                 || !q.steering.is_empty()
@@ -93,10 +149,15 @@ impl Threads {
         })??;
         {
             let mut list = self.deferred.lock();
-            if let Some(row) = list.iter_mut().find(|(key, _)| key == id) {
-                row.1 = revision;
+            if let Some(held) = list.iter_mut().find(|held| held.id == id) {
+                held.revision = revision;
+                held.at = at.or(held.at);
             } else {
-                list.push((id.into(), revision));
+                list.push(Held {
+                    id: id.into(),
+                    revision,
+                    at,
+                });
             }
         }
         // This explicit send supersedes a stop from a previous turn. A later
@@ -108,16 +169,17 @@ impl Threads {
         if let Some(notify) = self.deps().notify {
             notify(id);
         }
-        Ok(true)
+        Ok(())
     }
 
-    async fn dispatch_one(&self, id: &str, revision: u32) -> Result<bool, String> {
+    async fn dispatch_one(&self, held: &Held) -> Result<bool, String> {
+        let (id, revision) = (held.id.as_str(), held.revision);
         self.check_hold(id)?;
         let (texts, current) = self.queued.snapshot(id)?;
         if revision != current || texts.is_empty() {
             return Ok(true);
         }
-        if !self.ready_to_send(id)? {
+        if held.at.is_some_and(|at| at > now()) || !self.ready_to_send(id)? {
             return Ok(false);
         }
         let controls = self.activate(id).await?;
@@ -140,17 +202,17 @@ impl Threads {
     pub(super) async fn dispatch_waiting(&self) {
         let _admission = self.admission.lock().await;
         let pending = self.deferred.lock().clone();
-        for (id, revision) in pending {
-            match self.dispatch_one(&id, revision).await {
+        for held in pending {
+            match self.dispatch_one(&held).await {
                 Ok(false) => continue,
                 Ok(true) => {}
                 Err(error) => {
                     harness_core::log::note(format!("Message left for manual delivery: {error}"))
                 }
             }
-            self.deferred.remove(&id);
+            self.deferred.remove(&held.id);
             if let Some(notify) = self.deps().notify {
-                notify(&id);
+                notify(&held.id);
             }
         }
     }
@@ -159,7 +221,11 @@ impl Threads {
         let threads = self.clone();
         tauri::async_runtime::spawn(async move {
             loop {
-                threads.deferred.changed.notified().await;
+                let look = threads.deferred.next_look();
+                tokio::select! {
+                    () = threads.deferred.changed.notified() => {}
+                    () = tokio::time::sleep(look.unwrap_or_default()), if look.is_some() => {}
+                }
                 threads.dispatch_waiting().await;
             }
         });

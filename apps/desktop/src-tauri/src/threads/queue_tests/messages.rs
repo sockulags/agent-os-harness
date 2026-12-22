@@ -43,6 +43,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
 }
 
 mod admission_cost;
+mod later;
 mod performance;
 mod recency;
 mod waking;
@@ -127,8 +128,7 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
             2,
             before.decisions.as_ref().and_then(|cards| cards.last())
         )
-        .card
-        .is_some()
+        .review
     );
     state.plan_revision = 3;
     thread.save_run_state(&state).unwrap();
@@ -141,15 +141,14 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
     assert_eq!(after.questions, 0);
     assert!(after.decisions.is_none());
     assert!(
-        Notice::of(
+        !Notice::of(
             &after,
             &entries,
             state.plan_revision,
             2,
             after.decisions.as_ref().and_then(|cards| cards.last())
         )
-        .card
-        .is_none()
+        .review
     );
 }
 

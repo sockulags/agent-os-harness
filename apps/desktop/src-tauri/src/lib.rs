@@ -347,6 +347,7 @@ pub fn run() {
             threads::start_thread,
             threads::prepare_checkout,
             threads::inbox::send_message,
+            threads::inbox::send_later,
             threads::change_choice,
             threads::stop_turn,
             threads::default_trust,

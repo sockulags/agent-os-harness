@@ -303,6 +303,7 @@ export const previewApi: Api = {
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
+  sendLater: async () => undefined,
   saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,

@@ -916,10 +916,10 @@ pub struct ThreadView {
     pub queued: Vec<String>,
     #[serde(default)]
     pub queue_revision: u32,
-    /// This session will deliver the pending messages when the checkout and a slot are free.
+    /// This session will deliver the pending messages by itself once this is over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub waiting_for_checkout: Option<bool>,
+    pub waits_for: Option<QueueWait>,
     /// Spec 68: how many thumbnails a row of images shows before "+N" (`media.thumbnails`).
     pub thumbnails: u32,
     #[ts(type = "number")]

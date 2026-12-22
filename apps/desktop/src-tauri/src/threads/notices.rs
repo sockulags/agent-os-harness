@@ -125,6 +125,20 @@ pub(super) struct Notice {
     body: String,
     /// The open question's id and its options, when it has few enough to be buttons.
     pub(super) card: Option<(String, Vec<String>)>,
+    /// A permission or a plan: the notification cannot show all of it, so it only leads there.
+    pub(super) review: bool,
+}
+
+/// The first line of what needs a review, as written, and a sign when there is more.
+fn opening(text: &str) -> String {
+    let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    let first = lines.next().unwrap_or_default();
+    let kept: String = first.chars().take(159).collect();
+    if kept.len() < first.len() || lines.next().is_some() {
+        format!("{kept}…")
+    } else {
+        kept
+    }
 }
 
 fn current_problem(
@@ -175,8 +189,11 @@ impl Notice {
                 line
             }
         };
+        let review = row.status == ThreadStatus::Waiting
+            && decision.is_some_and(|decision| decision.review_in_thread);
         let (body, card) = match row.status {
             ThreadStatus::Waiting => match decision {
+                Some(decision) if review => (opening(&decision.question), None),
                 Some(decision) => (
                     short(&decision.question),
                     (!decision.options.is_empty() && decision.options.len() <= buttons)
@@ -210,6 +227,7 @@ impl Notice {
             title: row.meta.title.clone(),
             body,
             card,
+            review,
         }
     }
 
@@ -225,6 +243,10 @@ impl Notice {
             for (index, option) in options.iter().enumerate() {
                 toast = toast.add_button(option, &toast::action(index));
             }
+        }
+        if self.review {
+            // Not an answer, so the click opens the thread.
+            toast = toast.add_button("Review in thread", "review");
         }
         let app = app.clone();
         let thread = self.thread.clone();
@@ -299,6 +321,7 @@ pub(super) fn stalled_notice(app: &AppHandle, view: &ThreadView) {
         title: view.meta.title.clone(),
         body: format!("Nothing has happened for {minutes} minutes. It may be stuck."),
         card: None,
+        review: false,
     }
     .show(app);
 }
@@ -350,6 +373,55 @@ mod tests {
             current_problem(&events, 2, str::to_owned),
             "Check the latest result or pending message."
         );
+    }
+
+    fn asked(question: &str, options: &[&str]) -> Notice {
+        use harness_contracts::{LedgerEntry, ThreadEvent};
+        let entries = [LedgerEntry {
+            seq: 1,
+            at: String::new(),
+            worker: None,
+            event: ThreadEvent::Card {
+                plan_revision: None,
+                id: "card".into(),
+                question: question.into(),
+                options: options.iter().map(|option| (*option).to_owned()).collect(),
+                recommended: None,
+                steps: vec![],
+            },
+        }];
+        let meta = serde_json::from_value(serde_json::json!({
+            "id": "t", "title": "Thread", "provider": "fake", "createdAt": ""
+        }))
+        .unwrap();
+        let row = sidebar::row(meta, &entries, 0, true, "");
+        let decision = row.decisions.as_ref().and_then(|cards| cards.first());
+        assert!(decision.is_some());
+        Notice::of(&row, &entries, 0, 3, decision)
+    }
+
+    #[test]
+    fn a_permission_is_never_answered_from_a_notification_that_hides_part_of_it() {
+        let options = ["Allow", "Refuse"];
+        let many = asked(
+            "The agent wants to run `rm *.log\nrm -rf ../releases`. Allow it?",
+            &options,
+        );
+        assert!(many.review && many.card.is_none());
+        assert_eq!(many.body, "The agent wants to run `rm *.log…");
+        let long = asked(&format!("Run {}?", "å".repeat(300)), &options);
+        assert!(long.card.is_none());
+        assert_eq!(long.body.chars().count(), 160);
+        let short = asked("The agent wants to run `git push`. Allow it?", &options);
+        assert!(short.review && short.card.is_none());
+        assert_eq!(short.body, "The agent wants to run `git push`. Allow it?");
+    }
+
+    #[test]
+    fn an_ordinary_question_keeps_its_answers_on_the_notification() {
+        let notice = asked("Which layout?", &["Compact", "Wide"]);
+        assert!(!notice.review);
+        assert_eq!(notice.card.unwrap().1, ["Compact", "Wide"]);
     }
 
     fn card(id: &str) -> PendingDecision {

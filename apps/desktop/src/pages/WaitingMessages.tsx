@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { ThreadView } from "../contracts/ThreadView";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { Api } from "../api";
+import { moment } from "./ProviderUsage";
 
 type Props = {
   view: ThreadView;
@@ -21,6 +22,10 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const items = view.uncertain;
+  const wait = view.waitsFor;
+  const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
+    : wait ? "Queued · Sends when the checkout and a thread slot are free"
+      : view.turnRunning ? "Sends when this turn ends" : "Waiting";
   async function unqueue(index: number, edit: boolean) {
     if (busy) return;
     setBusy(true);
@@ -73,9 +78,9 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
       <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
         <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
         <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
-          <span className="mr-1">{held ? "Included when you resume" : view.waitingForCheckout ? "Queued · Sends when the checkout and a thread slot are free" : view.turnRunning ? "Sends when this turn ends" : "Waiting"}</span>
+          <span className="mr-1">{held ? "Included when you resume" : waiting}</span>
           {/* Spec 69: steer: stop the turn so this goes now. */}
-          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing || view.waitingForCheckout || Boolean(items)}>
+          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing || wait?.type === "checkout" || Boolean(items)}>
             Send now
           </Button>
           <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" disabled={busy} onClick={() => void unqueue(index, true)}>

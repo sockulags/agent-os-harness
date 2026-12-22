@@ -222,9 +222,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         error={error}
         choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
         onChoice={picked => select(page.id, () => api.changeChoice(page.id, picked))}
-        onSend={(text, attachments, other) => {
+        onSend={(text, attachments, other, at) => {
           setError(null);
-          const sent = picks.after(page.id, () => other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
+          const sent = picks.after(page.id, () => at !== undefined && api.sendLater ? api.sendLater(page.id, text, attachments, at) : other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
           return sent.then(() => true, (failure: unknown) => {
             if (selected.current === page.id) setError(message(failure));
             return false;
@@ -320,15 +320,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               error={error}
               onOpenProviders={() => open({ kind: "providers" })}
               saveAttachment={api.saveAttachment}
-              onStart={(provider, project, text, choice, attachments) => {
+              onStart={(provider, project, text, choice, attachments, at) => {
                 if (launch.current || !surface.current) return;
                 navigation.current++;
                 const request: Launch & { id?: string } = surface.current.begin(text, attachments);
                 launch.current = request;
                 if (error) setError(null);
                 const original = read("harness.new.draft");
-                const start = attachments.length
-                  ? api.startThread(provider, project, text, choice, attachments)
+                const start = attachments.length || at !== undefined
+                  ? api.startThread(provider, project, text, choice, attachments, ...(at === undefined ? [] : [at]))
                   : api.startThread(provider, project, text, choice);
                 start.then(
                   (id) => {

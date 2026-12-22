@@ -41,13 +41,14 @@ import { HistoryItem, Item, ThreadReplies } from "./ThreadItems";
 
 interface Props {
   focusComposer?: boolean;
-  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "providerUsage" | "refreshProviderUsage">>;
+  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage">>;
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
   /** Lucas's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
-  onSend(message: string, attachments: MediaFile[], other?: boolean): void | Promise<boolean>;
+  /** `at` keeps the message in the thread until that time, in Unix seconds. */
+  onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number): void | Promise<boolean>;
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
@@ -150,14 +151,14 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact, details);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
-  const send = (other = false) => {
+  const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
-    const sent = other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
+    const sent = at !== undefined ? onSend(message, files, false, at) : other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
     void sent?.then((accepted) => {
       if (accepted) return;
       restoreDraft(message);
@@ -298,7 +299,8 @@ export function ThreadPage({
                 showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
               {!held && <QuotaNotice source={projectApi} provider={view.meta.provider}
                 others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
-                onSwitch={activeWork ? undefined : onSwitchAgent} />}
+                onSwitch={activeWork ? undefined : onSwitchAgent}
+                later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
               {pausing && !held && <p role="status" className="px-3 text-sm">Pausing. Wait for the agent, workers and checks to stop before editing.</p>}
               {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}

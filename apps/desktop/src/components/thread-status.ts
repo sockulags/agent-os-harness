@@ -35,7 +35,7 @@ export function statusText(row: ThreadRow, now: number): string | null {
     case "waiting": return "Waits for your answer";
     case "blocked": return "Verification blocked";
     case "stuck": return "Stopped on a problem";
-    case "queued": return "Waits for a free slot";
+    case "queued": return "Waits to be sent";
     case "paused": return "Paused";
     default: return null;
   }
