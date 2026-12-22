@@ -5,8 +5,8 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // Vite checks both the on-disk path and the full module id for raw imports.
-// Share only the two packaged assets the browser preview actually uses.
-const previewAssets = ["render.css", "skills/present/SKILL.md"].flatMap((asset) => {
+// Share only the packaged assets the browser preview actually uses.
+const previewAssets = ["render.css", "skills/present/SKILL.md", "skills/proof/SKILL.md"].flatMap((asset) => {
   const file = fileURLToPath(new URL("../../crates/core/src/" + asset, import.meta.url));
   return [file, file + "?raw"];
 });

@@ -18,6 +18,16 @@ fn reserved(tool: &str) -> bool {
     )
 }
 
+/// The words of a message that can name a skill: `/name` after a space, maybe with punctuation
+/// behind it. A path has another slash and is left alone. The composer marks the same words.
+fn slash_words(message: &str) -> impl Iterator<Item = &str> {
+    message
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix('/'))
+        .map(|word| word.trim_end_matches(['.', ',', '!', '?', ';', ':', ')']))
+        .filter(|word| !word.is_empty() && !word.contains('/'))
+}
+
 impl SkillTools {
     pub fn new(home: &Path, project: &Path, provider: &str, main: bool) -> Self {
         Self {
@@ -33,12 +43,11 @@ impl SkillTools {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         *grant = None;
-        let Some(command) = message.strip_prefix('/') else {
-            return message.to_owned();
-        };
-        let (name, body) = command
-            .split_once(char::is_whitespace)
-            .unwrap_or((command, ""));
+        let (name, body) = message.strip_prefix('/').map_or(("", message), |command| {
+            command
+                .split_once(char::is_whitespace)
+                .unwrap_or((command, ""))
+        });
         if name == "save-skill" {
             if let Some(key) = body.split_whitespace().next().filter(|n| valid(n)) {
                 *grant = Some(key.to_owned());
@@ -48,13 +57,43 @@ impl SkillTools {
             }
             return message.to_owned();
         }
-        let Ok(found) = self.catalog.find(name, true) else {
+        if slash_words(message).next().is_none() {
             return message.to_owned();
+        }
+        let active: Vec<_> = self
+            .metadata()
+            .into_iter()
+            .filter_map(|skill| {
+                Some((
+                    skill["id"].as_str()?.to_owned(),
+                    skill["name"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
+        // Two skills with one name are never guessed between; the id says which.
+        let find = |key: &str| {
+            let mut named = active.iter().filter(|(id, name)| id == key || name == key);
+            named.next().filter(|_| named.next().is_none())
         };
-        format!(
-            "Use the skill `{}` via harness.read_skill with id `{}`.\n\n{body}",
-            found.info.name, found.info.id
-        )
+        let mut used: Vec<&(String, String)> = Vec::new();
+        for skill in slash_words(message).filter_map(find) {
+            if !used.contains(&skill) {
+                used.push(skill);
+            }
+        }
+        if used.is_empty() {
+            return message.to_owned();
+        }
+        let request = used
+            .iter()
+            .map(|(id, name)| {
+                format!("Use the skill `{name}` via harness.read_skill with id `{id}`.")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        // The first word is only the command. Inside a sentence the name is part of what was said.
+        let said = if find(name).is_some() { body } else { message };
+        format!("{request}\n\n{said}")
     }
 
     pub fn finish_turn(&self) {

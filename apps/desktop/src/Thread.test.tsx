@@ -333,7 +333,6 @@ describe("thread view", () => {
     expect(within(panel).getByRole("link", { name: "View PR" }).getAttribute("href")).toBe(blocked.pullRequest);
     expect(within(panel).queryByRole("button", { name: "Start review" })).toBeNull();
     expect(calls.sendMessage).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Run again in a new thread" })).toBeNull();
   });
 
   it("opens a legacy review without replaying the old prompt", async () => {
@@ -1096,7 +1095,8 @@ describe("spec 68: media in the thread", () => {
     const box = await screen.findByLabelText("Message");
     fireEvent.paste(box, { clipboardData: { files: [], getData: () => "a\nb\nc\nd" } });
     expect(calls.saveAttachment).toHaveBeenCalledWith(expect.objectContaining({ name: "pasted.txt" }));
-    fireEvent.click(screen.getByRole("button", { name: "Run again in a new thread" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Run again in a new thread" }));
     expect(calls.rerunThread).toHaveBeenCalledWith(SAMPLE_META.id);
   });
 

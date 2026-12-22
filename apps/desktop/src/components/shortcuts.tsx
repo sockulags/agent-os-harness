@@ -26,7 +26,7 @@ const KEYS: { group: string; rows: [keys: string, does: string][] }[] = [
     ["Shift+Enter", "New line"],
     ["Ctrl+Enter", "While a turn runs: send the other way, now or after it"],
     ["↑", "In an empty box: your last message"],
-    ["/", "Skills"],
+    ["/", "Skills, anywhere in the text"],
   ] },
 ];
 

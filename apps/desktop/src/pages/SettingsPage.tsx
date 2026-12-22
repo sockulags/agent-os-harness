@@ -1,6 +1,6 @@
 import { Appearance, NOTIFY } from "./Appearance";
 import { PermissionsPage } from "./PermissionsPage";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
 import type { LoggedChange } from "../contracts/LoggedChange";
@@ -13,6 +13,7 @@ import { settingWords } from "@/lib/utils";
 
 interface Props {
   permissions?: boolean;
+  preferences?: ReactNode;
   version: string | null;
   update: string | null;
   updateCheck: "idle" | "checking" | "current";
@@ -141,7 +142,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ permissions, version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
+export function SettingsPage({ permissions, preferences, version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -158,6 +159,7 @@ export function SettingsPage({ permissions, version, update, updateCheck, update
   return (
     <Page title="General">
       <Appearance notify={notify} onChange={change} />
+      {preferences}
       <section aria-label="Harness updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">

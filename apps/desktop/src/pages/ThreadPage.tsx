@@ -7,6 +7,9 @@ import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
+import { ThreadMenu } from "./ThreadMenu";
+import { SkillButton, SkillList, SkillMarks, SkillNames, useSkillPicker } from "@/components/skill-picker";
+import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
 import { short, compact, sendHint } from "./threadLabels";
 import { backgroundCount, status } from "./runStatus";
@@ -15,12 +18,11 @@ import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
-import type { PlaybookCommand } from "../contracts/PlaybookCommand";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import { StoppedNotices, TroubleNotices } from "./ThreadNotices";
 import { ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled, IconRepeat } from "@tabler/icons-react";
+import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
 import { VisualPinContext } from "@/components/visual-pin";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
@@ -81,7 +83,7 @@ interface Props {
   /** Spec 70: the providers that can be the main agent, to switch to mid-thread. */
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
-  playbooks?: PlaybookCommand[];
+  playbooks?: SkillCommand[];
   /** Spec 70: a new thread with the same project and first message. */
   /** The project a separate worktree came from. */
   origin?: string;
@@ -90,6 +92,7 @@ interface Props {
   headerInset?: boolean;
 }
 const ContextMeter = memo(Meter);
+const NO_SKILLS: SkillCommand[] = [];
 export function ThreadPage({
   focusComposer,
   projectApi,
@@ -117,7 +120,7 @@ export function ThreadPage({
   onChoice,
   agents,
   onSwitchAgent,
-  playbooks = [],
+  playbooks = NO_SKILLS,
   origin,
   onRerun,
   headerInset = false,
@@ -135,15 +138,8 @@ export function ThreadPage({
   const { pause, pausing, pauseError } = usePause(threadId, onPause);
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
-  // Spec 70: the earlier message being changed, and the highlighted `/` command.
+  // Spec 70: the earlier message being changed.
   const [editing, setEditing] = useState<string | null>(null);
-  const [pick, setPick] = useState(0);
-  const slash = /^\/[\w:-]*$/.test(draft) ? draft.slice(1).toLowerCase() : null;
-  const commands = slash === null ? [] : playbooks.filter((command) => command.name.toLowerCase().startsWith(slash));
-  const complete = (command: PlaybookCommand) => {
-    setDraft(`/${command.name} `);
-    setPick(0);
-  };
   const { pending, saving, save, remove, restore, attachFiles: attach, attachError, acknowledge } = useThreadFiles(threadId, media.src, onAttach);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
   // A stable component, so an open transcript keeps its state while the view updates.
@@ -151,6 +147,7 @@ export function ThreadPage({
   const block = view.run.blocked;
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
+  const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
   const review = useThreadReview(view, onReview, onArtifact, details);
   const hasWork = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue || (review && (view.run.run || view.meta.project)));
@@ -226,6 +223,8 @@ export function ThreadPage({
         {projectControls}
         <Button size="xs" variant="ghost" className="h-7 rounded-lg text-muted-foreground" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
         {navigation.button}
+        <ThreadMenu onReport={review && (view.run.run || view.meta.project) ? () => review.show("Report") : undefined}
+          onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />
         {hasWork && !view.turnRunning && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
@@ -251,7 +250,7 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  {history}
+                  <SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {failed && !held && !view.uncertain && (
@@ -264,12 +263,6 @@ export function ThreadPage({
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
               {!held && <TurnResult view={view} review={review} onSend={onSend} />}
-              {!block && !view.turnRunning && onRerun && hasTurn && (
-                <Button variant="ghost" size="xs" className="-mt-1 w-fit text-muted-foreground" onClick={onRerun} title="A new thread with the same project and first message">
-                  <IconRepeat data-icon="inline-start" />
-                  Run again in a new thread
-                </Button>
-              )}
               {!held && !view.turnRunning && <BackgroundWork view={view} />}
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive}>
                 {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
@@ -341,37 +334,18 @@ export function ThreadPage({
                 <Button size="sm" variant="outline" onClick={acknowledge}>Continue without failed files</Button>
               </div>}
               {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
-                {commands.length > 0 && (
-                  // Available skills for this conversation.
-                  <div className={cn("absolute bottom-full left-0 z-20 mb-2 max-h-56 w-80 max-w-full overflow-auto rounded-2xl p-1 text-sm", RAISED, "bg-popover")} role="listbox" aria-label="Skills">
-                    {commands.map((command, index) => (
-                      <button
-                        key={command.name}
-                        type="button"
-                        role="option"
-                        aria-selected={index === pick % commands.length}
-                        className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left aria-selected:bg-foreground/10"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          complete(command);
-                        }}
-                      >
-                        <span className="font-mono text-xs">/{command.name}</span>
-                        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{command.description}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <SkillList picker={skills} />
+                <SkillMarks picker={skills} />
                 <PendingFiles pending={pending} onRemove={remove} />
                 <Textarea
                   ref={composerRef}
                   autoFocus={focusComposer}
-                  onSelect={event => rememberSelection(event.currentTarget)}
+                  onSelect={event => { rememberSelection(event.currentTarget); skills.follow(event.currentTarget); }}
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
                   value={draft}
                   placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => { setDraft(event.target.value); skills.follow(event.target); }}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
                     const files = Array.from(event.clipboardData?.files ?? []);
@@ -388,19 +362,7 @@ export function ThreadPage({
                     }
                   }}
                   onKeyDown={(event) => {
-                    if (commands.length > 0) {
-                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                        event.preventDefault();
-                        setPick((at) => (at + (event.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
-                        return;
-                      }
-                      if (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) {
-                        event.preventDefault();
-                        const chosen = commands[pick % commands.length];
-                        if (chosen) complete(chosen);
-                        return;
-                      }
-                    }
+                    if (skills.onKey(event)) return;
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
                     if (event.key === "ArrowUp" && !draft && lastSent?.text) {
                       event.preventDefault();
@@ -417,6 +379,7 @@ export function ThreadPage({
                 />
                 <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
                   <AttachButton onFiles={attach} />
+                  {playbooks.length > 0 && <SkillButton picker={skills} />}
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>

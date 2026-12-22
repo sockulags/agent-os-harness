@@ -148,7 +148,7 @@ describe("providers page", () => {
 describe("preferences", () => {
   it("loads Lucas's preferences and saves his edit", async () => {
     const calls = api();
-    render(<App api={calls} initial={{ kind: "preferences" }} />);
+    render(<App api={calls} initial={settings} />);
     const box = (await screen.findByRole("textbox", { name: "Preferences" })) as HTMLTextAreaElement;
     await waitFor(() => expect(box.value).toBe("UI to Claude."));
     fireEvent.change(box, { target: { value: "UI to Claude. Backend to Codex." } });

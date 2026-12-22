@@ -1,20 +1,25 @@
-import { IconBooks, IconClockPlay, IconShieldCheck, IconCpu, IconDatabase, IconMessageCircleUser, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconBooks, IconClockPlay, IconShieldCheck, IconCpu, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "permissions" | "skills" | "providers" | "preferences" | "automations" | "resources" | "storage" | "settings";
+export type SettingsSection = "settings" | "providers" | "skills" | "permissions" | "automations" | "system";
+
+/** The section by its name, also by the names three of them had before they were joined. */
+export function settingsSection(name: string | null): SettingsSection | null {
+  if (name === "preferences") return "settings";
+  if (name === "resources" || name === "storage") return "system";
+  return SECTIONS.find((section) => section.id === name)?.id ?? null;
+}
 
 const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
+  { id: "settings", label: "General", icon: <IconSettings /> },
   { id: "providers", label: "Providers", icon: <IconPlugConnected /> },
   { id: "skills", label: "Skills", icon: <IconBooks /> },
   { id: "permissions", label: "Permissions", icon: <IconShieldCheck /> },
-  { id: "preferences", label: "Preferences", icon: <IconMessageCircleUser /> },
   { id: "automations", label: "Automation", icon: <IconClockPlay /> },
-  { id: "resources", label: "Resources", icon: <IconCpu /> },
-  { id: "storage", label: "Storage", icon: <IconDatabase /> },
-  { id: "settings", label: "General", icon: <IconSettings /> },
+  { id: "system", label: "System", icon: <IconCpu /> },
 ];
 
 interface Props {
