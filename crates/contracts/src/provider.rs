@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Debug, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageWindow {
@@ -11,14 +11,14 @@ pub struct UsageWindow {
     pub resets_at: Option<i64>,
 }
 
-#[derive(Debug, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct UsageAmount {
     pub currency: String,
     pub amount: String,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountUsage {
@@ -30,6 +30,23 @@ pub struct AccountUsage {
     pub credits_used: Option<f64>,
     pub extra_spend: Option<UsageAmount>,
     pub billed: Option<UsageAmount>,
+}
+
+/// The last account usage Harness read for one provider, for the Providers page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderUsage {
+    pub provider: String,
+    /// Whether Harness knows how to ask this provider's account for usage.
+    pub supported: bool,
+    /// What the provider's own account reported the last time a read succeeded.
+    pub account: Option<AccountUsage>,
+    /// Why the last read failed, or that the provider reports no usage.
+    pub problem: Option<String>,
+    /// When the last read finished, in Unix seconds, whether it succeeded or not.
+    #[ts(type = "number")]
+    pub read_at: i64,
 }
 
 /// How to start one provider's ACP agent. Only the command line is provider specific.

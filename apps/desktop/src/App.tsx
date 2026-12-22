@@ -458,7 +458,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               loaded={matrix}
               probe={probe}
               versions={versions}
-              onGeminiAccount={api.geminiAccount}
+              onGeminiAccount={api.geminiAccount} usage={api}
               onVersion={syncVersions}
               onRunProbe={runProbe}
               choices={choices}

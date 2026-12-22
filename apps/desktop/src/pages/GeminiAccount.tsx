@@ -20,19 +20,18 @@ export function GeminiAccount({ run, disabled, agent }: { run: GeminiLogin; disa
     }
   };
   return (
-    <div className="flex flex-col gap-2 text-sm" role="group" aria-label="Antigravity account">
+    <div className="flex flex-col gap-1.5 text-sm" role="group" aria-label="Antigravity account">
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="mr-auto">{agent ?? "Antigravity CLI"}</strong>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(false)}>
+        <span className="mr-auto text-xs text-muted-foreground">{agent ?? "Antigravity CLI"}</span>
+        <Button size="xs" variant="outline" disabled={busy} onClick={() => void start(false)}>
           {action === "check" ? "Checking…" : "Check sign-in"}
         </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => void start(true)}>
+        <Button size="xs" variant="outline" disabled={busy} onClick={() => void start(true)}>
           {action === "signIn" ? "Waiting for Google…" : "Sign in with Google"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Work needs agy 1.5.26+ for HTTP MCP. Sign-in controls need 1.5.28+. On older versions run <code>agy</code> in a terminal.
-        Checking sign-in uses no model quota. Probe sends model prompts and uses quota.
+        Needs agy 1.5.28 or newer. Checking sign-in uses no model quota; a probe does.
       </p>
       <p role="status" className="text-xs empty:hidden">{message}</p>
     </div>

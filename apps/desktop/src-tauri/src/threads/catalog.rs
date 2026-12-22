@@ -32,3 +32,27 @@ impl Threads {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = catalog.clone();
     }
 }
+
+/// The account usage last read per provider. Answers at once and starts no process.
+#[tauri::command]
+pub fn provider_usage() -> Vec<harness_contracts::ProviderUsage> {
+    harness_acp::account::cached()
+}
+
+/// Reads one provider's account usage now. The provider is asked for its limits, not sent a prompt.
+#[tauri::command]
+pub async fn refresh_provider_usage(
+    threads: Shared<'_>,
+    provider: String,
+) -> Result<harness_contracts::ProviderUsage, String> {
+    let definition = threads
+        .catalog
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .targets
+        .iter()
+        .find(|def| def.id == provider)
+        .cloned()
+        .ok_or_else(|| format!("Unknown provider {provider}."))?;
+    Ok(harness_acp::account::refresh(&definition, std::time::Duration::from_secs(30)).await)
+}
