@@ -8,9 +8,6 @@ pub mod automations;
 pub mod checkpoints;
 pub mod checks;
 pub mod clock;
-pub mod crab;
-#[cfg(test)]
-mod crab_parallel;
 pub mod folders;
 pub mod graph;
 pub mod history;

@@ -5,7 +5,6 @@
 
 pub mod account;
 mod connection;
-pub mod crab;
 mod error;
 mod gate;
 mod sampler;

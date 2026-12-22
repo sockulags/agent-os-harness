@@ -502,7 +502,6 @@ impl ThreadSession {
             main_level: Arc::new(Mutex::new(lock(&thread).meta().thought_level.clone())),
             project: cwd.clone(),
             work_skill,
-            thread_id: worker_id.clone(),
             worktrees: deps.home.join("worktrees").join(&worker_id),
             mcp: Arc::clone(&deps.mcp),
             record: Arc::new(move |worker, event| {
@@ -962,7 +961,7 @@ impl ThreadSession {
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
         let mut servers = vec![self.deps.mcp.acp_server(&self.mcp_session)];
         servers.extend(
-            crate::crab::servers(&self.deps.settings.mcp_servers, McpTarget::Main, &self.id())
+            crate::mcp::extra_servers(&self.deps.settings.mcp_servers, McpTarget::Main)
                 .map_err(SessionError::Settings)?,
         );
         Ok(servers)

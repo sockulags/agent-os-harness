@@ -256,12 +256,8 @@ impl Threads {
                     checkout_override(
                         settings.concurrent_checkout_workers,
                         cfg!(windows)
-                            && (settings.checkout_workers
-                                == harness_contracts::ThreadsSettings::default().checkout_workers
-                                || matches!(
-                                    harness_acp::crab::mode(),
-                                    Ok(harness_acp::crab::Mode::Auto)
-                                )),
+                            && settings.checkout_workers
+                                == harness_contracts::ThreadsSettings::default().checkout_workers,
                     ),
                     concurrent,
                     std::thread::available_parallelism().map_or(1, usize::from),

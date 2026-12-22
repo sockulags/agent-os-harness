@@ -15,7 +15,6 @@ async fn workers(reviewer_other_provider: bool) -> (tempfile::TempDir, Workers) 
     let mut settings = Settings::default();
     settings.roles.reviewer_other_provider = reviewer_other_provider;
     let workers = Workers::new(WorkerContext {
-        thread_id: "t20261220214500-abcd1234".into(),
         global_settings: dir.path().join("settings.json"),
         providers: vec![provider("claude")],
         probe: None,

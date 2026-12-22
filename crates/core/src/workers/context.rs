@@ -10,10 +10,9 @@ impl WorkerContext {
     ) -> Result<Vec<acp::McpServer>, String> {
         let mut servers = vec![self.mcp.acp_server(tools)];
         if !aside {
-            servers.extend(crate::crab::servers(
+            servers.extend(crate::mcp::extra_servers(
                 &settings.mcp_servers,
                 role.into(),
-                &self.thread_id,
             )?);
         }
         Ok(servers)
@@ -23,7 +22,6 @@ impl WorkerContext {
 /// What every worker of one thread shares.
 #[derive(Clone)]
 pub struct WorkerContext {
-    pub thread_id: String,
     pub global_settings: PathBuf,
     pub providers: Vec<ProviderDefinition>,
     pub probe: Option<CapabilityMatrix>,

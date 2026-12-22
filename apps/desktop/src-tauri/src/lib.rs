@@ -21,16 +21,6 @@ use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
-async fn crab_queue() -> Result<Option<harness_contracts::crab::CrabQueue>, String> {
-    harness_core::crab::snapshot().await
-}
-
-#[tauri::command]
-async fn cancel_crab_job(id: String) -> Result<(), String> {
-    harness_core::crab::cancel(&id).await
-}
-
-#[tauri::command]
 async fn gemini_account(
     threads: tauri::State<'_, std::sync::Arc<threads::Threads>>,
     sign_in: bool,
@@ -373,8 +363,6 @@ pub fn run() {
             threads::inbox::dismiss_delivery,
             threads::run_probe,
             threads::resources,
-            crab_queue,
-            cancel_crab_job,
             threads::stop_process,
             media::review::git_review_view,
             media::review::close_git_review,
