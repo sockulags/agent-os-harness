@@ -238,12 +238,6 @@ mod helpers;
 pub use helpers::Canceller;
 use helpers::{Helpers, Live};
 
-/// Text chunks of one kind, joined until something else arrives.
-struct Pending {
-    thought: bool,
-    text: String,
-}
-
 enum FirstPrompt {
     Start,
     Handover { from: String, intro: String },
@@ -270,10 +264,7 @@ pub struct ThreadSession {
     inbox: Option<follow::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
-    pending: Option<Pending>,
-    /// Spec 69: `pending` as the view sees it, and when it was last sent out.
-    words: LiveSlot,
-    words_sent: Option<Instant>,
+    stream: stream::Stream,
     first_prompt: Option<FirstPrompt>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,
@@ -284,8 +275,6 @@ pub struct ThreadSession {
     choice: ChoiceSlot,
     /// The agent takes image blocks in a prompt (ACP prompt capabilities).
     images: bool,
-    /// Spec 71: the context use last written to the ledger.
-    context_sent: Option<(u64, u64)>,
     model_change: Option<String>,
     /// Spec 73: messages for the running turn; taken out while a prompt runs.
     steering: Option<mpsc::UnboundedReceiver<SteerRequest>>,
@@ -397,7 +386,7 @@ impl ThreadSession {
     async fn start_afresh(&mut self) -> Result<(), SessionError> {
         self.stop_agent().await;
         lock(&self.thread).forget_session()?;
-        self.context_sent = None;
+        self.stream.context_sent = None;
         let provider = self.provider.id.clone();
         self.record(ThreadEvent::Compacted {
             provider: provider.clone(),
@@ -565,9 +554,7 @@ impl ThreadSession {
             inbox: None,
             receipt: None,
             last_turn: Instant::now(),
-            pending: None,
-            words: LiveSlot::default(),
-            words_sent: None,
+            stream: stream::Stream::default(),
             first_prompt,
             owner: None,
             recovery: None,
@@ -578,7 +565,6 @@ impl ThreadSession {
             memory_sent: None,
             choice: ChoiceSlot::default(),
             images: false,
-            context_sent: None,
             model_change: None,
             steering: Some(steering),
             steer_sender: Arc::new(Mutex::new(steer_sender)),
@@ -866,7 +852,7 @@ impl ThreadSession {
     /// True while a message's turn runs, readable without the session.
     /// Spec 69: what the main agent is writing now, for a view built while the turn runs.
     pub fn live_slot(&self) -> LiveSlot {
-        Arc::clone(&self.words)
+        Arc::clone(&self.stream.words)
     }
 
     pub fn running_flag(&self) -> Arc<AtomicBool> {
@@ -895,7 +881,7 @@ impl ThreadSession {
         view.thumbnails = self.deps.settings.media.thumbnails;
         view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
         view.table_rows = self.deps.settings.media.table_rows;
-        view.live = lock_words(&self.words).clone();
+        view.live = lock_words(&self.stream.words).clone();
         crate::view::mark_stalled(
             &mut view,
             crate::clock::now_millis(),
@@ -913,9 +899,12 @@ impl ThreadSession {
     /// in so the caller's clock decides.
     pub async fn stop_if_idle(&mut self, now: Instant) -> bool {
         let idle = Duration::from_secs(self.deps.settings.agents.idle_stop_seconds);
+        let background = self.background.as_ref();
+        let last = background.map_or(self.last_turn, |b| b.last_event().max(self.last_turn));
         if self.helpers.active()
+            || background.is_some_and(helpers::Background::working)
             || !self.agent_running()
-            || now.saturating_duration_since(self.last_turn) < idle
+            || now.saturating_duration_since(last) < idle
         {
             return false;
         }
@@ -968,13 +957,7 @@ impl ThreadSession {
     }
 
     fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
-        self.helpers.observe(&event, &self.provider.id);
-        self.hub.observe_delivery(&event);
-        lock(&self.thread).append(event)?;
-        if let Some(notify) = &self.deps.notify {
-            notify(&self.id());
-        }
-        Ok(())
+        self.sink().record(event)
     }
 
     fn mcp_servers(&self) -> Result<Vec<acp::McpServer>, SessionError> {
