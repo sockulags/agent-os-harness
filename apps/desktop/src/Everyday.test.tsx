@@ -93,6 +93,22 @@ describe("keyboard", () => {
     fireEvent.keyDown(document.body, { key: "2" });
     expect(calls.answerCard).toHaveBeenLastCalledWith(SAMPLE_META.id, "form", "Contact");
   });
+
+  it("takes a key pressed the moment the question is drawn", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [card("form")] });
+    const drawn = new Promise<void>((done) => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector("[data-card]")) return;
+        observer.disconnect();
+        done();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    render(<App api={calls} initial={thread} />);
+    await drawn;
+    fireEvent.keyDown(document.body, { key: "1" });
+    expect(calls.answerCard).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "form", "Address");
+  });
 });
 
 describe("waiting decisions", () => {

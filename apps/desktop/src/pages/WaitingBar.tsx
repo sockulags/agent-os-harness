@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 import { IconArrowRight } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,8 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     if (visible && find(target.card.id)) onAnswer(target.card.id, choice);
     else show(target);
   });
-  useEffect(() => {
+  // In place as soon as the question is drawn, so a quick key press is not lost.
+  useLayoutEffect(() => {
     const listen = (event: KeyboardEvent) => onKey(event);
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);
