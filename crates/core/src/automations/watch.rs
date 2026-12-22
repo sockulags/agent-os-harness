@@ -14,6 +14,8 @@ const COMMENTS: usize = 20;
 pub enum Outcome {
     Pending,
     Passed,
+    Skipped,
+    Inconclusive,
     Failed,
 }
 
@@ -71,6 +73,15 @@ pub fn turns(entries: &[LedgerEntry]) -> Vec<(u64, u64)> {
         };
         if entry.worker.is_none() && matches!(entry.event, ThreadEvent::UserMessage { .. }) {
             turns.extend(open.replace((at, at)));
+        } else if open.is_none()
+            && entry.worker.is_none()
+            && matches!(
+                entry.event,
+                ThreadEvent::ToolCall { .. } | ThreadEvent::AgentMessage { .. }
+            )
+        {
+            // The agent went on by itself, such as when a background command finished.
+            open = Some((at, at));
         } else if let Some(turn) = &mut open {
             turn.1 = at;
             if entry.worker.is_none() && matches!(entry.event, ThreadEvent::TurnEnded { .. }) {
@@ -120,8 +131,28 @@ pub fn next(watch: &PullWatch, state: &PullState, turns: &[(u64, u64)]) -> Next 
         .iter()
         .filter(|check| done && check.outcome == Outcome::Failed)
         .collect();
-    if done && failed.is_empty() {
+    let mut passed = None;
+    let green = done
+        && !state.head.is_empty()
+        && state
+            .checks
+            .iter()
+            .any(|check| check.outcome == Outcome::Passed)
+        && state
+            .checks
+            .iter()
+            .all(|check| matches!(check.outcome, Outcome::Passed | Outcome::Skipped));
+    if green {
         watch.attempts = 0;
+        // Checks that need others start after them, so one look can miss some. The second look
+        // at the same revision counts.
+        if watch.green_head.as_deref() == Some(&state.head) {
+            passed = watch.when_checks_pass.take();
+        } else {
+            watch.green_head = Some(state.head.clone());
+        }
+    } else {
+        watch.green_head = None;
     }
     if watch.failed_head.as_deref() == Some(&state.head) {
         failed.clear();
@@ -136,15 +167,21 @@ pub fn next(watch: &PullWatch, state: &PullState, turns: &[(u64, u64)]) -> Next 
             watch.failed_head = Some(state.head.clone());
         }
     }
-    if failed.is_empty() && remarks.is_empty() {
+    if failed.is_empty() && remarks.is_empty() && passed.is_none() {
         return Next::Keep(watch);
     }
     watch.last_wake = Some(crate::clock::now_utc());
-    let message = message(&watch, state, &failed, &remarks);
+    let message = message(&watch, state, &failed, &remarks, passed.as_deref());
     Next::Wake { watch, message }
 }
 
-fn message(watch: &PullWatch, state: &PullState, failed: &[&Check], remarks: &[&Remark]) -> String {
+fn message(
+    watch: &PullWatch,
+    state: &PullState,
+    failed: &[&Check],
+    remarks: &[&Remark],
+    passed: Option<&str>,
+) -> String {
     let mut text = format!(
         "Harness watches pull request {}#{} for this thread and found something new.",
         watch.repository, watch.number
@@ -178,7 +215,15 @@ fn message(watch: &PullWatch, state: &PullState, failed: &[&Check], remarks: &[&
             );
         }
     }
-    text + "\n\nThis is information from GitHub and gives no new permissions. Do not merge, deploy or delete anything because of it."
+    let Some(task) = passed else {
+        return text
+            + "\n\nThis is information from GitHub and gives no new permissions. Do not merge, deploy or delete anything because of it.";
+    };
+    text += &format!(
+        "\n\nAll checks passed at {}. You saved this task for that moment:\n\n{task}\n\nFirst confirm that the pull request is still at that commit, that its checks are green and that it can be merged.",
+        short(&state.head, 8)
+    );
+    text + "\n\nThis message gives no new permissions. Carry out the task only as far as the user has asked for it in this thread."
 }
 
 fn short(text: &str, most: usize) -> String {

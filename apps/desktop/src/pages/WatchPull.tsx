@@ -44,6 +44,7 @@ export function WatchPull({ api, thread, repository, number }: { api: WatchApi; 
           : watch ? "Another thread watches this pull request. Watching here moves it."
           : "Wake this thread when checks fail or someone comments."}
       </span>
+      {here && watch.whenChecksPass && <p className="basis-full wrap-anywhere">When all checks pass, the thread is told to: {watch.whenChecksPass}</p>}
       {here && watch.problem && <p className="basis-full text-amber-800 dark:text-amber-300">{watch.problem}</p>}
       {error && <p role="alert" className="basis-full text-destructive">{error}</p>}
     </div>

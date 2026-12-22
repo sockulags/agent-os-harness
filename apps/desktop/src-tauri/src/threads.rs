@@ -687,7 +687,7 @@ fn snapshot_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
         let deps = threads.deps();
         let mut view = session::ledger_view(&deps, &id, Some((&controls.hub, running)))
             .map_err(|error| error.to_string())?;
-        controls.workers.mark_restarts(&mut view);
+        controls.mark_live(&mut view);
         harness_core::view::mark_repeated_failures(
             &mut view,
             deps.settings.threads.failure_warning_count,

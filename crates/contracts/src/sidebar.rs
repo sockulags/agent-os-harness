@@ -200,7 +200,7 @@ impl SubagentStatus {
             "in_progress" | "inProgress" => Self::InProgress,
             "completed" => Self::Completed,
             "failed" => Self::Failed,
-            "stopped" | "cancelled" | "canceled" => Self::Stopped,
+            "stopped" | "cancelled" | "canceled" | "interrupted" => Self::Stopped,
             _ => Self::Pending,
         }
     }

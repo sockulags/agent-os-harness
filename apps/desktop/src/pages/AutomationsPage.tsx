@@ -123,6 +123,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                       <p className="text-xs text-muted-foreground wrap-anywhere">
                         {name} · {row.lastWake ? `Woke the thread ${moment(row.lastWake)}` : "Nothing new yet"}
                       </p>
+                      {row.whenChecksPass && <p className="text-xs text-muted-foreground wrap-anywhere">When all checks pass: {row.whenChecksPass}</p>}
                       {row.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{row.problem}</p>}
                     </div>
                     <Button variant="outline" size="xs" aria-label={`Open the thread for ${name}`} onClick={() => onOpenThread(row.thread)}>Open thread</Button>

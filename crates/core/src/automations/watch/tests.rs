@@ -9,6 +9,8 @@ fn watch() -> PullWatch {
         since: "2026-12-22T10:00:00.000Z".into(),
         failed_head: None,
         attempts: 0,
+        when_checks_pass: None,
+        green_head: None,
         seen: vec![],
         last_wake: None,
         problem: None,
@@ -96,6 +98,38 @@ fn stops_after_three_failed_revisions_until_checks_pass_or_someone_comments() {
 }
 
 #[test]
+fn a_saved_task_waits_for_two_green_looks_at_one_revision_and_is_told_once() {
+    use Outcome::*;
+    let mut asked = watch();
+    asked.when_checks_pass = Some("Merge it".into());
+    let first = keep(next(&asked, &state("a", &[Passed]), &[]));
+    for outcomes in [vec![Skipped], vec![Passed, Inconclusive]] {
+        let held = keep(next(&first, &state("a", &outcomes), &[]));
+        assert_eq!(held.green_head, None);
+        assert!(held.when_checks_pass.is_some());
+    }
+    wake(next(&first, &state("a", &[Passed, Skipped]), &[]));
+    // A check that needed the others has started.
+    let reset = keep(next(&first, &state("a", &[Passed, Pending]), &[]));
+    let again = keep(next(&reset, &state("a", &[Passed, Passed]), &[]));
+    let pushed = keep(next(&again, &state("b", &[Passed]), &[]));
+    assert!(pushed.when_checks_pass.is_some());
+    let (told, text) = wake(next(&pushed, &state("b", &[Passed]), &[]));
+    assert!(text.contains("All checks passed at b.") && text.contains("Merge it"));
+    assert!(text.contains("no new permissions") && !text.contains("Do not merge"));
+    keep(next(&told, &state("b", &[Passed]), &[]));
+
+    // A failure keeps the task for when the fix is green. No checks are not green ones.
+    let (failed, text) = wake(next(&first, &state("a", &[Failed]), &[]));
+    assert!(failed.when_checks_pass.is_some() && text.contains("Do not merge"));
+    let none = keep(next(&asked, &state("a", &[]), &[]));
+    keep(next(&none, &state("a", &[]), &[]));
+    // Without a task, green checks wake nobody.
+    let quiet = keep(next(&watch(), &state("a", &[Passed]), &[]));
+    keep(next(&quiet, &state("a", &[Passed]), &[]));
+}
+
+#[test]
 fn only_new_comments_from_people_with_access_wake_once() {
     let mut pull = state("a", &[]);
     let mut stranger = remark("c2", "11:00:00");
@@ -129,6 +163,19 @@ fn the_agents_own_comment_does_not_wake_it_but_the_users_does() {
                 stop_reason: "end_turn".into(),
             },
         ),
+        // A background command finished and the agent went on without a message.
+        entry(
+            "11:20:00",
+            ThreadEvent::AgentMessage {
+                text: String::new(),
+            },
+        ),
+        entry(
+            "11:21:00",
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        ),
         // Harness closed during this one.
         entry("12:00:00", said()),
         entry(
@@ -139,9 +186,9 @@ fn the_agents_own_comment_does_not_wake_it_but_the_users_does() {
         ),
     ];
     let turns = turns(&ledger);
-    assert_eq!(turns.len(), 2);
+    assert_eq!(turns.len(), 3);
     let mut pull = state("a", &[]);
-    for (id, at) in [("c1", "11:04:00"), ("c2", "12:00:30")] {
+    for (id, at) in [("c1", "11:04:00"), ("c2", "12:00:30"), ("c5", "11:20:30")] {
         pull.remarks.push(Remark {
             own: true,
             ..remark(id, at)

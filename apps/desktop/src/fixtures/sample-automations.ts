@@ -6,7 +6,7 @@ import { SAMPLE_META } from "./sample-thread";
 
 const watch = (thread: string, number: number): PullWatch => ({
   repository: "studio/e-forms", number, title: "Keep the postcode when changing country", thread,
-  since: "2026-12-21T08:00:00.000Z", failedHead: null, attempts: 0, seen: [], lastWake: "2026-12-21T14:12:00.000Z", problem: null,
+  since: "2026-12-21T08:00:00.000Z", failedHead: null, attempts: 0, whenChecksPass: null, greenHead: null, seen: [], lastWake: "2026-12-21T14:12:00.000Z", problem: null,
 });
 
 export const SAMPLE_SCHEDULE: ScheduledThread = {

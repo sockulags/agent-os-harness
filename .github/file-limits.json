@@ -10,7 +10,7 @@
   "crates/core/src/media.rs": 554,
   "crates/core/src/probe.rs": 1053,
   "crates/core/src/run_gate.rs": 1027,
-  "crates/core/src/session.rs": 993,
+  "crates/core/src/session.rs": 976,
   "crates/core/src/view.rs": 1285,
   "crates/core/src/workers.rs": 1450
 }

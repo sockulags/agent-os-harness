@@ -125,6 +125,11 @@ pub fn install(app: &tauri::App) {
         app.state::<crate::health::Health>().report(problem);
     }
     app.manage(Arc::clone(&desk));
+    let (handle, own, service) = (app.handle().clone(), desk.clone(), Arc::clone(&threads));
+    store::request::install(move |asked| {
+        let (app, desk, threads) = (handle.clone(), own.clone(), Arc::clone(&service));
+        Box::pin(async move { watch_for_agent(&app, &desk, &threads, asked).await })
+    });
     timers::start(app.handle(), desk, Arc::clone(&threads));
 }
 
@@ -200,6 +205,38 @@ pub async fn run_schedule(
     desk.start(threads.inner(), &id, |_| true).await
 }
 
+/// The pull request in the thread's project: its repository and title.
+async fn find_pull(threads: &Threads, id: &str, number: u32) -> Result<(String, String), String> {
+    let meta = threads
+        .deps()
+        .store()
+        .meta(id)
+        .map_err(|error| error.to_string())?;
+    let project = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::project_git::watching::find(&project, number)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn new_watch(repository: String, number: u32, title: String, thread: String) -> PullWatch {
+    PullWatch {
+        repository,
+        number,
+        title,
+        thread,
+        since: clock::now_utc(),
+        failed_head: None,
+        attempts: 0,
+        when_checks_pass: None,
+        green_head: None,
+        seen: Vec::new(),
+        last_wake: None,
+        problem: None,
+    }
+}
+
 /// The thread is woken for this pull request from now on, instead of any other thread.
 #[tauri::command]
 pub async fn watch_pull(
@@ -208,39 +245,63 @@ pub async fn watch_pull(
     id: String,
     number: u32,
 ) -> Result<(), String> {
-    let meta = threads
-        .deps()
-        .store()
-        .meta(&id)
-        .map_err(|error| error.to_string())?;
-    let project = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
-    let since = clock::now_utc();
-    let (repository, title) = tauri::async_runtime::spawn_blocking(move || {
-        crate::project_git::watching::find(&project, number)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
+    let (repository, title) = find_pull(&threads, &id, number).await?;
     desk.change(|all| {
         all.watches
             .retain(|row| row.repository != repository || row.number != number);
-        all.watches.push(PullWatch {
-            repository,
-            number,
-            title,
-            thread: id,
-            since,
-            failed_head: None,
-            attempts: 0,
-            seen: Vec::new(),
-            last_wake: None,
-            problem: None,
-        });
+        all.watches.push(new_watch(repository, number, title, id));
         Ok(())
     })?;
     desk.look.notify_one();
     Ok(())
 }
 
+/// An agent asked for its own thread. It never takes a watch from another thread, and what the
+/// watch already knows stays.
+fn ask(all: &mut Automations, fresh: PullWatch, task: Option<String>) -> Result<(), String> {
+    let known = all
+        .watches
+        .iter()
+        .position(|row| row.repository == fresh.repository && row.number == fresh.number);
+    let row = match known {
+        Some(index) if all.watches[index].thread != fresh.thread => {
+            return Err("Another thread watches this pull request. The user can move the watch under Git in this thread.".into());
+        }
+        Some(index) => &mut all.watches[index],
+        None => {
+            all.watches.push(fresh);
+            all.watches.last_mut().expect("just added")
+        }
+    };
+    row.when_checks_pass = task;
+    row.green_head = None;
+    row.attempts = 0;
+    row.problem = None;
+    Ok(())
+}
+
+async fn watch_for_agent(
+    app: &AppHandle,
+    desk: &Desk,
+    threads: &Threads,
+    asked: store::request::Request,
+) -> Result<String, String> {
+    let (repository, title) = find_pull(threads, &asked.thread, asked.number).await?;
+    let told = if asked.when_checks_pass.is_some() {
+        "checks fail, someone comments or all checks have passed"
+    } else {
+        "checks fail or someone comments"
+    };
+    let answer = format!(
+        "Harness watches {repository}#{} and wakes this thread when {told}. End your turn when nothing else is left to do. Do not wait for the checks yourself.",
+        asked.number
+    );
+    let fresh = new_watch(repository, asked.number, title, asked.thread);
+    desk.change(|all| ask(all, fresh, asked.when_checks_pass))?;
+    announce(app);
+    desk.look.notify_one();
+    Ok(answer)
+}
 #[tauri::command(async)]
 pub fn unwatch_pull(desk: Shared<'_>, repository: String, number: u32) -> Result<(), String> {
     desk.change(|all| {
@@ -289,6 +350,22 @@ mod tests {
         for saved in [desk.read().unwrap(), store::load(home.path()).unwrap()] {
             assert!(saved.schedules[0].enabled);
         }
+    }
+
+    #[test]
+    fn an_agent_keeps_its_watch_and_cannot_take_one_from_another_thread() {
+        let fresh = |thread: &str| new_watch("team/project".into(), 7, "Fix".into(), thread.into());
+        let mut all = Automations::default();
+        ask(&mut all, fresh("a"), None).unwrap();
+        all.watches[0].seen.push("comment-1".into());
+        all.watches[0].attempts = 3;
+        ask(&mut all, fresh("a"), Some("Merge it".into())).unwrap();
+        assert_eq!(all.watches.len(), 1);
+        assert_eq!(all.watches[0].seen, ["comment-1"]);
+        assert_eq!(all.watches[0].attempts, 0);
+        let before = all.clone();
+        assert!(ask(&mut all, fresh("b"), None).is_err());
+        assert_eq!(all, before);
     }
 
     #[test]

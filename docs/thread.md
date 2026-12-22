@@ -126,7 +126,7 @@ your answer.
 
 Open **Git** in a project thread, unfold a pull request and choose **Watch for this thread**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
-message in two cases.
+message in three cases.
 
 - Checks failed. Harness waits until every check has finished and tells of each revision once.
   After three failed revisions in a row it stops and notifies you, until the checks pass, someone
@@ -135,9 +135,25 @@ message in two cases.
   strangers never wake a thread. The agents comment with your GitHub account. Harness therefore
   takes comments from your account during a turn, and ten seconds around it, as the agent's own.
   Write those directly in the thread instead.
+- Every check has passed, and the thread left itself a task for that moment. Ask the agent for
+  example to merge when the checks are green. It starts the watch with its `watch_pull_request`
+  tool, and the task shows under the pull request and in **Automations**. The task is handed back
+  once, after two looks at the same revision, so checks that start late are counted. A pull request
+  needs at least one successful check. Skipped and neutral checks are allowed. Cancelled or unknown results prevent a green wake.
 
 A running, paused or archived thread is left alone. News waits until the thread is free. The watch
 ends when the pull request is merged or closed. The message gives no new permissions.
+
+## Background commands
+
+Claude can leave a command running and end its turn. The thread then stays **In progress** and its
+agent keeps running until the command is done. The agent answers the result by itself, and each
+step shows in the thread once it is done. **Stop** ends the commands too. Codex and Gemini do
+not report background commands, so their agents still stop after the idle time.
+
+If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
+from there. It does this once until you or another message reach the thread. If Harness itself was
+closed, the thread waits under **Problems** instead, with **Continue**.
 
 ## Working in a project
 
@@ -258,6 +274,10 @@ waits in its original thread. A clock marks the queue. Harness sends it when
 the checkout and a slot are free. Use **Edit** or **Remove** to take it back.
 After restarting Harness, review waiting messages before sending them.
 
+An agent can go on after it has answered, for example when a command it left
+running finishes. Its steps and its new answer appear in the thread as they
+happen, before anything you write next.
+
 ## Finding recent threads
 
 Within each sidebar section, pinned threads come first. The rest follow your
@@ -281,11 +301,23 @@ messages or the thread creation time if no message was recorded.
 
 ## Archived threads and disk use
 
-**Settings → Storage** shows what Harness keeps on disk. Restore an archived thread there, or
-delete it for good. Deleting removes the conversation, its rendered results and its
-workers' copies. A thread without a project also loses the folder it worked in. Your project files
-stay, and so do attachments in `~/.harness/media` and parallel copies with changes. **Remove unused adapters** clears
-downloaded provider versions that no provider runs or can go back to.
+**Settings → Storage** starts with how much disk space can be freed. **Free up space** removes what
+can be made again: the working copies of archived threads when Git has everything in them, ignored
+`target` and `node_modules` folders in archived copies that have changes, and provider versions that
+no provider runs or can go back to. Conversations and unsaved work stay. Provider versions wait until
+no thread is running.
+
+**Working copies** lists each parallel copy with its size. Open the thread of a copy in use. For a copy
+with changes, **Show changes** lists its uncommitted files and the commits that are on no branch.
+Removing such a copy, or one that Git cannot read, asks first. An archived thread whose copy is gone
+can still be read.
+
+Harness gives a copy a name that ends in `.removing` before it deletes it. If the delete is
+interrupted, the next start finishes it. Reasons why a copy could not be removed then are in the log.
+
+Restore an archived thread, or delete it for good. Deleting removes the conversation, its rendered
+results and its working copies. A thread without a project also loses the folder it worked in. Your
+project files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
 
 ## When something goes wrong
 
