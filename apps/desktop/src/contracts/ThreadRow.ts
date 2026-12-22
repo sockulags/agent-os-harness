@@ -8,7 +8,11 @@ import type { ThreadStatus } from "./ThreadStatus";
 /**
  * One row of the sidebar (spec 61).
  */
-export type ThreadRow = { decisions?: Array<PendingDecision>, activeWorkers?: Array<ActiveWorker>, meta: ThreadMeta, status: ThreadStatus, 
+export type ThreadRow = { decisions?: Array<PendingDecision>, activeWorkers?: Array<ActiveWorker>, meta: ThreadMeta, 
+/**
+ * The project folder a separate worktree came from. None when the thread works in the project itself.
+ */
+origin?: string, status: ThreadStatus, 
 /**
  * Questions without an answer, for the waiting count.
  */

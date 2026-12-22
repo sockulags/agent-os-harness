@@ -1,0 +1,49 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import type { ThreadRow } from "./contracts/ThreadRow";
+import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
+import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { api } from "./fixtures/threadApi";
+import { isThreadCopy, recentProjects } from "./lib/project";
+import { FolderPicker } from "./pages/FolderPicker";
+import { ProjectButton } from "./pages/ProjectButton";
+import { ProjectGit } from "./pages/ProjectGit";
+
+const PROJECT = "C:\\code\\forms";
+const COPY = "C:\\Users\\me\\.harness\\thread-worktrees\\thread-18f-876c-0";
+const row = (id: string, project: string, origin?: string): ThreadRow => ({
+  ...SAMPLE_ROWS[0]!, meta: { ...SAMPLE_META, id, title: id, project }, ...(origin ? { origin } : {}),
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+it("counts a copy as the project it came from and never as its own", () => {
+  expect(recentProjects([row("copy", COPY, PROJECT), row("main", PROJECT)])).toEqual([PROJECT]);
+  expect(recentProjects([row("lost", COPY)])).toEqual([]);
+  expect(isThreadCopy("/home/me/.harness/thread-worktrees/thread-1/src")).toBe(true);
+  expect(isThreadCopy("C:\\code\\thread-worktrees")).toBe(false);
+});
+
+it("leaves a copy saved by an earlier version out of the picker", () => {
+  localStorage.setItem("harness.projectFolders", JSON.stringify([COPY, PROJECT]));
+  render(<FolderPicker value={null} composer={createRef()} recent={[]} onChange={vi.fn()} listFolders={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText("Project: No project"));
+  expect(screen.getAllByRole("option").map((option) => option.title)).toEqual([PROJECT]);
+});
+
+it("lists a copy's thread under its project in Git projects", () => {
+  const backend = api(SAMPLE_THREAD, { gitProject: vi.fn() });
+  render(<ProjectGit api={backend} rows={[row("copy", COPY, PROJECT), row("main", PROJECT)]} restore={false} onPrepare={vi.fn()} />);
+  fireEvent.click(screen.getByLabelText("Git projects"));
+  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([PROJECT]);
+});
+
+it("names the project in the thread header", () => {
+  render(<ProjectButton api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
+  expect(screen.getByLabelText("Project · forms")).toBeTruthy();
+});
