@@ -1,13 +1,17 @@
 //! Only the current view grants access to a visual reply. No filesystem paths cross the URI.
 use std::collections::HashSet;
 use std::sync::Mutex;
-use tauri::Manager;
 
 use harness_contracts::{ThreadItem, ThreadView};
 use harness_core::{paths, renders, settings};
 use tauri::http::{Request, Response, StatusCode, header};
 
+// The view script registers first: it must drop its window styles before the bridge measures.
 const BRIDGE: &str = concat!(
+    include_str!("render-view.js"),
+    "\n",
+    include_str!("render-snapshot.js"),
+    "\n",
     include_str!("render-bridge.js"),
     "\n",
     include_str!("preview-bridge.js")
@@ -70,25 +74,6 @@ impl Allowed {
         let current = self.current();
         current.ids.contains(id).then(|| current.thread.clone())
     }
-}
-
-pub(crate) fn owner(window: &tauri::WebviewWindow, id: &str) -> Result<Option<String>, String> {
-    crate::viewer::access(window.app_handle(), window.label(), |_, pages| {
-        Ok(pages.thread_for(id))
-    })
-}
-
-#[tauri::command(async)]
-pub fn render_source(
-    window: tauri::WebviewWindow,
-    thread: String,
-    id: String,
-) -> Result<String, String> {
-    if owner(&window, &id)?.as_deref() != Some(&thread) {
-        return Err("The visual does not belong to the open thread.".into());
-    }
-    let home = paths::harness_home().ok_or("Missing Harness home")?;
-    renders::source(&home, &thread, &id, &settings::load()?.media)
 }
 
 fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {

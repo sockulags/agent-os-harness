@@ -307,7 +307,6 @@ export const previewApi: Api = {
   saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,
-  renderSource: async () => decodeURIComponent(renderExample.slice(renderExample.indexOf(",") + 1)),
   mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,
   previewHtml: async () => "preview-id",
   openMedia: async () => undefined,

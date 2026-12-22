@@ -371,7 +371,6 @@ pub fn run() {
             crab_queue,
             cancel_crab_job,
             threads::stop_process,
-            render::render_source,
             media::review::git_review_view,
             media::review::close_git_review,
             media::review::restore_attachments,

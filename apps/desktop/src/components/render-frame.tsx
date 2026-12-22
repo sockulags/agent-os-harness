@@ -1,6 +1,7 @@
 import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline";
 import { useViewer } from "./viewer-context";
 import { VisualCopy, VisualPin } from "./visual-pin";
+import { copyPageImage, PageControls } from "./page-view";
 import { observeTheme, visualTheme } from "./visual-theme";
 import { IconMaximize } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -10,7 +11,6 @@ interface RenderActions {
   thread: string;
   maxHeight: number;
   src(id: string): string;
-  source?(thread: string, id: string): Promise<string>;
 }
 
 export const RenderContext = createContext<RenderActions>({
@@ -32,7 +32,7 @@ type Props = { id: string; title: string } & (
 export function RenderFrame(props: Props) {
   const { id, title } = props;
   const openViewer = useViewer();
-  const { maxHeight, src, source, thread } = useContext(RenderContext);
+  const { maxHeight, src } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
@@ -101,7 +101,12 @@ export function RenderFrame(props: Props) {
       style={inline ? { height: full } : undefined}
     />
   );
-  if (props.full) return iframe;
+  if (props.full) return (
+    <div className="relative min-h-0 w-full flex-1">
+      {iframe}
+      <PageControls frame={frame} />
+    </div>
+  );
 
   // Only the browser fallback expands in place. A native window has its own document.
   return (
@@ -119,10 +124,8 @@ export function RenderFrame(props: Props) {
           </div>
         ) : (
           <div className="visual-actions">
-            {source && <VisualCopy label="Copy HTML" copy={async () => {
-              const markup = await source(thread, id);
-              await navigator.clipboard.writeText(markup);
-            }} />}
+            <VisualCopy label="Copy image" copy={() => copyPageImage(frame.current)} />
+
             {pin}
             <button type="button" title="Open in a window" className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => openViewer(title, { type: "page", id }, () => setExpanded(true))}>
               <IconMaximize aria-hidden className="size-4" /><span className="sr-only">Open in a window</span>
@@ -130,8 +133,9 @@ export function RenderFrame(props: Props) {
           </div>
         )}
         {!expanded && <p className="mb-2 text-[0.9375rem] font-semibold leading-relaxed">{title}</p>}
-        <div className={expanded ? "min-h-0 flex-1 p-4" : "relative overflow-hidden"} style={folded ? { height: maxHeight } : undefined}>
+        <div className={expanded ? "relative min-h-0 flex-1 p-4" : "relative overflow-hidden"} style={folded ? { height: maxHeight } : undefined}>
           {iframe}
+          {expanded && <PageControls frame={frame} />}
           {folded && (
             <div className="absolute inset-x-0 bottom-0 flex h-24 items-end justify-center bg-gradient-to-b from-transparent to-background pb-2">
               <button type="button" className="rounded-full border bg-background px-3 py-1 text-xs shadow-sm hover:bg-muted" onClick={() => setUnfolded(true)}>Show all</button>
