@@ -193,11 +193,16 @@ fn main_window(
         builder = builder.decorations(false).shadow(true);
     }
     if shell.glass {
-        builder = builder.transparent(true).effects(
-            tauri::window::EffectsBuilder::new()
-                .effect(backdrop(material))
-                .build(),
-        );
+        // Tauri clears a transparent window only when it has a background colour. Without one,
+        // the first light frame stays behind the page and shows as a pale area after a resize.
+        builder = builder
+            .transparent(true)
+            .background_color(tauri::window::Color(0, 0, 0, 0))
+            .effects(
+                tauri::window::EffectsBuilder::new()
+                    .effect(backdrop(material))
+                    .build(),
+            );
     }
     builder.build().map(|_| ())
 }
