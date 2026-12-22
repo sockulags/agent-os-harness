@@ -313,7 +313,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
         onClick={() => { setOpen(true); setData(null); void load(); }}
       >
         {name ? <IconFolder /> : <IconRoute />}
-        <span className="hidden truncate @min-[44rem]:inline">{name || "Routing"}</span>
+        <span className="hidden truncate @min-[72rem]:inline">{name || "Routing"}</span>
         {waiting && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
       </Button>
       {mountDialog && <Dialog open={open} onOpenChange={setOpen}>

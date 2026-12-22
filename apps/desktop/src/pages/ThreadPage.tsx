@@ -22,7 +22,7 @@ import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import { StoppedNotices, TroubleNotices } from "./ThreadNotices";
 import { ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
+import { IconAppWindow, IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
 import { VisualPinContext } from "@/components/visual-pin";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
@@ -224,7 +224,7 @@ export function ThreadPage({
           </span>
         )}
         {projectControls}
-        <Button size="xs" variant="ghost" className="h-7 rounded-lg text-muted-foreground" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}>Preview</Button>
+        <Button size="xs" variant="ghost" className="h-7 rounded-lg px-1.5 text-muted-foreground" aria-label="Preview" title="Preview" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}><IconAppWindow className="size-4" /><span className="hidden @min-[72rem]:inline">Preview</span></Button>
         {navigation.button}
         {menu}
         {hasWork && !view.turnRunning && (

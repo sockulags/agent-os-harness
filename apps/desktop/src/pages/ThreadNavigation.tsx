@@ -84,10 +84,10 @@ export function useThreadNavigation(thread: string) {
     return () => window.removeEventListener("keydown", keyDown, true);
   }, [open]);
   const button = (
-    <Button variant="ghost" size="xs" className="size-7 rounded-lg text-muted-foreground aria-expanded:bg-teal-600/10 aria-expanded:text-teal-800 @min-[52rem]:w-auto dark:aria-expanded:text-teal-300" aria-label="Find in thread" aria-expanded={open}
+    <Button variant="ghost" size="xs" className="size-7 rounded-lg text-muted-foreground aria-expanded:bg-teal-600/10 aria-expanded:text-teal-800 @min-[72rem]:w-auto dark:aria-expanded:text-teal-300" aria-label="Find in thread" aria-expanded={open}
       aria-keyshortcuts="Control+f" title="Find messages and bookmarks (Ctrl+F)" onClick={() => setOpen(!open)}>
       <IconSearch className="size-4" />
-      <span className="hidden @min-[52rem]:inline">Find</span>
+      <span className="hidden @min-[72rem]:inline">Find</span>
     </Button>
   );
   return { button, open, input, bookmarks, setOpen };
