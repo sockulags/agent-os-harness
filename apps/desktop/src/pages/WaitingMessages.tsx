@@ -71,7 +71,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
     {error && <p role="alert">{error}</p>}
     {view.queued.map((text, index) => (
       <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
-        <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
+        <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
         <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
           <span className="mr-1">{held ? "Included when you resume" : view.waitingForCheckout ? "Queued · Sends when the checkout and a thread slot are free" : view.turnRunning ? "Sends when this turn ends" : "Waiting"}</span>
           {/* Spec 69: steer: stop the turn so this goes now. */}

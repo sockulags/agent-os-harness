@@ -12,6 +12,7 @@ export const SAMPLE_SETTINGS: SettingsPage = {
     { key: "mcp.port", value: "0", inFile: false, locked: true },
     { key: "roles.builder.provider", value: '"codex"', inFile: true, locked: false },
     { key: "settings.lockedKeys", value: '["updates","mcp"]', inFile: false, locked: true },
+    { key: "threads.notify", value: "true", inFile: false, locked: false },
     { key: "workers.maxParallel", value: "3", inFile: true, locked: false },
     { key: "workers.waitSeconds", value: "50", inFile: false, locked: false },
   ],

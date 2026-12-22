@@ -23,7 +23,7 @@ export interface UsageState {
 }
 
 /** Shows the last reading at once, then reads stale providers in the background every few minutes. */
-export function useProviderUsage(api: UsageSource | undefined, providers: string[]): UsageState {
+export function useProviderUsage(api: UsageSource | undefined, providers: string[], freshFor = STALE_SECONDS): UsageState {
   const load = api?.providerUsage;
   const read = api?.refreshProviderUsage;
   const [usage, setUsage] = useState(() => new Map<string, ProviderUsage>());
@@ -54,7 +54,7 @@ export function useProviderUsage(api: UsageSource | undefined, providers: string
       const now = Date.now() / 1000;
       for (const provider of key.split(" ").filter(Boolean)) {
         const known = latest.current.get(provider);
-        if (!known || now - known.readAt >= STALE_SECONDS) refresh(provider);
+        if (!known || now - known.readAt >= freshFor) refresh(provider);
       }
     };
     load().then((rows) => {
@@ -67,16 +67,16 @@ export function useProviderUsage(api: UsageSource | undefined, providers: string
       });
       stale();
     }, stale);
-    const timer = window.setInterval(stale, STALE_SECONDS * 1000);
+    const timer = window.setInterval(stale, freshFor * 1000);
     return () => {
       live = false;
       window.clearInterval(timer);
     };
-  }, [load, key, refresh]);
+  }, [load, key, refresh, freshFor]);
   return { usage, reading, refresh };
 }
 
-function span(minutes: number): string {
+export function span(minutes: number): string {
   if (minutes === 0) return "Limit";
   if (minutes === 10080) return "Weekly";
   if (minutes === 1440) return "Daily";
@@ -87,7 +87,7 @@ function span(minutes: number): string {
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
-function resets(at: number | null, now: number): string | null {
+export function resets(at: number | null, now: number): string | null {
   if (at === null) return null;
   const date = new Date(at * 1000);
   return `Resets ${at - now < 20 * 3600 ? CLOCK.format(date) : DAY.format(date)}`;

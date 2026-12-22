@@ -51,15 +51,16 @@ export function applyTheme(override: unknown, doc: Document = document): void {
   style.textContent = themeCss(override);
 }
 
-/** `?theme=light|dark` wins; otherwise the system's choice, followed while the app runs. */
-export function followColorScheme(forced: string | null, win: Window = window): void {
+/** `light` or `dark` is fixed; otherwise the system's choice, followed while the app runs. */
+export function followColorScheme(forced: string | null, win: Window = window): () => void {
   const root = win.document.documentElement;
   if (forced === "light" || forced === "dark") {
     root.classList.toggle("dark", forced === "dark");
-    return;
+    return () => undefined;
   }
   const query = win.matchMedia?.("(prefers-color-scheme: dark)");
   const set = () => root.classList.toggle("dark", query?.matches ?? false);
   set();
   query?.addEventListener("change", set);
+  return () => query?.removeEventListener("change", set);
 }

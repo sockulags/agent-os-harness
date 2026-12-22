@@ -16,6 +16,8 @@ function row(id: string, title: string, project: string, status: ThreadStatus, e
   };
 }
 
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
 export const CHECKOUT_THREAD = "t1";
 
 export const SAMPLE_ROWS: ThreadRow[] = [
@@ -24,9 +26,9 @@ export const SAMPLE_ROWS: ThreadRow[] = [
     { id: "c2", question: "Review the address migration plan before changes begin.", options: ["Run it"], recommended: null, reviewInThread: true },
   ] }),
   row("t2", "Nightly import fails on empty rows", "billing", "stuck"),
-  { ...row(SAMPLE_META.id, SAMPLE_META.title, "e-forms", "running"), meta: SAMPLE_META },
-  row("t4", "Move the PDF export to a background worker", "e-forms", "running"),
-  row("t5", "Speed up the search page", "e-shop", "running"),
+  { ...row(SAMPLE_META.id, SAMPLE_META.title, "e-forms", "running", { now: "pnpm vitest run src/forms", steps: { done: 1, total: 3 }, turnStartedAt: ago(4) }), meta: SAMPLE_META },
+  row("t4", "Move the PDF export to a background worker", "e-forms", "running", { now: "pnpm test export", turnStartedAt: ago(11) }),
+  row("t5", "Speed up the search page", "e-shop", "running", { now: "wait_workers", turnStartedAt: ago(76) }),
   row("t6", "Translate the receipts to Swedish", "billing", "running"),
   row("t7", "Upgrade React Router to v8", "e-shop", "running"),
   row("t8", "Rename the promo code field", "e-forms", "idle", { meta: { pinned: true } }),

@@ -41,20 +41,20 @@ export function ProjectMap({ id, request, children }: {
   </MapContext.Provider>;
 }
 
-export function MapControl({ menu = false }: { menu?: boolean }) {
+/** Lives in the project dialog: the map helps, but nothing waits for the answer. */
+export function MapControl() {
   const context = useContext(MapContext);
   if (!context) return null;
   const { state, choose } = context;
-  if (!menu && state.status !== "Ask") return null;
   if (state.status === "Enabled") return <p className="text-xs text-muted-foreground">Project map enabled</p>;
   return (
-    <section aria-label="Project map" className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs">
+    <section aria-label="Project map" className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-xs">
       <span className="flex-1 basis-44">Keep a local map of this project’s features and tests?</span>
       {state.error && <span role="alert" className="basis-full text-destructive">{state.error}</span>}
       {state.status ?
         <Button size="xs" disabled={state.busy} onClick={() => choose("Enable")}>Enable project map</Button> :
         <Button size="xs" disabled={state.busy} onClick={() => choose(null)}>Retry</Button>}
-      {!menu && <Button variant="ghost" size="xs" disabled={state.busy} onClick={() => choose("Decline")}>
+      {state.status === "Ask" && <Button variant="ghost" size="xs" disabled={state.busy} onClick={() => choose("Decline")}>
         Continue without a map
       </Button>}
     </section>

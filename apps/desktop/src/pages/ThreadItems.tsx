@@ -97,14 +97,14 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   }
   if (deferred) {
     return (
-      <Button data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(false)}>
+      <Button data-card={item.id} data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(false)}>
         <span className="truncate">Deferred · {item.question}</span>
         <span className="ml-auto">Review</span>
       </Button>
     );
   }
   return (
-    <Card data-thread-entry="question" data-thread-at={item.at} size="sm" className={permission ? "rounded-2xl ring-amber-500/50 dark:ring-amber-400/40" : "ring-primary/30"} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+    <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", permission ? "rounded-2xl ring-amber-500/50 dark:ring-amber-400/40" : "ring-primary/30")} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
@@ -134,7 +134,6 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           )}
         </div>
         {plan && <PlanSteps steps={item.steps} />}
-        {plan && <PlanRouting revise={(message) => onAnswer(item.id, message)} />}
         <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center" : "flex-col")}>
           {item.options.map((option, index) => (
             <Button
@@ -154,11 +153,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
               {!plan && option === item.recommended && <span className="shrink-0 text-[0.7rem] text-muted-foreground">Recommended</span>}
             </Button>
           ))}
-          <div className="flex flex-wrap items-center gap-2 self-start">
-            {plan && <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>}
-            <Button variant="ghost" size="sm" onClick={() => setDeferred(true)}>Decide later</Button>
-            {plan && <span className="text-xs text-muted-foreground">Requires your approval</span>}
-          </div>
+          {!plan && <Button variant="ghost" size="sm" className="self-start" onClick={() => setDeferred(true)}>Decide later</Button>}
         </div>
         {!permission && (
           <FreeAnswer
@@ -168,6 +163,18 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
             button={plan ? "Change" : "Answer"}
             onAnswer={(text) => onAnswer(item.id, plan && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text)}
           />
+        )}
+        {plan && (
+          <details>
+            <summary className={foldSummary}><Chevron />More choices</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, "Reject plan")}>Reject plan</Button>
+                <Button variant="ghost" size="sm" onClick={() => setDeferred(true)}>Decide later</Button>
+              </div>
+              <PlanRouting revise={(message) => onAnswer(item.id, message)} />
+            </div>
+          </details>
         )}
       </CardContent>
     </Card>
@@ -215,7 +222,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
   switch (item.type) {
     case "aside":
       return (
-        <div className="flex flex-col gap-3 text-[15px]" data-thread-entry="result" data-thread-at={item.at}>
+        <div className="flex flex-col gap-3 text-[0.9375rem]" data-thread-entry="result" data-thread-at={item.at}>
           <div className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2.5 whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.question}</div>
           {item.answer === null ? <span role="status" className="text-sm text-muted-foreground">Reading…</span>
             : <Markdown text={item.answer || "No answer returned."} />}
@@ -223,7 +230,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "user": {
       const bubble = item.text && (
-        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.text}</div>
+        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.text}</div>
       );
       // Spec 68: what Lucas attached sits above his bubble, on the same side.
       return (
@@ -241,7 +248,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       return <div className="min-w-0 max-w-3xl" data-thread-entry="result" data-thread-at={item.at}><RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} /></div>;
     case "agent":
       return (
-        <div className="group/message flex max-w-3xl flex-col gap-3 text-[15px]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
+        <div className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
           <DiffRows diffs={item.diffs} />

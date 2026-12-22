@@ -1,3 +1,4 @@
+import { Appearance, NOTIFY } from "./Appearance";
 import { PermissionsPage } from "./PermissionsPage";
 import { useState } from "react";
 
@@ -151,10 +152,12 @@ export function SettingsPage({ permissions, version, update, updateCheck, update
   if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange} />;
   const change = (key: string, value: string) => onChange(key, value, "Changed in settings");
   // Locked keys cannot be changed here, so they are left out rather than shown greyed.
-  const shownValues = page.values.filter((setting) => !setting.locked && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
+  const notify = page.values.find((setting) => setting.key === NOTIFY && !setting.locked);
+  const shownValues = page.values.filter((setting) => !setting.locked && setting.key !== NOTIFY && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
   const sections = [...new Set(shownValues.map((setting) => setting.key.split(".")[0] ?? ""))];
   return (
     <Page title="General">
+      <Appearance notify={notify} onChange={change} />
       <section aria-label="Harness updates">
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -176,51 +179,57 @@ export function SettingsPage({ permissions, version, update, updateCheck, update
         </Panel>
       </section>
       {error && <ErrorText>{error}</ErrorText>}
-      {sections.map((section) => (
-        <section key={section} aria-label={settingWords(section)}>
-          <Panel className="@container gap-1">
-            <h3 className="font-heading text-base font-semibold">{settingWords(section)}</h3>
-            <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
-              {shownValues
-                .filter((setting) => setting.key.split(".")[0] === section)
-                .map((setting) => (
-                  <Setting key={setting.key} setting={setting} onChange={change} />
-                ))}
-            </ul>
-          </Panel>
-        </section>
-      ))}
-      {page.log.length > 0 && (
-        <Panel className="@container">
-          <details>
-            <summary className="cursor-pointer text-sm font-medium select-none">History ({page.log.length})</summary>
-            <ul className="mt-3 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Settings log">
-              {page.log.map((line) => (
-                <li key={line.change.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                  <span className="font-medium" title={line.change.key}>
-                    {label(line.change.key) || line.change.key}
-                  </span>
-                  <span className="font-mono text-xs">
-                    {historyValue(line.change.key, line.change.before)} → {historyValue(line.change.key, line.change.after)}
-                  </span>
-                  <span className="col-span-full text-xs text-muted-foreground" title={line.change.reason}>
-                    {who(line)} · {line.change.reason}
-                  </span>
-                  <span className="col-start-2 row-start-1 @min-[36rem]:col-start-3">
-                    {line.canUndo ? (
-                      <Button variant="ghost" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
-                        Undo
-                      </Button>
-                    ) : line.undoneBy !== null ? (
-                      <span className="text-xs text-muted-foreground">Undone</span>
-                    ) : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        </Panel>
-      )}
+      <details>
+        <summary className="w-fit cursor-pointer rounded-lg px-1 py-1 text-sm font-medium select-none">Advanced</summary>
+        <p className="mt-1 mb-3 px-1 text-xs text-muted-foreground">Everything in the settings file, and what has changed in it.</p>
+        <div className="flex flex-col gap-4">
+          {sections.map((section) => (
+            <section key={section} aria-label={settingWords(section)}>
+              <Panel className="@container gap-1">
+                <h3 className="font-heading text-base font-semibold">{settingWords(section)}</h3>
+                <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
+                  {shownValues
+                    .filter((setting) => setting.key.split(".")[0] === section)
+                    .map((setting) => (
+                      <Setting key={setting.key} setting={setting} onChange={change} />
+                    ))}
+                </ul>
+              </Panel>
+            </section>
+          ))}
+          {page.log.length > 0 && (
+            <Panel className="@container">
+              <details>
+                <summary className="cursor-pointer text-sm font-medium select-none">History ({page.log.length})</summary>
+                <ul className="mt-3 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Settings log">
+                  {page.log.map((line) => (
+                    <li key={line.change.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
+                      <span className="font-medium" title={line.change.key}>
+                        {label(line.change.key) || line.change.key}
+                      </span>
+                      <span className="font-mono text-xs">
+                        {historyValue(line.change.key, line.change.before)} → {historyValue(line.change.key, line.change.after)}
+                      </span>
+                      <span className="col-span-full text-xs text-muted-foreground" title={line.change.reason}>
+                        {who(line)} · {line.change.reason}
+                      </span>
+                      <span className="col-start-2 row-start-1 @min-[36rem]:col-start-3">
+                        {line.canUndo ? (
+                          <Button variant="ghost" size="xs" aria-label={`Undo change ${line.change.id}`} onClick={() => onUndo(line.change.id)}>
+                            Undo
+                          </Button>
+                        ) : line.undoneBy !== null ? (
+                          <span className="text-xs text-muted-foreground">Undone</span>
+                        ) : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </Panel>
+          )}
+        </div>
+      </details>
     </Page>
   );
 }

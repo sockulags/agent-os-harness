@@ -8,7 +8,8 @@ import { type Api, inTauri, tauriApi } from "./api";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/error-boundary";
-import { applyTheme, followColorScheme } from "./theme/tokens";
+import { applyDisplay, followDisplay } from "./display";
+import { applyTheme } from "./theme/tokens";
 import "./index.css";
 
 /** `?page=providers`, `settings`, `resources` or `?thread=<id>` opens that page first, for previews and screenshots. */
@@ -33,7 +34,8 @@ async function start() {
     api = (await import("./preview")).previewApi;
   }
   applyTheme(await api.themeOverride().catch(() => null));
-  followColorScheme(new URLSearchParams(window.location.search).get("theme"));
+  applyDisplay();
+  followDisplay();
 
   if (inTauri()) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");

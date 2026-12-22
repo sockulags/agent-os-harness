@@ -41,10 +41,12 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
       if (controller.signal.aborted) { feed.stop(); return; }
       setSource(feed);
       setTarget({kind:"window",id:crypto.randomUUID()});
+      setChoosing(false);
     } catch (reason) { if (!controller.signal.aborted) setError(String(reason)); }
     finally { if (!controller.signal.aborted) setPicking(false); }
   }
   const [full, setFull] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const media = useContext(MediaContext);
   const load = useRef(0);
   const prototypes = sources(items);
@@ -54,7 +56,10 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
     setError("");
     try {
       const page = path ? await media.previewHtml(thread,path) : id;
-      if (page && current === load.current) setTarget({kind:"prototype",id:page,title});
+      if (page && current === load.current) {
+        setTarget({kind:"prototype",id:page,title});
+        setChoosing(false);
+      }
     } catch (reason) { if (current === load.current) setError(String(reason)); }
   }
   useEffect(() => { if (!shots.length) setComparing(false); }, [shots.length]);
@@ -64,8 +69,7 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
     <div className="flex flex-wrap items-center gap-1">
       <IconBrowser className="mr-1 size-4 text-muted-foreground" />
       <h3 className="mr-auto font-heading text-sm font-semibold">Preview</h3>
-      {!compare && <button className={control} onClick={() => void pick()} disabled={picking}
-        title="Select a running window"><IconAppWindow/>{picking ? "Selecting…" : "Window"}</button>}
+      {!compare && target && <button className={control} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>Other pages</button>}
       {shots.length > 0 && <button className={control} aria-pressed={compare} onClick={() => {
         if (picking) release();
         setComparing(!compare);
@@ -80,25 +84,25 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
       event.preventDefault();
       const next = server(url);
       setError(next ? "" : "Use a localhost or 127.0.0.1 HTTP or HTTPS URL without credentials, query or fragment.");
-      if (next) { ++load.current; release(); setTarget(next); }
+      if (next) { ++load.current; release(); setTarget(next); setChoosing(false); }
     }}>
       <input className="min-w-0 flex-1 px-2 py-2 outline-none" aria-label="Development server" placeholder="http://localhost:3000"
         value={url} onChange={event => setUrl(event.target.value)} />
       <button className={control}>Open <IconArrowRight/></button>
     </form>
     {error && <p role="alert" className="text-destructive">{error}</p>}
-    {prototypes.length > 0 && <div className="thin-scrollbar flex shrink-0 gap-1 overflow-x-auto">
-      {prototypes.map(source => <button key={source.path ?? source.id} className={control + " max-w-[85%] border"}
-        aria-pressed={target?.kind === "prototype" && target.id === source.id}
-        onClick={() => void open(source)}><IconFileTypeHtml/><span className="truncate">{source.title}</span></button>)}
-    </div>}
+    {(choosing || !target) && <section aria-label="Pages to open" className={target ? "flex flex-col gap-0.5 rounded-xl border p-1.5" : "flex flex-1 flex-col gap-0.5"}>
+      {!target && <p className="px-2 py-2 leading-relaxed text-muted-foreground">Open the address of a server on this computer, or one of these. Then choose Inspect and click what you want changed.</p>}
+      <div className="thin-scrollbar flex max-h-64 shrink-0 flex-col gap-0.5 overflow-y-auto">
+        {prototypes.map(source => <button key={source.path ?? source.id} className={control + " min-h-9 w-full justify-start gap-2 text-left"}
+          aria-pressed={target?.kind === "prototype" && target.id === source.id}
+          onClick={() => void open(source)}><IconFileTypeHtml className="shrink-0"/><span className="truncate">{source.title}</span></button>)}
+      </div>
+      <button className={control + " min-h-9 w-full justify-start gap-2 text-left"} onClick={() => void pick()} disabled={picking}
+        title="Select a running window"><IconAppWindow className="shrink-0"/>{picking ? "Selecting…" : "A window on this computer"}</button>
+    </section>}
     {target?.kind === "window" && source ? <WindowStage hidden={compare} key={target.id} {...{target,thread,title,send,source}} close={release}/> :
-      target && target.kind !== "window" ? <Stage hidden={compare} key={JSON.stringify([thread,target])} {...{target,thread,title,send}} /> :
-      <div className="grid flex-1 place-content-center justify-items-center gap-2 rounded-xl border border-dashed p-6 text-center">
-        <IconBrowser className="mb-1 size-8 text-muted-foreground" stroke={1.4}/>
-        <p className="font-heading text-sm font-semibold">Try a page beside the conversation</p>
-        <p className="max-w-64 leading-relaxed text-muted-foreground">Open a local server or pick an HTML result from this thread. Choose Inspect to mark what you want the agent to change.</p>
-      </div>}
+      target && target.kind !== "window" ? <Stage hidden={compare} key={JSON.stringify([thread,target])} {...{target,thread,title,send}} /> : null}
   </div>
   </aside>;
 }

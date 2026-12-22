@@ -129,7 +129,6 @@ describe("thread view", () => {
     expect(rows[0]?.textContent).toContain("Fix the form and add a test");
     expect(rows[0]?.textContent).toContain("builder · Codex");
     expect(rows[0]?.textContent).toContain("· done");
-    expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
     expect(rows[1]?.textContent).toContain("Review the fix");
     // Spec 72: a worker without a set model shows its provider as people read it.
@@ -138,6 +137,7 @@ describe("thread view", () => {
     expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     fireEvent.click(screen.getByRole("button", { name: "Show the change · 2 files" }));
     const transcript = screen.getByRole("region", { name: "Transcript of builder w1 on codex" });
     expect(within(transcript).getByText("pnpm test serialize")).toBeTruthy();
@@ -889,7 +889,7 @@ describe("spec 68: media in the thread", () => {
       graph: [{ task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: false }],
     });
     render(<App api={calls} initial={thread} />);
-    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    const graph = within(await screen.findByRole("region", { name: "Tasks" }));
     expect(graph.queryByRole("button", { name: "Retry build" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
     expect(screen.getByRole("button", { name: /Show the change/ })).toBeTruthy();
@@ -903,9 +903,9 @@ describe("spec 68: media in the thread", () => {
         { task: { id: "test", text: "Check saved addresses", dependsOn: ["build", "docs"], status: null }, status: "blocked", owner: null, waiting: ["build"], retry: false },
       ] });
     render(<App api={calls} initial={thread} />);
-    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    const graph = within(await screen.findByRole("region", { name: "Tasks" }));
     expect(graph.getByText(/Waiting for build/)).toBeTruthy();
-    expect(graph.getAllByRole("button")).toHaveLength(1);
+    expect(graph.getAllByRole("button", { name: /Retry/ })).toHaveLength(1);
     fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
     expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
   });
@@ -1051,11 +1051,10 @@ describe("spec 68: media in the thread", () => {
     expect(box.value).toBe("Why does the address form lose the postcode?");
   });
 
-  it("number shortcuts are local to the question, Escape defers without answering", async () => {
+  it("number shortcuts leave written text alone, Escape defers without answering", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Question for you" });
-    fireEvent.keyDown(document.body, { key: "2" });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "1" });
     fireEvent.keyDown(within(card).getByLabelText("Your answer"), { key: "1" });
     expect(calls.answerCard).not.toHaveBeenCalled();

@@ -311,6 +311,7 @@ pub fn run() {
             threads::rename_thread,
             threads::pin_thread,
             threads::rows::mark_thread,
+            threads::rows::search::search_threads,
             threads::archive_thread,
             threads::restore_thread,
             threads::delete_thread,

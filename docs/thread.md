@@ -115,6 +115,11 @@ assignments. Choose an override there to change the next worker in this session.
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
 
+The start page has a button for each of your latest projects. The list beside them holds the rest.
+
+The project dialog also offers a local map of the project's features and tests. Nothing waits
+for your answer there.
+
 ## Limit a project's providers
 
 For a project that may only use Codex, put the following in its `.harness/settings.json`.
@@ -145,13 +150,25 @@ and after session load. Probes run real turns and can consume provider usage.
 
 ## Stay oriented
 
-- Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
+- Press Ctrl+/ for every keyboard shortcut. Alt+↑ and Alt+↓ move between threads, Ctrl+K
+  searches them, Ctrl+B toggles the list and Ctrl+F searches the current conversation.
+- Each row in the thread list names its project. A running thread also says how far its task
+  list has come, or what it is doing, and for how long.
+- When a question is out of sight, a bar over the composer says how many decisions wait.
+  **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
+  of an ordinary question, and so does the digit alone when you are not writing. The first
+  press shows a question that is out of sight. Plans and permissions always need a click.
+- On a plan, **Run it** and **Change** are at hand. **More choices** holds Reject plan,
+  Decide later and the assignments for new workers.
+- After a turn that changed files, ran checks or left steps undone, one line sums that up
+  with the next step. An answer that changed nothing has no such line.
 - Open the decision inbox in the sidebar when decisions are waiting. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
-- In a thread, choose Decide later to keep an unfinished reply while the thread stays open.
+- Choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
+- In the work card, a task and its workers share one row. Open the row for the workers.
 - Open a waiting worker to see its question. Expand a finished worker to check its model and report.
 - When a task has an ID, the work overview counts it once across retries. A failed
   attempt stays red until another worker takes over or the lead updates that task
@@ -161,7 +178,8 @@ and after session load. Probes run real turns and can consume provider usage.
   for completion. Open **Previous attempts** to inspect reports, files and transcripts.
 - Without task IDs, Harness tracks explicit retries. It treats workers that happen
   to share a title or a group as independent steps.
-- Search the sidebar for a thread, project, model or worker. While workers run,
+- Search the sidebar for a thread, project, model or worker. From three letters it also looks
+  through the messages of threads that are not archived. While workers run,
   **Compare active files** lists potential overlaps and links to the affected threads.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   The webview also saves draft attachment references. Keep the underlying files available.
@@ -288,9 +306,22 @@ Review for reviewer reports and Decisions for recorded choices. Ask for checks
 or an independent review when useful. Historical evidence and decisions may
 appear in older threads. There is no mandatory review cycle in a new conversation.
 
+## Look and notifications
+
+**Settings → General** starts with theme, text size, density and notifications. The first
+three apply at once and stay on this computer. The rest of the settings file and its history
+are under **Advanced**.
+
+## Watch a provider's limit
+
+Harness reads the chosen provider's own account limits, at most every 15 minutes while a
+composer is open. From 70 % used, a line over the composer says how much is left and when the
+limit starts over. From 90 % it warns and offers another provider that has room. The warning
+never stops a message. Providers that report no usage show nothing.
+
 ## Change parallel limits while working
 
-In Settings, edit **Threads → Max parallel** (default 3) for active threads or
+In **Settings → General → Advanced**, edit **Threads → Max parallel** (default 3) for active threads or
 **Workers → Max parallel** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
 current work finish. A project's worker limit or an occupied checkout can still
@@ -304,8 +335,8 @@ After a forced exit, review interrupted work and waiting messages before sending
 
 Open **Preview** at the top of a thread. Choose an HTML attachment or inline page,
 or enter a local HTTP(S) server on localhost or 127.0.0.1. The server must permit
-sandboxed framing. Pick a viewport, use **Fit** to toggle scaling or expand the
-panel. Interact runs the page. Inspect blocks input and lets you click a control
+sandboxed framing. **Other pages** brings the list back. Pick a viewport or expand the
+panel. The **⋯** button holds **Snapshot**, **Record**, **Fit** and a size of your own. Interact runs the page. Inspect blocks input and lets you click a control
 or drag a rectangle. Edit the numbered notes and send them together.
 
 HTML results include a small inspection script. A local development page can
@@ -331,7 +362,7 @@ snapshot for a precise reference. Opening another target clears the current note
 
 ## Compare versions and share interactions
 
-* **Window** opens the system picker. Choose one application window. Use the
+* **A window on this computer** opens the system picker. Choose one application window. Use the
   original app to interact. **Inspect** freezes its visible pixels for region
   comments. Harness follows size changes in the live view. A frozen image
   keeps its capture size. **Stop sharing** ends access and leaves the frozen
