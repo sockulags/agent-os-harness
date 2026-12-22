@@ -8,7 +8,9 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::{LedgerEntry, RunState, ThreadChoice, ThreadEvent, ThreadMeta};
+use harness_contracts::{
+    LedgerEntry, LevelFallback, RunState, ThreadChoice, ThreadEvent, ThreadMeta,
+};
 
 use crate::clock;
 
@@ -74,6 +76,7 @@ impl ThreadStore {
         change: impl FnOnce(&mut ThreadMeta),
     ) -> Result<ThreadMeta, LedgerError> {
         let dir = self.thread_dir(id)?;
+        let _change = meta_lock();
         let mut meta = read_meta(&dir)?;
         change(&mut meta);
         write_meta(&dir, &meta)?;
@@ -136,11 +139,35 @@ impl ThreadStore {
             .into_iter()
             .flatten()
             .filter_map(Result::ok)
-            .filter_map(|entry| read_meta(&entry.path()).ok()))
+            .filter_map(|entry| match read_meta(&entry.path()) {
+                Ok(meta) => Some(meta),
+                Err(error) => {
+                    unreadable(&error);
+                    None
+                }
+            }))
+    }
+}
+
+/// Says once per thread that its damaged metadata keeps it out of the list.
+fn unreadable(error: &LedgerError) {
+    static SAID: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let LedgerError::Corrupt { path, .. } = error else {
+        return;
+    };
+    let mut said = SAID
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !said.contains(path) {
+        said.push(path.clone());
+        crate::log::note(format!("A thread is not shown: {error}"));
     }
 }
 
 mod create;
+mod follow;
+mod search;
+pub use follow::Followed;
 
 fn new_id(created_at: &str) -> String {
     let stamp: String = created_at[..19]
@@ -180,6 +207,14 @@ fn read_meta(dir: &Path) -> Result<ThreadMeta, LedgerError> {
     Ok(meta)
 }
 
+/// A change reads the metadata and writes it back; two at once would lose one of them.
+fn meta_lock() -> std::sync::MutexGuard<'static, ()> {
+    static CHANGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    CHANGE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn write_meta(dir: &Path, meta: &ThreadMeta) -> Result<(), LedgerError> {
     write_json(dir, META, meta)
 }
@@ -187,14 +222,13 @@ fn write_meta(dir: &Path, meta: &ThreadMeta) -> Result<(), LedgerError> {
 /// Replaces the file whole, so a crash leaves the old one or the new one.
 fn write_json(dir: &Path, name: &str, value: &impl serde::Serialize) -> Result<(), LedgerError> {
     let path = dir.join(name);
-    let temporary = dir.join(format!("{name}.tmp"));
     let json = serde_json::to_string_pretty(value).map_err(|error| LedgerError::Corrupt {
         path: path.clone(),
         line: 1,
         message: error.to_string(),
     })?;
-    std::fs::write(&temporary, json + "\n").map_err(io(&temporary))?;
-    std::fs::rename(&temporary, &path).map_err(io(&path))
+    // The run's state is saved often and follows from the ledger. The metadata does not.
+    crate::atomic::replace(&path, (json + "\n").as_bytes(), name == META).map_err(io(&path))
 }
 
 pub struct Thread {
@@ -245,11 +279,18 @@ impl Thread {
 
     /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
     pub fn set_choice(&mut self, choice: ThreadChoice) -> Result<(), LedgerError> {
-        self.change_meta(|meta| {
-            meta.select_model(choice.model);
-            meta.thought_level = choice.thought_level;
-            meta.trust = choice.trust;
-        })
+        self.change_meta(|meta| meta.choose(choice))
+    }
+
+    /// Remembers whether the live session could take the thought level.
+    pub(crate) fn set_level_fallback(
+        &mut self,
+        fallback: Option<LevelFallback>,
+    ) -> Result<(), LedgerError> {
+        if self.meta.level_fallback == fallback {
+            return Ok(());
+        }
+        self.change_meta(|meta| meta.level_fallback = fallback)
     }
 
     pub(crate) fn confirm_main_model(
@@ -279,6 +320,7 @@ impl Thread {
 
     /// Reads the file again before writing, so a rename or pin from the sidebar is kept.
     fn change_meta(&mut self, change: impl FnOnce(&mut ThreadMeta)) -> Result<(), LedgerError> {
+        let _change = meta_lock();
         let mut meta = read_meta(&self.dir).unwrap_or_else(|_| self.meta.clone());
         change(&mut meta);
         write_meta(&self.dir, &meta)?;

@@ -122,39 +122,33 @@ describe("settings page", () => {
 });
 
 describe("providers page", () => {
-  it("keeps the models and the reasoning level the pickers use, per provider", async () => {
+  it("picks the models the composer shows, and leaves reasoning to the composer", async () => {
     const calls = api();
     render(<App api={calls} initial={{ kind: "providers" }} />);
 
-    const claude = await screen.findByRole("group", { name: "Models for Claude" });
-    expect(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }).getAttribute("aria-checked")).toBe("true");
-    expect(within(claude).getByRole("checkbox", { name: "Haiku 5.5" }).getAttribute("aria-checked")).toBe("false");
-    fireEvent.click(within(claude).getByRole("checkbox", { name: "Sonnet 5.5" }));
+    const region = await screen.findByRole("region", { name: "Claude" });
+    const claude = await within(region).findByRole("group", { name: "Models for Claude" });
+    expect(within(claude).getByRole("button", { name: "Sonnet 5.5" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(claude).getByRole("button", { name: "Haiku 5.5" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(within(claude).getByRole("button", { name: "Sonnet 5.5" }));
     expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.models", '["default"]', "Picked on the Providers page");
-
-    const reasoning = screen.getAllByRole("radiogroup", { name: "Reasoning" })[0] as HTMLElement;
-    expect(within(reasoning).getByRole("radio", { name: "Default (Medium)" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
-    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+    expect(within(region).queryByText(/Reasoning/)).toBeNull();
   });
 
-  it("shows one Default when the agent offers a level called Default itself", async () => {
-    const claude = { ...SAMPLE_CHOICES[0]!, thoughtLevels: [{ id: "default", name: "Default" }, { id: "high", name: "High" }], defaultThoughtLevel: "default" };
+  it("keeps the last model on", async () => {
+    const claude = { ...SAMPLE_CHOICES[0]!, models: SAMPLE_CHOICES[0]!.allModels.slice(0, 1) };
     const calls = api({ mainAgents: async () => [claude] });
     render(<App api={calls} initial={{ kind: "providers" }} />);
-
-    const reasoning = (await screen.findAllByRole("radiogroup", { name: "Reasoning" }))[0] as HTMLElement;
-    expect(within(reasoning).getAllByRole("radio").map((radio) => radio.textContent)).toEqual(["Default", "High"]);
-    expect(within(reasoning).getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(reasoning).getByRole("radio", { name: "High" }));
-    expect(calls.changeSetting).toHaveBeenCalledWith("pickers.claude.reasoning", '"high"', "Picked on the Providers page");
+    const models = await screen.findByRole("group", { name: "Models for Claude" });
+    fireEvent.click(within(models).getByRole("button", { pressed: true }));
+    expect(calls.changeSetting).not.toHaveBeenCalled();
   });
 });
 
 describe("preferences", () => {
   it("loads Lucas's preferences and saves his edit", async () => {
     const calls = api();
-    render(<App api={calls} initial={{ kind: "preferences" }} />);
+    render(<App api={calls} initial={settings} />);
     const box = (await screen.findByRole("textbox", { name: "Preferences" })) as HTMLTextAreaElement;
     await waitFor(() => expect(box.value).toBe("UI to Claude."));
     fireEvent.change(box, { target: { value: "UI to Claude. Backend to Codex." } });

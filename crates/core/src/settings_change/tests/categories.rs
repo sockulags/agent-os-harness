@@ -63,7 +63,17 @@ fn projects_and_agents_cannot_override_the_users_choices() {
     let files = SettingsFiles::new(home.path());
     std::fs::write(files.global(), r#"{"settings":{"agentLockedKeys":[]}}"#).unwrap();
     files.change(user(ISSUES, json!("deny"))).unwrap();
-    for key in ["gate", "gate.permissions", ISSUES] {
+    for key in [
+        "gate",
+        "gate.permissions",
+        ISSUES,
+        "gate.confirmPatterns",
+        "mcpServers",
+        "projectServers",
+        "threads",
+        "threads.defaultTrust",
+        "settings.agentLockedKeys",
+    ] {
         assert!(files.change(request(key, Value::Null)).is_err());
     }
     assert!(
@@ -86,7 +96,10 @@ fn projects_and_agents_cannot_override_the_users_choices() {
         .unwrap()
         .gate;
     assert_eq!(gate.permissions[&GithubIssues], Deny);
-    assert!(gate.confirm_patterns.is_empty());
+    assert_eq!(
+        gate.confirm_patterns,
+        harness_contracts::GateSettings::default().confirm_patterns
+    );
 }
 
 #[test]

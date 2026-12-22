@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import type { ThreadView } from "../contracts/ThreadView";
-import { backgroundCount } from "./runStatus";
+import { backgroundWork } from "./runStatus";
 
 /** 75 reads as 1:15, an hour and more as 1:02:05. */
 export function elapsed(seconds: number): string {
@@ -12,7 +12,7 @@ export function elapsed(seconds: number): string {
 }
 
 /** Spec 69: the running line: how long the turn has run and the step it is on. */
-export function Working({ startedAt, now }: { startedAt: string | null; now: string | null }) {
+export function Working({ startedAt, now, label = "Working" }: { startedAt: string | null; now: string | null; label?: string }) {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     if (!startedAt) return;
@@ -26,7 +26,7 @@ export function Working({ startedAt, now }: { startedAt: string | null; now: str
         <span className="absolute inline-flex size-full motion-safe:animate-pulse rounded-full bg-primary/40 ring-2 ring-primary/20" />
         <span className="relative inline-flex size-2 rounded-full bg-primary" />
       </span>
-      <span className="shrink-0">Working</span>
+      <span className="shrink-0">{label}</span>
       {!Number.isNaN(started) && <span aria-live="off" className="shrink-0 tabular-nums">· {elapsed((clock - started) / 1000)}</span>}
       {now && <span className="min-w-0 truncate font-mono text-xs" title={now}>· {now}</span>}
     </div>
@@ -34,7 +34,6 @@ export function Working({ startedAt, now }: { startedAt: string | null; now: str
 }
 
 export function BackgroundWork({ view }: { view: ThreadView }) {
-  const count = backgroundCount(view);
-  if (!count) return null;
-  return <Working startedAt={null} now={count === 1 ? "1 background agent" : `${count} background agents`} />;
+  const work = backgroundWork(view);
+  return work && <Working startedAt={null} label={work.label} now={work.now} />;
 }

@@ -1,3 +1,4 @@
+import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
@@ -11,6 +12,8 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
+import { sampleStorage } from "./fixtures/sample-storage";
+import { sampleUsage } from "./fixtures/sample-usage";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
@@ -38,6 +41,9 @@ export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
+  providerUsage: async () => [],
+  // A real read starts the provider's CLI and takes a few seconds.
+  refreshProviderUsage: (provider) => new Promise((done) => setTimeout(() => done(sampleUsage(provider)), 1200)),
   defaultTrust: async () => "standard",
   mainAgents: async () => SAMPLE_CHOICES,
   // `?glass` previews the see-through window; the screenshot script paints a desktop behind it.
@@ -54,7 +60,17 @@ export const previewApi: Api = {
     previewRows = previewRows.map(row => row.meta.id === id ? { ...row, status: done ? "done" : "idle" } : row);
   },
   pinThread: async () => undefined,
-  archiveThread: async () => undefined,
+  archiveThread: async (id) => { previewRows = previewRows.filter(row => row.meta.id !== id); },
+  searchThreads: async (words) => previewRows.filter(({ meta }) => meta.id === "t9" || meta.id === "t4").filter(() => "the receipts keep their colours in print".includes(words.toLowerCase()))
+    .map(({ meta }) => ({ id: meta.id, excerpt: "…so the receipts keep their colours in print, also in the dark theme…" })),
+  restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
+  deleteThread: async () => undefined,
+  ...sampleStorage,
+  ...sampleAutomations,
+  appHealth: async () => ({
+    problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
+    diagnostics: "Harness preview",
+  }),
   stopThread: async () => undefined,
   pauseThread: async () => {
     sampleHolds.add(previewThread);
@@ -120,6 +136,7 @@ export const previewApi: Api = {
     allowedProviders: ["claude", "codex"],
     availableProviders: ["claude", "codex"],
     canOverride: true,
+    pendingServers: [],
     checks: { forms: "pnpm test forms" },
     guidance: { "AGENTS.md": "Run the forms checks before submitting changes.", ".agent-os/verify/verify.md": "Enter a postcode and tab to the country field." },
     routes: sampleRoles.map((role) => {
@@ -286,6 +303,7 @@ export const previewApi: Api = {
   listFolders: sampleListFolders,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
+  sendLater: async () => undefined,
   saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,

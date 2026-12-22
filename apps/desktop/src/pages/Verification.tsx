@@ -35,7 +35,7 @@ export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapsho
       <strong>{verificationLabel[status]}</strong>
       {revision && <span className="text-xs text-muted-foreground">Report commit <code title={revision}>{revision.slice(0, 10)}</code></span>}
     </div>
-    <p className="mt-1 text-[13px]">{guidance[status]}</p>
+    <p className="mt-1 text-[0.8125rem]">{guidance[status]}</p>
     {snapshot.outcome && <p className="mt-2 font-medium">{snapshot.outcome}</p>}
     {!!snapshot.retired.length && <p className="mt-1 text-xs text-muted-foreground">No longer required · {snapshot.retired.join(" · ")}</p>}
   </section>;

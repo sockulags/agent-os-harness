@@ -80,7 +80,7 @@ it("stops a late window selection when the user has switched threads", async () 
   const request = new Promise<recording.Feed>(done => { resolve = done; });
   vi.spyOn(capture,"windowStream").mockReturnValue(request);
   const {unmount} = render(<ThreadPreview thread="a" items={[]} send={vi.fn()} />);
-  fireEvent.click(screen.getByText("Window"));
+  fireEvent.click(screen.getByText("A window on this computer"));
   unmount();
   resolve({stop} as unknown as recording.Feed);
   await waitFor(() => expect(stop).toHaveBeenCalledOnce());

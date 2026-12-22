@@ -102,7 +102,7 @@ type Props = {
   onNavigate(): void;
 };
 
-function reveal(element: HTMLElement) {
+export function reveal(element: HTMLElement) {
   for (let node: HTMLElement | null = element; node; node = node.parentElement) {
     if (node instanceof HTMLDetailsElement) node.open = true;
   }
@@ -164,7 +164,7 @@ function Find({ navigation, items, content, onNavigate }: Props) {
             move(event.shiftKey ? -1 : 1);
           }}
         />
-        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="h-8 rounded-lg border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
+        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="app-select h-8 rounded-lg border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
           onChange={(event) => { setFilter(event.target.value as Filter); setIndex(0); }}>
           {filters.map((name) => <option key={name} value={name}>{name === "All" ? "All types" : name}</option>)}
         </select>

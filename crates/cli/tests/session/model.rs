@@ -122,3 +122,35 @@ async fn changing_effort_cannot_silently_reset_the_selected_model() {
         matches!(result,Err(SessionError::NotPickable{reason,..}) if reason.contains("No prompt sent"))
     );
 }
+
+#[tokio::test]
+async fn a_level_the_model_does_not_offer_shows_what_it_runs_on_until_another_is_picked() {
+    let world = World::new();
+    let deps = world.harness().await;
+    let (mut session, _) = ThreadSession::start_with(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "which effort",
+        ThreadChoice {
+            thought_level: Some("max".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let meta = session.view().unwrap().meta;
+    assert_eq!(meta.thought_level.as_deref(), Some("max"));
+    let fallback = meta.level_fallback.unwrap();
+    assert_eq!(fallback.runs_on.as_deref(), Some("Medium"));
+
+    session.choice_slot().set(ThreadChoice {
+        thought_level: Some("high".into()),
+        ..Default::default()
+    });
+    assert_eq!(session.view().unwrap().meta.level_fallback, None);
+    session.send("which effort").await.unwrap();
+    let meta = deps.store().meta(&session.id()).unwrap();
+    assert_eq!(meta.thought_level.as_deref(), Some("high"));
+    assert_eq!(meta.level_fallback, None);
+}

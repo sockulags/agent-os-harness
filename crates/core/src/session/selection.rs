@@ -1,4 +1,6 @@
 use super::*;
+use harness_contracts::LevelFallback;
+
 pub(super) fn verified_mode(
     report: &harness_contracts::ProviderReport,
     provider: &ProviderDefinition,
@@ -37,6 +39,7 @@ impl ThreadSession {
             self.stop_agent().await
         }
         let trust = choice.trust;
+        self.workers.set_main_level(choice.thought_level.clone());
         lock(&self.thread).set_choice(choice)?;
         self.hub.set_trust(trust);
         Ok(())
@@ -46,6 +49,30 @@ impl ThreadSession {
             from: self.provider.id.clone(),
             intro: "Continue the discussion. Earlier messages are context. Act only on the current request.".into(),
         });
+    }
+}
+
+/// What the session runs on when it did not take the wanted level. A session that lists no
+/// options at all says nothing about it.
+fn level_fallback(
+    wanted: Option<&str>,
+    options: &[acp::SessionConfigOption],
+) -> Option<LevelFallback> {
+    let wanted = wanted.filter(|_| !options.is_empty())?;
+    let (levels, current) =
+        crate::workers::select_options(options, acp::SessionConfigOptionCategory::ThoughtLevel);
+    let running = current.map(|id| {
+        let name = levels.iter().find(|level| level.id == id);
+        (
+            name.map_or_else(|| id.clone(), |level| level.name.clone()),
+            id,
+        )
+    });
+    match running {
+        Some((name, id)) if id == wanted || name.eq_ignore_ascii_case(wanted) => None,
+        running => Some(LevelFallback {
+            runs_on: running.map(|(name, _)| name),
+        }),
     }
 }
 
@@ -118,19 +145,20 @@ impl ThreadSession {
             .thought_level
             .clone()
             .or_else(|| reasoning_for(&self.deps.settings, &self.provider.id));
-        if level.is_some() {
+        if let Some(level) = &level {
             let (_, _, after) = crate::workers::choose_option(
                 agent,
                 session,
                 &options,
                 acp::SessionConfigOptionCategory::ThoughtLevel,
-                level.as_deref(),
+                Some(level),
             )
             .await;
             if let Some(after) = after {
                 options = after;
             }
         }
+        lock(&self.thread).set_level_fallback(level_fallback(level.as_deref(), &options))?;
         if let Some(ref id) = target {
             let (live, current) =
                 crate::workers::select_options(&options, acp::SessionConfigOptionCategory::Model);

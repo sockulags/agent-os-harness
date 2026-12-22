@@ -33,6 +33,41 @@ pub(crate) fn command_of(fields: &acp::ToolCallUpdateFields) -> String {
         .unwrap_or_default()
 }
 
+/// Whether a title names one of Harness's own MCP tools, as Claude, Codex or Gemini write it.
+/// Harness checks those itself when they are called.
+fn own_tool(title: &str) -> bool {
+    let title = title.trim();
+    let name = ["mcp__harness__", "harness: ", "harness.", "harness/"]
+        .iter()
+        .find_map(|prefix| title.strip_prefix(prefix))
+        .or_else(|| title.strip_suffix(" (harness MCP Server)"));
+    name.is_some_and(|name| {
+        !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+    })
+}
+
+impl HubInner {
+    /// A tool Harness has no rule for: a web fetch, another MCP server's tool or a kind the
+    /// provider left out. Ask me promises a question before it.
+    async fn other_tool(self: Arc<Self>, subject: String) -> GateDecision {
+        let trust = {
+            let gate = self.lock();
+            if gate.state.user_paused == Some(true) {
+                return GateDecision::Refuse {
+                    reason: "The user paused this thread.".into(),
+                };
+            }
+            gate.trust()
+        };
+        if trust != Trust::Ask {
+            return GateDecision::Allow;
+        }
+        let question = format!("The agent wants to use `{subject}`. Allow it?");
+        let reason = "The thread asks before every tool that may change something.".to_owned();
+        self.confirm(subject, question, reason).await
+    }
+}
+
 impl Gate for RunHub {
     fn check(&self, provider: &str, request: GateRequest) -> GateFuture {
         self.check_with_title(provider, request, None)
@@ -75,7 +110,15 @@ impl Gate for RunHub {
                         let command = command_of(fields);
                         Box::pin(hub.command(command, display_title.map(str::to_owned)))
                     }
-                    _ => Box::pin(async { GateDecision::Allow }),
+                    // Looking and thinking change nothing. Anything else, named or not, may.
+                    Some(acp::ToolKind::Read | acp::ToolKind::Search | acp::ToolKind::Think) => {
+                        Box::pin(async { GateDecision::Allow })
+                    }
+                    _ if own_tool(&title) => Box::pin(async { GateDecision::Allow }),
+                    _ => {
+                        let name = display_title.map_or(title, str::to_owned);
+                        Box::pin(hub.other_tool(subject(String::new(), Some(name))))
+                    }
                 }
             }
         }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { ErrorText, Page } from "@/components/page";
+import { ErrorText, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -24,10 +24,15 @@ export function PreferencesPage({ load, save }: Props) {
     );
   }, [load]);
   return (
-    <Page title="Preferences" description="Describe how to split the work. The main agent uses these instructions to choose workers on its next turn.">
+    <section aria-label="Instructions">
+      <Panel className="gap-3">
+      <header>
+        <h3 className="font-heading text-base font-semibold">Preferences</h3>
+        <p className="text-xs text-muted-foreground">How to split the work. The main agent follows this from its next turn.</p>
+      </header>
       <Textarea
         aria-label="Preferences"
-        className="min-h-56 rounded-2xl border-foreground/10 bg-white/70 p-4 text-[15px] leading-relaxed shadow-sm focus-visible:ring-teal-600/20 md:min-h-72 md:text-[15px] dark:bg-white/[0.05]"
+        className="min-h-24 rounded-xl border-foreground/10 bg-white/70 p-3 text-sm leading-relaxed focus-visible:ring-teal-600/20 dark:bg-white/[0.05]"
         placeholder={"UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.\nAsk me before adding a dependency."}
         value={text ?? ""}
         disabled={text === null}
@@ -35,6 +40,7 @@ export function PreferencesPage({ load, save }: Props) {
       />
       <div className="flex items-center gap-3">
         <Button
+          size="sm"
           disabled={text === null || text === saved}
           onClick={() => {
             if (text === null) return;
@@ -50,6 +56,7 @@ export function PreferencesPage({ load, save }: Props) {
         {text !== null && text === saved && saved !== "" && <span role="status" className="text-sm text-teal-800 dark:text-teal-200">Saved</span>}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
-    </Page>
+      </Panel>
+    </section>
   );
 }

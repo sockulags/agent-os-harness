@@ -270,3 +270,33 @@ fn retrying_an_orphan_clears_the_interruption_and_keeps_the_old_report() {
         Some(crate::session::ORPHAN_REPORT)
     );
 }
+
+#[test]
+fn work_after_the_last_turn_is_interrupted_until_it_ends() {
+    let update = |status: &str| ThreadEvent::ToolCallUpdate {
+        id: "task:b1".into(),
+        status: Some(status.into()),
+        title: None,
+        diffs: vec![],
+    };
+    let task = ThreadEvent::Subagent {
+        id: "task:b1".into(),
+        title: "Run the tests".into(),
+    };
+    let mut entries = vec![
+        at(1, T, message()),
+        at(2, T, task),
+        at(3, T, end("end_turn")),
+    ];
+    check(&entries, false, true, ThreadStatus::Stuck);
+    // A later message does not end the command.
+    entries.extend([at(4, T, message()), at(5, T, end("end_turn"))]);
+    check(&entries, false, true, ThreadStatus::Stuck);
+    entries.push(at(6, T, update("completed")));
+    check(&entries, false, false, ThreadStatus::Idle);
+    let text = "It passed.".into();
+    entries.push(at(7, T, ThreadEvent::AgentMessage { text }));
+    check(&entries, false, true, ThreadStatus::Stuck);
+    entries.push(at(8, T, end("end_turn")));
+    check(&entries, false, false, ThreadStatus::Idle);
+}

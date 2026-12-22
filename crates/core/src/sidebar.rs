@@ -62,11 +62,21 @@ pub fn row(
     let mut row = ThreadRow {
         decisions: (!decisions.is_empty()).then_some(decisions),
         active_workers: running.then(|| active_workers(entries)),
+        origin: meta
+            .project
+            .as_deref()
+            .and_then(|path| crate::worktree::thread_origin(path.as_ref()))
+            .map(|path| path.display().to_string()),
         meta,
         status,
         questions,
         last_activity,
         last_message_at,
+        now: running.then(|| doing::now(entries)).flatten(),
+        turn_started_at: running.then(|| doing::turn_started(entries)).flatten(),
+        steps: running
+            .then(|| doing::steps(entries, plan_revision))
+            .flatten(),
         older: false,
     };
     row.fold(fold_before);
@@ -76,6 +86,8 @@ pub fn row(
 mod active;
 use active::active_workers;
 
+mod doing;
+
 mod questions;
 use questions::open_questions;
 
@@ -83,18 +95,8 @@ mod idle;
 use idle::idle_status;
 pub use idle::interrupted;
 
-/// Rows in sidebar order: pinned first, then the most recent user message. Archived threads leave.
-pub fn sorted(mut rows: Vec<ThreadRow>) -> Vec<ThreadRow> {
-    rows.retain(|row| !row.meta.archived);
-    rows.sort_by(|a, b| {
-        b.meta
-            .pinned
-            .cmp(&a.meta.pinned)
-            .then_with(|| b.recency().cmp(a.recency()))
-            .then_with(|| b.meta.id.cmp(&a.meta.id))
-    });
-    rows
-}
+mod order;
+pub use order::sorted;
 
 #[cfg(test)]
 mod tests {
@@ -116,6 +118,7 @@ mod tests {
             thought_level: None,
             trust: Trust::default(),
             confirmed_model_name: None,
+            level_fallback: None,
             done_through: None,
             pinned: false,
             archived: false,

@@ -29,6 +29,24 @@ it("shows work between main turns and keeps composing available until helpers fi
   expect(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
 });
 
+it.each([
+  [["Start the dev server"], "Running in the background· Start the dev server"],
+  [["Start the dev server", "Watch the build"], "Running· 2 background commands"],
+])("names commands left running instead of calling them agents: %j", async (titles, text) => {
+  const subagents = titles.map((title, index) => ({ id: `task:${index}`, title, status: "inProgress" as const }));
+  render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents })} initial={thread} />);
+  expect((await screen.findByLabelText("Working")).textContent).toBe(text);
+});
+
+it("counts agents and commands apart", async () => {
+  const subagents = [
+    { id: "one", title: "Read issues", status: "inProgress" as const },
+    { id: "task:b1", title: "Start the dev server", status: "inProgress" as const },
+  ];
+  render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents })} initial={thread} />);
+  expect((await screen.findByLabelText("Working")).textContent).toBe("Working· 1 background agent · 1 background command");
+});
+
 it("removes background activity when helpers have completed, stopped or failed", async () => {
   const view: ThreadView = {
     ...SAMPLE_THREAD,

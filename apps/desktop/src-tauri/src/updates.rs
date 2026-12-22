@@ -117,13 +117,23 @@ async fn check<R: Runtime>(
     Ok(Some(version))
 }
 
-/// Waits `checkDelaySeconds`, then downloads a newer release and keeps it for exit.
+/// Waits `checkDelaySeconds`, then downloads a newer release and keeps it for exit. An app that
+/// stays open looks again every `checkEveryHours`.
 pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(settings.check_delay_seconds)).await;
-        if let Err(error) = check(&app, &settings).await {
-            eprintln!("update check failed: {error}");
+        loop {
+            if let Err(error) = check(&app, &settings).await {
+                harness_core::log::note(format!("update check failed: {error}"));
+            }
+            if settings.check_every_hours == 0 || update_ready(app.state()).is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(
+                settings.check_every_hours.saturating_mul(3600),
+            ))
+            .await;
         }
     });
 }
@@ -131,7 +141,7 @@ pub fn start_background<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings
 /// Installs a downloaded update. On Windows the installer takes over and this process ends.
 pub fn install_pending<R: Runtime>(app: &AppHandle<R>) {
     if let Err(error) = install(app) {
-        eprintln!("{error}");
+        harness_core::log::note(&error);
     }
 }
 
@@ -165,16 +175,19 @@ pub fn update_now<R: Runtime>(app: &AppHandle<R>, settings: UpdateSettings) {
             Ok(Some((update, bytes))) => match update.install(bytes) {
                 Ok(()) => 0,
                 Err(error) => {
-                    eprintln!("installing update {} failed: {error}", update.version);
+                    harness_core::log::note(format!(
+                        "installing update {} failed: {error}",
+                        update.version
+                    ));
                     1
                 }
             },
             Ok(None) => {
-                eprintln!("no update");
+                harness_core::log::note("no update");
                 3
             }
             Err(error) => {
-                eprintln!("{error}");
+                harness_core::log::note(&error);
                 1
             }
         };

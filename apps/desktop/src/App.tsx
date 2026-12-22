@@ -9,59 +9,48 @@ import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
 import { read } from "./pages/localDraft";
-import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
-import { PreferencesPage } from "./pages/PreferencesPage";
+import type { SettingsSection } from "./components/settings-dialog";
+import { AppSettings } from "./AppSettings";
+import { ErrorBoundary } from "./components/error-boundary";
+import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
+import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
-import { Sidebar, type ThreadActions } from "./components/sidebar";
+import { Sidebar } from "./components/sidebar";
+import { ShortcutList, useShortcuts } from "./components/shortcuts";
+import type { ThreadActions } from "./components/thread-row";
 import { WindowControls } from "./components/window-controls";
-import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
-import type { MainAgentChoice } from "./contracts/MainAgentChoice";
-import { SkillsPage, useSkills } from "./pages/SkillsPage";
-import { useResources } from "./useResources";
-import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
+import { useSkills } from "./pages/SkillsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import { recentProjects } from "./lib/project";
 import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
-import { cn } from "./lib/utils";
-import type { ProviderVersion } from "./contracts/ProviderVersion";
-import type { VersionAction } from "./contracts/VersionAction";
-import { MatrixPage, type ProbeRun } from "./pages/MatrixPage";
+import { cn, message } from "./lib/utils";
 import { NewThreadPage } from "./pages/NewThreadPage";
 import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
-import { ResourcesPage } from "./pages/ResourcesPage";
-import { SettingsPage } from "./pages/SettingsPage";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
 import { ThreadPage } from "./pages/ThreadPage";
 
-type Loaded = { state: "loading" } | { state: "ready"; matrix: CapabilityMatrix | null } | { state: "error"; message: string };
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
-  const [versions, setVersions] = useState<ProviderVersion[]>([]);
-  const syncStarted = useRef(false);
   const [version, setVersion] = useState<string | null>(null);
-  const [matrix, setMatrix] = useState<Loaded>({ state: "loading" });
   const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
   const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
-  const [choices, setChoices] = useState<MainAgentChoice[]>([]);
+  const providers = useProviders(api);
+  const { choices } = providers;
+  const [archived, setArchived] = useState<Archived | null>(null);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
   const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
-  const [probe, setProbe] = useState<ProbeRun>({ running: false, provider: null, lines: [], error: null });
-  const [settings, setSettings] = useState<SettingsData | null>(null);
-  const { resources, sampleResources } = useResources(api, dialog === "resources", setError);
-  const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
-  const [updateError, setUpdateError] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const media = useThreadMedia(api, setError);
   useEffect(() => api.onViewerAnnotation?.(receiveAnnotation), [api]);
@@ -87,11 +76,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
     api.windowShell().then(setShell, () => undefined);
-    api.probeMatrix().then(
-      (loaded) => setMatrix({ state: "ready", matrix: loaded }),
-      (failure: unknown) => setMatrix({ state: "error", message: String(failure) }),
-    );
-    api.mainAgents().then(setChoices, () => setChoices([]));
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
     api.updateReady().then((ready) => { if (ready) setUpdate(ready); }, () => {});
     refreshList();
@@ -139,68 +123,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     }, (failure: unknown) => setError(message(failure)));
   }, [api, page, reload, refreshList, picks]);
 
-  const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
-  const onSettings = dialog === "settings" || dialog === "permissions";
-  const loadSettings = useCallback(() => {
-    return api.settingsPage().then(
-      (loaded) => setSettings(loaded),
-      (failure: unknown) => setError(message(failure)),
-    );
-  }, [api]);
+  const recentFolders = recentProjects(threads);
+  const origin = threads.find((row) => row.meta.id === openId)?.origin;
   const skills = useSkills(api, page.kind === "thread" ? view : null, dialog === "skills");
   const playbooks = skills.commands;
-  useEffect(() => {
-    if (onSettings) void loadSettings();
-  }, [onSettings, loadSettings]);
-
-  const refreshVersions = useCallback(() => {
-    api.providerVersions?.().then(setVersions, (failure: unknown) =>
-      setProbe((run) => ({ ...run, error: message(failure) })));
-  }, [api]);
-
-  const syncVersions = useCallback((provider: string | null, action: VersionAction) => {
-    if (!api.syncProviders) return;
-    setProbe({ running: true, provider: null, lines: ["Checking adapter versions…"], error: null });
-    const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [line] })));
-    api.syncProviders(provider, action).then((loaded) => {
-      setMatrix({ state: "ready", matrix: loaded });
-      setProbe({ running: false, provider: null, lines: [], error: null });
-      api.mainAgents().then(setChoices, () => setChoices([]));
-    }, (failure: unknown) => setProbe((run) => ({ ...run, running: false, error: message(failure) })))
-      .finally(() => { stop(); refreshVersions(); });
-  }, [api, refreshVersions]);
-
-  useEffect(() => {
-    refreshVersions();
-    const stop = api.onVersionsChanged?.(() => {
-      refreshVersions();
-      api.mainAgents().then(setChoices, () => setChoices([]));
-      api.probeMatrix().then((matrix) => setMatrix({ state: "ready", matrix }), () => undefined);
-    });
-    if (!syncStarted.current) {
-      syncStarted.current = true;
-      syncVersions(null, "background");
-    }
-    return stop;
-  }, [api, refreshVersions, syncVersions]);
-
-  const runProbe = (provider: string | null) => {
-    setProbe({ running: true, provider, lines: [], error: null });
-    const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [...run.lines, line] })));
-    api.runProbe(provider).then(
-      (loaded) => {
-        stop();
-        refreshVersions();
-        setMatrix({ state: "ready", matrix: loaded });
-        setProbe({ running: false, provider: null, lines: [], error: null });
-        api.mainAgents().then(setChoices, () => setChoices([]));
-      },
-      (failure: unknown) => {
-        stop();
-        setProbe((run) => ({ ...run, running: false, error: message(failure) }));
-      },
-    );
-  };
   const { navigation, rerun } = useRerun(api);
   const open = (next: Page) => {
     navigation.current++;
@@ -224,30 +150,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     selectThread(null);
     setView(null);
     setPage(next);
-  };  // Spec 70: a click on a notification opens its thread.
+  };
+  // Spec 70: a click on a notification opens its thread.
   const openRef = useRef(open);
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
 
-  // Ctrl+N starts a new thread from anywhere; Ctrl+, opens the settings dialog.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      if (event.key.toLowerCase() === "b" && !document.querySelector('[role="dialog"],dialog:modal')) {
-        event.preventDefault();
-        toggleSidebar();
-      } else if (event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        open({ kind: "new" });
-      } else if (event.key === ",") {
-        event.preventDefault();
-        open({ kind: "settings" });
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [compact]);
+  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, open });
 
+  const rowsRef = useRef(threads);
+  rowsRef.current = threads;
   const act = useCallback((run: Promise<void>) =>
     run.then(
       () => refreshList(),
@@ -265,6 +177,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     archive: (id) => {
       void api.archiveThread(id).then(() => {
         refreshList();
+        const title = rowsRef.current.find(row => row.meta.id === id)?.meta.title;
+        if (api.restoreThread && title) setArchived({ id, title });
         if (selected.current === id) openRef.current({ kind: "new" });
       }, failure => setError(message(failure)));
     },
@@ -287,11 +201,12 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
+      onShortcuts={() => setListed(true)}
       onSettings={() => openRef.current({ kind: "settings" })}
-      actions={actions} update={update}
+      actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update]);
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed]);
   const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
@@ -302,16 +217,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onPause={api.pauseThread}
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
-        projectApi={api}
+        projectApi={api} origin={origin}
         key={page.id}
         view={view}
         headerInset={shell.customFrame}
         error={error}
         choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
         onChoice={picked => select(page.id, () => api.changeChoice(page.id, picked))}
-        onSend={(text, attachments, other) => {
+        onSend={(text, attachments, other, at) => {
           setError(null);
-          const sent = picks.after(page.id, () => other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
+          const sent = picks.after(page.id, () => at !== undefined && api.sendLater ? api.sendLater(page.id, text, attachments, at) : other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
           return sent.then(() => true, (failure: unknown) => {
             if (selected.current === page.id) setError(message(failure));
             return false;
@@ -349,7 +264,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [page, view, api, picks, select, focusThread, shell.customFrame, error, choices, reload, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [page, view, origin, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
@@ -375,7 +290,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
         <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
-          {sidebar}
+          <ErrorBoundary name="The thread list" report={api.reportUiError}>{sidebar}</ErrorBoundary>
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
           <button type="button" className="absolute left-2 top-2 z-20 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
@@ -383,6 +298,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
+          <HealthNotice api={api} />
       <main
         className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
         inert={pendingId !== null && page.kind !== "new"}
@@ -394,10 +310,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage skills={playbooks} onScope={skills.scope}
+            <NewThreadPage usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
-              choices={choices}
+              choices={choices} choicesError={providers.choicesError}
               projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}
               recentFolders={recentFolders}
               chooseProject={api.chooseProject}
@@ -406,15 +322,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
               error={error}
               onOpenProviders={() => open({ kind: "providers" })}
               saveAttachment={api.saveAttachment}
-              onStart={(provider, project, text, choice, attachments) => {
+              onStart={(provider, project, text, choice, attachments, at) => {
                 if (launch.current || !surface.current) return;
                 navigation.current++;
                 const request: Launch & { id?: string } = surface.current.begin(text, attachments);
                 launch.current = request;
                 if (error) setError(null);
                 const original = read("harness.new.draft");
-                const start = attachments.length
-                  ? api.startThread(provider, project, text, choice, attachments)
+                const start = attachments.length || at !== undefined
+                  ? api.startThread(provider, project, text, choice, attachments, ...(at === undefined ? [] : [at]))
                   : api.startThread(provider, project, text, choice);
                 start.then(
                   (id) => {
@@ -435,7 +351,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
-        {thread}
+        <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
         </div>
       </div>
@@ -452,78 +368,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           onOpen={(id) => open({ kind: "thread", id })}
         />
       )}
-      <SettingsDialog section={dialog} onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)}>
-          {dialog === "providers" && (
-            <MatrixPage
-              loaded={matrix}
-              probe={probe}
-              versions={versions}
-              onGeminiAccount={api.geminiAccount}
-              onVersion={syncVersions}
-              onRunProbe={runProbe}
-              choices={choices}
-              onPicker={(key, value) => {
-                setError(null);
-                api.changeSetting(key, value, "Picked on the Providers page").then(
-                  () => api.mainAgents().then(setChoices),
-                  (failure: unknown) => setError(message(failure)),
-                );
-              }}
-            />
-          )}
-          {dialog === "preferences" && <PreferencesPage load={api.preferences} save={api.savePreferences} />}
-          {dialog === "resources" && (
-            <ResourcesPage api={api}
-              resources={resources}
-              error={error}
-              onStop={(row) => {
-                if (!row.thread) return;
-                setError(null);
-                api.stopProcess(row.thread, row.worker).then(
-                  () => void sampleResources(),
-                  (failure: unknown) => setError(message(failure)),
-                );
-              }}
-            />
-          )}
-          {dialog === "skills" && <SkillsPage library={skills} />}
-          {onSettings && (
-            <SettingsPage permissions={dialog === "permissions"}
-              page={settings}
-              version={version}
-              update={update}
-              updateCheck={updateCheck}
-              updateError={updateError}
-              onCheck={() => {
-                setUpdateError(null);
-                setUpdateCheck("checking");
-                api.checkForUpdates().then((ready) => {
-                  if (ready) setUpdate(ready);
-                  setUpdateCheck(ready ? "idle" : "current");
-                }, (failure: unknown) => {
-                  setUpdateCheck("idle");
-                  setUpdateError(message(failure));
-                });
-              }}
-              onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setUpdateError(message(failure)))}
-              error={error}
-              onChange={(key, value, reason) => {
-                setError(null);
-                // The row that made the change shows why it was refused.
-                return api.changeSetting(key, value, reason).then(async () => {
-                  await loadSettings();
-                });
-              }}
-              onUndo={(change) => {
-                setError(null);
-                api.undoSettingChange(change).then(
-                  loadSettings,
-                  (failure: unknown) => setError(message(failure)),
-                );
-              }}
-            />
-          )}
-      </SettingsDialog>
+      <ArchivedNotice thread={archived} onClose={() => setArchived(null)} onUndo={(id) => {
+        setArchived(null);
+        if (api.restoreThread) void act(api.restoreThread(id));
+      }} />
+      <ShortcutList open={listed} onOpenChange={setListed} />
+      <AppSettings api={api} section={dialog} providers={providers} skills={skills} version={version}
+        update={update} setUpdate={setUpdate} error={error} setError={setError} onThreads={refreshList}
+        recentFolders={recentFolders} onOpenThread={actions.open}
+        onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)} />
     </div>
   );
 }

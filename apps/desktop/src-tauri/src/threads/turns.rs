@@ -4,7 +4,7 @@ async fn execute(session: &mut ThreadSession, controls: &Controls, next: Vec<Que
     if controls.stopped.load(Ordering::SeqCst) || controls.hub.on_hold() {
         controls.running.store(false, Ordering::SeqCst);
         if let Err(error) = controls.inbox.prepend(&controls.id, next) {
-            eprintln!("Waiting messages: {error}");
+            harness_core::log::note(format!("Waiting messages: {error}"));
         }
         return;
     }
@@ -13,7 +13,7 @@ async fn execute(session: &mut ThreadSession, controls: &Controls, next: Vec<Que
     let batch = next.clone();
     session.on_delivery(move || {
         if let Err(error) = inbox.acknowledge(&id, &batch) {
-            eprintln!("Delivery receipt: {error}");
+            harness_core::log::note(format!("Delivery receipt: {error}"));
         }
     });
     let _ = session
@@ -71,7 +71,7 @@ impl Threads {
                 // Decide whether to release the slot under the same lock as enqueue.
                 let waiting = {
                     let waiting = queued.next_batch(&controls).unwrap_or_else(|error| {
-                        eprintln!("Waiting messages: {error}");
+                        harness_core::log::note(format!("Waiting messages: {error}"));
                         controls.scheduled.store(false, Ordering::SeqCst);
                         Vec::new()
                     });
@@ -80,7 +80,7 @@ impl Threads {
                             && queued.check_idle(&controls.id).is_ok()
                             && let Err(error) = session.archive_after_reply()
                         {
-                            eprintln!("Could not archive thread: {error}");
+                            harness_core::log::note(format!("Could not archive thread: {error}"));
                         }
                         break;
                     }

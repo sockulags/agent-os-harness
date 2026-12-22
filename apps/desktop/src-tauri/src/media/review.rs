@@ -69,7 +69,7 @@ impl Allowed {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_review_view(
     threads: State<'_, Arc<Threads>>,
     allowed: State<'_, Allowed>,
@@ -90,7 +90,7 @@ pub fn close_git_review(allowed: State<'_, Allowed>, token: String) {
     allowed.close_review(&token);
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restore_attachments(
     threads: State<'_, Arc<Threads>>,
     allowed: State<'_, Allowed>,

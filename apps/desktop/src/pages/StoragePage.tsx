@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useState } from "react";
+
+import type { Api } from "@/api";
+import { ErrorText, Page, Panel } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import type { StorageUse } from "@/contracts/StorageUse";
+import { size } from "@/lib/bytes";
+import { message } from "@/lib/utils";
+import { StorageCopies } from "./StorageCopies";
+
+const AREAS: Record<string, string> = {
+  threads: "Conversations",
+  media: "Attachments and rendered results",
+  worktrees: "Working copies for workers",
+  adapters: "Provider adapters",
+  scratch: "Threads without a project",
+  checks: "Check output",
+  logs: "Logs",
+};
+
+interface Props {
+  api: Pick<Api, "restoreThread" | "deleteThread" | "freeSpace" | "removeCopy" | "copyChanges">;
+  load: NonNullable<Api["storage"]>;
+  onThreads(): void;
+  onOpenThread(id: string): void;
+}
+
+/** What can be freed, the working copies, and the archived threads with a way back or out. */
+export function StoragePage({ api, load, onThreads, onOpenThread }: Props) {
+  const [use, setUse] = useState<StorageUse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [freeing, setFreeing] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const refresh = useCallback(() => load().then(setUse, (failure: unknown) => setError(message(failure))), [load]);
+  useEffect(() => void refresh(), [refresh]);
+
+  const run = async (work: Promise<void> | undefined) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work;
+      onThreads();
+    } catch (failure) {
+      setError(message(failure));
+    }
+    setConfirming(null);
+    await refresh();
+    setBusy(false);
+  };
+
+  const free = async () => {
+    setFreeing(true);
+    await run(api.freeSpace?.());
+    setFreeing(false);
+  };
+  const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
+
+  return (
+    <Page title="Storage" description={use ? use.folder : undefined}>
+      {error && <ErrorText>{error}</ErrorText>}
+      {!use && !error && <p role="status" className="text-sm text-muted-foreground">Measuring…</p>}
+      {use && (
+        <>
+          <Panel className="@container gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-1 basis-56">
+                <h3 className="font-heading text-base font-semibold">{freeable > 0 ? `${size(freeable)} can be freed` : "Nothing to free"}</h3>
+                <p className="text-xs text-muted-foreground">{freeable > 0
+                  ? "Takes archived threads’ working copies, build files in the copies that have changes, and unused provider versions. Conversations and unsaved work stay."
+                  : "Everything here is in use or needs your decision."}</p>
+              </div>
+              {freeable > 0 && <Button size="sm" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : "Free up space"}</Button>}
+            </div>
+          </Panel>
+          <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
+          <Panel className="@container gap-2">
+            <h3 className="font-heading text-base font-semibold">Archived threads</h3>
+            <p className="text-xs text-muted-foreground">Deleting removes the conversation, its results and its working copies, and the files of a thread without a project. Project files, attachments and working copies with changes stay.</p>
+            {use.archived.length === 0 && <p className="text-sm text-muted-foreground">No archived threads.</p>}
+            <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
+              {use.archived.map((thread) => (
+                <li key={thread.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="truncate font-medium" title={thread.title}>{thread.title}</p>
+                    <p className="text-xs text-muted-foreground wrap-anywhere">
+                      {[thread.createdAt.slice(0, 10), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
+                    </p>
+                    {thread.folderMissing && <p className="text-xs text-amber-800 dark:text-amber-300">Its folder is gone. You can still read it.</p>}
+                  </div>
+                  {confirming === thread.id ? (
+                    <>
+                      <Button variant="destructive" size="xs" disabled={busy} aria-label={`Delete ${thread.title} permanently`} onClick={() => void run(api.deleteThread?.(thread.id))}>Delete permanently</Button>
+                      <Button variant="ghost" size="xs" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Restore ${thread.title}`} onClick={() => void run(api.restoreThread?.(thread.id))}>Restore</Button>
+                      <Button variant="ghost" size="xs" disabled={busy} aria-label={`Delete ${thread.title}`} onClick={() => setConfirming(thread.id)}>Delete</Button>
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">Other storage · {size(use.areas.reduce((sum, area) => sum + area.bytes, 0))}</summary>
+            <ul className="flex flex-col gap-1 pt-2" aria-label="Other storage">
+              {use.areas.map((area) => (
+                <li key={area.name} className="flex justify-between gap-3">
+                  <span title={area.name}>{AREAS[area.name] ?? area.name}</span>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{size(area.bytes)}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </>
+      )}
+    </Page>
+  );
+}

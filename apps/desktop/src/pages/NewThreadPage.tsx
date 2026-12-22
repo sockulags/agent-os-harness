@@ -1,5 +1,10 @@
+import { QuotaNotice } from "./QuotaNotice";
+import type { UsageSource } from "./ProviderUsage";
+import { SkillButton, SkillList, SkillMarks, useSkillPicker } from "@/components/skill-picker";
+import type { SkillCommand } from "@/lib/skills";
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
+import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
 import { Reasoning } from "./Reasoning";
 import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -9,9 +14,9 @@ import type { MediaFile } from "../contracts/MediaFile";
 import type { FolderEntry } from "../contracts/FolderEntry";
 import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
-import type { ModelOption } from "../contracts/ModelOption";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
+import { AgentPicker } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -29,7 +34,9 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 
 interface Props {
-  skills?: {name:string;description:string}[];
+  /** Where to read how much is left of each provider's limits. */
+  usage?: UsageSource;
+  skills?: SkillCommand[];
   onScope?(project:string|null,provider:string): void;
 
   restore?: boolean;
@@ -37,8 +44,10 @@ interface Props {
   choices: MainAgentChoice[];
   projectChoices(project: string): Promise<MainAgentChoice[]>;
   prepareCheckout?(project: string | null): Promise<void>;
+  /** Why the providers could not be read; an empty list alone means there are none. */
+  choicesError?: string | null;
   defaultTrust: Trust;
-  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[]): void;
+  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[], at?: number): void;
   saveAttachment(file: File): Promise<MediaFile>;
   error: string | null;
   onOpenProviders(): void;
@@ -51,28 +60,10 @@ interface Props {
 const TRUST = TRUST_ORDER.map((value) => ({ value, label: TRUST_LABEL[value], note: TRUST_NOTE[value] }));
 
 const chip = "font-normal data-popup-open:bg-muted";
-
-/** The provider's own values; "" keeps its default, named when the probe saw it. */
-function OptionGroup({ label, options, fallback, value, onChange }: { label: string; options: ModelOption[]; fallback: string | null; value: string; onChange(value: string): void }) {
-  if (options.length === 0) return null;
-  const named = options.find((option) => option.id === fallback)?.name ?? fallback;
-  return (
-    <DropdownMenuGroup>
-      <DropdownMenuLabel>{label}</DropdownMenuLabel>
-      <DropdownMenuRadioGroup value={value} onValueChange={(picked: string) => onChange(picked)}>
-        <DropdownMenuRadioItem value="">{`Provider default (${named ?? "unnamed"})`}</DropdownMenuRadioItem>
-        {options.map((option) => (
-          <DropdownMenuRadioItem key={option.id} value={option.id}>
-            {option.name}
-          </DropdownMenuRadioItem>
-        ))}
-      </DropdownMenuRadioGroup>
-    </DropdownMenuGroup>
-  );
-}
+const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -97,17 +88,17 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
   const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
   const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
+  const [levels, setLevels] = useState(lastLevels);
   const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   useEffect(()=>onScope?.(path || null, chosen ?? ""),[path,chosen,onScope]);
-  const suggestions = /^\/[\w:-]*$/.test(message) ? skills.filter(skill=>skill.name.toLowerCase().startsWith(message.slice(1).toLowerCase())) : [];
-  const [picked,setPicked]=useState(0);
-  const selectSkill=(name:string)=>{setMessage(`/${name} `); setPicked(0);composer.current?.focus();};
+  const picker = useSkillPicker(skills, message, setMessage, composer);
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
+  const reasoning = offeredLevel(choice, levels);
   const level = trust ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
@@ -154,21 +145,19 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   };
   const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
   const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
-  const modelName = choice?.models.find((option) => option.id === (model || choice.defaultModel))?.name ?? (model || choice?.defaultModel || "default");
   const trustLabel = TRUST.find((option) => option.value === level);
-  const start = () => {
+  const start = (at?: number) => {
     const text = message.trim();
     if (ready)
       onStart(chosen, project?.path ?? null, text, {
         model: model || null,
-        // Spec 63: reasoning is set per provider on the Providers page; the core applies it.
-        thoughtLevel: null,
+        thoughtLevel: reasoning,
         trust: level,
-      }, pending.map(({ file }) => file));
+      }, pending.map(({ file }) => file), at);
   };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
-      <h2 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h2>
+      <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
         value={project}
@@ -192,7 +181,8 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         }}
       >
         {current?.error && <ErrorText>{current.error}</ErrorText>}
-        {!current?.error && offered.length === 0 && (
+        {!current?.error && offered.length === 0 && choicesError && <ErrorText>Could not load the providers: {choicesError}</ErrorText>}
+        {!current?.error && offered.length === 0 && !choicesError && (
           <p className="text-sm text-muted-foreground">
             No providers yet.{" "}
             <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
@@ -203,12 +193,11 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         )}
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
+        {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider} later={{ ready, send: start }}
+          others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
-          {suggestions.length>0 && <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-44 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 shadow-lg">
-            {suggestions.map((skill,i)=><button type="button" key={skill.name} role="option" aria-selected={i===picked%suggestions.length}
-              className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-foreground/5 aria-selected:bg-foreground/10" onMouseDown={e=>e.preventDefault()} onClick={()=>selectSkill(skill.name)}>
-                <span className="font-mono">/{skill.name}</span><span className="truncate text-muted-foreground">{skill.description}</span>
-            </button>)}</div>}
+          <SkillList picker={picker} />
+          <SkillMarks picker={picker} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
             onPaste={(event) => {
@@ -223,14 +212,10 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
             aria-label="Message"
             placeholder="Describe the outcome or ask a question"
             value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            onChange={(event) => { setMessage(event.target.value); picker.follow(event.target); }}
+            onSelect={(event) => picker.follow(event.currentTarget)}
             onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && suggestions.length && !event.shiftKey && ["ArrowUp","ArrowDown","Enter","Tab"].includes(event.key)) {
-                event.preventDefault();
-                if (event.key.startsWith("Arrow")) setPicked((picked+suggestions.length+(event.key==="ArrowUp"?-1:1))%suggestions.length);
-                else selectSkill(suggestions[picked%suggestions.length]!.name);
-                return;
-              }
+              if (picker.onKey(event)) return;
               // As in a thread: Enter starts, Shift+Enter is a new line.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -240,40 +225,12 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
           />
           <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             <AttachButton onFiles={attach} />
-            {/* Spec 63: at most three providers, so they sit side by side instead of in a menu. */}
-            <div role="radiogroup" aria-label="Main agent" className="flex max-w-full flex-wrap rounded-xl bg-foreground/5 p-0.5">
-              {offered.map((known) => (
-                <button
-                  key={known.provider}
-                  type="button"
-                  role="radio"
-                  aria-checked={chosen === known.provider}
-                  aria-disabled={!known.available}
-                  onClick={() => setProvider(known.provider)}
-                  className="rounded-[10px] px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground aria-disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10"
-                >
-                  {providerName(known.provider)}
-                </button>
-              ))}
-            </div>
-            {choice && choice.available && choice.models.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={chip} aria-label="Model" />}>
-                  {modelName}
-                  <IconChevronDown data-icon="inline-end" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" className="w-auto min-w-48">
-                  <OptionGroup
-                    label="Model"
-                    options={choice.models}
-                    fallback={choice.defaultModel}
-                    value={model}
-                    onChange={(value) => setModels({ ...models, [choice.provider]: value })}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <Reasoning choice={choice} />
+            {skills.length > 0 && <SkillButton picker={picker} />}
+            <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
+              setProvider(picked);
+              setModels({ ...models, [picked]: model });
+            }} />
+            {choice?.available && <Reasoning choice={choice} level={reasoning} onPick={(picked) => setLevels(rememberLevel(choice.provider, picked))} />}
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}

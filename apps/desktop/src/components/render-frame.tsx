@@ -45,7 +45,8 @@ export function RenderFrame(props: Props) {
   const escape = useEffectEvent(() => { if (props.full || win.topmost()) close(); });
   // Inline, the page fits the thread's width and grows to its own height: no scrollbars inside.
   const inline = !props.full && !expanded;
-  const sendMode = useEffectEvent(() => frame.current?.contentWindow?.postMessage({ type: "mode", inline }, "*"));
+  const postMode = () => frame.current?.contentWindow?.postMessage({ type: "mode", inline }, "*");
+  const sendMode = useEffectEvent(postMode);
 
   useLayoutEffect(() => {
     const element = frame.current!;
@@ -94,7 +95,7 @@ export function RenderFrame(props: Props) {
       src={src(id)}
       onLoad={(event) => {
         if (!event.currentTarget.hasAttribute("data-standalone")) sendTheme(event.currentTarget);
-        sendMode();
+        postMode();
       }}
       className="block h-full min-h-0 w-full border-0 scheme-light dark:scheme-dark data-standalone:bg-white data-standalone:scheme-light-dark!"
       style={inline ? { height: full } : undefined}
@@ -131,7 +132,7 @@ export function RenderFrame(props: Props) {
             </button>
           </div>
         )}
-        {!expanded && <p className="mb-2 text-[15px] font-semibold leading-relaxed">{title}</p>}
+        {!expanded && <p className="mb-2 text-[0.9375rem] font-semibold leading-relaxed">{title}</p>}
         <div className={expanded ? "relative min-h-0 flex-1 p-4" : "relative overflow-hidden"} style={folded ? { height: maxHeight } : undefined}>
           {iframe}
           {expanded && <PageControls frame={frame} />}

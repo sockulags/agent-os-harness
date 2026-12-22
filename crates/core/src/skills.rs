@@ -10,6 +10,10 @@ mod github;
 mod tests;
 pub(crate) mod tools;
 const PRESENT: &str = include_str!("skills/present/SKILL.md");
+const BUILT_IN: [(&str, &str); 2] = [
+    ("present", PRESENT),
+    ("proof", include_str!("skills/proof/SKILL.md")),
+];
 const LIMIT: usize = 64 * 1024;
 static WRITE: Mutex<()> = Mutex::new(());
 
@@ -143,9 +147,11 @@ impl Library {
     fn save(&mut self, version: Version) -> Result<(), String> {
         let (name, _) = parse(&version.markdown)?;
         let versions = self.versions.entry(name.clone()).or_default();
-        if name == "present" && versions.is_empty() {
+        if versions.is_empty()
+            && let Some((_, original)) = BUILT_IN.iter().find(|(built_in, _)| *built_in == name)
+        {
             versions.push(Version {
-                markdown: PRESENT.into(),
+                markdown: (*original).into(),
                 github: None,
                 directory: None,
             })
@@ -220,11 +226,14 @@ impl Catalog {
                 root,
             });
         };
-        if !lib.versions.contains_key("present") {
+        for (name, text) in BUILT_IN {
+            if lib.versions.contains_key(name) {
+                continue;
+            }
             add(
-                "global:present".into(),
+                format!("global:{name}"),
                 "Built-in",
-                PRESENT.into(),
+                text.into(),
                 None,
                 1,
                 None,
@@ -347,7 +356,7 @@ impl Catalog {
             self.update(|lib| {
                 for version in incoming {
                     let (name, _) = parse(&version.markdown)?;
-                    if name == "present"
+                    if BUILT_IN.iter().any(|(built_in, _)| *built_in == name)
                         || lib
                             .versions
                             .get(&name)

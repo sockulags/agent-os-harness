@@ -395,7 +395,7 @@ impl Workers {
                 ));
             }
         }
-        assignment.thought_level.clone_from(&choice.reasoning);
+        assignment.thought_level = self.level_on(&choice);
         Ok((assignment, reason, definition, choice))
     }
 

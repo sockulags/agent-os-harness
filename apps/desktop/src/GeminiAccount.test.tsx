@@ -20,14 +20,14 @@ it("keeps local account actions separate from model prompts before the first pro
   await screen.findByText("Account confirmed");
   expect(account.mock.calls).toEqual([[false], [true]]);
   expect(probe).not.toHaveBeenCalled();
-  fireEvent.click(button("Probe Gemini"));
+  fireEvent.click(button("Test Gemini"));
   expect(probe).toHaveBeenCalledWith("gemini");
 });
 
 it("shows one account panel by the Gemini report and recovers after a failed sign-in", async () => {
   const agent = "Antigravity ACP Server 1.5.32";
   const loaded = { state: "ready" as const, matrix: { ...SAMPLE_MATRIX, providers:
-    SAMPLE_MATRIX.providers.map(p => p.provider === "gemini" ? { ...p, agent } : p) } };
+    SAMPLE_MATRIX.providers.map(p => p.provider === "gemini" ? { ...p, agent, status: "notSignedIn" as const } : p) } };
   const account = vi.fn().mockRejectedValueOnce("Check the installed CLI").mockResolvedValue("Signed in");
   const props = { loaded, onGeminiAccount: account, onRunProbe: vi.fn() };
   const page = render(<MatrixPage {...props} probe={idle} />);

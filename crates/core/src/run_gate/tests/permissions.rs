@@ -45,6 +45,50 @@ async fn command_prompt_and_record_share_a_subject_without_authorizing_the_tool(
     }
 }
 
+#[tokio::test]
+async fn ask_me_questions_unknown_tools_but_not_reads_or_harness_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let asker = Arc::new(Refuse(Mutex::default()));
+    let hub = RunHub::new(gate(dir.path()), Arc::new(|_| {}), asker.clone());
+    let ask = |kind: Option<&str>, title: &str| {
+        let mut call = json!({"toolCallId":"x","title":title});
+        if let Some(kind) = kind {
+            call["kind"] = kind.into();
+        }
+        let request = serde_json::from_value(json!({
+            "sessionId":"a", "toolCall":call,
+            "options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]
+        }))
+        .unwrap();
+        hub.check("fake", GateRequest::Permission(request))
+    };
+    for (kind, title) in [
+        (Some("read"), "a.rs"),
+        (Some("search"), "grep"),
+        (Some("think"), "plan"),
+        (Some("other"), "mcp__harness__read_playbook"),
+        (None, "read_playbook (harness MCP Server)"),
+    ] {
+        assert_eq!(ask(kind, title).await, GateDecision::Allow, "{title}");
+    }
+    assert!(asker.0.lock().unwrap().is_empty());
+    let unknown = [
+        (Some("fetch"), "https://x.test"),
+        (Some("other"), "mcp__mail__send"),
+        (None, "mcp__harness__; send"),
+        (None, ""),
+    ];
+    for (kind, title) in unknown {
+        assert!(matches!(
+            ask(kind, title).await,
+            GateDecision::Refuse { .. }
+        ));
+    }
+    assert_eq!(asker.0.lock().unwrap().len(), unknown.len());
+    hub.set_trust(Trust::Standard);
+    assert_eq!(ask(None, "mcp__mail__send").await, GateDecision::Allow);
+}
+
 use harness_contracts::{CommandCategory::*, CommandPermission::*};
 
 #[tokio::test]

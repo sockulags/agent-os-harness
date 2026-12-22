@@ -216,3 +216,26 @@ fn admission_reads_only_as_far_as_needed_and_keeps_sidebar_order_separate() {
             .all(|pair| pair[0].created_at >= pair[1].created_at)
     );
 }
+
+#[test]
+fn simultaneous_metadata_changes_all_land() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ThreadStore::new(dir.path());
+    let id = store.create("0", "fake", None).unwrap().meta().id.clone();
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..10 {
+                    store
+                        .update_meta(&id, |meta| {
+                            meta.title = (meta.title.parse::<u32>().unwrap() + 1).to_string();
+                        })
+                        .unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(store.meta(&id).unwrap().title, "80");
+    let left = std::fs::read_dir(dir.path().join(&id)).unwrap().count();
+    assert_eq!(left, 2, "only the ledger and the metadata remain");
+}

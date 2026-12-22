@@ -28,7 +28,7 @@ the reasoning.
 | Provider connection | ACP for all three; `codex app-server` only if the probe shows ACP missing something |
 | Main agent | Chosen among the same agents that can be workers |
 | Autonomy | Set by the playbook (agent-os beta); merge, deploy, data deletion, force-push, messages and tracker writes need Lucas's yes |
-| Away from the desk | Beta's `autonomous-run`; no scheduled threads |
+| Away from the desk | Beta's `autonomous-run`; schedules and watched pull requests start work in the open app (spec 99, 100) |
 | Settings | Files: global under `~/.harness`, one per repo that overrides; the main agent edits them with a log and Undo; it never touches provider connections |
 | agent-os | Read as is, from a chosen version (tag, branch or local folder); never changed by Harness |
 | Look | shadcn/ui with Lucas's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
@@ -399,23 +399,27 @@ settings page, and every change can be undone.
     and chat sit on the same sheet, divided by hairlines; only the open thread's row, the work
     card, code blocks and the composer are raised. The background is a faint teal light in the
     top-left corner and a light grain.
-63. Pickers offer fewer, better choices. With at most three providers, the new-thread page shows
-    them side by side as one group (an unfit one greyed, its reason on hover), then a model
-    chip. On the Providers page Lucas picks, per provider, which of the probed models the
-    pickers and `delegate` offer (`pickers.<provider>.models`; empty means all) and one
-    reasoning level (`pickers.<provider>.reasoning`; unset keeps the provider's default). There
-    is no reasoning choice in a thread (this replaces the thought-level pick in 46 and 58): the main agent and every worker on a provider run at
-    that provider's level, and a thread's own thought level, where an older thread has one,
-    still wins. A `delegate` naming a model the provider does not keep is refused with the ones
-    it keeps.
+63. Pickers offer fewer, better choices. The new-thread page picks provider and
+    model in one menu, as a thread does: the kept models under each provider's name, and an
+    unfit provider with its reason instead of models. On the Providers page Lucas picks, per provider, which of the probed models the
+    pickers and `delegate` offer (`pickers.<provider>.models`; empty means all). Reasoning is
+    picked in the composer, beside the model: a new thread starts on the level last picked for
+    the provider, and a change in a thread holds for that thread from the next reply. A thread
+    that has not picked one runs at `pickers.<provider>.reasoning`, else the provider's default.
+    When the model does not offer the level, the composer names the one it runs on. A worker on
+    the main agent's provider runs at the thread's level; on another provider it runs at that
+    provider's default. A `delegate` naming a model the provider does not keep is refused with
+    the ones it keeps.
 64. Providers, Resources and Settings live in one dialog over the open page, with a small menu of
     its own on the left. The sidebar's foot has one gear that opens it (Ctrl+, does too); Esc or
     the close button returns to the thread or start page as it was. Resources samples only while
     its section is open.
 65. The Providers section shows one group per provider: its name (capitalised), its status and
     its own Probe button, then only what went wrong (failed checks with their detail; nothing
-    when all is well), then the models it keeps and its reasoning level. Every check
-    is one click away under All checks. Probing one provider replaces only its report in the
+    when all is well), then its limits, one per line, and its models as buttons that turn on and
+    off what the composer shows. Every check and the adapter are one click away on the last line. A provider that is not installed
+    is one line after the others, with how to install it one click away; its checks, sign-in and
+    adapter are not shown, unless an adapter Harness manages needs the user. Probing one provider replaces only its report in the
     last probe; Probe all still probes them all. One probe runs at a time.
 66. The Resources section shows what the app uses in total (memory, CPU, agents), then one group
     per thread with its agents: role, provider, memory, CPU and Stop. Process ids and the app's
@@ -464,7 +468,8 @@ settings page, and every change can be undone.
     an earlier message and send it again; the agent hears which message it replaces. A
     notification says what happened in the thread's words (the question, the error, the
     reply's first line); on Windows a question with at most `threads.notifyButtons` (3)
-    options offers them as buttons, and a click on the notification opens the thread. The
+    options offers them as buttons, and a click on the notification opens the thread. A
+    permission or a plan offers only "Review in thread", since the notification cuts it. The
     work card shows what a running worker is on. A folded turn says how long it ran and its
     tokens. Lucas can hand the thread to another main agent: a new session that first reads
     the latest `threads.handoverMessages` (30) messages; the run and its workers stay. Pasted
@@ -666,6 +671,8 @@ settings page, and every change can be undone.
 89. Project memory and the project's `.harness/settings.json` belong to the checkout a
     parallel thread's worktree came from, so every thread of a project reads and writes the
     same decisions and settings, also when Git ignores the settings file.
+    The project picker, thread rows, Git projects and Run again name that project too. A
+    thread's worktree is never offered as a project of its own.
 90. Archiving a thread removes its separate worktree when nothing can be lost: no
     uncommitted or untracked files, and its commit is on a branch or tag. Otherwise the
     worktree stays.
@@ -703,6 +710,17 @@ settings page, and every change can be undone.
     projects. Auto honors the strongest match. Deny also applies in Full and
     Ask me. Existing choices survive the upgrade. A user can restore defaults
     without editing JSON. Agents and project files cannot set these choices.
+
+99. Lucas can schedule threads by local time and weekday. This supersedes "no scheduled
+    threads". Every run is a new thread under the ordinary permissions. A due run starts at
+    most once, also after a crash, and never beside the previous run. A run missed the same day
+    is caught up; earlier ones are skipped and reported. There is no server, so nothing runs
+    while Harness is closed.
+100. A thread can watch a pull request. Failed checks, once all have finished, and comments from
+    people with access to the repository wake it when it is idle. Each revision and comment
+    counts once. Three failed revisions in a row stop the wakes for checks. The agent's own
+    comments, other people's and closed pull requests never wake a thread. GitHub text is
+    passed on as information and grants nothing.
 
 ## Later phases (outline)
 

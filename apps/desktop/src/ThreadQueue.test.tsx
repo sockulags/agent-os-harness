@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 const initial = { kind: "thread", id: SAMPLE_META.id } as const;
 
 it("shows a queued follow-up in its original thread and allows taking it back", async () => {
-  const calls = api({ ...SAMPLE_THREAD, queued: ["Is #1051 current?"], turnRunning: false, waitingForCheckout: true }, {
+  const calls = api({ ...SAMPLE_THREAD, queued: ["Is #1051 current?"], turnRunning: false, waitsFor: { type: "checkout" } }, {
     unqueueMessage: async () => ({ text: "Is #1051 current?", attachments: [] }),
   });
   render(<App api={calls} initial={initial} />);

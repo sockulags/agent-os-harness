@@ -1,5 +1,6 @@
 mod assignments;
 mod remote;
+pub(crate) mod watching;
 use crate::threads::Threads;
 use harness_contracts::{IssueHit, ProjectGit, ProjectIssue, ProjectPull, ReviewedPull};
 use remote::{github, target};

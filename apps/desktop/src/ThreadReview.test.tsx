@@ -24,7 +24,13 @@ const snapshot: ThreadReview = {
   warnings: ["May contain other edits."],
 };
 
-function Panel({ view = SAMPLE_THREAD, load, artifact }: { view?: ThreadView; load: LoadReview; artifact?: LoadArtifact }) {
+/** A thread whose user asked for proof, so its evidence has a row. */
+const ASKED: ThreadView = {
+  ...SAMPLE_THREAD,
+  items: [...SAMPLE_THREAD.items, { type: "user", at: SAMPLE_THREAD.meta.createdAt, text: "/proof", attachments: [], steered: false }],
+};
+
+function Panel({ view = ASKED, load, artifact }: { view?: ThreadView; load: LoadReview; artifact?: LoadArtifact }) {
   const review = useThreadReview(view, load, artifact);
   return (
     <>
@@ -39,14 +45,14 @@ afterEach(cleanup);
 describe("Thread review", () => {
   it("keeps the acceptance check and quality issue visible, including work without delegates", async () => {
     const run = { ...SAMPLE_THREAD.run, acceptance: "a saved postcode survives reload", qualityIssue: "Missing baseline" };
-    const view = { ...SAMPLE_THREAD, run, workers: [], subagents: [], plan: [] };
+    const view = { ...ASKED, run, workers: [], subagents: [], plan: [] };
     const load = vi.fn(async () => snapshot);
     const { rerender } = render(<Panel load={load} view={view} />);
     const panel = within(screen.getByRole("region", { name: "Work overview" }));
     expect(panel.getByText("Done when a saved postcode survives reload")).toBeTruthy();
     fireEvent.click(panel.getByText("Verification needs attention"));
     expect(panel.getByText("Missing baseline")).toBeTruthy();
-    expect(await panel.findByText("1/2 passed")).toBeTruthy();
+    expect(await panel.findByText("1/2 confirmed")).toBeTruthy();
     rerender(<Panel load={load} view={{ ...view, now: "Reading a file" }} />);
     expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id, false);
   });
@@ -77,7 +83,7 @@ describe("Thread review", () => {
       return { kind: "text" as const, content: path.startsWith("before") ? "150" : "0150" };
     });
     render(<Panel load={load} artifact={artifact} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Verification/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Evidence/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(artifact).not.toHaveBeenCalled();
     fireEvent.click(await dialog.findByRole("button", { name: /Before.*before.txt/ }));
@@ -94,14 +100,14 @@ describe("Thread review", () => {
   it("ignores an older thread's late response", async () => {
     let finish!: (data: ThreadReview) => void;
     const pending = new Promise<ThreadReview>((resolve) => { finish = resolve; });
-    const load = vi.fn(async (id: string) => id === SAMPLE_THREAD.meta.id ? pending : { ...snapshot, files: [] });
+    const load = vi.fn(async (id: string) => id === SAMPLE_THREAD.meta.id ? pending : { ...snapshot, files: ["a.ts", "b.ts"] });
     const { rerender } = render(<Panel load={load} />);
     const next = { ...SAMPLE_THREAD, meta: { ...SAMPLE_THREAD.meta, id: "another" } };
     rerender(<Panel load={load} view={next} />);
-    expect(await screen.findByText("0 files")).toBeTruthy();
+    expect(await screen.findByText("2 files")).toBeTruthy();
     await act(async () => finish(snapshot));
     expect(screen.queryByText("1 file")).toBeNull();
-    expect(screen.getByText("0 files")).toBeTruthy();
+    expect(screen.getByText("2 files")).toBeTruthy();
   });
 
   it("allows retry after an unreadable snapshot", async () => {
@@ -114,7 +120,7 @@ describe("Thread review", () => {
 
 it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async mode => {
   localStorage.clear();
-  const view = { ...SAMPLE_THREAD, turnRunning: false };
+  const view = { ...ASKED, turnRunning: false };
   const load = vi.fn(async () => snapshot);
   const calls = api(view, { threadReview: load });
   render(<App api={calls} initial={{ kind: "thread", id: view.meta.id }} />);
@@ -124,9 +130,9 @@ it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async
   expect(load).not.toHaveBeenCalled();
   fireEvent.click(button);
   const container = mode === "wide" ? screen.getByRole("region", { name: "Workers" }) : await screen.findByRole("dialog");
-  expect(await within(container).findByText("1/2 passed")).toBeTruthy();
+  expect(await within(container).findByText("1/2 confirmed")).toBeTruthy();
   expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id, false);
-  fireEvent.click(within(container).getByText("Verification"));
+  fireEvent.click(within(container).getByText("Evidence"));
   const review = await screen.findByRole("dialog", { name: /^Review ·/ });
   expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();
 });
@@ -151,10 +157,10 @@ it("keeps stale evidence inspectable without counting it as a current pass", asy
 
 it("invalidates the review even when the decision changes during a running turn", async () => {
   const load = vi.fn(async () => snapshot);
-  const view = { ...SAMPLE_THREAD, turnRunning: true };
+  const view = { ...ASKED, turnRunning: true };
   const { rerender } = render(<Panel load={load} view={view} />);
-  await screen.findByText("1/2 passed");
+  await screen.findByText("1/2 confirmed");
   rerender(<Panel load={load} view={{...view, run: {...view.run, planRevision: view.run.planRevision + 1}}} />);
-  await screen.findByText("1/2 passed");
+  await screen.findByText("1/2 confirmed");
   expect(load).toHaveBeenCalledTimes(2);
 });

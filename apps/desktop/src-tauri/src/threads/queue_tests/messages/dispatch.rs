@@ -125,7 +125,10 @@ async fn busy_checkout_defers_followups_in_place_and_claims_the_batch_once() {
     threads.dispatch_waiting().await;
     assert!(!threads.running(&id));
     let state = open_view(&threads, id.clone()).await.unwrap();
-    assert_eq!(state.waiting_for_checkout, Some(true));
+    assert_eq!(
+        state.waits_for,
+        Some(harness_contracts::QueueWait::Checkout)
+    );
     assert_eq!(state.queued, ["Is #1051 current?", "attachment"]);
     let status = |threads: &Threads| {
         rows::thread_rows(threads)

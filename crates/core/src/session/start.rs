@@ -133,6 +133,7 @@ impl ThreadSession {
             work_skill: work_skill.clone(),
             settings: deps.settings.gate.clone(),
             trust,
+            home: deps.home.clone(),
         };
         let gate = match checked {
             Some(copy) => RunGate::resume(

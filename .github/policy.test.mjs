@@ -74,6 +74,15 @@ function unitKeys(units) {
 const registries = new Map(files.filter(path => /^intents\/[^/]+\/units\.json$/.test(path))
   .map(path => [path.split("/")[1], unitKeys(JSON.parse(read(path)))]));
 
+test("workflows name each action by commit and the pinned Rust version", () => {
+  const [, rust] = read("rust-toolchain.toml").match(/channel = "([\d.]+)"/);
+  for (const path of files.filter(path => /^\.github\/workflows\/.+\.ya?ml$/.test(path))) {
+    const source = read(path);
+    for (const [, action] of source.matchAll(/uses:\s*(\S+)/g)) assert.match(action, /@[0-9a-f]{40}$/, path);
+    for (const [, version] of source.matchAll(/toolchain:\s*(\S+)/g)) assert.equal(version, rust, path);
+  }
+});
+
 test("delivery keys stay unique", () => {
   assert.throws(() => unitKeys([["U1", "A"], ["U1", "B"]]), /Duplicate/);
   assert.throws(() => unitKeys([["U01", "A"]]));

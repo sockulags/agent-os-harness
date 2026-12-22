@@ -27,6 +27,8 @@ pub struct AgentEvent {
     pub notification: acp::SessionNotification,
 }
 
+pub mod tasks;
+
 mod steering;
 pub use steering::{Steered, steers};
 
@@ -252,9 +254,23 @@ impl AgentConnection {
     }
 
     pub async fn initialize(&self) -> Result<acp::InitializeResponse, AcpError> {
-        let capabilities = acp::ClientCapabilities::new().fs(acp::FileSystemCapabilities::new()
-            .read_text_file(true)
-            .write_text_file(true));
+        self.introduce(None).await
+    }
+
+    /// Also asks the agent to report its background work, see `tasks`.
+    pub async fn initialize_with_tasks(&self) -> Result<acp::InitializeResponse, AcpError> {
+        self.introduce(tasks::capability()).await
+    }
+
+    async fn introduce(
+        &self,
+        extra: Option<acp::Meta>,
+    ) -> Result<acp::InitializeResponse, AcpError> {
+        let capabilities = acp::ClientCapabilities::new()
+            .fs(acp::FileSystemCapabilities::new()
+                .read_text_file(true)
+                .write_text_file(true))
+            .meta(extra);
         let request =
             acp::InitializeRequest::new(agent_client_protocol_schema::ProtocolVersion::V1)
                 .client_capabilities(capabilities)
@@ -466,6 +482,9 @@ fn dispatch(
             });
         }
         (Some("session/update"), None) => {
+            let Some(params) = tasks::translate(params) else {
+                return;
+            };
             if let Ok(notification) = serde_json::from_value::<acp::SessionNotification>(params) {
                 shared.incoming.observe(&notification);
                 let _ = events.send(AgentEvent {

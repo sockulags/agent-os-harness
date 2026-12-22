@@ -1,0 +1,36 @@
+name: Audit
+
+# Known vulnerabilities in the locked dependencies. A new advisory can fail this without a change
+# here, so it runs on its own and does not hold up other pull requests.
+
+on:
+  pull_request:
+    paths: ["**/Cargo.lock", "**/pnpm-lock.yaml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.97.0
+      - run: pnpm --dir apps/desktop audit
+      - run: cargo install cargo-audit --locked --version 0.23.0
+        if: always()
+      - run: cargo audit
+        if: always()

@@ -1,7 +1,14 @@
 use super::*;
+use harness_acp::tasks::TASK;
 
 impl Fold {
     pub(super) fn take(&mut self, mut event: ThreadEvent, at: &str) {
+        if matches!(
+            event,
+            ThreadEvent::UserMessage { .. } | ThreadEvent::TurnEnded { .. }
+        ) {
+            self.drop_finished_tasks();
+        }
         // Pre-0.9.2 streams sometimes split one answer at a progress update.
         let resume = std::mem::replace(
             &mut self.progress,
@@ -114,11 +121,12 @@ impl Fold {
             }
             ThreadEvent::Subagent { id, title } => {
                 self.subagents.retain(|helper| helper.id != id);
-                self.subagents.push(SubagentRow {
-                    id,
-                    title,
-                    status: SubagentStatus::Pending,
-                });
+                let status = if id.starts_with(TASK) {
+                    SubagentStatus::InProgress
+                } else {
+                    SubagentStatus::Pending
+                };
+                self.subagents.push(SubagentRow { id, title, status });
                 return;
             }
             ThreadEvent::ToolCallUpdate {
@@ -128,6 +136,9 @@ impl Fold {
                 diffs,
             } => {
                 self.helper_status(&id, status.as_deref());
+                if id.starts_with(TASK) {
+                    return;
+                }
                 let earlier = self
                     .items
                     .iter_mut()

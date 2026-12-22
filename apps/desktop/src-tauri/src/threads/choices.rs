@@ -28,6 +28,11 @@ impl Controls {
         self.scheduled.load(Ordering::SeqCst)
     }
 
+    pub(super) fn mark_live(&self, view: &mut ThreadView) {
+        self.workers.mark_restarts(view);
+        self.canceller.mark_live(view);
+    }
+
     pub(super) fn active(&self) -> bool {
         self.busy()
             || self.canceller.has_helpers()

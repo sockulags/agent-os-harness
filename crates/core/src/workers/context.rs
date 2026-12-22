@@ -11,6 +11,8 @@ pub struct WorkerContext {
     pub settings: Settings,
     /// The main agent's provider: roles without their own run there.
     pub main_provider: String,
+    /// The thought level picked in the thread, kept current by its session.
+    pub main_level: Arc<Mutex<Option<String>>>,
     /// The thread's project folder; workers other than builders work in it.
     pub project: PathBuf,
     pub work_skill: PathBuf,
