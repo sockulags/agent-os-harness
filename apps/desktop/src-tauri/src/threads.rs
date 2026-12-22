@@ -21,7 +21,7 @@ use harness_core::session::{
 };
 use harness_core::versions::Versions;
 use harness_core::workers::Workers;
-use harness_core::{paths, probe, providers, sidebar};
+use harness_core::{paths, probe, providers, sidebar, worktree::thread_origin};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub const CHANGED: &str = "thread-changed";
@@ -942,7 +942,7 @@ pub async fn rerun_thread(threads: Shared<'_>, id: String) -> Result<String, Str
         thought_level: meta.thought_level,
         trust: meta.trust,
     };
-    let project = meta.project.map(PathBuf::from);
+    let project = (meta.project.map(PathBuf::from)).map(|p| thread_origin(&p).unwrap_or(p));
     let project = threads.admit(None, project)?;
     let mut session =
         ThreadSession::create(threads.deps(), &meta.provider, project, &message, choice)

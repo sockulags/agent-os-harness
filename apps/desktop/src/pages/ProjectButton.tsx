@@ -242,7 +242,7 @@ export function PendingServers({ servers, saving, onApprove }: { servers: ExtraM
   );
 }
 
-export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta }) {
+export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: ThreadMeta; origin?: string }) {
   const routing = useContext(Routing);
   const [open, setOpen] = useState(false);
   const mountDialog = useDialogMount(open);
@@ -261,7 +261,8 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
     );
     return () => { active = false; };
   }, [projectServersWait, meta.id, meta.project]);
-  const name = meta.project?.split(/[\\/]/).filter(Boolean).at(-1) || meta.project;
+  const project = origin ?? meta.project;
+  const name = project?.split(/[\\/]/).filter(Boolean).at(-1) || project;
   const title = name ? `Project · ${name}` : "Worker routing";
 
   async function load() {

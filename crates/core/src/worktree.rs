@@ -73,10 +73,12 @@ mod discovery;
 mod edits;
 mod exact;
 mod location;
+mod origin;
 mod pending;
 mod prepared;
 pub mod release;
 pub use directory::*;
+pub use origin::thread_origin;
 pub(crate) use pending::PendingBuilder;
 pub(crate) use prepared::CheckedCheckout;
 pub use prepared::PreparedCheckout;
@@ -280,6 +282,7 @@ mod tests {
     use super::*;
     mod location;
     mod mixed;
+    mod origin;
     mod prepared;
     mod snapshot;
 

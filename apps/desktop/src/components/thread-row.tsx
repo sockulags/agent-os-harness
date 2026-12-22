@@ -8,6 +8,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "reac
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SELECTED } from "@/lib/glass";
+import { projectPath } from "@/lib/project";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
 import { statusText, useMinute } from "./thread-status";
@@ -133,7 +134,8 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
   const text = statusText(row, useMinute(row.status === "running"));
   const second = excerpt ?? text;
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
-  const project = row.meta.project ? folderName(row.meta.project) : "No project";
+  const path = projectPath(row);
+  const project = path ? folderName(path) : "No project";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   const menu = useMemo(() => (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
@@ -184,7 +186,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
               type="button"
               className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={row.meta.title}
-              title={[row.meta.title, row.meta.project ?? project, row.now].filter(Boolean).join(" · ")}
+              title={[row.meta.title, path ?? project, row.now].filter(Boolean).join(" · ")}
               aria-current={current}
               onClick={() => actions.open(row.meta.id)}
             />

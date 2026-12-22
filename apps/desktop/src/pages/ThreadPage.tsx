@@ -82,6 +82,8 @@ interface Props {
   onSwitchAgent?(provider: string, model?: string | null): void;
   playbooks?: PlaybookCommand[];
   /** Spec 70: a new thread with the same project and first message. */
+  /** The project a separate worktree came from. */
+  origin?: string;
   onRerun?(): void;
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
@@ -115,6 +117,7 @@ export function ThreadPage({
   agents,
   onSwitchAgent,
   playbooks = [],
+  origin,
   onRerun,
   headerInset = false,
 }: Props) {
@@ -189,8 +192,8 @@ export function ThreadPage({
         prepare={text => appendDraft(threadId, text)}
         send={async text => (await onSend(text, [])) !== false} />
     )}
-    {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} />}
-  </>, [view, threadId, projectApi, media.src, onSend]);
+    {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} origin={origin} />}
+  </>, [view, threadId, projectApi, origin, media.src, onSend]);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>

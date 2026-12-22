@@ -670,6 +670,8 @@ settings page, and every change can be undone.
 89. Project memory and the project's `.harness/settings.json` belong to the checkout a
     parallel thread's worktree came from, so every thread of a project reads and writes the
     same decisions and settings, also when Git ignores the settings file.
+    The project picker, thread rows, Git projects and Run again name that project too. A
+    thread's worktree is never offered as a project of its own.
 90. Archiving a thread removes its separate worktree when nothing can be lost: no
     uncommitted or untracked files, and its commit is on a branch or tag. Otherwise the
     worktree stays.

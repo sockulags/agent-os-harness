@@ -143,6 +143,10 @@ pub struct ThreadRow {
     #[ts(optional)]
     pub active_workers: Option<Vec<ActiveWorker>>,
     pub meta: ThreadMeta,
+    /// The project folder a separate worktree came from. None when the thread works in the project itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub origin: Option<String>,
     pub status: ThreadStatus,
     /// Questions without an answer, for the waiting count.
     pub questions: u32,

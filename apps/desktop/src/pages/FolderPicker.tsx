@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { folderName } from "../components/thread-row";
+import { isThreadCopy } from "@/lib/project";
 import { cn } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
@@ -19,7 +20,7 @@ const QUICK = 4;
 function savedProjects(): string[] {
   try {
     const paths: unknown = JSON.parse(localStorage.getItem(PROJECTS) ?? "[]");
-    return Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path) : [];
+    return Array.isArray(paths) ? paths.filter((path) => typeof path === "string" && path && !isThreadCopy(path)) : [];
   } catch {
     return [];
   }
@@ -114,7 +115,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
     setOpen(next);
   };
   const choose = (folder: FolderEntry | null) => {
-    if (folder) remember([folder.path, ...saved.filter((path) => path !== folder.path)]);
+    if (folder && !isThreadCopy(folder.path)) remember([folder.path, ...saved.filter((path) => path !== folder.path)]);
     picked.current = true;
     changeOpen(false);
     onChange(folder);

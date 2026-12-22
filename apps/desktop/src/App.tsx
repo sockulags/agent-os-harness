@@ -21,6 +21,7 @@ import type { ThreadActions } from "./components/thread-row";
 import { WindowControls } from "./components/window-controls";
 import { useSkills } from "./pages/SkillsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import { recentProjects } from "./lib/project";
 import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -122,7 +123,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     }, (failure: unknown) => setError(message(failure)));
   }, [api, page, reload, refreshList, picks]);
 
-  const recentFolders = [...new Set(threads.flatMap((row) => (row.meta.project ? [row.meta.project] : [])))];
+  const recentFolders = recentProjects(threads);
+  const origin = threads.find((row) => row.meta.id === openId)?.origin;
   const skills = useSkills(api, page.kind === "thread" ? view : null, dialog === "skills");
   const playbooks = skills.commands;
   const { navigation, rerun } = useRerun(api);
@@ -215,7 +217,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onPause={api.pauseThread}
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
-        projectApi={api}
+        projectApi={api} origin={origin}
         key={page.id}
         view={view}
         headerInset={shell.customFrame}
@@ -262,7 +264,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [page, view, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [page, view, origin, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
