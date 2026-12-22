@@ -108,6 +108,37 @@ tray icon to return. Your usual sleep settings apply. Review interrupted work
 after quitting the app. If an earlier version saved a message with an overnight
 cutoff, edit and send it again when you want to proceed.
 
+## Start threads on a schedule
+
+Open **Settings → Automation** and choose **New schedule**. Say what the thread should do, then
+pick time, days, project, provider and trust. Each run is a new thread that follows the same
+permissions as one you start yourself, so with **Ask me** or **Auto** it can stop and wait for
+your answer.
+
+- Harness has to be open and the computer awake. With a schedule on, or a pull request watched,
+  closing the window on Windows keeps Harness in the tray. Right-click the tray icon to quit.
+- A run missed earlier the same day starts when Harness is back. Runs from earlier days are
+  skipped, and the schedule says so.
+- A run waits while the previous one still works or while all thread slots are busy.
+- **Run now** starts an extra run and leaves the plan as it is.
+
+## Let a pull request wake a thread
+
+Open **Git** in a project thread, unfold a pull request and choose **Watch for this thread**.
+Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
+message in two cases.
+
+- Checks failed. Harness waits until every check has finished and tells of each revision once.
+  After three failed revisions in a row it stops and notifies you, until the checks pass, someone
+  comments or you watch the pull request again.
+- Someone commented or reviewed. Only owners, members and collaborators count, so bots and
+  strangers never wake a thread. The agents comment with your GitHub account. Harness therefore
+  takes comments from your account during a turn, and ten seconds around it, as the agent's own.
+  Write those directly in the thread instead.
+
+A running, paused or archived thread is left alone. News waits until the thread is free. The watch
+ends when the pull request is merged or closed. The message gives no new permissions.
+
 ## Working in a project
 
 Choose a project and describe the result. The project name opens its guidance, checks and role

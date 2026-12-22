@@ -1138,7 +1138,7 @@ impl Threads {
     }
 }
 
-mod notices;
+pub(crate) mod notices;
 #[cfg(test)]
 use notices::Notice;
 use notices::{notice, stalled_notice};

@@ -1352,3 +1352,10 @@ Cover spec 61. Check ordinary messages, steering, waiting batches and late
 delivery in the sidebar. Track provider helpers until their last update,
 including after the lead returns. Check cancellation, restart, pending
 questions and writing to the lead during background work.
+
+### U165 Start threads on a schedule and wake them from pull requests
+
+Cover specs 99 and 100. Check due times across days, missed runs, re-enabling, restarts and
+busy slots. Check pending, failed and repeated checks, the limit on attempts, comments by
+strangers and by the agent itself, and threads that are running, paused or archived. Drive the
+desktop app with the scripted agent and a scripted GitHub CLI. The tray menu needs a Windows run.

@@ -149,5 +149,6 @@
   ["U161", "Apply parallel limits live and protect running threads during updates"],
   ["U162", "Inspect HTML and web previews and attach reviewed visual feedback"],
   ["U163", "Compare snapshots and review short recordings of previews and windows"],
-  ["U164", "Keep current task progress separate from earlier worker attempts"]
+  ["U164", "Keep current task progress separate from earlier worker attempts"],
+  ["U165", "Start threads on a schedule and wake them from pull requests"]
 ]

@@ -373,6 +373,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       <ShortcutList open={listed} onOpenChange={setListed} />
       <AppSettings api={api} section={dialog} providers={providers} skills={skills} version={version}
         update={update} setUpdate={setUpdate} error={error} setError={setError} onThreads={refreshList}
+        recentFolders={recentFolders} onOpenThread={actions.open}
         onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)} />
     </div>
   );

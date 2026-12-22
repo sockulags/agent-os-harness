@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
+import { AutomationsPage } from "./pages/AutomationsPage";
 import { MatrixPage } from "./pages/MatrixPage";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
@@ -28,10 +29,12 @@ interface Props {
   onClose(): void;
   /** An archived thread came back or went for good. */
   onThreads(): void;
+  recentFolders: string[];
+  onOpenThread(id: string): void;
 }
 
 /** Everything behind the settings dialog. Each section loads when it opens. */
-export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads }: Props) {
+export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -67,6 +70,9 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           />
         )}
         {section === "preferences" && <PreferencesPage load={api.preferences} save={api.savePreferences} />}
+        {section === "automations" && api.automations && (
+          <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
+        )}
         {section === "resources" && (
           <ResourcesPage api={api}
             resources={resources}
