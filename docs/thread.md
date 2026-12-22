@@ -281,11 +281,23 @@ messages or the thread creation time if no message was recorded.
 
 ## Archived threads and disk use
 
-**Settings → Storage** shows what Harness keeps on disk. Restore an archived thread there, or
-delete it for good. Deleting removes the conversation, its rendered results and its
-workers' copies. A thread without a project also loses the folder it worked in. Your project files
-stay, and so do attachments in `~/.harness/media` and parallel copies with changes. **Remove unused adapters** clears
-downloaded provider versions that no provider runs or can go back to.
+**Settings → Storage** starts with how much disk space can be freed. **Free up space** removes what
+can be made again: the working copies of archived threads when Git has everything in them, ignored
+`target` and `node_modules` folders in archived copies that have changes, and provider versions that
+no provider runs or can go back to. Conversations and unsaved work stay. Provider versions wait until
+no thread is running.
+
+**Working copies** lists each parallel copy with its size. Open the thread of a copy in use. For a copy
+with changes, **Show changes** lists its uncommitted files and the commits that are on no branch.
+Removing such a copy, or one that Git cannot read, asks first. An archived thread whose copy is gone
+can still be read.
+
+Harness gives a copy a name that ends in `.removing` before it deletes it. If the delete is
+interrupted, the next start finishes it. Reasons why a copy could not be removed then are in the log.
+
+Restore an archived thread, or delete it for good. Deleting removes the conversation, its rendered
+results and its working copies. A thread without a project also loses the folder it worked in. Your
+project files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
 
 ## When something goes wrong
 

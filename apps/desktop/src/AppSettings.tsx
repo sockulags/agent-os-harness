@@ -87,7 +87,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             }}
           />
         )}
-        {section === "storage" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} />}
+        {section === "storage" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
           <SettingsPage permissions={section === "permissions"}

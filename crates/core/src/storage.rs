@@ -2,14 +2,18 @@
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{ArchivedThread, ProviderDefinition, StorageArea, StorageUse, ThreadMeta};
+use harness_contracts::{
+    ArchivedThread, CopyState, ProviderDefinition, StorageArea, StorageUse, ThreadMeta,
+};
 
 use crate::ledger::ThreadStore;
 
-const AREAS: [&str; 8] = [
+pub mod copies;
+
+/// The parallel threads' copies are listed one by one instead.
+const AREAS: [&str; 7] = [
     "threads",
     "media",
-    "thread-worktrees",
     "worktrees",
     "adapters",
     "scratch",
@@ -42,6 +46,29 @@ pub fn usage(home: &Path, used: &[ProviderDefinition]) -> Result<StorageUse, Str
         .list()
         .map_err(|error| error.to_string())?;
     archived.retain(|meta| meta.archived);
+    let copies = copies::list(home)?;
+    let mut archived: Vec<ArchivedThread> = archived
+        .into_iter()
+        .map(|meta| {
+            let project = meta.project.as_deref().map(Path::new);
+            let copy: u64 = copies
+                .iter()
+                .filter(|copy| copy.state != CopyState::InUse)
+                .filter(|copy| project.is_some_and(|path| path.starts_with(&copy.path)))
+                .map(|copy| copy.bytes)
+                .sum();
+            let own: u64 = folders(home, &meta.id).iter().map(|path| size(path)).sum();
+            ArchivedThread {
+                bytes: own + copy,
+                folder_missing: project.is_some_and(|path| !path.is_dir()),
+                id: meta.id,
+                title: meta.title,
+                project: meta.project,
+                created_at: meta.created_at,
+            }
+        })
+        .collect();
+    archived.sort_by_key(|thread| std::cmp::Reverse(thread.bytes));
     Ok(StorageUse {
         folder: home.display().to_string(),
         areas: AREAS
@@ -52,27 +79,14 @@ pub fn usage(home: &Path, used: &[ProviderDefinition]) -> Result<StorageUse, Str
             })
             .filter(|area| area.bytes > 0)
             .collect(),
-        archived: archived
-            .into_iter()
-            .map(|meta| ArchivedThread {
-                bytes: folders(home, &meta.id).iter().map(|path| size(path)).sum(),
-                folder_missing: meta
-                    .project
-                    .as_deref()
-                    .is_some_and(|project| !Path::new(project).is_dir()),
-                id: meta.id,
-                title: meta.title,
-                project: meta.project,
-                created_at: meta.created_at,
-            })
-            .collect(),
+        copies,
+        archived,
         unused_adapters: unused_adapters(home, used)
             .iter()
             .map(|path| size(path))
             .sum(),
     })
 }
-
 /// Deletes an archived thread for good, with its workers' copies and, without a project, its own
 /// folder. Project files, attachments and a parallel copy that has changes stay.
 pub fn delete_thread(home: &Path, id: &str) -> Result<(), String> {
@@ -98,7 +112,7 @@ fn remove(folder: &Path) -> Result<(), String> {
     }
 }
 
-fn unused_adapters(home: &Path, used: &[ProviderDefinition]) -> Vec<PathBuf> {
+pub fn unused_adapters(home: &Path, used: &[ProviderDefinition]) -> Vec<PathBuf> {
     let keep: Vec<PathBuf> = used
         .iter()
         .filter_map(crate::adapters::npm_package)

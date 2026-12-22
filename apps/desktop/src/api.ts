@@ -14,6 +14,7 @@ import type { Automations } from "./contracts/Automations";
 import type { ScheduleDraft } from "./contracts/ScheduleDraft";
 import type { AppHealth } from "./contracts/AppHealth";
 import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
+import type { CopyChanges } from "./contracts/CopyChanges";
 import type { StorageUse } from "./contracts/StorageUse";
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
@@ -77,7 +78,12 @@ export interface Api {
   searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
   storage?(): Promise<StorageUse>;
-  removeUnusedAdapters?(): Promise<void>;
+  /** Removes everything in the Harness home that can be made again. */
+  freeSpace?(): Promise<void>;
+  /** Removes one working copy, also with changes only it has. */
+  removeCopy?(path: string): Promise<void>;
+  /** What would be lost with a working copy. */
+  copyChanges?(path: string): Promise<CopyChanges>;
   /** Scheduled threads and watched pull requests. */
   automations?(): Promise<Automations>;
   saveSchedule?(draft: ScheduleDraft): Promise<void>;
@@ -247,7 +253,9 @@ export const tauriApi: Api = {
   unwatchPull: (repository, number) => call<void>("unwatch_pull", { repository, number }),
   onAutomationsChanged: (callback) => listenTo("automations-changed", callback),
   storage: () => call<StorageUse>("storage"),
-  removeUnusedAdapters: () => call<void>("remove_unused_adapters"),
+  freeSpace: () => call<void>("free_space"),
+  removeCopy: (path) => call<void>("remove_copy", { path }),
+  copyChanges: (path) => call<CopyChanges>("copy_changes", { path }),
   appHealth: () => call<AppHealth>("app_health"),
   openLogs: () => call<void>("open_logs"),
   reportUiError: (message) => call<void>("report_ui_error", { message }),
