@@ -292,6 +292,7 @@ pub fn run() {
             threads::open_thread_folder,
             project::project_context,
             project::project_map,
+            project::approve_project_servers,
             project::override_route,
             threads::thread_view,
             threads::thread_live,

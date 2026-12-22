@@ -345,7 +345,7 @@ mod tests {
         std::fs::create_dir(src.join(".harness")).unwrap();
         std::fs::write(
             src.join(".harness/settings.json"),
-            r#"{"gate":{"planFirst":false}}"#,
+            r#"{"checks":{"tailLines":7}}"#,
         )
         .unwrap();
         let copy = thread_directory(&src, &[project.as_path()], home.path(), true).unwrap();
@@ -355,7 +355,7 @@ mod tests {
             src.canonicalize().unwrap()
         );
         let settings = crate::settings::for_project(&Default::default(), &copy).unwrap();
-        assert!(!settings.gate.plan_first);
+        assert_eq!(settings.checks.tail_lines, 7);
         let change = |revision| harness_contracts::MemoryChange {
             revision,
             index: None,

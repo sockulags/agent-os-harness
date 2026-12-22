@@ -108,6 +108,7 @@ impl Scene {
                 ..GateSettings::default()
             },
             trust,
+            home: Default::default(),
         })
         .unwrap();
         let hub = RunHub::new(gate, record, asker.clone());

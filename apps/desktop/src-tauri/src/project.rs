@@ -157,7 +157,28 @@ fn read_context(
         guidance: project
             .map(|folder| guidance(folder, settings.threads.handover_chars))
             .unwrap_or_default(),
+        pending_servers: match project {
+            Some(folder) => settings::pending_servers(&deps.settings, folder)?,
+            None => Vec::new(),
+        },
     })
+}
+
+/// The user read these servers and lets this project's agents start them.
+#[tauri::command]
+pub async fn approve_project_servers(
+    threads: State<'_, Arc<Threads>>,
+    id: String,
+    servers: Vec<harness_contracts::ExtraMcpServer>,
+) -> Result<(), String> {
+    let deps = threads.deps();
+    tauri::async_runtime::spawn_blocking(move || {
+        let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
+        let project = meta.project.ok_or("This thread has no project.")?;
+        settings::approve_servers(&deps.home, Path::new(&project), servers)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

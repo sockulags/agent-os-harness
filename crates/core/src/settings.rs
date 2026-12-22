@@ -8,7 +8,9 @@ use serde_json::Value;
 
 use crate::paths;
 
+mod limits;
 mod reload;
+pub use limits::{approve_servers, pending_servers};
 pub use reload::SettingsReader;
 
 /// Settings from the Harness home folder, or the defaults when there is no file.
@@ -114,6 +116,7 @@ fn merge_project(
             .roles
             .reserve_models
             .clone_from(&base.roles.reserve_models);
+        limits::hold(&mut effective, base, local);
         effective
     };
     // A project may narrow the account's list, never widen it or clear it with null.
