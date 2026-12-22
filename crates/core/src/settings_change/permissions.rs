@@ -28,6 +28,13 @@ impl SettingsFiles {
             "gate.permissions".into(),
             "roles.allowedProviders".into(),
             "roles.reserveModels".into(),
+            // Each of these could hand the agent more than the user gave it.
+            "gate".into(),
+            "mcpServers".into(),
+            "projectServers".into(),
+            "settings".into(),
+            "threads.defaultTrust".into(),
+            "updates".into(),
         ]);
         match locked.iter().find(|lock| overlaps(key, lock)) {
             Some(lock) => Err(format!(

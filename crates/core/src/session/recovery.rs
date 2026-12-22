@@ -392,7 +392,7 @@ pub(super) fn guard_quota(
         hub.hold_with_reserve(percent);
         checks.cancel();
         if let Err(error) = lock(&thread).save_run_state(&hub.state()) {
-            eprintln!("Could not save quota pause: {error}");
+            crate::log::note(format!("Could not save quota pause: {error}"));
         }
     });
 }

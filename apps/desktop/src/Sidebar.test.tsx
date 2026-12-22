@@ -351,7 +351,7 @@ describe("sidebar (spec 61)", () => {
     // Spec 64: one dialog over the page, with its own menu.
     fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
-    expect(within(dialog).getByRole("button", { name: "Settings" }).getAttribute("aria-current")).toBe("true");
+    expect(within(dialog).getByRole("button", { name: "General" }).getAttribute("aria-current")).toBe("true");
     fireEvent.click(within(dialog).getByRole("button", { name: "Providers" }));
     expect(within(dialog).getByRole("button", { name: "Providers" }).getAttribute("aria-current")).toBe("true");
     expect(await within(dialog).findByRole("heading", { name: "Providers" })).toBeTruthy();

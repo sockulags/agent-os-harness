@@ -181,6 +181,8 @@ pub struct Threads {
     rows: Mutex<rows::Rows>,
     /// Spec 69: each thread's status and open questions, so a notification marks a change.
     notices: Mutex<HashMap<String, notices::Seen>>,
+    /// Lines already read for notifications, so each event reads only the new ones.
+    followed: Mutex<harness_core::ledger::Followed>,
 }
 
 fn read_providers(home: &std::path::Path) -> Result<Vec<ProviderDefinition>, String> {
@@ -258,7 +260,9 @@ impl Threads {
                         .update_versions(&app, Some(id), Some(VersionAction::Background))
                         .await
                     {
-                        eprintln!("Could not check the installed adapter: {error}");
+                        harness_core::log::note(format!(
+                            "Could not check the installed adapter: {error}"
+                        ));
                     }
                 });
             };
@@ -268,7 +272,7 @@ impl Threads {
                 harness_core::adapters::install,
                 installed,
             ) {
-                eprintln!("{problem}");
+                harness_core::log::note(&problem);
             }
         });
         Ok(threads)
@@ -290,6 +294,7 @@ impl Threads {
             history: Mutex::default(),
             rows: Mutex::default(),
             notices: Mutex::default(),
+            followed: Mutex::default(),
         }
     }
 
@@ -420,7 +425,7 @@ impl Threads {
 
 type Shared<'a> = State<'a, Arc<Threads>>;
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn main_agents(
     threads: Shared<'_>,
     project: Option<String>,
@@ -444,7 +449,7 @@ pub fn main_agents(
 }
 
 /// The trust level the new-thread page preselects (setting `threads.defaultTrust`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn default_trust(threads: Shared<'_>) -> Trust {
     threads.deps().settings.threads.default_trust
 }
@@ -467,69 +472,8 @@ pub async fn list_threads(
 pub(crate) mod rows;
 use rows::thread_rows;
 
-fn change_meta(
-    threads: &Threads,
-    id: &str,
-    change: impl FnOnce(&mut ThreadMeta),
-) -> Result<(), String> {
-    let deps = threads.deps();
-    deps.store()
-        .update_meta(id, change)
-        .map_err(|error| error.to_string())?;
-    if let Some(notify) = &deps.notify {
-        notify(id);
-    }
-    Ok(())
-}
-
-/// Spec 61: a new title from the sidebar.
-#[tauri::command]
-pub fn rename_thread(threads: Shared<'_>, id: String, title: String) -> Result<(), String> {
-    let title = title.trim().to_owned();
-    if title.is_empty() {
-        return Err("a thread needs a title".into());
-    }
-    change_meta(&threads, &id, |meta| meta.title = title)
-}
-
-#[tauri::command]
-pub fn pin_thread(threads: Shared<'_>, id: String, pinned: bool) -> Result<(), String> {
-    change_meta(&threads, &id, |meta| meta.pinned = pinned)
-}
-
-/// Spec 61: takes a thread out of the sidebar. A running thread is stopped first.
-#[tauri::command]
-pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
-    if threads.running(&id) {
-        return Err("stop the thread before you archive it".into());
-    }
-    threads.queued.check_idle(&id)?;
-    change_meta(&threads, &id, |meta| meta.archived = true)?;
-    release_copy(&threads, &id);
-    Ok(())
-}
-
-/// A parallel thread's own copy goes with the thread when nothing in it can be lost.
-fn release_copy(threads: &Threads, id: &str) {
-    let store = threads.deps().store();
-    let Some(folder) = store.meta(id).ok().and_then(|meta| meta.project) else {
-        return;
-    };
-    let Some(root) = harness_core::worktree::thread_root(std::path::Path::new(&folder)) else {
-        return;
-    };
-    let shared = store.list().unwrap_or_default().iter().any(|other| {
-        other.id != id
-            && !other.archived
-            && other
-                .project
-                .as_deref()
-                .is_some_and(|path| std::path::Path::new(path).starts_with(root))
-    });
-    if !shared {
-        let _ = harness_core::worktree::release_thread_copy(std::path::Path::new(&folder));
-    }
-}
+mod lifecycle;
+pub(crate) use lifecycle::*;
 
 mod admission;
 pub(crate) mod catalog;
@@ -563,7 +507,7 @@ pub async fn undo_builder(threads: Shared<'_>, id: String, worker: String) -> Re
 }
 
 /// Spec 61: opens the thread's project folder in the system's file manager.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String> {
     let meta = threads
         .deps()
@@ -901,7 +845,7 @@ pub fn stop_worker(threads: Shared<'_>, id: String, worker: String) -> Result<()
 }
 
 /// Spec 56: one sample of Harness and the open thread's agent processes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn resources(threads: Shared<'_>) -> Resources {
     let deps = threads.deps();
     let mut targets = vec![Target::harness()];
@@ -969,7 +913,7 @@ pub async fn stop_process(
 }
 
 /// Spec 51: Lucas's Undo on a settings line in a thread.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), String> {
     let hub = threads.controls(&id).map(|controls| controls.hub.clone());
     session::undo_setting(&threads.deps(), &id, change, hub.as_ref())

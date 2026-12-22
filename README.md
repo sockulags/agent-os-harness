@@ -5,7 +5,36 @@ Start a chat with Claude, Codex or Gemini. Use `/present` for inline diagrams
 and open Settings → Skills for optional instructions shared across providers.
 No Agent OS installation is required.
 
+![A thread in Harness](docs/screenshots/readme.png)
+
+## Install
+
+Download `Harness_<version>_x64-setup.exe` from the
+[latest release](https://github.com/sockulags/agent-os-harness/releases/latest) and run it.
+Installed apps update themselves and check the signature of each update.
+
+You need
+
+- 64-bit Windows with the WebView2 runtime, which the installer adds if it is missing
+- Git on PATH for projects
+- Node.js with npm on PATH for the Claude and Codex adapters
+- An account with at least one of Claude, Codex or Gemini. Gemini also needs
+  [Antigravity CLI](docs/thread.md#setting-up-gemini)
+
+Threads, settings and logs stay in `~/.harness` on your computer. Your provider receives what you
+send in a thread.
+
 See the [desktop guide](docs/thread.md) and [release instructions](docs/releasing.md).
+
+## Build from source
+
+Use Node 24, pnpm 10 and the Rust version in `rust-toolchain.toml`, which rustup installs by itself.
+
+    pnpm --dir apps/desktop install --frozen-lockfile
+    pnpm --dir apps/desktop tauri dev
+
+`pnpm --dir apps/desktop dev` shows the interface in a browser with sample data. CI runs the
+checks in [ci.yml](.github/workflows/ci.yml).
 
 ## Verification
 

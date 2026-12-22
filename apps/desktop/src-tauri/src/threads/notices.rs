@@ -79,18 +79,27 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
             .entry(id.to_owned())
             .or_default()
             .foreground(baseline);
+        threads
+            .followed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .forget();
         return;
     }
     let Ok(meta) = store.meta(id) else {
         return;
     };
-    let Ok(entries) = store.entries(id) else {
+    let mut followed = threads
+        .followed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Ok(entries) = followed.entries(&store, id) else {
         return;
     };
     let Ok((key, _)) = RowKey::read(&threads, &store, id) else {
         return;
     };
-    let mut row = sidebar::row(meta, &entries, key.plan_revision, key.running, "");
+    let mut row = sidebar::row(meta, entries, key.plan_revision, key.running, "");
     key.apply(&mut row);
     let pending = threads
         .notices
@@ -104,7 +113,7 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
             entries.last().map_or(0, |entry| entry.seq),
         );
     for decision in pending {
-        Notice::of(&row, &entries, key.plan_revision, buttons, decision).show(app);
+        Notice::of(&row, entries, key.plan_revision, buttons, decision).show(app);
     }
 }
 
@@ -227,7 +236,7 @@ impl Notice {
             Ok(())
         });
         if let Err(error) = toast.show() {
-            eprintln!("notification failed: {error}");
+            harness_core::log::note(format!("notification failed: {error}"));
         }
     }
 
@@ -264,7 +273,7 @@ fn answer_from_notice(app: &AppHandle, thread: String, card: String, answer: Str
         };
         let threads = Arc::clone(&threads);
         if let Err(error) = answer_card_in(&threads, thread, card, answer).await {
-            eprintln!("answer from the notification failed: {error}");
+            harness_core::log::note(format!("answer from the notification failed: {error}"));
         }
     });
 }

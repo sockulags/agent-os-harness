@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { type Api, inTauri, tauriApi } from "./api";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import { App } from "./App";
+import { ErrorBoundary } from "./components/error-boundary";
 import { applyTheme, followColorScheme } from "./theme/tokens";
 import "./index.css";
 
@@ -19,6 +20,7 @@ function initialPage(last: string) {
   if (query.get("page") === "permissions") return { kind: "permissions" as const };
   if (query.get("page") === "skills") return { kind: "skills" as const };
   if (query.get("page") === "settings") return { kind: "settings" as const };
+  if (query.get("page") === "storage") return { kind: "storage" as const };
   if (query.get("page") === "resources") return { kind: "resources" as const };
   if (last) return { kind: "thread" as const, id: last };
   return { kind: "new" as const };
@@ -59,7 +61,9 @@ async function start() {
   if (root) {
     createRoot(root).render(
       <StrictMode>
-        <App api={api} restore={restore} initial={initialPage(last)} />
+        <ErrorBoundary name="Harness" report={api.reportUiError}>
+          <App api={api} restore={restore} initial={initialPage(last)} />
+        </ErrorBoundary>
       </StrictMode>,
     );
   }

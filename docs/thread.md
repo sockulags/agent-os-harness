@@ -83,12 +83,12 @@ Complete HTML pages keep their original colours unless they opt into the theme.
    run `agy login` in a terminal. On earlier versions start `agy` interactively.
    Existing enterprise or API credentials may work even when the local sign-in
    check is inconclusive.
-3. Choose **Probe Gemini**. This sends model prompts and uses quota. The probe
+3. Choose **Test Gemini**. This sends model prompts and uses quota. The test
    runs in a disposable folder. It calls `gate_status` and tests
    `read_skill` with a disposable skill. Choose a
    model from the list returned by your account.
 
-Run the new probe once after upgrading from 0.8.4. Repeat it after changing
+Run the new test once after upgrading from 0.8.4. Repeat it after changing
 Antigravity permissions. Chat requires Default mode and evidence that Harness can
 block an edit and a terminal command. The probe can separately check a provider’s
 read-only mode. Each attempt must reach Harness and leave
@@ -129,6 +129,16 @@ the existing provider selection. An ordered list allows fallback only within tha
 unpinned work. Requiring a different provider for review can leave a one-provider project
 blocked. Change policy deliberately if that requirement does not suit the project.
 
+## What a project's settings can do
+
+A repository's `.harness/settings.json` can come from anyone, so it can only make the command
+gate stricter. It can add confirmation patterns and lower limits. Harness ignores a project's
+attempt to loosen the gate, raise the default trust or change updates.
+
+MCP servers named there stay off until you approve them. Open the project button in the thread to
+see each command, address and variable, then choose **Approve these servers**. Harness stores the
+approval in your own settings for that folder. A changed server asks again.
+
 To limit a capability probe to one model, set `probe.models.codex` to an exact model ID in
 the global settings file. Harness checks that the provider selected that ID before prompting
 and after session load. Probes run real turns and can consume provider usage.
@@ -166,9 +176,9 @@ and after session load. Probes run real turns and can consume provider usage.
   Harness theme defaults. A complete page can opt in with `<meta name="harness-theme">`.
 - In a diagram, drag or scroll to move, Ctrl and scroll to zoom, and Fit shows all of it.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
-  same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
-  the thread removes that copy when it has no uncommitted files and its commit is on a
-  branch. Project decisions and `.harness/settings.json` come from the original folder.
+  same Git repository then gets its own copy under `~/.harness/thread-worktrees`. The
+  copy of an archived thread goes the next time Harness starts, when it has no uncommitted
+  files and its commit is on a branch. Project decisions and `.harness/settings.json` come from the original folder.
 - Pause before editing files yourself. When resuming, describe what changed. The agent gets
   pending instructions with the request to recheck the project.
 - Undo is limited to the last accepted builder patch on existing files in the open session.
@@ -218,7 +228,27 @@ messages or the thread creation time if no message was recorded.
   **Earlier**. Pinned threads and the current conversation stay visible.
 - **Done** is yours to choose. Open the thread menu and select **Mark as done**.
   Select **Reopen** or send a new message to continue. **Archive** removes the
-  thread from the sidebar and can release a clean, saved worktree.
+  thread from the sidebar. Choose **Undo** in the notice to bring it back.
+
+## Archived threads and disk use
+
+**Settings → Storage** shows what Harness keeps on disk. Restore an archived thread there, or
+delete it for good. Deleting removes the conversation, its rendered results and its
+workers' copies. A thread without a project also loses the folder it worked in. Your project files
+stay, and so do attachments in `~/.harness/media` and parallel copies with changes. **Remove unused adapters** clears
+downloaded provider versions that no provider runs or can go back to.
+
+## When something goes wrong
+
+A failed start shows a notice at the top of the window. **Copy diagnostics** copies the version,
+the problems and the end of the log. The path to your home folder is replaced by `~`, but read the
+text before you paste it in public. **Open logs** opens `~/.harness/logs`.
+
+If `settings.json` cannot be read, Harness uses the last settings that loaded, and the notice says
+so. Without any, it starts with defaults and asks before every change.
+
+Only one window of Harness runs per account. Starting it again brings the open window forward. Set
+`HARNESS_HOME` to run a separate profile beside it.
 
 ## Command permissions
 
@@ -238,15 +268,17 @@ file or an agent's settings tool cannot override them.
 - **Deny** refuses the command without a prompt at every trust level.
 
 When a command includes several recognized actions, Deny wins, then Ask.
-**Ask me** asks before every other command and change. **Full** skips
-confirmations and keeps explicit denials. Worker restrictions still apply.
+**Ask me** asks before every other command and change, and before any tool
+Harness does not recognise. **Full** skips confirmations and keeps explicit
+denials. Harness's own files, such as its settings, still ask at every level. Worker restrictions still apply.
 
 An unchanged row follows the existing confirmation patterns. A mixed row
 means those patterns cover only some actions in that category. Additional
 custom patterns can still ask in Auto, even for an allowed category.
 
-Harness matches shell commands submitted by a provider and the commands
-behind named checks. It cannot see inside every script, alias or provider
+Harness reads each shell command the way the shell would, so quotes, full
+paths, `sh -c` and other spellings of the same command match the same rule.
+It covers commands submitted by a provider and those behind named checks. It cannot see inside every script, alias or provider
 tool. Providers can also request approval separately.
 
 ## Review a result

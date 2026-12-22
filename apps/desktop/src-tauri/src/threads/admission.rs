@@ -39,7 +39,10 @@ impl Threads {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .load(&deps.home.join("settings.json"));
         let valid = loaded.is_ok();
-        if let Ok(settings) = loaded {
+        if let Ok(settings) = loaded
+            && settings != deps.settings
+        {
+            harness_core::settings::keep(&deps.home, &settings);
             deps.settings = settings;
         }
         (deps, valid)

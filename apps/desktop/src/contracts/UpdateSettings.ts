@@ -12,4 +12,8 @@ endpoint: string | null,
 /**
  * Seconds the app is open before it checks for an update.
  */
-checkDelaySeconds: number, };
+checkDelaySeconds: number, 
+/**
+ * Hours between later checks while the app stays open. 0 checks once.
+ */
+checkEveryHours: number, };

@@ -75,6 +75,7 @@ fn candidate_failure_restart_switch_and_rollback_preserve_the_verified_launch() 
     v.change(&new, Unpin).unwrap();
     v.change(&new, Activate).unwrap();
     assert_eq!(v.snapshot(defs).0, defs);
+    assert!(v.kept(&new).contains(&old), "rollback needs its adapter");
     v.change(&new, Rollback).unwrap();
     v.save(home.path()).unwrap();
     let v = Versions::load(home.path(), defs, None).unwrap();

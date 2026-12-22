@@ -106,10 +106,11 @@ impl WorkerGate {
         if let Some(reason) = crate::run_gate::denied_category(&self.permissions, command) {
             return self.decide("command-permission", command, Some(reason));
         }
+        let commands = crate::run_gate::Commands::read(command);
         let refusal = self
             .refuse
             .iter()
-            .any(|pattern| pattern.is_match(command))
+            .any(|pattern| commands.any(|command| pattern.is_match(command)))
             .then(|| NEVER.to_owned());
         if refusal.is_none() {
             return GateDecision::Allow;

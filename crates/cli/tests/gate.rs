@@ -74,15 +74,12 @@ impl Scene {
         git(&project, &["add", "."]);
         git(&project, &["commit", "-q", "-m", "start"]);
 
-        let work = home.path().join("beta").join("skills").join("work");
+        let work = home.path().join("beta/skills/work");
         std::fs::create_dir_all(work.join("playbooks")).unwrap();
         std::fs::create_dir_all(work.join("tools")).unwrap();
         for tool in ["deslop", "no-comments"] {
-            std::fs::write(
-                work.join("tools").join(format!("{tool}.md")),
-                format!("# {tool}"),
-            )
-            .unwrap();
+            let path = work.join(format!("tools/{tool}.md"));
+            std::fs::write(path, format!("# {tool}")).unwrap();
         }
         for stage in ["feature", "bug-fix", "investigation", "pause-safely"] {
             std::fs::write(
@@ -108,6 +105,7 @@ impl Scene {
                 ..GateSettings::default()
             },
             trust,
+            home: Default::default(),
         })
         .unwrap();
         let hub = RunHub::new(gate, record, asker.clone());

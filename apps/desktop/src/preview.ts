@@ -58,7 +58,20 @@ export const previewApi: Api = {
     previewRows = previewRows.map(row => row.meta.id === id ? { ...row, status: done ? "done" : "idle" } : row);
   },
   pinThread: async () => undefined,
-  archiveThread: async () => undefined,
+  archiveThread: async (id) => { previewRows = previewRows.filter(row => row.meta.id !== id); },
+  restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
+  deleteThread: async () => undefined,
+  storage: async () => ({
+    folder: "C:\\Users\\you\\.harness", unusedAdapters: 84_000_000,
+    areas: [{ name: "threads", bytes: 41_200_000 }, { name: "media", bytes: 512_000_000 }, { name: "adapters", bytes: 301_000_000 }],
+    archived: SAMPLE_ROWS.slice(-2).map(({ meta }, index) => ({ id: meta.id, title: meta.title, project: meta.project,
+      createdAt: meta.createdAt, bytes: 1_240_000, folderMissing: index === 1 })),
+  }),
+  removeUnusedAdapters: async () => undefined,
+  appHealth: async () => ({
+    problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
+    diagnostics: "Harness preview",
+  }),
   stopThread: async () => undefined,
   pauseThread: async () => {
     sampleHolds.add(previewThread);
@@ -124,6 +137,7 @@ export const previewApi: Api = {
     allowedProviders: ["claude", "codex"],
     availableProviders: ["claude", "codex"],
     canOverride: true,
+    pendingServers: [],
     checks: { forms: "pnpm test forms" },
     guidance: { "AGENTS.md": "Run the forms checks before submitting changes.", ".agent-os/verify/verify.md": "Enter a postcode and tab to the country field." },
     routes: sampleRoles.map((role) => {

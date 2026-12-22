@@ -375,7 +375,7 @@ pub async fn send_message(
             if let Err(error) = controls.inbox.change(&id, |q| {
                 q.last_submitted_at = Some(harness_core::clock::now_utc());
             }) {
-                eprintln!("Could not save side question time: {error}");
+                harness_core::log::note(format!("Could not save side question time: {error}"));
             }
             if let Some(notify) = &threads.deps().notify {
                 notify(&id);

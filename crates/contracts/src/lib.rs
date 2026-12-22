@@ -529,6 +529,14 @@ pub struct UpdateSettings {
     #[serde(default = "default_check_delay_seconds")]
     #[ts(type = "number")]
     pub check_delay_seconds: u64,
+    /// Hours between later checks while the app stays open. 0 checks once.
+    #[serde(default = "default_check_every_hours")]
+    #[ts(type = "number")]
+    pub check_every_hours: u64,
+}
+
+fn default_check_every_hours() -> u64 {
+    6
 }
 
 fn default_check_delay_seconds() -> u64 {
@@ -546,6 +554,7 @@ impl Default for UpdateSettings {
         Self {
             endpoint: default_endpoint(),
             check_delay_seconds: default_check_delay_seconds(),
+            check_every_hours: default_check_every_hours(),
         }
     }
 }
@@ -590,54 +599,15 @@ pub struct Settings {
     /// Extra MCP servers handed to the main agent and to the roles each entry names.
     #[serde(default)]
     pub mcp_servers: Vec<ExtraMcpServer>,
+    /// MCP servers from project files that the user approved, exactly as approved.
+    #[serde(default)]
+    pub project_servers: Vec<ApprovedServers>,
 }
 
-/// Who gets an extra MCP server: the main agent or a worker role.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub enum McpTarget {
-    Main,
-    Reader,
-    Builder,
-    Verifier,
-    Reviewer,
-    Judge,
-}
-
-impl From<Role> for McpTarget {
-    fn from(role: Role) -> Self {
-        match role {
-            Role::Reader => Self::Reader,
-            Role::Builder => Self::Builder,
-            Role::Verifier => Self::Verifier,
-            Role::Reviewer => Self::Reviewer,
-            Role::Judge => Self::Judge,
-        }
-    }
-}
-
-/// One extra MCP server: `command` (stdio) or `url` (HTTP), never both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct ExtraMcpServer {
-    pub name: String,
-    /// The program to start, best as an absolute path; agents start it themselves.
-    #[serde(default)]
-    pub command: Option<String>,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: BTreeMap<String, String>,
-    #[serde(default)]
-    pub url: Option<String>,
-    #[serde(default)]
-    pub headers: BTreeMap<String, String>,
-    /// Who gets it. Empty means nobody, so an entry can be kept but switched off.
-    #[serde(default)]
-    pub to: Vec<McpTarget>,
-}
+mod storage;
+pub use storage::{AppHealth, ArchivedThread, StorageArea, StorageUse};
+mod servers;
+pub use servers::{ApprovedServers, ExtraMcpServer, McpTarget};
 
 /// A worker's kind of task, as the agent-os beta's `roles.md` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -807,6 +777,8 @@ pub struct ProjectContext {
     pub can_override: bool,
     pub checks: BTreeMap<String, String>,
     pub guidance: BTreeMap<String, String>,
+    /// MCP servers the project's file asks for, waiting for the user's approval.
+    pub pending_servers: Vec<ExtraMcpServer>,
 }
 
 /// One line of the thread view: the ledger with each tool call folded into one item and each

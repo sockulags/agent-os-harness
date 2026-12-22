@@ -20,7 +20,7 @@ it("keeps local account actions separate from model prompts before the first pro
   await screen.findByText("Account confirmed");
   expect(account.mock.calls).toEqual([[false], [true]]);
   expect(probe).not.toHaveBeenCalled();
-  fireEvent.click(button("Probe Gemini"));
+  fireEvent.click(button("Test Gemini"));
   expect(probe).toHaveBeenCalledWith("gemini");
 });
 

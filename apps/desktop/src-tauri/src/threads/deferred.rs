@@ -144,7 +144,9 @@ impl Threads {
             match self.dispatch_one(&id, revision).await {
                 Ok(false) => continue,
                 Ok(true) => {}
-                Err(error) => eprintln!("Message left for manual delivery: {error}"),
+                Err(error) => {
+                    harness_core::log::note(format!("Message left for manual delivery: {error}"))
+                }
             }
             self.deferred.remove(&id);
             if let Some(notify) = self.deps().notify {

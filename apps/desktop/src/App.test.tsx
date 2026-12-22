@@ -125,13 +125,13 @@ describe("providers (spec 65)", () => {
     const geminiProblems = within(gemini).getByRole("list", { name: "Problems for Gemini" });
     expect(within(geminiProblems).getAllByRole("listitem")).toHaveLength(1);
     expect(within(geminiProblems).getByText("Starts and initializes")).toBeTruthy();
-    expect(screen.getByText("Last probe 2026-12-07")).toBeTruthy();
+    expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little quota.")).toBeTruthy();
   });
 
-  it("says how to run a probe when there is none", async () => {
+  it("says how to test when there is none", async () => {
     render(<App api={api(null)} initial={providers} />);
 
-    expect(await screen.findByText(/No probe yet/)).toBeTruthy();
+    expect(await screen.findByText(/Not tested yet/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -182,24 +182,24 @@ describe("providers (spec 65)", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe Codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test Codex" }));
     expect(runProbe).toHaveBeenCalledWith("codex");
     const codex = screen.getByRole("region", { name: "Codex" });
-    expect(within(codex).getByRole("button", { name: "Probe Codex" }).textContent).toBe("Probing…");
+    expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
     // One probe at a time.
-    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
     progress("codex: starting the agent");
     expect(await within(codex).findByText("codex: starting the agent")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
     expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", false);
   });
 
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe Claude" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test Claude" }));
     const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("no probe in this test");
   });
@@ -207,7 +207,7 @@ describe("providers (spec 65)", () => {
   it("can still probe every provider at once", async () => {
     render(<App api={api(null)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test all" }));
     expect((await screen.findByRole("alert")).textContent).toBe("no probe in this test");
   });
 });

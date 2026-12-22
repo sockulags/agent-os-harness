@@ -15,7 +15,7 @@ import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { cn, providerName } from "@/lib/utils";
 
-type Loaded =
+export type Loaded =
   | { state: "loading" }
   | { state: "ready"; matrix: CapabilityMatrix | null }
   | { state: "error"; message: string };
@@ -83,9 +83,9 @@ function Provider({ report, choice, version, usage, probe, versionBusy, onProbe,
           <h3 className="font-heading text-base font-semibold">{name}</h3>
           <Status label={limited ? "Limited" : PROVIDER_LABEL[report.status]} tone={tone} />
           {plan && <span className="text-xs text-muted-foreground">{`${plan} plan`}</span>}
-          <Button variant="ghost" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} aria-label={`Probe ${name}`}>
+          <Button variant="ghost" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little quota" aria-label={`Test ${name}`}>
             <IconPlayerPlay data-icon="inline-start" />
-            {mine ? "Probing…" : "Probe"}
+            {mine ? "Testing…" : "Test connection"}
           </Button>
         </header>
         {report.provider === "gemini" && onGeminiAccount && (
@@ -154,7 +154,7 @@ function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe"
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" disabled={probe.running} onClick={() => onRunProbe(null)}>
           <IconPlayerPlay data-icon="inline-start" />
-          {all ? "Probing…" : "Probe all"}
+          {all ? "Testing…" : "Test all"}
         </Button>
         {onVersion && versions && versions.length > 0 && (
           <Button variant="outline" size="sm" disabled={probe.running} onClick={() => onVersion(null, "sync")}>
@@ -190,7 +190,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   if (loaded.state === "loading") return null;
   const orphans = onVersion ? versions.filter((v) => !matrix?.providers.some((p) => p.provider === v.provider)) : [];
   const loose = orphans.length > 0 && onVersion && (
-    <Panel className="gap-3" aria-label="Adapters without a probe">
+    <Panel className="gap-3" aria-label="Adapters not tested">
       {orphans.map((v) => (
         <div key={v.provider} className="flex flex-col gap-1">
           <strong className="text-sm">{providerName(v.provider)}</strong>
@@ -202,7 +202,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   if (loaded.state === "error") {
     return (
       <Frame {...actions}>
-        <p className="text-sm text-muted-foreground">Could not read the last probe: {loaded.message}</p>
+        <p className="text-sm text-muted-foreground">Could not read the last test: {loaded.message}</p>
         {loose}
       </Frame>
     );
@@ -211,7 +211,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     <Panel className="gap-3">
       <header className="flex items-center justify-between">
         <h3 className="font-heading text-base font-semibold">Gemini</h3>
-        <Button size="sm" variant="ghost" disabled={probe.running} onClick={() => onRunProbe("gemini")}>Probe Gemini</Button>
+        <Button size="sm" variant="ghost" disabled={probe.running} onClick={() => onRunProbe("gemini")}>Test Gemini</Button>
       </header>
       <GeminiAccount run={onGeminiAccount} disabled={probe.running} />
     </Panel>
@@ -221,14 +221,14 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
       <Frame {...actions}>
         {setup}
         <Panel>
-          <p className="text-sm text-muted-foreground">No probe yet. Probe all checks every provider once.</p>
+          <p className="text-sm text-muted-foreground">Not tested yet. Test all sends each provider a short prompt, which uses a little quota.</p>
         </Panel>
         {loose}
       </Frame>
     );
   }
   return (
-    <Frame {...actions} description={`Last probe ${matrix.date}`}>
+    <Frame {...actions} description={`Last tested ${matrix.date}. A test sends a short prompt and uses a little quota.`}>
       {setup}
       {matrix.providers.map((report) => (
         <Provider
