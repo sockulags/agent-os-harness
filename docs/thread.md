@@ -478,12 +478,6 @@ snapshot for a precise reference. Opening another target clears the current note
   during recording can require a new take. Entering Compare ends window
   sharing. Desktop capture does not forward mouse or keyboard events.
 
-## Optional CrabOS queue
+## Agent memory on Windows
 
-[CrabOS](https://github.com/sockulags/crabos) runs local development jobs. Harness works without it. To use the optional panel, set `HARNESS_CRAB_EXE` to an absolute path to a trusted installed `crab.exe` before starting Harness. Never use a binary inside an agent-writable checkout. To disable the panel, remove the variable and restart Harness.
-
-Open **Settings → System** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
-
-Check the label and short ID before selecting **Stop**, then **Confirm stop**. A stop request can discard a job's temporary database. It leaves the agent conversation open. Interrupted jobs require inspection in the CLI. The panel does not delete files.
-
-Choose the project's named checks explicitly to run them through CrabOS. See the [example project](https://github.com/sockulags/crabos/tree/main/examples/harness). The panel by itself does not redirect commands or change providers' permissions.
+**Settings → System** sums private bytes for each running agent and its live child processes. The total also includes the Harness executable. A worker has its own row, and a nested process counts only at its nearest tracked agent. Children that exit, or start between two samples, can make a total incomplete.

@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Child;
+use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::error::AcpError;
@@ -73,7 +73,6 @@ impl Shared {
 pub struct AgentConnection {
     shared: Arc<Shared>,
     child: tokio::sync::Mutex<Option<Child>>,
-    close_input: std::sync::Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     pid: Option<u32>,
     next_id: AtomicU64,
     in_flight: AtomicUsize,
@@ -82,9 +81,7 @@ pub struct AgentConnection {
 impl Drop for AgentConnection {
     fn drop(&mut self) {
         self.shared.fail_pending();
-        if let Some(close) = lock(&self.close_input).take() {
-            let _ = close.send(());
-        } else if let Some(pid) = self.child.get_mut().as_ref().and_then(Child::id) {
+        if let Some(pid) = self.child.get_mut().as_ref().and_then(Child::id) {
             crate::tree::kill(pid);
         }
     }
@@ -123,26 +120,7 @@ impl AgentConnection {
         events: mpsc::UnboundedSender<AgentEvent>,
         cwd: Option<&Path>,
     ) -> Result<Self, AcpError> {
-        Self::spawn_owned(definition, gate, events, cwd, None)
-    }
-
-    /// Attribute managed processes to their originating Harness ledger.
-    pub fn spawn_owned(
-        definition: &ProviderDefinition,
-        gate: Arc<dyn Gate>,
-        events: mpsc::UnboundedSender<AgentEvent>,
-        cwd: Option<&Path>,
-        thread: Option<&str>,
-    ) -> Result<Self, AcpError> {
-        let (mut command, managed) = crate::crab::adapter(
-            definition,
-            cwd.filter(|_| crate::is_antigravity(definition)),
-            thread,
-        )
-        .map_err(|source| AcpError::Spawn {
-            command: definition.command.clone(),
-            source,
-        })?;
+        let mut command = Command::new(&definition.command);
         if crate::is_antigravity(definition)
             && let Some(cwd) = cwd
         {
@@ -151,10 +129,12 @@ impl AgentConnection {
         crate::tree::own_group(&mut command);
         crate::tree::no_window_async(&mut command);
         let mut child = command
+            .args(&definition.args)
+            .envs(&definition.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(!managed)
+            .kill_on_drop(true)
             .spawn()
             .map_err(|source| AcpError::Spawn {
                 command: definition.command.clone(),
@@ -184,22 +164,13 @@ impl AgentConnection {
             outgoing,
         });
 
-        let (close, closed) = tokio::sync::oneshot::channel::<()>();
         tokio::spawn(async move {
-            let write = async move {
-                let mut stdin = stdin;
-                while let Some(mut line) = outgoing_rx.recv().await {
-                    line.push('\n');
-                    if stdin.write_all(line.as_bytes()).await.is_err()
-                        || stdin.flush().await.is_err()
-                    {
-                        break;
-                    }
+            let mut stdin = stdin;
+            while let Some(mut line) = outgoing_rx.recv().await {
+                line.push('\n');
+                if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
+                    break;
                 }
-            };
-            tokio::select! {
-                () = write => {}
-                _ = closed, if managed => {}
             }
         });
 
@@ -225,7 +196,6 @@ impl AgentConnection {
         });
 
         Ok(Self {
-            close_input: Mutex::new(managed.then_some(close)),
             pid: child.id(),
             shared,
             child: tokio::sync::Mutex::new(Some(child)),
@@ -373,16 +343,6 @@ impl AgentConnection {
     pub async fn stop(&self) {
         self.shared.fail_pending();
         if let Some(mut child) = self.child.lock().await.take() {
-            let close = lock(&self.close_input).take();
-            if let Some(close) = close {
-                let _ = close.send(());
-                if tokio::time::timeout(std::time::Duration::from_secs(8), child.wait())
-                    .await
-                    .is_ok()
-                {
-                    return;
-                }
-            }
             if let Some(pid) = child.id() {
                 let _ = tokio::task::spawn_blocking(move || crate::tree::kill(pid)).await;
             }

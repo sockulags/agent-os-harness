@@ -1,4 +1,4 @@
-//! Windows resources page only. The ACP PID can be crab.exe or a launcher.
+//! Windows resources page only. The ACP PID can be a launcher.
 use super::*;
 use std::collections::{HashSet, VecDeque};
 

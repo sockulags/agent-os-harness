@@ -224,12 +224,11 @@ impl ThreadSession {
             });
         }
         let (sender, mut events) = mpsc::unbounded_channel();
-        let agent = Arc::new(AgentConnection::spawn_owned(
+        let agent = Arc::new(AgentConnection::spawn_for(
             &self.provider,
             self.connection_gate(),
             sender,
             Some(&self.cwd),
-            Some(&self.id()),
         )?);
         let initialized = agent.initialize_with_tasks().await?;
         crate::antigravity::compatible(&self.provider, &initialized).map_err(SessionError::Gate)?;

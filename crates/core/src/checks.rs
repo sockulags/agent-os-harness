@@ -49,36 +49,16 @@ pub struct Checks {
 }
 
 /// The platform's shell, so a check is written as it would be typed.
-fn shell(
-    name: &str,
-    command: &str,
-    thread: Option<&str>,
-) -> std::io::Result<(tokio::process::Command, bool)> {
-    use harness_acp::crab;
+fn shell(command: &str) -> tokio::process::Command {
     let (program, flag) = if cfg!(windows) {
         ("cmd", "/C")
     } else {
         ("sh", "-c")
     };
-    let mode = crab::mode()?;
-    let managed = mode.checks();
-    let mut shell = if managed {
-        let mut wrapper = tokio::process::Command::new(crab::binary()?);
-        wrapper.args([
-            "exec",
-            "--watch-stdin",
-            "--label",
-            &crab::owned_label(mode, "check", name, thread),
-            "--",
-            program,
-        ]);
-        wrapper
-    } else {
-        tokio::process::Command::new(program)
-    };
+    let mut shell = tokio::process::Command::new(program);
     shell.args([flag, command]);
     harness_acp::no_window_async(&mut shell);
-    Ok((shell, managed))
+    shell
 }
 
 fn tail(path: &Path, lines: usize) -> String {
@@ -187,15 +167,14 @@ impl Checks {
                 );
             }
         };
-        self.run_with_gate(name, &folder, Some(hub), Some(thread))
-            .await
+        self.run_with_gate(name, &folder, Some(hub)).await
     }
 
     /// Spec 32: starts the named check, or keeps waiting for it when it runs already, and
     /// answers once it ends or the wait is up. The output goes to `evidence/checks/`.
     #[cfg(test)]
     pub(crate) async fn run(&self, name: &str, evidence: &Path) -> ToolOutcome {
-        self.run_with_gate(name, evidence, None, None).await
+        self.run_with_gate(name, evidence, None).await
     }
 
     async fn run_with_gate(
@@ -203,7 +182,6 @@ impl Checks {
         name: &str,
         evidence: &Path,
         hub: Option<&crate::run_gate::RunHub>,
-        thread: Option<&str>,
     ) -> ToolOutcome {
         let (settings, wait) = self.tuning();
         let Some(command) = settings.commands.get(name).cloned() else {
@@ -232,7 +210,7 @@ impl Checks {
                 {
                     return ToolOutcome::refused(reason);
                 }
-                match self.start(name, &command, evidence, thread) {
+                match self.start(name, &command, evidence) {
                     Ok(done) => done,
                     Err(reason) => return ToolOutcome::refused(reason),
                 }
@@ -284,7 +262,6 @@ impl Checks {
         name: &str,
         command: &str,
         evidence: &Path,
-        thread: Option<&str>,
     ) -> Result<watch::Receiver<bool>, String> {
         let folder = evidence.join("checks");
         std::fs::create_dir_all(&folder)
@@ -323,18 +300,14 @@ impl Checks {
         let err = out
             .try_clone()
             .map_err(|error| format!("could not share {}: {error}", path.display()))?;
-        let (mut process, managed) = shell(name, command, thread).map_err(|e| e.to_string())?;
+        let mut process = shell(command);
         harness_acp::own_group(&mut process);
         let child = process
             .current_dir(&self.project)
-            .stdin(if managed {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
+            .stdin(Stdio::null())
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(err))
-            .kill_on_drop(!managed)
+            .kill_on_drop(true)
             .spawn();
         let cancel = Arc::new(tokio::sync::Notify::new());
         let (sender, receiver) = watch::channel(false);
@@ -364,22 +337,16 @@ impl Checks {
                 return Ok(receiver);
             }
         };
-        // Child::wait closes stdin. Keep a separate lifetime pipe until
-        // cancellation so CrabOS can reap the complete process tree.
-        let lifetime = child.stdin.take();
         let inner = Arc::clone(&self.inner);
         tokio::spawn(async move {
             let code = tokio::select! {
                 biased;
                 status = child.wait() => status.ok().and_then(|status| status.code()),
                 () = cancel.notified() => {
-                    drop(lifetime);
-                    if !managed || tokio::time::timeout(Duration::from_secs(8), child.wait()).await.is_err() {
                     if let Some(pid) = child.id() {
                         let _ = tokio::task::spawn_blocking(move || harness_acp::kill_group(pid)).await;
                     }
                     let _ = child.kill().await;
-                    }
                     None
                 }
             };

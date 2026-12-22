@@ -73,7 +73,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
         {section === "system" && (
-          <ResourcesPage api={api}
+          <ResourcesPage
             resources={resources}
             error={error}
             onStop={(row) => {

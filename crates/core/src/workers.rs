@@ -753,14 +753,8 @@ impl Workers {
                 return Err(REPLACED_PLAN.into());
             }
             let agent = Arc::new(
-                AgentConnection::spawn_owned(
-                    &definition,
-                    Arc::new(gate),
-                    sender,
-                    Some(cwd),
-                    Some(&context.thread_id),
-                )
-                .map_err(|error| error.to_string())?,
+                AgentConnection::spawn_for(&definition, Arc::new(gate), sender, Some(cwd))
+                    .map_err(|error| error.to_string())?,
             );
             if let Some(entry) = self.table().get_mut(id) {
                 entry.process = Some(Arc::clone(&agent));
