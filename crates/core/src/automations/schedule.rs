@@ -1,0 +1,258 @@
+//! Times are compared as the local clock shows them. A run set in the hour that daylight saving
+//! skips starts when the clock has passed it, and the repeated hour starts nothing twice.
+
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
+use harness_contracts::{ScheduleDraft, ScheduleRun, ScheduledThread};
+
+const DATE: &str = "%Y-%m-%d";
+
+pub fn local_now() -> NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+
+fn time(schedule: &ScheduledThread) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(&schedule.time, "%H:%M").ok()
+}
+
+fn handled(schedule: &ScheduledThread) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(&schedule.handled, DATE).ok()
+}
+
+fn runs_on(schedule: &ScheduledThread, day: NaiveDate) -> bool {
+    schedule
+        .days
+        .contains(&(day.weekday().number_from_monday() as u8))
+}
+
+/// A new, changed or re-enabled schedule waits for its next time, never one already passed.
+fn start_from(schedule: &mut ScheduledThread, now: NaiveDateTime) {
+    let passed = time(schedule).is_some_and(|time| now.time() >= time);
+    let day = if passed {
+        now.date()
+    } else {
+        now.date() - Days::new(1)
+    };
+    skip_until(schedule, day);
+}
+
+/// Every run up to and including `day` counts as dealt with.
+pub fn skip_until(schedule: &mut ScheduledThread, day: NaiveDate) {
+    schedule.handled = day.format(DATE).to_string();
+}
+
+pub fn new_schedule(
+    id: String,
+    draft: ScheduleDraft,
+    now: NaiveDateTime,
+) -> Result<ScheduledThread, String> {
+    let mut schedule = ScheduledThread {
+        id,
+        enabled: true,
+        provider: String::new(),
+        project: None,
+        message: String::new(),
+        choice: Default::default(),
+        time: String::new(),
+        days: Vec::new(),
+        handled: String::new(),
+        last_run: None,
+        next_at: None,
+        waiting: None,
+    };
+    update(&mut schedule, draft, now)?;
+    Ok(schedule)
+}
+
+pub fn update(
+    schedule: &mut ScheduledThread,
+    draft: ScheduleDraft,
+    now: NaiveDateTime,
+) -> Result<(), String> {
+    let time = NaiveTime::parse_from_str(draft.time.trim(), "%H:%M")
+        .map_err(|_| "Choose a time.".to_owned())?;
+    let mut days = draft.days;
+    days.sort_unstable();
+    days.dedup();
+    if days.is_empty() || days.iter().any(|day| !(1..=7).contains(day)) {
+        return Err("Choose at least one day.".into());
+    }
+    let message = draft.message.trim();
+    if message.is_empty() {
+        return Err("Say what the thread should do.".into());
+    }
+    if draft.provider.trim().is_empty() {
+        return Err("Choose a provider.".into());
+    }
+    schedule.provider = draft.provider;
+    schedule.project = draft.project.filter(|path| !path.trim().is_empty());
+    schedule.message = message.to_owned();
+    schedule.choice = draft.choice;
+    schedule.time = time.format("%H:%M").to_string();
+    schedule.days = days;
+    start_from(schedule, now);
+    Ok(())
+}
+
+pub fn enable(schedule: &mut ScheduledThread, enabled: bool, now: NaiveDateTime) {
+    if enabled && !schedule.enabled {
+        start_from(schedule, now);
+    }
+    schedule.enabled = enabled;
+}
+
+/// Whether today's run should start. One missed earlier today still counts.
+pub fn due(schedule: &ScheduledThread, now: NaiveDateTime) -> bool {
+    schedule.enabled
+        && runs_on(schedule, now.date())
+        && time(schedule).is_some_and(|time| now.time() >= time)
+        && handled(schedule).is_some_and(|day| day < now.date())
+}
+
+pub fn due_now(schedules: &[ScheduledThread], now: NaiveDateTime) -> Vec<ScheduledThread> {
+    schedules
+        .iter()
+        .filter(|schedule| due(schedule, now))
+        .cloned()
+        .collect()
+}
+
+/// Gives up runs from earlier days, so a week away starts one thread and not seven. True when
+/// there was one, which the schedule then shows.
+pub fn missed(schedule: &mut ScheduledThread, now: NaiveDateTime, at: &str) -> bool {
+    let Some(handled) = handled(schedule).filter(|_| schedule.enabled) else {
+        return false;
+    };
+    let yesterday = now.date() - Days::new(1);
+    let Some(day) = yesterday
+        .iter_days()
+        .rev()
+        .take(7)
+        .take_while(|day| *day > handled)
+        .find(|day| runs_on(schedule, *day))
+    else {
+        return false;
+    };
+    skip_until(schedule, yesterday);
+    schedule.last_run = Some(ScheduleRun {
+        at: at.to_owned(),
+        thread: None,
+        problem: Some(format!(
+            "The run on {} did not start. Harness was closed, or had no room for it that day.",
+            day.format(DATE)
+        )),
+    });
+    true
+}
+
+/// The next run as local `YYYY-MM-DDTHH:MM`. A run that is due shows its own time.
+pub fn next_at(schedule: &ScheduledThread, now: NaiveDateTime) -> Option<String> {
+    let handled = handled(schedule).filter(|_| schedule.enabled)?;
+    let day = now
+        .date()
+        .iter_days()
+        .take(8)
+        .find(|day| *day > handled && runs_on(schedule, *day))?;
+    Some(format!("{}T{}", day.format(DATE), schedule.time))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> NaiveDateTime {
+        NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
+    }
+
+    fn draft(time: &str, days: &[u8]) -> ScheduleDraft {
+        ScheduleDraft {
+            id: None,
+            provider: "claude".into(),
+            project: None,
+            message: " Check the build ".into(),
+            choice: Default::default(),
+            time: time.into(),
+            days: days.to_vec(),
+        }
+    }
+
+    // 2026-12-22 is a Tuesday.
+    #[test]
+    fn runs_once_on_its_days_and_never_for_a_time_already_passed() {
+        let mut row =
+            new_schedule("a".into(), draft("08:00", &[2, 3]), at("2026-12-22 09:00")).unwrap();
+        assert_eq!(row.message, "Check the build");
+        assert!(!due(&row, at("2026-12-22 09:01")));
+        assert_eq!(
+            next_at(&row, at("2026-12-22 09:01")).unwrap(),
+            "2026-12-23T08:00"
+        );
+        assert!(!due(&row, at("2026-12-23 07:59")));
+        assert!(due(&row, at("2026-12-23 08:00")));
+        // The computer woke later the same day.
+        assert!(due(&row, at("2026-12-23 14:30")));
+        skip_until(&mut row, at("2026-12-23 14:30").date());
+        assert!(!due(&row, at("2026-12-23 14:31")));
+        assert!(!due(&row, at("2026-12-24 08:00")));
+        assert_eq!(
+            next_at(&row, at("2026-12-23 14:31")).unwrap(),
+            "2026-12-29T08:00"
+        );
+    }
+
+    #[test]
+    fn a_schedule_made_before_its_time_runs_the_same_day() {
+        let row = new_schedule("a".into(), draft("08:00", &[2]), at("2026-12-22 07:00")).unwrap();
+        assert!(due(&row, at("2026-12-22 08:00")));
+    }
+
+    #[test]
+    fn a_week_away_gives_one_note_and_no_backlog() {
+        let mut row = new_schedule(
+            "a".into(),
+            draft("08:00", &[1, 2, 3, 4, 5]),
+            at("2026-12-14 07:00"),
+        )
+        .unwrap();
+        let back = at("2026-12-22 07:30");
+        assert!(missed(&mut row, back, "now"));
+        assert!(
+            row.last_run
+                .as_ref()
+                .unwrap()
+                .problem
+                .as_ref()
+                .unwrap()
+                .contains("2026-12-21")
+        );
+        assert!(!missed(&mut row, back, "now"));
+        assert!(!due(&row, back));
+        assert!(due(&row, at("2026-12-22 08:00")));
+    }
+
+    #[test]
+    fn turning_it_on_again_does_not_start_or_report_what_it_slept_through() {
+        let mut row =
+            new_schedule("a".into(), draft("08:00", &[1, 2]), at("2026-12-14 07:00")).unwrap();
+        enable(&mut row, false, at("2026-12-14 07:01"));
+        assert!(!due(&row, at("2026-12-14 08:00")));
+        assert_eq!(next_at(&row, at("2026-12-14 08:00")), None);
+        enable(&mut row, true, at("2026-12-22 09:00"));
+        assert!(!due(&row, at("2026-12-22 09:00")));
+        assert!(!missed(&mut row, at("2026-12-22 09:00"), "now"));
+    }
+
+    #[test]
+    fn refuses_incomplete_drafts() {
+        let now = at("2026-12-22 09:00");
+        for bad in [
+            draft("25:00", &[1]),
+            draft("08:00", &[]),
+            draft("08:00", &[8]),
+        ] {
+            assert!(new_schedule("a".into(), bad, now).is_err());
+        }
+        let mut empty = draft("08:00", &[1]);
+        empty.message = "  ".into();
+        assert!(new_schedule("a".into(), empty, now).is_err());
+    }
+}

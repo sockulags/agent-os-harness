@@ -23,7 +23,7 @@ function api(overrides: Partial<Api> = {}): Api {
   };
 }
 
-const page = { kind: "resources" } as const;
+const page = { kind: "system" } as const;
 
 afterEach(cleanup);
 
@@ -69,9 +69,9 @@ describe("resources page", () => {
     render(<App api={calls} initial={page} />);
 
     await screen.findByLabelText("In total");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "General" }));
     const before = vi.mocked(calls.resources).mock.calls.length;
-    await screen.findByRole("heading", { name: "Settings" });
+    await screen.findByRole("heading", { name: "General" });
     expect(vi.mocked(calls.resources).mock.calls.length).toBe(before);
   });
 });

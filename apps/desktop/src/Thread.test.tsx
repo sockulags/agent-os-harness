@@ -129,7 +129,6 @@ describe("thread view", () => {
     expect(rows[0]?.textContent).toContain("Fix the form and add a test");
     expect(rows[0]?.textContent).toContain("builder · Codex");
     expect(rows[0]?.textContent).toContain("· done");
-    expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     expect(within(rows[0] as HTMLElement).getByRole("img", { name: "done" })).toBeTruthy();
     expect(rows[1]?.textContent).toContain("Review the fix");
     // Spec 72: a worker without a set model shows its provider as people read it.
@@ -138,6 +137,7 @@ describe("thread view", () => {
     expect(screen.queryByRole("region", { name: /Transcript of/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
+    expect(rows[0]?.textContent).toContain("gpt-5.5-codex");
     fireEvent.click(screen.getByRole("button", { name: "Show the change · 2 files" }));
     const transcript = screen.getByRole("region", { name: "Transcript of builder w1 on codex" });
     expect(within(transcript).getByText("pnpm test serialize")).toBeTruthy();
@@ -333,7 +333,6 @@ describe("thread view", () => {
     expect(within(panel).getByRole("link", { name: "View PR" }).getAttribute("href")).toBe(blocked.pullRequest);
     expect(within(panel).queryByRole("button", { name: "Start review" })).toBeNull();
     expect(calls.sendMessage).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Run again in a new thread" })).toBeNull();
   });
 
   it("opens a legacy review without replaying the old prompt", async () => {
@@ -573,17 +572,19 @@ describe("new thread", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     expect(selected.getAttribute("aria-expanded")).toBe("false");
 
-    // Spec 63: the providers sit side by side; one that is not installed is left out.
-    const group = screen.getByRole("radiogroup", { name: "Main agent" });
-    expect(within(group).queryByRole("radio", { name: "Gemini" })).toBeNull();
-    expect(within(group).getByRole("radio", { name: "Claude" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
+    // Spec 63: one menu picks provider and model; a provider that is not installed is left out.
+    const picker = screen.getByRole("button", { name: "Model" });
+    expect(picker.textContent).toBe("Claude · Opus 5.5");
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
+    expect(screen.queryByRole("group", { name: "Gemini" })).toBeNull();
+    expect(picker.textContent).toBe("Codex · gpt-5.5");
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
-      model: null,
+      model: "gpt-5.5",
       thoughtLevel: null,
       trust: "standard",
     });
@@ -596,28 +597,18 @@ describe("new thread", () => {
         : SAMPLE_CHOICES,
     });
     render(<App api={calls} />);
-    fireEvent.click(await screen.findByRole("radio", { name: "Codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Model" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
     fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
     fireEvent.click(await screen.findByRole("option", { name: /e-forms/ }));
     await screen.findByRole("button", { name: "Project: e-forms" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
-    expect(await screen.findByText(/Project policy excludes codex/)).toBeTruthy();
+    expect(await screen.findByText(/Codex cannot lead a thread yet: Project policy excludes codex/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(calls.startThread).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("radio", { name: "Claude" }));
+    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: "Opus 5.5" }));
     expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false);
-  });
-
-  it("says why an installed provider cannot lead a thread when it is picked", async () => {
-    const codex = { ...SAMPLE_CHOICES[1]!, available: false, reason: "the probe found no mode in which Harness sees its writes before they happen" };
-    const calls = api(SAMPLE_THREAD, { mainAgents: async () => [SAMPLE_CHOICES[0]!, codex, SAMPLE_CHOICES[2]!] });
-    render(<App api={calls} />);
-
-    const group = await screen.findByRole("radiogroup", { name: "Main agent" });
-    fireEvent.click(within(group).getByRole("radio", { name: "Codex" }));
-    expect(screen.getByText(/Codex cannot lead a thread yet: the probe found no mode/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hi" } });
-    expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("starts with the model and trust level picked, and Enter starts it", async () => {
@@ -626,12 +617,10 @@ describe("new thread", () => {
 
     expect((await screen.findByRole("button", { name: "Trust" })).textContent).toBe("Full");
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
-    expect((await screen.findByRole("menuitemradio", { name: "Provider default (Opus 5.5)" })).getAttribute("aria-checked")).toBe("true");
+    expect((await screen.findByRole("menuitemradio", { name: "Opus 5.5" })).getAttribute("aria-checked")).toBe("true");
     // Only the models kept on the Providers page are offered.
     expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
-    // Reasoning is the provider's, set on the Providers page, so there is no level to pick here.
-    expect(screen.queryByRole("menuitemradio", { name: "High" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Trust" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     const box = screen.getByLabelText("Message");
@@ -889,7 +878,7 @@ describe("spec 68: media in the thread", () => {
       graph: [{ task: { id: "build", text: "Save postal codes as text", dependsOn: [], status: null }, status: "failed", owner: "w1", waiting: [], retry: false }],
     });
     render(<App api={calls} initial={thread} />);
-    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    const graph = within(await screen.findByRole("region", { name: "Tasks" }));
     expect(graph.queryByRole("button", { name: "Retry build" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
     expect(screen.getByRole("button", { name: /Show the change/ })).toBeTruthy();
@@ -903,9 +892,9 @@ describe("spec 68: media in the thread", () => {
         { task: { id: "test", text: "Check saved addresses", dependsOn: ["build", "docs"], status: null }, status: "blocked", owner: null, waiting: ["build"], retry: false },
       ] });
     render(<App api={calls} initial={thread} />);
-    const graph = within(await screen.findByRole("region", { name: "Execution graph" }));
+    const graph = within(await screen.findByRole("region", { name: "Tasks" }));
     expect(graph.getByText(/Waiting for build/)).toBeTruthy();
-    expect(graph.getAllByRole("button")).toHaveLength(1);
+    expect(graph.getAllByRole("button", { name: /Retry/ })).toHaveLength(1);
     fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
     expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
   });
@@ -1051,11 +1040,10 @@ describe("spec 68: media in the thread", () => {
     expect(box.value).toBe("Why does the address form lose the postcode?");
   });
 
-  it("number shortcuts are local to the question, Escape defers without answering", async () => {
+  it("number shortcuts leave written text alone, Escape defers without answering", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Question for you" });
-    fireEvent.keyDown(document.body, { key: "2" });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "1" });
     fireEvent.keyDown(within(card).getByLabelText("Your answer"), { key: "1" });
     expect(calls.answerCard).not.toHaveBeenCalled();
@@ -1107,7 +1095,8 @@ describe("spec 68: media in the thread", () => {
     const box = await screen.findByLabelText("Message");
     fireEvent.paste(box, { clipboardData: { files: [], getData: () => "a\nb\nc\nd" } });
     expect(calls.saveAttachment).toHaveBeenCalledWith(expect.objectContaining({ name: "pasted.txt" }));
-    fireEvent.click(screen.getByRole("button", { name: "Run again in a new thread" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Run again in a new thread" }));
     expect(calls.rerunThread).toHaveBeenCalledWith(SAMPLE_META.id);
   });
 

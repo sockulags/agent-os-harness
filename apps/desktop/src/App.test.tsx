@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -122,16 +122,32 @@ describe("providers (spec 65)", () => {
 
     const gemini = screen.getByRole("region", { name: "Gemini" });
     expect(within(gemini).getByText("Not installed")).toBeTruthy();
-    const geminiProblems = within(gemini).getByRole("list", { name: "Problems for Gemini" });
-    expect(within(geminiProblems).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(geminiProblems).getByText("Starts and initializes")).toBeTruthy();
-    expect(screen.getByText("Last probe 2026-12-07")).toBeTruthy();
+    // Not having a provider is not a problem: one line, and how to install it on request.
+    expect(within(gemini).queryByRole("list")).toBeNull();
+    expect(within(gemini).queryByText(/was not found on PATH/)).toBeNull();
+    fireEvent.click(within(gemini).getByRole("button", { name: "How to install" }));
+    expect(within(gemini).getByText(/was not found on PATH/)).toBeTruthy();
+    expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little quota.")).toBeTruthy();
   });
 
-  it("says how to run a probe when there is none", async () => {
+  it("hides sign-in and a self-installed adapter for a missing provider, but not a managed adapter that failed", async () => {
+    const version = { provider: "gemini", active: null, target: "Installed", previous: null, pinned: false, canPin: false, state: "failed", problem: "Install the CLI" } as const;
+    const show = (target: string) => render(<App api={api(SAMPLE_MATRIX, {
+      providerVersions: async () => [{ ...version, target }], syncProviders: async () => SAMPLE_MATRIX,
+    })} initial={providers} />);
+    show("Installed");
+    const gemini = await screen.findByRole("region", { name: "Gemini" });
+    await waitFor(() => expect(within(gemini).queryByText("Install the CLI")).toBeNull());
+    expect(within(gemini).queryByRole("group")).toBeNull();
+    cleanup();
+    show("2.0.0");
+    expect(await screen.findByText("Install the CLI")).toBeTruthy();
+  });
+
+  it("says how to test when there is none", async () => {
     render(<App api={api(null)} initial={providers} />);
 
-    expect(await screen.findByText(/No probe yet/)).toBeTruthy();
+    expect(await screen.findByText(/Not tested yet/)).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -182,24 +198,24 @@ describe("providers (spec 65)", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe Codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test Codex" }));
     expect(runProbe).toHaveBeenCalledWith("codex");
     const codex = screen.getByRole("region", { name: "Codex" });
-    expect(within(codex).getByRole("button", { name: "Probe Codex" }).textContent).toBe("Probing…");
+    expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
     // One probe at a time.
-    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
     progress("codex: starting the agent");
     expect(await within(codex).findByText("codex: starting the agent")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
     expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Probe Claude" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", false);
   });
 
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe Claude" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test Claude" }));
     const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("no probe in this test");
   });
@@ -207,7 +223,7 @@ describe("providers (spec 65)", () => {
   it("can still probe every provider at once", async () => {
     render(<App api={api(null)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Probe all" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test all" }));
     expect((await screen.findByRole("alert")).textContent).toBe("no probe in this test");
   });
 });

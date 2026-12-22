@@ -262,6 +262,18 @@ impl Versions {
             .map_or_else(|| def.clone(), |a| at(def, &a.version))
     }
 
+    /// Every version a provider runs, waits for or can go back to.
+    pub fn kept(&self, def: &ProviderDefinition) -> Vec<ProviderDefinition> {
+        let known = self.0.get(&key(def)).into_iter().flat_map(|history| {
+            [&history.active, &history.previous, &history.candidate]
+                .into_iter()
+                .flatten()
+        });
+        std::iter::once(def.clone())
+            .chain(known.map(|checked| at(def, &checked.version)))
+            .collect()
+    }
+
     pub fn installation_targets(&self, defs: &[ProviderDefinition]) -> Vec<ProviderDefinition> {
         let mut install = Vec::new();
         for def in defs {

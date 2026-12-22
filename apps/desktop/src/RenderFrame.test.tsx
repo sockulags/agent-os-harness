@@ -28,15 +28,25 @@ function setup() {
 }
 
 describe("Spec 76c visual replies", () => {
-  it("exposes inline controls only to the matching frame and copies its HTML without injecting it", async () => {
-    const source = vi.fn(async () => "<b>Copy this snippet</b>");
-    const writeText = vi.fn(async () => undefined);
-    vi.stubGlobal("navigator", { clipboard: { writeText } });
+  it("exposes inline controls only to the matching frame and copies the page as a PNG", async () => {
+    const png = new Blob(["png"], { type: "image/png" });
+    const write = vi.fn(async (items: { types: Record<string, Promise<Blob>> }[]) => { await items[0]!.types["image/png"]; });
+    vi.stubGlobal("navigator", { clipboard: { write } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public types: Record<string, Promise<Blob>>) {} });
     try {
-      render(<RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src: () => "about:blank", source }}>
+      render(<RenderContext.Provider value={{ thread: "thread", maxHeight: 600, src: () => "about:blank" }}>
         <RenderFrame id="plot" title="Forecast" height={320} />
       </RenderContext.Provider>);
       const frame = screen.getByTitle("Forecast") as HTMLIFrameElement;
+      const reply = (data: unknown, source: Window = frame.contentWindow!) => fireEvent(window, new MessageEvent("message", { source, data }));
+      vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((data: { type?: string; id?: string }) => {
+        if (data?.type !== "snapshot") return;
+        queueMicrotask(() => {
+          reply({ type: "snapshot", id: "other", png: new Blob(["no"]) });
+          reply({ type: "snapshot", id: data.id, png: new Blob(["no"]) }, window);
+          reply({ type: "snapshot", id: data.id, png });
+        });
+      });
       const hover = (sender: Window) => fireEvent(window, new MessageEvent("message", { source: sender, data: { type: "hover", active: true } }));
       const visual = frame.closest("[data-kind=render]")!;
       hover(window);
@@ -45,12 +55,40 @@ describe("Spec 76c visual replies", () => {
       expect(visual.hasAttribute("data-frame-hover")).toBe(true);
       fireEvent.pointerMove(document.body);
       expect(visual.hasAttribute("data-frame-hover")).toBe(false);
-      fireEvent.click(screen.getByLabelText("Copy HTML"));
+      fireEvent.click(screen.getByLabelText("Copy image"));
       expect(await screen.findByLabelText("Copied")).toBeTruthy();
-      expect(source).toHaveBeenCalledWith("thread", "plot");
-      expect(writeText).toHaveBeenCalledWith("<b>Copy this snippet</b>");
-      expect(screen.queryByText("Copy this snippet")).toBeNull();
+      expect(await write.mock.calls[0]![0][0]!.types["image/png"]).toBe(png);
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("reports a page that cannot draw itself as a failed copy", async () => {
+    vi.stubGlobal("navigator", { clipboard: { write: async (items: { types: Record<string, Promise<Blob>> }[]) => { await items[0]!.types["image/png"]; } } });
+    vi.stubGlobal("ClipboardItem", class { constructor(public types: Record<string, Promise<Blob>>) {} });
+    try {
+      const { frame, message } = setup();
+      vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation((data: { type?: string; id?: string }) => {
+        if (data?.type === "snapshot") queueMicrotask(() => message({ type: "snapshot", id: data.id, error: "tainted" }));
+      });
+      fireEvent.click(screen.getByLabelText("Copy image"));
+      expect(await screen.findByLabelText("Copy failed")).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("zooms a page in its window through the page's own bridge", () => {
+    const { frame, message } = setup();
+    const post = vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByTitle("Open in a window"));
+    const toolbar = screen.getByRole("toolbar", { name: "Page view" });
+    expect(toolbar.closest("[role=dialog]")).toBeTruthy();
+    for (const [name, action] of [["Zoom in", "in"], ["Zoom out", "out"], ["Fit", "fit"], ["Reset zoom", "reset"]]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(post).toHaveBeenLastCalledWith({ type: "view", action }, "*");
+    }
+    fireEvent.keyDown(window, { key: "=", ctrlKey: true });
+    expect(post).toHaveBeenLastCalledWith({ type: "view", action: "in" }, "*");
+    message({ type: "zoom", zoom: 3 }, window);
+    message({ type: "zoom", zoom: 1.5 });
+    expect(screen.getByRole("button", { name: "Reset zoom" }).textContent).toBe("150%");
   });
 
   it("pins one visual at a time without remounting its document or nesting controls", () => {

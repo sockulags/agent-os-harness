@@ -11,7 +11,7 @@ it("does not start mapping on mount, remembers decline and allows later opt-in",
   fireEvent.click(await screen.findByText("Continue without a map"));
   expect(request.mock.calls).toEqual([["one", null], ["one", "Decline"]]);
   prompt.unmount();
-  render(<ProjectMap id="two" request={request}><MapControl menu /></ProjectMap>);
+  render(<ProjectMap id="two" request={request}><MapControl /></ProjectMap>);
   fireEvent.click(await screen.findByText("Enable project map"));
   expect(await screen.findByText("Project map enabled")).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith("two", "Enable");

@@ -6,13 +6,14 @@ import { Checkpoints } from "./Checkpoints";
 import type { Api } from "@/api";
 import type { ProjectMemory } from "@/contracts/ProjectMemory";
 import type { ProjectContext } from "@/contracts/ProjectContext";
+import type { ExtraMcpServer } from "@/contracts/ExtraMcpServer";
 import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -25,6 +26,7 @@ export function ProjectRouting({ id, api, children, project }: { project?: strin
   const value = useMemo(() => fetchContext ? {
     load: () => fetchContext(id),
     changed: () => setRevision((value) => value + 1),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new revision is a new source, so its readers load again
   } : null, [fetchContext, id, revision]);
   return <Routing.Provider value={value}>
     <ProjectMap id={id} request={project ? api?.projectMap : undefined}>{children}</ProjectMap>
@@ -100,7 +102,7 @@ function RouteDetails({
             </div>
             {data.canOverride && (
               <select
-                className="h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="app-select h-8 w-32 max-w-full rounded-lg border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label={`Provider for ${role}`}
                 value={overrideProvider ?? ""}
                 onChange={(event) => change(role, event.currentTarget.value || null)}
@@ -216,21 +218,60 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
   );
 }
 
-export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta }) {
+/** Servers a repository asks for start programs, so they wait until the user has read them. */
+export function PendingServers({ servers, saving, onApprove }: { servers: ExtraMcpServer[]; saving: boolean; onApprove?: () => void }) {
+  return (
+    <section aria-label="MCP servers to approve" className="col-span-full space-y-2 rounded-xl border border-amber-600/30 bg-amber-500/5 p-3 text-sm">
+      <h3 className="font-heading font-semibold">This project wants to add MCP servers</h3>
+      <p className="text-xs text-muted-foreground">They come from .harness/settings.json in the repository and stay off until you approve them. A command runs on this computer. Any later change asks again.</p>
+      <ul className="space-y-1.5">
+        {servers.map((server, index) => (
+          <li key={index} className="rounded-lg bg-muted/60 px-3 py-2 text-xs wrap-anywhere">
+            <span className="font-medium">{server.name}</span>{" "}
+            <code>{server.url ?? [server.command, ...server.args].join(" ")}</code>
+            <span className="block text-muted-foreground">
+              For {server.to.join(", ") || "nobody"}
+              {Object.entries({ ...server.env, ...server.headers }).map(([name, value]) => ` · ${name}=${value}`)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {onApprove && <Button size="sm" disabled={saving} onClick={onApprove}>Approve these servers</Button>}
+      <p className="text-xs text-muted-foreground">Applies the next time the thread opens.</p>
+    </section>
+  );
+}
+
+export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: ThreadMeta; origin?: string }) {
   const routing = useContext(Routing);
   const [open, setOpen] = useState(false);
   const mountDialog = useDialogMount(open);
   const [data, setData] = useState<ProjectContext | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const name = meta.project?.split(/[\\/]/).filter(Boolean).at(-1) || meta.project;
+  // A cloned project's servers stay off without a word unless the closed button says so.
+  const [waiting, setWaiting] = useState(false);
+  const { projectServersWait } = api;
+  useEffect(() => {
+    if (!meta.project || !projectServersWait) return;
+    let active = true;
+    projectServersWait(meta.id).then(
+      (wait) => { if (active) setWaiting(wait); },
+      () => undefined,
+    );
+    return () => { active = false; };
+  }, [projectServersWait, meta.id, meta.project]);
+  const project = origin ?? meta.project;
+  const name = project?.split(/[\\/]/).filter(Boolean).at(-1) || project;
   const title = name ? `Project · ${name}` : "Worker routing";
 
   async function load() {
     if (!api.projectContext) return;
     setError("");
     try {
-      setData(await api.projectContext(meta.id));
+      const next = await api.projectContext(meta.id);
+      setData(next);
+      setWaiting(next.pendingServers.length > 0);
     } catch (reason) {
       setError(String(reason));
     }
@@ -250,15 +291,30 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
     }
   }
 
+  async function approve() {
+    if (!api.approveProjectServers || !data) return;
+    setSaving(true);
+    try {
+      await api.approveProjectServers(meta.id, data.pendingServers);
+      await load();
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <Button
-        variant="ghost" size="xs" title={title} aria-label={title} aria-haspopup="dialog"
+        variant="ghost" size="xs" title={waiting ? `${title} · MCP servers wait for approval` : title}
+        aria-label={waiting ? `${title} · MCP servers wait for approval` : title} aria-haspopup="dialog"
         className="max-w-36 rounded-lg bg-foreground/5 text-muted-foreground"
         onClick={() => { setOpen(true); setData(null); void load(); }}
       >
         {name ? <IconFolder /> : <IconRoute />}
-        <span className="hidden truncate @min-[44rem]:inline">{name || "Routing"}</span>
+        <span className="hidden truncate @min-[72rem]:inline">{name || "Routing"}</span>
+        {waiting && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
       </Button>
       {mountDialog && <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={cn(
@@ -292,10 +348,13 @@ export function ProjectButton({ api, meta }: { api: ProjectApi; meta: ThreadMeta
             {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading project context…</p>}
             {data && (
               <div className={cn("grid gap-5", meta.project && "min-[56rem]:grid-cols-[1.1fr_1fr]")}>
+                {data.pendingServers.length > 0 && (
+                  <PendingServers servers={data.pendingServers} saving={saving} onApprove={api.approveProjectServers && approve} />
+                )}
                 <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
                 {meta.project && (
                   <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
-                    <MapControl menu />
+                    <MapControl />
                     <ProjectNotes data={data} />
                     {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
                     {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}

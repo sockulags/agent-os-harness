@@ -1,0 +1,131 @@
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { IconArrowRight } from "@tabler/icons-react";
+
+import { Button } from "@/components/ui/button";
+import type { ThreadItem } from "../contracts/ThreadItem";
+import type { ThreadView } from "../contracts/ThreadView";
+import { reveal } from "./ThreadNavigation";
+
+type Card = Extract<ThreadItem, { type: "card" }>;
+/** An open question: the row of the history it is under, or the worker that asks. */
+export type Waiting = { card: Card; index: number; worker?: string };
+
+function open(item: ThreadItem): Card[] {
+  if (item.type === "card") return item.answer === null ? [item] : [];
+  if (item.type === "turn") return item.items.flatMap(open);
+  if (item.type === "activity") return item.steps.flatMap(open);
+  return [];
+}
+
+export function waitingCards(view: Pick<ThreadView, "items" | "workers">): Waiting[] {
+  return [
+    ...view.items.flatMap((item, index) => open(item).map((card) => ({ card, index }))),
+    ...view.workers.flatMap((worker) => (worker.previousAttempt ? [] : worker.items.flatMap(open)
+      .map((card) => ({ card, index: -1, worker: worker.id })))),
+  ];
+}
+
+/** Only an ordinary question: a plan or a permission should be read, not answered in passing. */
+function choices({ card }: Waiting): string[] {
+  const permission = card.options.length === 2 && card.options[0] === "Allow" && card.options[1] === "Refuse";
+  return card.steps.length || permission ? [] : card.options;
+}
+
+const find = (id: string) => [...document.querySelectorAll<HTMLElement>("[data-card]")].find((card) => card.dataset.card === id);
+
+interface Props {
+  view: ThreadView;
+  /** The scrolling history. */
+  viewport: RefObject<HTMLElement | null>;
+  /** Draws the history back to this row, so a question far up exists to scroll to. */
+  reach(index: number): void;
+  /** Opens a worker's row in the work card. */
+  showWorker(worker: string): void;
+  onNavigate(): void;
+  onAnswer(card: string, answer: string): void;
+}
+
+/** What waits for an answer, kept in sight over the composer while the question itself is not. */
+export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAnswer }: Props) {
+  const waiting = useMemo(() => waitingCards(view), [view]);
+  const [next, setNext] = useState(0);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  const ids = waiting.map(({ card }) => card.id).join("\n");
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined" || !ids) return;
+    const observer = new IntersectionObserver((entries) => setSeen((old) => {
+      const now = new Set(old);
+      for (const { target, intersectionRatio, intersectionRect, rootBounds } of entries) {
+        const id = (target as HTMLElement).dataset.card ?? "";
+        // Its options should be in sight too. A card taller than the window counts when it fills half of it.
+        const fills = rootBounds !== null && intersectionRect.height >= rootBounds.height / 2;
+        if (intersectionRatio >= 0.7 || fills) now.add(id);
+        else now.delete(id);
+      }
+      return now;
+    }), { root: viewport.current, threshold: [0, 0.35, 0.7, 1] });
+    for (const id of ids.split("\n")) {
+      const card = find(id);
+      if (card && viewport.current?.contains(card)) observer.observe(card);
+    }
+    return () => {
+      observer.disconnect();
+      setSeen(new Set());
+    };
+  }, [ids, viewport]);
+
+  const show = (target: Waiting) => {
+    onNavigate();
+    if (target.worker) return showWorker(target.worker);
+    reach(target.index);
+    const card = find(target.card.id);
+    if (!card) return;
+    reveal(card);
+    card.focus({ preventScroll: true });
+  };
+
+  // Alt+1–9 works while writing; the bare digit only when nothing is being written.
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1] ?? (/^[1-9]$/.test(event.key) ? event.key : null);
+    if (!digit || event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (document.querySelector('[role="dialog"],dialog:modal')) return;
+    const writing = event.target instanceof Element && event.target.closest("input,textarea,select,[contenteditable=true]");
+    if (writing && !event.altKey) return;
+    const target = waiting.find((one) => !one.worker && choices(one).length > 0);
+    const choice = target && choices(target)[Number(digit) - 1];
+    if (!target || choice === undefined) return;
+    event.preventDefault();
+    // An answer to a question out of sight would be a guess, so the first press shows it.
+    const visible = typeof IntersectionObserver === "undefined" || seen.has(target.card.id);
+    if (visible && find(target.card.id)) onAnswer(target.card.id, choice);
+    else show(target);
+  });
+  // In place as soon as the question is drawn, so a quick key press is not lost.
+  useLayoutEffect(() => {
+    const listen = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+
+  const hidden = waiting.filter(({ card }) => !seen.has(card.id));
+  const target = hidden[next % Math.max(1, hidden.length)];
+  if (!target) return null;
+  return (
+    <div role="status" aria-label="Waiting for you" className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 py-1 pr-1 pl-3 text-sm">
+      <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">
+        {waiting.length} {waiting.length === 1 ? "decision" : "decisions"} waiting
+      </span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={target.card.question}>
+        {target.worker && `${target.worker}: `}{target.card.question}
+      </span>
+      <Button size="xs" variant="outline" className="shrink-0" onClick={() => {
+        show(target);
+        // Without this the same worker's question would come up again and again.
+        setNext((value) => (target.worker ? value + 1 : 0));
+      }}>
+        Show
+        <IconArrowRight data-icon="inline-end" />
+      </Button>
+    </div>
+  );
+}

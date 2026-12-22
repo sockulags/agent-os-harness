@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useState } from "react";
+
+import type { Api } from "./api";
+import { ErrorBoundary } from "./components/error-boundary";
+import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
+import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
+import { message } from "./lib/utils";
+import { AutomationsPage } from "./pages/AutomationsPage";
+import { MatrixPage } from "./pages/MatrixPage";
+import { PreferencesPage } from "./pages/PreferencesPage";
+import { ResourcesPage } from "./pages/ResourcesPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SkillsPage, type useSkills } from "./pages/SkillsPage";
+import { StoragePage } from "./pages/StoragePage";
+import type { useProviders } from "./useProviders";
+import { useResources } from "./useResources";
+
+interface Props {
+  api: Api;
+  section: SettingsSection | null;
+  providers: ReturnType<typeof useProviders>;
+  skills: ReturnType<typeof useSkills>;
+  version: string | null;
+  update: string | null;
+  setUpdate(version: string): void;
+  error: string | null;
+  setError(error: string | null): void;
+  onSection(section: SettingsSection): void;
+  onClose(): void;
+  /** An archived thread came back or went for good. */
+  onThreads(): void;
+  recentFolders: string[];
+  onOpenThread(id: string): void;
+}
+
+/** Everything behind the settings dialog. Each section loads when it opens. */
+export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
+  const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const { resources, sampleResources } = useResources(api, section === "system", setError);
+  const onSettings = section === "settings" || section === "permissions";
+  const loadSettings = useCallback(() => api.settingsPage().then(
+    (loaded) => setSettings(loaded),
+    (failure: unknown) => setError(message(failure)),
+  ), [api, setError]);
+  useEffect(() => {
+    if (onSettings) void loadSettings();
+  }, [onSettings, loadSettings]);
+
+  return (
+    <SettingsDialog section={section} onSection={onSection} onClose={onClose}>
+      <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
+        {section === "providers" && (
+          <MatrixPage
+            loaded={providers.matrix}
+            probe={providers.probe}
+            versions={providers.versions}
+            onGeminiAccount={api.geminiAccount} usage={api}
+            onVersion={providers.syncVersions}
+            onRunProbe={providers.runProbe}
+            choices={providers.choices}
+            onPicker={(key, value) => {
+              setError(null);
+              api.changeSetting(key, value, "Picked on the Providers page").then(
+                providers.refreshChoices,
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
+        {section === "automations" && api.automations && (
+          <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
+        )}
+        {section === "system" && (
+          <ResourcesPage api={api}
+            resources={resources}
+            error={error}
+            onStop={(row) => {
+              if (!row.thread) return;
+              setError(null);
+              api.stopProcess(row.thread, row.worker).then(
+                () => void sampleResources(),
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
+        {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "skills" && <SkillsPage library={skills} />}
+        {onSettings && (
+          <SettingsPage permissions={section === "permissions"}
+            preferences={<PreferencesPage load={api.preferences} save={api.savePreferences} />}
+            page={settings}
+            version={version}
+            update={update}
+            updateCheck={updateCheck}
+            updateError={updateError}
+            onCheck={() => {
+              setUpdateError(null);
+              setUpdateCheck("checking");
+              api.checkForUpdates().then((ready) => {
+                if (ready) setUpdate(ready);
+                setUpdateCheck(ready ? "idle" : "current");
+              }, (failure: unknown) => {
+                setUpdateCheck("idle");
+                setUpdateError(message(failure));
+              });
+            }}
+            onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setUpdateError(message(failure)))}
+            error={error}
+            onChange={(key, value, reason) => {
+              setError(null);
+              // The row that made the change shows why it was refused.
+              return api.changeSetting(key, value, reason).then(loadSettings);
+            }}
+            onUndo={(change) => {
+              setError(null);
+              api.undoSettingChange(change).then(
+                loadSettings,
+                (failure: unknown) => setError(message(failure)),
+              );
+            }}
+          />
+        )}
+      </ErrorBoundary>
+    </SettingsDialog>
+  );
+}

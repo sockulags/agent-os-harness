@@ -8,6 +8,7 @@ import type { SkillInfo } from "../contracts/SkillInfo";
 import type { SkillChange } from "../contracts/SkillChange";
 import type { ThreadView } from "../contracts/ThreadView";
 import type { Api } from "../api";
+import { SAVE, type SkillCommand } from "@/lib/skills";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -36,17 +37,16 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   useEffect(() => {
     if (visible || !view?.turnRunning) void refresh();
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not an element: the newest value is the one to pass
       ++request.current;
     };
   }, [refresh, visible, view?.turnRunning]);
-  const commands = useMemo(() => {
+  const commands = useMemo((): SkillCommand[] => {
     const active = items.filter((item) => item.enabled);
     return [
-      ...active.map(({ id, name, description }) => ({
-        name: active.some((s) => s.id !== id && s.name === name) ? id : name,
-        description,
-      })),
-      { name: "save-skill", description: "Name a skill for the main agent to create and activate" },
+      ...active.map(({ id, name, description }) => active.some((other) => other.id !== id && other.name === name)
+        ? { name: id, skill: name, description } : { name, description }),
+      { name: SAVE, description: "Name a skill for the main agent to create and activate" },
     ];
   }, [items]);
   return {

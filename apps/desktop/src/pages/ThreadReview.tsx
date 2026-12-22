@@ -1,5 +1,5 @@
 import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
-import { IconChevronRight, IconClipboardCheck, IconFiles, IconGitBranch, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
 import { memo, useMemo, useEffect, useRef, useState } from "react";
 
 import { CodeBlock, Markdown } from "@/components/markdown";
@@ -9,6 +9,7 @@ import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
 import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { asksForProof } from "@/lib/skills";
 import { cn } from "@/lib/utils";
 
 export type LoadArtifact = (id: string, run: string, path: string) => Promise<ArtifactPreview>;
@@ -18,10 +19,23 @@ const sections = ["Report", "Changes", "Verification", "Review", "Decisions"] as
 type Section = typeof sections[number];
 
 interface Snapshot {
+  id: string;
   key: string;
   includesDiff: boolean;
   data?: ThreadReview;
   error?: string;
+}
+
+/** The sections that have something in them, the most useful first. */
+function filled(data: ThreadReview): Section[] {
+  const has: Record<Section, boolean> = {
+    Report: Boolean(data.summary),
+    Verification: verificationRows(data).length > 0 || Boolean(data.verification),
+    Review: data.reviews.length > 0,
+    Decisions: data.decisions.length > 0,
+    Changes: data.files.length > 0 || Boolean(data.diff),
+  };
+  return (["Report", "Verification", "Review", "Decisions", "Changes"] as const).filter((name) => has[name]);
 }
 
 /** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
@@ -32,16 +46,22 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   const [dialog, setDialog] = useState<{ id: string; section: Section } | null>(null);
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
-  const section = dialog?.id === id ? dialog.section : null;
+  const asked = useMemo(() => asksForProof(view.items), [view.items]);
   const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.run.planRevision, view.run.acceptance, view.run.verified, view.run.blocked?.reason, view.run.interrupted, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
   const current = snapshot?.key === key ? snapshot : null;
+  const wanted = dialog?.id === id ? dialog.section : null;
+  // Without a report the dialog opens on the first thing there is.
+  const section = wanted === "Report" && current?.data ? filled(current.data)[0] ?? wanted : wanted;
+  // An older answer for the same thread counts until the new one is here, so the panel does not blink.
+  const known = snapshot?.id === id ? snapshot.data : undefined;
+  const hasRows = Boolean(known && reviewRows(known, asked).length);
   const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
   const visible = details || popover || section !== null;
   const needsLoad = visible && (!current || (includeDiff && !current.includesDiff));
   useEffect(() => {
     if (!load || !needsLoad) return;
     let active = true;
-    const request = { key, includesDiff: includeDiff };
+    const request = { id, key, includesDiff: includeDiff };
     load(id, includeDiff).then(
       (data) => { if (active) setSnapshot({ ...request, data }); },
       (error: unknown) => { if (active) setSnapshot({ ...request, error: String(error) }); },
@@ -53,6 +73,8 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     chip,
     setPopover,
     visible,
+    asked,
+    hasRows,
     id,
     artifact,
     section,
@@ -65,44 +87,50 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, current, needsLoad, visible]);
+  } : null, [load, id, artifact, section, current, needsLoad, visible, asked, hasRows]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
 
+interface Row { name: string; section: Section; Icon: typeof IconFiles; note: string; warn?: boolean }
+
+function reviewRows(data: ThreadReview, asked: boolean): Row[] {
+  const status = data.verification?.status;
+  const rows = verificationRows(data);
+  const confirmed = rows.filter((claim) => claim.verdict === "VERIFIED").length;
+  const failed = status === "failed" || status === "blocked" || rows.some((claim) => /^FAIL/i.test(claim.verdict));
+  const open = status ? status !== "current" : confirmed !== rows.length;
+  const links: Row[] = [];
+  if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
+  if (failed || (asked && (rows.length || status))) {
+    links.push({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
+      note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
+  }
+  return links;
+}
+
+/** The changes, and the evidence when the user asked for it or a check says no. The whole report is in the thread's menu. */
 export function ReviewLinks({ review }: { review: ReviewControls }) {
-  const { data } = review;
-  const status = data?.verification?.status;
-  const rows = data && verificationRows(data);
-  const verified = rows?.filter((claim) => claim.verdict === "VERIFIED").length;
-  const links = [
-    ["Changes", IconFiles, data && `${data.files.length} ${data.files.length === 1 ? "file" : "files"}`],
-    ["Verification", IconListCheck, status ? verificationLabel[status] : rows && (rows.length ? `${verified}/${rows.length} passed` : "No claims")],
-    ["Review", IconClipboardCheck, data?.reviews.length],
-    ["Decisions", IconGitBranch, data?.decisions.length],
-  ] as const;
+  const { data, asked } = review;
+  if (review.error) {
+    return (
+      <div className="mt-1 border-t pt-2">
+        <Button size="sm" variant="secondary" className="w-full rounded-lg text-xs text-destructive" onClick={() => review.show("Report")}>Review unavailable</Button>
+      </div>
+    );
+  }
+  const links = data ? reviewRows(data, asked) : [];
+  if (!links.length) return null;
   return (
-    <div className="mt-1 grid grid-cols-2 border-t pt-2">
-      <p className="col-span-full px-2.5 py-1 font-medium text-muted-foreground">Last snapshot</p>
-      {links.map(([name, Icon, count]) => (
-        <button key={name} type="button" className={cn(
-          "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-foreground/5",
-          (name === "Changes" || name === "Verification") && "col-span-full",
-        )} onClick={() => review.show(name)}>
+    <div className="mt-1 flex flex-col border-t pt-1">
+      {links.map(({ name, section, Icon, note, warn }) => (
+        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
-          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", name === "Verification" && (status ? status !== "current" : verified !== rows?.length) && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{count}</span>
-          {(name === "Changes" || name === "Verification") && <IconChevronRight className="size-3 text-muted-foreground" />}
+          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", warn && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{note}</span>
+          <IconChevronRight className="size-3 text-muted-foreground" />
         </button>
       ))}
-      <div className="col-span-full mt-1 flex items-center gap-1">
-        <Button size="sm" variant="secondary" className={cn("grow rounded-lg text-xs", review.error ? "text-destructive" : data?.warnings.length && "text-amber-800 dark:text-amber-300")} onClick={() => review.show("Report")}>
-          {review.error ? "Review unavailable" : data?.warnings.length ? "Open report with warnings" : "Open report"}
-        </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Refresh review" title="Refresh review" disabled={review.loading} onClick={review.refresh}>
-          <IconRefresh className={cn("size-3.5", review.loading && "motion-safe:animate-spin")} />
-        </Button>
-      </div>
     </div>
   );
 }
@@ -201,6 +229,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
 
 export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
   const { section, data, error, loading } = review;
+  const tabs = data ? sections.filter((name) => name === section || filled(data).includes(name)) : [];
   if (!useDialogMount(section !== null)) return null;
   return (
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
@@ -213,13 +242,13 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
           <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh className={cn(loading && "motion-safe:animate-spin")} /></Button>
           <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
-          {sections.map((name) => (
+        {tabs.length > 1 && <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
+          {tabs.map((name) => (
             <Button key={name} variant="ghost" size="sm" className="rounded-lg text-muted-foreground aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
               {name}
             </Button>
           ))}
-        </div>
+        </div>}
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
           {loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
             <div role="alert" className="rounded-xl bg-red-500/10 p-4">

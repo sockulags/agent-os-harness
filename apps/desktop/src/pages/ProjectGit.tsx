@@ -4,6 +4,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui
 import { Button } from "@/components/ui/button";
 import type { Api } from "../api";
 import type { ThreadRow } from "../contracts/ThreadRow";
+import { projectPath } from "@/lib/project";
 import type { ThreadView } from "../contracts/ThreadView";
 import { GitView } from "./GitView";
 import { appendDraft } from "./ThreadNavigation";
@@ -24,7 +25,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   const [error, setError] = useState("");
   const projects = new Map<string, ThreadRow[]>();
   for (const row of rows) {
-    const path = row.meta.project;
+    const path = projectPath(row);
     if (!path || row.meta.archived) continue;
     const entries = projects.get(path) ?? [];
     entries.push(row);

@@ -1,19 +1,9 @@
 import { useEffect, useState } from "react";
-import type { SettingsSection } from "../components/settings-dialog";
+import { settingsSection, type SettingsSection } from "../components/settings-dialog";
 import { read, write } from "./localDraft";
 
-function savedSection(restore: boolean) {
-  const section = restore ? read("harness.section") : "";
-  switch (section) {
-    case "permissions": case "skills": case "settings": case "preferences": case "resources": case "providers":
-      return section as SettingsSection;
-    default:
-      return null;
-  }
-}
-
 export function useWorkspace(restore: boolean, requested: SettingsSection | null) {
-  const [dialog, setDialog] = useState<SettingsSection | null>(() => requested ?? savedSection(restore));
+  const [dialog, setDialog] = useState<SettingsSection | null>(() => requested ?? (restore ? settingsSection(read("harness.section")) : null));
   const [compact, setCompact] = useState(() => window.innerWidth < 820);
   const [collapsed, setCollapsed] = useState(() => restore && read("harness.collapsed") === "1");
   const [drawer, setDrawer] = useState(false);

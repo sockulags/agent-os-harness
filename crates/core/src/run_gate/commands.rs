@@ -1,4 +1,5 @@
 //! Effective permissions for commands the provider presents to Harness.
+use super::shell::Commands;
 use super::*;
 use harness_contracts::{
     COMMAND_START, CommandAccess, CommandCategory, CommandPattern, CommandPermission as Policy,
@@ -49,7 +50,11 @@ static FORCE: LazyLock<Regex> =
     LazyLock::new(|| builtin(r"(?:--force\b|--mirror\b|\s-[a-z]*f[a-z]*\b|\s\+\S)"));
 
 impl Rule {
-    fn matches(&self, command: &str) -> bool {
+    fn matches(&self, commands: &Commands) -> bool {
+        commands.any(|command| self.matches_text(command))
+    }
+
+    fn matches_text(&self, command: &str) -> bool {
         use CommandCategory::*;
         match self.pattern.category {
             GitPush | ForcePush => self.regex.find_iter(command).any(|hit| {
@@ -108,11 +113,12 @@ pub(crate) fn command_access(settings: &GateSettings, locked: &[String]) -> Vec<
 
 // The worker's own restrictions always remain in force. A user denial can only tighten them.
 pub(crate) fn denied_category(settings: &GateSettings, command: &str) -> Option<String> {
+    let commands = Commands::read(command);
     RULES
         .iter()
         .find(|rule| {
             settings.permissions.get(&rule.pattern.category) == Some(&Policy::Deny)
-                && rule.matches(command)
+                && rule.matches(&commands)
         })
         .map(|rule| {
             format!(
@@ -127,6 +133,7 @@ impl RunGate {
     /// request or an additional user pattern can still require approval.
     pub fn confirmation_for(&self, command: &str) -> Option<String> {
         let settings = &self.config.settings;
+        let commands = Commands::read(command);
         for rule in RULES.iter() {
             let category = rule.pattern.category;
             let policy = settings
@@ -134,7 +141,7 @@ impl RunGate {
                 .get(&category)
                 .copied()
                 .unwrap_or_else(|| rule.inherited(settings));
-            if policy == Policy::Ask && rule.matches(command) {
+            if policy == Policy::Ask && rule.matches(&commands) {
                 return Some(category_key(category));
             }
         }
@@ -144,7 +151,7 @@ impl RunGate {
                 !RULES
                     .iter()
                     .any(|rule| rule.pattern.previous.as_deref() == Some(pattern.as_str()))
-                    && pattern.is_match(command)
+                    && commands.any(|command| pattern.is_match(command))
             })
             .map(|pattern| pattern.as_str().to_owned())
     }

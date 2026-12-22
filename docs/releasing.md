@@ -23,7 +23,8 @@ download whose signature does not match is refused and nothing is installed.
    { "updates": { "endpoint": "https://.../latest.json", "checkDelaySeconds": 600 } }
    ```
 
-   A build without a key never checks.
+   A build without a key never checks. An open app looks again every `checkEveryHours`, six by
+   default. `0` checks once per start.
 
 ## Each release
 
@@ -43,3 +44,17 @@ download whose signature does not match is refused and nothing is installed.
 too. It checks the release is Latest, its files are attached, `latest.json` announces this
 version and points at its installer, and the installer's signature matches the key and the
 version.
+
+## Dependencies
+
+The workflows name each action by commit and `rust-toolchain.toml` names the compiler. Dependabot
+proposes updates to actions, npm packages and crates. Raise Rust in `rust-toolchain.toml` and the
+workflows together. The policy test compares them. The Audit workflow checks the locked
+dependencies for known vulnerabilities every week and when a lockfile changes.
+
+## Retiring the old Agent OS stages
+
+New threads do not use the Agent OS stages and evidence reports. The gate keeps them so threads
+started by older versions still open and finish. They go in the first release after 31 March 2027:
+`run_gate/goal.rs`, `run_gate/reports.rs`, the stage tables in `run_gate.rs`, `agent_os.rs` and
+their settings. Before removing them, check that an old thread still opens for reading.

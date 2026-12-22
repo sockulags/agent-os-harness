@@ -56,6 +56,7 @@ export function CrabJobs({ load, cancel }: Props) {
 
   useEffect(() => {
     void update();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not an element: the newest value is the one to pass
     return () => { request.current++; };
   }, [update]);
 
@@ -91,7 +92,7 @@ export function CrabJobs({ load, cancel }: Props) {
       {threads.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 text-sm">
           Thread
-          <select className="max-w-full rounded border bg-background p-1 text-xs"
+          <select className="app-select max-w-full rounded border bg-background p-1 text-xs"
             value={active} onChange={event => { setConfirm(null); setFilter(event.target.value); }}>
             <option value="">All jobs</option>
             {threads.map(id => <option key={id} value={id}>{id}</option>)}

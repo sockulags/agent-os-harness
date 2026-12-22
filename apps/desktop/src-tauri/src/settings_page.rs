@@ -12,25 +12,25 @@ fn files() -> Result<SettingsFiles, String> {
 }
 
 /// Lucas's preferences in his own words; the main agent gets them on its next turn.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preferences() -> Result<String, String> {
     let home = paths::harness_home().ok_or("no home folder for Harness")?;
     Ok(harness_core::preferences::read(&home))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_preferences(text: String) -> Result<(), String> {
     let home = paths::harness_home().ok_or("no home folder for Harness")?;
     harness_core::preferences::write(&home, &text)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn settings_page() -> Result<SettingsPage, String> {
     files()?.page()
 }
 
 /// `value` is what Lucas typed: JSON, or plain text for a string.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn change_setting(
     app: tauri::AppHandle,
     key: String,
@@ -62,7 +62,7 @@ fn wake_queues(app: &tauri::AppHandle, key: &str) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_setting_change(app: tauri::AppHandle, change: u64) -> Result<(), String> {
     files()?
         .undo(change, None)

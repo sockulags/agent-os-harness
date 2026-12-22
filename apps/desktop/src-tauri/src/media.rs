@@ -232,7 +232,7 @@ pub fn protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
 
 /// Saves a file Lucas pasted, dropped or picked. The body is the file; the `name` header its
 /// name, URI-encoded.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_attachment(
     request: tauri::ipc::Request<'_>,
     threads: State<'_, std::sync::Arc<Threads>>,
@@ -300,7 +300,7 @@ fn launch(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
 }
 
 /// Opens a file the thread shows in the system's own app for it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_media(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
     let path = crate::viewer::access(window.app_handle(), window.label(), |files, _| {
         files.check(&path)
@@ -316,7 +316,7 @@ pub fn open_media(window: tauri::WebviewWindow, path: String) -> Result<(), Stri
 }
 
 /// Shows a file the thread shows in its folder, selected where the system can.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn reveal_media(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
     let path = crate::viewer::access(window.app_handle(), window.label(), |files, _| {
         files.check(&path)

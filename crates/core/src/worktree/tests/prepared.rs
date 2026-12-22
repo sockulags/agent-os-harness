@@ -157,6 +157,7 @@ fn validate_current_project_confirmation_rules_before_writing_a_copy() {
             .count(),
         0
     );
+    gate.confirm_patterns.clear();
     std::fs::write(&local, r#"{"gate":{"confirmPatterns":["ok"]}}"#).unwrap();
     let copy = launch(&gate).unwrap();
     assert_eq!(

@@ -1,10 +1,12 @@
 import defaults from "../../../../crates/core/src/render.css?raw";
 import bridge from "../../src-tauri/src/render-bridge.js?raw";
+import snapshot from "../../src-tauri/src/render-snapshot.js?raw";
+import view from "../../src-tauri/src/render-view.js?raw";
 import type { ThreadView } from "../contracts/ThreadView";
 import { SAMPLE_THREAD } from "./sample-thread";
 
 const bars = [["Before", 86], ["After", 32]] as const;
-const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><script>${bridge}</script>
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><script>${view}\n${snapshot}\n${bridge}</script>
 <style>${defaults}
 body{display:grid;gap:12px;padding:4px 0;font-size:15px;line-height:1.5}
 .row{display:grid;grid-template-columns:3.5em minmax(0,1fr) 3.5em;gap:1em;align-items:center}

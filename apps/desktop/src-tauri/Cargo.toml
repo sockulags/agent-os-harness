@@ -24,14 +24,15 @@ serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-snap-layout = "1.0.9"
 tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tokio = { version = "1", features = ["time", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-rfd = { version = "0.15", default-features = false }
+rfd = { version = "0.18", default-features = false }
 tauri-winrt-notification = "0.8"
-windows-version = "0.1"
+windows-version = "0.101"
 
 [dev-dependencies]
 tempfile = "3"

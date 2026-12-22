@@ -19,8 +19,12 @@ different model, check the reply before continuing.
 
 ## Use skills when they help
 
-Type `/` in a new or existing conversation. For example, try
-`/present Compare the two options in a diagram`. A provider can also choose a
+Type `/` anywhere in a message. For example, try
+`/present Compare the two options in a diagram` or `Compare them with /present`. The skill is
+marked in the text, in the draft and in the sent message. Point at it or click it to see what
+it does. If the first word
+is not a skill, the composer says so before you send. `/proof` checks the latest work and
+shows the evidence in the reply. A provider can also choose a
 relevant skill from its short description. Harness exposes `list_skills` and
 `read_skill` over MCP to the main agent and workers. A slash request names the
 skill by reference. The full instructions are loaded on demand.
@@ -83,12 +87,12 @@ Complete HTML pages keep their original colours unless they opt into the theme.
    run `agy login` in a terminal. On earlier versions start `agy` interactively.
    Existing enterprise or API credentials may work even when the local sign-in
    check is inconclusive.
-3. Choose **Probe Gemini**. This sends model prompts and uses quota. The probe
+3. Choose **Test Gemini**. This sends model prompts and uses quota. The test
    runs in a disposable folder. It calls `gate_status` and tests
    `read_skill` with a disposable skill. Choose a
    model from the list returned by your account.
 
-Run the new probe once after upgrading from 0.8.4. Repeat it after changing
+Run the new test once after upgrading from 0.8.4. Repeat it after changing
 Antigravity permissions. Chat requires Default mode and evidence that Harness can
 block an edit and a terminal command. The probe can separately check a provider’s
 read-only mode. Each attempt must reach Harness and leave
@@ -108,12 +112,64 @@ tray icon to return. Your usual sleep settings apply. Review interrupted work
 after quitting the app. If an earlier version saved a message with an overnight
 cutoff, edit and send it again when you want to proceed.
 
+## Start threads on a schedule
+
+Open **Settings → Automation** and choose **New schedule**. Say what the thread should do, then
+pick time, days, project, provider and trust. Each run is a new thread that follows the same
+permissions as one you start yourself, so with **Ask me** or **Auto** it can stop and wait for
+your answer.
+
+- Harness has to be open and the computer awake. With a schedule on, or a pull request watched,
+  closing the window on Windows keeps Harness in the tray. Right-click the tray icon to quit.
+- A run missed earlier the same day starts when Harness is back. Runs from earlier days are
+  skipped, and the schedule says so.
+- A run waits while the previous one still works or while all thread slots are busy.
+- **Run now** starts an extra run and leaves the plan as it is.
+
+## Let a pull request wake a thread
+
+Open **Git** in a project thread, unfold a pull request and choose **Watch for this thread**.
+Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
+message in three cases.
+
+- Checks failed. Harness waits until every check has finished and tells of each revision once.
+  After three failed revisions in a row it stops and notifies you, until the checks pass, someone
+  comments or you watch the pull request again.
+- Someone commented or reviewed. Only owners, members and collaborators count, so bots and
+  strangers never wake a thread. The agents comment with your GitHub account. Harness therefore
+  takes comments from your account during a turn, and ten seconds around it, as the agent's own.
+  Write those directly in the thread instead.
+- Every check has passed, and the thread left itself a task for that moment. Ask the agent for
+  example to merge when the checks are green. It starts the watch with its `watch_pull_request`
+  tool, and the task shows under the pull request and in **Automations**. The task is handed back
+  once, after two looks at the same revision, so checks that start late are counted. A pull request
+  needs at least one successful check. Skipped and neutral checks are allowed. Cancelled or unknown results prevent a green wake.
+
+A running, paused or archived thread is left alone. News waits until the thread is free. The watch
+ends when the pull request is merged or closed. The message gives no new permissions.
+
+## Background commands
+
+Claude can leave a command running and end its turn. The thread then stays **In progress** and its
+agent keeps running until the command is done. The agent answers the result by itself, and each
+step shows in the thread once it is done. **Stop** ends the commands too. Codex and Gemini do
+not report background commands, so their agents still stop after the idle time.
+
+If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
+from there. It does this once until you or another message reach the thread. If Harness itself was
+closed, the thread waits under **Problems** instead, with **Continue**.
+
 ## Working in a project
 
 Choose a project and describe the result. The project name opens its guidance, checks and role
 assignments. Choose an override there to change the next worker in this session. Running workers
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
+
+The start page has a button for each of your latest projects. The list beside them holds the rest.
+
+The project dialog also offers a local map of the project's features and tests. Nothing waits
+for your answer there.
 
 ## Limit a project's providers
 
@@ -129,19 +185,41 @@ the existing provider selection. An ordered list allows fallback only within tha
 unpinned work. Requiring a different provider for review can leave a one-provider project
 blocked. Change policy deliberately if that requirement does not suit the project.
 
+## What a project's settings can do
+
+A repository's `.harness/settings.json` can come from anyone, so it can only make the command
+gate stricter. It can add confirmation patterns and lower limits. Harness ignores a project's
+attempt to loosen the gate, raise the default trust or change updates.
+
+MCP servers named there stay off until you approve them. Open the project button in the thread to
+see each command, address and variable, then choose **Approve these servers**. Harness stores the
+approval in your own settings for that folder. A changed server asks again.
+
 To limit a capability probe to one model, set `probe.models.codex` to an exact model ID in
 the global settings file. Harness checks that the provider selected that ID before prompting
 and after session load. Probes run real turns and can consume provider usage.
 
 ## Stay oriented
 
-- Press Ctrl+B to toggle the thread list and Ctrl+F to search the current conversation.
+- Press Ctrl+/ for every keyboard shortcut. Alt+↑ and Alt+↓ move between threads, Ctrl+K
+  searches them, Ctrl+B toggles the list and Ctrl+F searches the current conversation.
+- Each row in the thread list names its project. A running thread also says how far its task
+  list has come, or what it is doing, and for how long.
+- When a question is out of sight, a bar over the composer says how many decisions wait.
+  **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
+  of an ordinary question, and so does the digit alone when you are not writing. The first
+  press shows a question that is out of sight. Plans and permissions always need a click.
+- On a plan, **Run it** and **Change** are at hand. **More choices** holds Reject plan,
+  Decide later and the assignments for new workers.
+- After a turn that changed files, ran checks or left steps undone, one line sums that up
+  with the next step. An answer that changed nothing has no such line.
 - Open the decision inbox in the sidebar when decisions are waiting. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
-- In a thread, choose Decide later to keep an unfinished reply while the thread stays open.
+- Choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
+- In the work card, a task and its workers share one row. Open the row for the workers.
 - Open a waiting worker to see its question. Expand a finished worker to check its model and report.
 - When a task has an ID, the work overview counts it once across retries. A failed
   attempt stays red until another worker takes over or the lead updates that task
@@ -151,7 +229,8 @@ and after session load. Probes run real turns and can consume provider usage.
   for completion. Open **Previous attempts** to inspect reports, files and transcripts.
 - Without task IDs, Harness tracks explicit retries. It treats workers that happen
   to share a title or a group as independent steps.
-- Search the sidebar for a thread, project, model or worker. While workers run,
+- Search the sidebar for a thread, project, model or worker. From three letters it also looks
+  through the messages of threads that are not archived. While workers run,
   **Compare active files** lists potential overlaps and links to the affected threads.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
   The webview also saves draft attachment references. Keep the underlying files available.
@@ -166,9 +245,9 @@ and after session load. Probes run real turns and can consume provider usage.
   Harness theme defaults. A complete page can opt in with `<meta name="harness-theme">`.
 - In a diagram, drag or scroll to move, Ctrl and scroll to zoom, and Fit shows all of it.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
-  same Git repository then gets its own copy under `~/.harness/thread-worktrees`. Archiving
-  the thread removes that copy when it has no uncommitted files and its commit is on a
-  branch. Project decisions and `.harness/settings.json` come from the original folder.
+  same Git repository then gets its own copy under `~/.harness/thread-worktrees`. The
+  copy of an archived thread goes the next time Harness starts, when it has no uncommitted
+  files and its commit is on a branch. Project decisions and `.harness/settings.json` come from the original folder.
 - Pause before editing files yourself. When resuming, describe what changed. The agent gets
   pending instructions with the request to recheck the project.
 - Undo is limited to the last accepted builder patch on existing files in the open session.
@@ -199,6 +278,10 @@ waits in its original thread. A clock marks the queue. Harness sends it when
 the checkout and a slot are free. Use **Edit** or **Remove** to take it back.
 After restarting Harness, review waiting messages before sending them.
 
+An agent can go on after it has answered, for example when a command it left
+running finishes. Its steps and its new answer appear in the thread as they
+happen, before anything you write next.
+
 ## Finding recent threads
 
 Within each sidebar section, pinned threads come first. The rest follow your
@@ -218,7 +301,50 @@ messages or the thread creation time if no message was recorded.
   **Earlier**. Pinned threads and the current conversation stay visible.
 - **Done** is yours to choose. Open the thread menu and select **Mark as done**.
   Select **Reopen** or send a new message to continue. **Archive** removes the
-  thread from the sidebar and can release a clean, saved worktree.
+  thread from the sidebar. Choose **Undo** in the notice to bring it back.
+
+## Changes, evidence and background work
+
+**Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
+you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
+blocked. The button is there only when one of them has something to show. The three dots in the
+thread's header run the thread again, and open the report when the thread has recorded one.
+
+Between turns, the line under the last reply names what still runs. A command the agent left running,
+such as a dev server, is shown by its own name and is not counted as an agent.
+
+## Archived threads and disk use
+
+**Settings → System** shows running agents, then storage. Storage starts with how
+much disk space can be freed. **Free up space** removes what
+can be made again: the working copies of archived threads when Git has everything in them, ignored
+`target` and `node_modules` folders in archived copies that have changes, and provider versions that
+no provider runs or can go back to. Conversations and unsaved work stay. Provider versions wait until
+no thread is running.
+
+**Working copies** lists each parallel copy with its size. Open the thread of a copy in use. For a copy
+with changes, **Show changes** lists its uncommitted files and the commits that are on no branch.
+Removing such a copy, or one that Git cannot read, asks first. An archived thread whose copy is gone
+can still be read.
+
+Harness gives a copy a name that ends in `.removing` before it deletes it. If the delete is
+interrupted, the next start finishes it. Reasons why a copy could not be removed then are in the log.
+
+Restore an archived thread, or delete it for good. Deleting removes the conversation, its rendered
+results and its working copies. A thread without a project also loses the folder it worked in. Your
+project files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
+
+## When something goes wrong
+
+A failed start shows a notice at the top of the window. **Copy diagnostics** copies the version,
+the problems and the end of the log. The path to your home folder is replaced by `~`, but read the
+text before you paste it in public. **Open logs** opens `~/.harness/logs`.
+
+If `settings.json` cannot be read, Harness uses the last settings that loaded, and the notice says
+so. Without any, it starts with defaults and asks before every change.
+
+Only one window of Harness runs per account. Starting it again brings the open window forward. Set
+`HARNESS_HOME` to run a separate profile beside it.
 
 ## Command permissions
 
@@ -238,15 +364,17 @@ file or an agent's settings tool cannot override them.
 - **Deny** refuses the command without a prompt at every trust level.
 
 When a command includes several recognized actions, Deny wins, then Ask.
-**Ask me** asks before every other command and change. **Full** skips
-confirmations and keeps explicit denials. Worker restrictions still apply.
+**Ask me** asks before every other command and change, and before any tool
+Harness does not recognise. **Full** skips confirmations and keeps explicit
+denials. Harness's own files, such as its settings, still ask at every level. Worker restrictions still apply.
 
 An unchanged row follows the existing confirmation patterns. A mixed row
 means those patterns cover only some actions in that category. Additional
 custom patterns can still ask in Auto, even for an allowed category.
 
-Harness matches shell commands submitted by a provider and the commands
-behind named checks. It cannot see inside every script, alias or provider
+Harness reads each shell command the way the shell would, so quotes, full
+paths, `sh -c` and other spellings of the same command match the same rule.
+It covers commands submitted by a provider and those behind named checks. It cannot see inside every script, alias or provider
 tool. Providers can also request approval separately.
 
 ## Review a result
@@ -256,9 +384,31 @@ Review for reviewer reports and Decisions for recorded choices. Ask for checks
 or an independent review when useful. Historical evidence and decisions may
 appear in older threads. There is no mandatory review cycle in a new conversation.
 
+## Look and notifications
+
+**Settings → General** starts with theme, text size, density and notifications, then your
+preferences for how work is split. The first
+three apply at once and stay on this computer. On Windows you can answer an ordinary question
+from its notification. A permission or a plan opens in the thread, where you see all of it. The rest of the settings file and its history
+are under **Advanced**.
+
+## Watch a provider's limit
+
+Harness reads the chosen provider's own account limits, at most every 15 minutes while a
+composer is open. From 70 % used, a line over the composer says how much is left and when the
+limit starts over. From 90 % it warns and offers another provider that has room. The warning
+never stops a message. Providers that report no usage show nothing.
+
+With a message written, the warning also offers to send it a minute after the limit starts over,
+for example **Send 18:35**. If several limits are nearly used, it waits for the last of them. The
+message stays in the thread, where you can choose **Send now**, **Edit** or remove it. This works
+in an idle thread and for a new one. More messages you send there line up behind it. Harness has
+to be open and the computer awake. If you quit Harness first, the message is kept but you send
+it yourself. An update also waits until the message has gone.
+
 ## Change parallel limits while working
 
-In Settings, edit **Threads → Max parallel** (default 3) for active threads or
+In **Settings → General → Advanced**, edit **Threads → Max parallel** (default 3) for active threads or
 **Workers → Max parallel** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
 current work finish. A project's worker limit or an occupied checkout can still
@@ -272,8 +422,8 @@ After a forced exit, review interrupted work and waiting messages before sending
 
 Open **Preview** at the top of a thread. Choose an HTML attachment or inline page,
 or enter a local HTTP(S) server on localhost or 127.0.0.1. The server must permit
-sandboxed framing. Pick a viewport, use **Fit** to toggle scaling or expand the
-panel. Interact runs the page. Inspect blocks input and lets you click a control
+sandboxed framing. **Other pages** brings the list back. Pick a viewport or expand the
+panel. The **⋯** button holds **Snapshot**, **Record**, **Fit** and a size of your own. Interact runs the page. Inspect blocks input and lets you click a control
 or drag a rectangle. Edit the numbered notes and send them together.
 
 HTML results include a small inspection script. A local development page can
@@ -299,7 +449,7 @@ snapshot for a precise reference. Opening another target clears the current note
 
 ## Compare versions and share interactions
 
-* **Window** opens the system picker. Choose one application window. Use the
+* **A window on this computer** opens the system picker. Choose one application window. Use the
   original app to interact. **Inspect** freezes its visible pixels for region
   comments. Harness follows size changes in the live view. A frozen image
   keeps its capture size. **Stop sharing** ends access and leaves the frozen
@@ -332,7 +482,7 @@ snapshot for a precise reference. Opening another target clears the current note
 
 [CrabOS](https://github.com/sockulags/crabos) runs local development jobs. Harness works without it. To use the optional panel, set `HARNESS_CRAB_EXE` to an absolute path to a trusted installed `crab.exe` before starting Harness. Never use a binary inside an agent-writable checkout. To disable the panel, remove the variable and restart Harness.
 
-Open **Resources** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
+Open **Settings → System** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
 
 Check the label and short ID before selecting **Stop**, then **Confirm stop**. A stop request can discard a job's temporary database. It leaves the agent conversation open. Interrupted jobs require inspection in the CLI. The panel does not delete files.
 

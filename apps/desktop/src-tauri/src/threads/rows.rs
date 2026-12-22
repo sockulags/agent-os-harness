@@ -3,6 +3,8 @@ use harness_contracts::ThreadStatus;
 use harness_core::ledger::ThreadStore;
 use std::collections::{HashMap, VecDeque};
 
+pub mod search;
+
 impl RowKey {
     pub(super) fn read(
         threads: &Threads,

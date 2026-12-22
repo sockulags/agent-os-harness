@@ -1,20 +1,21 @@
 import type { Api } from "../api";
 import type { SkillInfo } from "../contracts/SkillInfo";
 import present from "../../../../crates/core/src/skills/present/SKILL.md?raw";
+import proof from "../../../../crates/core/src/skills/proof/SKILL.md?raw";
 
-const rows: SkillInfo[] = [
+const builtin = { present, proof };
+const rows: SkillInfo[] = Object.entries(builtin).map(([name, text]) => (
   {
-    id: "global:present",
-    name: "present",
+    id: "global:" + name,
+    name,
     source: "Built-in",
-    description: present.split("description: ")[1]!.split("\n")[0]!,
+    description: text.split("description: ")[1]!.split("\n")[0]!,
     versions: 1,
     enabled: true,
     draft: false,
     github: null,
-  },
-];
-const history = new Map<string, string[]>([["global:present", [present]]]);
+  }));
+const history = new Map<string, string[]>(Object.entries(builtin).map(([name, text]) => ["global:" + name, [text]]));
 export const previewSkills: Pick<Api, "skills" | "readSkill" | "changeSkill"> = {
   skills: async () => rows.map((r) => ({ ...r })),
   readSkill: async (_p, _a, id, v) => history.get(id)?.[(v ?? history.get(id)?.length ?? 1) - 1] ?? "",

@@ -63,6 +63,7 @@ impl ThreadSession {
             meta.session_id = None;
             meta.model = model;
             meta.confirmed_model_name = None;
+            meta.level_fallback = None;
             meta.thought_level = None;
         })?;
         let intro = format!("You take over this thread as its main agent from {from}.");
@@ -186,7 +187,7 @@ impl ThreadSession {
             "The previous provider session was busy. Continue from the recorded thread. Check the current files, workers and evidence first. Do not repeat external actions or assume earlier requests are still pending.");
         lock(&self.thread).forget_session()?;
         self.recovery = Some(context);
-        self.context_sent = None;
+        self.stream.context_sent = None;
         self.record(ThreadEvent::Compacted {
             provider: self.provider.id.clone(),
             auto: true,
@@ -230,7 +231,7 @@ impl ThreadSession {
             Some(&self.cwd),
             Some(&self.id()),
         )?);
-        let initialized = agent.initialize().await?;
+        let initialized = agent.initialize_with_tasks().await?;
         crate::antigravity::compatible(&self.provider, &initialized).map_err(SessionError::Gate)?;
         self.images = initialized.agent_capabilities.prompt_capabilities.image;
         self.steers.store(
@@ -392,7 +393,7 @@ pub(super) fn guard_quota(
         hub.hold_with_reserve(percent);
         checks.cancel();
         if let Err(error) = lock(&thread).save_run_state(&hub.state()) {
-            eprintln!("Could not save quota pause: {error}");
+            crate::log::note(format!("Could not save quota pause: {error}"));
         }
     });
 }

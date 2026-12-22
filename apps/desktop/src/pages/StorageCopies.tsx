@@ -1,0 +1,99 @@
+import { useState } from "react";
+
+import type { Api } from "@/api";
+import { ErrorText, Panel } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import type { CopyChanges } from "@/contracts/CopyChanges";
+import type { CopyState } from "@/contracts/CopyState";
+import type { ThreadCopy } from "@/contracts/ThreadCopy";
+import { size } from "@/lib/bytes";
+import { message } from "@/lib/utils";
+
+const STATES: Record<CopyState, string> = {
+  inUse: "In use",
+  removable: "Archived, and Git has everything in it",
+  changed: "Has changes that exist only here",
+  unowned: "No thread here uses it, and Git has everything in it",
+  unknown: "Git cannot tell whether it holds unsaved work",
+  leftover: "Removal did not finish",
+};
+/** These hold, or may hold, something another thread or the user still needs. */
+const ASKS: CopyState[] = ["changed", "unowned", "unknown"];
+
+interface Props {
+  api: Pick<Api, "copyChanges">;
+  copies: ThreadCopy[];
+  busy: boolean;
+  onRemove(path: string): void;
+  onOpenThread(id: string): void;
+}
+
+/** The parallel threads' working copies, each with what can be done about it. */
+export function StorageCopies({ copies, ...rest }: Props) {
+  if (copies.length === 0) return null;
+  return (
+    <Panel className="@container gap-2">
+      <h3 className="font-heading text-base font-semibold">Working copies</h3>
+      <p className="text-xs text-muted-foreground">A thread that runs beside another in the same repository gets its own copy of the project, with its own build files.</p>
+      <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Working copies">
+        {copies.map((copy) => <CopyRow key={copy.path} copy={copy} {...rest} />)}
+      </ul>
+    </Panel>
+  );
+}
+
+function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copies"> & { copy: ThreadCopy }) {
+  const [confirming, setConfirming] = useState(false);
+  const [changes, setChanges] = useState<CopyChanges | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const folder = copy.path.split(/[\\/]/).at(-1) ?? copy.path;
+  const name = copy.title ?? folder;
+  const { thread } = copy;
+  const showChanges = () => {
+    setError(null);
+    if (changes) return setChanges(null);
+    api.copyChanges?.(copy.path).then(setChanges, (failure: unknown) => setError(message(failure)));
+  };
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="truncate font-medium" title={copy.path}>{name}</p>
+        <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}</p>
+      </div>
+      {copy.state === "inUse" && thread && (
+        <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
+      )}
+      {copy.state === "changed" && (
+        <Button variant="outline" size="xs" aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
+      )}
+      {copy.state !== "inUse" && (confirming ? (
+        <>
+          <Button variant="destructive" size="xs" disabled={busy} aria-label={`Remove the copy of ${name} permanently`} onClick={() => onRemove(copy.path)}>Remove permanently</Button>
+          <Button variant="ghost" size="xs" onClick={() => setConfirming(false)}>Cancel</Button>
+        </>
+      ) : (
+        <Button variant="ghost" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
+          onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>Remove</Button>
+      ))}
+      {error && <div className="basis-full"><ErrorText>{error}</ErrorText></div>}
+      {changes && (
+        <div className="flex max-h-48 basis-full flex-col gap-2 overflow-y-auto text-xs text-muted-foreground" role="region" tabIndex={0} aria-label={`Changes in ${name}`}>
+          <Lines title="Uncommitted files" lines={changes.files} />
+          <Lines title="Commits on no branch" lines={changes.commits} />
+          <Lines title="Also" lines={changes.notes} />
+          <p className="wrap-anywhere">{copy.path}</p>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Lines({ title, lines }: { title: string; lines: string[] }) {
+  if (lines.length === 0) return null;
+  return (
+    <div>
+      <p className="font-medium">{title}</p>
+      <pre className="font-mono whitespace-pre-wrap wrap-anywhere">{lines.join("\n")}</pre>
+    </div>
+  );
+}

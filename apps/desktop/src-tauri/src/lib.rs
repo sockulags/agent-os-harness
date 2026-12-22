@@ -1,8 +1,10 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod automations;
 #[cfg(windows)]
 mod background;
+mod health;
 mod media;
 mod project;
 mod project_git;
@@ -68,7 +70,7 @@ async fn choose_project(
 }
 
 /// The new-thread folder picker: the folders in `path`, or the places to start from.
-#[tauri::command]
+#[tauri::command(async)]
 fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
     let home = std::env::home_dir();
     harness_core::folders::list(path.as_deref().map(Path::new), home.as_deref())
@@ -111,7 +113,7 @@ fn web_link(url: &str) -> Result<tauri::Url, String> {
     Ok(parsed)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_web_link(url: String) -> Result<(), String> {
     let link = web_link(&url)?;
     let program = if cfg!(windows) {
@@ -147,7 +149,7 @@ pub(crate) fn open_folder(folder: &Path) -> Result<(), String> {
         .map_err(|error| format!("could not open {}: {error}", folder.display()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn theme_override() -> Result<Option<serde_json::Value>, String> {
     paths::theme_override().map_or(Ok(None), |path| read_json(&path))
 }
@@ -230,19 +232,41 @@ fn mode(args: &[String]) -> Mode {
     }
 }
 
+/// A second start brings the open window forward; two apps would each count their own limits.
+/// The headless modes run beside an open app, and another `HARNESS_HOME` is another profile.
+fn single_instance(mode: &Mode) -> tauri::Builder<tauri::Wry> {
+    let builder = tauri::Builder::default();
+    if *mode != Mode::Window || std::env::var_os("HARNESS_HOME").is_some() {
+        return builder;
+    }
+    builder.plugin(tauri_plugin_single_instance::init(|app, _args, _folder| {
+        use tauri::Manager;
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }))
+}
+
 pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = mode(&args);
-    let settings = match settings::load() {
-        Ok(settings) => settings,
-        Err(error) => {
-            eprintln!("{error}; using default settings");
-            Default::default()
+    health::start();
+    let health = health::Health::default();
+    let settings = match paths::harness_home() {
+        Some(home) => {
+            let (settings, problem) = settings::load_for_start(&home);
+            if let Some(problem) = problem {
+                health.report(problem);
+            }
+            settings
         }
+        None => Default::default(),
     };
     let shell = window_shell_for(settings.window.glass);
     let material = settings.window.material;
-    let app = render::protocol(media::protocol(tauri::Builder::default()))
+    let app = render::protocol(media::protocol(single_instance(&mode)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         // Windows 11 shows its snap layouts over our own maximize button.
@@ -254,10 +278,14 @@ pub fn run() {
         .manage(settings.updates.clone())
         .manage(updates::Pending::default())
         .manage(shell)
+        .manage(health)
         .manage(viewer::Viewers::default())
         .on_window_event(viewer::cleanup)
         .invoke_handler(viewer::restrict(tauri::generate_handler![
             app_version,
+            health::app_health,
+            health::open_logs,
+            health::report_ui_error,
             viewer::open_viewer,
             viewer::viewer_content,
             viewer::viewer_annotation,
@@ -267,6 +295,13 @@ pub fn run() {
             project_git::git_diff,
             project_git::git_compare,
             project_git::git_merge,
+            automations::automations,
+            automations::save_schedule,
+            automations::enable_schedule,
+            automations::delete_schedule,
+            automations::run_schedule,
+            automations::watch_pull,
+            automations::unwatch_pull,
             open_web_link,
             window_shell,
             list_folders,
@@ -275,6 +310,8 @@ pub fn run() {
             threads::probe_matrix,
             gemini_account,
             threads::provider_versions,
+            threads::catalog::provider_usage,
+            threads::catalog::refresh_provider_usage,
             threads::sync_providers,
             theme_override,
             threads::main_agents,
@@ -282,7 +319,14 @@ pub fn run() {
             threads::rename_thread,
             threads::pin_thread,
             threads::rows::mark_thread,
+            threads::rows::search::search_threads,
             threads::archive_thread,
+            threads::restore_thread,
+            threads::delete_thread,
+            threads::storage,
+            threads::free_space,
+            threads::remove_copy,
+            threads::copy_changes,
             threads::pausing::stop_thread,
             threads::pausing::pause_thread,
             threads::pausing::resume_thread,
@@ -290,6 +334,8 @@ pub fn run() {
             threads::open_thread_folder,
             project::project_context,
             project::project_map,
+            project::approve_project_servers,
+            project::project_servers_wait,
             project::override_route,
             threads::thread_view,
             threads::thread_live,
@@ -301,6 +347,7 @@ pub fn run() {
             threads::start_thread,
             threads::prepare_checkout,
             threads::inbox::send_message,
+            threads::inbox::send_later,
             threads::change_choice,
             threads::stop_turn,
             threads::default_trust,
@@ -324,7 +371,6 @@ pub fn run() {
             crab_queue,
             cancel_crab_job,
             threads::stop_process,
-            render::render_source,
             media::review::git_review_view,
             media::review::close_git_review,
             media::review::restore_attachments,
@@ -346,10 +392,11 @@ pub fn run() {
             match &mode {
                 Mode::Window => {
                     threads::install(app, settings.clone());
+                    automations::install(app);
                     main_window(app, shell, material)?;
                     #[cfg(windows)]
                     if let Err(error) = background::install(handle) {
-                        eprintln!("Background mode unavailable: {error}");
+                        harness_core::log::note(format!("Background mode unavailable: {error}"));
                     }
                     updates::start_background(handle, settings.updates.clone());
                 }
@@ -359,7 +406,10 @@ pub fn run() {
                     let code = match std::fs::write(file, version) {
                         Ok(()) => 0,
                         Err(error) => {
-                            eprintln!("could not write {}: {error}", file.display());
+                            harness_core::log::note(format!(
+                                "could not write {}: {error}",
+                                file.display()
+                            ));
                             1
                         }
                     };
@@ -373,7 +423,7 @@ pub fn run() {
     let app = match app {
         Ok(app) => app,
         Err(error) => {
-            eprintln!("Harness could not start: {error}");
+            harness_core::log::note(format!("Harness could not start: {error}"));
             std::process::exit(1);
         }
     };

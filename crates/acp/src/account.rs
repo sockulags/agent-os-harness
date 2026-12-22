@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests;
 
+mod last;
+pub use last::{cached, refresh};
+
 use chrono::{DateTime, Utc};
 use harness_contracts::{AccountUsage, UsageAmount, UsageWindow};
 use serde_json::{Value, json};
@@ -127,7 +130,14 @@ fn claude(data: &Value) -> Option<AccountUsage> {
     Some(usage)
 }
 
+/// Reads the account usage and keeps the result for the Providers page.
 pub async fn read(provider: &harness_contracts::ProviderDefinition) -> Option<AccountUsage> {
+    let usage = fetch(provider).await;
+    last::keep(&provider.id, usage.as_ref());
+    usage
+}
+
+async fn fetch(provider: &harness_contracts::ProviderDefinition) -> Option<AccountUsage> {
     let is_claude = provider.id == "claude";
     let mut command = match provider.id.as_str() {
         "claude" => Command::new("claude"),

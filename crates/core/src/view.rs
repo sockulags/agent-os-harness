@@ -293,7 +293,7 @@ pub fn thread_view(
         turn_running,
         queued: Vec::new(),
         queue_revision: 0,
-        waiting_for_checkout: None,
+        waits_for: None,
         render_max_height: MediaSettings::default().render_max_height,
         history_page_size: harness_contracts::ThreadsSettings::default().history_page_size,
         thumbnails: MediaSettings::default().thumbnails,
@@ -428,14 +428,7 @@ mod tests {
             provider: "fake".into(),
             project: None,
             created_at: "2026-12-08T00:00:00.000Z".into(),
-            session_id: None,
-            model: None,
-            thought_level: None,
-            trust: Default::default(),
-            confirmed_model_name: None,
-            done_through: None,
-            pinned: false,
-            archived: false,
+            ..ThreadMeta::default()
         }
     }
 

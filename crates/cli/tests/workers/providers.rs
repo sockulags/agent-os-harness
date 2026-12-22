@@ -102,6 +102,10 @@ async fn gemini_builder_runs_in_its_own_worktree_in_default_mode() {
         .root
         .path()
         .join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    // A link, as in session/gemini.rs: a fresh copy can fail to start with ETXTBSY.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
+    #[cfg(not(unix))]
     std::fs::copy(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
     let mut def = fake("gemini", &world.agent_state);
     def.command = bin.display().to_string();
@@ -131,4 +135,39 @@ async fn gemini_builder_runs_in_its_own_worktree_in_default_mode() {
             .any(|text| text.contains("verified default"))
     );
     session.close().await;
+}
+
+#[tokio::test]
+async fn spec_63_workers_on_the_main_agents_provider_follow_the_threads_level() {
+    let world = World::new();
+    let deps = world.harness(|_| {}).await;
+    let ask = |worker: &str| {
+        [
+            call(
+                "delegate",
+                json!({"role": "reader", "brief": "which effort"}),
+            ),
+            call("wait_workers", json!({"ids": [worker]})),
+        ]
+        .join("\n")
+    };
+    let level = |level: &str| harness_contracts::ThreadChoice {
+        thought_level: Some(level.into()),
+        ..Default::default()
+    };
+    let (mut session, _) = ThreadSession::start_with(
+        deps,
+        "fake",
+        Some(world.project.clone()),
+        &ask("w1"),
+        level("high"),
+    )
+    .await
+    .unwrap();
+    session.choice_slot().set(level("low"));
+    session.send(&ask("w2")).await.unwrap();
+
+    let entries = world.entries(&session);
+    assert_eq!(agent_text(&entries, Some("w1")), ["effort: high"]);
+    assert_eq!(agent_text(&entries, Some("w2")), ["effort: low"]);
 }

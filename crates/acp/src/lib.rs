@@ -13,7 +13,7 @@ mod supervisor;
 mod tree;
 
 pub use agent_client_protocol_schema::v1 as schema;
-pub use connection::{AgentConnection, AgentEvent, Steered, steers};
+pub use connection::{AgentConnection, AgentEvent, Steered, steers, tasks};
 pub use error::AcpError;
 pub use gate::{Gate, GateDecision, GateFuture, GateRequest};
 pub use sampler::Sampler;

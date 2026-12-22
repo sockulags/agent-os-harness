@@ -45,10 +45,10 @@ async function exercise(version, home, phase) {
   const send = message => call("send_message", {id,message,attachments:[],other:false});
   await send("say withdrawn");
   const pending = await view(id);
-  if (!pending.waitingForCheckout) throw Error("Missing checkout wait");
+  if (pending.waitsFor?.type !== "checkout") throw Error("Missing checkout wait");
   const back = await call("unqueue_message", {id,index:0,revision:pending.queueRevision});
   if (back?.text !== "say withdrawn") throw Error("Failed to withdraw");
-  await wait("withdrawal", async () => !(await view(id)).waitingForCheckout);
+  await wait("withdrawal", async () => !(await view(id)).waitsFor);
   await send("say once");
   await wait("ready", () => button("Restart to update"));
   if (!document.body.innerText.includes("Harness " + version + " is ready to install.")) throw Error("Wrong update offered");
