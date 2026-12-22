@@ -19,9 +19,10 @@ different model, check the reply before continuing.
 
 ## Use skills when they help
 
-Type `/` anywhere in a message, or use the slash button in the composer. For example, try
-`/present Compare the two options in a diagram` or `Compare them with /present`. A mark
-over the draft and in the sent message shows which skill goes with it. If the first word
+Type `/` anywhere in a message. For example, try
+`/present Compare the two options in a diagram` or `Compare them with /present`. The skill is
+marked in the text, in the draft and in the sent message. Point at it or click it to see what
+it does. If the first word
 is not a skill, the composer says so before you send. `/proof` checks the latest work and
 shows the evidence in the reply. A provider can also choose a
 relevant skill from its short description. Harness exposes `list_skills` and
@@ -306,7 +307,8 @@ messages or the thread creation time if no message was recorded.
 
 **Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
 you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
-blocked. The three dots in the thread's header open the whole report and run the thread again.
+blocked. The button is there only when one of them has something to show. The three dots in the
+thread's header run the thread again, and open the report when the thread has recorded one.
 
 Between turns, the line under the last reply names what still runs. A command the agent left running,
 such as a dev server, is shown by its own name and is not counted as an agent.

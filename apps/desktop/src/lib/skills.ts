@@ -11,7 +11,7 @@ export interface SkillCommand {
 export const SAVE = "save-skill";
 
 /** The text cut into words that name a skill and the rest. Joined again it is the same text. */
-export function splitSkills(text: string, known: ReadonlySet<string>): { text: string; skill?: string }[] {
+export function splitSkills(text: string, known: { has(name: string): boolean }): { text: string; skill?: string }[] {
   const parts: { text: string; skill?: string }[] = [];
   let last = 0;
   // The core reads the same words: a slash after a space, and no other slash in the word.

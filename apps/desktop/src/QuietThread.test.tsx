@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
@@ -45,18 +45,35 @@ describe("the details of a thread", () => {
   });
 
   it("leaves the changes out when no file changed", async () => {
-    const panel = await details({ ...report, files: [] }, { ...idle, workers: [], subagents: [], plan: [] });
-    expect(await panel.findByText("No changes yet.")).toBeTruthy();
-    expect(panel.queryByRole("button", { name: /^Changes/ })).toBeNull();
+    const panel = await details({ ...report, files: [] });
+    await waitFor(() => expect(panel.queryByRole("button", { name: /^Changes/ })).toBeNull());
+  });
+
+  it("are offered only when there is something in them", async () => {
+    const bare = { ...idle, workers: [], subagents: [], plan: [], graph: undefined, run: { ...idle.run, run: null, acceptance: undefined, qualityIssue: undefined } };
+    const threadReview = vi.fn(async () => ({ ...report, files: [], claims: [], decisions: [] }));
+    const first = render(<App api={api(bare, { threadReview })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    await waitFor(() => expect(threadReview).toHaveBeenCalledTimes(1));
+    await screen.findByRole("textbox", { name: "Message" });
+    for (const name of [/^Work details/, /^Work overview/]) expect(screen.queryByRole("button", { name })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    await screen.findByRole("menuitem", { name: "Run again in a new thread" });
+    expect(screen.queryByRole("menuitem", { name: "Open report" })).toBeNull();
+    first.unmount();
+    render(<App api={api(bare, { threadReview: async () => ({ ...report, claims: [], decisions: [] }) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    expect(await screen.findByRole("button", { name: "Work details" })).toBeTruthy();
   });
 });
 
 describe("the thread's menu", () => {
-  it("opens the report without the details", async () => {
+  it("opens the report on what there is, without empty sections", async () => {
     render(<App api={api(idle, { threadReview: async () => report })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open report" }));
-    expect(await within(await screen.findByRole("dialog", { name: /^Review ·/ })).findByText("No report has been recorded for this run.")).toBeTruthy();
+    const dialog = within(await screen.findByRole("dialog", { name: /^Review ·/ }));
+    expect(await dialog.findByText("Keeps postal codes")).toBeTruthy();
+    expect(within(dialog.getByRole("group", { name: "Review sections" })).getAllByRole("button").map((tab) => tab.textContent))
+      .toEqual(["Changes", "Verification", "Decisions"]);
   });
 
   it("does not offer another run while a turn runs", async () => {

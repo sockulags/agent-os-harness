@@ -125,11 +125,11 @@ function ThreadGit(props: GitViewProps) {
         variant="ghost"
         className="h-7 rounded-lg px-1.5 text-muted-foreground"
         aria-label="Project Git"
-        title="Pull requests, issues and changes on GitHub"
+        title="Git: pull requests, issues and changes on GitHub"
         onClick={() => setOpen(true)}
       >
         <IconBrandGithub className="size-4" />
-        <span className="hidden @min-[48rem]:inline">Git</span>
+        <span className="hidden @min-[72rem]:inline">Git</span>
       </Button>}
       {mountDialog && <Dialog open={open} onOpenChange={(next) => {
         if (!next) { clearSearch(); props.standalone?.(); }

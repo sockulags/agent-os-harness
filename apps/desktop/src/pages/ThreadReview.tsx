@@ -19,10 +19,23 @@ const sections = ["Report", "Changes", "Verification", "Review", "Decisions"] as
 type Section = typeof sections[number];
 
 interface Snapshot {
+  id: string;
   key: string;
   includesDiff: boolean;
   data?: ThreadReview;
   error?: string;
+}
+
+/** The sections that have something in them, the most useful first. */
+function filled(data: ThreadReview): Section[] {
+  const has: Record<Section, boolean> = {
+    Report: Boolean(data.summary),
+    Verification: verificationRows(data).length > 0 || Boolean(data.verification),
+    Review: data.reviews.length > 0,
+    Decisions: data.decisions.length > 0,
+    Changes: data.files.length > 0 || Boolean(data.diff),
+  };
+  return (["Report", "Verification", "Review", "Decisions", "Changes"] as const).filter((name) => has[name]);
 }
 
 /** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
@@ -34,16 +47,21 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const asked = useMemo(() => asksForProof(view.items), [view.items]);
-  const section = dialog?.id === id ? dialog.section : null;
   const key = JSON.stringify([id, view.run.run, view.run.phase, view.run.edited, view.run.planRevision, view.run.acceptance, view.run.verified, view.run.blocked?.reason, view.run.interrupted, view.turnRunning, view.turnRunning ? null : view.lastActivityAt, revision]);
   const current = snapshot?.key === key ? snapshot : null;
+  const wanted = dialog?.id === id ? dialog.section : null;
+  // Without a report the dialog opens on the first thing there is.
+  const section = wanted === "Report" && current?.data ? filled(current.data)[0] ?? wanted : wanted;
+  // An older answer for the same thread counts until the new one is here, so the panel does not blink.
+  const known = snapshot?.id === id ? snapshot.data : undefined;
+  const hasRows = Boolean(known && reviewRows(known, asked).length);
   const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
   const visible = details || popover || section !== null;
   const needsLoad = visible && (!current || (includeDiff && !current.includesDiff));
   useEffect(() => {
     if (!load || !needsLoad) return;
     let active = true;
-    const request = { key, includesDiff: includeDiff };
+    const request = { id, key, includesDiff: includeDiff };
     load(id, includeDiff).then(
       (data) => { if (active) setSnapshot({ ...request, data }); },
       (error: unknown) => { if (active) setSnapshot({ ...request, error: String(error) }); },
@@ -56,6 +74,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     setPopover,
     visible,
     asked,
+    hasRows,
     id,
     artifact,
     section,
@@ -68,10 +87,27 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, current, needsLoad, visible, asked]);
+  } : null, [load, id, artifact, section, current, needsLoad, visible, asked, hasRows]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
+
+interface Row { name: string; section: Section; Icon: typeof IconFiles; note: string; warn?: boolean }
+
+function reviewRows(data: ThreadReview, asked: boolean): Row[] {
+  const status = data.verification?.status;
+  const rows = verificationRows(data);
+  const confirmed = rows.filter((claim) => claim.verdict === "VERIFIED").length;
+  const failed = status === "failed" || status === "blocked" || rows.some((claim) => /^FAIL/i.test(claim.verdict));
+  const open = status ? status !== "current" : confirmed !== rows.length;
+  const links: Row[] = [];
+  if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
+  if (failed || (asked && (rows.length || status))) {
+    links.push({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
+      note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
+  }
+  return links;
+}
 
 /** The changes, and the evidence when the user asked for it or a check says no. The whole report is in the thread's menu. */
 export function ReviewLinks({ review }: { review: ReviewControls }) {
@@ -83,18 +119,7 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
       </div>
     );
   }
-  if (!data) return null;
-  const status = data.verification?.status;
-  const rows = verificationRows(data);
-  const confirmed = rows.filter((claim) => claim.verdict === "VERIFIED").length;
-  const failed = status === "failed" || status === "blocked" || rows.some((claim) => /^FAIL/i.test(claim.verdict));
-  const open = status ? status !== "current" : confirmed !== rows.length;
-  const links: { name: string; section: Section; Icon: typeof IconFiles; note: string; warn?: boolean }[] = [];
-  if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
-  if (failed || (asked && (rows.length || status))) {
-    links.push({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
-      note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
-  }
+  const links = data ? reviewRows(data, asked) : [];
   if (!links.length) return null;
   return (
     <div className="mt-1 flex flex-col border-t pt-1">
@@ -204,6 +229,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
 
 export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
   const { section, data, error, loading } = review;
+  const tabs = data ? sections.filter((name) => name === section || filled(data).includes(name)) : [];
   if (!useDialogMount(section !== null)) return null;
   return (
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
@@ -216,13 +242,13 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
           <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh className={cn(loading && "motion-safe:animate-spin")} /></Button>
           <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
-          {sections.map((name) => (
+        {tabs.length > 1 && <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
+          {tabs.map((name) => (
             <Button key={name} variant="ghost" size="sm" className="rounded-lg text-muted-foreground aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
               {name}
             </Button>
           ))}
-        </div>
+        </div>}
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
           {loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
             <div role="alert" className="rounded-xl bg-red-500/10 p-4">

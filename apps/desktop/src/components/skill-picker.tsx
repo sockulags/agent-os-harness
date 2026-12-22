@@ -1,18 +1,33 @@
-import { createContext, type KeyboardEvent, type RefObject, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { IconSlash } from "@tabler/icons-react";
+import { type ComponentProps, createContext, type KeyboardEvent, type MouseEvent, type RefObject, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Textarea } from "@/components/ui/textarea";
 import { SAVE, skillProblem, slashAt, splitSkills, type SkillCommand } from "@/lib/skills";
+import { cn } from "@/lib/utils";
 
-/** The skills a sent message can name, so it can show which one went with it. */
-export const SkillNames = createContext<ReadonlySet<string>>(new Set());
+/** The skills a sent message can name, and what each one does. */
+export const SkillNames = createContext<ReadonlyMap<string, string>>(new Map());
 
-/** A message as written, with the skills it uses marked. */
+/** A message as written, with the skills it uses marked. Each mark says what the skill does. */
 export function SkillText({ text }: { text: string }) {
   const known = useContext(SkillNames);
   return splitSkills(text, known).map((part, index) => part.skill
-    ? <span key={index} data-skill={part.skill} title="This skill went with the message" className="rounded-md bg-primary-foreground/15 px-1.5 py-0.5 font-mono text-[0.85em]">{part.text}</span>
+    ? <SentSkill key={index} name={part.skill} text={part.text} description={known.get(part.skill) ?? ""} />
     : part.text);
+}
+
+function SentSkill({ name, text, description }: { name: string; text: string; description: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    // A click while the pointer already shows the card keeps it, instead of closing it.
+    <Popover open={open} onOpenChange={(next, { reason }) => setOpen(next || reason === "trigger-press")}>
+      <PopoverTrigger data-skill={name} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}
+        className="inline cursor-default rounded-md bg-primary-foreground/15 px-1.5 py-0.5 font-mono text-[0.85em] outline-none hover:bg-primary-foreground/25 focus-visible:ring-2 focus-visible:ring-current">{text}</PopoverTrigger>
+      <PopoverContent side="top" align="end" initialFocus={false} finalFocus={false} className="pointer-events-none block w-max max-w-80 rounded-xl px-3 py-2 text-xs leading-relaxed">
+        <SkillAbout name={name} description={description} />
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /** Picking a skill with `/`, anywhere in the text. */
@@ -34,7 +49,7 @@ export function useSkillPicker(commands: SkillCommand[], text: string, setText: 
     field.current.setSelectionRange(place.current, place.current);
     place.current = null;
   }, [text, field]);
-  const names = useMemo(() => new Set(commands.map((command) => command.name)), [commands]);
+  const names = useMemo(() => new Map(commands.map((command) => [command.name, command.description])), [commands]);
   const word = caret === null ? null : slashAt(text, Math.min(caret, text.length));
   const offered = word ? commands.filter((command) =>
     (command.name !== SAVE || word.start === 0)
@@ -62,14 +77,6 @@ export function useSkillPicker(commands: SkillCommand[], text: string, setText: 
     // While the list is open the word is not finished.
     problem: offered.length ? null : skillProblem(text, commands),
     follow: (element: HTMLTextAreaElement) => move(element.value, element.selectionStart),
-    /** Starts a `/` where the caret is. */
-    start: () => {
-      const from = field.current?.selectionStart ?? text.length;
-      const before = text.slice(0, from);
-      const lead = !before || /\s$/.test(before) ? "/" : " /";
-      const after = text.slice(from);
-      put(before + lead + (after && !/^\s/.test(after) ? " " : "") + after, from + lead.length);
-    },
     /** True when the key was for the list. */
     onKey: (event: KeyboardEvent) => {
       if (!offered.length || event.shiftKey || event.nativeEvent.isComposing) return false;
@@ -103,27 +110,70 @@ export function SkillList({ picker }: { picker: Picker }) {
   );
 }
 
-/** Which skills go with the draft, or why the first word is not one. */
-export function SkillMarks({ picker }: { picker: Picker }) {
-  if (picker.problem) return <p role="status" className="px-4 pt-2.5 text-xs text-muted-foreground">{picker.problem}</p>;
-  if (!picker.used.length) return null;
+/** Why the first word is not a skill Harness can use. */
+export function SkillProblem({ picker }: { picker: Picker }) {
+  return picker.problem && <p role="status" className="px-4 pt-2.5 text-xs text-muted-foreground">{picker.problem}</p>;
+}
+
+type FieldProps = Omit<ComponentProps<typeof Textarea>, "value"> & { picker: Picker; value: string; field: RefObject<HTMLTextAreaElement | null> };
+
+/** The message box. Skills are marked in the text itself, and pointing at one says what it does. */
+export function SkillField({ picker, field, value, className, title, onChange, onSelect, onKeyDown, ...props }: FieldProps) {
+  const mirror = useRef<HTMLDivElement>(null);
+  const about = useId();
+  const [shown, setShown] = useState<{ name: string; left: number; bottom: number } | null>(null);
+  const marked = picker.used.length > 0;
+  // A textarea cannot style a word, so a copy with the same layout paints the marks behind it.
+  const align = () => {
+    if (!mirror.current || !field.current) return;
+    mirror.current.style.right = `${field.current.offsetWidth - field.current.clientWidth}px`;
+    mirror.current.scrollTop = field.current.scrollTop;
+  };
+  useLayoutEffect(align);
+  const point = (event: MouseEvent) => {
+    const frame = mirror.current?.getBoundingClientRect();
+    for (const mark of frame ? mirror.current!.querySelectorAll<HTMLElement>("[data-skill-mark]") : []) {
+      for (const box of mark.getClientRects()) {
+        if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) continue;
+        const name = mark.dataset.skillMark!;
+        const left = Math.max(8, Math.min(box.left - frame!.left, frame!.width - 328));
+        const bottom = frame!.bottom - box.top + 6;
+        if (shown?.name !== name || shown.left !== left || shown.bottom !== bottom) setShown({ name, left, bottom });
+        return;
+      }
+    }
+    if (shown) setShown(null);
+  };
+  const hide = () => { if (shown) setShown(null); };
+  const card = shown && !picker.offered.length ? picker.used.find((command) => command.name === shown.name) : undefined;
   return (
-    <ul aria-label="Skills in this message" className="flex flex-col gap-1 px-3.5 pt-3 text-xs">
-      {picker.used.map((command) => (
-        <li key={command.name} className="flex min-w-0 items-baseline gap-2">
-          <span className="shrink-0 rounded-md bg-primary/12 px-1.5 py-0.5 font-mono text-primary">/{command.name}</span>
-          <span className="truncate text-muted-foreground">{command.description}</span>
-        </li>
-      ))}
-    </ul>
+    <div className="relative flex">
+      {marked && (
+        <div ref={mirror} aria-hidden="true" className={cn("text-base md:text-sm", className, "pointer-events-none absolute inset-0 max-h-none min-h-0 overflow-hidden pb-2 whitespace-pre-wrap wrap-break-word text-transparent select-none")}>
+          {splitSkills(value, picker.names).map((part, index) => part.skill
+            ? <span key={index} data-skill-mark={part.skill} className="rounded-sm bg-primary/20 box-decoration-clone ring-2 ring-primary/20">{part.text}</span>
+            : part.text)}
+          {"\u200b"}
+        </div>
+      )}
+      <Textarea ref={field} value={value} className={cn(className, "relative")} {...props}
+        title={card ? undefined : title} aria-describedby={marked ? about : undefined}
+        onChange={(event) => { onChange?.(event); picker.follow(event.target); hide(); }}
+        onSelect={(event) => { onSelect?.(event); picker.follow(event.currentTarget); }}
+        onKeyDown={(event) => { hide(); if (!picker.onKey(event)) onKeyDown?.(event); }}
+        onScroll={() => { align(); hide(); }}
+        onMouseMove={marked ? point : undefined} onClick={marked ? point : undefined} onMouseLeave={hide} />
+      {marked && <span id={about} className="sr-only">{picker.used.map((command) => `/${command.name}: ${command.description}`).join(" ")}</span>}
+      {card && shown && (
+        <div role="tooltip" style={{ left: shown.left, bottom: shown.bottom }}
+          className="pointer-events-none absolute z-20 w-max max-w-80 animate-in rounded-xl bg-popover px-3 py-2 text-xs leading-relaxed text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-100 fade-in-0">
+          <SkillAbout name={card.name} description={card.description} />
+        </div>
+      )}
+    </div>
   );
 }
 
-export function SkillButton({ picker }: { picker: Picker }) {
-  return (
-    <Button type="button" variant="ghost" size="icon-sm" className="rounded-full text-muted-foreground" aria-label="Use a skill" title="Use a skill (/)"
-      onMouseDown={(event) => event.preventDefault()} onClick={picker.start}>
-      <IconSlash />
-    </Button>
-  );
+function SkillAbout({ name, description }: { name: string; description: string }) {
+  return <><span className="block font-mono text-primary">/{name}</span><span className="block text-muted-foreground">{description}</span></>;
 }
