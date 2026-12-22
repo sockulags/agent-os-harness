@@ -45,7 +45,7 @@ interface Props {
   /** Why the providers could not be read; an empty list alone means there are none. */
   choicesError?: string | null;
   defaultTrust: Trust;
-  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[]): void;
+  onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[], at?: number): void;
   saveAttachment(file: File): Promise<MediaFile>;
   error: string | null;
   onOpenProviders(): void;
@@ -145,14 +145,14 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
   const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
   const trustLabel = TRUST.find((option) => option.value === level);
-  const start = () => {
+  const start = (at?: number) => {
     const text = message.trim();
     if (ready)
       onStart(chosen, project?.path ?? null, text, {
         model: model || null,
         thoughtLevel: reasoning,
         trust: level,
-      }, pending.map(({ file }) => file));
+      }, pending.map(({ file }) => file), at);
   };
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
@@ -192,7 +192,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         )}
         {attachError && <ErrorText>{attachError}</ErrorText>}
         {saving > 0 && <span role="status">Attaching files…</span>}
-        {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider}
+        {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider} later={{ ready, send: start }}
           others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
           {suggestions.length>0 && <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-44 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 shadow-lg">

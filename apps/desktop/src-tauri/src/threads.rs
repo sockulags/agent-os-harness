@@ -659,7 +659,7 @@ async fn open_view(threads: &Threads, id: String) -> Result<ThreadView, String> 
 fn read_view(threads: &Threads, id: String) -> Result<ThreadView, String> {
     let mut view = snapshot_view(threads, id)?;
     harness_core::view::answer_previews(&mut view);
-    view.waiting_for_checkout = threads.deferred.contains(&view.meta.id).then_some(true);
+    view.waits_for = threads.deferred.waits_for(&view.meta.id);
     Ok(view)
 }
 

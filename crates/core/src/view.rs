@@ -293,7 +293,7 @@ pub fn thread_view(
         turn_running,
         queued: Vec::new(),
         queue_revision: 0,
-        waiting_for_checkout: None,
+        waits_for: None,
         render_max_height: MediaSettings::default().render_max_height,
         history_page_size: harness_contracts::ThreadsSettings::default().history_page_size,
         thumbnails: MediaSettings::default().thumbnails,

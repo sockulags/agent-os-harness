@@ -33,6 +33,7 @@ mod tests {
             None,
             Some(""),
             Some("Allow"),
+            Some("review"),
             Some("answer-2"),
             Some("answer-x"),
         ] {

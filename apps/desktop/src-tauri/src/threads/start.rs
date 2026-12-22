@@ -202,6 +202,7 @@ pub async fn start_thread(
     message: String,
     choice: ThreadChoice,
     attachments: Option<Vec<MediaFile>>,
+    at: Option<u64>,
 ) -> Result<String, String> {
     let project = project
         .filter(|path| !path.trim().is_empty())
@@ -219,19 +220,22 @@ pub async fn start_thread(
             message,
             choice,
             attachments.unwrap_or_default(),
+            at,
         )
         .await
 }
 
 impl Threads {
-    /// Starts a thread and its first turn, for the start page and for schedules.
-    async fn begin(
+    /// Starts a thread and its first turn, for the start page and for schedules. With `at` the
+    /// first message waits in the thread until then.
+    pub(super) async fn begin(
         self: &Arc<Self>,
         provider: String,
         project: Option<PathBuf>,
         message: String,
         choice: ThreadChoice,
         attachments: Vec<MediaFile>,
+        at: Option<u64>,
     ) -> Result<String, String> {
         let (session, message, slot) = self
             .prepare_start(provider, project, message, choice)
@@ -239,7 +243,10 @@ impl Threads {
         let _admission = self.admission.lock().await;
         let id = session.id();
         let controls = self.adopt(session).await;
-        self.run_turn_with(controls, message, attachments)?;
+        match at {
+            Some(at) => self.defer_until(&id, &message, &attachments, at)?,
+            None => self.run_turn_with(controls, message, attachments)?,
+        }
         drop(slot);
         Ok(id)
     }
@@ -270,6 +277,7 @@ impl Threads {
             schedule.message.clone(),
             schedule.choice.clone(),
             Vec::new(),
+            None,
         )
         .await
     }
