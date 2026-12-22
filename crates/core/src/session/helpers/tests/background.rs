@@ -125,6 +125,23 @@ async fn work_lost_with_the_agent_wakes_the_thread_once() {
 }
 
 #[tokio::test]
+async fn a_new_prompt_retires_the_lost_connection_before_the_wake() {
+    let (_home, mut session, sender) = waiting().await;
+    drop(sender);
+    until(&session, |live| live.unattended()).await;
+    session.reclaim_events().await.unwrap();
+    assert!(session.events.is_none());
+    assert!(!session.canceller().unattended());
+    let (_sender, stream) = mpsc::unbounded_channel();
+    session.events = Some(stream);
+    session.take(begin("task:replacement")).unwrap();
+    session.watch_background();
+    assert_eq!(session.attend().await.unwrap(), None);
+    assert!(session.helpers.active());
+    session.close().await;
+}
+
+#[tokio::test]
 async fn a_stop_by_the_user_wakes_nobody_and_closes_the_turn() {
     let (_home, mut session, sender) = waiting().await;
     sender.send(begin("turn:1")).unwrap();

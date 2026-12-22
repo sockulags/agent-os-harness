@@ -236,7 +236,13 @@ impl ThreadSession {
         while let Some(event) = self.events.as_mut().and_then(|e| e.try_recv().ok()) {
             self.take(event)?;
         }
-        self.flush()
+        self.flush()?;
+        // A new prompt can win the race with the desktop wake. Retire only the
+        // disconnected process, never the replacement started by that prompt.
+        if self.canceller().unattended() {
+            self.attend().await?;
+        }
+        Ok(())
     }
 
     pub(in crate::session) async fn stop_background(&mut self) {

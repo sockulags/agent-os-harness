@@ -101,9 +101,7 @@ impl ThreadSession {
             }
             std::mem::take(&mut state.lost)
         };
-        if self.background.is_some() {
-            self.stop_agent().await;
-        }
+        self.stop_agent().await;
         if lost.is_empty() || self.woken_for_loss()? {
             return Ok(None);
         }
