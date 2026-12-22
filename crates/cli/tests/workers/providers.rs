@@ -102,6 +102,10 @@ async fn gemini_builder_runs_in_its_own_worktree_in_default_mode() {
         .root
         .path()
         .join(format!("agy{}", std::env::consts::EXE_SUFFIX));
+    // A link, as in session/gemini.rs: a fresh copy can fail to start with ETXTBSY.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
+    #[cfg(not(unix))]
     std::fs::copy(env!("CARGO_BIN_EXE_harness-fake-agent"), &bin).unwrap();
     let mut def = fake("gemini", &world.agent_state);
     def.command = bin.display().to_string();
