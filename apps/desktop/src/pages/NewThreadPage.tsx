@@ -1,5 +1,7 @@
 import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
+import { SkillButton, SkillList, SkillMarks, useSkillPicker } from "@/components/skill-picker";
+import type { SkillCommand } from "@/lib/skills";
 import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
@@ -34,7 +36,7 @@ import { cn, providerName } from "@/lib/utils";
 interface Props {
   /** Where to read how much is left of each provider's limits. */
   usage?: UsageSource;
-  skills?: {name:string;description:string}[];
+  skills?: SkillCommand[];
   onScope?(project:string|null,provider:string): void;
 
   restore?: boolean;
@@ -58,9 +60,10 @@ interface Props {
 const TRUST = TRUST_ORDER.map((value) => ({ value, label: TRUST_LABEL[value], note: TRUST_NOTE[value] }));
 
 const chip = "font-normal data-popup-open:bg-muted";
+const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -91,9 +94,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   useEffect(()=>onScope?.(path || null, chosen ?? ""),[path,chosen,onScope]);
-  const suggestions = /^\/[\w:-]*$/.test(message) ? skills.filter(skill=>skill.name.toLowerCase().startsWith(message.slice(1).toLowerCase())) : [];
-  const [picked,setPicked]=useState(0);
-  const selectSkill=(name:string)=>{setMessage(`/${name} `); setPicked(0);composer.current?.focus();};
+  const picker = useSkillPicker(skills, message, setMessage, composer);
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
@@ -195,11 +196,8 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
         {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider} later={{ ready, send: start }}
           others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
-          {suggestions.length>0 && <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-44 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 shadow-lg">
-            {suggestions.map((skill,i)=><button type="button" key={skill.name} role="option" aria-selected={i===picked%suggestions.length}
-              className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-foreground/5 aria-selected:bg-foreground/10" onMouseDown={e=>e.preventDefault()} onClick={()=>selectSkill(skill.name)}>
-                <span className="font-mono">/{skill.name}</span><span className="truncate text-muted-foreground">{skill.description}</span>
-            </button>)}</div>}
+          <SkillList picker={picker} />
+          <SkillMarks picker={picker} />
           <PendingFiles pending={pending} onRemove={remove} />
           <Textarea
             onPaste={(event) => {
@@ -214,14 +212,10 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
             aria-label="Message"
             placeholder="Describe the outcome or ask a question"
             value={message}
-            onChange={(event) => setMessage(event.target.value)}
+            onChange={(event) => { setMessage(event.target.value); picker.follow(event.target); }}
+            onSelect={(event) => picker.follow(event.currentTarget)}
             onKeyDown={(event) => {
-              if (!event.nativeEvent.isComposing && suggestions.length && !event.shiftKey && ["ArrowUp","ArrowDown","Enter","Tab"].includes(event.key)) {
-                event.preventDefault();
-                if (event.key.startsWith("Arrow")) setPicked((picked+suggestions.length+(event.key==="ArrowUp"?-1:1))%suggestions.length);
-                else selectSkill(suggestions[picked%suggestions.length]!.name);
-                return;
-              }
+              if (picker.onKey(event)) return;
               // As in a thread: Enter starts, Shift+Enter is a new line.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
@@ -231,6 +225,7 @@ export function NewThreadPage({ skills=[], onScope, restore, mediaSrc, choices, 
           />
           <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
             <AttachButton onFiles={attach} />
+            {skills.length > 0 && <SkillButton picker={picker} />}
             <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
               setProvider(picked);
               setModels({ ...models, [picked]: model });

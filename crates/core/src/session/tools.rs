@@ -36,7 +36,7 @@ impl SettingsAccess {
         };
         match crate::preferences::write(&self.home, text) {
             Ok(()) => ToolOutcome::ok(format!(
-                "Saved. The user sees it under Settings → Preferences. The text before was:\n\n{current}"
+                "Saved. The user sees it under Settings → General. The text before was:\n\n{current}"
             )),
             Err(error) => ToolOutcome::refused(format!("could not save the preferences: {error}")),
         }

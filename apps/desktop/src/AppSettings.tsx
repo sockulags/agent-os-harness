@@ -38,7 +38,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const { resources, sampleResources } = useResources(api, section === "resources", setError);
+  const { resources, sampleResources } = useResources(api, section === "system", setError);
   const onSettings = section === "settings" || section === "permissions";
   const loadSettings = useCallback(() => api.settingsPage().then(
     (loaded) => setSettings(loaded),
@@ -69,11 +69,10 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             }}
           />
         )}
-        {section === "preferences" && <PreferencesPage load={api.preferences} save={api.savePreferences} />}
         {section === "automations" && api.automations && (
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
-        {section === "resources" && (
+        {section === "system" && (
           <ResourcesPage api={api}
             resources={resources}
             error={error}
@@ -87,10 +86,11 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             }}
           />
         )}
-        {section === "storage" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
           <SettingsPage permissions={section === "permissions"}
+            preferences={<PreferencesPage load={api.preferences} save={api.savePreferences} />}
             page={settings}
             version={version}
             update={update}

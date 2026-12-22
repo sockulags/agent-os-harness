@@ -19,8 +19,11 @@ different model, check the reply before continuing.
 
 ## Use skills when they help
 
-Type `/` in a new or existing conversation. For example, try
-`/present Compare the two options in a diagram`. A provider can also choose a
+Type `/` anywhere in a message, or use the slash button in the composer. For example, try
+`/present Compare the two options in a diagram` or `Compare them with /present`. A mark
+over the draft and in the sent message shows which skill goes with it. If the first word
+is not a skill, the composer says so before you send. `/proof` checks the latest work and
+shows the evidence in the reply. A provider can also choose a
 relevant skill from its short description. Harness exposes `list_skills` and
 `read_skill` over MCP to the main agent and workers. A slash request names the
 skill by reference. The full instructions are loaded on demand.
@@ -299,9 +302,19 @@ messages or the thread creation time if no message was recorded.
   Select **Reopen** or send a new message to continue. **Archive** removes the
   thread from the sidebar. Choose **Undo** in the notice to bring it back.
 
+## Changes, evidence and background work
+
+**Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
+you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
+blocked. The three dots in the thread's header open the whole report and run the thread again.
+
+Between turns, the line under the last reply names what still runs. A command the agent left running,
+such as a dev server, is shown by its own name and is not counted as an agent.
+
 ## Archived threads and disk use
 
-**Settings → Storage** starts with how much disk space can be freed. **Free up space** removes what
+**Settings → System** shows running agents, then storage. Storage starts with how
+much disk space can be freed. **Free up space** removes what
 can be made again: the working copies of archived threads when Git has everything in them, ignored
 `target` and `node_modules` folders in archived copies that have changes, and provider versions that
 no provider runs or can go back to. Conversations and unsaved work stay. Provider versions wait until
@@ -371,7 +384,8 @@ appear in older threads. There is no mandatory review cycle in a new conversatio
 
 ## Look and notifications
 
-**Settings → General** starts with theme, text size, density and notifications. The first
+**Settings → General** starts with theme, text size, density and notifications, then your
+preferences for how work is split. The first
 three apply at once and stay on this computer. On Windows you can answer an ordinary question
 from its notification. A permission or a plan opens in the thread, where you see all of it. The rest of the settings file and its history
 are under **Advanced**.
@@ -466,7 +480,7 @@ snapshot for a precise reference. Opening another target clears the current note
 
 [CrabOS](https://github.com/sockulags/crabos) runs local development jobs. Harness works without it. To use the optional panel, set `HARNESS_CRAB_EXE` to an absolute path to a trusted installed `crab.exe` before starting Harness. Never use a binary inside an agent-writable checkout. To disable the panel, remove the variable and restart Harness.
 
-Open **Resources** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
+Open **Settings → System** for a snapshot of the account's CrabOS queue. This requires queue format 1 (CrabOS 1.0). Each row includes the controller PID. Windows also reports active processes, peak committed memory and accumulated CPU seconds when the job is accessible. For previews these counters cover the listener lifetime across wake-ups. Use **Refresh** for an updated list. The panel does not poll the executable in the background. The list includes jobs from terminals and other projects using the same queue. Harness's agent totals are unchanged.
 
 Check the label and short ID before selecting **Stop**, then **Confirm stop**. A stop request can discard a job's temporary database. It leaves the agent conversation open. Interrupted jobs require inspection in the CLI. The panel does not delete files.
 

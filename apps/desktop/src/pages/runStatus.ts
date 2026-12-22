@@ -27,14 +27,28 @@ export function status(run: ThreadView["run"]): string {
   return kind ? `${kind} · ${phase}` : phase.charAt(0).toUpperCase() + phase.slice(1);
 }
 
+/** A command the agent left running, such as a dev server. The provider reports its agents separately. */
+const isCommand = (helper: { id: string }) => helper.id.startsWith("task:");
+
+function background(view: ThreadView) {
+  const helpers = view.subagents.filter((helper) => helper.status === "pending" || helper.status === "inProgress");
+  const commands = helpers.filter(isCommand);
+  const workers = view.workers.filter((worker) => worker.state === "queued" || worker.state === "running");
+  return { commands, agents: workers.length + helpers.length - commands.length };
+}
+
+/** What goes on between turns, in words: a lone command by its own name. */
+export function backgroundWork(view: ThreadView): { label: string; now: string } | null {
+  const { commands, agents } = background(view);
+  const count = (many: number, one: string) => (many ? `${many} background ${one}${many === 1 ? "" : "s"}` : "");
+  if (!agents && !commands.length) return null;
+  if (!agents && commands.length === 1) return { label: "Running in the background", now: commands[0]!.title };
+  return { label: agents ? "Working" : "Running", now: [count(agents, "agent"), count(commands.length, "command")].filter(Boolean).join(" · ") };
+}
+
 /** The lead can accept a new prompt while delegated work is still in progress. */
 export function backgroundCount(view: ThreadView): number {
-  let count = 0;
-  for (const worker of view.workers) {
-    if (worker.state === "queued" || worker.state === "running") count++;
-  }
-  for (const helper of view.subagents) {
-    if (helper.status === "pending" || helper.status === "inProgress") count++;
-  }
+  const { commands, agents } = background(view);
+  const count = commands.length + agents;
   return count;
 }

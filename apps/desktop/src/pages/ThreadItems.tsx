@@ -1,4 +1,5 @@
 import { PlanSteps } from "./PlanSteps";
+import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
 import { elapsed } from "./Working";
 import { short, compact, argumentsLine } from "./threadLabels";
@@ -230,7 +231,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "user": {
       const bubble = item.text && (
-        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.text}</div>
+        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground"><SkillText text={item.text} /></div>
       );
       // Spec 68: what Lucas attached sits above his bubble, on the same side.
       return (
@@ -363,13 +364,13 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "setting": {
       const { change, undoneBy } = item;
       return (
-        <div className="rounded-xl border-l-2 border-foreground/15 bg-muted/40 px-3 py-2 text-xs" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
-          <div className="flex items-center gap-2">
-            <span className={kindClass}>setting</span>
+        <div className="flex items-baseline gap-2 px-1.5 text-xs text-muted-foreground" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
+          <span className={kindClass}>setting</span>
             <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
-                  <span title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
+                  <span className="text-foreground" title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
+                  {change.reason && <> · <span>{change.reason}</span></>}
                 </>
               ) : (
                 <>
@@ -383,8 +384,6 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
               </Button>
             ) : null}
             {undoneBy !== null ? <span className="text-muted-foreground">undone</span> : null}
-          </div>
-          {change.undoes === null ? <p className="mt-1 text-muted-foreground">{change.reason}</p> : null}
         </div>
       );
     }
