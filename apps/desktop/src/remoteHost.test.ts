@@ -146,3 +146,8 @@ it("stops trying when the phone was removed", async () => {
   expect(states.at(-1)).toBe("unpaired");
   expect(Source.all).toHaveLength(1);
 });
+
+it("leaves the computer's microphone alone", () => {
+  const { remote } = connected();
+  expect(remoteApi(remote).speech).toBeUndefined();
+});

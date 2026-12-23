@@ -105,6 +105,39 @@ When the running-turn check passes, Harness uses Google's
 instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
 check the thread before sending again.
 
+## Think aloud
+
+Press `Ctrl+J`, or use the microphone at the foot of the thread list, and dictate or type.
+Dictation needs its own app, such as Referat. Pasted text is heard after a short pause
+and typed text on Enter. Ideas become notes. A clear request can find threads, open one
+or prepare a draft. A draft reaches an agent only when you press **Send** or say `skicka`
+or `send` alone. A draft for a new thread goes to the new-thread form, where you choose
+the project and send it.
+
+Open questions from all threads appear in the panel, one at a time. Say the number of an
+option, or `svara` followed by your own words. Harness shows the answer and sends it when
+you say `ja` or `yes`. Say `ångra` to change it, or `nästa` to take another question
+first. `två, kör` answers at once. These phrases are fixed and never go to a model.
+Permissions and plans are still reviewed in their thread.
+
+Everything else you say goes to Claude Haiku through your signed-in Claude Code and
+counts toward its limits, together with your thread titles and notes. That model has no
+tools. **Start over** clears the notes and the conversation.
+
+### Talk with the microphone
+
+Press `Ctrl+Shift+J`, or the microphone in the panel, and talk. The words appear while
+you speak, and each thought is heard when you pause. If you keep talking, it is heard in
+parts, so Harness can search and take notes meanwhile. Words that may still change only
+show on screen. Fixed phrases always wait for a pause, so `ja, men vänta` is not a yes.
+
+The microphone button appears when Referat's dictation component is installed. Harness
+runs its own copy of that engine, which takes about 2.3 GB of graphics memory and is
+released ten minutes after you stop. The sound stays on your computer. The text goes to
+Claude Haiku as described above. Choose Swedish or English with **SV** or **EN** while the
+microphone is off. It turns off when you close the panel, when you close the window to the tray and
+after five quiet minutes. If you turn it off and on at once, it writes the last words
+before it listens again.
 ## While you are away
 
 On Windows the close button hides the window while work is active. Click the

@@ -1,14 +1,15 @@
 import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
-import { clearNew } from "./pages/composeState";
+import { clearNew, recoverNew, saveNew } from "./pages/composeState";
+import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconLayoutSidebar } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
-import { read } from "./pages/localDraft";
+import { read, write } from "./pages/localDraft";
 import type { SettingsSection } from "./components/settings-dialog";
 import { AppSettings } from "./AppSettings";
 import { ErrorBoundary } from "./components/error-boundary";
@@ -163,7 +164,53 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   openRef.current = open;
   useEffect(() => api.onOpenThread((id) => openRef.current({ kind: "thread", id })), [api]);
 
-  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, open });
+  const [thinking, setThinking] = useState(() => restore && read("harness.think.open") === "1");
+  const [composed, setComposed] = useState(0);
+  // The form still holds a message while its thread starts.
+  const starting = useRef(0);
+  const compose = (text: string) => {
+    if (starting.current) return false;
+    const saved = recoverNew() ?? { trust: defaultTrust, project: null, message: "", provider: null, models: {}, files: [] };
+    saveNew({ ...saved, message: [saved.message, text].filter(Boolean).join("\n\n") });
+    setComposed(count => count + 1);
+    openRef.current({ kind: "new" });
+    return true;
+  };
+  const showThinking = (shown: boolean) => {
+    setThinking(shown);
+    write("harness.think.open", shown ? "1" : "");
+  };
+  // From elsewhere the key brings the field into focus; there it closes the panel.
+  const toggleThink = () => {
+    const field = document.getElementById("think-field");
+    if (field && document.activeElement !== field) field.focus();
+    else showThinking(!thinking);
+  };
+  const thinkRef = useRef(toggleThink);
+  thinkRef.current = toggleThink;
+  const canThink = Boolean(api.thinkAloud);
+  const think = useThinkStore({
+    rows: threads, openId,
+    ask: (text, context) => api.thinkAloud ? api.thinkAloud(text, context) : Promise.reject(new Error("Think aloud is unavailable.")),
+    forget: async () => api.forgetThoughts?.(),
+    search: async words => await api.searchThreads?.(words) ?? [],
+    open: id => open({ kind: "thread", id }),
+    compose,
+    send: (id, text) => picks.after(id, () => api.sendMessage(id, text, [])),
+    answer: (id, card, answer) => picks.after(id, () => api.answerCard(id, card, answer)).then(() => {
+      refreshList.changed(id);
+      if (reload.current?.id === id) reload.current.load();
+    }),
+  });
+  const microphone = useListening(think, api.speech ?? null, [
+    "Harness", ...recentFolders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...playbooks.map(skill => skill.name),
+    ...threads.slice(0, 10).map(row => row.meta.title),
+  ]);
+  const listen = () => {
+    showThinking(true);
+    microphone?.toggle();
+  };
+  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, think: canThink ? toggleThink : undefined, listen: microphone ? listen : undefined, open });
 
   const rowsRef = useRef(threads);
   rowsRef.current = threads;
@@ -209,11 +256,12 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
       onShortcuts={() => setListed(true)}
+      onThink={canThink ? () => thinkRef.current() : undefined}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed]);
+  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
   const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
@@ -306,8 +354,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
           <HealthNotice api={api} />
+      <div className="flex min-h-0 flex-1">
       <main
-        className={cn("flex min-h-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
+        className={cn("flex min-h-0 min-w-0 flex-1 flex-col", page.kind === "thread" ? "overflow-hidden" : "overflow-y-auto")}
         inert={pendingId !== null && page.kind !== "new"}
         aria-busy={pendingId !== null}
       >
@@ -317,7 +366,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage usage={api} skills={playbooks} onScope={skills.scope}
+            <NewThreadPage key={composed} usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError}
@@ -339,7 +388,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                 const start = attachments.length || at !== undefined
                   ? api.startThread(provider, project, text, choice, attachments, ...(at === undefined ? [] : [at]))
                   : api.startThread(provider, project, text, choice);
-                start.then(
+                starting.current++;
+                void start.then(
                   (id) => {
                     if (restore) clearNew(original);
                     request.id = id;
@@ -353,13 +403,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                     surface.current?.clear(true);
                     setError(message(failure));
                   },
-                );
+                ).finally(() => { starting.current--; });
               }}
             />
           </LaunchSurface>
         )}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
+      {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
+      </div>
         </div>
       </div>
       {tool && (

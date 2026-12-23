@@ -6,12 +6,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 mod agent_os;
 mod gate;
-pub use gate::*;
 mod project_git;
 mod project_memory;
 mod skills;
 mod viewer;
-pub use {agent_os::*, project_git::*, project_memory::*, skills::*, viewer::*};
+pub use {agent_os::*, gate::*, project_git::*, project_memory::*, skills::*, viewer::*};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -61,7 +60,8 @@ impl Default for AgentsSettings {
 }
 
 mod resources;
-pub use resources::*;
+mod think;
+pub use {resources::*, think::*};
 
 /// One folder in the new-thread folder picker (spec 13, rev 6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

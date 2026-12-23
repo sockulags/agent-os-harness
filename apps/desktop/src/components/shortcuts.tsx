@@ -11,6 +11,8 @@ const KEYS: { group: string; rows: [keys: string, does: string][] }[] = [
     ["Ctrl+N", "New thread"],
     ["Ctrl+K", "Search threads"],
     ["Ctrl+B", "Show or hide the thread list"],
+    ["Ctrl+J", "Think aloud"],
+    ["Ctrl+Shift+J", "Turn the microphone on or off"],
     ["Ctrl+,", "Settings"],
     ["Ctrl+/", "This list"],
   ] },
@@ -35,11 +37,13 @@ interface Options {
   current: string | null;
   sidebarVisible: boolean;
   toggleSidebar(): void;
+  think?(): void;
+  listen?(): void;
   open(page: { kind: "new" } | { kind: "settings" } | { kind: "thread"; id: string }): void;
 }
 
 /** The keys that work wherever the focus is. */
-export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, open }: Options) {
+export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, think, listen, open }: Options) {
   const [listed, setListed] = useState(false);
   const [searching, setSearching] = useState(0);
   // The field is not there until a hidden thread list has come back.
@@ -55,6 +59,9 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, ope
       event.preventDefault();
       if (listed) setListed(false);
       else if (!dialog) setListed(true);
+    } else if (command && event.shiftKey && key === "j" && listen && !dialog) {
+      event.preventDefault();
+      listen();
     } else if (event.shiftKey) return;
     else if (command && key === "n") {
       event.preventDefault();
@@ -68,6 +75,9 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, ope
     else if (command && key === "b") {
       event.preventDefault();
       toggleSidebar();
+    } else if (command && key === "j" && think) {
+      event.preventDefault();
+      think();
     } else if (command && key === "k") {
       event.preventDefault();
       if (!sidebarVisible) toggleSidebar();

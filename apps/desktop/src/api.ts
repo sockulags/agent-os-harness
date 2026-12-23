@@ -7,6 +7,9 @@ import type { IssueHit } from "./contracts/IssueHit";
 import type { ProjectGit } from "./contracts/ProjectGit";
 import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import type { SpeechEvent } from "./contracts/SpeechEvent";
+import type { SpeechApi } from "./pages/listening";
 import type { PairingCode } from "./contracts/PairingCode";
 import type { RemoteStatus } from "./contracts/RemoteStatus";
 import { type Host, tauriHost } from "./host";
@@ -30,6 +33,8 @@ import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
 import type { SettingsPage } from "./contracts/SettingsPage";
+import type { ThinkContext } from "./contracts/ThinkContext";
+import type { ThinkReply } from "./contracts/ThinkReply";
 import type { ThreadHit } from "./contracts/ThreadHit";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import type { ThreadLive } from "./contracts/ThreadLive";
@@ -78,6 +83,11 @@ export interface Api {
   /** Threads whose messages contain the words. */
   searchThreads?(words: string): Promise<ThreadHit[]>;
   deleteThread?(id: string): Promise<void>;
+  /** Sorts what the user says into notes, actions and a reply. Sends nothing to an agent. */
+  thinkAloud?(text: string, context: ThinkContext): Promise<ThinkReply>;
+  forgetThoughts?(): Promise<void>;
+  /** Live speech to text, where Referat's engine is installed. */
+  speech?: SpeechApi;
   storage?(): Promise<StorageUse>;
   /** Removes everything in the Harness home that can be made again. */
   freeSpace?(): Promise<void>;
@@ -251,6 +261,8 @@ export const createApi = (
   searchThreads: (words) => call<ThreadHit[]>("search_threads", { words }),
   restoreThread: (id) => call<void>("restore_thread", { id }),
   deleteThread: (id) => call<void>("delete_thread", { id }),
+  thinkAloud: (text, context) => call<ThinkReply>("think_aloud", { text, context }),
+  forgetThoughts: () => call<void>("forget_thoughts"),
   automations: () => call<Automations>("automations"),
   saveSchedule: (draft) => call<void>("save_schedule", { draft }),
   enableSchedule: (id, enabled) => call<void>("enable_schedule", { id, enabled }),
@@ -372,4 +384,18 @@ export const createApi = (
   },
 });
 
-export const tauriApi = createApi(tauriHost);
+export const tauriApi: Api = {
+  ...createApi(tauriHost),
+  // The sound goes through the app window, so a phone has no microphone here.
+  speech: {
+    available: () => tauriHost.call<boolean>("speech_available"),
+    start: (language, words, listener) => {
+      const onEvent = new Channel<SpeechEvent>();
+      onEvent.onmessage = listener;
+      return tauriHost.call<void>("listen_start", { language, words, onEvent });
+    },
+    audio: pcm => invoke<void>("listen_audio", new Uint8Array(pcm)),
+    stop: () => tauriHost.call<void>("listen_stop"),
+    onHidden: listener => tauriHost.listenTo("window-hidden", listener),
+  },
+};

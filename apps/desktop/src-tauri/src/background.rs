@@ -3,11 +3,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 
 const ID: &str = "harness-active";
 const OPEN: &str = "open";
 const QUIT: &str = "quit";
+const HIDDEN: &str = "window-hidden";
 
 #[derive(Default)]
 struct TrayState {
@@ -133,6 +134,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                     .visible
                     .store(true, Ordering::Release);
                 let _ = main.hide();
+                // Nobody expects a window they closed to listen.
+                let _ = main.emit(HIDDEN, ());
             }
         }
         WindowEvent::Focused(true) => refresh(&app),
