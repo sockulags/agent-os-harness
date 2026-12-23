@@ -1,7 +1,1 @@
-{
-  "apps/desktop/src-tauri/src/threads.rs": 1151,
-  "apps/desktop/src/Thread.test.tsx": 1146,
-  "crates/cli/tests/gate.rs": 559,
-  "crates/cli/tests/session.rs": 1017,
-  "crates/cli/tests/workers.rs": 2836
-}
+{}

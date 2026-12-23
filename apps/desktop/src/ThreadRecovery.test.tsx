@@ -1,0 +1,67 @@
+import { api } from "./fixtures/threadApi";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { App } from "./App";
+import { thread } from "./fixtures/openThread";
+import { SAMPLE_SHOTS } from "./fixtures/sample-media";
+import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+
+describe("spec 68: media in the thread", () => {
+  it("warns before retrying a message without its original attachments", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      turnRunning: false,
+      items: [
+        { type: "user", text: "Check this view", attachments: SAMPLE_SHOTS, at: SAMPLE_META.createdAt, steered: false },
+        { type: "error", message: "Session closed" },
+      ],
+    });
+    render(<App api={calls} initial={thread} />);
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText("Only the text will be sent again.")).toBeTruthy();
+    expect(calls.sendMessage).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Check this view", []);
+  });
+
+  it("warns about repeated failures without stopping work until the user intervenes", async () => {
+    const calls = api({ ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
+    render(<App api={calls} initial={thread} />);
+    const line = await screen.findByRole("status", { name: "Repeated failures" });
+    expect(line.textContent).toContain("Check forms failed 3 times");
+    expect(calls.stopWorker).not.toHaveBeenCalled();
+    fireEvent.click(within(line).getByRole("button", { name: "Stop worker" }));
+    expect(calls.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+    expect(calls.stopTurn).not.toHaveBeenCalled();
+  });
+
+  it("spec 71: Continue after Harness closed mid-turn, Nudge or Stop a thread that seems stuck", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, interrupted: true });
+    render(<App api={calls} initial={thread} />);
+    const interrupted = await screen.findByRole("status", { name: "Interrupted" });
+    fireEvent.click(within(interrupted).getByRole("button", { name: "Continue" }));
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("Continue where you stopped"), []);
+    cleanup();
+
+    const stuck = api({ ...SAMPLE_THREAD, stalled: true, lastActivityAt: new Date(Date.now() - 12 * 60_000).toISOString() });
+    render(<App api={stuck} initial={thread} />);
+    const line = await screen.findByRole("status", { name: "Seems stuck" });
+    expect(line.textContent).toContain("Nothing new for 12 min");
+    fireEvent.click(within(line).getByRole("button", { name: "Nudge" }));
+    expect(stuck.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("If you are stuck"), []);
+    expect(stuck.steerTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
+    fireEvent.click(within(line).getByRole("button", { name: "Stop" }));
+    expect(stuck.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
+    expect(stuck.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
+  });
+
+  it("spec 71: the context ring opens its numbers and Compact once no turn runs", async () => {
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Context 42% full" }));
+    expect(await screen.findByText(/84k of 200k tokens/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compact" }));
+    expect(calls.compactThread).toHaveBeenCalledWith(SAMPLE_META.id);
+  });
+});
