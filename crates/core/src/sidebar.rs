@@ -141,6 +141,7 @@ mod tests {
             options: vec![],
             recommended: None,
             steps: Vec::new(),
+            approval: None,
         }
     }
 
@@ -246,6 +247,7 @@ mod tests {
             recommended: options.first().cloned(),
             options,
             steps,
+            approval: None,
         };
         let entries = [
             at(

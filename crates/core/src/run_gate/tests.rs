@@ -30,7 +30,7 @@ async fn manual_hold_blocks_commands_edits_and_reopening_even_at_full_trust() {
         GateDecision::Refuse { .. }
     ));
     assert!(matches!(
-        hub.0.clone().command("echo hello".into(), None).await,
+        hub.0.clone().command("echo hello".into(), None, None).await,
         GateDecision::Refuse { .. }
     ));
     let saved = serde_json::to_string(&hub.state()).unwrap();
@@ -42,7 +42,7 @@ async fn manual_hold_blocks_commands_edits_and_reopening_even_at_full_trust() {
     );
     hub.hold(false);
     assert_eq!(
-        hub.0.clone().command("echo hello".into(), None).await,
+        hub.0.clone().command("echo hello".into(), None, None).await,
         GateDecision::Allow
     );
 }
@@ -117,6 +117,7 @@ fn replay_requires_matching_plan_card_and_saved_revision() {
                 options: vec![PLAN_RUN.into()],
                 recommended: None,
                 steps: vec!["Build".into()],
+                approval: None,
             },
         ),
         entry(

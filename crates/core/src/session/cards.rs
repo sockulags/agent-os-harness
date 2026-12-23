@@ -148,7 +148,8 @@ impl Asker for Arc<Cards> {
     }
 
     fn ask_card(&self, card: CardRequest) -> AskFuture {
-        self.publish(card, false)
+        let permission = card.approval.is_some();
+        self.publish(card, permission)
     }
 }
 
@@ -160,6 +161,7 @@ impl Cards {
             recommended,
             steps,
             plan_revision,
+            approval,
         } = card;
         if plan_revision.is_some() {
             // A notification about a superseded plan cannot approve its replacement.
@@ -198,6 +200,7 @@ impl Cards {
             options,
             recommended,
             steps,
+            approval,
         });
         // A card left unanswered when the thread closes reads as no.
         Box::pin(async move { receiver.await.unwrap_or_default() })

@@ -154,6 +154,7 @@ fn spec_71_a_running_thread_with_nothing_new_for_a_while_seems_stuck() {
             options: vec!["a".into(), "b".into()],
             recommended: Some("a".into()),
             steps: Vec::new(),
+            approval: None,
         },
     ));
     let mut view = thread_view(meta(), &asking, RunState::default(), true);
@@ -199,6 +200,7 @@ fn interrupted_proposal_hides_only_the_superseded_open_card() {
         } else {
             vec![]
         },
+        approval: None,
     };
     let mut entries = vec![
         entry(1, card("ordinary", None)),

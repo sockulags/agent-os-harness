@@ -140,6 +140,7 @@ async fn time_launches(width: usize, warm: bool, concurrent_workers: Option<u32>
             options: vec!["A".into(), "B".into()],
             recommended: None,
             steps: vec![],
+            approval: None,
         })
         .unwrap();
     for i in 0..23 {

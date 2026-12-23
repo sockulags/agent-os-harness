@@ -13,6 +13,7 @@ fn waiting(store: &harness_core::ledger::ThreadStore, path: &std::path::Path) ->
             options: vec!["A".into(), "B".into()],
             recommended: None,
             steps: vec![],
+            approval: None,
         })
         .unwrap();
     entry.meta().id.clone()

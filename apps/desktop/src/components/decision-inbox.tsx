@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
+import { ApprovalDetails } from "@/pages/ApprovalDetails";
 import { projectPath } from "@/lib/project";
 import { Button } from "./ui/button";
 
@@ -32,7 +33,9 @@ function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta
 
   return (
     <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
-      <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>
+      {card.approval
+        ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
+        : <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
       {card.reviewInThread ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (

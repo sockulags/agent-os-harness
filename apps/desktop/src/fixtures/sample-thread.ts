@@ -116,6 +116,10 @@ export const SAMPLE_THREAD: ThreadView = {
       recommended: null,
       steps: [],
       auto: false,
+      approval: {
+        action: "command", subject: "git push --force origin main", effects: ["forcePush"],
+        why: { type: "category", category: "forcePush" }, purpose: "Update main with the rebased fix",
+      },
     },
   ],
   plan: [

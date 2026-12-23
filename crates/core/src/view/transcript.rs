@@ -222,6 +222,7 @@ impl Fold {
                 options,
                 recommended,
                 steps,
+                approval,
                 ..
             } => ThreadItem::Card {
                 id,
@@ -233,6 +234,7 @@ impl Fold {
                 recommended,
                 steps,
                 auto: false,
+                approval,
             },
             ThreadEvent::CardAnswer {
                 id,

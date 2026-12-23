@@ -3,24 +3,10 @@ import { IconBrandGithub, IconCloudUpload, IconDatabase, IconGitBranch, IconLock
 import { Button } from "@/components/ui/button";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { cn, message } from "@/lib/utils";
+import { categories } from "./commandCategories";
 import type { CommandAccess } from "../contracts/CommandAccess";
 import type { CommandCategory } from "../contracts/CommandCategory";
 import type { CommandPermission } from "../contracts/CommandPermission";
-
-const categories = {
-  githubIssues: ["GitHub issues", "Create, comment, change labels, edit, close or reopen."],
-  pullRequests: ["Pull requests", "Create, edit, comment, review, close or reopen."],
-  workflows: ["GitHub Actions", "Start a workflow with gh workflow run."],
-  gitPush: ["Push", "Push commits without forcing a remote update."],
-  forcePush: ["Force push", "Rewrite remote history, including force-with-lease and mirror pushes."],
-  merge: ["Merge", "Merge branches with Git or pull requests with gh pr merge."],
-  publish: ["Publish", "Publish packages or create, edit and upload GitHub releases."],
-  deploy: ["Deploy", "Run deployment scripts or change infrastructure and clusters."],
-  delete: ["Destructive deletes", "Remove directory trees or delete GitHub issues and releases."],
-  database: ["Database changes", "Drop or truncate tables, databases and schemas, or delete rows."],
-  network: ["API writes", "Send data with gh api, curl, wget or PowerShell web commands."],
-  messages: ["Email", "Send email with command-line mail tools or PowerShell."],
-} satisfies Record<CommandCategory, [string, string]>;
 
 const groups = [
   { title: "GitHub", icon: IconBrandGithub, keys: ["githubIssues", "pullRequests", "workflows"] },

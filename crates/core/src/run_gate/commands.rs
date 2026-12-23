@@ -2,8 +2,8 @@
 use super::shell::Commands;
 use super::*;
 use harness_contracts::{
-    COMMAND_START, CommandAccess, CommandCategory, CommandPattern, CommandPermission as Policy,
-    command_patterns,
+    Approval, ApprovalAction, ApprovalReason, COMMAND_START, CommandAccess, CommandCategory,
+    CommandPattern, CommandPermission as Policy, command_patterns,
 };
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -83,7 +83,7 @@ impl Rule {
     }
 }
 
-fn category_key(category: CommandCategory) -> String {
+pub(super) fn category_key(category: CommandCategory) -> String {
     let name = serde_json::to_value(category).expect("a command category is a string");
     format!("gate.permissions.{}", name.as_str().unwrap())
 }
@@ -128,10 +128,31 @@ pub(crate) fn denied_category(settings: &GateSettings, command: &str) -> Option<
         })
 }
 
+/// Everything the command does that Harness has a rule for, whatever the rules say.
+fn effects(command: &str) -> Vec<CommandCategory> {
+    let commands = Commands::read(command);
+    let found: std::collections::BTreeSet<_> = RULES
+        .iter()
+        .filter(|rule| rule.matches(&commands))
+        .map(|rule| rule.pattern.category)
+        .collect();
+    found.into_iter().collect()
+}
+
 impl RunGate {
     /// An Allow applies only to its own category. Another category in the same shell
     /// request or an additional user pattern can still require approval.
     pub fn confirmation_for(&self, command: &str) -> Option<String> {
+        self.confirmation(command).map(|why| match why {
+            ApprovalReason::Category { category } => category_key(category),
+            ApprovalReason::Pattern { pattern } => pattern,
+            ApprovalReason::AskMe | ApprovalReason::OwnFile => {
+                unreachable!("only a rule for commands asks here")
+            }
+        })
+    }
+
+    fn confirmation(&self, command: &str) -> Option<ApprovalReason> {
         let settings = &self.config.settings;
         let commands = Commands::read(command);
         for rule in RULES.iter() {
@@ -142,7 +163,7 @@ impl RunGate {
                 .copied()
                 .unwrap_or_else(|| rule.inherited(settings));
             if policy == Policy::Ask && rule.matches(&commands) {
-                return Some(category_key(category));
+                return Some(ApprovalReason::Category { category });
             }
         }
         self.patterns
@@ -153,7 +174,9 @@ impl RunGate {
                     .any(|rule| rule.pattern.previous.as_deref() == Some(pattern.as_str()))
                     && commands.any(|command| pattern.is_match(command))
             })
-            .map(|pattern| pattern.as_str().to_owned())
+            .map(|pattern| ApprovalReason::Pattern {
+                pattern: pattern.as_str().to_owned(),
+            })
     }
 }
 
@@ -162,6 +185,7 @@ impl HubInner {
         self: Arc<Self>,
         command: String,
         title: Option<String>,
+        purpose: Option<String>,
     ) -> GateDecision {
         let subject = permission::subject(command, title);
         let (trust, denial, confirmation) = {
@@ -174,7 +198,7 @@ impl HubInner {
             (
                 gate.trust(),
                 denied_category(&gate.config.settings, &subject),
-                gate.confirmation_for(&subject),
+                gate.confirmation(&subject),
             )
         };
         if let Some(reason) = denial {
@@ -186,18 +210,24 @@ impl HubInner {
             ));
             return GateDecision::Refuse { reason };
         }
-        let reason = match (trust, confirmation) {
+        let why = match (trust, confirmation) {
             (Trust::Full, _) | (Trust::Standard, None) => return GateDecision::Allow,
-            (Trust::Standard, Some(rule)) => format!("Confirmation required by {rule}"),
-            (Trust::Ask, _) => "The thread asks before every command.".to_owned(),
+            (Trust::Standard, Some(why)) => why,
+            (Trust::Ask, _) => ApprovalReason::AskMe,
         };
-        let question = format!("The agent wants to run `{subject}`. Allow it?");
-        self.confirm(subject, question, reason).await
+        let approval = Approval {
+            action: ApprovalAction::Command,
+            effects: effects(&subject),
+            subject: subject.clone(),
+            why,
+            purpose,
+        };
+        self.confirm(subject, approval).await
     }
 }
 
 impl RunHub {
     pub(crate) async fn check_command(&self, command: String) -> GateDecision {
-        self.0.clone().command(command, None).await
+        self.0.clone().command(command, None, None).await
     }
 }

@@ -25,6 +25,7 @@ pub(super) fn open_questions(
                 options,
                 recommended,
                 steps,
+                approval,
                 ..
             } if !cancelled
                 && !answered.contains(id)
@@ -38,6 +39,7 @@ pub(super) fn open_questions(
                     options: options.clone(),
                     recommended: recommended.clone(),
                     review_in_thread,
+                    approval: approval.clone(),
                 });
             }
             ThreadEvent::CardAnswer { id, .. } => {

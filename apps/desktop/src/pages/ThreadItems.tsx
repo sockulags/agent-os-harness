@@ -1,4 +1,5 @@
 import { plain } from "@/lib/plain";
+import { ApprovalDetails } from "./ApprovalDetails";
 import { PlanSteps } from "./PlanSteps";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
@@ -127,7 +128,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
             {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
             {permission && <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires your approval</span>}
-            <p className="font-medium wrap-anywhere">{item.question}</p>
+            {item.approval ? <ApprovalDetails approval={item.approval} /> : <p className="font-medium wrap-anywhere">{item.question}</p>}
           </div>
           {onDismiss && (
             <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>

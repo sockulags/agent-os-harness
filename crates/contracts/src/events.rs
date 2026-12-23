@@ -115,6 +115,10 @@ pub enum ThreadEvent {
         /// Spec 71: a plan the agent proposes, one step per line, before any worker starts.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         steps: Vec<String>,
+        /// Set when the card asks for a permission.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        approval: Option<Approval>,
     },
     CardAnswer {
         id: String,

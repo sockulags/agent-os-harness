@@ -114,6 +114,9 @@ pub struct PendingDecision {
     pub options: Vec<String>,
     pub recommended: Option<String>,
     pub review_in_thread: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub approval: Option<Approval>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

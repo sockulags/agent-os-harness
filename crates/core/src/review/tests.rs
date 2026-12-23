@@ -109,6 +109,7 @@ fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
             options: vec![],
             recommended: None,
             steps: vec![],
+            approval: None,
         })
         .unwrap();
     thread

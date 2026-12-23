@@ -105,6 +105,10 @@ pub enum ThreadItem {
         steps: Vec<String>,
         /// Spec 71: Harness answered with the recommendation after the user's time ran out.
         auto: bool,
+        /// Set when the card asks for a permission.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        approval: Option<Approval>,
     },
     /// Spec 71: the main agent went on in a fresh session from here.
     Compacted {

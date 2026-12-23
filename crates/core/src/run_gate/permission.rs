@@ -1,4 +1,5 @@
 use super::*;
+use harness_contracts::{Approval, ApprovalAction, ApprovalReason};
 
 pub(super) fn subject(command: String, title: Option<String>) -> String {
     if !command.trim().is_empty() {
@@ -62,9 +63,14 @@ impl HubInner {
         if trust != Trust::Ask {
             return GateDecision::Allow;
         }
-        let question = format!("The agent wants to use `{subject}`. Allow it?");
-        let reason = "The thread asks before every tool that may change something.".to_owned();
-        self.confirm(subject, question, reason).await
+        let approval = Approval {
+            action: ApprovalAction::Tool,
+            subject: subject.clone(),
+            effects: Vec::new(),
+            why: ApprovalReason::AskMe,
+            purpose: None,
+        };
+        self.confirm(subject, approval).await
     }
 }
 
@@ -108,7 +114,8 @@ impl Gate for RunHub {
                     }
                     Some(acp::ToolKind::Execute) => {
                         let command = command_of(fields);
-                        Box::pin(hub.command(command, display_title.map(str::to_owned)))
+                        let purpose = approval::purpose(fields);
+                        Box::pin(hub.command(command, display_title.map(str::to_owned), purpose))
                     }
                     // Looking and thinking change nothing. Anything else, named or not, may.
                     Some(acp::ToolKind::Read | acp::ToolKind::Search | acp::ToolKind::Think) => {
