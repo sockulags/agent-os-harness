@@ -123,7 +123,8 @@ fn schedule(id: &str, message: &str) -> serde_json::Value {
 /// A home with one of everything, and things that must never leave it.
 fn full() -> (Desk, String) {
     let desk = Desk::new();
-    let image = desk.home().join("media/1766-0/bild.png");
+    // Joined part by part, as `media::save` does, so Windows gets one kind of separator.
+    let image = desk.home().join("media").join("1766-0").join("bild.png");
     desk.write("media/1766-0/bild.png", [1, 2, 3]);
     let id = desk.thread("First", vec![said("look", Some(&image))]);
     desk.store()
