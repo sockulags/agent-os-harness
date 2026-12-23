@@ -33,6 +33,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
     state = next;
     for (const listener of states) listener(next);
   };
+  let closing: ReturnType<typeof setTimeout> | undefined;
   let restarting: ((failure: Error) => void) | null = null;
   const missed = () => {
     for (const listener of reconnects) listener();
@@ -66,14 +67,14 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       version = running;
       show("connected");
       if (restarting) {
-        const fail = restarting;
-        restarting = null;
-        setTimeout(() => {
-          if (source === current) fail(new Error(`The computer still runs version ${running}. The update was not installed. Try again.`));
-          else restarting ??= fail;
+        clearTimeout(closing);
+        closing = setTimeout(() => {
+          // While it is away, the next answer starts this wait again.
+          if (state !== "connected") return;
+          restarting?.(new Error(`The computer still runs version ${running}. The update was not installed. Try again.`));
+          restarting = null;
         }, CLOSING);
-      }
-      // Also the first time: something may have changed while the page loaded.
+      }      // Also the first time: something may have changed while the page loaded.
       missed();
     });
     current.addEventListener("resync", missed);

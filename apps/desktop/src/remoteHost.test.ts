@@ -80,6 +80,23 @@ it("waits for the new version after a restart and says when the old one is back"
   await expect(remoteApi(remote).restartToUpdate()).rejects.toBe("Work is still running");
 });
 
+it.each([2_000, 14_000])("reports a failed update when the old version closes after %i ms and comes back", async (open) => {
+  const { remote } = connected();
+  const failed = vi.fn();
+  fetching.mockRejectedValueOnce(new TypeError("Load failed"));
+  void remoteApi(remote).restartToUpdate().catch(failed);
+  await vi.advanceTimersByTimeAsync(0);
+  latest().say("hello", "1.0.0");
+  await vi.advanceTimersByTimeAsync(open);
+  latest().onerror!();
+  fetching.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(failed).not.toHaveBeenCalled();
+  latest().say("hello", "1.0.0");
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(failed).toHaveBeenCalledTimes(1);
+});
+
 it("reconnects, reads again what it missed and keeps its listeners", async () => {
   const { remote, states } = connected();
   const changed = vi.fn();
