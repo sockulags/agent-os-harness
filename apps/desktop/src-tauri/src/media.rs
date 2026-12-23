@@ -14,6 +14,8 @@ use crate::threads::Threads;
 pub(crate) mod review;
 
 pub const SCHEME: &str = "media";
+/// How many threads keep their files and pages reachable at once.
+pub(crate) const OPEN_THREADS: usize = 4;
 
 /// The paths the webview may load or open.
 #[derive(Default)]
@@ -21,6 +23,9 @@ pub struct Allowed {
     review: Mutex<review::Review>,
     proof: Mutex<(String, HashSet<PathBuf>)>,
     shown: Mutex<HashSet<PathBuf>>,
+    /// The files of the threads read last, newest first. The computer and a phone may each
+    /// have a thread open.
+    views: Mutex<Vec<(String, HashSet<PathBuf>)>>,
     attached: Mutex<HashSet<PathBuf>>,
 }
 
@@ -68,8 +73,7 @@ impl Allowed {
                 current.1.clear();
             }
         }
-        let mut paths = self.paths();
-        paths.clear();
+        let mut paths = HashSet::new();
         let mut stack: Vec<&ThreadItem> = view.items.iter().collect();
         for worker in &view.workers {
             stack.extend(worker.items.iter());
@@ -89,6 +93,16 @@ impl Allowed {
                 _ => {}
             }
         }
+        let mut views = self.views();
+        views.retain(|(id, _)| *id != view.meta.id);
+        views.insert(0, (view.meta.id.clone(), paths));
+        views.truncate(OPEN_THREADS);
+    }
+
+    fn views(&self) -> std::sync::MutexGuard<'_, Vec<(String, HashSet<PathBuf>)>> {
+        self.views
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn allow(&self, file: &MediaFile) {
@@ -105,6 +119,7 @@ impl Allowed {
     pub(crate) fn check(&self, path: &str) -> Result<PathBuf, String> {
         let path = PathBuf::from(path);
         if self.paths().contains(&path)
+            || self.views().iter().any(|(_, paths)| paths.contains(&path))
             || self
                 .attached
                 .lock()
@@ -397,7 +412,16 @@ mod tests {
         // The image sits inside a folded turn.
         view.items = vec![view_item];
         allowed.allow_view(&view);
-        assert!(allowed.paths().contains(&shown));
+        assert!(allowed.check(&shown.display().to_string()).is_ok());
+        // Another window reading its own thread leaves this one alone, until many have.
+        view.items.clear();
+        for other in 1..=OPEN_THREADS {
+            assert!(allowed.check(&shown.display().to_string()).is_ok());
+            view.meta.id = format!("other-{other}");
+            allowed.allow_view(&view);
+        }
+        assert!(allowed.check(&shown.display().to_string()).is_err());
+        allowed.grant(shown.clone());
 
         let whole = serve(&allowed, &request(&encode(&shown), None));
         assert_eq!(whole.status(), StatusCode::OK);

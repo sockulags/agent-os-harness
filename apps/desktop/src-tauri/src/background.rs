@@ -122,7 +122,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let main = window.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. }
-            if active(&app) || crate::automations::keeps_open(&app) =>
+            if active(&app)
+                || crate::automations::keeps_open(&app)
+                || crate::remote::keeps_open(&app) =>
         {
             api.prevent_close();
             // Hide only after establishing a way back to the same webview.

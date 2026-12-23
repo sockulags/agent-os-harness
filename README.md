@@ -24,7 +24,7 @@ You need
 Threads, settings and logs stay in `~/.harness` on your computer. Your provider receives what you
 send in a thread.
 
-See the [desktop guide](docs/thread.md) and [release instructions](docs/releasing.md).
+See the [desktop guide](docs/thread.md), [Harness on your phone](docs/phone.md) and [release instructions](docs/releasing.md).
 
 ## Build from source
 
@@ -51,6 +51,7 @@ This checks a browser preview. For desktop recovery run
     cargo build --locked -p harness-desktop --features tauri/custom-protocol
     cargo build --locked -p harness-cli --bins
     node .agent-os/verify/native.mjs
+    node .agent-os/verify/phone.mjs
 
 Inspect the restarted window and ledger.
 The separate accounts helper sends real prompts and consumes provider quota. Keep its

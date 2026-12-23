@@ -1,7 +1,7 @@
 import { IconMinus, IconSquare, IconSquares, IconX } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
-import { inTauri } from "@/api";
+import { inTauri } from "@/host";
 import { cn } from "@/lib/utils";
 
 /** Must match `MAXIMIZE_BUTTON` in the Tauri shell: Windows 11 shows its snap layouts over it. */

@@ -25,58 +25,61 @@ struct Current {
 }
 
 #[derive(Default)]
-pub struct Allowed(Mutex<Current>);
+pub struct Allowed(Mutex<Vec<Current>>);
 
 impl Allowed {
     pub(crate) fn for_thread(thread: &str) -> Self {
-        Self(Mutex::new(Current {
+        Self(Mutex::new(vec![Current {
             thread: thread.to_owned(),
             ids: HashSet::new(),
-        }))
+        }]))
     }
 
-    fn current(&self) -> std::sync::MutexGuard<'_, Current> {
+    fn current(&self) -> std::sync::MutexGuard<'_, Vec<Current>> {
         self.0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn allow_view(&self, view: &ThreadView) {
-        let mut current = self.current();
-        if current.thread != view.meta.id {
-            current.ids.clear();
-            current.thread.clone_from(&view.meta.id);
-        }
+        let mut open = self.current();
+        let known = open.iter().position(|row| row.thread == view.meta.id);
+        let mut current = known.map(|index| open.remove(index)).unwrap_or_default();
+        current.thread.clone_from(&view.meta.id);
         for item in &view.items {
             if let ThreadItem::Render { id, .. } = item {
                 current.ids.insert(id.clone());
             }
         }
+        open.insert(0, current);
+        open.truncate(crate::media::OPEN_THREADS);
     }
 
     pub fn check_thread(&self, thread: &str) -> Result<(), String> {
-        if thread.is_empty() || self.current().thread != thread {
+        if thread.is_empty() || !self.current().iter().any(|row| row.thread == thread) {
             return Err("thread is not open".into());
         }
         Ok(())
     }
 
     pub fn allow(&self, thread: &str, id: &str) -> Result<(), String> {
-        let mut current = self.current();
-        if thread.is_empty() || current.thread != thread {
-            return Err("thread is not open".into());
-        }
+        let mut open = self.current();
+        let current = open
+            .iter_mut()
+            .find(|row| !thread.is_empty() && row.thread == thread)
+            .ok_or("thread is not open")?;
         current.ids.insert(id.to_owned());
         Ok(())
     }
 
     pub fn thread_for(&self, id: &str) -> Option<String> {
-        let current = self.current();
-        current.ids.contains(id).then(|| current.thread.clone())
+        let open = self.current();
+        let current = open.iter().find(|row| row.ids.contains(id))?;
+        Some(current.thread.clone())
     }
 }
 
-fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
+pub(crate) fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Option<Response<Vec<u8>>> {
     if request.method() != "GET" {
         return None;
     }

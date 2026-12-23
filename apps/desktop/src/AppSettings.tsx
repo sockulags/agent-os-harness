@@ -7,6 +7,7 @@ import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
 import { AutomationsPage } from "./pages/AutomationsPage";
 import { MatrixPage } from "./pages/MatrixPage";
+import { PhonePage } from "./pages/PhonePage";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -49,7 +50,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
   }, [onSettings, loadSettings]);
 
   return (
-    <SettingsDialog section={section} onSection={onSection} onClose={onClose}>
+    <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
         {section === "providers" && (
           <MatrixPage
@@ -87,6 +88,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           />
         )}
         {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
           <SettingsPage permissions={section === "permissions"}
