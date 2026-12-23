@@ -384,7 +384,7 @@ keys in the variables and headers of MCP servers. Keep it where only you can rea
 | Attachments and rendered results | Working copies, and the files of threads without a project |
 | `settings.json`, `theme.json` and preferences | Provider sign-ins and `providers.json` |
 | Skills and the packages they came in | Paired phones (`remote.json`) |
-| Schedules | Watched pull requests |
+| Schedules | Watched pull requests, and drafts you have not sent |
 | Project decisions | Token use (`token-use`), logs, check output, the settings log and undo |
 | | Provider versions, the Agent OS copy, locks and anything else in the folder |
 
