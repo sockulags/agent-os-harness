@@ -12,6 +12,8 @@ What changed for the person using Harness, newest first. The app shows this file
 - Advanced settings have menus, switches and limits instead of free text.
 - Dictation in Think aloud is marked as experimental.
 - See what a downloaded update changes before you restart.
+- See the tokens your threads used today and in the last 7 days, per provider and model, and which
+  threads used the most, under **Settings → Providers**.
 - A regular expression that is not valid is refused when you save it.
 
 ## 0.13.0 · 2026-12-23
