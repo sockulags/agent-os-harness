@@ -21,7 +21,8 @@ export interface ThinkDeps {
 }
 
 export type Question = { thread: string; title: string; card: PendingDecision };
-export type Draft = { id: string; thread: string | null; text: string };
+/** The number stays with the draft while others come and go. */
+export type Draft = { id: string; number: number; thread: string | null; text: string };
 export type Said = { id: string; text: string; failed?: string };
 
 export interface ThinkState {
@@ -47,14 +48,14 @@ const KEY = "harness.think";
 const MOST_THREADS = 60;
 const MOST_SAID = 6;
 const newId = () => crypto.randomUUID();
-const cardKey = (thread: string, card: string) => `${thread}/${card}`;
+export const cardKey = (thread: string, card: string) => `${thread}/${card}`;
 
 function restore(): Pick<ThinkState, "notes" | "drafts"> {
   try {
     const saved = JSON.parse(read(KEY)) as Partial<ThinkState>;
     const texts = <T extends { id: string; text: string }>(items?: T[]) =>
       Array.isArray(items) ? items.filter(item => typeof item?.id === "string" && typeof item.text === "string") : [];
-    return { notes: texts(saved.notes), drafts: texts(saved.drafts) };
+    return { notes: texts(saved.notes), drafts: texts(saved.drafts).map((draft, index) => ({ ...draft, number: index + 1 })) };
   } catch {
     return { notes: [], drafts: [] };
   }
@@ -80,6 +81,9 @@ export class ThinkStore {
   private listeners = new Set<() => void>();
   private queue: Promise<void> = Promise.resolve();
   private round = 0;
+  /** Ids of every draft made from speech, in order. */
+  private made: string[] = [];
+  private lastNumber = this.state.drafts.length;
 
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -96,8 +100,11 @@ export class ThinkStore {
     for (const listener of this.listeners) listener();
   }
 
-  /** Everything said or typed comes here. Answers to a question never wait for the model. */
-  hear = (raw: string) => {
+  /**
+   * Everything said or typed comes here. Answers to a question never wait for the model.
+   * `shown` is the question on screen when the user began, since it can change before the pause ends.
+   */
+  hear = (raw: string, shown?: string | null) => {
     const text = raw.trim();
     if (!text) return;
     const question = questions(this.deps.rows, this.state)[0] ?? null;
@@ -105,11 +112,20 @@ export class ThinkStore {
     const picked = this.state.picked?.card === key ? this.state.picked?.answer ?? null : null;
     const command = answerCommand(text, question?.card ?? null, picked);
     this.set({ picked: null, reply: "", error: "", current: key });
+    if (command && shown !== undefined && shown !== key) {
+      this.set({ reply: "The question changed. Answer again." });
+      return;
+    }
     if (question && command) {
       if (command.kind === "pick" && !command.confirmed) this.pick(question, command.answer);
       else if (command.kind === "pick") void this.answer(question, command.answer);
       else if (command.kind === "confirm") void this.answer(question, picked!);
       else if (command.kind === "skip") this.skip(question);
+      return;
+    }
+    const send = sendCommand(text);
+    if (send?.kind === "send" && (this.state.drafts.length || this.state.waiting)) {
+      this.sendSaid(send.draft);
       return;
     }
     const said = { id: newId(), text };
@@ -124,12 +140,7 @@ export class ThinkStore {
 
   private enqueue(said: Said) {
     const round = this.round;
-    this.set({ waiting: this.state.waiting + 1 });
-    this.queue = this.queue.then(async () => {
-      if (round !== this.round) return;
-      // Read in turn: a draft asked for just before must be there first.
-      const command = sendCommand(said.text);
-      if (command?.kind === "send" && this.state.drafts.length) return this.sendSaid(command.draft);
+    this.inTurn(async () => {
       try {
         const reply = await this.deps.ask(said.text, this.context());
         if (round === this.round) await this.act(reply, round);
@@ -137,7 +148,13 @@ export class ThinkStore {
         if (round !== this.round) return;
         this.set({ said: this.state.said.map(item => item.id === said.id ? { ...item, failed: message(failure) } : item) });
       }
-    }).finally(() => { if (round === this.round) this.set({ waiting: this.state.waiting - 1 }); });
+    });
+  }
+
+  private inTurn(run: () => Promise<void> | void) {
+    const round = this.round;
+    this.set({ waiting: this.state.waiting + 1 });
+    this.queue = this.queue.then(() => round === this.round ? run() : undefined).finally(() => { if (round === this.round) this.set({ waiting: this.state.waiting - 1 }); });
   }
 
   private context(): ThinkContext {
@@ -159,7 +176,9 @@ export class ThinkStore {
     });
     for (const action of reply.actions) {
       if (action.do === "draft") {
-        this.set({ drafts: [...this.state.drafts, { id: newId(), thread: action.thread, text: action.text }] });
+        const id = newId();
+        this.made.push(id);
+        this.keep({ id, number: 0, thread: action.thread, text: action.text });
       } else if (action.do === "open") {
         this.deps.open(action.thread);
         this.set({ opened: this.state.opened + 1 });
@@ -212,15 +231,40 @@ export class ThinkStore {
     try {
       await this.deps.answer(thread, card.id, answer);
     } catch (failure) {
-      this.set({ answered: this.state.answered.filter(item => item !== key), current: key, reply: "", error: message(failure) });
+      this.set({ answered: this.state.answered.filter(item => item !== key), reply: "", error: message(failure) });
+      // The words are not lost, unless the user has already picked something else.
+      if (!this.state.picked) this.set({ picked: { card: key, answer }, current: key });
     }
   };
 
-  private async sendSaid(at: number | null) {
+  private sendSaid(at: number | null) {
+    const { drafts, waiting } = this.state;
+    const which = () => this.set({ reply: this.state.drafts.length ? "Which draft? Say “skicka” and its number." : "There is no draft to send." });
+    if (at !== null) {
+      const draft = drafts.find(item => item.number === at + 1);
+      if (draft) void this.send(draft);
+      else which();
+    } else if (!waiting) {
+      if (drafts.length === 1) void this.send(drafts[0]!);
+      else which();
+    } else {
+      // Said while earlier speech is being heard, so it means the draft that comes from it.
+      const from = this.made.length;
+      this.inTurn(() => {
+        const fresh = this.state.drafts.filter(draft => this.made.indexOf(draft.id) >= from);
+        if (fresh.length === 1) void this.send(fresh[0]!);
+        else which();
+      });
+    }
+  }
+
+  private keep(draft: Draft) {
     const { drafts } = this.state;
-    const draft = at === null ? (drafts.length === 1 ? drafts[0] : undefined) : drafts[at];
-    if (draft) await this.send(draft);
-    else this.set({ reply: `There are ${drafts.length} drafts. Say “skicka ett” or “send one”.` });
+    if (!drafts.length) this.lastNumber = 0;
+    const free = draft.number > 0 && !drafts.some(item => item.number === draft.number);
+    const number = free ? draft.number : this.lastNumber + 1;
+    this.lastNumber = Math.max(this.lastNumber, number);
+    this.set({ drafts: [...drafts, { ...draft, number }].sort((a, b) => a.number - b.number) });
   }
 
   send = async (draft: Draft) => {
@@ -236,7 +280,8 @@ export class ThinkStore {
     try {
       await this.deps.send(draft.thread, draft.text);
     } catch (failure) {
-      this.set({ drafts: [...this.state.drafts, draft], reply: "", error: message(failure) });
+      this.keep(draft);
+      this.set({ reply: "", error: message(failure) });
     }
   };
 

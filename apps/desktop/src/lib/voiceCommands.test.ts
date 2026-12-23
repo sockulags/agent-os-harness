@@ -25,6 +25,9 @@ describe("answers by voice", () => {
 
   it("lets a number replace a picked answer", () => expect(answerCommand("två", card, "At checkout")).toEqual(pick("In settings")));
 
+  it("takes a number as free text when there are no options", () =>
+    expect(answerCommand("svara 3", { ...card, options: [], recommended: null }, null)).toEqual(pick("3")));
+
   it.each([
     ["Skicka.", null], ["Skicka det", null], ["Skicka utkast två", 1], ["send the draft", null], ["Skicka ett", 0],
   ])("sends on %s", (said, draft) => expect(sendCommand(said)).toEqual({ kind: "send", draft }));

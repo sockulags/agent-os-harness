@@ -276,7 +276,7 @@ pub fn run() {
         .manage(shell)
         .manage(health)
         .manage(viewer::Viewers::default())
-        .manage(think::Think::default())
+        .manage(harness_core::think::Conversation::default())
         .on_window_event(viewer::cleanup)
         .invoke_handler(viewer::restrict(tauri::generate_handler![
             app_version,

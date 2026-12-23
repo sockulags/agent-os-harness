@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, Command};
+use tokio::sync::{Mutex, Notify};
 
 const MODEL: &str = "claude-haiku-5-5";
 const ANSWER_WITHIN: Duration = Duration::from_secs(30);
@@ -30,8 +31,31 @@ Musing such as "we should", "maybe" or "someone ought to" is a note, never an ac
 "reply" is empty unless the user asked something, a request is unclear, or you prepared something. Then at most one short sentence in the user's language.
 Only note what is new. A draft is one to three sentences in the user's own voice, never about "the user". Write notes, drafts and reply in the language of "said": Swedish speech gives a Swedish draft. Add no steps, goals or related threads that the user did not mention. Never write thread ids in notes or reply, use titles."#;
 
+/// The one conversation of the app. Starting over also stops a turn that still runs.
 #[derive(Default)]
-pub struct Listener {
+pub struct Conversation {
+    listener: Mutex<Listener>,
+    stop: Notify,
+}
+
+impl Conversation {
+    pub async fn hear(&self, said: &str, context: &ThinkContext) -> Result<ThinkReply, String> {
+        let mut listener = self.listener.lock().await;
+        // A turn that is dropped takes its process with it.
+        tokio::select! {
+            reply = listener.hear(said, context) => reply,
+            () = self.stop.notified() => Err("Started over.".into()),
+        }
+    }
+
+    pub async fn forget(&self) {
+        self.stop.notify_waiters();
+        self.listener.lock().await.forget();
+    }
+}
+
+#[derive(Default)]
+struct Listener {
     talk: Option<Talk>,
     /// Short names for thread ids. The model copies `t3` more safely than a long id.
     names: Vec<String>,
@@ -47,11 +71,11 @@ struct Talk {
 }
 
 impl Listener {
-    pub fn forget(&mut self) {
+    fn forget(&mut self) {
         self.talk = None;
     }
 
-    pub async fn hear(&mut self, said: &str, context: &ThinkContext) -> Result<ThinkReply, String> {
+    async fn hear(&mut self, said: &str, context: &ThinkContext) -> Result<ThinkReply, String> {
         // Taken out while it runs: a failed or abandoned turn never leaves a late answer behind.
         let mut talk = match self.talk.take().filter(|talk| talk.turns < MOST_TURNS) {
             Some(talk) => talk,

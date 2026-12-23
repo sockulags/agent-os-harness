@@ -159,6 +159,27 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   const [thinking, setThinking] = useState(() => restore && read("harness.think.open") === "1");
   const [composed, setComposed] = useState(0);
+  // The form still holds a message while its thread starts. Text for the form waits until then.
+  const starting = useRef({ count: 0, held: [] as string[] });
+  const compose = (text: string) => {
+    if (starting.current.count) {
+      starting.current.held.push(text);
+      return;
+    }
+    const saved = recoverNew() ?? { trust: defaultTrust, project: null, message: "", provider: null, models: {}, files: [] };
+    saveNew({ ...saved, message: [saved.message, text].filter(Boolean).join("\n\n") });
+    setComposed(count => count + 1);
+    openRef.current({ kind: "new" });
+  };
+  const composeRef = useRef(compose);
+  composeRef.current = compose;
+  const settled = () => {
+    starting.current.count--;
+    const text = starting.current.held.join("\n\n");
+    if (starting.current.count || !text) return;
+    starting.current.held = [];
+    composeRef.current(text);
+  };
   const showThinking = (shown: boolean) => {
     setThinking(shown);
     write("harness.think.open", shown ? "1" : "");
@@ -178,12 +199,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     forget: async () => api.forgetThoughts?.(),
     search: async words => await api.searchThreads?.(words) ?? [],
     open: id => open({ kind: "thread", id }),
-    compose: text => {
-      const saved = recoverNew() ?? { trust: defaultTrust, project: null, message: "", provider: null, models: {}, files: [] };
-      saveNew({ ...saved, message: [saved.message, text].filter(Boolean).join("\n\n") });
-      setComposed(count => count + 1);
-      open({ kind: "new" });
-    },
+    compose,
     send: (id, text) => picks.after(id, () => api.sendMessage(id, text, [])),
     answer: (id, card, answer) => picks.after(id, () => api.answerCard(id, card, answer)).then(() => {
       refreshList.changed(id);
@@ -368,7 +384,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                 const start = attachments.length || at !== undefined
                   ? api.startThread(provider, project, text, choice, attachments, ...(at === undefined ? [] : [at]))
                   : api.startThread(provider, project, text, choice);
-                start.then(
+                starting.current.count++;
+                void start.then(
                   (id) => {
                     if (restore) clearNew(original);
                     request.id = id;
@@ -382,7 +399,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                     surface.current?.clear(true);
                     setError(message(failure));
                   },
-                );
+                ).finally(settled);
               }}
             />
           </LaunchSurface>

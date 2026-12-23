@@ -5,7 +5,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { questions, ThinkStore, type Question, type ThinkDeps } from "./thinkStore";
+import { cardKey, questions, ThinkStore, type Question, type ThinkDeps } from "./thinkStore";
 
 /** Dictation pastes phrase by phrase, so a pause ends the thought. Typing waits for Enter. */
 const PAUSE = 1200;
@@ -29,11 +29,14 @@ export function ThinkAloud({ store, rows, compact, inset, onClose }: {
   const title = (id: string | null) => id === null ? "New thread" : rows.find(row => row.meta.id === id)?.meta.title ?? "A thread that is gone";
   const asked = questions(rows, state);
   const question = asked[0];
+  const shown = question ? cardKey(question.thread, question.card.id) : null;
+  // The question on screen when the text in the field began.
+  const about = useRef<string | null>(null);
 
   const hear = (value: string) => {
     clearTimeout(timer.current);
     setText("");
-    store.hear(value);
+    store.hear(value, about.current);
   };
 
   return (
@@ -45,7 +48,7 @@ export function ThinkAloud({ store, rows, compact, inset, onClose }: {
         <Button size="icon-sm" variant="ghost" aria-label="Close Think aloud" title="Close (Ctrl+J)" onClick={onClose}><IconX /></Button>
       </header>
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {question && <Ask store={store} question={question} more={asked.length - 1} picked={state.picked?.answer ?? null} />}
+        {question && <Ask store={store} question={question} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null} />}
         {state.said.length > 0 && (
           <div aria-label="What you said" role="log" className="space-y-1 text-muted-foreground">
             {state.said.map((said, index) => (
@@ -71,10 +74,10 @@ export function ThinkAloud({ store, rows, compact, inset, onClose }: {
             ))}
           </Block>
         )}
-        {state.drafts.map((draft, index) => (
-          <section key={draft.id} aria-label={`Draft ${index + 1}`} className="mt-4 rounded-xl bg-primary/10 p-3">
-            <h3 className="mb-1.5 text-xs text-muted-foreground">{state.drafts.length > 1 && `${index + 1} · `}Draft · {title(draft.thread)}</h3>
-            <Textarea aria-label={`Draft text ${index + 1}`} className="min-h-16 bg-background/60" value={draft.text} onChange={event => store.edit(draft.id, event.target.value)} />
+        {state.drafts.map(draft => (
+          <section key={draft.id} aria-label={`Draft ${draft.number}`} className="mt-4 rounded-xl bg-primary/10 p-3">
+            <h3 className="mb-1.5 text-xs text-muted-foreground">{(state.drafts.length > 1 || draft.number > 1) && `${draft.number} · `}Draft · {title(draft.thread)}</h3>
+            <Textarea aria-label={`Draft text ${draft.number}`} className="min-h-16 bg-background/60" value={draft.text} onChange={event => store.edit(draft.id, event.target.value)} />
             <div className="mt-2 flex gap-2">
               <Button size="sm" disabled={!draft.text.trim()} onClick={() => void store.send(draft)}>{draft.thread ? "Send" : "Choose project"}</Button>
               <Button size="sm" variant="ghost" onClick={() => store.discard(draft.id)}>Discard</Button>
@@ -101,6 +104,7 @@ export function ThinkAloud({ store, rows, compact, inset, onClose }: {
           onPaste={() => { pasted.current = true; }}
           onChange={event => {
             const value = event.target.value;
+            if (!text) about.current = shown;
             setText(value);
             clearTimeout(timer.current);
             if (pasted.current) timer.current = setTimeout(() => hear(value), PAUSE);

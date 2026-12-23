@@ -149,6 +149,24 @@ async fn threads_are_sent_again_only_when_they_change() {
     assert_eq!(sent, [true, false, true]);
 }
 
+#[tokio::test]
+async fn starting_over_stops_a_turn_that_still_runs() {
+    let (_silent, stdout) = tokio::io::duplex(64);
+    let (stdin, told) = tokio::io::duplex(64 * 1024);
+    let talk = Talk::new(None, Box::new(stdin), Box::new(stdout));
+    let conversation = std::sync::Arc::new(Conversation::default());
+    conversation.listener.lock().await.talk = Some(talk);
+    let running = tokio::spawn({
+        let conversation = conversation.clone();
+        async move { conversation.hear("Hello", &context()).await }
+    });
+    let mut lines = BufReader::new(told).lines();
+    assert!(lines.next_line().await.unwrap().is_some());
+    conversation.forget().await;
+    assert!(running.await.unwrap().is_err());
+    assert!(conversation.listener.lock().await.talk.is_none());
+}
+
 /// Uses the signed-in Claude account. Run it after changing the prompt or the model:
 /// `cargo test -p harness-core think::tests::live -- --ignored --nocapture`
 #[tokio::test]

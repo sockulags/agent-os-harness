@@ -60,7 +60,7 @@ export function answerCommand(said: string, question: PendingDecision | null, pi
   if (SKIP.includes(words)) return { kind: "skip" };
   // Free text is read back too, exactly as it was heard.
   const free = /^\s*(?:svara|svar|answer)\b[\s:,.]*(.+)$/isu.exec(said)?.[1]?.trim();
-  return free && number(words) === null ? { kind: "pick", answer: free, confirmed: false } : null;
+  return free && (!question.options.length || number(words) === null) ? { kind: "pick", answer: free, confirmed: false } : null;
 }
 
 export function sendCommand(said: string): VoiceCommand | null {

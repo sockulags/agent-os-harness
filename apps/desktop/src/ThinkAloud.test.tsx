@@ -128,6 +128,91 @@ it("hears dictation after a pause and typing on Enter", async () => {
   expect(value.ask).toHaveBeenCalledTimes(1);
 });
 
+const drafting = (id: string) => vi.fn(async (text: string): Promise<ThinkReply> => ({ ...nothing, actions: [{ do: "draft", thread: id, text }] }));
+
+it("does not offer one question's picked answer to the next", async () => {
+  const value = deps({ rows: [asks(base[0]!, "c1"), asks(base[1]!, "c2")] });
+  const { rerender } = render(<Panel value={value} />);
+  await say("två");
+  rerender(<Panel value={{ ...value, rows: [base[0]!, asks(base[1]!, "c2")] }} />);
+  expect(screen.getByText("Question c2?")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Yes" })).toBeNull();
+});
+
+it("does not answer a question that took the place of the one spoken to", async () => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [asks(base[0]!, "c1"), asks(base[1]!, "c2")] });
+  const { rerender } = render(<Panel value={value} />);
+  fireEvent.paste(field());
+  fireEvent.change(field(), { target: { value: "Två, kör." } });
+  rerender(<Panel value={{ ...value, rows: [base[0]!, asks(base[1]!, "c2")] }} />);
+  await act(() => vi.advanceTimersByTimeAsync(1300));
+  expect(value.answer).not.toHaveBeenCalled();
+  expect(screen.getByText(/The question changed/)).toBeTruthy();
+});
+
+it("never sends an older draft when the one asked for did not come", async () => {
+  const ask = drafting(base[0]!.meta.id);
+  const value = deps({ ask });
+  render(<Panel value={value} />);
+  await say("Old");
+  let fail: (error: Error) => void = () => undefined;
+  ask.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+  await say("New");
+  await say("Skicka");
+  await act(async () => fail(new Error("No answer")));
+  expect(value.send).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("Old")).toBeTruthy();
+});
+
+it("sends the draft asked for just before, not the older one", async () => {
+  const id = base[0]!.meta.id;
+  const ask = drafting(id);
+  const value = deps({ ask });
+  render(<Panel value={value} />);
+  await say("Old");
+  let done: (reply: ThinkReply) => void = () => undefined;
+  ask.mockImplementationOnce(() => new Promise(ok => { done = ok; }));
+  await say("New");
+  await say("Skicka");
+  await act(async () => done({ ...nothing, actions: [{ do: "draft", thread: id, text: "New" }] }));
+  expect(value.send).toHaveBeenCalledExactlyOnceWith(id, "New");
+});
+
+it("keeps a draft's number while others are sent", async () => {
+  const id = base[0]!.meta.id;
+  const value = deps({ ask: drafting(id) });
+  render(<Panel value={value} />);
+  for (const text of ["First", "Second", "Third"]) await say(text);
+  await say("Skicka ett");
+  await say("Skicka två");
+  expect(vi.mocked(value.send).mock.calls).toEqual([[id, "First"], [id, "Second"]]);
+});
+
+it("keeps a spoken answer that could not be sent", async () => {
+  const value = deps({ rows: [asks(base[0]!, "c1")], answer: vi.fn(async () => { throw new Error("Gone"); }) });
+  render(<Panel value={value} />);
+  await say("svara Bara på mobilen");
+  await say("ja");
+  expect(screen.getByText("Answer “Bara på mobilen”?")).toBeTruthy();
+});
+
+it("does not bring a starting message back with a draft", async () => {
+  let started: (id: string) => void = () => undefined;
+  const api: Api = { ...previewApi, startThread: () => new Promise(done => { started = done; }),
+    thinkAloud: async () => ({ ...nothing, actions: [{ do: "draft", thread: null, text: "Look into the glass" }] }) };
+  render(<App api={api} restore />);
+  const button = await screen.findByRole("button", { name: "Think aloud" });
+  const form = () => document.querySelector<HTMLTextAreaElement>("main textarea:not([aria-label='Follow-up draft'])")!;
+  fireEvent.change(form(), { target: { value: "Fix the form" } });
+  await waitFor(() => { fireEvent.keyDown(form(), { key: "Enter" }); expect(screen.getByText("Starting thread…")).toBeTruthy(); });
+  fireEvent.click(button);
+  await say("Kör på glaset i en ny tråd");
+  await say("Skicka");
+  await act(async () => started("t1"));
+  await waitFor(() => expect(form().value).toBe("Look into the glass"));
+});
+
 it("opens with Ctrl+J and puts a new thread's draft in the form without sending it", async () => {
   const startThread = vi.fn(async () => "t-new");
   const api: Api = { ...previewApi, startThread, thinkAloud: async () => ({ notes: ["Glass is slow"], actions: [{ do: "draft", thread: null, text: "Look into the glass" }], reply: "" }) };
