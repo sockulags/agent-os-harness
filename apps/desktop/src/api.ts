@@ -32,6 +32,7 @@ import type { FolderListing } from "./contracts/FolderListing";
 import type { MainAgentChoice } from "./contracts/MainAgentChoice";
 import type { MediaFile } from "./contracts/MediaFile";
 import type { Resources } from "./contracts/Resources";
+import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage } from "./contracts/SettingsPage";
 import type { ThinkContext } from "./contracts/ThinkContext";
 import type { ThinkReply } from "./contracts/ThinkReply";
@@ -192,6 +193,8 @@ export interface Api {
   answerCard(thread: string, card: string, answer: string): Promise<void>;
   /** Spec 53: the global settings, the log and the files. */
   settingsPage(): Promise<SettingsPage>;
+  /** What each setting can hold. */
+  settingFields(): Promise<SettingField[]>;
   /** Lucas's preferences.md, which the main agent reads. */
   preferences(): Promise<string>;
   savePreferences(text: string): Promise<void>;
@@ -344,6 +347,7 @@ export const createApi = (
   undoSetting: (id, change) => call<void>("undo_setting", { id, change }),
   answerCard: (thread, card, answer) => call<void>("answer_card", { id: thread, card, answer }),
   settingsPage: () => call<SettingsPage>("settings_page"),
+  settingFields: () => call<SettingField[]>("setting_fields"),
   preferences: () => call<string>("preferences"),
   savePreferences: (text) => call<void>("save_preferences", { text }),
   changeSetting: (key, value, reason) => call<void>("change_setting", { key, value, reason }),

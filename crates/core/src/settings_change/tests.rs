@@ -16,6 +16,7 @@ fn file(path: &Path) -> Value {
 }
 
 mod categories;
+mod fields;
 mod reserve;
 
 #[test]

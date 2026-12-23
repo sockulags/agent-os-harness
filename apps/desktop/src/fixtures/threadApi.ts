@@ -44,6 +44,7 @@ export function api(view: ThreadView = SAMPLE_THREAD, overrides: Partial<Api> = 
     settingsPage: async () => {
       throw new Error("no settings in this test");
     },
+    settingFields: async () => [],
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
     skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),

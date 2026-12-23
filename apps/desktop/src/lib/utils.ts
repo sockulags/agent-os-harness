@@ -1,8 +1,9 @@
 export { cn } from "cn"
 
-/** A provider id as people read it: `claude` becomes Claude. */
-/** Section names that do not read well spelled out from the key. */
-const SECTION_NAMES: Record<string, string> = { mcp: "MCP" };
+/** Names that do not read well spelled out from the key. */
+const SECTION_NAMES: Record<string, string> = {
+  mcp: "MCP", mcpServers: "MCP servers", renderMaxKb: "Render max KB", attachmentMaxMb: "Attachment max MB",
+};
 
 /** `maxParallel` reads as Max parallel. */
 export function settingWords(part: string): string {
@@ -16,6 +17,7 @@ export function settingName(key: string): string {
   return key.split(".").map(settingWords).join(" · ");
 }
 
+/** A provider id as people read it: `claude` becomes Claude. */
 export function providerName(id: string) {
   return id.charAt(0).toUpperCase() + id.slice(1);
 }

@@ -24,3 +24,7 @@ pub enum Trust {
     /// Skip confirmations while respecting explicit denials.
     Full,
 }
+
+impl Trust {
+    pub const ALL: [Trust; 3] = [Trust::Ask, Trust::Standard, Trust::Full];
+}

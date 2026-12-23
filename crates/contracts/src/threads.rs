@@ -76,6 +76,10 @@ pub enum FollowUp {
     Queue,
 }
 
+impl FollowUp {
+    pub const ALL: [FollowUp; 2] = [FollowUp::Steer, FollowUp::Queue];
+}
+
 fn default_handover_chars() -> u64 {
     24_000
 }

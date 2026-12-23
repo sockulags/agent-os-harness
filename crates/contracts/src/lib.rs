@@ -8,6 +8,7 @@ mod agent_os;
 mod gate;
 mod project_git;
 mod project_memory;
+pub mod settings_form;
 mod skills;
 mod viewer;
 pub use {agent_os::*, gate::*, project_git::*, project_memory::*, skills::*, viewer::*};

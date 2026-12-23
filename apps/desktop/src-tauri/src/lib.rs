@@ -382,6 +382,7 @@ pub fn run() {
             media::preview_html,
             media::reveal_media,
             settings_page::settings_page,
+            settings_page::setting_fields,
             settings_page::preferences,
             settings_page::save_preferences,
             settings_page::change_setting,

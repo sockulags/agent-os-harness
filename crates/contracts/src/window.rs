@@ -26,6 +26,10 @@ pub enum WindowMaterial {
     Acrylic,
 }
 
+impl WindowMaterial {
+    pub const ALL: [WindowMaterial; 2] = [WindowMaterial::Mica, WindowMaterial::Acrylic];
+}
+
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {

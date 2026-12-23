@@ -1,15 +1,16 @@
 import { Appearance, NOTIFY } from "./Appearance";
 import { PermissionsPage } from "./PermissionsPage";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
 import type { LoggedChange } from "../contracts/LoggedChange";
-import type { SettingValue } from "../contracts/SettingValue";
+import type { SettingField } from "../contracts/SettingField";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { settingWords } from "@/lib/utils";
+import { SettingRow } from "./SettingRow";
+import { settingLabel, shown } from "./settingText";
 
 interface Props {
   permissions?: boolean;
@@ -21,6 +22,8 @@ interface Props {
   onCheck(): void;
   onRestart(): void;
   page: SettingsData | null;
+  /** How to edit each key. A key without one is edited as text. */
+  fields: SettingField[];
   error: string | null;
   onChange(key: string, value: string, reason: string): Promise<void>;
   onUndo(change: number): void;
@@ -28,18 +31,6 @@ interface Props {
 
 /** Keys other sections own: the pickers live on Providers, the content source has its own group. */
 const ELSEWHERE = ["pickers.", "agentOs."];
-
-function label(key: string): string {
-  if (key === "agentOs") return "Agent OS source";
-  const parts = key.split(".");
-  return (parts.length > 1 ? parts.slice(1) : parts).map(settingWords).join(" · ");
-}
-
-/** `"a"` reads as a, and a missing value as unset. */
-function shown(json: string | null): string {
-  if (json === null) return "unset";
-  return json.startsWith('"') ? (JSON.parse(json) as string) : json;
-}
 
 // Do not display credentials or query strings from a configured Git remote.
 function repositoryLabel(repo: string | null) {
@@ -59,90 +50,12 @@ function historyValue(key: string, value: string | null) {
   return source.path || [repositoryLabel(source.repo), source.ref, source.folder].filter(Boolean).join(" · ");
 }
 
-/** One setting: its value, and an inline edit that saves on Enter. */
-function Setting({ setting, onChange }: { setting: SettingValue; onChange(key: string, value: string): Promise<void> }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = () => {
-    if (draft === null) return;
-    if (setting.key === "threads.maxParallel" || setting.key === "workers.maxParallel") {
-      if (/^\s*0\s*$/.test(draft)) {
-        setProblem("Choose at least one slot.");
-        return;
-      }
-    }
-    setProblem(null);
-    // A refused change keeps what Lucas typed, with the reason under it.
-    onChange(setting.key, draft).then(
-      () => setDraft(null),
-      (failure: unknown) => setProblem(failure instanceof Error ? failure.message : String(failure)),
-    );
-  };
-  return (
-    <li className="flex flex-col gap-1 py-2" aria-label={setting.key}>
-      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span className="min-w-0 flex-1 @max-[24rem]:basis-full" title={setting.key}>
-          {label(setting.key)}
-        </span>
-        {draft === null ? (
-          <>
-            <span className={`min-w-0 max-w-[65%] font-mono text-xs @max-[24rem]:mr-auto ${setting.inFile ? "" : "text-muted-foreground"}`} title={setting.inFile ? undefined : "Default"}>
-              {shown(setting.value)}
-            </span>
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={`Edit ${setting.key}`}
-              onClick={() => setDraft(setting.value.startsWith('"') ? shown(setting.value) : setting.value)}
-            >
-              Edit
-            </Button>
-          </>
-        ) : (
-          <form
-            className="flex min-w-0 items-center gap-1.5 @max-[24rem]:w-full"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save();
-            }}
-          >
-            <Input
-              autoFocus
-              aria-label={`Value of ${setting.key}`}
-              className="h-8 min-w-0 font-mono text-xs @min-[24rem]:w-52"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setDraft(null);
-                  setProblem(null);
-                }
-              }}
-            />
-            <Button type="submit" size="xs">
-              Save
-            </Button>
-          </form>
-        )}
-      </div>
-      {setting.key === "threads.maxParallel" && (
-        <p className="text-xs text-muted-foreground">Active threads, including background work. Saving rechecks the queue immediately. A busy checkout still has to be released.</p>
-      )}
-      {setting.key === "workers.maxParallel" && (
-        <p className="text-xs text-muted-foreground">Harness workers across all threads. Project limits still apply. Changes take effect without restarting or stopping active workers.</p>
-      )}
-      {problem && <ErrorText className="text-xs">{problem}</ErrorText>}
-    </li>
-  );
-}
-
 function who(line: LoggedChange): string {
   return line.change.thread === null ? "you" : "a thread";
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ permissions, preferences, version, update, updateCheck, updateError, onCheck, onRestart, page, error, onChange, onUndo }: Props) {
+export function SettingsPage({ permissions, preferences, version, update, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -193,7 +106,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
                   {shownValues
                     .filter((setting) => setting.key.split(".")[0] === section)
                     .map((setting) => (
-                      <Setting key={setting.key} setting={setting} onChange={change} />
+                      <SettingRow key={setting.key} setting={setting} control={fields.find((field) => field.key === setting.key)?.control} onChange={change} />
                     ))}
                 </ul>
               </Panel>
@@ -207,7 +120,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
                   {page.log.map((line) => (
                     <li key={line.change.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 text-sm @min-[36rem]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
                       <span className="font-medium" title={line.change.key}>
-                        {label(line.change.key) || line.change.key}
+                        {settingLabel(line.change.key) || line.change.key}
                       </span>
                       <span className="font-mono text-xs">
                         {historyValue(line.change.key, line.change.before)} → {historyValue(line.change.key, line.change.after)}

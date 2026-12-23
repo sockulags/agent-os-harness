@@ -10,7 +10,7 @@ import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
 const SKETCHES: Record<string, string> = import.meta.glob("./fixtures/media/*.png", { eager: true, query: "?url", import: "default" });
 import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
-import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
+import { SAMPLE_FIELDS, SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
@@ -340,6 +340,7 @@ export const previewApi: Api = {
     holdUpdates.forEach(refresh => refresh(id));
   },
   settingsPage: async () => ({ ...SAMPLE_SETTINGS, commandPermissions: previewPermissions }),
+  settingFields: async () => SAMPLE_FIELDS,
   preferences: async () => "UI and sketches to Claude, backend to Codex.\nAlways review on another provider than the builder.",
   savePreferences: async () => undefined,
   changeSetting: async (key, value) => {
