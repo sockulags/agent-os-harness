@@ -1,0 +1,75 @@
+name: App
+
+# Starts the built app with scripted agents and uses it the way a person does. On Windows the
+# checks drive the app's own window, and an emulated iPhone. See .agent-os/verify/app.mjs.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PLAYWRIGHT_ROOT: ${{ github.workspace }}/target/browser
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tauri system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: apps/desktop/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: 1.97.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: pnpm --dir apps/desktop install --frozen-lockfile
+      - run: pnpm --dir apps/desktop build
+      - run: cargo build --locked -p harness-desktop --features tauri/custom-protocol
+      - run: cargo build --locked -p harness-cli --bins
+      - name: Browser for the checks
+        shell: bash
+        run: |
+          npm install --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund playwright@1.64.1
+          node "$PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium
+      - name: A day's work
+        run: node .agent-os/verify/daily-work.mjs target/evidence
+      - name: Interruptions
+        if: success() || failure()
+        run: node .agent-os/verify/interruptions.mjs target/evidence
+      - name: Starting, restarting and settings
+        if: success() || failure()
+        run: node .agent-os/verify/native.mjs target/evidence
+      - name: A phone
+        if: (success() || failure()) && runner.os == 'Windows'
+        run: node .agent-os/verify/phone.mjs target/evidence
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            target/evidence/*/*.png
+            target/evidence/*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
