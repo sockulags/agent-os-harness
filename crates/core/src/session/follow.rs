@@ -241,7 +241,9 @@ impl ThreadSession {
                 message: message.clone(),
             })?;
         }
-        let response = result?;
+        // The agent has been asked. The thread shows what went wrong and offers to try again.
+        // Before this point the message stays unconfirmed, so that a pause cannot lose it.
+        let response = result.inspect_err(|_| self.delivered())?;
         for row in reporting {
             self.workers.acknowledge_result(&row.id);
         }
@@ -285,9 +287,7 @@ impl ThreadSession {
         let outcome = loop {
             let Some(response) = self
                 .prompt_once(&prompt, &std::mem::take(&mut attached), delivery.take())
-                .await
-                // The thread shows the message and what went wrong, and offers to try again.
-                .inspect_err(|_| self.delivered())?
+                .await?
             else {
                 break TurnOutcome {
                     stop_reason: "end_turn".into(),

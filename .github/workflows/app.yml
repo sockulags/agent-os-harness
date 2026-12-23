@@ -55,6 +55,14 @@ jobs:
         run: |
           npm install --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund playwright@1.64.1
           node "$PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium
+      - name: Let the checks into the window
+        # WebView2 takes no such settings from the environment when the app runs as administrator.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name "harness-desktop.exe" -Value "--remote-debugging-port=0"
       - name: Diagnose
         if: runner.os == 'Windows'
         shell: pwsh
@@ -81,5 +89,6 @@ jobs:
           path: |
             target/evidence/*/*.png
             target/evidence/*/*.log
+            target/evidence/*/home/threads/**
           if-no-files-found: ignore
           retention-days: 7

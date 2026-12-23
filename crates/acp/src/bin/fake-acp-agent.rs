@@ -298,6 +298,9 @@ impl Agent {
                 self.waiting = Some(id);
                 return;
             }
+            if *line == "die" {
+                std::process::exit(1);
+            }
             if let Some(why) = line.strip_prefix("fail ") {
                 self.fail(id, -32603, why);
                 return;

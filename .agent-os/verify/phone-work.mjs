@@ -95,6 +95,7 @@ try {
   console.log("PASS start a thread");
 } catch (error) {
   await phone.screenshot({ path: join(work.dir, "failed.png") }).catch(() => {});
+  console.log("On the phone:\n" + await phone.locator("body").innerText().catch(String));
   throw error;
 } finally {
   await app.kill();

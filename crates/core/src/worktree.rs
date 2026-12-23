@@ -77,6 +77,7 @@ mod origin;
 mod pending;
 mod prepared;
 pub mod release;
+mod sibling;
 pub use directory::*;
 pub use origin::thread_origin;
 pub(crate) use pending::PendingBuilder;
@@ -94,10 +95,12 @@ pub fn create(project: &Path, path: &Path) -> Result<Worktree, String> {
             .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
     }
     let target = path.to_string_lossy();
-    git(
-        project,
-        &["worktree", "add", "--detach", "--quiet", &target, "HEAD"],
-    )?;
+    sibling::beside_others(project, path, || {
+        git(
+            project,
+            &["worktree", "add", "--detach", "--quiet", &target, "HEAD"],
+        )
+    })?;
     let changes = git_bytes(project, &["diff", "HEAD", "--binary"])?;
     if !changes.is_empty() {
         git_with_input(path, &["apply", "--binary", "-"], Some(&changes))?;

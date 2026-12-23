@@ -66,17 +66,19 @@ impl PendingBuilder {
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
         }
-        command::checkout_git(
-            project,
-            &[
-                "worktree",
-                "add",
-                "--detach",
-                "--quiet",
-                &path.to_string_lossy(),
-                &self.commit,
-            ],
-        )?;
+        super::sibling::beside_others(project, path, || {
+            command::checkout_git(
+                project,
+                &[
+                    "worktree",
+                    "add",
+                    "--detach",
+                    "--quiet",
+                    &path.to_string_lossy(),
+                    &self.commit,
+                ],
+            )
+        })?;
         let head =
             command::checkout_git(path, &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])?;
         if !head.lines().eq([self.commit.as_str(), "HEAD"]) {

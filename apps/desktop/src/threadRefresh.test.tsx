@@ -53,6 +53,17 @@ it("streams into the running turn without rendering the window again", async () 
   expect(title).not.toHaveBeenCalled();
 });
 
+it("does not repeat words that have become a message", async () => {
+  const listen = vi.fn<Api["onThreadLive"]>(() => () => undefined);
+  const view = { ...SAMPLE_THREAD, turnRunning: true, live: null, items: [{ type: "agent" as const, text: "All of it is done", at: "" }] };
+  await act(async () => { render(<App api={api(view, { onThreadLive: listen })} initial={{ kind: "thread", id: SAMPLE_META.id }} />); });
+  const stream = listen.mock.calls.at(-1)![0];
+  act(() => stream({ id: SAMPLE_META.id, live: { text: "All of it is done", thought: false } }));
+  expect(screen.getAllByText("All of it is done")).toHaveLength(1);
+  act(() => stream({ id: SAMPLE_META.id, live: { text: "Something new", thought: false } }));
+  expect(screen.getByText("Something new")).toBeTruthy();
+});
+
 it("retains unchanged JSON rows and replaces changed nested values", () => {
   const prior = SAMPLE_THREAD;
   const copy = structuredClone(prior);

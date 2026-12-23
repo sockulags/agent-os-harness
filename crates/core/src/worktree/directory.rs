@@ -193,79 +193,8 @@ pub fn thread_directory_for_session(
             ],
         )
     };
-    if let Err(error) = add() {
-        if !sibling_registered(&root, &target, &error) {
-            return Err(error);
-        }
-        add()?;
-    }
+    super::sibling::beside_others(&root, &target, add)?;
     Ok(target.join(relative))
-}
-
-// Git can enumerate a sibling between creating its admin directory and closing
-// commondir. Only repeat a failed registration before our checkout has started.
-fn sibling_registered(root: &Path, target: &Path, error: &str) -> bool {
-    let Some((_, failure)) = error.split_once(" failed: fatal: failed to read .git/worktrees/")
-    else {
-        return false;
-    };
-    let Some((name, reason)) = failure.split_once("/commondir: ") else {
-        return false;
-    };
-    let Some(id) = name.strip_prefix("thread-") else {
-        return false;
-    };
-    let mut fields = id.split('-');
-    if !matches!(
-        reason,
-        "No error" | "No such file or directory" | "Permission denied"
-    ) || !(0..3).all(|_| {
-        fields
-            .next()
-            .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit()))
-    }) || fields.next().is_some()
-    {
-        return false;
-    }
-    let entries = root.join(".git/worktrees");
-    let Some(own) = target.file_name() else {
-        return false;
-    };
-    own != name
-        && matches!(target.try_exists(), Ok(false))
-        && matches!(entries.join(own).try_exists(), Ok(false))
-        && std::fs::read_to_string(entries.join(name).join("commondir"))
-            .is_ok_and(|s| s.trim() == "../..")
-}
-
-#[test]
-fn sibling_recovery_requires_a_finished_peer_and_an_unstarted_checkout() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path();
-    let entries = root.join(".git/worktrees");
-    let peer = entries.join("thread-aba-12-1");
-    let target = root.join("thread-aba-12-2");
-    let error = "git worktree add failed: fatal: failed to read .git/worktrees/thread-aba-12-1/commondir: No error";
-    let recover = |e: &str| sibling_registered(root, &target, e);
-    std::fs::create_dir_all(&peer).unwrap();
-    assert!(!recover(error));
-    std::fs::write(peer.join("commondir"), "../..\n").unwrap();
-    assert!(recover(error));
-    assert!(!recover(
-        "git worktree add failed: fatal: invalid reference: HEAD"
-    ));
-    assert!(!recover(&error.replace("No error", "Input/output error")));
-    assert!(!recover(&error.replace("aba", "../aba")));
-    assert!(!sibling_registered(
-        root,
-        &root.join("thread-aba-12-1"),
-        error
-    ));
-    std::fs::create_dir(entries.join("thread-aba-12-2")).unwrap();
-    assert!(!recover(error));
-    let created = root.join("thread-aba-12-3");
-    std::fs::create_dir(&created).unwrap();
-    assert!(!sibling_registered(root, &created, error));
 }
 
 #[test]
