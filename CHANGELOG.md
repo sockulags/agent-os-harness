@@ -13,6 +13,9 @@ What changed for the person using Harness, newest first. The app shows this file
   `settings.json`. Your own command rules are now under **Permissions**.
 - The app uses one word for each thing. A thread's own copy of a project is always a working copy,
   and **Deny** is now **Refuse** everywhere.
+
+## 0.15.0 · 2026-12-23
+
 - Pages stay still while they load. Notices, limits, images and figures have their place from the
   start or lie over the page, so what you are about to click does not move.
 - Errors say what happened and what to do now, also when they come from Windows, Git, GitHub CLI,
