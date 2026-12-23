@@ -1,5 +1,5 @@
 import { message } from "@/lib/utils";
-import { answerCommand, sendCommand } from "@/lib/voiceCommands";
+import { answerCommand, isReply, sendCommand } from "@/lib/voiceCommands";
 import type { PendingDecision } from "@/contracts/PendingDecision";
 import type { ThinkContext } from "@/contracts/ThinkContext";
 import type { ThinkReply } from "@/contracts/ThinkReply";
@@ -14,8 +14,8 @@ export interface ThinkDeps {
   forget(): Promise<void>;
   search(words: string): Promise<ThreadHit[]>;
   open(id: string): void;
-  /** Puts the text in the new-thread form, where the user picks a project and sends. */
-  compose(text: string): void;
+  /** Puts the text in the new-thread form, where the user picks a project and sends. False while the form is busy. */
+  compose(text: string): boolean;
   send(id: string, text: string): Promise<void>;
   answer(thread: string, card: string, answer: string): Promise<void>;
 }
@@ -24,6 +24,9 @@ export type Question = { thread: string; title: string; card: PendingDecision };
 /** The number stays with the draft while others come and go. */
 export type Draft = { id: string; number: number; thread: string | null; text: string };
 export type Said = { id: string; text: string; failed?: string };
+
+/** What was on screen when the user began to speak. Dictation arrives later, and things change meanwhile. */
+export interface Began { shown: string | null; picked: string | null; waiting: boolean; made: number; settled: boolean }
 
 export interface ThinkState {
   said: Said[];
@@ -39,6 +42,10 @@ export interface ThinkState {
   /** The question on screen stays there when others arrive. */
   current: string | null;
   skipped: string[];
+  /** Answers that could not be sent, by question. */
+  unsent: Record<string, string>;
+  /** Words that may still change, while the microphone is on. */
+  hearing: string;
   answered: string[];
   /** Counts threads opened by voice, so the field takes the focus back. */
   opened: number;
@@ -47,6 +54,8 @@ export interface ThinkState {
 const KEY = "harness.think";
 const MOST_THREADS = 60;
 const MOST_SAID = 6;
+/** A question that just took another's place needs a yes, also after "två, kör". */
+const SETTLE = 3000;
 const newId = () => crypto.randomUUID();
 export const cardKey = (thread: string, card: string) => `${thread}/${card}`;
 
@@ -76,7 +85,7 @@ export class ThinkStore {
   deps!: ThinkDeps;
   private state: ThinkState = {
     ...restore(), said: [], found: null, reply: "", error: "", waiting: 0, picked: null,
-    current: null, skipped: [], answered: [], opened: 0,
+    current: null, skipped: [], unsent: {}, hearing: "", answered: [], opened: 0,
   };
   private listeners = new Set<() => void>();
   private queue: Promise<void> = Promise.resolve();
@@ -84,6 +93,8 @@ export class ThinkStore {
   /** Ids of every draft made from speech, in order. */
   private made: string[] = [];
   private lastNumber = this.state.drafts.length;
+  private replacedAt = -Infinity;
+  private lastShown: string | null = null;
 
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -100,24 +111,43 @@ export class ThinkStore {
     for (const listener of this.listeners) listener();
   }
 
-  /**
-   * Everything said or typed comes here. Answers to a question never wait for the model.
-   * `shown` is the question on screen when the user began, since it can change before the pause ends.
-   */
-  hear = (raw: string, shown?: string | null) => {
+  private asked(): Question | null {
+    return questions(this.deps.rows, this.state)[0] ?? null;
+  }
+
+  begin = (): Began => {
+    const question = this.asked();
+    const shown = question && cardKey(question.thread, question.card.id);
+    const { picked, waiting } = this.state;
+    return {
+      shown, picked: picked && picked.card === shown ? picked.answer : null, waiting: waiting > 0, made: this.made.length,
+      settled: Date.now() - this.replacedAt > SETTLE,
+    };
+  };
+
+  /** Whether these words alone would do something, so a pause must end them first. */
+  isCommand = (text: string): boolean =>
+    isReply(text) || sendCommand(text) !== null || answerCommand(text, this.asked()?.card ?? null, null) !== null;
+
+  /** Shows words that may still change. They do nothing yet. */
+  hearing = (text: string) => { if (text !== this.state.hearing) this.set({ hearing: text }); };
+
+  /** Everything said or typed comes here. Answers to a question never wait for the model. */
+  hear = (raw: string, began: Began = this.begin()) => {
     const text = raw.trim();
     if (!text) return;
-    const question = questions(this.deps.rows, this.state)[0] ?? null;
+    const question = this.asked();
     const key = question && cardKey(question.thread, question.card.id);
     const picked = this.state.picked?.card === key ? this.state.picked?.answer ?? null : null;
     const command = answerCommand(text, question?.card ?? null, picked);
     this.set({ picked: null, reply: "", error: "", current: key });
-    if (command && shown !== undefined && shown !== key) {
+    // The user answered something that is no longer there.
+    if ((command && began.shown !== key) || (began.picked !== null && picked === null && isReply(text))) {
       this.set({ reply: "The question changed. Answer again." });
       return;
     }
     if (question && command) {
-      if (command.kind === "pick" && !command.confirmed) this.pick(question, command.answer);
+      if (command.kind === "pick" && !(command.confirmed && began.settled)) this.pick(question, command.answer);
       else if (command.kind === "pick") void this.answer(question, command.answer);
       else if (command.kind === "confirm") void this.answer(question, picked!);
       else if (command.kind === "skip") this.skip(question);
@@ -125,7 +155,7 @@ export class ThinkStore {
     }
     const send = sendCommand(text);
     if (send?.kind === "send" && (this.state.drafts.length || this.state.waiting)) {
-      this.sendSaid(send.draft);
+      this.sendSaid(send.draft, began);
       return;
     }
     const said = { id: newId(), text };
@@ -209,6 +239,8 @@ export class ThinkStore {
   /** Holds the question on screen in place while others arrive. */
   show = ({ thread, card }: Question) => {
     const key = cardKey(thread, card.id);
+    if (this.lastShown !== null && this.lastShown !== key) this.replacedAt = Date.now();
+    this.lastShown = key;
     if (this.state.current !== key) this.set({ current: key });
   };
 
@@ -228,33 +260,33 @@ export class ThinkStore {
     const key = cardKey(thread, card.id);
     if (this.state.answered.includes(key)) return;
     this.set({ answered: [...this.state.answered, key], current: null, picked: null, error: "", reply: `Answered: ${answer}` });
+    this.set({ unsent: Object.fromEntries(Object.entries(this.state.unsent).filter(([card]) => card !== key)) });
     try {
       await this.deps.answer(thread, card.id, answer);
     } catch (failure) {
-      this.set({ answered: this.state.answered.filter(item => item !== key), reply: "", error: message(failure) });
-      // The words are not lost, unless the user has already picked something else.
-      if (!this.state.picked) this.set({ picked: { card: key, answer }, current: key });
+      this.set({ answered: this.state.answered.filter(item => item !== key), unsent: { ...this.state.unsent, [key]: answer }, reply: "", error: message(failure) });
     }
   };
 
-  private sendSaid(at: number | null) {
+  private sendSaid(at: number | null, began: Began) {
     const { drafts, waiting } = this.state;
     const which = () => this.set({ reply: this.state.drafts.length ? "Which draft? Say “skicka” and its number." : "There is no draft to send." });
     if (at !== null) {
       const draft = drafts.find(item => item.number === at + 1);
       if (draft) void this.send(draft);
       else which();
-    } else if (!waiting) {
+    } else if (!began.waiting && !waiting) {
       if (drafts.length === 1) void this.send(drafts[0]!);
       else which();
     } else {
-      // Said while earlier speech is being heard, so it means the draft that comes from it.
-      const from = this.made.length;
-      this.inTurn(() => {
-        const fresh = this.state.drafts.filter(draft => this.made.indexOf(draft.id) >= from);
+      // Said while earlier speech was being heard, so it means the draft that comes from it.
+      const send = () => {
+        const fresh = this.state.drafts.filter(draft => this.made.indexOf(draft.id) >= began.made);
         if (fresh.length === 1) void this.send(fresh[0]!);
         else which();
-      });
+      };
+      if (waiting) this.inTurn(send);
+      else send();
     }
   }
 
@@ -270,13 +302,17 @@ export class ThinkStore {
   send = async (draft: Draft) => {
     // Taken away first, so it cannot be sent twice.
     if (!draft.text.trim() || !this.state.drafts.some(item => item.id === draft.id)) return;
-    this.discard(draft.id);
-    this.set({ error: "", reply: draft.thread ? "Sent." : "Ready in the new thread form." });
     if (!draft.thread) {
-      this.deps.compose(draft.text);
-      this.set({ opened: this.state.opened + 1 });
+      if (!this.deps.compose(draft.text)) {
+        this.set({ reply: "Another thread is starting. Send this draft when it has started." });
+        return;
+      }
+      this.discard(draft.id);
+      this.set({ error: "", reply: "Ready in the new thread form.", opened: this.state.opened + 1 });
       return;
     }
+    this.discard(draft.id);
+    this.set({ error: "", reply: "Sent." });
     try {
       await this.deps.send(draft.thread, draft.text);
     } catch (failure) {
@@ -292,7 +328,7 @@ export class ThinkStore {
   /** Starts over. Drafts stay until they are sent or discarded. */
   clear = () => {
     this.round++;
-    this.set({ said: [], notes: [], found: null, reply: "", error: "", waiting: 0, picked: null });
+    this.set({ said: [], notes: [], found: null, reply: "", error: "", waiting: 0, picked: null, hearing: "" });
     this.queue = this.deps.forget().catch(() => undefined);
   };
 }

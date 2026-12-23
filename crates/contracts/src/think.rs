@@ -52,3 +52,30 @@ pub struct ThinkReply {
     /// Empty while the user only thinks.
     pub reply: String,
 }
+
+/// What the speech engine reports while the microphone is on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum SpeechEvent {
+    /// The model is loading. Audio is kept meanwhile.
+    Loading,
+    Ready,
+    /// Someone began or stopped talking. Every beginning is followed by one `Sentence`, in order.
+    Voice {
+        on: bool,
+    },
+    /// The words so far. They may still change.
+    Partial {
+        text: String,
+    },
+    /// What was said between two pauses. Empty when it was only noise.
+    Sentence {
+        text: String,
+    },
+    /// The last words are in.
+    Stopped,
+    Failed {
+        message: String,
+    },
+}

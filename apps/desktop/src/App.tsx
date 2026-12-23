@@ -2,7 +2,7 @@ import { threadSelection } from "./threadSelection";
 import { refreshQueue, reuseRows } from "./threadRefresh";
 import { ProjectGit } from "./pages/ProjectGit";
 import { clearNew, recoverNew, saveNew } from "./pages/composeState";
-import { ThinkAloud, useThinkStore } from "./pages/ThinkAloud";
+import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -159,26 +159,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   const [thinking, setThinking] = useState(() => restore && read("harness.think.open") === "1");
   const [composed, setComposed] = useState(0);
-  // The form still holds a message while its thread starts. Text for the form waits until then.
-  const starting = useRef({ count: 0, held: [] as string[] });
+  // The form still holds a message while its thread starts.
+  const starting = useRef(0);
   const compose = (text: string) => {
-    if (starting.current.count) {
-      starting.current.held.push(text);
-      return;
-    }
+    if (starting.current) return false;
     const saved = recoverNew() ?? { trust: defaultTrust, project: null, message: "", provider: null, models: {}, files: [] };
     saveNew({ ...saved, message: [saved.message, text].filter(Boolean).join("\n\n") });
     setComposed(count => count + 1);
     openRef.current({ kind: "new" });
-  };
-  const composeRef = useRef(compose);
-  composeRef.current = compose;
-  const settled = () => {
-    starting.current.count--;
-    const text = starting.current.held.join("\n\n");
-    if (starting.current.count || !text) return;
-    starting.current.held = [];
-    composeRef.current(text);
+    return true;
   };
   const showThinking = (shown: boolean) => {
     setThinking(shown);
@@ -206,7 +195,15 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       if (reload.current?.id === id) reload.current.load();
     }),
   });
-  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, think: canThink ? toggleThink : undefined, open });
+  const microphone = useListening(think, api.speech ?? null, [
+    "Harness", ...recentFolders.map(folder => folder.split(/[\\/]/).pop() ?? ""), ...playbooks.map(skill => skill.name),
+    ...threads.slice(0, 10).map(row => row.meta.title),
+  ]);
+  const listen = () => {
+    showThinking(true);
+    microphone?.toggle();
+  };
+  const { listed, setListed } = useShortcuts({ rows: threads, current: openId, sidebarVisible, toggleSidebar, think: canThink ? toggleThink : undefined, listen: microphone ? listen : undefined, open });
 
   const rowsRef = useRef(threads);
   rowsRef.current = threads;
@@ -384,7 +381,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                 const start = attachments.length || at !== undefined
                   ? api.startThread(provider, project, text, choice, attachments, ...(at === undefined ? [] : [at]))
                   : api.startThread(provider, project, text, choice);
-                starting.current.count++;
+                starting.current++;
                 void start.then(
                   (id) => {
                     if (restore) clearNew(original);
@@ -399,14 +396,14 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
                     surface.current?.clear(true);
                     setError(message(failure));
                   },
-                ).finally(settled);
+                ).finally(() => { starting.current--; });
               }}
             />
           </LaunchSurface>
         )}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
-      {thinking && canThink && <ThinkAloud store={think} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
+      {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
       </div>
         </div>
       </div>

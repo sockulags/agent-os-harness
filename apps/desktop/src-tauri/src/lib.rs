@@ -277,6 +277,7 @@ pub fn run() {
         .manage(health)
         .manage(viewer::Viewers::default())
         .manage(harness_core::think::Conversation::default())
+        .manage(harness_core::speech::Speech::default())
         .on_window_event(viewer::cleanup)
         .invoke_handler(viewer::restrict(tauri::generate_handler![
             app_version,
@@ -288,6 +289,10 @@ pub fn run() {
             viewer::viewer_annotation,
             think::think_aloud,
             think::forget_thoughts,
+            think::speech_available,
+            think::listen_start,
+            think::listen_audio,
+            think::listen_stop,
             project_git::git_project,
             project_git::git_issue,
             project_git::git_search_issues,

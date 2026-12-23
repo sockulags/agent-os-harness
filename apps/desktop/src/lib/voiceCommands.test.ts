@@ -34,3 +34,8 @@ describe("answers by voice", () => {
 
   it.each(["Skicka inte det", "Skicka det till Anna", "Vi borde skicka det"])("does not send on %s", said => expect(sendCommand(said)).toBeNull());
 });
+
+it("knows the Swedish spelling a speech engine gives to send", () => {
+  expect(sendCommand("sänd")).toEqual({ kind: "send", draft: null });
+  expect(sendCommand("Sänd två.")).toEqual({ kind: "send", draft: 1 });
+});

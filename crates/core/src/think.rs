@@ -1,6 +1,7 @@
 //! Think aloud: a fast model that listens, collects notes and prepares what the user asks for.
 //! It has no tools. Its answers are data, and only the actions in `ThinkAction` exist.
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use harness_contracts::{ThinkAction, ThinkContext, ThinkReply};
@@ -36,19 +37,28 @@ Only note what is new. A draft is one to three sentences in the user's own voice
 pub struct Conversation {
     listener: Mutex<Listener>,
     stop: Notify,
+    round: AtomicU64,
 }
 
 impl Conversation {
     pub async fn hear(&self, said: &str, context: &ThinkContext) -> Result<ThinkReply, String> {
+        let round = self.round.load(Ordering::SeqCst);
         let mut listener = self.listener.lock().await;
+        let mut stopped = std::pin::pin!(self.stop.notified());
+        stopped.as_mut().enable();
+        let over = || Err("Started over.".to_owned());
+        if round != self.round.load(Ordering::SeqCst) {
+            return over();
+        }
         // A turn that is dropped takes its process with it.
         tokio::select! {
             reply = listener.hear(said, context) => reply,
-            () = self.stop.notified() => Err("Started over.".into()),
+            () = stopped => over(),
         }
     }
 
     pub async fn forget(&self) {
+        self.round.fetch_add(1, Ordering::SeqCst);
         self.stop.notify_waiters();
         self.listener.lock().await.forget();
     }

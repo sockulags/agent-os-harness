@@ -1,0 +1,186 @@
+import { message } from "@/lib/utils";
+import type { SpeechEvent } from "@/contracts/SpeechEvent";
+import type { Began, ThinkStore } from "./thinkStore";
+
+export interface SpeechApi {
+  available(): Promise<boolean>;
+  start(language: string, words: string[], onEvent: (event: SpeechEvent) => void): Promise<void>;
+  audio(pcm: ArrayBuffer): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** A source of 16 kHz mono samples. */
+export type OpenMicrophone = (onSound: (pcm: ArrayBuffer) => void, onLost: () => void) => Promise<() => void>;
+
+export interface ListeningState { on: boolean; phase: "off" | "loading" | "listening" | "finishing"; error: string }
+
+/** The engine reports half a second of quiet. This much more ends a thought. */
+const THOUGHT = 250;
+/** Someone who keeps talking is heard in parts after this long. */
+const KEEP_UP = 4000;
+const FORGOTTEN = 5 * 60_000;
+/** Whisper writes these when nobody speaks. */
+const INVENTED = /^(?:undertext(?:er|ning)?\b.*|textning\b.*|svensktextning\.nu|tack för att (?:du|ni) (?:tittade|har tittat).*|thanks? (?:you )?for watching.*)$/iu;
+
+/** Turns what the microphone hears into thoughts for the store. */
+export class Listening {
+  private state: ListeningState = { on: false, phase: "off", error: "" };
+  private listeners = new Set<() => void>();
+  private close: (() => void) | null = null;
+  private session = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private lastVoice = 0;
+  private speaking = false;
+  /** What was on screen as each utterance began. Its words come later, in the same order. */
+  private begun: Began[] = [];
+  private sentences: string[] = [];
+  private began: Began | null = null;
+  private since = 0;
+  private tail = "";
+  private pending = 0;
+
+  constructor(private store: ThinkStore, private speech: SpeechApi, private open: OpenMicrophone) {}
+
+  snapshot = () => this.state;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  private set(patch: Partial<ListeningState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  toggle = (language: string, words: string[]) => this.state.on ? this.stop() : this.start(language, words);
+
+  start = async (language: string, words: string[]) => {
+    if (this.state.on) return;
+    // Words from a session that is still finishing are kept.
+    this.flush(true);
+    this.reset();
+    const session = ++this.session;
+    const mine = () => session === this.session;
+    this.lastVoice = Date.now();
+    this.set({ on: true, phase: "loading", error: "" });
+    try {
+      await this.speech.start(language, words, event => { if (mine()) this.event(event); });
+      if (!mine() || !this.state.on) return;
+      const close = await this.open(pcm => { if (mine()) this.sound(pcm); }, () => { if (mine()) this.fail("The microphone was disconnected."); });
+      // Turned off while the permission question was open.
+      if (!mine() || !this.state.on) return close();
+      this.close = close;
+    } catch (failure) {
+      if (mine()) this.fail(message(failure));
+    }
+  };
+
+  /** The last words still arrive, and then the engine reports that it has stopped. */
+  stop = () => {
+    if (!this.state.on) return;
+    const session = this.session;
+    this.release();
+    this.set({ on: false, phase: "finishing" });
+    void this.speech.stop().catch(failure => { if (session === this.session) this.fail(message(failure)); });
+  };
+
+  private release() {
+    this.close?.();
+    this.close = null;
+  }
+
+  private fail(error: string) {
+    const wasOn = this.state.on;
+    this.release();
+    this.flush(true);
+    this.reset();
+    this.session++;
+    this.set({ on: false, phase: "off", error });
+    if (wasOn) void this.speech.stop().catch(() => undefined);
+  }
+
+  private reset() {
+    clearTimeout(this.timer);
+    this.speaking = false;
+    this.begun = [];
+    this.sentences = [];
+    this.began = null;
+    this.tail = "";
+    this.pending = 0;
+    this.store.hearing("");
+  }
+
+  private sound(pcm: ArrayBuffer) {
+    if (Date.now() - this.lastVoice > FORGOTTEN) {
+      this.stop();
+      this.set({ error: "The microphone went off after five quiet minutes." });
+      return;
+    }
+    // A few packets may be on their way. More means the app cannot keep up.
+    if (this.pending > 100) return this.fail("The speech engine fell behind.");
+    const session = this.session;
+    this.pending++;
+    this.speech.audio(pcm).then(
+      () => { if (session === this.session) this.pending--; },
+      failure => { if (session === this.session && this.state.on) this.fail(message(failure)); },
+    );
+  }
+
+  private event(event: SpeechEvent) {
+    switch (event.kind) {
+      case "loading": if (this.state.on) this.set({ phase: "loading" }); return;
+      case "ready": if (this.state.on) this.set({ phase: "listening" }); return;
+      case "voice":
+        this.speaking = event.on;
+        this.lastVoice = Date.now();
+        if (event.on) this.begun.push(this.store.begin());
+        break;
+      case "partial": this.tail = event.text; break;
+      case "sentence": {
+        const began = this.begun.shift() ?? null;
+        const text = event.text.trim();
+        this.tail = "";
+        if (text && !INVENTED.test(text)) {
+          if (!this.sentences.length) {
+            this.since = Date.now();
+            this.began = began;
+          }
+          this.sentences.push(text);
+        }
+        break;
+      }
+      case "stopped":
+        this.flush(true);
+        this.reset();
+        this.set({ on: false, phase: "off" });
+        return;
+      case "failed": this.fail(event.message); return;
+    }
+    this.show();
+    this.flush(false);
+  }
+
+  private show() {
+    this.store.hearing([...this.sentences, this.tail].filter(Boolean).join(" "));
+  }
+
+  /** Hears the sentences as one thought, when it is over. */
+  private flush(now: boolean) {
+    clearTimeout(this.timer);
+    if (!this.sentences.length) return;
+    const text = this.sentences.join(" ");
+    const at = Date.now();
+    // Quiet, and no words on their way.
+    const left = this.speaking || this.begun.length ? Infinity : this.lastVoice + THOUGHT - at;
+    // Fixed phrases always wait for that: "ja" may be the start of "ja, men vänta".
+    const wait = this.store.isCommand(text) ? left : Math.min(left, this.since + KEEP_UP - at);
+    if (!now && wait > 0) {
+      if (wait < Infinity) this.timer = setTimeout(() => this.flush(false), wait);
+      return;
+    }
+    const began = this.began ?? undefined;
+    this.sentences = [];
+    this.began = null;
+    this.show();
+    this.store.hear(text, began);
+  }
+}

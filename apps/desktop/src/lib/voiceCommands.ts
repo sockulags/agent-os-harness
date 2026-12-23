@@ -19,11 +19,17 @@ const NUMBERS = [
   ["8", "åtta", "åttan", "åttonde", "eight", "eighth"],
   ["9", "nio", "nia", "nian", "nionde", "nine", "ninth"],
 ];
-const YES = ["ja", "japp", "jajamän", "yes", "yep", "bekräfta", "confirm", "kör", "stämmer", "det stämmer", "skicka", "send"];
+const YES = ["ja", "japp", "jajamän", "yes", "yep", "bekräfta", "confirm", "kör", "stämmer", "det stämmer", "skicka", "sänd", "send"];
 const UNDO = ["nej", "no", "ångra", "undo", "fel", "avbryt", "cancel"];
 const SKIP = ["nästa", "nästa fråga", "hoppa över", "senare", "next", "skip", "later"];
 const RECOMMENDED = ["rekommenderat", "rekommenderad", "det rekommenderade", "den rekommenderade", "recommended", "the recommended one"];
-const SEND = /^(?:skicka|send)(?: (?:det|den|utkastet|utkast|it|the draft|draft))?(?: (.+))?$/;
+const SEND = /^(?:skicka|sänd|send)(?: (?:det|den|utkastet|utkast|it|the draft|draft))?(?: (.+))?$/;
+
+/** A bare yes or no. Without something read back it answers nothing. */
+export function isReply(said: string): boolean {
+  const words = plain(said);
+  return YES.includes(words) || UNDO.includes(words);
+}
 
 /** Dictation adds capitals and punctuation. */
 export function plain(text: string): string {

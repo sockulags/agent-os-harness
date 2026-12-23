@@ -90,8 +90,10 @@ async fn scripted(answers: &[&str]) -> (Listener, tokio::io::DuplexStream) {
     }
     drop(agent);
     let (stdin, told) = tokio::io::duplex(64 * 1024);
-    let mut listener = Listener::default();
-    listener.talk = Some(Talk::new(None, Box::new(stdin), Box::new(stdout)));
+    let listener = Listener {
+        talk: Some(Talk::new(None, Box::new(stdin), Box::new(stdout))),
+        ..Default::default()
+    };
     (listener, told)
 }
 
@@ -165,6 +167,29 @@ async fn starting_over_stops_a_turn_that_still_runs() {
     conversation.forget().await;
     assert!(running.await.unwrap().is_err());
     assert!(conversation.listener.lock().await.talk.is_none());
+}
+
+#[tokio::test]
+async fn starting_over_also_refuses_a_turn_still_in_line() {
+    let conversation = Conversation::default();
+    let context = context();
+    let held = conversation.listener.lock().await;
+    let mut waiting = Box::pin(conversation.hear("Old", &context));
+    let mut forgetting = Box::pin(conversation.forget());
+    // Both have begun, in this order, and wait for the turn that holds the conversation.
+    assert!(
+        tokio::time::timeout(Duration::ZERO, &mut waiting)
+            .await
+            .is_err()
+    );
+    assert!(
+        tokio::time::timeout(Duration::ZERO, &mut forgetting)
+            .await
+            .is_err()
+    );
+    drop(held);
+    assert_eq!(waiting.await.unwrap_err(), "Started over.");
+    forgetting.await;
 }
 
 /// Uses the signed-in Claude account. Run it after changing the prompt or the model:

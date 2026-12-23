@@ -20,7 +20,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function deps(changes: Partial<ThinkDeps> = {}): ThinkDeps {
   return { rows: base, openId: null, ask: vi.fn(async () => nothing), forget: vi.fn(async () => undefined), search: vi.fn(async () => []),
-    open: vi.fn(), compose: vi.fn(), send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined), ...changes };
+    open: vi.fn(), compose: vi.fn(() => true), send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined), ...changes };
 }
 function Panel({ value }: { value: ThinkDeps }) {
   const store = useThinkStore(value);
@@ -179,6 +179,50 @@ it("sends the draft asked for just before, not the older one", async () => {
   expect(value.send).toHaveBeenCalledExactlyOnceWith(id, "New");
 });
 
+/** Dictation is heard after a pause, and things change meanwhile. */
+async function dictate(text: string, meanwhile: () => unknown) {
+  vi.useFakeTimers();
+  fireEvent.paste(field());
+  fireEvent.change(field(), { target: { value: text } });
+  await act(async () => { await meanwhile(); });
+  await act(() => vi.advanceTimersByTimeAsync(1300));
+}
+
+it("does not send a draft when “skicka” meant yes to a question that is gone", async () => {
+  const value = deps({ ask: drafting(base[1]!.meta.id), rows: [asks(base[0]!, "c1"), base[1]!] });
+  const { rerender } = render(<Panel value={value} />);
+  await say("Mät tiden");
+  await say("två");
+  await dictate("Skicka", () => rerender(<Panel value={{ ...value, rows: [base[0]!, base[1]!] }} />));
+  expect(value.send).not.toHaveBeenCalled();
+  expect(value.answer).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("Mät tiden")).toBeTruthy();
+});
+
+it("does not send the older draft when the newer one fails before “skicka” arrives", async () => {
+  const ask = drafting(base[0]!.meta.id);
+  const value = deps({ ask });
+  render(<Panel value={value} />);
+  await say("Old");
+  let fail: (error: Error) => void = () => undefined;
+  ask.mockImplementationOnce(() => new Promise((_, no) => { fail = no; }));
+  await say("New");
+  await dictate("Skicka", () => fail(new Error("No answer")));
+  expect(value.send).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue("Old")).toBeTruthy();
+});
+
+it("reads an answer back when its question only just took the place of another", async () => {
+  vi.useFakeTimers();
+  const value = deps({ rows: [asks(base[0]!, "c1"), asks(base[1]!, "c2")] });
+  const { rerender } = render(<Panel value={value} />);
+  rerender(<Panel value={{ ...value, rows: [base[0]!, asks(base[1]!, "c2")] }} />);
+  await say("två, kör");
+  expect(value.answer).not.toHaveBeenCalled();
+  await say("ja");
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[1]!.meta.id, "c2", "In settings");
+});
+
 it("keeps a draft's number while others are sent", async () => {
   const id = base[0]!.meta.id;
   const value = deps({ ask: drafting(id) });
@@ -194,6 +238,10 @@ it("keeps a spoken answer that could not be sent", async () => {
   render(<Panel value={value} />);
   await say("svara Bara på mobilen");
   await say("ja");
+  // Another thought in between does not lose it.
+  await say("En tanke");
+  expect(screen.getByText(/Not sent: “Bara på mobilen”/)).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Use it" })); });
   expect(screen.getByText("Answer “Bara på mobilen”?")).toBeTruthy();
 });
 
@@ -209,7 +257,10 @@ it("does not bring a starting message back with a draft", async () => {
   fireEvent.click(button);
   await say("Kör på glaset i en ny tråd");
   await say("Skicka");
+  expect(screen.getByText(/Another thread is starting/)).toBeTruthy();
+  expect(screen.getByDisplayValue("Look into the glass")).toBeTruthy();
   await act(async () => started("t1"));
+  await say("Skicka");
   await waitFor(() => expect(form().value).toBe("Look into the glass"));
 });
 
