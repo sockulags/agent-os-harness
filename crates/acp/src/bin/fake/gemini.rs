@@ -30,6 +30,11 @@ pub(super) fn initialize(no_steer: bool) -> Value {
         "agentInfo":{"name":"fake-acp-agent","version":"1.0.0"},
         "_meta":{"steering":{"supported":!no_steer}},
     });
+    // Such as `@agentclientprotocol/codex-acp 2.14.1`.
+    if let Ok(agent) = std::env::var("FAKE_ACP_AGENT") {
+        let (name, version) = agent.split_once(' ').unwrap();
+        reply["agentInfo"] = json!({"name":name,"version":version});
+    }
     if enabled() {
         reply.as_object_mut().unwrap().remove("_meta");
         reply["agentInfo"] = json!({"name":"Antigravity ACP Server","version":std::env::var("FAKE_ACP_AGY").unwrap()});

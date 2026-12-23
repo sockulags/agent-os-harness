@@ -37,6 +37,7 @@ pub struct WorkerContext {
     /// Where this thread's builders get their worktrees.
     pub worktrees: PathBuf,
     pub mcp: Arc<McpServer>,
+    pub tokens: crate::tokens::TokenLedger,
     pub record: WorkerRecorder,
     pub worker_plan: Arc<WorkerPlan>,
     pub check_group: Arc<GroupCheck>,

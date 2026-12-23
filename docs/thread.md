@@ -443,6 +443,28 @@ in an idle thread and for a new one. More messages you send there line up behind
 to be open and the computer awake. If you quit Harness first, the message is kept but you send
 it yourself. An update also waits until the message has gone.
 
+## See what your threads used
+
+**Settings → Providers** shows the tokens Harness used today and in the last 7 days, today
+included, for each provider and model. Below are the threads that used the most. Choose one to
+open it. Days start at midnight where you are.
+
+Each time a provider answers a prompt, Harness writes one line with the provider, model, role,
+thread and tokens. Workers count towards their thread. The numbers cover one turn each, never the
+whole session or how full the context is. They leave out:
+
+- input that the provider reads from or writes to its cache, so **in** can look small
+- helpers that Claude or Codex start themselves, and what an agent does after its answer
+- turns that end with an error
+- connection tests and Think aloud
+
+Gemini does not tell Harness how many tokens a turn uses, and the page says so. It also says when
+turns are left out because an adapter does not make clear whether its numbers are for one turn. That
+is so for adapters of your own and for old versions: Codex before 2.3 and Claude before 0.30.
+
+The lines are in `~/.harness/token-use`, one file per day in UTC, and stay for 90 days. They stay when
+you delete a thread. The page then shows it as a deleted thread, without its title.
+
 ## Change parallel limits while working
 
 In **Settings → General → Advanced**, set **Threads → Max parallel** (default 3) for active threads or

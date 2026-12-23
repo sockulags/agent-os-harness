@@ -31,6 +31,8 @@ mod runs;
 mod skills;
 #[path = "session/steering.rs"]
 mod steering;
+#[path = "session/tokens.rs"]
+mod tokens;
 #[path = "session/view.rs"]
 mod view;
 #[path = "session/work.rs"]

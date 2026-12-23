@@ -25,6 +25,7 @@ async fn workers(reviewer_other_provider: bool) -> (tempfile::TempDir, Workers) 
         work_skill: dir.path().to_path_buf(),
         worktrees: dir.path().join("worktrees"),
         mcp: Arc::new(McpServer::start(&Default::default()).await.unwrap()),
+        tokens: crate::tokens::TokenLedger::new(dir.path(), "t"),
         record: Arc::new(|_, _| {}),
         worker_plan: Arc::new(|_| Ok(None)),
         check_group: Arc::new(|_| Ok(None)),

@@ -232,6 +232,7 @@ impl ThreadSession {
         )?);
         let initialized = agent.initialize_with_tasks().await?;
         crate::antigravity::compatible(&self.provider, &initialized).map_err(SessionError::Gate)?;
+        self.tokens.started(&initialized);
         self.images = initialized.agent_capabilities.prompt_capabilities.image;
         self.steers.store(
             (harness_acp::steers(&initialized) || agent.native_steering())

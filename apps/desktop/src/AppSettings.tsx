@@ -61,7 +61,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             loaded={providers.matrix}
             probe={providers.probe}
             versions={providers.versions}
-            onGeminiAccount={api.geminiAccount} usage={api}
+            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread}
             onVersion={providers.syncVersions}
             onRunProbe={providers.runProbe}
             choices={providers.choices}

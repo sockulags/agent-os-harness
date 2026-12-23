@@ -118,7 +118,7 @@ impl ThreadSession {
     }
 
     pub(super) async fn configure_model(
-        &self,
+        &mut self,
         agent: &AgentConnection,
         session: &acp::SessionId,
         mut options: Vec<acp::SessionConfigOption>,
@@ -158,6 +158,7 @@ impl ThreadSession {
                 options = after;
             }
         }
+        self.tokens.runs_on(&options);
         lock(&self.thread).set_level_fallback(level_fallback(level.as_deref(), &options))?;
         if let Some(ref id) = target {
             let (live, current) =
@@ -178,6 +179,7 @@ impl ThreadSession {
     }
 
     pub(super) fn observe_model(&mut self, options: &[acp::SessionConfigOption]) {
+        self.tokens.runs_on(options);
         let Some(wanted) = lock(&self.thread).meta().model.clone() else {
             return;
         };

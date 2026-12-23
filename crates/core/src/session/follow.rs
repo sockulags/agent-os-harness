@@ -340,6 +340,8 @@ impl ThreadSession {
             if let Some(receipt) = self.receipt.take() {
                 receipt();
             }
+            self.tokens
+                .turn_ended(&self.provider.id, "main", response.usage.as_ref());
             if let Some(usage) = &response.usage {
                 self.record(ThreadEvent::Usage {
                     input_tokens: usage.input_tokens,
