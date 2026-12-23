@@ -1,53 +1,15 @@
 use super::*;
-use harness_contracts::PendingDecision;
-use std::collections::HashSet;
+use harness_contracts::{PendingDecision, PushKind, PushMessage};
 
-#[derive(Default)]
-pub(super) struct Seen {
-    status: Option<ThreadStatus>,
-    cards: HashSet<String>,
-    last_seq: u64,
-}
-
-impl Seen {
-    fn foreground(&mut self, cards: HashSet<String>) {
-        self.status = None;
-        self.cards = cards;
-    }
-
-    fn background<'a>(
-        &mut self,
-        status: ThreadStatus,
-        cards: &'a [PendingDecision],
-        seq: u64,
-    ) -> Vec<Option<&'a PendingDecision>> {
-        // Worker and main-agent snapshots can arrive out of order.
-        if seq < self.last_seq {
-            return vec![];
-        }
-        self.last_seq = seq;
-        let before = self.status.replace(status);
-        let new = match status {
-            ThreadStatus::Waiting => cards
-                .iter()
-                .filter(|card| !self.cards.contains(&card.id))
-                .map(Some)
-                .collect(),
-            ThreadStatus::Running
-            | ThreadStatus::Queued
-            | ThreadStatus::Paused
-            | ThreadStatus::Done => Vec::new(),
-            _ if before.is_some_and(|previous| previous != status) => vec![None],
-            _ => Vec::new(),
-        };
-        self.cards = cards.iter().map(|card| card.id.clone()).collect();
-        new
-    }
-}
+mod seen;
+pub(super) use seen::Seen;
 
 /// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
 /// stuck, or is done, while the window is not in front. It says what happened in the thread's
 /// own words, and a question with few options can be answered from it.
+///
+/// Phones hear the same news whether or not the window is in front: a computer left at home with
+/// Harness on the screen must not keep them quiet.
 pub(super) fn notice(app: &AppHandle, id: &str) {
     let Some(threads) = app.try_state::<Arc<Threads>>() else {
         return;
@@ -67,18 +29,25 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
         .get_webview_window("main")
         .and_then(|window| window.is_focused().ok())
         .unwrap_or(false);
-    if !enabled || in_front {
-        let baseline = threads
+    let phones = enabled && crate::remote::notifies(app);
+    let computer = enabled && !in_front;
+    let baseline = || {
+        threads
             .controls(id)
             .map(|thread| thread.cards.pending_ids())
-            .unwrap_or_default();
-        threads
-            .notices
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .entry(id.to_owned())
-            .or_default()
-            .foreground(baseline);
+            .unwrap_or_default()
+    };
+    if !computer && !phones {
+        let baseline = baseline();
+        {
+            let mut notices = threads
+                .notices
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let seen = notices.entry(id.to_owned()).or_default();
+            seen.computer.foreground(baseline.clone());
+            seen.phones.foreground(baseline);
+        }
         threads
             .followed
             .lock()
@@ -101,20 +70,51 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
     };
     let mut row = sidebar::row(meta, entries, key.plan_revision, key.running, "");
     key.apply(&mut row);
-    let pending = threads
-        .notices
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .entry(id.to_owned())
-        .or_default()
-        .background(
-            row.status,
-            row.decisions.as_deref().unwrap_or_default(),
-            entries.last().map_or(0, |entry| entry.seq),
-        );
-    for decision in pending {
+    let baseline = baseline();
+    let (told, phoned) = {
+        let mut notices = threads
+            .notices
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let seen = notices.entry(id.to_owned()).or_default();
+        let seq = entries.last().map_or(0, |entry| entry.seq);
+        let news = |track: &mut seen::Track, wanted: bool| {
+            if wanted {
+                let cards = row.decisions.as_deref().unwrap_or_default();
+                return track.background(row.status, cards, seq);
+            }
+            track.foreground(baseline.clone());
+            vec![]
+        };
+        (
+            news(&mut seen.computer, computer),
+            news(&mut seen.phones, phones),
+        )
+    };
+    for decision in told {
         Notice::of(&row, entries, key.plan_revision, buttons, decision).show(app);
     }
+    // A phone shows one notification for each thread, however many questions it has.
+    if !phoned.is_empty() {
+        phone(app, &row.meta, push_kind(row.status));
+    }
+}
+
+fn push_kind(status: ThreadStatus) -> PushKind {
+    match status {
+        ThreadStatus::Waiting => PushKind::Answer,
+        ThreadStatus::Blocked | ThreadStatus::Stuck => PushKind::Problem,
+        _ => PushKind::Finished,
+    }
+}
+
+fn phone(app: &AppHandle, meta: &ThreadMeta, kind: PushKind) {
+    let message = PushMessage {
+        title: meta.title.clone(),
+        kind,
+        thread: Some(meta.id.clone()),
+    };
+    crate::remote::notify(app, message);
 }
 
 /// What a notification says, and the answers it offers as buttons.
@@ -308,6 +308,7 @@ pub(super) fn stalled_notice(app: &AppHandle, view: &ThreadView) {
     if !threads.deps().settings.threads.notify {
         return;
     }
+    phone(app, &view.meta, PushKind::Quiet);
     let in_front = app
         .get_webview_window("main")
         .and_then(|window| window.is_focused().ok())
@@ -334,6 +335,13 @@ pub(crate) fn automation_notice(app: &AppHandle, title: &str, body: &str) {
         .is_some_and(|threads| threads.deps().settings.threads.notify);
     if wanted {
         let _ = app.notification().builder().title(title).body(body).show();
+        // The body may quote an error, so only the title goes to phones.
+        let message = PushMessage {
+            title: title.to_owned(),
+            kind: PushKind::Problem,
+            thread: None,
+        };
+        crate::remote::notify(app, message);
     }
 }
 
@@ -418,60 +426,17 @@ mod tests {
     }
 
     #[test]
+    fn a_phone_hears_whether_to_answer_or_that_something_is_wrong_or_done() {
+        assert_eq!(push_kind(ThreadStatus::Waiting), PushKind::Answer);
+        assert_eq!(push_kind(ThreadStatus::Stuck), PushKind::Problem);
+        assert_eq!(push_kind(ThreadStatus::Blocked), PushKind::Problem);
+        assert_eq!(push_kind(ThreadStatus::Idle), PushKind::Finished);
+    }
+
+    #[test]
     fn an_ordinary_question_keeps_its_answers_on_the_notification() {
         let notice = asked("Which layout?", &["Compact", "Wide"]);
         assert!(!notice.review);
         assert_eq!(notice.card.unwrap().1, ["Compact", "Wide"]);
-    }
-
-    fn card(id: &str) -> PendingDecision {
-        PendingDecision {
-            id: id.into(),
-            question: format!("Allow {id}?"),
-            options: vec!["Allow".into(), "Refuse".into()],
-            recommended: None,
-            review_in_thread: true,
-        }
-    }
-
-    #[test]
-    fn first_background_permission_is_announced_even_if_work_started_in_front() {
-        let mut seen = Seen::default();
-        seen.foreground(HashSet::new());
-        let a = card("A");
-        let b = card("B");
-        let both = [a.clone(), b.clone()];
-        assert_eq!(
-            seen.background(ThreadStatus::Waiting, &both, 2),
-            vec![Some(&a), Some(&b)]
-        );
-        seen.foreground(HashSet::from(["A".into(), "B".into()]));
-        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
-    }
-
-    #[test]
-    fn second_permission_does_not_need_a_status_change_or_resurface_the_first_one() {
-        let mut seen = Seen::default();
-        let a = card("A");
-        let b = card("B");
-        let both = [a.clone(), b.clone()];
-        assert!(seen.background(ThreadStatus::Running, &[], 1).is_empty());
-        assert_eq!(
-            seen.background(ThreadStatus::Waiting, std::slice::from_ref(&a), 2),
-            vec![Some(&a)]
-        );
-        assert_eq!(
-            seen.background(ThreadStatus::Waiting, &both, 3),
-            vec![Some(&b)]
-        );
-        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
-        assert!(
-            seen.background(ThreadStatus::Waiting, std::slice::from_ref(&b), 4)
-                .is_empty()
-        );
-        assert!(seen.background(ThreadStatus::Waiting, &both, 3).is_empty());
-        assert!(seen.background(ThreadStatus::Waiting, &[b], 5).is_empty());
-        assert_eq!(seen.background(ThreadStatus::Idle, &[], 6), vec![None]);
-        assert!(seen.background(ThreadStatus::Idle, &[], 6).is_empty());
     }
 }

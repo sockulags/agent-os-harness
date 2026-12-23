@@ -1,10 +1,10 @@
-import { IconBooks, IconClockPlay, IconShieldCheck, IconCpu, IconDeviceMobile, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
+import { IconBell, IconBooks, IconClockPlay, IconShieldCheck, IconCpu, IconDeviceMobile, IconPlugConnected, IconSettings, IconX } from "@tabler/icons-react";
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type SettingsSection = "settings" | "providers" | "skills" | "permissions" | "automations" | "phone" | "system";
+export type SettingsSection = "settings" | "providers" | "skills" | "permissions" | "automations" | "phone" | "notifications" | "system";
 
 /** The section by its name, also by the names three of them had before they were joined. */
 export function settingsSection(name: string | null): SettingsSection | null {
@@ -20,6 +20,7 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ReactNode }[] = [
   { id: "permissions", label: "Permissions", icon: <IconShieldCheck /> },
   { id: "automations", label: "Automation", icon: <IconClockPlay /> },
   { id: "phone", label: "Phone", icon: <IconDeviceMobile /> },
+  { id: "notifications", label: "Notifications", icon: <IconBell /> },
   { id: "system", label: "System", icon: <IconCpu /> },
 ];
 
@@ -29,12 +30,14 @@ interface Props {
   onClose(): void;
   /** Phone access is set up on the computer only. */
   phone: boolean;
+  /** Each phone turns on its own notifications. */
+  notifications: boolean;
   children: ReactNode;
 }
 
 // Spec 62: the dialog is a raised sheet of the same glass, a shade lighter than the window, not a dark slab.
 /** Spec 64: Providers, Resources and Settings in one dialog over the open thread, with a small menu of its own. */
-export function SettingsDialog({ section, onSection, onClose, phone, children }: Props) {
+export function SettingsDialog({ section, onSection, onClose, phone, notifications, children }: Props) {
   // Focus starts on the section itself, so no menu item wears a focus ring when the dialog opens.
   const body = useRef<HTMLDivElement>(null);
   return (
@@ -51,7 +54,7 @@ export function SettingsDialog({ section, onSection, onClose, phone, children }:
       >
         <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-3 max-md:border-r-0 max-md:border-b max-sm:grid-cols-2 dark:border-white/[0.06]">
           <DialogTitle className="sr-only">Settings</DialogTitle>
-          {SECTIONS.filter((item) => phone || item.id !== "phone").map((item) => (
+          {SECTIONS.filter(({ id }) => (phone || id !== "phone") && (notifications || id !== "notifications")).map((item) => (
             <button
               key={item.id}
               type="button"

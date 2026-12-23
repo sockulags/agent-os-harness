@@ -422,7 +422,8 @@ appear in older threads. There is no mandatory review cycle in a new conversatio
 **Settings → General** starts with theme, text size, density and notifications, then your
 preferences for how work is split. The first
 three apply at once and stay on this computer. On Windows you can answer an ordinary question
-from its notification. A permission or a plan opens in the thread, where you see all of it. The rest of the settings file and its history
+from its notification. A permission or a plan opens in the thread, where you see all of it. A
+[phone](phone.md#notifications) can get notifications too. The rest of the settings file and its history
 are under **Advanced**.
 
 ## Watch a provider's limit

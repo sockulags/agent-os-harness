@@ -52,6 +52,7 @@ import type { ThreadReview } from "./contracts/ThreadReview";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
+import type { PushAccess } from "./remote/push";
 
 /** What the UI needs from the Rust core. Tests and the browser preview pass their own. */
 export interface Api {
@@ -220,6 +221,8 @@ export interface Api {
   onOpenThread(callback: (id: string) => void): () => void;
   /** Phone access. Only the computer decides who may connect. */
   phone?: PhoneAccess;
+  /** On a phone: its own notifications. */
+  push?: PushAccess;
   /** On a phone: the connection was away, so changes may have been missed. */
   onReconnect?(callback: () => void): () => void;
 }
