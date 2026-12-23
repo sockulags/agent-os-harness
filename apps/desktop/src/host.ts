@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
+import { plain, sentence } from "./lib/plain";
 import type { MediaFile } from "./contracts/MediaFile";
 
 /** How the UI reaches the Rust core: inside the app window, or over the network from a phone. */
@@ -15,8 +16,18 @@ export function inTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+let noted = "";
+/** The page says it in plain words, so what the system said goes to the log. A page that asks again and again notes it once. */
+function keep(command: string, failure: unknown): never {
+  if (typeof failure === "string" && failure !== noted && plain(failure) !== sentence(failure.trim())) {
+    noted = failure;
+    invoke("report_ui_error", { message: `${command}: ${failure}` }).catch(() => undefined);
+  }
+  throw failure;
+}
+
 export const tauriHost: Host = {
-  call: (command, args) => invoke(command, args),
+  call: <T>(command: string, args?: Record<string, unknown>) => invoke<T>(command, args).catch((failure: unknown) => keep(command, failure)),
   upload: async (file) => {
     // The bytes go as the raw body; the name rides in a header, URI-encoded.
     return invoke<MediaFile>("save_attachment", new Uint8Array(await file.arrayBuffer()), {

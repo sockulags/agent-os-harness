@@ -93,7 +93,7 @@ pub fn open_logs() -> Result<(), String> {
 #[tauri::command]
 pub fn report_ui_error(message: String) {
     let message: String = message.chars().take(4000).collect();
-    log::note(format!("The window failed to draw: {message}"));
+    log::note(format!("From the window: {message}"));
 }
 
 #[test]

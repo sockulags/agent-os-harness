@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 // A `diagram` fence holds JSON that names boxes and arrows; Harness does the layout, so the
 // drawing always fits the thread and its text stays at reading size.
 
@@ -50,7 +51,7 @@ export function parseDiagram(source: string): DiagramSpec {
   try {
     raw = JSON.parse(source);
   } catch (error) {
-    throw new Error("A diagram block holds JSON: " + (error instanceof Error ? error.message : String(error)));
+    throw new Error("A diagram block holds JSON: " + message(error));
   }
   const root = object(raw, "The diagram");
   const groups = list(root.groups, "groups").map((value, at) => {

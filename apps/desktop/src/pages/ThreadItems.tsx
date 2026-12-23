@@ -1,3 +1,4 @@
+import { plain } from "@/lib/plain";
 import { PlanSteps } from "./PlanSteps";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
@@ -358,7 +359,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       return (
         <div className="flex items-start gap-2 rounded-xl border border-red-500/25 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-thread-entry="result">
           <span className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" aria-hidden />
-          <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{item.message}</p>
+          <p className="min-w-0 whitespace-pre-wrap wrap-anywhere">{plain(item.message)}</p>
         </div>
       );
     case "setting": {

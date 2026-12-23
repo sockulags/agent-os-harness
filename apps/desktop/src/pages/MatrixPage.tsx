@@ -7,7 +7,7 @@ import { MissingProvider, isMissing } from "./MissingProvider";
 import { AllChecks, PROVIDER_LABEL, Problems, VersionRow, versionNeedsUser } from "./ProviderHealth";
 import { ProviderModels } from "./ProviderPickers";
 import { UsageAge, UsageBlock, planName, useProviderUsage, type UsageSource, type UsageState } from "./ProviderUsage";
-import { TokenBlock, TokenPanel, useTokenUse, type TokenSource, type TokenUse } from "./TokenUse";
+import { settled, TokenBlock, TokenPanel, useTokenUse, type TokenSource, type TokenUse } from "./TokenUse";
 import type { ProviderVersion } from "../contracts/ProviderVersion";
 import type { VersionAction } from "../contracts/VersionAction";
 import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
@@ -71,7 +71,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
   const tone: Tone = report.status === "error" || limited ? (limited ? "warn" : "bad") : report.status === "ready" ? "good" : "warn";
-  const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
+  const mine = probe.running && probe.provider === report.provider;
   const name = providerName(report.provider);
   const plan = planName(usage.usage.get(report.provider)?.account?.plan);
   const urgent = versionNeedsUser(version);
@@ -83,13 +83,13 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   return (
     <section aria-label={name}>
       <Panel className="@container gap-3">
-        <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <header className="flex items-center gap-x-3">
           <h3 className="font-heading text-base font-semibold">{name}</h3>
           <Status label={limited ? "Limited" : PROVIDER_LABEL[report.status]} tone={tone} />
-          {plan && <span className="text-xs text-muted-foreground">{`${plan} plan`}</span>}
-          <Button variant="ghost" size="sm" className="ml-auto" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little quota" aria-label={`Test ${name}`}>
+          {plan && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little quota" aria-label={`Test ${name}`}>
             <IconPlayerPlay data-icon="inline-start" />
-            {mine ? "Testing…" : "Test connection"}
+            {mine ? "Testing…" : <>Test<span className="hidden @min-[28rem]:inline">connection</span></>}
           </Button>
         </header>
         {report.provider === "gemini" && onGeminiAccount && (
@@ -148,6 +148,8 @@ interface Props {
   /** Where the account limits and token counts come from. Without it the page shows none. */
   usage?: UsageSource & TokenSource;
   onOpenThread?(id: string): void;
+  /** The picker choices and adapter versions have arrived. */
+  known?: boolean;
 }
 
 function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe" | "onRunProbe" | "versions" | "onVersion">) {
@@ -166,11 +168,8 @@ function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe"
           </Button>
         )}
       </div>
-      {all && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {progressWords(probe.lines)}
-        </p>
-      )}
+      {/* Its line is always there: a check that starts by itself must not push the page down. */}
+      <p className="h-4 truncate text-xs text-muted-foreground" aria-live="polite">{all && progressWords(probe.lines)}</p>
       {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}
     </div>
   );
@@ -185,13 +184,14 @@ function Frame({ description, children, ...actions }: Pick<Props, "probe" | "onR
   );
 }
 
-export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage, onOpenThread }: Props) {
+export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage, onOpenThread, known = true }: Props) {
   const matrix = loaded.state === "ready" ? loaded.matrix : null;
   const ready = useMemo(() => (matrix?.providers ?? []).filter((p) => p.status === "ready").map((p) => p.provider), [matrix]);
   const state = useProviderUsage(usage, ready);
   const tokens = useTokenUse(usage);
   const actions = { probe, onRunProbe, versions, onVersion };
-  if (loaded.state === "loading") return null;
+  // Everything read from disk arrives before the page is drawn; only the accounts answer slowly.
+  if (loaded.state === "loading" || !known || !state.loaded || !settled(tokens, usage)) return null;
   const orphans = onVersion ? versions.filter((v) => !matrix?.providers.some((p) => p.provider === v.provider)) : [];
   const loose = orphans.length > 0 && onVersion && (
     <Panel className="gap-3" aria-label="Adapters not tested">

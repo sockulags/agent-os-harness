@@ -16,6 +16,11 @@ export default tseslint.config(
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "@typescript-eslint/no-explicit-any": "error",
+      // message() in lib/utils says what went wrong and what to do now.
+      "no-restricted-syntax": ["error", ...[
+        "CallExpression[callee.name='String'][arguments.0.name=/^(e|err|error|failure|reason|cause)$/]",
+        "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'][consequent.property.name='message']",
+      ].map((selector) => ({ selector, message: "Show a failure with message() from lib/utils." }))],
       eqeqeq: ["error", "always", { null: "ignore" }],
     },
   },

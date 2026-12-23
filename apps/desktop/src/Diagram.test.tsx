@@ -83,7 +83,7 @@ it("keeps invalid SVG and ordinary HTML as code", () => {
 it("spec 76b: a syntax error keeps the original code and shows the reason", async () => {
   await diagram("broken");
   expect(screen.getByText("broken")).toBeTruthy();
-  expect(screen.getByText("Missing arrow")).toBeTruthy();
+  expect(screen.getByText("Missing arrow.")).toBeTruthy();
 });
 
 it("a diagram still being written shows as text and is drawn once the reply is complete", async () => {

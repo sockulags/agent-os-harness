@@ -16,6 +16,8 @@ export function useProviders(api: Api) {
   const [choices, setChoices] = useState<MainAgentChoice[]>([]);
   // An error must not look like an empty list of providers.
   const [choicesError, setChoicesError] = useState<string | null>(null);
+  const [choicesLoaded, setChoicesLoaded] = useState(false);
+  const [versionsLoaded, setVersionsLoaded] = useState(!api.providerVersions);
   const [probe, setProbe] = useState<ProbeRun>(IDLE);
   const syncStarted = useRef(false);
 
@@ -28,17 +30,17 @@ export function useProviders(api: Api) {
       setChoices([]);
       setChoicesError(message(failure));
     },
-  ), [api]);
+  ).finally(() => setChoicesLoaded(true)), [api]);
 
   const refreshVersions = useCallback(() => {
     api.providerVersions?.().then(setVersions, (failure: unknown) =>
-      setProbe((run) => ({ ...run, error: message(failure) })));
+      setProbe((run) => ({ ...run, error: message(failure) }))).finally(() => setVersionsLoaded(true));
   }, [api]);
 
   useEffect(() => {
     api.probeMatrix().then(
       (loaded) => setMatrix({ state: "ready", matrix: loaded }),
-      (failure: unknown) => setMatrix({ state: "error", message: String(failure) }),
+      (failure: unknown) => setMatrix({ state: "error", message: message(failure) }),
     );
     void refreshChoices();
   }, [api, refreshChoices]);
@@ -87,5 +89,5 @@ export function useProviders(api: Api) {
     );
   };
 
-  return { matrix, versions, choices, choicesError, probe, refreshChoices, syncVersions, runProbe };
+  return { matrix, versions, choices, choicesError, choicesLoaded, loaded: choicesLoaded && versionsLoaded, probe, refreshChoices, syncVersions, runProbe };
 }

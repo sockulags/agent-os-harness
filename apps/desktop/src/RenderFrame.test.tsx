@@ -8,6 +8,7 @@ import { Markdown } from "./components/markdown";
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   document.documentElement.removeAttribute("style");
   document.documentElement.classList.remove("dark");
 });
@@ -189,4 +190,15 @@ describe("Spec 76c visual replies", () => {
     expect(screen.getByTitle("Forecast")).toBe(frame);
     expect(frame.style.height).toBe("320px");
   });
+});
+
+it("opens a page at the height it had last time", () => {
+  const page = () => render(<RenderFrame id="plot" title="Forecast" height={320} />);
+  page();
+  const frame = screen.getByTitle<HTMLIFrameElement>("Forecast");
+  expect(frame.style.height).toBe("320px");
+  act(() => { window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: { type: "height", height: 411.2 } })); });
+  cleanup();
+  page();
+  expect(screen.getByTitle<HTMLIFrameElement>("Forecast").style.height).toBe("412px");
 });

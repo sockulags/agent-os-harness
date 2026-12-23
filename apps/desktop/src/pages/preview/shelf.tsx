@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useSyncExternalStore, useState } from "react";
 import { IconBookmark, IconBookmarkFilled } from "@tabler/icons-react";
 import { control, type Target, type Size } from "./model";
@@ -36,7 +37,7 @@ export function Keep(shot: Shot) {
       onClick={() => {
         setError("");
         try { if (selected) forget(shot.version); else keep(shot); }
-        catch (reason) { setError(String(reason)); }
+        catch (reason) { setError(message(reason)); }
       }}>{selected ? <IconBookmarkFilled/> : <IconBookmark/>}{selected ? "Kept" : "Keep"}</button>
     {error && <span role="alert">{error}</span>}
   </>;

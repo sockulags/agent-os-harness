@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
 import { ErrorText, Page, Panel } from "@/components/page";
@@ -23,10 +23,12 @@ interface Props {
   load: NonNullable<Api["storage"]>;
   onThreads(): void;
   onOpenThread(id: string): void;
+  /** What stands under it. Measuring takes a while, so this waits rather than be pushed down. */
+  after?: ReactNode;
 }
 
 /** What can be freed, the working copies, and the archived threads with a way back or out. */
-export function StoragePage({ api, load, onThreads, onOpenThread }: Props) {
+export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props) {
   const [use, setUse] = useState<StorageUse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread }: Props) {
   const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
 
   return (
+    <>
     <Page title="Storage" description={use ? use.folder : undefined}>
       {error && <ErrorText>{error}</ErrorText>}
       {!use && !error && <p role="status" className="text-sm text-muted-foreground">Measuring…</p>}
@@ -117,5 +120,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread }: Props) {
         </>
       )}
     </Page>
+    {(use || error) && after}
+    </>
   );
 }

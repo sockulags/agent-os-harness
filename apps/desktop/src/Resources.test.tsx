@@ -50,7 +50,7 @@ describe("resources page", () => {
     const resources = async () => ({ ...SAMPLE_RESOURCES, privateAgentTrees: true });
     render(<App api={api({ resources })} initial={page} />);
     expect(await screen.findByText("Private memory")).toBeTruthy();
-    expect(screen.getByText("Agent figures include running child processes.")).toBeTruthy();
+    expect(screen.getByText("The figures include running child processes.")).toBeTruthy();
   });
 
   it("stops a worker or a main agent and samples again", async () => {

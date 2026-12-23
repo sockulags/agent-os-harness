@@ -143,11 +143,11 @@ describe("providers (spec 65)", () => {
     })} initial={providers} />);
     show("Installed");
     const gemini = await screen.findByRole("region", { name: "Gemini" });
-    await waitFor(() => expect(within(gemini).queryByText("Install the CLI")).toBeNull());
+    await waitFor(() => expect(within(gemini).queryByText("Install the CLI.")).toBeNull());
     expect(within(gemini).queryByRole("group")).toBeNull();
     cleanup();
     show("2.0.0");
-    expect(await screen.findByText("Install the CLI")).toBeTruthy();
+    expect(await screen.findByText("Install the CLI.")).toBeTruthy();
   });
 
   it("says how to test when there is none", async () => {
@@ -224,13 +224,13 @@ describe("providers (spec 65)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Test Claude" }));
     const claude = screen.getByRole("region", { name: "Claude" });
-    expect((await within(claude).findByRole("alert")).textContent).toBe("no probe in this test");
+    expect((await within(claude).findByRole("alert")).textContent).toBe("No probe in this test.");
   });
 
   it("can still probe every provider at once", async () => {
     render(<App api={api(null)} initial={providers} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Test all" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("no probe in this test");
+    expect((await screen.findByRole("alert")).textContent).toBe("No probe in this test.");
   });
 });

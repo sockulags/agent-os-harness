@@ -72,7 +72,7 @@ describe("thread view", () => {
     expect(screen.getByDisplayValue("First request")).toBeTruthy();
     expect(screen.getByDisplayValue("Queued")).toBeTruthy();
     expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("More detail");
-    expect(screen.getByText("Checkout failed")).toBeTruthy();
+    expect(screen.getByText("Checkout failed.")).toBeTruthy();
   });
 
   it("sends follow-ups in order only after the new thread has an id", async () => {

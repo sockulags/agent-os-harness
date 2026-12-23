@@ -87,7 +87,7 @@ fn selected(path: &Path) -> Result<String> {
             .args(["config", "--get", &format!("branch.{branch}.remote")]);
         let result = harness_acp::no_window(&mut cmd)
             .output()
-            .map_err(|e| e.to_string())?;
+            .map_err(|error| super::not_run(&cmd, &error))?;
         if result.status.success() {
             let name = String::from_utf8_lossy(&result.stdout).trim().to_owned();
             if name != "." {

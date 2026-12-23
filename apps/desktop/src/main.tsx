@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { invoke } from "@tauri-apps/api/core";
 import { recoverLaunches } from "./pages/launchNotes";
 import { read } from "./pages/localDraft";
@@ -30,6 +31,7 @@ async function start() {
   if (!inTauri() && import.meta.env.DEV) {
     // Browser preview during development only: sample data instead of the Rust core.
     api = (await import("./preview")).previewApi;
+    if (new URLSearchParams(location.search).has("hold")) api = (await import("./fixtures/hold")).holdAnswers(api);
   } else if (!inTauri()) {
     api = await (await import("./remote/open")).openRemote();
   }
@@ -49,12 +51,14 @@ async function start() {
         ]);
         createRoot(root).render(<ViewerApp api={api} request={request} close={() => void current.close()} />);
       } catch (error) {
-        root.textContent = "Could not open this result. " + String(error);
+        root.textContent = "Could not open this result. " + message(error);
       }
       return;
     }
   }
 
+  // Text drawn before its font arrives would be set again, a little taller.
+  await document.fonts?.load("1em \"Outfit Variable\"").catch(() => undefined);
   const restore = !import.meta.env.DEV || inTauri() || new URLSearchParams(location.search).has("restore");
   if (restore) recoverLaunches();
   const last = restore ? read("harness.lastThread") : "";

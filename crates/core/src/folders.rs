@@ -56,6 +56,32 @@ fn roots(home: Option<&Path>) -> Vec<FolderEntry> {
     roots
 }
 
+/// Why no thread can work in `folder` now, and what the user can do. None when one can.
+pub fn trouble(folder: &Path) -> Option<String> {
+    use std::io::ErrorKind;
+    let path = folder.display();
+    let error = std::fs::read_dir(folder).err()?;
+    let (what, then) = match error.kind() {
+        ErrorKind::NotFound => (
+            format!("{path} is not on this computer."),
+            "To continue it, put the folder back or connect its drive.".to_owned(),
+        ),
+        ErrorKind::PermissionDenied => (
+            format!("Harness may not open {path}."),
+            "To continue it, give your account access to the folder.".to_owned(),
+        ),
+        ErrorKind::NotADirectory => (
+            format!("{path} is a file, not a folder."),
+            "To continue it, put the folder back.".to_owned(),
+        ),
+        _ => (
+            format!("Harness cannot open {path} now."),
+            error.to_string(),
+        ),
+    };
+    Some(format!("{what} You can read the thread. {then}"))
+}
+
 /// The folders in `folder`, hidden ones left out, sorted by name; with none, the places to
 /// start from.
 pub fn list(folder: Option<&Path>, home: Option<&Path>) -> Result<FolderListing, String> {
@@ -85,6 +111,34 @@ pub fn list(folder: Option<&Path>, home: Option<&Path>) -> Result<FolderListing,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_cannot_be_used_says_why() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(trouble(home.path()), None);
+        let gone = trouble(&home.path().join("gone")).unwrap();
+        assert!(gone.contains("is not on this computer"), "{gone}");
+        let file = home.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        let file = trouble(&file).unwrap();
+        assert!(!file.contains("is not on this computer"), "{file}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_harness_may_not_open_is_not_called_missing() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let locked = home.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root may open everything.
+        if std::fs::read_dir(&locked).is_err() {
+            let text = trouble(&locked).unwrap();
+            assert!(text.starts_with("Harness may not open"), "{text}");
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
 
     #[test]
     fn lists_folders_marks_repositories_and_their_branch() {

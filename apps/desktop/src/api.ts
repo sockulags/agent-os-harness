@@ -149,6 +149,8 @@ export interface Api {
   /** The folder picker: the folders in `path`, or the places to start from. */
   chooseProject?(): Promise<FolderEntry | null>;
   listFolders(path: string | null): Promise<FolderListing>;
+  /** Why a thread's project folder cannot be used, or null when it can. */
+  folderTrouble?(path: string): Promise<string | null>;
   startThread(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments?: MediaFile[], at?: number): Promise<string>;
   /** Keeps the message in its idle thread until `at`, in Unix seconds. */
   sendLater?(id: string, message: string, attachments: MediaFile[], at: number): Promise<void>;
@@ -331,6 +333,7 @@ export const createApi = (
     ? () => call<FolderEntry | null>("choose_project")
     : undefined,
   listFolders: (path) => call<FolderListing>("list_folders", { path }),
+  folderTrouble: (path) => call<string | null>("folder_trouble", { path }),
   startThread: (provider, project, message, choice, attachments = [], at) =>
     call<string>("start_thread", { provider, project, message, choice, attachments, at: at ?? null }),
   sendLater: (id, message, attachments, at) => call<void>("send_later", { id, message, attachments, at }),

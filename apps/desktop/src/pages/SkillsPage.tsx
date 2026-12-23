@@ -1,3 +1,4 @@
+import { providerName, message } from "@/lib/utils";
 import { IconBooks, IconBrandGithub, IconCheck, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-react";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Page, Panel, ErrorText, selectClass } from "@/components/page";
@@ -11,7 +12,6 @@ import type { ThreadView } from "../contracts/ThreadView";
 import type { Api } from "../api";
 import { SAVE, type SkillCommand } from "@/lib/skills";
 
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   const [draft, setDraft] = useState({ project: null as string | null, provider: "" });
@@ -19,6 +19,7 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   const { project, provider } = view?.meta ?? draft;
   const [items, setItems] = useState<SkillInfo[]>([]);
   const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
   const request = useRef(0);
   const refresh = useCallback(async () => {
     const id = ++request.current;
@@ -26,12 +27,13 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
       const result = await api.skills(project, provider);
       if (id === request.current) {
         setItems(result);
+        setLoaded(true);
         setError("");
       }
     } catch (reason) {
       if (id === request.current) {
         setItems([]);
-        setError(errorText(reason));
+        setError(message(reason));
       }
     }
   }, [api, project, provider]);
@@ -52,6 +54,7 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
   }, [items]);
   return {
     items,
+    loaded,
     commands,
     error,
     refresh,
@@ -86,7 +89,7 @@ export function SkillsPage({ library }: { library: Library }) {
     try {
       await action();
     } catch (error) {
-      setProblem(errorText(error));
+      setProblem(message(error));
     } finally {
       setBusy(false);
     }
@@ -304,6 +307,19 @@ export function SkillsPage({ library }: { library: Library }) {
               New skill
             </Button>
           </div>
+          <div className="space-y-2 pt-2 text-sm text-muted-foreground">
+            <p>
+              Type <code>/</code> in a chat to choose a skill. Ask the main agent to draft one for review, or use{" "}
+              <code>/save-skill name instructions</code> to activate a named skill immediately.
+            </p>
+            <p>
+              Project skills live in <code>.harness/skills</code> or <code>.agents/skills</code>. Provider tools can also load
+              their own skills independently.
+            </p>
+            <p>
+              {`Showing skills for ${provider ? providerName(provider) : "the selected provider"}${project ? " in " + project : ""}.`}
+            </p>
+          </div>
           {(["Drafts", "Shared", "Project & provider"] as const).map((group) => {
             const isGlobal = (s: SkillInfo) => s.versions > 0 || s.source === "Local";
             const rows = filtered.filter((s) =>
@@ -367,18 +383,7 @@ export function SkillsPage({ library }: { library: Library }) {
               </section>
             );
           })}
-          {!filtered.length && <p className="text-sm text-muted-foreground">No matching skills.</p>}
-          <div className="space-y-2 pt-2 text-sm text-muted-foreground">
-            <p>
-              Type <code>/</code> in a chat to choose a skill. Ask the main agent to draft one for review, or use{" "}
-              <code>/save-skill name instructions</code> to activate a named skill immediately.
-            </p>
-            <p>
-              Showing skills for {provider || "the selected provider"}
-              {project ? " in " + project : ""}. Project skills live in <code>.harness/skills</code> or{" "}
-              <code>.agents/skills</code>. Provider tools can also load their own skills independently.
-            </p>
-          </div>
+          {!filtered.length && library.loaded && <p className="text-sm text-muted-foreground">No matching skills.</p>}
         </>
       )}
     </Page>

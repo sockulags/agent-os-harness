@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
-import { MissingFolder } from "./MissingFolder";
+import { ComposerLine, FolderTrouble, useFolderTrouble } from "./ComposerLine";
 import { WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 import { ChoiceMenus } from "./ChoiceMenus";
@@ -43,7 +43,7 @@ import { HistoryItem, Item, ThreadReplies } from "./ThreadItems";
 
 interface Props {
   focusComposer?: boolean;
-  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage" | "listFolders">>;
+  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage" | "folderTrouble">>;
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
@@ -196,6 +196,7 @@ export function ThreadPage({
   </>, [view, threadId, projectApi, origin, media.src, onSend]);
   const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
     onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />, [review, view, block, hasTurn, onRerun]);
+  const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies>
@@ -206,7 +207,7 @@ export function ThreadPage({
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:pt-2 @max-[34rem]:pb-2", headerInset && "pr-36")} data-tauri-drag-region>
         <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:order-last @max-[34rem]:-ml-8 @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-2rem)]"
+          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:order-last @max-[34rem]:-ml-8 @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-2rem)] @max-[34rem]:pr-16"
           title={[
             view.meta.project ?? "no project",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -237,7 +238,7 @@ export function ThreadPage({
           </Button>
         )}
         {hasWork && (
-          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden" />
+          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden @max-[34rem]:absolute @max-[34rem]:right-2 @max-[34rem]:bottom-1.5" />
         )}
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
@@ -280,27 +281,25 @@ export function ThreadPage({
                 restore={restore} />
             </div>
           </div>
-          <footer className="relative px-4 pb-5 sm:px-8">
-            {showJump && (
-              <Button
-                variant="secondary"
-                size="xs"
-                className={cn("mx-auto mb-2 flex w-fit rounded-full shadow-sm", RAISED)}
-                onClick={toBottom}
-              >
-                <IconArrowDown data-icon="inline-start" />
-                Latest
-              </Button>
-            )}
-            <div className="mx-auto flex max-w-3xl flex-col gap-2">
-              {recovery}
-              <MissingFolder project={view.meta.project} list={projectApi?.listFolders} />
+          <footer className="relative px-4 pb-1 sm:px-8">
+            {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
+            <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-1 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
+              {showJump && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full shadow-sm", RAISED)}
+                  onClick={toBottom}
+                >
+                  <IconArrowDown data-icon="inline-start" />
+                  Latest
+                </Button>
+              )}
               <WaitingBar view={view} viewport={itemsRef} reach={reach} onNavigate={readHistory} onAnswer={onAnswer}
                 showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
-              {!held && <QuotaNotice source={projectApi} provider={view.meta.provider}
-                others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
-                onSwitch={activeWork ? undefined : onSwitchAgent}
-                later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
+            </div>
+            <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
+              {recovery}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
               {pausing && !held && <p role="status" className="px-3 text-sm">Pausing. Wait for the agent, workers and checks to stop before editing.</p>}
               {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}
@@ -406,6 +405,12 @@ export function ThreadPage({
                   </div>
                 </div>
               </DropZone>}
+              <ComposerLine>
+                {trouble ? <FolderTrouble text={trouble} /> : !held && <QuotaNotice source={projectApi} provider={view.meta.provider}
+                  others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
+                  onSwitch={activeWork ? undefined : onSwitchAgent}
+                  later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
+              </ComposerLine>
             </div>
           </footer>
         </div>

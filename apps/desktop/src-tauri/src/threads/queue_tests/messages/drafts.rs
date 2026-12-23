@@ -12,6 +12,7 @@ async fn stopping_returns_complete_pending_messages_once() {
         path: "proof.png".into(),
         kind: MediaKind::Image,
         bytes: 42,
+        shape: None,
     });
     let waiting = [message("Check the attached file"), image];
     for item in &waiting {
@@ -33,6 +34,7 @@ async fn a_stale_edit_cannot_remove_the_next_message_even_when_text_is_identical
         path: "next.png".into(),
         kind: MediaKind::Image,
         bytes: 42,
+        shape: None,
     });
     threads.queued.push(&id, message("Check this")).unwrap();
     threads.queued.push(&id, next.clone()).unwrap();

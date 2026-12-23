@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { IconVideo, IconPlayerStopFilled } from "@tabler/icons-react";
 import { control, dimensions, label, type Target, type Size, type Submit } from "./model";
@@ -64,7 +65,7 @@ export function Recorder({ disabled, target, thread, send, size, version, source
       });
       if (!request.signal.aborted) setClip({source:data,size,version});
     } catch (reason) {
-      if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
+      if (!request.signal.aborted) setError(message(reason));
     } finally { setStarting(false); setStop(undefined); onActive(false); }
   }
   // Keep the frame still when switching modes or opening the picker on narrow screens.

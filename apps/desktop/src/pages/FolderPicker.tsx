@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { folderName } from "../components/thread-row";
 import { isThreadCopy } from "@/lib/project";
-import { cn } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
 /** Recent projects that get a button of their own; the rest are in the list. */
@@ -81,7 +81,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
         setTyped(loaded.folder?.path ?? "");
       },
       (failure: unknown) => {
-        if (request === navigation.current) setError(failure instanceof Error ? failure.message : String(failure));
+        if (request === navigation.current) setError(message(failure));
       },
     );
   };
@@ -132,29 +132,21 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
       const folder = path ? (await listFolders(path)).folder : await chooseProject?.();
       if (request === navigation.current && folder) choose(folder);
     } catch (failure) {
-      if (request === navigation.current) setError(failure instanceof Error ? failure.message : String(failure));
+      if (request === navigation.current) setError(message(failure));
     }
   };
 
   // The newest work first: most threads start where the last one was.
   const quick = value ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      {quick.length > 0 && (
-        <div role="group" aria-label="Recent projects" className="contents">
-          {quick.map((path) => (
-            <Button key={path} variant="outline" className="max-w-48 rounded-xl" title={path} onClick={() => void select(path)}>
-              <IconFolder data-icon="inline-start" className="text-muted-foreground" />
-              <span className="truncate">{folderName(path)}</span>
-            </Button>
-          ))}
-        </div>
-      )}
+    <div className="flex min-w-0 flex-col gap-2">
+      {/* The recent projects come late: they follow the picker, on one row that slides sideways when it is full. */}
+      <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
           aria-label={`Project: ${value?.name ?? "No project"}`}
           title={value?.path}
-          className="flex max-w-full items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+          className="flex max-w-full shrink-0 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
         >
           <IconFolder className="size-4 shrink-0" />
           <span className="truncate">{value?.name ?? "No project"}</span>
@@ -295,6 +287,17 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
           {error && <ErrorText>{error}</ErrorText>}
         </PopoverContent>
       </Popover>
+      {quick.length > 0 && (
+        <div role="group" aria-label="Recent projects" className="contents">
+          {quick.map((path) => (
+            <Button key={path} variant="outline" className="max-w-48 shrink-0 rounded-xl" title={path} onClick={() => void select(path)}>
+              <IconFolder data-icon="inline-start" className="text-muted-foreground" />
+              <span className="truncate">{folderName(path)}</span>
+            </Button>
+          ))}
+        </div>
+      )}
+      </div>
       {error && !open && <ErrorText>{error}</ErrorText>}
       {storageError && <ErrorText>Could not save your project list on this device.</ErrorText>}
     </div>

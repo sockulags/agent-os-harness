@@ -55,6 +55,12 @@ fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
     harness_core::folders::list(path.as_deref().map(Path::new), home.as_deref())
 }
 
+/// Why a thread's folder cannot be used now, for the line under its composer.
+#[tauri::command(async)]
+fn folder_trouble(path: String) -> Option<String> {
+    harness_core::folders::trouble(Path::new(&path))
+}
+
 /// Spec 62: how the window was drawn, so the UI paints what the window lacks.
 #[tauri::command]
 fn window_shell(shell: tauri::State<'_, WindowShell>) -> WindowShell {
@@ -297,6 +303,7 @@ pub fn run() {
             open_web_link,
             window_shell,
             list_folders,
+            folder_trouble,
             #[cfg(windows)]
             dialogs::choose_project,
             backup::check_backup,

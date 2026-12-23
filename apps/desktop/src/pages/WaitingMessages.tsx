@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import type { WaitingMessage } from "../contracts/WaitingMessage";
 import { useState } from "react";
 import { IconX } from "@tabler/icons-react";
@@ -38,7 +39,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
         restore(back.attachments);
       }
     } catch (e) {
-      setError(String(e));
+      setError(message(e));
     } finally {
       setBusy(false);
     }
@@ -54,7 +55,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
         restore(items.flatMap(item => item.attachments));
       }
     } catch (e) {
-      setError(String(e));
+      setError(message(e));
     } finally {
       setBusy(false);
     }

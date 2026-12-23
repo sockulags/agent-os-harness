@@ -49,7 +49,8 @@ interface Props {
 export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAnswer }: Props) {
   const waiting = useMemo(() => waitingCards(view), [view]);
   const [next, setNext] = useState(0);
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  // Null until the browser has said which questions are in sight; before that the bar would only flash.
+  const [seen, setSeen] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? new Set() : null);
   const ids = waiting.map(({ card }) => card.id).join("\n");
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !ids) return;
@@ -64,14 +65,15 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
       }
       return now;
     }), { root: viewport.current, threshold: [0, 0.35, 0.7, 1] });
+    const drawn = new Set<string>();
     for (const id of ids.split("\n")) {
       const card = find(id);
-      if (card && viewport.current?.contains(card)) observer.observe(card);
+      if (!card || !viewport.current?.contains(card)) continue;
+      drawn.add(id);
+      observer.observe(card);
     }
-    return () => {
-      observer.disconnect();
-      setSeen(new Set());
-    };
+    setSeen((old) => old || !drawn.size ? new Set([...old ?? []].filter((id) => drawn.has(id))) : null);
+    return () => observer.disconnect();
   }, [ids, viewport]);
 
   const show = (target: Waiting) => {
@@ -96,7 +98,7 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     if (!target || choice === undefined) return;
     event.preventDefault();
     // An answer to a question out of sight would be a guess, so the first press shows it.
-    const visible = typeof IntersectionObserver === "undefined" || seen.has(target.card.id);
+    const visible = typeof IntersectionObserver === "undefined" || seen?.has(target.card.id);
     if (visible && find(target.card.id)) onAnswer(target.card.id, choice);
     else show(target);
   });
@@ -107,11 +109,11 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const hidden = waiting.filter(({ card }) => !seen.has(card.id));
+  const hidden = seen ? waiting.filter(({ card }) => !seen.has(card.id)) : [];
   const target = hidden[next % Math.max(1, hidden.length)];
   if (!target) return null;
   return (
-    <div role="status" aria-label="Waiting for you" className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 py-1 pr-1 pl-3 text-sm">
+    <div role="status" aria-label="Waiting for you" className="pointer-events-auto flex items-center gap-2 rounded-xl border border-amber-500/50 bg-popover py-1 pr-1 pl-3 text-sm shadow-sm">
       <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">
         {waiting.length} {waiting.length === 1 ? "decision" : "decisions"} waiting
       </span>

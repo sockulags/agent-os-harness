@@ -34,10 +34,10 @@ it("shows one account panel by the Gemini report and recovers after a failed sig
   expect(screen.getAllByRole("group", { name: "Antigravity account" })).toHaveLength(1);
   screen.getByText(agent);
   fireEvent.click(button("Sign in with Google"));
-  await screen.findByText("Check the installed CLI");
+  await screen.findByText("Check the installed CLI.");
   fireEvent.click(button("Check sign-in"));
   await screen.findByText("Signed in");
-  expect(screen.queryByText("Check the installed CLI")).toBeNull();
+  expect(screen.queryByText("Check the installed CLI.")).toBeNull();
   page.rerender(<MatrixPage {...props} probe={{ ...idle, running: true }} />);
   expect(button("Sign in with Google").hasAttribute("disabled")).toBe(true);
   expect(button("Check sign-in").hasAttribute("disabled")).toBe(true);

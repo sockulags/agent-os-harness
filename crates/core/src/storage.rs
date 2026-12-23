@@ -60,7 +60,11 @@ pub fn usage(home: &Path, used: &[ProviderDefinition]) -> Result<StorageUse, Str
             let own: u64 = folders(home, &meta.id).iter().map(|path| size(path)).sum();
             ArchivedThread {
                 bytes: own + copy,
-                folder_missing: project.is_some_and(|path| !path.is_dir()),
+                folder_missing: project.is_some_and(|path| {
+                    // A folder Harness may not open is still there.
+                    std::fs::metadata(path)
+                        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+                }),
                 id: meta.id,
                 title: meta.title,
                 project: meta.project,

@@ -178,6 +178,7 @@ async fn spec_68_attachments_reach_the_agent_and_its_media_and_diffs_reach_the_v
         path: world.project.join("shot.png").display().to_string(),
         kind: MediaKind::Image,
         bytes: 3,
+        shape: None,
     };
     assert!(session.send_with("say hi", vec![stranger]).await.is_err());
     session.close().await;

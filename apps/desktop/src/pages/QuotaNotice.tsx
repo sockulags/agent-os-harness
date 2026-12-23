@@ -54,11 +54,8 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   const reset = resets(limit.resetsAt, now);
   const left = Math.max(0, 100 - Math.round(limit.usedPercent));
   return (
-    <div role="status" aria-label="Usage limit" className={cn(
-      "flex flex-wrap items-center gap-x-2 gap-y-1 px-3 text-xs text-muted-foreground",
-      low && "rounded-xl border border-amber-500/30 bg-amber-500/10 py-1.5 text-amber-900 dark:text-amber-200",
-    )}>
-      <span className="min-w-0 flex-1">
+    <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-amber-800 dark:text-amber-300")}>
+      <span className="line-clamp-2 min-w-0 flex-1">
         {left === 0 ? `${providerName(provider)} has reached its limit` : `${providerName(provider)} has ${left} % left`}
         {` (${span(limit.minutes).toLowerCase()})`}{reset && `. ${reset}`}
       </span>

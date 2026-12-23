@@ -11,8 +11,8 @@ import { BackupPage } from "./pages/BackupPage";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { PhonePage } from "./pages/PhonePage";
-import { PreferencesPage } from "./pages/PreferencesPage";
-import { ResourcesPage } from "./pages/ResourcesPage";
+import { PreferencesPage, usePreferences } from "./pages/PreferencesPage";
+import { ResourcesPage, RunningAgents } from "./pages/ResourcesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SkillsPage, type useSkills } from "./pages/SkillsPage";
 import { StoragePage } from "./pages/StoragePage";
@@ -46,6 +46,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
   const { resources, sampleResources } = useResources(api, section === "system", setError);
   const onSettings = section === "settings" || section === "permissions";
   // Without the allowed values the page still works, with every setting as text.
+  const preferences = usePreferences(api.preferences, section === "settings");
   const loadSettings = useCallback(() => Promise.all([api.settingsPage(), api.settingFields().catch(() => [])]).then(
     ([loaded, allowed]) => { setFields(allowed); setSettings(loaded); },
     (failure: unknown) => setError(message(failure)),
@@ -54,12 +55,25 @@ export function AppSettings({ api, section, providers, skills, version, update, 
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
 
+  const agents = (
+    <RunningAgents
+      resources={resources}
+      onStop={(row) => {
+        if (!row.thread) return;
+        setError(null);
+        api.stopProcess(row.thread, row.worker).then(
+          () => void sampleResources(),
+          (failure: unknown) => setError(message(failure)),
+        );
+      }}
+    />
+  );
   return (
     <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)} notifications={Boolean(api.push)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
         {section === "providers" && (
           <MatrixPage
-            loaded={providers.matrix}
+            loaded={providers.matrix} known={providers.loaded}
             probe={providers.probe}
             versions={providers.versions}
             onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread}
@@ -78,29 +92,18 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         {section === "automations" && api.automations && (
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
-        {section === "system" && (
-          <ResourcesPage
-            resources={resources}
-            error={error}
-            onStop={(row) => {
-              if (!row.thread) return;
-              setError(null);
-              api.stopProcess(row.thread, row.worker).then(
-                () => void sampleResources(),
-                (failure: unknown) => setError(message(failure)),
-              );
-            }}
-          />
-        )}
-        {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "system" && <ResourcesPage resources={resources} error={error} />}
         {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
+        {section === "system" && (api.storage
+          ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} after={agents} />
+          : agents)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
           <SettingsPage permissions={section === "permissions"}
-            preferences={<PreferencesPage load={api.preferences} save={api.savePreferences} />}
-            page={settings}
+            preferences={<PreferencesPage loaded={preferences} save={api.savePreferences} />}
+            page={section === "permissions" || preferences ? settings : null}
             fields={fields}
             version={version}
             update={update}

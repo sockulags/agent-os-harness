@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
@@ -23,7 +24,7 @@ function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta
     try {
       await onAnswer(meta.id, card.id, answer);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(message(failure));
     } finally {
       setSending(false);
     }

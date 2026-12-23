@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Api } from "@/api";
 import type { MapChoice } from "@/contracts/MapChoice";
@@ -20,7 +21,7 @@ export function ProjectMap({ id, request, children }: {
     if (request) {
       void request(id, null).then(
         status => { if (active) setSnapshot({ id, status }); },
-        reason => { if (active) setSnapshot({ id, error: String(reason) }); },
+        reason => { if (active) setSnapshot({ id, error: message(reason) }); },
       );
     }
     return () => { active = false; };
@@ -33,7 +34,7 @@ export function ProjectMap({ id, request, children }: {
     setSnapshot(pending);
     void request(id, choice).then(
       status => setSnapshot(old => old === pending ? { id, status } : old),
-      reason => setSnapshot(old => old === pending ? { id, status: state.status, error: String(reason) } : old),
+      reason => setSnapshot(old => old === pending ? { id, status: state.status, error: message(reason) } : old),
     );
   }
   return <MapContext.Provider value={state && request ? { state, choose } : null}>

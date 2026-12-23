@@ -1,5 +1,6 @@
 use super::*;
 use harness_acp::tasks::TASK;
+use harness_contracts::{MediaFile, MediaKind};
 
 impl Fold {
     pub(super) fn take(&mut self, mut event: ThreadEvent, at: &str) {
@@ -66,14 +67,14 @@ impl Fold {
                 self.turn_tokens = (0, 0);
                 ThreadItem::User {
                     text,
-                    attachments,
+                    attachments: with_shapes(attachments),
                     at,
                     steered: false,
                 }
             }
             ThreadEvent::Steered { text, attachments } => ThreadItem::User {
                 text,
-                attachments,
+                attachments: with_shapes(attachments),
                 at,
                 steered: true,
             },
@@ -344,4 +345,14 @@ pub fn answer_previews(view: &mut ThreadView) {
             *text = "Answer queued for the main agent".into();
         }
     }
+}
+
+/// Messages sent before Harness kept the size of a picture.
+fn with_shapes(mut files: Vec<MediaFile>) -> Vec<MediaFile> {
+    for file in &mut files {
+        if file.shape.is_none() && file.kind == MediaKind::Image {
+            file.shape = crate::media::shape(std::path::Path::new(&file.path));
+        }
+    }
+    files
 }

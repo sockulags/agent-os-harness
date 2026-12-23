@@ -183,6 +183,7 @@ mod tests {
             path: path.into(),
             kind: MediaKind::Image,
             bytes: 42,
+            shape: None,
         };
         let agent = |folder: Option<&str>, files| ThreadItem::Agent {
             text: "Results".into(),

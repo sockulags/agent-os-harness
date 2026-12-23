@@ -10,7 +10,9 @@ const IMAGES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "av
 const VIDEOS: &[&str] = &["mp4", "webm", "mov", "m4v"];
 
 mod mentions;
+mod shape;
 pub use mentions::{find, show};
+pub use shape::shape;
 
 /// Where saved attachments and the agent's own images live.
 pub fn folder(home: &Path) -> PathBuf {
@@ -61,6 +63,7 @@ fn file(path: PathBuf) -> Option<MediaFile> {
     let bytes = std::fs::metadata(&path).ok()?.len();
     Some(MediaFile {
         kind: kind_of(&path),
+        shape: shape(&path),
         path: path.display().to_string(),
         bytes,
     })
@@ -182,6 +185,7 @@ pub fn save(home: &Path, name: &str, bytes: &[u8], limit_mb: u32) -> Result<Medi
         kind: kind_of(&path),
         path: path.display().to_string(),
         bytes: size,
+        shape: shape(&path),
     })
 }
 
@@ -364,6 +368,7 @@ mod tests {
             path: outside.path().display().to_string(),
             kind: MediaKind::File,
             bytes: 0,
+            shape: None,
         };
         assert!(!is_saved(home.path(), &stranger));
         let big = vec![0; 1024 * 1024 + 1];

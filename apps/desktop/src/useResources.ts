@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useState, useCallback, useEffect } from "react";
 import type { Api } from "./api";
 import type { Resources } from "./contracts/Resources";
@@ -12,7 +13,7 @@ export function useResources(api: Api, onResources: boolean, setError: (text: st
           return loaded.sampleSeconds;
         },
         (failure: unknown) => {
-          setError(failure instanceof Error ? failure.message : String(failure));
+          setError(message(failure));
           return null;
         },
       ),

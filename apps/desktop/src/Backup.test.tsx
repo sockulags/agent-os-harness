@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { ImportPreview } from "./contracts/ImportPreview";
 import { sampleBackup } from "./fixtures/sample-backup";
 import { BackupPage } from "./pages/BackupPage";
-import { MissingFolder } from "./pages/MissingFolder";
+import { FolderTrouble, useFolderTrouble } from "./pages/ComposerLine";
 import { remoteApi } from "./remote/api";
 
 afterEach(() => {
@@ -91,8 +91,24 @@ it("is not offered on a phone, whatever its platform says", () => {
   expect(api.backup).toBeUndefined();
 });
 
-it("says why a thread whose folder is elsewhere can only be read", async () => {
-  const list = vi.fn(async () => { throw new Error("could not open C:\\code\\app"); });
-  render(<MissingFolder project="C:\code\app" list={list} />);
-  expect((await screen.findByRole("status")).textContent).toContain("is not on this computer: C:\\code\\app");
+function Folder({ look }: { look(path: string): Promise<string | null> }) {
+  const trouble = useFolderTrouble("C:\\code\\app", look);
+  return trouble && <FolderTrouble text={trouble} />;
+}
+
+it("says why a thread's folder cannot be used, and stops once it can", async () => {
+  const look = vi.fn(async (path: string): Promise<string | null> => `${path} is not on this computer.`);
+  render(<Folder look={look} />);
+  expect((await screen.findByRole("status", { name: "Project folder" })).textContent).toBe("C:\\code\\app is not on this computer.");
+  look.mockResolvedValue(null);
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+});
+
+it("says nothing about the folder when it could not ask", async () => {
+  const look = vi.fn(async () => { throw new Error("The connection was lost."); });
+  render(<Folder look={look} />);
+  await act(async () => undefined);
+  expect(look).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("status")).toBeNull();
 });

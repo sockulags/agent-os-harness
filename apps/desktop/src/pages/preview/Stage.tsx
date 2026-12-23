@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useContext, useEffect, useRef, useState } from "react";
 import { IconCamera, IconPointer, IconFocus2, IconRefresh, IconDots } from "@tabler/icons-react";
 import { RenderContext, sendTheme } from "@/components/render-frame";
@@ -87,7 +88,7 @@ export function Stage({ hidden, target, thread, title, send }: {hidden: boolean;
       setInspect(true);
       invalidate();
     } catch (reason) {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
+      if (!controller.signal.aborted) setError(message(reason));
     } finally { setMarking(false); }
   }
   function add(region: Region) {

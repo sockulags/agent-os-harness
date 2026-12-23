@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { message } from "@/lib/utils";
 
 interface Props {
   /** What failed, as the start of a sentence. */
@@ -16,11 +17,11 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
   override state = { error: null as Error | null };
 
   static getDerivedStateFromError(reason: unknown) {
-    return { error: reason instanceof Error ? reason : new Error(String(reason)) };
+    return { error: reason instanceof Error ? reason : new Error(message(reason)) };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
-    const stack = error instanceof Error ? error.stack ?? error.message : String(error);
+    const stack = (error instanceof Error && error.stack) || message(error);
     this.props.report?.(`${this.props.name}: ${stack}${info.componentStack ?? ""}`).catch(() => undefined);
   }
 

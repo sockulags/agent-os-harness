@@ -307,6 +307,9 @@ export const previewApi: Api = {
     return SAMPLE_THREAD;
   },
   listFolders: sampleListFolders,
+  // `?elsewhere` previews a thread whose folder is gone.
+  folderTrouble: async (path) => new URLSearchParams(window.location.search).has("elsewhere")
+    ? `${path} is not on this computer. You can read the thread. To continue it, put the folder back or connect its drive.` : null,
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
   sendLater: async () => undefined,

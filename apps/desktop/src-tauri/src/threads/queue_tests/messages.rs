@@ -281,6 +281,7 @@ fn first_resume_prompt_carries_worker_reply_messages_and_attachments_in_order() 
         path: "form.png".into(),
         kind: MediaKind::Image,
         bytes: 42,
+        shape: None,
     };
     queues
         .push("form", message("Worker answer: leave the database alone."))
@@ -386,6 +387,7 @@ async fn two_windows_cannot_claim_the_same_saved_message() {
         path: "a.png".into(),
         kind: MediaKind::Image,
         bytes: 5,
+        shape: None,
     });
     threads.queued.push(&id, row.clone()).unwrap();
     assert!(threads.queued.check_idle(&id).is_err());
@@ -422,6 +424,7 @@ async fn missing_attachment_keeps_the_claim_for_manual_recovery_without_replay()
         path: "missing.png".into(),
         kind: MediaKind::Image,
         bytes: 15,
+        shape: None,
     });
     threads.queued.push(&id, row.clone()).unwrap();
     let controls = threads.activate(&id).await.unwrap();

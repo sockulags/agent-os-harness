@@ -52,6 +52,7 @@ fn recording(project: &Path, run: &str, name: &str, digest: &mut Sha256) -> Opti
         return None;
     }
     Some(MediaFile {
+        shape: crate::media::shape(&path),
         path: path.display().to_string(),
         kind,
         bytes,

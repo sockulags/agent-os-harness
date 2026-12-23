@@ -44,8 +44,10 @@ export function NotificationsPage({ push }: { push: PushAccess }) {
           </div>
         )}
         {state && state !== "on" && state !== "off" && <p role="status" className="text-sm">{WHY[state]}</p>}
+        {(state || error) && <>
         <p className="text-xs text-muted-foreground">A notification holds the thread’s title and what happened, never messages or code. It is encrypted for this phone and goes through Apple’s, Google’s or another browser maker’s push service, which can see that it was sent and when.</p>
         <p className="text-xs text-muted-foreground">None come while notifications are turned off for all of Harness, under General.</p>
+        </>}
       </Panel>
     </Page>
   );

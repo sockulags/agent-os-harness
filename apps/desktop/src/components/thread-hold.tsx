@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useState } from "react";
 import { IconPlayerPlay, IconRestore } from "@tabler/icons-react";
 import { Button } from "./ui/button";
@@ -31,7 +32,7 @@ export function ThreadHold({ view, id, reserve, stopping, undoBuilder, files, on
       await action();
       setConfirm(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(message(reason));
     } finally {
       setBusy(false);
     }

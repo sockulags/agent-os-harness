@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useCallback, useState, useEffect, useLayoutEffect, useRef } from "react";
 import type { Api } from "./api";
 import { refreshQueue, reuseHistory } from "./threadRefresh";
@@ -58,7 +59,7 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
         setPendingId(null);
         if (!shownId) setPage({ kind: "new" });
         else if (shownId !== id) watch(shownId);
-        setError(failure instanceof Error ? failure.message : String(failure));
+        setError(message(failure));
       },
     );
     reload.current = { id, load, cancel: load.cancel };
@@ -95,7 +96,7 @@ export function useRerun(api: Api) {
       refreshList();
       if (request === navigation.current) open(started);
     } catch (failure) {
-      if (request === navigation.current) fail(failure instanceof Error ? failure.message : String(failure));
+      if (request === navigation.current) fail(message(failure));
     } finally {
       pending.current.delete(id);
     }

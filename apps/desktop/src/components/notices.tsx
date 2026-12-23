@@ -4,9 +4,10 @@ import { IconX } from "@tabler/icons-react";
 import type { Api } from "@/api";
 import { Button } from "@/components/ui/button";
 import type { AppHealth } from "@/contracts/AppHealth";
+import { plain } from "@/lib/plain";
 import { message } from "@/lib/utils";
 
-/** What Harness could not do at its start. A release build shows it nowhere else. */
+/** What Harness could not do at its start. A release build shows it nowhere else. It lies over the page, so it moves nothing. */
 export function HealthNotice({ api }: { api: Pick<Api, "appHealth" | "openLogs"> }) {
   const [health, setHealth] = useState<AppHealth | null>(null);
   const [closed, setClosed] = useState("");
@@ -24,9 +25,9 @@ export function HealthNotice({ api }: { api: Pick<Api, "appHealth" | "openLogs">
   const problems = health?.problems ?? [];
   if (!health || !problems.length || closed === problems.join("\n")) return null;
   return (
-    <div role="alert" className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-600/25 bg-amber-500/10 px-4 py-2 text-sm">
+    <div role="alert" className="absolute inset-x-3 top-12 z-20 mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-600/40 bg-popover px-4 py-2 text-sm shadow-lg">
       <div className="min-w-0 flex-1 basis-72 wrap-anywhere">
-        {problems.map((problem) => <p key={problem}>{problem}</p>)}
+        {problems.map((problem) => <p key={problem}>{plain(problem)}</p>)}
       </div>
       <Button variant="outline" size="xs" onClick={() => {
         navigator.clipboard.writeText(health.diagnostics).then(

@@ -9,6 +9,7 @@ export function useReadingPosition(thread: string, count: number, draft: string)
   const [details, setDetails] = useState(() => read(key + ".details") === "1");
   const [showJump, setShowJump] = useState(false);
   const atBottom = useRef(true);
+  const lastTop = useRef(0);
   // Scroll events come many times per frame; the saved position needs one write per frame.
   const saving = useRef<{ frame: number; save(): void } | null>(null);
   const readHistory = useCallback(() => { atBottom.current = false; }, []);
@@ -74,7 +75,12 @@ export function useReadingPosition(thread: string, count: number, draft: string)
   }, []);
   useEffect(() => flush, [key, flush]);
   function rememberPosition(items: HTMLDivElement) {
-    atBottom.current = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
+    const near = items.scrollHeight - items.scrollTop - items.clientHeight < 48;
+    const up = items.scrollTop < lastTop.current;
+    lastTop.current = items.scrollTop;
+    // A picture that loads makes the thread longer. That is not the reader leaving the end.
+    if (atBottom.current && !near && !up) return;
+    atBottom.current = near;
     setShowJump(!atBottom.current);
     const top = atBottom.current ? "" : String(items.scrollTop);
     const save = () => write(key + ".top", top);

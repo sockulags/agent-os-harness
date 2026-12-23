@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { read, write } from "./localDraft";
 import type { IssueHit } from "@/contracts/IssueHit";
 import { Pull } from "./PullReview";
@@ -21,7 +22,6 @@ export type GitViewProps = {
   send(text: string): Promise<boolean>;
 };
 
-const note = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function GitView(props: GitViewProps) {
   return <ThreadGit key={props.view.meta.id} {...props} />;
@@ -64,7 +64,7 @@ function ThreadGit(props: GitViewProps) {
         if (saved && !refresh && !issue) void loadIssue(Number(saved));
       })
       .catch((e) => {
-        if (current) setError(note(e));
+        if (current) setError(message(e));
       })
       .finally(() => {
         if (current) setBusy(false);
@@ -95,7 +95,7 @@ function ThreadGit(props: GitViewProps) {
       const results = await api.gitSearchIssues(id, term);
       if (token === request.current) setHits(results);
     } catch (e) {
-      if (token === request.current) setError(note(e));
+      if (token === request.current) setError(message(e));
     } finally {
       if (token === request.current) setSearching(false);
     }
@@ -114,7 +114,7 @@ function ThreadGit(props: GitViewProps) {
         if (data) write(positionKey + ".issue." + data.repository, String(number));
       }
     } catch (e) {
-      if (token === request.current) setError(note(e));
+      if (token === request.current) setError(message(e));
     }
   }
 

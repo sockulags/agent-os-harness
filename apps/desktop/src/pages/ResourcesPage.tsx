@@ -58,31 +58,30 @@ function Process({ row, onStop }: { row: ResourceRow; onStop(row: ResourceRow): 
   );
 }
 
-/** Spec 56, 57 and 66: what the app uses in total, then each thread's agents in one group. */
-export function ResourcesPage({ resources, error, onStop }: Props) {
-  if (!resources) {
-    return (
-      <Page title="Resources">
-        {error ? <ErrorText>{error}</ErrorText> : <p className="text-sm text-muted-foreground">Sampling…</p>}
-      </Page>
-    );
-  }
-  const agents = resources.rows.filter((row) => row.kind !== "harness");
-  const total = resources.rows.reduce((sum, row) => sum + row.memoryBytes, 0);
-  const cpuTotal = resources.rows.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0);
-  const threads = [...new Set(agents.map((row) => row.thread ?? ""))];
+/** Spec 56 and 57: what the app uses in total. The figures keep their place while they are read. */
+export function ResourcesPage({ resources, error }: Pick<Props, "resources" | "error">) {
+  const rows = resources?.rows ?? [];
+  const total = rows.reduce((sum, row) => sum + row.memoryBytes, 0);
+  const cpuTotal = rows.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0);
   return (
     <Page title="Resources">
-      {error && <ErrorText>{error}</ErrorText>}
-      <Panel className="@container flex-row flex-wrap justify-between gap-3" aria-label="In total">
-        <Figure label={resources.privateAgentTrees ? "Private memory" : "Memory"} value={memory(total)} />
-        <Figure label="CPU" value={cpu(cpuTotal)} />
-        <Figure label="Agents" value={String(agents.length)} />
+      <Panel className="@container grid grid-cols-3 gap-3" aria-label="In total" aria-busy={!resources}>
+        <Figure label={resources?.privateAgentTrees ? "Private memory" : "Memory"} value={resources ? memory(total) : "…"} />
+        <Figure label="CPU" value={cpu(resources ? cpuTotal : null)} />
+        <Figure label="Agents" value={resources ? String(rows.filter((row) => row.kind !== "harness").length) : "…"} />
       </Panel>
-      {resources.privateAgentTrees && agents.length > 0 && (
-        <p className="text-xs text-muted-foreground">Agent figures include running child processes.</p>
-      )}
-      {agents.length === 0 && <p className="text-sm text-muted-foreground">No agent is running.</p>}
+      {error && <ErrorText>{error}</ErrorText>}
+    </Page>
+  );
+}
+
+/** Spec 66: each thread's agents in one group. They come and go, so they stand last on the page. */
+export function RunningAgents({ resources, onStop }: Pick<Props, "resources" | "onStop">) {
+  if (!resources) return null;
+  const agents = resources.rows.filter((row) => row.kind !== "harness");
+  const threads = [...new Set(agents.map((row) => row.thread ?? ""))];
+  return (
+    <Page title="Running agents" description={agents.length === 0 ? "No agent is running." : resources.privateAgentTrees ? "The figures include running child processes." : undefined}>
       {threads.map((thread) => {
         const rows = agents.filter((row) => (row.thread ?? "") === thread);
         const title = rows[0]?.threadTitle ?? thread;

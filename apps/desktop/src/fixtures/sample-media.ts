@@ -5,7 +5,7 @@ import { SAMPLE_META, SAMPLE_THREAD } from "./sample-thread";
 /** Spec 68: a thread with the media the agent named and the user attached. Invented sketches. */
 const SHOTS = "C:\\NextJs\\wt\\shots";
 
-const shot = (name: string): MediaFile => ({ path: `${SHOTS}\\skisser-${name}.png`, kind: "image", bytes: 48_000 });
+const shot = (name: string): MediaFile => ({ path: `${SHOTS}\\skisser-${name}.png`, kind: "image", bytes: 48_000, shape: name.endsWith("mobil") ? [390, 780] : [1280, 800] });
 
 export const SAMPLE_SHOTS: MediaFile[] = ["a-adress-dator", "b-adress-dator", "c-adress-dator", "a-kontakt-dator", "b-kontakt-dator", "c-kontakt-dator", "b-kontakt-mobil", "c-kontakt-mobil"].map(shot);
 

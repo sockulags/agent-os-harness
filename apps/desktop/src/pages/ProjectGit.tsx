@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useEffect, useState } from "react";
 import { IconBrandGithub, IconX } from "@tabler/icons-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -45,7 +46,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
       if (next.meta.archived || next.meta.id !== selected || !next.meta.project) {
         setError("This project is no longer available.");
       } else setView(next);
-    }, e => { if (active) setError(String(e)); });
+    }, e => { if (active) setError(message(e)); });
     return () => { active = false; release(); };
   }, [selected, api, restore]);
 
