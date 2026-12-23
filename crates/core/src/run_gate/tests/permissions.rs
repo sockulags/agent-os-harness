@@ -279,3 +279,68 @@ fn explicit_choices_preserve_extra_confirmation_patterns_and_inherit_old_setting
         Some("private-command")
     );
 }
+
+struct Yes(Mutex<Vec<String>>);
+
+impl Asker for Yes {
+    fn ask(&self, question: String, _options: Vec<String>) -> AskFuture {
+        self.0.lock().unwrap().push(question);
+        Box::pin(async { "Allow".into() })
+    }
+}
+
+#[tokio::test]
+async fn a_yes_covers_the_write_it_was_about_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let asker = Arc::new(Yes(Mutex::default()));
+    let gate = RunGate::open(RunConfig {
+        project: dir.path().into(),
+        work_skill: PathBuf::new(),
+        settings: GateSettings::default(),
+        trust: Trust::Ask,
+        home: PathBuf::new(),
+    })
+    .unwrap();
+    let hub = RunHub::new(gate, Arc::new(|_| {}), asker.clone());
+    let asked = || std::mem::take(&mut *asker.0.lock().unwrap()).len();
+    let file = |name: &str| dir.path().join(name);
+    let permission = |title: String, paths: &[PathBuf]| {
+        let locations: Vec<_> = paths.iter().map(|path| json!({"path": path})).collect();
+        let request = serde_json::from_value(json!({
+            "sessionId":"a", "toolCall":{"toolCallId":"w","kind":"edit","title":title,"locations":locations},
+            "options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]
+        }))
+        .unwrap();
+        hub.check("fake", GateRequest::Permission(request))
+    };
+    let write = |session: &str, path: PathBuf| {
+        let session_id = session.to_owned();
+        hub.check("fake", GateRequest::WriteFile { session_id, path })
+    };
+    let (one, two) = (file("one.txt"), file("two.txt"));
+    let shown = format!("Write {}", one.display());
+
+    permission(shown.clone(), &[one.clone(), two.clone()]).await;
+    assert_eq!(asked(), 1);
+    write("a", one.clone()).await;
+    assert_eq!(asked(), 0, "the same change is not asked about twice");
+    write("a", one.clone()).await;
+    write("a", two.clone()).await;
+    assert_eq!(asked(), 2, "a second write and an unnamed file ask");
+
+    permission(
+        "Write bigone.txt, one.txt.bak".into(),
+        std::slice::from_ref(&one),
+    )
+    .await;
+    permission("Write one.txt".into(), std::slice::from_ref(&two)).await;
+    write("a", one.clone()).await;
+    assert_eq!(asked(), 3, "a name inside another name is not the file");
+
+    permission("Write one.txt".into(), std::slice::from_ref(&one)).await;
+    write("b", one.clone()).await;
+    assert_eq!(asked(), 2, "another session asks for itself");
+    hub.user_wrote().unwrap();
+    write("a", one).await;
+    assert_eq!(asked(), 1, "a yes does not outlive the turn");
+}

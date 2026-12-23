@@ -15,7 +15,7 @@ function setup(overrides: ChangesApi = {}, send = vi.fn(async (_text: string) =>
   const filePatch = vi.fn(reviewPreview.filePatch!);
   const keepSeen = vi.fn(reviewPreview.keepSeen!);
   const api = { threadChanges, filePatch, keepSeen, ...overrides };
-  const ui = (props: { revision?: string; busy?: boolean } = {}) => <ReviewChanges id="t1" api={api} busy={false} revision="1" send={send} {...props} />;
+  const ui = (props: { revision?: string; busy?: boolean; onAnswer?(): void } = {}) => <ReviewChanges id="t1" api={api} busy={false} revision="1" send={send} {...props} />;
   return { threadChanges, filePatch, keepSeen, send, ui, ...render(ui()) };
 }
 const open = async (path: string) => fireEvent.click(await screen.findByRole("button", { name: new RegExp("^" + path.replace(/[./]/g, "\\$&")) }));
@@ -119,6 +119,24 @@ it("merges exactly the version on the screen, and not over unsent comments", asy
   fireEvent.click(merge);
   expect(await screen.findByText("#7 is merged into main.")).toBeTruthy();
   expect(gitMerge).toHaveBeenCalledExactlyOnceWith("t1", { repository: "org/app", number: 7, base: "main", head: SAMPLE_CHANGES.head });
+});
+
+it("sees a push that happened outside the app when the user refreshes", async () => {
+  const gitProject = project({ head: "0".repeat(40) });
+  const { ui, rerender } = setup({ threadChanges: async () => ({ ...SAMPLE_CHANGES }), gitProject, gitMerge: async () => undefined });
+  await screen.findByRole("button", { name: "Ask the agent to push" });
+  gitProject.mockResolvedValue({ repository: "org/app", branch: "fix", pulls: [pull] });
+  rerender(ui({ revision: "2" }));
+  expect(await screen.findByRole("button", { name: "Merge into main" })).toBeTruthy();
+});
+
+it("says when the agent waits for an answer behind the review", async () => {
+  const onAnswer = vi.fn();
+  const { ui, rerender } = setup();
+  rerender(ui({ busy: true, onAnswer }));
+  fireEvent.click(await screen.findByRole("button", { name: "Go to the question" }));
+  expect(onAnswer).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/The agent is working/)).toBeNull();
 });
 
 it("does not merge files the list leaves out", async () => {

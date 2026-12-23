@@ -1,0 +1,112 @@
+// A day's work in the real app with scripted agents: ask for a change, answer what the agent asks
+// for, review it in two rounds and merge it. A crash in the middle must not lose the review.
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { call, launch, profile, project } from "./app.mjs";
+
+const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
+const work = await profile("daily", { scripts: [{ contains: "Say more here", reply: create("notes.txt", "second try") }] });
+const { folder, git } = await project(work.dir);
+git("switch", "-qc", "fix");
+let app = await launch(work, "first");
+const shot = name => app.page.screenshot({ path: join(work.dir, name + ".png"), animations: "disabled" });
+const button = (name, within = app.page) => within.getByRole("button", { name, exact: typeof name === "string" });
+const review = () => app.page.getByRole("dialog", { name: /^Review/ });
+const file = name => review().getByRole("button", { name: new RegExp("^" + name.replace(".", "\\.")) });
+
+async function send(...lines) {
+  const input = app.page.getByRole("textbox", { name: "Message", exact: true });
+  await input.fill(lines.join("\n"));
+  await input.press("Enter");
+}
+
+async function openReview() {
+  const changes = button(/^Changes/).first();
+  if (!await changes.isVisible()) await button("Work overview").click();
+  await changes.click();
+  await review().waitFor();
+}
+
+const pull = (head, state = "CLEAN") => ({
+  number: 7, state: "OPEN", title: "Raise the price", body: "", baseRefName: "main", headRefName: "fix", headRefOid: head,
+  isDraft: false, mergeStateStatus: state, reviewDecision: "", closingIssuesReferences: [], statusCheckRollup: [], isCrossRepository: false,
+});
+const github = pulls => work.github([
+  { has: ["graphql"], out: String(pulls.length) },
+  { has: ["pr", "list"], out: JSON.stringify(pulls) },
+  { has: ["pr", "view"], out: JSON.stringify(pulls[0] ?? {}) },
+  { has: ["PUT"], out: JSON.stringify({ merged: true }) },
+]);
+
+try {
+  await github([]);
+  await call(app.page, "start_thread", {
+    provider: "claude", project: folder, message: "say Ready", attachments: [],
+    choice: { trust: "ask", model: null, thoughtLevel: null },
+  });
+  await button("say Ready").click();
+
+  // The agent asks before it changes a file and before it runs a command.
+  await send(create("notes.txt", "first try"), "run git push origin fix", "say Changed");
+  await app.page.getByText("Allow the agent to change this?").waitFor();
+  await assert.rejects(readFile(join(folder, "notes.txt")), "nothing is written before the answer");
+  await shot("asks");
+  await button("Allow").click();
+  await app.page.getByText("Allow the agent to run this?").waitFor();
+  assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "first try");
+  await button("Refuse").click();
+  await app.page.getByText("permission refused").waitFor();
+  console.log("PASS allow a change and refuse a command");
+
+  // First round: a comment on a line, and a crash before it is sent.
+  await openReview();
+  await file("notes.txt").click();
+  await button("Comment on line 1", review()).click();
+  await app.page.keyboard.type("Say more here");
+  await button("Save comment", review()).click();
+  await review().getByText("No pull request yet.").waitFor();
+  await shot("comment");
+  await app.kill();
+  app = await launch(work, "second");
+  await button("say Ready").click();
+  await openReview();
+  await button("Send 1 comment", review()).click();
+  await review().getByText("The agent is waiting for your answer.").waitFor();
+  await shot("asks-behind");
+  await button("Go to the question").click();
+  await button("Allow").click();
+  await app.page.getByText("write done").last().waitFor();
+  console.log("PASS a comment survives a crash and reaches the agent");
+
+  // Second round: only what is new, then the merge of exactly that.
+  await openReview();
+  await file("notes.txt.*Changed since you read it").click();
+  await review().getByText("second try").first().waitFor();
+  await shot("second-round");
+  await button("Mark notes.txt as read", review()).click();
+  await button("Mark notes.txt as not read", review()).waitFor();
+  git("add", ".");
+  git("commit", "-qm", "Add notes");
+  const head = git("rev-parse", "HEAD");
+  await github([pull(git("rev-parse", "main"))]);
+  await button("Refresh review", review()).click();
+  await button("Ask the agent to push", review()).waitFor();
+  await github([pull(head)]);
+  await button("Refresh review", review()).click();
+  await button("Merge into main", review()).click();
+  await review().getByText("#7 is merged into main.").waitFor();
+  await shot("merged");
+  const merges = (await work.asked()).filter(args => args.includes("PUT"));
+  assert.equal(merges.length, 1);
+  assert.ok(merges[0].includes("sha=" + head) && merges[0].includes("repos/example/shop/pulls/7/merge"));
+  assert.deepEqual(app.problems, []);
+  console.log("PASS a second round and a merge of what was read");
+} catch (error) {
+  await shot("failed");
+  console.log(await app.page.locator("body").ariaSnapshot());
+  throw error;
+} finally {
+  await app.kill();
+}
+process.exit();

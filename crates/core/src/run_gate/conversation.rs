@@ -107,6 +107,7 @@ impl RunGate {
     pub fn user_wrote(&mut self) -> Result<(), String> {
         self.progress = Progress::default();
         self.delivery = Default::default();
+        self.granted.clear();
         let state = &mut self.state;
         // An idle chat does not own edits made between messages in a shared checkout.
         let idle = state.phase == RunPhase::Open
