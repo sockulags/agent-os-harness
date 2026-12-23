@@ -56,5 +56,6 @@ dependencies for known vulnerabilities every week and when a lockfile changes.
 
 New threads do not use the Agent OS stages and evidence reports. The gate keeps them so threads
 started by older versions still open and finish. They go in the first release after 31 March 2027:
-`run_gate/goal.rs`, `run_gate/reports.rs`, the stage tables in `run_gate.rs`, `agent_os.rs` and
-their settings. Before removing them, check that an old thread still opens for reading.
+`run_gate/goal.rs`, `run_gate/reports.rs`, the stage tables and `begin_stage` in
+`run_gate/stages.rs`, `agent_os.rs` and their settings. Before removing them, check that an old
+thread still opens for reading.
