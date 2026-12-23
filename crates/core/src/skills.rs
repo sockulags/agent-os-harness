@@ -9,6 +9,7 @@ mod github;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tools;
+pub(crate) mod transfer;
 const PRESENT: &str = include_str!("skills/present/SKILL.md");
 const BUILT_IN: [(&str, &str); 2] = [
     ("present", PRESENT),

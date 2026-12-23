@@ -7,6 +7,7 @@ use ts_rs::TS;
 
 mod agent_os;
 mod automations;
+mod backup;
 mod checkpoints;
 mod composer;
 mod events;
@@ -52,11 +53,11 @@ pub use servers::{ApprovedServers, ExtraMcpServer, McpTarget};
 pub use threads::{FollowUp, ThreadsSettings};
 pub use window::{WindowMaterial, WindowSettings, WindowShell};
 pub use {
-    agent_os::*, automations::*, checkpoints::*, composer::*, folders::*, gate::*, history::*,
-    media::*, pickers::*, probe::*, project_context::*, project_git::*, project_memory::*,
-    provider::*, remote::*, resources::*, review::*, run_decision::*, run_record::*, settings::*,
-    settings_change::*, sidebar::*, skills::*, storage::*, tasks::*, think::*, thread_item::*,
-    thread_view::*, versions::*, viewer::*, workers::*,
+    agent_os::*, automations::*, backup::*, checkpoints::*, composer::*, folders::*, gate::*,
+    history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
+    project_memory::*, provider::*, remote::*, resources::*, review::*, run_decision::*,
+    run_record::*, settings::*, settings_change::*, sidebar::*, skills::*, storage::*, tasks::*,
+    think::*, thread_item::*, thread_view::*, versions::*, viewer::*, workers::*,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
