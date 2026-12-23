@@ -70,3 +70,39 @@ impl SessionDeps {
         }
     }
 }
+
+impl ThreadSession {
+    /// What the thread view shows now.
+    pub fn view(&self) -> Result<ThreadView, SessionError> {
+        let thread = lock(&self.thread);
+        let mut meta = thread.meta().clone();
+        if let Some(choice) = self.choice.peek() {
+            meta.choose(choice);
+        }
+        let mut view = crate::view::thread_view(
+            meta,
+            &thread.replay()?,
+            self.hub.state(),
+            self.running.load(Ordering::SeqCst),
+        );
+        self.mark_live(&mut view);
+        view.undo_builder = self.workers.undoable_builder();
+        view.render_max_height = self.deps.settings.media.render_max_height;
+        view.history_page_size = self.deps.settings.threads.history_page_size;
+        view.thumbnails = self.deps.settings.media.thumbnails;
+        view.paste_as_file_lines = self.deps.settings.media.paste_as_file_lines;
+        view.table_rows = self.deps.settings.media.table_rows;
+        view.live = lock_words(&self.stream.words).clone();
+        crate::view::mark_stalled(
+            &mut view,
+            crate::clock::now_millis(),
+            self.deps.settings.threads.stall_minutes,
+        );
+        crate::view::mark_repeated_failures(
+            &mut view,
+            self.deps.settings.threads.failure_warning_count,
+        );
+        view.follow_up = self.deps.settings.threads.follow_up;
+        Ok(view)
+    }
+}
