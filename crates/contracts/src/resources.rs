@@ -66,3 +66,19 @@ pub struct Resources {
     #[ts(type = "number")]
     pub sample_seconds: u64,
 }
+
+/// One reading of an agent process's resource use.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessSample {
+    pub provider: String,
+    pub pid: u32,
+    #[ts(type = "number")]
+    pub memory_bytes: u64,
+    /// CPU time the process has used since it started.
+    #[ts(type = "number")]
+    pub cpu_time_ms: u64,
+    /// Share of one core used since the previous sample; absent on the first sample.
+    pub cpu_percent: Option<f32>,
+}
