@@ -28,11 +28,14 @@ download whose signature does not match is refused and nothing is installed.
 
 ## Each release
 
-1. On a branch `release/<version>`: `harness release prepare <version>`, commit, open a pull
-   request. CI runs `harness release check`, and the update rehearsal builds the candidate,
+1. Check that **Unreleased** in [CHANGELOG.md](../CHANGELOG.md) says what changed for the user.
+   Each pull request that changes something they notice adds a line there. The app shows the file,
+   and the release takes its notes from it.
+2. On a branch `release/<version>`: `harness release prepare <version>`, commit, open a pull
+   request. The command moves the unreleased notes to the new version and refuses if there are none. CI runs `harness release check`, and the update rehearsal builds the candidate,
    installs an older build on a clean Windows runner, updates it through the real updater and
    starts it without a window.
-2. Merge, then tag the merge commit `v<version>` and push the tag. The release workflow builds
+3. Merge, then tag the merge commit `v<version>` and push the tag. The release workflow builds
    the signed installer and `latest.json`, publishes a non-draft release marked Latest, and runs
    `harness release verify <version>`.
 
