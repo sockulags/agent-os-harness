@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CopyChanges, CopyState, ThreadCopy, ThreadMeta};
+use harness_contracts::{CopyChanges, CopyState, LeftOut, ThreadCopy, ThreadMeta};
 
 use super::size;
 use crate::ledger::ThreadStore;
@@ -186,6 +186,34 @@ pub fn retire_chosen(home: &Path, path: &str) -> Result<(), String> {
 
 pub fn changes(home: &Path, path: &str) -> Result<CopyChanges, String> {
     release::copy_changes(&find_one(home, path)?.root)
+}
+
+/// The copies that hold something of their own, also those in use, by title and path. One that
+/// Git cannot read counts, since nobody can say what is in it.
+pub fn unsaved(home: &Path) -> Result<Vec<LeftOut>, String> {
+    let threads = threads(home)?;
+    let roots = roots(home, &threads);
+    let found = each(roots, |root| {
+        let safe = release::is_retired(&root)
+            || release::copy_changes(&root)
+                .is_ok_and(|changes| changes.files.is_empty() && changes.commits.is_empty());
+        (!safe).then(|| LeftOut {
+            title: threads
+                .iter()
+                .find(|meta| owned_root(meta) == Some(&root))
+                .map_or_else(
+                    || {
+                        root.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into()
+                    },
+                    |meta| meta.title.clone(),
+                ),
+            path: root.display().to_string(),
+        })
+    });
+    Ok(found.into_iter().flatten().collect())
 }
 
 /// Deletes every folder that was approved for removal, also from an earlier interrupted run.

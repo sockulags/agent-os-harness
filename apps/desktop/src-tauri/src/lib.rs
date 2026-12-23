@@ -4,6 +4,8 @@
 mod automations;
 #[cfg(windows)]
 mod background;
+mod backup;
+mod dialogs;
 mod health;
 mod media;
 mod project;
@@ -44,21 +46,6 @@ async fn gemini_account(
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
-}
-
-#[cfg(windows)]
-#[tauri::command]
-async fn choose_project(
-    window: tauri::WebviewWindow,
-) -> Result<Option<harness_contracts::FolderEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        rfd::FileDialog::new()
-            .set_parent(&window)
-            .pick_folder()
-            .map(|path| harness_core::folders::entry(&path))
-    })
-    .await
-    .map_err(|error| error.to_string())
 }
 
 /// The new-thread folder picker: the folders in `path`, or the places to start from.
@@ -311,7 +298,12 @@ pub fn run() {
             window_shell,
             list_folders,
             #[cfg(windows)]
-            choose_project,
+            dialogs::choose_project,
+            backup::check_backup,
+            backup::export_backup,
+            backup::open_backup,
+            backup::import_backup,
+            backup::cancel_import,
             threads::probe_matrix,
             gemini_account,
             threads::provider_versions,
@@ -403,6 +395,7 @@ pub fn run() {
                 Mode::Window => {
                     threads::install(app, settings.clone());
                     automations::install(app);
+                    backup::install(app);
                     main_window(app, shell, material)?;
                     remote::install(app);
                     #[cfg(windows)]

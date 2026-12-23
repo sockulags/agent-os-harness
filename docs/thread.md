@@ -370,6 +370,50 @@ Restore an archived thread, or delete it for good. Deleting removes the conversa
 results and its working copies. A thread without a project also loses the folder it worked in. Your
 project files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
 
+## Backup
+
+**Settings → System → Backup** saves your Harness data as one zip file, and imports it on another
+computer or after a disk failure. Both work only on the computer, not on a phone.
+
+**The file is not encrypted.** It holds your conversations, and `settings.json` may hold passwords and
+keys in the variables and headers of MCP servers. Keep it where only you can read it.
+
+| In the backup | Not in the backup |
+| --- | --- |
+| Conversations, with messages that wait | Project folders |
+| Attachments and rendered results | Working copies, and the files of threads without a project |
+| `settings.json`, `theme.json` and preferences | Provider sign-ins and `providers.json` |
+| Skills and the packages they came in | Paired phones (`remote.json`) |
+| Schedules | Watched pull requests |
+| Project decisions | Token use (`token-use`), logs, check output, the settings log and undo |
+| | Provider versions, the Agent OS copy, locks and anything else in the folder |
+
+Before you save, Harness lists working copies with changes that exist only there, and folders of
+threads without a project. Threads can keep running during an export. Each conversation is saved up to
+its last whole line. The file gets its name only when it is complete. What cannot be read is
+left out and listed.
+
+An import first unpacks and checks the whole file in a folder of its own. It refuses files that
+Harness did not write, damaged files and backups from a newer format. You then see what the backup
+would bring. Nothing changes until you choose **Import**, and no thread may be working then.
+
+- What is missing here is added. A conversation that is here already always stays as it is.
+- Where settings, preferences, schedules or skills differ, this computer's stay unless you choose the
+  backup's. Replaced files are copied to `~/.harness/before-import` first.
+- Schedules arrive switched off.
+- Command permissions, MCP servers, the default trust and other settings that decide what agents may do
+  or what starts are listed with both values. They change only if you tick that you have read them.
+- Approvals of a project's MCP servers are never imported.
+- An imported thread never does more without asking than a new thread here.
+
+If an import is interrupted, your old data is still there. Import the same backup again to finish.
+
+A thread whose project folder is not on the new computer opens for reading and says so. Put the project
+at the same path to continue it. The agent then starts a new session that reads the conversation.
+Project decisions belong to the project's path, so they too need the project at the same path.
+
+Import only backups you made yourself. Conversations, skills and preferences guide your agents.
+
 ## When something goes wrong
 
 A failed start shows a notice at the top of the window. **Copy diagnostics** copies the version,

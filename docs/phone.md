@@ -106,7 +106,7 @@ HTTPS certificate. Rename the computer in Tailscale first if the name is private
 
 You cannot answer a question from a notification. In Think aloud you type or use the phone's own dictation, since the
 microphone button works only on the computer. Opening files in their folder, separate result windows and the
-computer's folder dialog stay on the computer.
+computer's folder dialog stay on the computer. So do exporting and importing a backup.
 
 ## Another HTTPS proxy
 

@@ -33,9 +33,14 @@ const PAGE_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline';
     font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; \
     object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-/// These act on the computer's own screen, or decide who may connect.
+/// These act on the computer's own screen or all of its data, or decide who may connect.
 const COMPUTER_ONLY: &[&str] = &[
+    "cancel_import",
+    "check_backup",
     "choose_project",
+    "export_backup",
+    "import_backup",
+    "open_backup",
     "open_logs",
     "open_media",
     "open_thread_folder",

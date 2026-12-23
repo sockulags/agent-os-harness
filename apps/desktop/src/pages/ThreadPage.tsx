@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
+import { MissingFolder } from "./MissingFolder";
 import { WorkCard, WorkChip } from "./WorkCard";
 import { ReviewDialog, useThreadReview, type LoadArtifact, type LoadReview } from "./ThreadReview";
 import { ChoiceMenus } from "./ChoiceMenus";
@@ -42,7 +43,7 @@ import { HistoryItem, Item, ThreadReplies } from "./ThreadItems";
 
 interface Props {
   focusComposer?: boolean;
-  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage">>;
+  projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage" | "listFolders">>;
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
@@ -293,6 +294,7 @@ export function ThreadPage({
             )}
             <div className="mx-auto flex max-w-3xl flex-col gap-2">
               {recovery}
+              <MissingFolder project={view.meta.project} list={projectApi?.listFolders} />
               <WaitingBar view={view} viewport={itemsRef} reach={reach} onNavigate={readHistory} onAnswer={onAnswer}
                 showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
               {!held && <QuotaNotice source={projectApi} provider={view.meta.provider}

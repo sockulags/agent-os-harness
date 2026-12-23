@@ -20,6 +20,8 @@ import type { AppHealth } from "./contracts/AppHealth";
 import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
 import type { CopyChanges } from "./contracts/CopyChanges";
 import type { StorageUse } from "./contracts/StorageUse";
+import { type BackupApi, backupApi } from "./backupApi";
+export type { BackupApi };
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
 import type { TokenSummary } from "./contracts/TokenSummary";
@@ -226,6 +228,8 @@ export interface Api {
   onUpdateReady(callback: (version: string) => void): () => void;
   /** Spec 70: a notification asks to open a thread. */
   onOpenThread(callback: (id: string) => void): () => void;
+  /** Backups go through the computer's own file dialogs. */
+  backup?: BackupApi;
   /** Phone access. Only the computer decides who may connect. */
   phone?: PhoneAccess;
   /** On a phone: its own notifications. */
@@ -388,6 +392,7 @@ export const createApi = (
   onUpdateReady: (callback) => listenTo("update-ready", callback),
   onOpenThread: (callback) => listenTo("open-thread", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
+  backup: backupApi(call),
   phone: {
     status: () => call<RemoteStatus>("remote_status"),
     enable: (enabled) => call<RemoteStatus>("remote_enable", { enabled }),

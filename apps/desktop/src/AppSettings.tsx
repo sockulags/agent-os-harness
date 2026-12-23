@@ -7,6 +7,7 @@ import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
 import { AutomationsPage } from "./pages/AutomationsPage";
+import { BackupPage } from "./pages/BackupPage";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { PhonePage } from "./pages/PhonePage";
@@ -92,6 +93,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           />
         )}
         {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}

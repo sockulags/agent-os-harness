@@ -12,6 +12,7 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_FIELDS, SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
+import { sampleBackup } from "./fixtures/sample-backup";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { sampleTokens } from "./fixtures/sample-tokens";
@@ -69,6 +70,7 @@ export const previewApi: Api = {
   restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
   deleteThread: async () => undefined,
   ...sampleStorage,
+  ...sampleBackup,
   ...sampleAutomations,
   ...sampleThink,
   appHealth: async () => ({
