@@ -12,6 +12,8 @@ pub struct RemoteStatus {
     pub problem: Option<String>,
     /// A page where the user can fix the problem.
     pub help: Option<String>,
+    /// What may end phone access while nobody is at the computer.
+    pub warnings: Vec<String>,
     pub devices: Vec<RemoteDevice>,
 }
 

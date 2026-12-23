@@ -16,4 +16,8 @@ problem: string | null,
 /**
  * A page where the user can fix the problem.
  */
-help: string | null, devices: Array<RemoteDevice>, };
+help: string | null, 
+/**
+ * What may end phone access while nobody is at the computer.
+ */
+warnings: Array<string>, devices: Array<RemoteDevice>, };

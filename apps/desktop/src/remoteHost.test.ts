@@ -54,10 +54,25 @@ it("runs commands with the header other sites cannot send, and passes on refusal
   expect(api.mediaSrc("C:\\a b.png")).toBe("/media?path=C%3A%5Ca%20b.png");
 });
 
-it("treats the closing connection of an update as success", async () => {
-  const { remote } = connected();
-  fetching.mockRejectedValueOnce(new TypeError("Load failed"));
-  await expect(remoteApi(remote).restartToUpdate()).resolves.toBeNull();
+it("waits for the new version after a restart and says when the old one is back", async () => {
+  const reload = vi.fn();
+  const { remote } = connected(reload);
+  const failed = vi.fn();
+  const restart = () => {
+    fetching.mockRejectedValueOnce(new TypeError("Load failed"));
+    void remoteApi(remote).restartToUpdate().catch(failed);
+    return vi.advanceTimersByTimeAsync(0);
+  };
+  await restart();
+  expect(failed).not.toHaveBeenCalled();
+  latest().say("hello", "1.0.0");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(String(failed.mock.calls[0])).toContain("still runs version 1.0.0");
+  await restart();
+  latest().say("hello", "1.1.0");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(failed).toHaveBeenCalledTimes(1);
   fetching.mockResolvedValueOnce(Response.json("Work is still running", { status: 422 }));
   await expect(remoteApi(remote).restartToUpdate()).rejects.toBe("Work is still running");
 });
@@ -66,6 +81,8 @@ it("reconnects, reads again what it missed and keeps its listeners", async () =>
   const { remote, states } = connected();
   const changed = vi.fn();
   const back = vi.fn();
+  const automations = vi.fn();
+  remoteApi(remote).onAutomationsChanged!(automations);
   remoteApi(remote).onThreadChanged(changed);
   remote.onReconnect(back);
   latest().say("thread-changed", '"a"');
@@ -77,6 +94,7 @@ it("reconnects, reads again what it missed and keeps its listeners", async () =>
   expect(back).not.toHaveBeenCalled();
   latest().say("hello", "1.0.0");
   expect(back).toHaveBeenCalledTimes(1);
+  expect(automations).toHaveBeenCalledTimes(1);
   latest().say("thread-changed", '"b"');
   expect(changed.mock.calls).toEqual([["a"], ["b"]]);
   expect(states).toEqual(["away", "connected", "away", "connected"]);

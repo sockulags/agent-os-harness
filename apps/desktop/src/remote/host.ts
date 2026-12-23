@@ -7,6 +7,8 @@ const RETRY = 2_000;
 
 export type Connection = "connected" | "away" | "unpaired";
 
+/** Events that only say something changed. After a gap, each may have been missed. */
+const PLAIN = ["automations-changed", "provider-versions-changed"];
 const UNREACHABLE = "Could not reach your computer.";
 
 /** Talks to Harness on the computer that served this page. */
@@ -25,7 +27,16 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
     state = next;
     for (const listener of states) listener(next);
   };
-  const missed = () => { for (const listener of reconnects) listener(); };
+  let restarting: ((failure: Error) => void) | null = null;
+  const missed = () => {
+    for (const listener of reconnects) listener();
+    for (const event of PLAIN) for (const listener of listeners.get(event) ?? []) listener(null);
+  };
+  /** Settles by itself only when the old version answers again. The new one reloads the page. */
+  const updated = () => new Promise<never>((_, reject) => {
+    restarting = reject;
+    connect();
+  });
 
   function subscribe(event: string) {
     source?.addEventListener(event, (message) => {
@@ -46,10 +57,12 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       const running = (message as MessageEvent<string>).data;
       // The computer was updated. Its new version brings its own page.
       if (version !== null && version !== running) return options.reload();
-      const again = version !== null;
       version = running;
       show("connected");
-      if (again) missed();
+      restarting?.(new Error(`The computer still runs version ${running}. The update was not installed. Try again.`));
+      restarting = null;
+      // Also the first time: something may have changed while the page loaded.
+      missed();
     });
     current.addEventListener("resync", missed);
     current.addEventListener("ping", () => { heard = Date.now(); });
@@ -82,7 +95,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       });
     } catch {
       // The app closes before it can answer.
-      if (command === "restart_to_update") return null;
+      if (command === "restart_to_update") return updated();
       throw new Error(UNREACHABLE + " Check the thread before you send again.");
     }
     if (response.ok) return response.json() as Promise<unknown>;
@@ -92,7 +105,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       throw new Error("This phone is no longer paired.");
     }
     // Tailscale answers for a computer where Harness is closed.
-    if (command === "restart_to_update" && response.status === 502) return null;
+    if (command === "restart_to_update" && response.status === 502) return updated();
     throw new Error(response.status === 413 ? "The file is too large to send." : `${UNREACHABLE} (${response.status})`);
   }
 

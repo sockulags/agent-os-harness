@@ -18,6 +18,16 @@ While phone access is on, Harness starts when you sign in to Windows, stays in t
 close the window and keeps the computer from going to sleep by itself. Closing a laptop's lid or
 choosing Sleep still puts it to sleep.
 
+## Before you travel
+
+Windows may restart by itself to install updates. Harness then starts only after someone signs in
+to Windows, so the phone cannot connect until then. Prepare both of these and try them once:
+
+- Pause Windows Update for the days you are away, under **Settings → Windows Update**.
+- Turn on Remote Desktop, which needs Windows Pro, and **Run unattended** in the Tailscale menu
+  on the computer. Tailscale then connects before anyone signs in. Signing in with a Remote
+  Desktop app over Tailscale starts Harness.
+
 ## Update the computer from the phone
 
 1. Ask an agent to make the change and open a pull request. When you want it, ask the agent to
@@ -25,11 +35,11 @@ choosing Sleep still puts it to sleep.
 2. In **Settings → General** on the phone, check for updates when the release is published. The
    computer downloads it and checks its signature.
 3. Choose **Restart**. Harness refuses while a thread is working, so let it finish or stop it. The
-   phone says it is reconnecting and loads the new version when the computer is back.
+   phone says it is reconnecting and loads the new version when the computer is back. If the old
+   version comes back, the phone says that the update was not installed.
 
-A release that cannot start also ends phone access, because the app is the server. Keep another way
-in while you travel. Windows Pro has Remote Desktop, which works over Tailscale. Install the last
-good version from the releases page there.
+A release that cannot start also ends phone access, because the app is the server. Sign in with
+Remote Desktop and install the last good version from the releases page.
 
 ## Security
 

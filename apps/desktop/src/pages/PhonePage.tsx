@@ -47,7 +47,7 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
       {status && !status.enabled && (
         <Panel className="gap-3">
           <p className="text-sm">Install Tailscale on this computer and on your phone, and sign in to the same account on both. Only your own Tailscale devices can reach Harness.</p>
-          <p className="text-sm text-muted-foreground">While phone access is on, Harness starts with Windows, stays open in the tray and keeps the computer from going to sleep by itself.</p>
+          <p className="text-sm text-muted-foreground">While phone access is on, Harness starts when you sign in to Windows, stays open in the tray and keeps the computer from going to sleep by itself. If Windows restarts, someone has to sign in before the phone can connect again.</p>
           <Button className="self-start" disabled={busy} onClick={() => toggle(true)}>{busy ? "Turning on…" : "Turn on phone access"}</Button>
         </Panel>
       )}
@@ -61,6 +61,7 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
               {status.help && <a className="text-sm text-primary underline" href={status.help} target="_blank" rel="noreferrer">Open Tailscale’s page</a>}
               <Button variant="outline" size="sm" disabled={busy} onClick={() => toggle(false)}>Turn off</Button>
             </div>
+            {status.warnings.map((warning) => <p key={warning} className="text-sm text-amber-800 dark:text-amber-300">{warning}</p>)}
             {status.address && !code && (
               <Button className="self-start" disabled={busy} onClick={() => void run(phone.pair(), setCode)}>Show QR code</Button>
             )}

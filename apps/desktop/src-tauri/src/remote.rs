@@ -28,6 +28,7 @@ struct Live {
     /// Serves and publishes; ending it ends both.
     task: Option<tauri::async_runtime::JoinHandle<()>>,
     awake: Option<Awake>,
+    warnings: Vec<String>,
 }
 
 pub struct Remote {
@@ -53,6 +54,7 @@ impl Remote {
                 .problem
                 .as_ref()
                 .and_then(|problem| problem.help.clone()),
+            warnings: live.warnings.clone(),
             devices: self.store.devices(),
         }
     }
@@ -112,9 +114,25 @@ impl Remote {
                 harness_core::log::note(format!("phone access stopped: {error}"));
             }
         });
+        let awake = stay_awake();
         let mut live = self.live();
         live.task = Some(task);
-        live.awake = stay_awake();
+        live.warnings.clear();
+        match awake {
+            Ok(awake) => live.awake = Some(awake),
+            Err(error) => live
+                .warnings
+                .push(format!("This computer may go to sleep by itself. {error}")),
+        }
+    }
+
+    /// Also run at each start, so a moved or removed entry comes back.
+    fn start_with_windows(&self, on: bool) {
+        let result = start_with_windows(on);
+        if let (true, Err(error)) = (on, result) {
+            let text = format!("Harness will not start when you sign in to Windows. {error}");
+            self.live().warnings.push(text);
+        }
     }
 
     async fn stop(&self) {
@@ -129,37 +147,40 @@ impl Remote {
 }
 
 #[cfg(windows)]
-fn stay_awake() -> Option<Awake> {
+fn stay_awake() -> Result<Awake, String> {
     let (stop, stopped) = std::sync::mpsc::channel::<()>();
+    let (tell, told) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("stay-awake".into())
         .spawn(
             move || match keepawake::Builder::default().idle(true).create() {
                 Ok(_awake) => {
+                    let _ = tell.send(Ok(()));
                     let _ = stopped.recv();
                 }
-                Err(error) => harness_core::log::note(format!("The computer may sleep: {error}")),
+                Err(error) => {
+                    let _ = tell.send(Err(error.to_string()));
+                }
             },
         )
-        .ok()?;
-    Some(Awake { _stop: stop })
+        .map_err(|error| error.to_string())?;
+    told.recv().map_err(|error| error.to_string())??;
+    Ok(Awake { _stop: stop })
 }
 
 #[cfg(not(windows))]
-fn stay_awake() -> Option<Awake> {
-    None
+fn stay_awake() -> Result<Awake, String> {
+    Err("Harness keeps only Windows awake.".into())
 }
 
-/// Windows restarts by itself after updates. Another `HARNESS_HOME` is a test profile.
+/// Another `HARNESS_HOME` is a test profile, which leaves the user's own startup alone.
 #[cfg(windows)]
-fn start_with_windows(on: bool) {
+fn start_with_windows(on: bool) -> Result<(), String> {
     const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     if std::env::var_os("HARNESS_HOME").is_some() {
-        return;
+        return Ok(());
     }
-    let Ok(program) = std::env::current_exe() else {
-        return;
-    };
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let quoted = format!("\"{}\"", program.display());
     let mut command = std::process::Command::new("reg.exe");
     harness_acp::no_window(&mut command);
@@ -170,21 +191,17 @@ fn start_with_windows(on: bool) {
     } else {
         command.args(["delete", KEY, "/v", "Harness", "/f"]);
     }
-    match command.output() {
-        Ok(output) if output.status.success() || !on => {}
-        Ok(output) => harness_core::log::note(format!(
-            "Harness will not start with Windows: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        )),
-        Err(error) => {
-            harness_core::log::note(format!("Harness will not start with Windows: {error}"));
-        }
+    let output = command.output().map_err(|error| error.to_string())?;
+    if output.status.success() {
+        return Ok(());
     }
+    Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())
 }
 
 #[cfg(not(windows))]
-fn start_with_windows(_on: bool) {}
-
+fn start_with_windows(_on: bool) -> Result<(), String> {
+    Ok(())
+}
 pub fn install(app: &tauri::App) {
     let Some(home) = harness_core::paths::harness_home() else {
         return;
@@ -202,6 +219,8 @@ pub fn install(app: &tauri::App) {
     });
     if remote.store.enabled() {
         remote.start(handle);
+        let remote = Arc::clone(&remote);
+        tauri::async_runtime::spawn_blocking(move || remote.start_with_windows(true));
     }
     app.manage(remote);
 }
@@ -231,7 +250,9 @@ pub async fn remote_enable(
         } else {
             remote.stop().await;
         }
-        let _ = tauri::async_runtime::spawn_blocking(move || start_with_windows(enabled)).await;
+        let owner = Arc::clone(&remote);
+        let _ =
+            tauri::async_runtime::spawn_blocking(move || owner.start_with_windows(enabled)).await;
     }
     Ok(remote.status())
 }

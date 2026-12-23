@@ -9,7 +9,7 @@ import { PairPage } from "./remote/PairPage";
 
 afterEach(cleanup);
 
-const off: RemoteStatus = { enabled: false, address: null, problem: null, help: null, devices: [] };
+const off: RemoteStatus = { enabled: false, address: null, problem: null, help: null, warnings: [], devices: [] };
 const on: RemoteStatus = { ...off, enabled: true, address: "https://pc.ts.net:47817" };
 
 it("turns on, says what Tailscale needs, shows a code and hides it once a phone pairs", async () => {
@@ -30,9 +30,10 @@ it("turns on, says what Tailscale needs, shows a code and hides it once a phone 
   changed();
   fireEvent.click(await screen.findByRole("button", { name: "Show QR code" }));
   await screen.findByRole("img", { name: "QR code that pairs a phone" });
-  status = { ...on, devices: [{ id: "a", name: "iPhone", pairedAt: 1, seenAt: 1 }] };
+  status = { ...on, warnings: ["May sleep"], devices: [{ id: "a", name: "iPhone", pairedAt: 1, seenAt: 1 }] };
   changed();
   fireEvent.click(await screen.findByRole("button", { name: "Remove iPhone" }));
+  screen.getByText("May sleep");
   await screen.findByText("No phones yet.");
   expect(screen.queryByRole("img")).toBeNull();
 });
