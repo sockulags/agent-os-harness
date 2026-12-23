@@ -39,3 +39,14 @@ pub struct ProviderReport {
     #[ts(type = "number | null")]
     pub cpu_time_ms: Option<u64>,
 }
+
+/// The dated result of one `harness probe` run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityMatrix {
+    pub date: String,
+    pub os: String,
+    pub harness_version: String,
+    pub providers: Vec<ProviderReport>,
+}
