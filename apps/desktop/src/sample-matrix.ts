@@ -1,22 +1,14 @@
 import type { CapabilityMatrix } from "./contracts/CapabilityMatrix";
 import type { CheckId } from "./contracts/CheckId";
 import type { CheckStatus } from "./contracts/CheckStatus";
+import { CHECKS } from "./pages/checkWords";
 
-const TITLES: [CheckId, string][] = [
-  ["start", "Starts and initializes"],
-  ["prompt", "Prompt and streaming"],
-  ["usage", "Usage reporting"],
-  ["write", "Writes in write mode"],
-  ["readOnly", "Read-only enforced"],
-  ["cancel", "Cancel"],
-  ["resume", "Resume after restart"],
-  ["gateRefusedWrite", "Gate-refused write never reaches disk"],
-];
+const IDS: CheckId[] = ["start", "prompt", "usage", "write", "readOnly", "cancel", "resume", "gateRefusedWrite"];
 
 function checks(statuses: CheckStatus[], details: string[]) {
-  return TITLES.map(([id, title], index) => ({
+  return IDS.map((id, index) => ({
     id,
-    title,
+    title: CHECKS[id].title,
     status: statuses[index] ?? "notReached",
     detail: details[index] ?? "not reached",
     ms: null,

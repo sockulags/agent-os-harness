@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { IconChevronDown, IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
 
+import { progressWords } from "./checkWords";
 import { GeminiAccount, type GeminiLogin } from "./GeminiAccount";
 import { MissingProvider, isMissing } from "./MissingProvider";
 import { AllChecks, PROVIDER_LABEL, Problems, VersionRow, versionNeedsUser } from "./ProviderHealth";
@@ -93,8 +94,8 @@ function Provider({ report, choice, version, usage, probe, versionBusy, onProbe,
           <GeminiAccount run={onGeminiAccount} disabled={probe.running} agent={report.agent} />
         )}
         {mine ? (
-          <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
-            {probe.lines.at(-1) ?? "Starting…"}
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {progressWords(probe.lines)}
           </p>
         ) : (
           <Problems report={report} />
@@ -162,8 +163,8 @@ function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe"
         )}
       </div>
       {all && (
-        <p className="font-mono text-xs text-muted-foreground" aria-live="polite">
-          {probe.lines.at(-1) ?? "Starting…"}
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          {progressWords(probe.lines)}
         </p>
       )}
       {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}

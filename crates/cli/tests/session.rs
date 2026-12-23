@@ -429,7 +429,7 @@ async fn normal_chat_still_requires_a_provider_with_verified_permissions() {
     assert!(
         error
             .to_string()
-            .contains("no mode in which Harness sees its writes"),
+            .contains("may change files without asking"),
         "{error}"
     );
 }
@@ -454,13 +454,13 @@ fn the_picker_says_why_a_provider_cannot_be_main_agent() {
     let choices = main_agent_choices(Some(&probe), &providers);
     assert!(choices[0].available);
     assert_eq!(choices[0].mode.as_deref(), Some("default"));
-    assert!(choices[1].reason.as_deref().unwrap().contains("MCP"));
+    assert!(choices[1].reason.as_deref().unwrap().contains("tools"));
     assert!(
         choices[2]
             .reason
             .as_deref()
             .unwrap()
-            .contains("has not checked")
+            .contains("has not tested")
     );
 }
 

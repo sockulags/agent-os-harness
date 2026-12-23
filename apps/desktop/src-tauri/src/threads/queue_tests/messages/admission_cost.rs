@@ -46,7 +46,7 @@ async fn invalid_provider_releases_slot_without_starting_git() {
     let _other = threads.reserve_start(project.clone()).await.unwrap();
     for (provider, reason) in [
         ("missing", "no provider named"),
-        ("fake", "the probe has not checked"),
+        ("fake", "Harness has not tested it"),
     ] {
         let failure = threads
             .prepare_start(

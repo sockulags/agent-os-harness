@@ -119,7 +119,11 @@ describe("providers (spec 65)", () => {
     expect(within(codex).getByText("Limited")).toBeTruthy();
     const problems = within(codex).getByRole("list", { name: "Problems for Codex" });
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(problems).getByText("Gate-refused write never reaches disk")).toBeTruthy();
+    // The headline says what it means; the recorded words are one click away.
+    expect(within(problems).getByText("Codex may change files without asking you")).toBeTruthy();
+    expect(within(problems).getByText(/Harness may be unable to stop Codex/)).toBeTruthy();
+    expect(within(problems).getByText(/choose Test connection again/)).toBeTruthy();
+    expect(within(problems).getByText(/wrote without asking in mode `agent`/).closest("details")?.open).toBe(false);
 
     const gemini = screen.getByRole("region", { name: "Gemini" });
     expect(within(gemini).getByText("Not installed")).toBeTruthy();
@@ -127,7 +131,8 @@ describe("providers (spec 65)", () => {
     expect(within(gemini).queryByRole("list")).toBeNull();
     expect(within(gemini).queryByText(/was not found on PATH/)).toBeNull();
     fireEvent.click(within(gemini).getByRole("button", { name: "How to install" }));
-    expect(within(gemini).getByText(/was not found on PATH/)).toBeTruthy();
+    expect(within(gemini).getByText(/check that agy runs in a new terminal window/)).toBeTruthy();
+    expect(within(gemini).getByText(/was not found on PATH/).closest("details")?.open).toBe(false);
     expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little quota.")).toBeTruthy();
   });
 
@@ -205,8 +210,9 @@ describe("providers (spec 65)", () => {
     expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
     // One probe at a time.
     expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
-    progress("codex: starting the agent");
-    expect(await within(codex).findByText("codex: starting the agent")).toBeTruthy();
+    progress("codex: gate-refused write");
+    progress("codex: pid 12, 180.0 MB, CPU 900 ms");
+    expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
     expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();

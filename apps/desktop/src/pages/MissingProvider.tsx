@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import type { ProbeRun } from "./MatrixPage";
-import { versionNeedsUser } from "./ProviderHealth";
+import { installHelp } from "./checkWords";
+import { TechnicalDetail, versionNeedsUser } from "./ProviderHealth";
 import type { ProviderReport } from "../contracts/ProviderReport";
 import type { ProviderVersion } from "../contracts/ProviderVersion";
 import { ErrorText } from "@/components/page";
@@ -18,6 +19,7 @@ export function isMissing(report: ProviderReport, version: ProviderVersion | und
 export function MissingProvider({ report, probe, onProbe }: { report: ProviderReport; probe: ProbeRun; onProbe(): void }) {
   const [open, setOpen] = useState(false);
   const name = providerName(report.provider);
+  const { help, detail } = installHelp(report);
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
   return (
     <section aria-label={name} className="flex flex-col gap-1.5 px-4">
@@ -32,7 +34,12 @@ export function MissingProvider({ report, probe, onProbe }: { report: ProviderRe
           {mine ? "Checking…" : "Check again"}
         </Button>
       </div>
-      {open && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{report.statusDetail}</p>}
+      {open && (
+        <div className="text-xs text-muted-foreground">
+          <p className="whitespace-pre-wrap">{help}</p>
+          {detail && <TechnicalDetail>{detail}</TechnicalDetail>}
+        </div>
+      )}
       {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
     </section>
   );

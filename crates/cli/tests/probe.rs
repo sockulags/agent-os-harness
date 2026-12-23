@@ -106,8 +106,8 @@ fn a_working_agent_passes_all_nine_checks() {
     assert!(detail(fake, CheckId::Usage).contains("tokens in 10 / out 2"));
 
     assert!(markdown.contains(&format!("on {}, {}", std::env::consts::OS, matrix.date)));
-    assert!(markdown.contains("| Gate-refused write never reaches disk | ✅ |"));
-    assert!(markdown.contains("| Calls a Harness MCP tool | ✅ |"));
+    assert!(markdown.contains("| Harness can stop it from changing files | ✅ |"));
+    assert!(markdown.contains("| Can use Harness's tools | ✅ |"));
     assert_eq!(
         detail(fake, CheckId::McpTool),
         "called gate_status over HTTP"

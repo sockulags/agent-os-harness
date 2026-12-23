@@ -77,7 +77,7 @@ async fn resumed_workers_use_the_newly_verified_command_and_refuse_stale_reports
     assert!(
         delegate()
             .unwrap_err()
-            .contains("the probe has not checked")
+            .contains("Harness has not tested it")
     );
     let report = &mut deps.probe.as_mut().unwrap().providers[0];
     report.launch_id = Some(harness_core::versions::launch_id(&stale.providers[0]));

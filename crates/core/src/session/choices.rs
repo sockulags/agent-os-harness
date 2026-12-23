@@ -16,16 +16,16 @@ pub fn main_agent_choices(
                     .find(|report| report.provider == provider.id)
             });
             let reason = match report {
-                None => Some("the probe has not checked it yet".to_owned()),
+                None => Some("Harness has not tested it yet".to_owned()),
                 Some(report) if report.status != ProviderStatus::Ready => Some(format!(
-                    "the probe found it not ready: {}",
+                    "the last test found a problem: {}",
                     report.status_detail
                 )),
                 Some(report) if harness_acp::is_antigravity(provider)
                     && !crate::antigravity::work_verified(provider, report) =>
                     Some("Choose Test Gemini to verify file and command permissions for the current CLI.".into()),
                 Some(report) if report.gate_mode.is_none() => Some(
-                    "the probe found no mode in which Harness sees its writes before they happen"
+                    "it may change files without asking, and the last test found no way for Harness to stop that"
                         .to_owned(),
                 ),
                 Some(report)
@@ -33,7 +33,7 @@ pub fn main_agent_choices(
                         check.id == CheckId::McpTool && check.status == CheckStatus::Pass
                     }) =>
                 {
-                    Some("it could not call Harness's MCP tools in the probe".to_owned())
+                    Some("it could not use Harness's tools in the last test".to_owned())
                 }
                 Some(_) => None,
             };

@@ -9,15 +9,15 @@ import { AgentPicker } from "./pages/AgentPicker";
 afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("says why an installed provider cannot lead a thread", async () => {
-  const codex = { ...SAMPLE_CHOICES[1]!, available: false, reason: "the probe found no mode in which Harness sees its writes before they happen" };
+  const codex = { ...SAMPLE_CHOICES[1]!, available: false, reason: "it may change files without asking, and the last test found no way for Harness to stop that" };
   const calls = api(SAMPLE_THREAD, { mainAgents: async () => [codex, SAMPLE_CHOICES[2]!] });
   render(<App api={calls} />);
 
   fireEvent.click(await screen.findByRole("button", { name: "Model" }));
   const group = await screen.findByRole("group", { name: "Codex" });
-  expect(within(group).getByText(/Not available: the probe found no mode/)).toBeTruthy();
+  expect(within(group).getByText(/Not available: it may change files without asking/)).toBeTruthy();
   expect(within(group).queryByRole("menuitemradio")).toBeNull();
-  expect(screen.getByText(/Codex cannot lead a thread yet: the probe found no mode/)).toBeTruthy();
+  expect(screen.getByText(/Codex cannot lead a thread yet: it may change files without asking/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Hi" } });
   expect((screen.getByRole("button", { name: "Start thread" }) as HTMLButtonElement).disabled).toBe(true);
 });
