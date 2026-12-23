@@ -49,6 +49,7 @@ export function PairPage({ code, tab, pair, onPaired }: Props) {
     <Screen title="Add Harness to your Home Screen">
       <p>Tap <IconShare2 aria-hidden className="inline size-4" /> Share, then Add to Home Screen. Open Harness from there within ten minutes to connect.</p>
       {problem}
+      <p className="text-xs">In this browser you may have to pair again if you do not open Harness for a week.</p>
       <Button variant="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Use this browser instead"}</Button>
     </Screen>
   );

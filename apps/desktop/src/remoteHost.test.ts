@@ -67,7 +67,9 @@ it("waits for the new version after a restart and says when the old one is back"
   await restart();
   expect(failed).not.toHaveBeenCalled();
   latest().say("hello", "1.0.0");
-  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(14_000);
+  expect(failed).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
   expect(String(failed.mock.calls[0])).toContain("still runs version 1.0.0");
   await restart();
   latest().say("hello", "1.1.0");

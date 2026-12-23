@@ -12,6 +12,9 @@ the Home Screen. Nothing is stored in a cloud service, and there is no App Store
 3. Choose **Show QR code**, scan it with the phone's camera and open the link in Safari.
 4. Tap **Share**, then **Add to Home Screen**. Open Harness from there and tap **Connect**.
 
+Use the Home Screen app when you travel. Safari may forget a browser tab's pairing after a week
+without use, and pairing again needs a code from the computer.
+
 Try it once with the phone's Wi-Fi off before you travel.
 
 While phone access is on, Harness starts when you sign in to Windows, stays in the tray when you

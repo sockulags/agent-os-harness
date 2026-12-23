@@ -128,10 +128,14 @@ impl Remote {
 
     /// Also run at each start, so a moved or removed entry comes back.
     fn start_with_windows(&self, on: bool) {
-        let result = start_with_windows(on);
-        if let (true, Err(error)) = (on, result) {
-            let text = format!("Harness will not start when you sign in to Windows. {error}");
-            self.live().warnings.push(text);
+        if let Err(error) = start_with_windows(on) {
+            if on {
+                let text = format!("Harness will not start when you sign in to Windows. {error}");
+                self.live().warnings.push(text);
+            } else {
+                // The entry may already be gone, which is what was asked for.
+                harness_core::log::note(format!("Windows startup entry: {error}"));
+            }
         }
     }
 
@@ -141,11 +145,13 @@ impl Remote {
             task.abort();
         }
         if self.store.own_address().is_none() {
-            tailscale::withdraw(self.store.port())
-                .await
-                .map_err(|error| {
-                    format!("Phone access is off, but Tailscale kept its address. {error}")
-                })?;
+            let port = self.store.port();
+            tailscale::withdraw(port).await.map_err(|error| {
+                format!(
+                    "Phone access is off, but its address may remain in Tailscale. To remove it, \
+                     run \"tailscale serve --https={port} off\" in a terminal. {error}"
+                )
+            })?;
         }
         Ok(())
     }
@@ -231,6 +237,7 @@ pub fn install(app: &tauri::App) {
 }
 
 /// A closed window must not end Harness while a phone may need it.
+#[cfg(windows)]
 pub fn keeps_open(app: &AppHandle) -> bool {
     app.try_state::<Arc<Remote>>()
         .is_some_and(|remote| remote.store.enabled())

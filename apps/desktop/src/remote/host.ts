@@ -4,6 +4,8 @@ import type { MediaFile } from "../contracts/MediaFile";
 /** The computer answers a ping at least every 15 seconds. */
 const SILENCE = 25_000;
 const RETRY = 2_000;
+/** The old version may answer a last time before it closes. */
+const CLOSING = 15_000;
 
 export type Connection = "connected" | "away" | "unpaired";
 
@@ -63,8 +65,14 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
       if (version !== null && version !== running) return options.reload();
       version = running;
       show("connected");
-      restarting?.(new Error(`The computer still runs version ${running}. The update was not installed. Try again.`));
-      restarting = null;
+      if (restarting) {
+        const fail = restarting;
+        restarting = null;
+        setTimeout(() => {
+          if (source === current) fail(new Error(`The computer still runs version ${running}. The update was not installed. Try again.`));
+          else restarting ??= fail;
+        }, CLOSING);
+      }
       // Also the first time: something may have changed while the page loaded.
       missed();
     });

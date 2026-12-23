@@ -126,11 +126,25 @@ pub async fn publish(port: u16) -> Result<String, Problem> {
 }
 
 pub async fn withdraw(port: u16) -> Result<(), String> {
-    match run(&["serve", &format!("--https={port}"), "off"]).await {
-        Ok((false, output)) => Err(output.trim().to_owned()),
-        // Without Tailscale there is no address to take back.
-        _ => Ok(()),
+    // Without Tailscale there is no address to take back.
+    if program().is_none() {
+        return Ok(());
     }
+    match run(&["serve", &format!("--https={port}"), "off"]).await {
+        Ok((ok, output)) => withdrawn(ok, &output),
+        Err(problem) => Err(problem.text),
+    }
+}
+
+fn withdrawn(ok: bool, output: &str) -> Result<(), String> {
+    // Nothing was published, as when Tailscale never allowed it.
+    if ok || output.contains("handler does not exist") {
+        return Ok(());
+    }
+    Err(match output.trim() {
+        "" => "Tailscale did not answer.".into(),
+        text => text.to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -151,6 +165,23 @@ mod tests {
         );
         let unnamed = r#"{"BackendState":"Running","Self":{"DNSName":""}}"#;
         assert!(name(unnamed).unwrap_err().text.contains("MagicDNS"));
+    }
+
+    #[test]
+    fn an_address_that_never_existed_is_withdrawn() {
+        assert!(withdrawn(true, "").is_ok());
+        assert!(
+            withdrawn(
+                false,
+                "error: failed to remove web serve: handler does not exist"
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            withdrawn(false, "access denied\n").unwrap_err(),
+            "access denied"
+        );
+        assert!(withdrawn(false, "").unwrap_err().contains("did not answer"));
     }
 
     #[test]
