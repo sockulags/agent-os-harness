@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn, providerName, message } from "@/lib/utils";
 
-export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
+export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "threadChanges" | "filePatch" | "keepSeen" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
 
 const Routing = createContext<{
   load: () => Promise<ProjectContext>;
@@ -56,7 +56,7 @@ export function PlanRouting({ revise }: { revise: (message: string) => void }) {
       <p className="text-muted-foreground [overflow-wrap:anywhere]">{assignments.join(" / ") || "Could not check the current assignments."}</p>
       {pinned.length > 0 && (
         <p role="status" className="text-amber-800 dark:text-amber-300">
-          Session overrides take priority over the proposal: {pinned.join(", ")}.
+          Your own choices in this thread apply before the proposal: {pinned.join(", ")}.
         </p>
       )}
       <p className="text-muted-foreground">Existing workers keep their providers.</p>
@@ -85,8 +85,8 @@ function RouteDetails({
             ? <>Allowed in order: <span className="text-foreground">{allowed.map(providerName).join(", ")}.</span></>
             : "No providers are allowed in this project."}{" "}
         {data.canOverride
-          ? "Changes affect only new workers in this session."
-          : "Open the session to choose providers."}
+          ? "Changes affect only new workers in this thread."
+          : "Open the thread to choose providers."}
       </p>
       <div className="divide-y divide-border">
         {data.routes.map(({ role, assignment, overrideProvider, reason }) => (

@@ -58,6 +58,7 @@ fn show_an_answer_once_on_the_card_when_the_coordinator_receives_it() {
                 recommended: None,
                 steps: vec![],
                 plan_revision: None,
+                approval: None,
             },
         ),
         entry(

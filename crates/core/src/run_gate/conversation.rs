@@ -130,7 +130,7 @@ impl RunGate {
                     .is_some_and(|tree| tree.commit.is_some() && real(&tree.root) == self.project)
             {
                 return Err(
-                    "Cannot verify the isolated checkout before starting the agent.".into(),
+                    "Harness cannot confirm that this is the thread's own working copy, so the agent was not started.".into(),
                 );
             }
             if idle && let Some(tree) = tree {

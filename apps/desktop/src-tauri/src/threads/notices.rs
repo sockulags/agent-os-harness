@@ -396,6 +396,7 @@ mod tests {
                 options: options.iter().map(|option| (*option).to_owned()).collect(),
                 recommended: None,
                 steps: vec![],
+                approval: None,
             },
         }];
         let meta = serde_json::from_value(serde_json::json!({

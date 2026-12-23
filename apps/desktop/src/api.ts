@@ -1,3 +1,5 @@
+import type { ChangeList } from "./contracts/ChangeList";
+import type { FilePatch } from "./contracts/FilePatch";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import type { ViewerAnnotation } from "./contracts/ViewerAnnotation";
 import { threadReader } from "./threadUpdates";
@@ -143,7 +145,13 @@ export interface Api {
   projectContext?(id: string): Promise<ProjectContext>;
   overrideRoute?(id: string, role: Role, provider: string | null): Promise<void>;
   reviewArtifact?(id: string, run: string, path: string): Promise<ArtifactPreview>;
-  threadReview?(id: string, includeDiff?: boolean): Promise<ThreadReview>;
+  threadReview?(id: string): Promise<ThreadReview>;
+  /** The files a thread has changed. A review passes the base it started from. */
+  threadChanges?(id: string, base: string | null): Promise<ChangeList>;
+  /** One file's changes, or only what is new since the contents `seen`. */
+  filePatch?(id: string, base: string, path: string, seen: string | null): Promise<FilePatch>;
+  /** Remembers what the user has read, so the next round can show only what is new. */
+  keepSeen?(id: string, base: string, path: string, stamp: string): Promise<void>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
   /** The folder picker: the folders in `path`, or the places to start from. */
@@ -327,7 +335,10 @@ export const createApi = (
   projectContext: (id) => call<ProjectContext>("project_context", { id }),
   overrideRoute: (id, role, provider) => call<void>("override_route", { id, role, provider }),
   reviewArtifact: (id, run, path) => call<ArtifactPreview>("review_artifact", { id, run, path }),
-  threadReview: (id, includeDiff = true) => call<ThreadReview>("thread_review", { id, includeDiff }),
+  threadReview: (id) => call<ThreadReview>("thread_review", { id }),
+  threadChanges: (id, base) => call<ChangeList>("thread_changes", { id, base }),
+  filePatch: (id, base, path, seen) => call<FilePatch>("file_patch", { id, base, path, seen }),
+  keepSeen: (id, base, path, stamp) => call<void>("keep_seen", { id, base, path, stamp }),
   defaultTrust: () => call<Trust>("default_trust"),
   chooseProject: typeof navigator !== "undefined" && navigator.platform.startsWith("Win")
     ? () => call<FolderEntry | null>("choose_project")

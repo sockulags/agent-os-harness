@@ -221,8 +221,8 @@ export function ThreadPage({
         </h2>
         {view.isolatedWorktree && (
           <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:-ml-8"
-            title={`Changes stay in this checkout until you integrate them.\n${view.meta.project}`}>
-            Separate worktree
+            title={`This thread works in its own copy of the project. Its changes stay there until you merge them.\n${view.meta.project}`}>
+            Own working copy
           </span>
         )}
         {projectControls}
@@ -439,7 +439,7 @@ export function ThreadPage({
             </div>
           )}
         </aside>
-        {review && <ReviewDialog review={review} title={view.meta.title} />}
+        {review && <ReviewDialog review={review} title={view.meta.title} api={projectApi} send={async text => (await onSend(text, [])) !== false} />}
       </div>
     </div>
       </AnnotationContext.Provider>

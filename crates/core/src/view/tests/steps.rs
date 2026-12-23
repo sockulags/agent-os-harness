@@ -39,6 +39,7 @@ fn folds_tool_updates_and_joins_card_answers() {
                 options: vec!["Allow".into(), "Refuse".into()],
                 recommended: None,
                 steps: Vec::new(),
+                approval: None,
             },
         ),
         entry(

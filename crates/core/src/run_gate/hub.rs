@@ -19,6 +19,8 @@ pub struct CardRequest {
     pub recommended: Option<String>,
     pub steps: Vec<String>,
     pub plan_revision: Option<u64>,
+    /// Harness itself asks for a permission.
+    pub approval: Option<Approval>,
 }
 
 /// Spec 71: the answer on a plan card that approves it.
@@ -50,8 +52,6 @@ pub type AskFuture = Pin<Box<dyn Future<Output = String> + Send>>;
 
 /// Writes an event to the thread's ledger.
 pub type Recorder = Arc<dyn Fn(ThreadEvent) + Send + Sync>;
-
-pub(super) const ALLOW: &str = "Allow";
 
 /// One thread's gate, as both the ACP gate for its agent and the handler of its MCP tools.
 /// Clones share the gate.
@@ -257,59 +257,6 @@ impl HubInner {
             }
         }
     }
-
-    /// Spec 47: at trust level ask, a change the run rules allow still waits for the user.
-    pub(super) fn change_with_trust(
-        self: Arc<Self>,
-        paths: &[PathBuf],
-        subject: String,
-    ) -> GateFuture {
-        let decision = self.change(paths, &subject);
-        if decision != GateDecision::Allow {
-            return Box::pin(async move { decision });
-        }
-        let own_file = self.lock().own_file(paths);
-        if let Some(path) = own_file {
-            let question = format!(
-                "The agent wants to change Harness's own file {}. This can loosen its permissions. Allow it?",
-                path.display()
-            );
-            let reason = "Harness's own files change only with the user's approval".to_owned();
-            return Box::pin(self.confirm(subject, question, reason));
-        }
-        if self.lock().trust() != Trust::Ask {
-            return Box::pin(async move { decision });
-        }
-        let question = format!("The agent wants to change files: {subject}. Allow it?");
-        let reason = "the thread's trust level asks before every change".to_owned();
-        Box::pin(self.confirm(subject, question, reason))
-    }
-
-    pub(super) async fn confirm(
-        self: Arc<Self>,
-        subject: String,
-        question: String,
-        reason: String,
-    ) -> GateDecision {
-        (self.record)(gate_event("confirm", &subject, Decision::Asked, &reason));
-        let answer = self
-            .asker
-            .ask(question, vec![ALLOW.into(), "Refuse".into()])
-            .await;
-        if answer == ALLOW {
-            (self.record)(gate_event(
-                "confirm",
-                &subject,
-                Decision::Allowed,
-                "The user said yes",
-            ));
-            GateDecision::Allow
-        } else {
-            let reason = "The user did not allow this. Do not do it another way; say what you wanted to do and why.".to_owned();
-            (self.record)(gate_event("confirm", &subject, Decision::Refused, &reason));
-            GateDecision::Refuse { reason }
-        }
-    }
 }
 
 impl ToolHandler for RunHub {
@@ -456,6 +403,7 @@ impl ToolHandler for RunHub {
                             recommended: Some(PLAN_RUN.to_owned()),
                             plan_revision: Some(revision),
                             steps,
+                            approval: None,
                         };
                         match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                             Ok(answer)

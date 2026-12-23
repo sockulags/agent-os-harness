@@ -56,7 +56,7 @@ export function MapControl() {
         <Button size="xs" disabled={state.busy} onClick={() => choose("Enable")}>Enable project map</Button> :
         <Button size="xs" disabled={state.busy} onClick={() => choose(null)}>Retry</Button>}
       {state.status === "Ask" && <Button variant="ghost" size="xs" disabled={state.busy} onClick={() => choose("Decline")}>
-        Continue without a map
+        No, continue without
       </Button>}
     </section>
   );

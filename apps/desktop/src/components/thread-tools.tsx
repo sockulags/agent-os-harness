@@ -38,10 +38,10 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
     return () => { current = false; };
   }, [active, scan, version]);
   return (
-    <section aria-label="Overlapping files" className="pb-3 text-xs">
+    <section aria-label="Files that several threads change" className="pb-3 text-xs">
       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-        <span>{busy ? "Comparing active checkouts…" : error ? "Comparison unavailable" : files.length ? "Potential conflicts" : "No overlapping files detected"}</span>
-        <button type="button" className="rounded-lg border px-2 py-1 hover:bg-muted" disabled={busy} onClick={() => setVersion(value => value + 1)}>Rescan files</button>
+        <span>{busy ? "Comparing the threads’ files…" : error ? "Could not compare the files" : files.length ? "Threads that change the same files" : "No two threads change the same file"}</span>
+        <button type="button" className="rounded-lg border px-2 py-1 hover:bg-muted" disabled={busy} onClick={() => setVersion(value => value + 1)}>Compare again</button>
       </div>
       {error && <p role="alert" className="mt-1 break-words text-destructive">{error}</p>}
       {!error && files.map(file => (
@@ -63,7 +63,7 @@ export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer }: Pro
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl bg-background shadow-2xl">
         <header className="flex items-center justify-between px-5 pt-4">
-          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Decision inbox" : "Overlapping files"}</DialogTitle>
+          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Questions for you" : "Files that several threads change"}</DialogTitle>
           <DialogClose aria-label="Close" className="rounded-lg p-2 hover:bg-muted"><IconX className="size-4" /></DialogClose>
         </header>
         <div className="thin-scrollbar overflow-auto">

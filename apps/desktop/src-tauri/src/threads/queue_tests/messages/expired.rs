@@ -15,6 +15,7 @@ async fn restarted_permission_is_inactive_before_open_and_never_resurfaces() {
                 plan_revision: None,
                 recommended: None,
                 steps: vec![],
+                approval: None,
             })
             .unwrap();
     }

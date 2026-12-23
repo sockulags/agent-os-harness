@@ -1,26 +1,12 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IconBrandGithub, IconCloudUpload, IconDatabase, IconGitBranch, IconLock, IconRestore } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { cn, message } from "@/lib/utils";
+import { categories } from "./commandCategories";
 import type { CommandAccess } from "../contracts/CommandAccess";
 import type { CommandCategory } from "../contracts/CommandCategory";
 import type { CommandPermission } from "../contracts/CommandPermission";
-
-const categories = {
-  githubIssues: ["GitHub issues", "Create, comment, change labels, edit, close or reopen."],
-  pullRequests: ["Pull requests", "Create, edit, comment, review, close or reopen."],
-  workflows: ["GitHub Actions", "Start a workflow with gh workflow run."],
-  gitPush: ["Push", "Push commits without forcing a remote update."],
-  forcePush: ["Force push", "Rewrite remote history, including force-with-lease and mirror pushes."],
-  merge: ["Merge", "Merge branches with Git or pull requests with gh pr merge."],
-  publish: ["Publish", "Publish packages or create, edit and upload GitHub releases."],
-  deploy: ["Deploy", "Run deployment scripts or change infrastructure and clusters."],
-  delete: ["Destructive deletes", "Remove directory trees or delete GitHub issues and releases."],
-  database: ["Database changes", "Drop or truncate tables, databases and schemas, or delete rows."],
-  network: ["API writes", "Send data with gh api, curl, wget or PowerShell web commands."],
-  messages: ["Email", "Send email with command-line mail tools or PowerShell."],
-} satisfies Record<CommandCategory, [string, string]>;
 
 const groups = [
   { title: "GitHub", icon: IconBrandGithub, keys: ["githubIssues", "pullRequests", "workflows"] },
@@ -32,16 +18,18 @@ const groups = [
 const choices = [
   { value: "allow", title: "Allow", active: "bg-teal-700 text-white dark:bg-teal-300 dark:text-teal-950" },
   { value: "ask", title: "Ask", active: "bg-background text-foreground ring-1 ring-border" },
-  { value: "deny", title: "Deny", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
+  { value: "deny", title: "Refuse", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
 ] as const;
 
 type Props = {
   rows: CommandAccess[];
   error: string | null;
+  /** The user's own patterns, after the ready-made choices. */
+  own?: ReactNode;
   onChange(key: string, value: string, reason: string): Promise<void>;
 };
 
-export function PermissionsPage({ rows, error, onChange }: Props) {
+export function PermissionsPage({ rows, error, own, onChange }: Props) {
   const [saving, setSaving] = useState<CommandCategory | null>(null);
   const [failure, setFailure] = useState<{ category: CommandCategory; message: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -66,7 +54,7 @@ export function PermissionsPage({ rows, error, onChange }: Props) {
   return (
     <Page title="Permissions" description="Choose how Auto handles shell commands across projects. Changes save immediately and apply from the next turn.">
       <p className="text-sm text-muted-foreground">
-        <strong className="font-medium text-foreground">Deny</strong> always blocks a matching command.
+        <strong className="font-medium text-foreground">Refuse</strong> always blocks a matching command.
         {" "}<strong className="font-medium text-foreground">Ask me</strong> asks before every command, change and outside tool.
         {" "}<strong className="font-medium text-foreground">Full</strong> skips confirmations.
       </p>
@@ -128,9 +116,10 @@ export function PermissionsPage({ rows, error, onChange }: Props) {
         </section>
       ))}
       <p className="text-sm text-muted-foreground">
-        Harness checks commands it receives. When several rules match, Deny takes priority, then Ask.
-        Custom confirmation patterns can still prompt in Auto. Provider and worker restrictions still apply.
+        Harness checks commands it receives. When several rules match, Refuse takes priority, then Ask.
+        Your own rules can still ask in Auto. Provider and worker restrictions still apply.
       </p>
+      {own}
     </Page>
   );
 }

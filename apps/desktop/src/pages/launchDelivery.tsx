@@ -83,15 +83,15 @@ export function useLaunchDelivery(id: string, send: (text: string, files: [], ot
     }
   }
   return <section className="rounded-xl border p-3 text-sm" aria-label="Launch follow-ups">
-    <strong>{batch.attempted ? "Delivery unconfirmed · Check the thread and waiting messages" : "Unsent follow-up"}</strong>
+    <strong>{batch.attempted ? "May already have been sent · Check the thread first" : "Unsent follow-up"}</strong>
     <ol className="my-2 max-h-32 overflow-auto">
       {batch.messages.map((m, i) => <li key={i} className="whitespace-pre-wrap wrap-anywhere">
-        {i + 1}. {m.text} {m.alternate && <small>· Alternate delivery</small>}
+        {i + 1}. {m.text} {m.alternate && <small>· Sent the other way</small>}
       </li>)}
     </ol>
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" onClick={sendOne}>{batch.attempted ? "Resend first" : "Send first"}</Button>
-      <Button size="sm" variant="outline" onClick={() => take(false)}>{batch.attempted ? "Already received" : "Discard first"}</Button>
+      <Button size="sm" onClick={sendOne}>{batch.attempted ? "Send the first again" : "Send the first"}</Button>
+      <Button size="sm" variant="outline" onClick={() => take(false)}>{batch.attempted ? "Already received" : "Discard the first"}</Button>
       <Button size="sm" variant="ghost" onClick={() => take(true)}>Move all to draft</Button>
     </div>
   </section>;

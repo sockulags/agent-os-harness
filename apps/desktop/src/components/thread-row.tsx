@@ -62,7 +62,7 @@ function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
     {!!row.activeWorkers?.length && <span className="mr-1 tabular-nums text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
     <Meter active={current} />
   </>;
-  if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or for a free checkout or thread slot" />;
+  if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or until the project folder and a thread place are free" />;
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
   if (row.status === "idle") return !current && seen && seen !== row.lastActivity
     ? <span className="size-2 rounded-full bg-teal-600 dark:bg-teal-300" role="img" aria-label="Unread result" title="Unread result" /> : null;

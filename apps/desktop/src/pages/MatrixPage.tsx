@@ -87,7 +87,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
           <h3 className="font-heading text-base font-semibold">{name}</h3>
           <Status label={limited ? "Limited" : PROVIDER_LABEL[report.status]} tone={tone} />
           {plan && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
-          <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little quota" aria-label={`Test ${name}`}>
+          <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`Test ${name}`}>
             <IconPlayerPlay data-icon="inline-start" />
             {mine ? "Testing…" : <>Test<span className="hidden @min-[28rem]:inline">connection</span></>}
           </Button>
@@ -227,7 +227,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
       <Frame {...actions}>
         {setup}
         <Panel>
-          <p className="text-sm text-muted-foreground">Not tested yet. Test all sends each provider a short prompt, which uses a little quota.</p>
+          <p className="text-sm text-muted-foreground">Not tested yet. Test all sends each provider a short prompt, which uses a little of your usage.</p>
         </Panel>
         {loose}
         {tokenPanel}
@@ -237,7 +237,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   const versionOf = (report: ProviderReport) => versions.find((v) => v.provider === report.provider);
   const missing = matrix.providers.filter((report) => isMissing(report, versionOf(report)));
   return (
-    <Frame {...actions} description={`Last tested ${matrix.date}. A test sends a short prompt and uses a little quota.`}>
+    <Frame {...actions} description={`Last tested ${matrix.date}. A test sends a short prompt and uses a little of your usage.`}>
       {setup}
       {matrix.providers.filter((report) => !missing.includes(report)).map((report) => (
         <Provider

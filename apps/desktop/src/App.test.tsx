@@ -133,7 +133,7 @@ describe("providers (spec 65)", () => {
     fireEvent.click(within(gemini).getByRole("button", { name: "How to install" }));
     expect(within(gemini).getByText(/check that agy runs in a new terminal window/)).toBeTruthy();
     expect(within(gemini).getByText(/was not found on PATH/).closest("details")?.open).toBe(false);
-    expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little quota.")).toBeTruthy();
+    expect(screen.getByText("Last tested 2026-12-07. A test sends a short prompt and uses a little of your usage.")).toBeTruthy();
   });
 
   it("hides sign-in and a self-installed adapter for a missing provider, but not a managed adapter that failed", async () => {

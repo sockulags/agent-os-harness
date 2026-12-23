@@ -1,4 +1,6 @@
 import { plain } from "@/lib/plain";
+import { ApprovalDetails } from "./ApprovalDetails";
+import { settingLabel } from "./settingText";
 import { PlanSteps } from "./PlanSteps";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
@@ -14,7 +16,7 @@ import { DiffRows, MediaGroups } from "@/components/media";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn, providerName, settingName } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 import { hasOpenQuestion } from "./WorkCard";
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -127,7 +129,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
             {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
             {permission && <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires your approval</span>}
-            <p className="font-medium wrap-anywhere">{item.question}</p>
+            {item.approval ? <ApprovalDetails approval={item.approval} /> : <p className="font-medium wrap-anywhere">{item.question}</p>}
           </div>
           {onDismiss && (
             <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>
@@ -370,12 +372,12 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
-                  <span className="text-foreground" title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
+                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
                   {change.reason && <> · <span>{change.reason}</span></>}
                 </>
               ) : (
                 <>
-                  Undid change {change.undoes}: <span title={change.key}>{settingName(change.key)}</span> is {settingValue(change.after)} again
+                  Undid change {change.undoes}: <span title={change.key}>{settingLabel(change.key)}</span> is {settingValue(change.after)} again
                 </>
               )}
             </span>

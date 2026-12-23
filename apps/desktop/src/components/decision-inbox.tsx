@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
+import { ApprovalDetails } from "@/pages/ApprovalDetails";
 import { projectPath } from "@/lib/project";
 import { Button } from "./ui/button";
 
@@ -32,7 +33,9 @@ function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta
 
   return (
     <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
-      <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>
+      {card.approval
+        ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
+        : <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
       {card.reviewInThread ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
@@ -63,7 +66,7 @@ export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
   const pending = rows.filter(row => row.decisions?.length);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
-      {!pending.length && <p className="py-6 text-sm text-muted-foreground">No pending decisions</p>}
+      {!pending.length && <p className="py-6 text-sm text-muted-foreground">No questions for you right now</p>}
       {pending.map(row => (
         <div key={row.meta.id} className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">

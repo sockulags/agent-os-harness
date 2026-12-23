@@ -76,7 +76,7 @@ fn conflict_scan_compares_worktrees_but_not_unrelated_repositories() {
 }
 
 #[test]
-fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
+fn current_run_shows_changed_files_and_check_without_changing_the_index() {
     let temp = tempfile::tempdir().unwrap();
     let project = temp.path().join("project");
     std::fs::create_dir(&project).unwrap();
@@ -109,6 +109,7 @@ fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
             options: vec![],
             recommended: None,
             steps: vec![],
+            approval: None,
         })
         .unwrap();
     thread
@@ -139,9 +140,8 @@ fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
     });
     std::fs::write(dir.join("evidence.json"), contents.to_string()).unwrap();
     std::fs::write(dir.join("summary.md"), "# Full review").unwrap();
-    let compact = thread_review(&store, id, None, false).unwrap();
+    let compact = thread_review(&store, id, None).unwrap();
     assert_eq!(compact.files, ["example.txt", "new.txt"]);
-    assert!(compact.diff.is_empty());
     let files = &compact.claims[0].artifacts;
     assert_eq!(files[0].side, EvidenceSide::Before);
     assert_eq!(files[2].side, EvidenceSide::After);
@@ -166,9 +166,7 @@ fn current_run_shows_tracked_diff_and_check_without_changing_the_index() {
     );
     assert_eq!(compact.summary.as_deref(), Some("# Full review"));
     assert_eq!(compact.decisions, ["Which? Use A"]);
-    let full = thread_review(&store, id, None, true).unwrap();
-    assert!(full.diff.contains("+after"));
-    assert!(!full.diff.contains("not staged"));
+    assert_eq!(compact.files, ["example.txt", "new.txt"]);
     assert!(git(&project, &["diff", "--cached"]).unwrap().is_empty());
 }
 
@@ -210,7 +208,7 @@ async fn generated_check_log_opens_only_in_its_own_run() {
         run: Some("r1".into()),
         ..Default::default()
     };
-    let review = thread_review(&store, id, Some(state.clone()), false).unwrap();
+    let review = thread_review(&store, id, Some(state.clone())).unwrap();
     let log = &review.claims[0].artifacts[0];
     assert_eq!(log.side, EvidenceSide::Log);
     let read = |path: &str| review_artifact(&store, id, Some(state.clone()), "r1", path);
@@ -220,7 +218,7 @@ async fn generated_check_log_opens_only_in_its_own_run() {
     assert!(read(&record.checks[0].log).is_err());
     record.checks[0].log = ".agent-os/evidence/r10/checks/1-pass.log".into();
     save(&record);
-    let mismatched = thread_review(&store, id, Some(state.clone()), false).unwrap();
+    let mismatched = thread_review(&store, id, Some(state.clone())).unwrap();
     assert!(mismatched.claims[0].artifacts.is_empty());
     assert!(read(&log.path).is_err());
 }
@@ -249,7 +247,7 @@ fn linked_review_reads_legacy_reports_only_for_ended_runs_without_current_eviden
         phase: harness_contracts::RunPhase::Begun,
         ..Default::default()
     };
-    let review = |state: &RunState| thread_review(&store, id, Some(state.clone()), false).unwrap();
+    let review = |state: &RunState| thread_review(&store, id, Some(state.clone())).unwrap();
     assert!(review(&state).summary.is_none());
     assert!(read_evidence(&project, "r1", "summary.md").is_err());
     state.phase = harness_contracts::RunPhase::Ended;

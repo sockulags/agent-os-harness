@@ -249,7 +249,7 @@ and after session load. Probes run real turns and can consume provider usage.
   Decide later and the assignments for new workers.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Open the decision inbox in the sidebar when decisions are waiting. Answer a question there
+- Open **Questions for you** in the sidebar when something waits for an answer. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
 - Choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
@@ -441,9 +441,9 @@ file or an agent's settings tool cannot override them.
 
 - **Allow** lets the matching command through in Auto.
 - **Ask** prompts once for the command in Auto.
-- **Deny** refuses the command without a prompt at every trust level.
+- **Refuse** blocks the command without a prompt at every trust level.
 
-When a command includes several recognized actions, Deny wins, then Ask.
+When a command includes several recognized actions, Refuse wins, then Ask.
 **Ask me** asks before every other command and change, and before any tool
 Harness does not recognise. **Full** skips confirmations and keeps explicit
 denials. Harness's own files, such as its settings, still ask at every level. Worker restrictions still apply.
@@ -459,7 +459,22 @@ tool. Providers can also request approval separately.
 
 ## Review a result
 
-Open Changes for the repository diff, Verification for checks and artifacts,
+Choose **Review changes** after a turn, or **Changes** in the work panel:
+
+1. Open a file. Choose the number beside a line to comment on it, or comment on the whole file or
+   the whole change. Choose **Mark read** to go on to the next unread file.
+2. **Send** gives the agent all comments as one message.
+3. When the agent is done, files it has changed say **Changed since you read it** and show only what
+   is new. **Show the whole change** shows the rest.
+4. When the pull request holds exactly the files on the screen, **Merge into** merges it. Otherwise
+   you can ask the agent to create the pull request or push what is missing.
+
+Comments and read marks stay on the device you review from until the merge. A thread with its own
+working copy is compared with where its branch left the main branch, other threads with where the
+work started. A file you have marked as read is saved in Git's object store, outside every branch.
+Git may clear it after some weeks, and then the whole change is shown again.
+
+Open Verification for checks and evidence,
 Review for reviewer reports and Decisions for recorded choices. Ask for checks
 or an independent review when useful. Historical evidence and decisions may
 appear in older threads. There is no mandatory review cycle in a new conversation.
@@ -471,7 +486,9 @@ preferences for how work is split. The first
 three apply at once and stay on this computer. On Windows you can answer an ordinary question
 from its notification. A permission or a plan opens in the thread, where you see all of it. A
 [phone](phone.md#notifications) can get notifications too. The rest of the settings file and its history
-are under **Advanced**.
+are under **Advanced**, in groups by what they are for. Your own command rules are under
+**Permissions**. Technical values, such as time limits and page sizes, show only once you have changed
+them. All of them can still be set in `~/.harness/settings.json`, or by asking an agent.
 
 ## Watch a provider's limit
 
@@ -511,8 +528,8 @@ you delete a thread. The page then shows it as a deleted thread, without its tit
 
 ## Change parallel limits while working
 
-In **Settings → General → Advanced**, set **Threads → Max parallel** (default 3) for active threads or
-**Workers → Max parallel** (default 4) for Harness workers shared across threads.
+In **Settings → General → Advanced**, set **Threads at the same time** (default 3) for active threads or
+**Workers at the same time** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
 current work finish. A project's worker limit or an occupied checkout can still
 make a message wait. Provider-internal tasks use their provider's limits.

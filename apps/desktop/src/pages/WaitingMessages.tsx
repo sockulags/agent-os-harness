@@ -25,7 +25,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const items = view.uncertain;
   const wait = view.waitsFor;
   const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
-    : wait ? "Queued · Sends when the checkout and a thread slot are free"
+    : wait ? "Waiting · Sends when the project folder and a thread place are free"
       : view.turnRunning ? "Sends when this turn ends" : "Waiting";
   async function unqueue(index: number, edit: boolean) {
     if (busy) return;
@@ -63,7 +63,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   return <>
     {items?.length && <section className="rounded-xl border p-3 text-sm">
       <details>
-        <summary>Delivery unconfirmed · Check before sending again</summary>
+        <summary>May already have been sent · Check the thread first</summary>
         {items.map((item, i) => <div key={i} className="my-2 whitespace-pre-wrap wrap-anywhere">
           {item.text}
           {item.attachments.map(file => <p key={file.path}>{file.path}</p>)}

@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 export const verificationLabel: Record<VerificationStatus, string> = {
   current: "Evidence matches",
   stale: "Evidence out of date",
-  unconfirmed: "Evidence unconfirmed",
-  pending: "Awaiting verification",
+  unconfirmed: "Evidence uncertain",
+  pending: "Not verified yet",
   blocked: "Verification blocked",
   failed: "Check failed",
   closed: "Closed without verification",
@@ -16,14 +16,14 @@ export const verificationLabel: Record<VerificationStatus, string> = {
 };
 
 const guidance: Record<VerificationStatus, string> = {
-  current: "The checkout and recorded artifacts match the accepted report. Inspect the evidence for each claim.",
-  stale: "The checkout, review scope or evidence changed. Run affected checks again before relying on this report.",
-  unconfirmed: "The accepted report could not be matched to this checkout. Check the revision and rerun affected checks.",
-  pending: "The run has no accepted report yet. Saved results are provisional.",
-  blocked: "Resolve the outstanding decision or missing evidence in the thread.",
-  failed: "Inspect the failed check and its log before continuing.",
-  closed: "The user ended this task without confirming all results.",
-  interrupted: "Check the latest changes and outstanding work before resuming.",
+  current: "Nothing has changed since the checks ran. You can see the evidence for each point below.",
+  stale: "Something has changed since the checks ran, so the report may no longer be right. Ask the agent to run the checks again.",
+  unconfirmed: "Harness cannot tell whether the report is about the files as they are now. Ask the agent to run the checks again.",
+  pending: "The work has no approved report yet. The results so far may change.",
+  blocked: "A question is unanswered or evidence is missing. Go on in the thread.",
+  failed: "Look at the failed check and its log before you go on.",
+  closed: "You closed this work before everything was checked.",
+  interrupted: "Look at the latest changes and what is left before you go on.",
 };
 
 export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapshot }) {
@@ -66,7 +66,7 @@ export function RunGoal({ run, snapshot }: { run: RunState; snapshot?: Verificat
       <div key={index} className="text-sm wrap-anywhere">
         {decision.previousCheck && <div>Previous check · {decision.previousCheck}</div>}
         <div>{decision.instruction}</div>
-        {decision.action === "close" && <div>Closed by user without verification</div>}
+        {decision.action === "close" && <div>Closed by you without verification</div>}
         {decision.action === "interrupt" && <div>Interrupted</div>}
       </div>
     ))}

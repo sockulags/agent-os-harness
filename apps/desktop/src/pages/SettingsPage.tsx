@@ -6,11 +6,12 @@ import type { ReactNode } from "react";
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
 import type { LoggedChange } from "../contracts/LoggedChange";
 import type { SettingField } from "../contracts/SettingField";
+import type { SettingValue } from "../contracts/SettingValue";
 import type { SettingsPage as SettingsData } from "../contracts/SettingsPage";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { settingWords } from "@/lib/utils";
 import { SettingRow } from "./SettingRow";
+import { GROUPS, place, type GroupId } from "./settingGroups";
 import { settingLabel, shown } from "./settingText";
 
 interface Props {
@@ -65,12 +66,37 @@ export function SettingsPage({ permissions, preferences, version, update, update
       </Page>
     ) : null;
   }
-  if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange} />;
   const change = (key: string, value: string) => onChange(key, value, "Changed in settings");
+  const rows = (settings: SettingValue[]) => (
+    <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
+      {settings.map((setting) => (
+        <SettingRow key={setting.key} setting={setting} control={fields.find((field) => field.key === setting.key)?.control} onChange={change} />
+      ))}
+    </ul>
+  );
   // Locked keys cannot be changed here, so they are left out rather than shown greyed.
   const notify = page.values.find((setting) => setting.key === NOTIFY && !setting.locked);
   const shownValues = page.values.filter((setting) => !setting.locked && setting.key !== NOTIFY && !ELSEWHERE.some((prefix) => setting.key.startsWith(prefix)));
-  const sections = [...new Set(shownValues.map((setting) => setting.key.split(".")[0] ?? ""))];
+  const inGroup = (id: GroupId) => shownValues.map((setting) => ({ setting, at: place(setting.key) }))
+    // A key nobody has sorted yet stays in sight.
+    .filter(({ setting, at }) => id === "technical" ? !at || (at.id === id && setting.inFile) : at?.id === id)
+    .sort((a, b) => (a.at?.at ?? 0) - (b.at?.at ?? 0))
+    .map(({ setting }) => setting);
+  const group = (id: GroupId, note?: string) => {
+    const settings = inGroup(id);
+    const { title } = GROUPS[id];
+    return settings.length > 0 && (
+      <section key={id} aria-label={title}>
+        <Panel className="@container gap-1">
+          <h3 className="font-heading text-base font-semibold">{title}</h3>
+          {note && <p className="max-w-prose text-xs text-muted-foreground">{note}</p>}
+          {rows(settings)}
+        </Panel>
+      </section>
+    );
+  };
+  if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange}
+    own={group("rules", "Regular expressions, one per line. The ready-made ones decide what the choices above start as, so if you remove one, Harness may stop asking.")} />;
   return (
     <Page title="General">
       <Appearance notify={notify} onChange={change} />
@@ -100,22 +126,9 @@ export function SettingsPage({ permissions, preferences, version, update, update
       {error && <ErrorText>{error}</ErrorText>}
       <details>
         <summary className="w-fit cursor-pointer rounded-lg px-1 py-1 text-sm font-medium select-none">Advanced</summary>
-        <p className="mt-1 mb-3 px-1 text-xs text-muted-foreground">Everything in the settings file, and what has changed in it.</p>
-        <div className="flex flex-col gap-4">
-          {sections.map((section) => (
-            <section key={section} aria-label={settingWords(section)}>
-              <Panel className="@container gap-1">
-                <h3 className="font-heading text-base font-semibold">{settingWords(section)}</h3>
-                <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]">
-                  {shownValues
-                    .filter((setting) => setting.key.split(".")[0] === section)
-                    .map((setting) => (
-                      <SettingRow key={setting.key} setting={setting} control={fields.find((field) => field.key === setting.key)?.control} onChange={change} />
-                    ))}
-                </ul>
-              </Panel>
-            </section>
-          ))}
+        <div className="mt-3 flex flex-col gap-4">
+          {(["threads", "work", "tools", "window"] as const).map((id) => group(id))}
+          {group("technical", "Harness chooses these by itself. These are the ones you have changed. Restore the default if you no longer need yours.")}
           {page.log.length > 0 && (
             <Panel className="@container">
               <details>

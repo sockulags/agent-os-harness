@@ -9,7 +9,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use harness_acp::schema as acp;
 use harness_acp::{Gate, GateDecision, GateFuture, GateRequest};
 use harness_contracts::{
-    Decision, GateSettings, LedgerEntry, RunBlock, RunPhase, RunState, TaskLink, ThreadEvent, Trust,
+    Approval, Decision, GateSettings, LedgerEntry, RunBlock, RunPhase, RunState, TaskLink,
+    ThreadEvent, Trust,
 };
 use regex::{Regex, RegexBuilder};
 use serde::Deserialize;
@@ -20,6 +21,7 @@ use crate::mcp::{self, ToolFuture, ToolHandler, ToolOutcome};
 
 pub const EVIDENCE: &str = ".agent-os/evidence";
 
+mod approval;
 mod blocks;
 use blocks::{blocker, obstacle};
 pub(crate) use blocks::{restore_block, review_claim};

@@ -1,3 +1,4 @@
+import { reviewPreview } from "./fixtures/sample-changes";
 import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
@@ -164,11 +165,12 @@ export const previewApi: Api = {
     if (run === "lost-postcode" && path === "treatment/forms.txt") return { kind: "text", content: "Saved postcode: 0150" };
     throw new Error("Evidence unavailable: " + path);
   },
-  threadReview: async (id, includeDiff = true) => id === CHECKOUT_THREAD ? {
-    run: "address-migration", scope: "Saved addresses at checkout", files: [], diff: "",
+  ...reviewPreview,
+  threadReview: async (id) => id === CHECKOUT_THREAD ? {
+    run: "address-migration", scope: "Saved addresses at checkout", files: [],
     summary: null, claims: [], decisions: [], reviews: [], warnings: [],
   } : new URLSearchParams(window.location.search).has("visual") ? {
-    run: "lookup", scope: "Example measurements", files: [], diff: "",
+    run: "lookup", scope: "Example measurements", files: [],
     summary: "Median lookup time fell from 86 to 32 ms in the example.",
     claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
     decisions: [], reviews: [], warnings: [],
@@ -178,17 +180,6 @@ export const previewApi: Api = {
       criteria: ["A postcode starting with zero survives submission", "Mobile checkout keeps the same layout"], retired: [] },
     scope: "Current checkout since the run began. May include other edits.",
     files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
-    diff: includeDiff ? [
-      "--- a/src/forms/serialize.ts",
-      "+++ b/src/forms/serialize.ts",
-      "@@ -18 +18 @@",
-      '-  .filter(([name]) => !name.endsWith("code"))',
-      '+  .filter(([name]) => name !== "promoCode")',
-      "--- a/src/forms/serialize.test.ts",
-      "+++ b/src/forms/serialize.test.ts",
-      "@@ -21,0 +22 @@",
-      '+expect(serialize(form).postcode).toBe("0150");',
-    ].join("\n") : "",
     summary: "The address form keeps the postcode when submitting a Norwegian address.",
     claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: [{ side: "before", path: "baseline/forms.txt" }, { side: "after", path: "treatment/forms.txt" }] },
       { claim: "Mobile checkout keeps the same layout", verdict: "INCONCLUSIVE", check: "Compare the mobile screenshots", artifacts: [{ side: "after", path: "treatment/mobile.png" }] }],

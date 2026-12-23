@@ -102,7 +102,7 @@ async fn issue_work_in_compound_commands_obeys_category_and_thread_trust() {
         Arc::new(move |event| record.lock().unwrap().push(event)),
         asker.clone(),
     );
-    let run = |cmd: &str| hub.0.clone().command(cmd.into(), None);
+    let run = |cmd: &str| hub.0.clone().command(cmd.into(), None, None);
     let claim = r#"ts=$(date -u +%FT%TZ); for p in "2523 fix/a" "2481 fix/b"; do set -- $p; gh issue edit $1 --add-label 'status:claimed' >/dev/null && gh issue comment $1 --body "Claimed, branch $2, $ts" >/dev/null && echo "claimed $1"; done"#;
     let release = r#"gh issue edit 2505 --remove-label "status:claimed" >/dev/null && echo removed; for n in 2523 2481 2529; do gh issue view $n --json state; done"#;
     hub.set_trust(Trust::Standard);
@@ -144,8 +144,68 @@ async fn issue_work_in_compound_commands_obeys_category_and_thread_trust() {
     settings.permissions.insert(GithubIssues, Deny);
     hub.set_settings(settings).unwrap();
     assert!(
-        matches!(hub.0.clone().command(String::new(),Some("gh issue edit 8".into())).await,GateDecision::Refuse {reason} if reason.contains("githubIssues"))
+        matches!(hub.0.clone().command(String::new(),Some("gh issue edit 8".into()), None).await,GateDecision::Refuse {reason} if reason.contains("githubIssues"))
     );
+}
+
+struct Asked(Mutex<Vec<CardRequest>>);
+
+impl Asker for Asked {
+    fn ask(&self, _question: String, _options: Vec<String>) -> AskFuture {
+        unreachable!("a permission always comes with its explanation")
+    }
+
+    fn ask_card(&self, card: CardRequest) -> AskFuture {
+        self.0.lock().unwrap().push(card);
+        Box::pin(async { "Refuse".into() })
+    }
+}
+
+#[tokio::test]
+async fn a_permission_card_says_what_the_command_does_why_harness_asks_and_what_the_agent_says() {
+    use harness_contracts::{ApprovalAction, ApprovalReason};
+    let dir = tempfile::tempdir().unwrap();
+    let asker = Arc::new(Asked(Mutex::default()));
+    let hub = RunHub::new(gate(dir.path()), Arc::new(|_| {}), asker.clone());
+    hub.set_settings(GateSettings {
+        confirm_patterns: vec!["^make world".into()],
+        permissions: [(ForcePush, Ask)].into(),
+        ..Default::default()
+    })
+    .unwrap();
+    let run = async |command: &str, description: &str| {
+        let request = serde_json::from_value(json!({
+            "sessionId":"a", "toolCall":{"toolCallId":"x","kind":"execute","rawInput":{"command":command,"description":description}},
+            "options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]
+        }))
+        .unwrap();
+        hub.check("fake", GateRequest::Permission(request)).await;
+        let card = asker.0.lock().unwrap().pop();
+        card.map(|card| card.approval.unwrap())
+    };
+    hub.set_trust(Trust::Standard);
+    let force = run("rm -rf dist && git push -f", " Publish the\n fix ")
+        .await
+        .unwrap();
+    assert_eq!(force.action, ApprovalAction::Command);
+    assert_eq!(force.subject, "rm -rf dist && git push -f");
+    // Deleting is allowed here, but the user still learns that the command does it.
+    assert_eq!(force.effects, [ForcePush, Delete]);
+    assert_eq!(
+        force.why,
+        ApprovalReason::Category {
+            category: ForcePush
+        }
+    );
+    assert_eq!(force.purpose.as_deref(), Some("Publish the fix"));
+    let own = run("make world", "").await.unwrap();
+    assert!(matches!(own.why, ApprovalReason::Pattern { pattern } if pattern == "^make world"));
+    assert_eq!((own.effects.len(), own.purpose), (0, None));
+    assert!(run("echo hello", "").await.is_none());
+    hub.set_trust(Trust::Ask);
+    let long = run("echo hello", &"å".repeat(400)).await.unwrap();
+    assert_eq!(long.why, ApprovalReason::AskMe);
+    assert_eq!(long.purpose.unwrap().chars().count(), 301);
 }
 
 #[test]

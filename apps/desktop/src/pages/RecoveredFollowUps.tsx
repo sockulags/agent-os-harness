@@ -52,7 +52,7 @@ export function RecoveredFollowUps() {
           <button type="button" className="underline" onClick={() => save(items.filter((_, i) => i !== index))}>Dismiss</button>
         </div>
         {messages?.map((message, n) => <label key={n} className="block text-xs">
-          Follow-up {n + 1} · {message.alternate ? "Alternate delivery" : "Normal delivery"}
+          Follow-up {n + 1} · {message.alternate ? "Sent the other way" : "Sent as usual"}
           <Textarea value={message.text} onChange={event => {
             const updated = messages.map((m, j) => j === n ? { ...m, text: event.target.value } : m);
             save(items.map((item, i) => i === index ? { ...item, messages: updated } : item));

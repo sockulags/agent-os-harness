@@ -40,6 +40,48 @@ pub struct CommandAccess {
     pub locked: bool,
 }
 
+/// What the user is asked to allow, so that the question can explain itself. Only Harness fills it
+/// in, never the agent, except for `purpose`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct Approval {
+    pub action: ApprovalAction,
+    /// The command, the change or the tool, whole.
+    pub subject: String,
+    /// What the command does as far as Harness's own rules know it.
+    pub effects: Vec<CommandCategory>,
+    pub why: ApprovalReason,
+    /// The agent's own words for what the command is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub purpose: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum ApprovalAction {
+    Command,
+    Files,
+    Tool,
+}
+
+/// The rule that made Harness ask.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ApprovalReason {
+    /// The thread's trust is Ask me.
+    AskMe,
+    /// The user's or the built-in rule for this kind of command says Ask.
+    Category { category: CommandCategory },
+    /// One of the user's own patterns matches.
+    Pattern { pattern: String },
+    /// The change may loosen what agents are allowed to do.
+    OwnFile,
+}
+
 /// The `gate` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]

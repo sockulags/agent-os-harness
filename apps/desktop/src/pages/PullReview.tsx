@@ -181,14 +181,14 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
         )}
         {(pull.verification ? !pull.verification.current : files.length > 0) && (
           <p className="text-xs text-amber-700 dark:text-amber-300">
-            Local evidence is not current for this revision.
+            The evidence here is from an earlier version.
           </p>
         )}
         {staleDraft && (
           <div role="status">
             Notes from {original.slice(0, 8)} → {original.slice(41)}.
             <Button size="sm" variant="outline" onClick={() => write(draft)}>
-              Carry notes forward
+              Keep the notes
             </Button>
           </div>
         )}

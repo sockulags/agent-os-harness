@@ -41,7 +41,7 @@ async fn unreadable_isolated_checkout_stops_before_provider_access() {
     assert!(
         error
             .to_string()
-            .contains("Cannot verify the isolated checkout"),
+            .contains("cannot confirm that this is the thread's own working copy"),
         "{error}"
     );
     assert!(!session.agent_running());

@@ -400,3 +400,16 @@ mod tests {
         assert!(guidance(&project, 100).is_empty());
     }
 }
+
+/// The new-thread folder picker: the folders in `path`, or the places to start from.
+#[tauri::command(async)]
+pub fn list_folders(path: Option<String>) -> Result<harness_contracts::FolderListing, String> {
+    let home = std::env::home_dir();
+    harness_core::folders::list(path.as_deref().map(std::path::Path::new), home.as_deref())
+}
+
+/// Why a thread's folder cannot be used now, for the line under its composer.
+#[tauri::command(async)]
+pub fn folder_trouble(path: String) -> Option<String> {
+    harness_core::folders::trouble(std::path::Path::new(&path))
+}

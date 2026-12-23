@@ -151,7 +151,7 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
         )}
         {git}
         {hasDecisions && (
-          <button type="button" onClick={() => onTool("inbox")} aria-label="Open decision inbox" title="Open decision inbox"
+          <button type="button" onClick={() => onTool("inbox")} aria-label="Open questions for you" title="Open questions for you"
             className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
             <IconInbox className="size-4" />
           </button>

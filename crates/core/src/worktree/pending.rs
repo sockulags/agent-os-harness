@@ -80,7 +80,10 @@ impl PendingBuilder {
         let head =
             command::checkout_git(path, &["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])?;
         if !head.lines().eq([self.commit.as_str(), "HEAD"]) {
-            return Err("Builder checkout no longer matches the queued commit.".into());
+            return Err(
+                "The working copy no longer matches the commit the worker should start from."
+                    .into(),
+            );
         }
         if let Some(edits) = self.edits {
             edits.apply(path)?;

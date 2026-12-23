@@ -5,6 +5,18 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Review a thread's changes without leaving the app. Read them file by file, comment on a line, a
+  file or the whole change, and send all comments to the agent as one round. The next round shows
+  only what is new since you read it. When it is right, merge the pull request from the same place.
+- When an agent needs your approval, the question shows the whole command, says in plain words what
+  it does and whether it can be undone, and tells you which rule made Harness ask. It looks the same
+  on the phone.
+- **Settings → General → Advanced** is grouped by what the settings are for, with clearer names.
+  Technical values show only if you have changed them, and all of them still work in
+  `settings.json`. Your own command rules are now under **Permissions**.
+- The app uses one word for each thing. A thread's own copy of a project is always a working copy,
+  and **Deny** is now **Refuse** everywhere.
+
 ## 0.15.0 · 2026-12-23
 
 - Pages stay still while they load. Notices, limits, images and figures have their place from the

@@ -33,12 +33,12 @@ describe("thread view", () => {
     });
     render(<App api={calls} initial={thread} />);
     fireEvent.click(await screen.findByRole("button", { name: second.title }));
-    expect(await screen.findByText("Separate worktree")).toBeTruthy();
+    expect(await screen.findByText("Own working copy")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(second.id);
     fireEvent.click(screen.getByRole("button", { name: SAMPLE_META.title }));
     await screen.findByRole("heading", { name: SAMPLE_META.title });
-    expect(screen.queryByText("Separate worktree")).toBeNull();
+    expect(screen.queryByText("Own working copy")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenLastCalledWith(SAMPLE_META.id);
   });

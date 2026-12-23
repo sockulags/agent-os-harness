@@ -59,19 +59,32 @@ describe("settings page", () => {
     expect(panel.queryByText("Offline")).toBeNull();
   });
 
-  it("groups the settings by section, marks defaults, and leaves out locked keys and the pickers (spec 67)", async () => {
+  it("groups the settings by what they are for, and leaves out locked keys and the pickers (spec 67)", async () => {
     render(<App api={api()} initial={settings} />);
 
-    const workers = await screen.findByRole("region", { name: "Workers" });
-    const row = (key: string) => screen.getByRole("listitem", { name: key });
-    expect(within(workers).getByText("Max parallel")).toBeTruthy();
-    expect((within(row("workers.maxParallel")).getByRole("spinbutton", { name: "Max parallel" }) as HTMLInputElement).value).toBe("3");
-    expect(row("workers.maxParallel").textContent).toContain("without restarting");
-    expect(within(row("workers.waitSeconds")).getByTitle("Default")).toBeTruthy();
-    // Locked keys cannot be changed, so they are not listed.
-    expect(screen.queryByRole("listitem", { name: "mcp.port" })).toBeNull();
-    expect(screen.queryByRole("listitem", { name: "agentOs.path" })).toBeNull();
+    const work = within(await screen.findByRole("region", { name: "How the work is done" }));
+    const slots = within(work.getByRole("listitem", { name: "workers.maxParallel" }));
+    expect((slots.getByRole("spinbutton", { name: "Workers at the same time" }) as HTMLInputElement).value).toBe("3");
+    expect(work.getByRole("listitem", { name: "workers.maxParallel" }).textContent).toContain("without restarting");
+    expect(work.getByRole("listitem", { name: "roles.builder.provider" })).toBeTruthy();
+    // Locked keys cannot be changed, so they are not listed. The patterns are under Permissions.
+    for (const name of ["mcp.port", "agentOs.path", "gate.confirmPatterns"]) expect(screen.queryByRole("listitem", { name })).toBeNull();
     expect(screen.queryByText(SAMPLE_SETTINGS.globalFile)).toBeNull();
+  });
+
+  it("shows a technical value only once the user has changed it, and never hides an unknown key", async () => {
+    render(<App api={api()} initial={settings} />);
+    await screen.findByRole("region", { name: "How the work is done" });
+    expect(screen.queryByRole("region", { name: "Technical values" })).toBeNull();
+    cleanup();
+
+    const values = [...SAMPLE_SETTINGS.values.map((value) => value.key === "workers.waitSeconds" ? { ...value, inFile: true } : value),
+      { key: "threads.brandNew", value: "1", inFile: false, locked: false }];
+    render(<App api={api({ settingsPage: async () => ({ ...SAMPLE_SETTINGS, values }) })} initial={settings} />);
+    const technical = within(await screen.findByRole("region", { name: "Technical values" }));
+    expect(technical.getAllByRole("listitem").map((row) => row.getAttribute("aria-label"))).toEqual(["threads.brandNew", "workers.waitSeconds"]);
+    expect(technical.getByRole("button", { name: "Restore default for Wait for workers (seconds)" })).toBeTruthy();
+    expect(technical.queryByRole("listitem", { name: "workers.keepWorktrees" })).toBeNull();
   });
 
   it("keeps the history folded away, newest first, with Undo only where it still applies", async () => {
@@ -117,19 +130,19 @@ describe("settings page", () => {
   it("switches at once and restores a default", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
-    const toggle = await control("switch", "Keep worktrees");
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    const toggle = await control("switch", "Approve the plan first");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
-    expect(calls.changeSetting).toHaveBeenCalledWith("workers.keepWorktrees", "true", "Changed in settings");
-    fireEvent.click(await control("button", "Restore default for Max parallel"));
+    expect(calls.changeSetting).toHaveBeenCalledWith("gate.planFirst", "false", "Changed in settings");
+    fireEvent.click(await control("button", "Restore default for Workers at the same time"));
     expect(calls.changeSetting).toHaveBeenLastCalledWith("workers.maxParallel", "null", "Changed in settings");
-    expect(screen.queryByRole("button", { name: "Restore default for Keep worktrees", hidden: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Restore default for Approve the plan first", hidden: true })).toBeNull();
   });
 
   it("holds a number to its limits and saves it on Enter", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
-    const percent = await control("spinbutton", "Fresh at percent") as HTMLInputElement;
+    const percent = await control("spinbutton", "Start fresh when memory is this full (%)") as HTMLInputElement;
     expect([percent.min, percent.max]).toEqual(["0", "100"]);
     fireEvent.change(percent, { target: { value: "120" } });
     fireEvent.submit(percent);
@@ -138,7 +151,7 @@ describe("settings page", () => {
     fireEvent.change(percent, { target: { value: "90" } });
     fireEvent.submit(percent);
     expect(calls.changeSetting).toHaveBeenCalledWith("threads.freshAtPercent", "90", "Changed in settings");
-    const slots = await control("spinbutton", "Max parallel");
+    const slots = await control("spinbutton", "Workers at the same time");
     fireEvent.change(slots, { target: { value: "0" } });
     fireEvent.submit(slots);
     expect(row("workers.maxParallel").getByRole("alert", { hidden: true }).textContent).toBe("Enter a whole number, 1 or more.");
@@ -147,7 +160,7 @@ describe("settings page", () => {
   it("shows why the core refused a change and keeps what was typed until Escape", async () => {
     const calls = api({ changeSetting: vi.fn(async () => { throw new Error("`workers.maxParallel` is locked"); }) });
     render(<App api={calls} initial={settings} />);
-    const slots = await control("spinbutton", "Max parallel") as HTMLInputElement;
+    const slots = await control("spinbutton", "Workers at the same time") as HTMLInputElement;
     fireEvent.change(slots, { target: { value: "7" } });
     fireEvent.submit(slots);
     expect((await row("workers.maxParallel").findByRole("alert", { hidden: true })).textContent).toContain("is locked");
@@ -180,9 +193,9 @@ describe("settings page", () => {
 
   it("edits a list line by line", async () => {
     const calls = api();
-    render(<App api={calls} initial={settings} />);
-    fireEvent.click(await control("button", "Edit Confirm patterns"));
-    const lines = await control("textbox", "Confirm patterns") as HTMLTextAreaElement;
+    render(<App api={calls} initial={{ kind: "permissions" }} />);
+    fireEvent.click(await control("button", "Edit Ask me before"));
+    const lines = await control("textbox", "Ask me before") as HTMLTextAreaElement;
     expect(lines.value).toBe("npm\\s+publish\\b\nterraform\\s+apply\\b");
     fireEvent.change(lines, { target: { value: "npm\\s+publish\\b\n\nmake deploy" } });
     fireEvent.submit(lines);

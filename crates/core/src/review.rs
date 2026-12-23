@@ -17,8 +17,10 @@ use serde_json::Value;
 use crate::ledger::ThreadStore;
 use crate::run_gate::evidence_dir;
 
+mod changes;
 mod evidence;
 mod verification;
+pub use changes::{file_patch, keep_seen, thread_changes};
 use evidence::{evidence, review_dir};
 
 // A ceiling on each untrusted file or process response, including when it grows while read.
@@ -162,7 +164,11 @@ pub fn review_artifact(
         return Err("This run has changed. Refresh the review.".into());
     }
     let meta = store.meta(id).map_err(|e| e.to_string())?;
-    let project = Path::new(meta.project.as_deref().ok_or("No project checkout.")?);
+    let project = Path::new(
+        meta.project
+            .as_deref()
+            .ok_or("This thread has no project.")?,
+    );
     let mut review = ThreadReview::default();
     let folder = review_dir(project, run, &state);
     evidence(project, folder, run, &mut review);
@@ -237,16 +243,19 @@ fn record(entries: &[LedgerEntry], review: &mut ThreadReview) {
 }
 
 fn git(project: &Path, args: &[&str]) -> Result<(String, bool), String> {
+    git_scoped(project, args, &OWN)
+}
+
+/// Everything but the files Harness and its checks leave behind.
+const OWN: [&str; 3] = [".", ":(exclude).agent-os/evidence", ":(exclude).harness"];
+
+fn git_scoped(project: &Path, args: &[&str], scope: &[&str]) -> Result<(String, bool), String> {
     let mut child = harness_acp::no_window(&mut Command::new("git"))
         .current_dir(project)
         .args(["--no-optional-locks", "-c", "core.quotePath=false"])
         .args(args)
-        .args([
-            "--",
-            ".",
-            ":(exclude).agent-os/evidence",
-            ":(exclude).harness",
-        ])
+        .arg("--")
+        .args(scope)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
@@ -266,25 +275,20 @@ fn git(project: &Path, args: &[&str]) -> Result<(String, bool), String> {
     let status = child.wait().map_err(|e| e.to_string())?;
     read.map_err(|e| e.to_string())?;
     if !truncated && !status.success() {
-        return Err("Git could not read this checkout or the run's base commit.".into());
+        return Err("Git could not read the project, or the commit the work started from.".into());
     }
     data.truncate(MAX_BYTES);
     Ok((String::from_utf8_lossy(&data).into_owned(), truncated))
 }
 
-fn changes(
-    project: &Path,
-    state: &RunState,
-    include_diff: bool,
-    review: &mut ThreadReview,
-) -> Result<(), String> {
+fn changes(project: &Path, state: &RunState, review: &mut ThreadReview) -> Result<(), String> {
     let base = state
         .base_commit
         .as_deref()
         .filter(|s| matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit()))
         .unwrap_or("HEAD");
     review.scope = format!(
-        "Current checkout against {}. May include other edits.",
+        "The files now, compared with {}. May include other edits.",
         &base[..base.len().min(8)]
     );
     let diff = [
@@ -303,15 +307,6 @@ fn changes(
     review
         .files
         .extend(paths.split_terminator('\0').map(str::to_owned));
-    if include_diff && !review.files.is_empty() {
-        let (patch, truncated) = git(project, &diff)?;
-        review.diff = patch;
-        if truncated {
-            review
-                .warnings
-                .push("Only the beginning of this large diff is shown.".into());
-        }
-    }
     let (untracked, truncated) = git(
         project,
         &["ls-files", "--others", "--exclude-standard", "-z"],
@@ -328,9 +323,6 @@ fn append_untracked(
         return Err("The untracked file list is too large. The scan is incomplete.".into());
     }
     if !untracked.is_empty() {
-        review
-            .warnings
-            .push("Untracked files are listed by name only.".into());
         review
             .files
             .extend(untracked.split_terminator('\0').map(str::to_owned));
@@ -366,7 +358,7 @@ pub fn conflicts(
         let mut files = BTreeMap::<String, Vec<ConflictThread>>::new();
         for (root, state, thread) in projects {
             let mut review = ThreadReview::default();
-            changes(&root, &state, false, &mut review)?;
+            changes(&root, &state, &mut review)?;
             for path in review.files.into_iter().collect::<BTreeSet<_>>() {
                 files.entry(path).or_default().push(thread.clone());
             }
@@ -394,7 +386,6 @@ pub fn thread_review(
     store: &ThreadStore,
     id: &str,
     live: Option<RunState>,
-    include_diff: bool,
 ) -> Result<ThreadReview, String> {
     let meta = store.meta(id).map_err(|e| e.to_string())?;
     let state = match live {
@@ -407,7 +398,7 @@ pub fn thread_review(
     let entries = store.entries(id).map_err(|e| e.to_string())?;
     let mut review = ThreadReview {
         run: state.run.clone(),
-        scope: "No project checkout.".into(),
+        scope: "This thread has no project.".into(),
         ..ThreadReview::default()
     };
     let start = entries
@@ -426,7 +417,11 @@ pub fn thread_review(
             evidence(project, folder, run, &mut review);
             verification::describe(project, &state, &mut review);
         }
-        if let Err(error) = changes(project, &state, include_diff, &mut review) {
+        let start = RunState {
+            base_commit: changes::base(project, &state, None).ok(),
+            ..RunState::default()
+        };
+        if let Err(error) = changes(project, &start, &mut review) {
             review.warnings.push(error);
         }
     }
