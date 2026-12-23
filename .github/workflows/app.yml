@@ -64,23 +64,24 @@ jobs:
           $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
           New-Item -Path $key -Force | Out-Null
           Set-ItemProperty -Path $key -Name "harness-desktop.exe" -Value "--remote-debugging-port=0"
-      - name: Diagnose
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: .agent-os/verify/diag.ps1
       - name: A day's work
+        timeout-minutes: 5
         run: node .agent-os/verify/daily-work.mjs target/evidence
       - name: Interruptions
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
         run: node .agent-os/verify/interruptions.mjs target/evidence
       - name: Starting, restarting and settings
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
         run: node .agent-os/verify/native.mjs target/evidence
       - name: A day on the phone
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
         run: node .agent-os/verify/phone-work.mjs target/evidence
       - name: Pairing a phone
         if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Windows' }}
+        timeout-minutes: 5
         run: node .agent-os/verify/phone.mjs target/evidence
       - name: Keep the pictures
         if: always()

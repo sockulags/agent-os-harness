@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { openSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, watch, writeFile } from "node:fs/promises";
+import { existsSync, openSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { delimiter, join, resolve } from "node:path";
@@ -67,12 +67,24 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   };
 }
 
-async function endpoint(folder, signal) {
-  for await (const event of watch(folder, { signal })) {
-    if (!event.filename?.endsWith("DevToolsActivePort")) continue;
-    const [port, path] = (await readFile(join(folder, event.filename), "utf8")).trim().split(/\r?\n/);
-    if (/^\d+$/.test(port) && path?.startsWith("/devtools/browser/")) return `ws://127.0.0.1:${port}${path}`;
+const soon = () => new Promise(done => setTimeout(done, 50));
+
+/** Tries until there is an answer. What it was waiting for is in the error. */
+async function until(what, attempt, seconds = 30) {
+  const end = Date.now() + seconds * 1000;
+  for (;;) {
+    const answer = await attempt();
+    if (answer) return answer;
+    if (Date.now() > end) throw Error(`Waited ${seconds} seconds for ${what}`);
+    await soon();
   }
+}
+
+/** Where the window answers. The file is there before its contents are. */
+async function endpoint(folder) {
+  const text = await readFile(join(folder, "DevToolsActivePort"), "utf8").catch(() => "");
+  const [port, path] = text.trim().split(/\r?\n/);
+  return /^\d+$/.test(port) && path?.startsWith("/devtools/browser/") && `ws://127.0.0.1:${port}${path}`;
 }
 
 /** Starts the app. What the page has saved is there again the next time. `page` is its window, `kill` ends it the way a crash does. */
@@ -93,23 +105,28 @@ async function inWindow(start, folder) {
   const webview = join(folder, "EBWebView");
   await mkdir(webview, { recursive: true });
   await rm(join(webview, "DevToolsActivePort"), { force: true });
-  const address = endpoint(webview, AbortSignal.timeout(30000));
   const { child, exited, early } = start({
     WEBVIEW2_USER_DATA_FOLDER: folder, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0",
   });
-  const browser = await chromium.connectOverCDP(await Promise.race([address, early]), { timeout: 15000 });
   early.catch(() => {});
-  const [context] = browser.contexts();
-  const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15000 });
-  await page.waitForURL(/^https?:\/\/tauri\.localhost\//);
-  assert.ok(await page.evaluate(() => "__TAURI_INTERNALS__" in window));
-  return { page, child, problems: [], async kill() {
-    // WebView2 saves on its own way out, also when the app is ended from outside.
-    const gone = new Promise(done => browser.once("disconnected", done));
+  const kill = async () => {
     child.kill();
     await exited;
-    await gone;
-  } };
+    // WebView2 saves on its own way out, also when the app is ended from outside. It holds this file until then.
+    await until("WebView2 to close", () => !existsSync(join(webview, "lockfile")));
+  };
+  try {
+    const address = await Promise.race([until("the window", () => endpoint(webview)), early]);
+    const browser = await chromium.connectOverCDP(address, { timeout: 15000 });
+    const [context] = browser.contexts();
+    const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15000 });
+    await page.waitForURL(/^https?:\/\/tauri\.localhost\//);
+    assert.ok(await page.evaluate(() => "__TAURI_INTERNALS__" in window));
+    return { page, child, problems: [], kill };
+  } catch (error) {
+    await kill();
+    throw error;
+  }
 }
 
 let screen;
@@ -129,8 +146,7 @@ async function display() {
 async function inBrowser(start, address, folder) {
   const { child, exited, early } = start({ DISPLAY: await display(), DBUS_SESSION_BUS_ADDRESS: "disabled:" });
   early.catch(() => {});
-  const up = async () => { while (!await fetch(address).then(() => true, () => false)) await new Promise(done => setTimeout(done, 50)); };
-  await Promise.race([up(), early]);
+  await Promise.race([until("the page", () => fetch(address).then(() => true, () => false)), early]);
   const context = await chromium.launchPersistentContext(folder, { viewport: { width: 1100, height: 760 } });
   await context.addCookies([{ name: "harness_device", value: "key", url: address, httpOnly: true, sameSite: "Strict" }]);
   await context.addInitScript(() => localStorage.setItem("harness.remote.proof", "proof"));

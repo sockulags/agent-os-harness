@@ -42,8 +42,9 @@ async function look(name) {
 }
 
 try {
-  await start("Fix the price");
+  // The long job keeps the project's folder, so the others get copies of their own.
   await start("say Long job\nwait");
+  await start("Fix the price");
   await start("say Need you\nrun git push origin main", "ask");
   await phone.goto(work.address);
 
