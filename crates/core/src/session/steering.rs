@@ -7,7 +7,7 @@ pub(super) struct SteerRequest {
     pub(super) reply: oneshot::Sender<bool>,
 }
 
-/// Spec 73: sends Lucas's messages into the running turn, from outside the session's lock.
+/// Spec 73: sends the user's messages into the running turn, from outside the session's lock.
 #[derive(Clone)]
 pub struct Steerer {
     pub(super) sender: Arc<Mutex<mpsc::UnboundedSender<SteerRequest>>>,
@@ -62,7 +62,7 @@ impl ThreadSession {
         }
     }
 
-    /// Spec 73: one of Lucas's messages into the running turn. It shows in the thread only
+    /// Spec 73: one of the user's messages into the running turn. It shows in the thread only
     /// once the agent took it.
     pub(super) async fn steer_in(
         &mut self,
@@ -79,7 +79,7 @@ impl ThreadSession {
             let _ = request.reply.send(false);
             return Ok(());
         }
-        // The words so far belong before Lucas's message.
+        // The words so far belong before the user's message.
         self.flush()?;
         let text = request.messages.join("\n\n");
         let blocks = prompt_blocks(&text, &request.attachments, self.images);

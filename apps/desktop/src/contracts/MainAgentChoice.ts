@@ -27,7 +27,7 @@ models: Array<ModelOption>, defaultModel: string | null,
 thoughtLevels: Array<ModelOption>, defaultThoughtLevel: string | null, 
 /**
  * Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
- * Lucas keeps in the pickers.
+ * the user keeps in the pickers.
  */
 allModels: Array<ModelOption>, 
 /**

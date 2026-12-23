@@ -61,7 +61,7 @@ impl Workers {
         }
     }
 
-    /// Spec 71: Lucas runs a worker's task again, on `model` or the role's. A worker still
+    /// Spec 71: the user runs a worker's task again, on `model` or the role's. A worker still
     /// running stops; its report names the new one, so the main agent follows it.
     pub fn restart(&self, id: &str, model: Option<String>) -> Result<WorkerStatus, String> {
         let (task, previous) = self

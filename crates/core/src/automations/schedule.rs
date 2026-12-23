@@ -1,49 +1,50 @@
 //! Times are compared as the local clock shows them. A run set in the hour that daylight saving
 //! skips starts when the clock has passed it, and the repeated hour starts nothing twice.
 
-use chrono::{Datelike, Days, NaiveDate, NaiveDateTime, NaiveTime};
 use harness_contracts::{ScheduleDraft, ScheduleRun, ScheduledThread};
+use jiff::civil::{Date, DateTime, Time};
+use jiff::{ToSpan, ZonedDateTime};
 
 const DATE: &str = "%Y-%m-%d";
 
-pub fn local_now() -> NaiveDateTime {
-    chrono::Local::now().naive_local()
+pub fn local_now() -> DateTime {
+    ZonedDateTime::now().datetime()
 }
 
-fn time(schedule: &ScheduledThread) -> Option<NaiveTime> {
-    NaiveTime::parse_from_str(&schedule.time, "%H:%M").ok()
+fn time(schedule: &ScheduledThread) -> Option<Time> {
+    Time::strptime("%H:%M", &schedule.time).ok()
 }
 
-fn handled(schedule: &ScheduledThread) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(&schedule.handled, DATE).ok()
+fn handled(schedule: &ScheduledThread) -> Option<Date> {
+    Date::strptime(DATE, &schedule.handled).ok()
 }
 
-fn runs_on(schedule: &ScheduledThread, day: NaiveDate) -> bool {
+fn runs_on(schedule: &ScheduledThread, day: Date) -> bool {
     schedule
         .days
-        .contains(&(day.weekday().number_from_monday() as u8))
+        .contains(&(day.weekday().to_monday_one_offset() as u8))
 }
 
 /// A new, changed or re-enabled schedule waits for its next time, never one already passed.
-fn start_from(schedule: &mut ScheduledThread, now: NaiveDateTime) {
+fn start_from(schedule: &mut ScheduledThread, now: DateTime) {
     let passed = time(schedule).is_some_and(|time| now.time() >= time);
     let day = if passed {
         now.date()
     } else {
-        now.date() - Days::new(1)
+        now.date().saturating_sub(1.day())
     };
     skip_until(schedule, day);
 }
 
 /// Every run up to and including `day` counts as dealt with.
-pub fn skip_until(schedule: &mut ScheduledThread, day: NaiveDate) {
-    schedule.handled = day.format(DATE).to_string();
+pub fn skip_until(schedule: &mut ScheduledThread, day: Date) {
+    schedule.handled = day.strftime(DATE).to_string();
 }
 
 pub fn new_schedule(
     id: String,
     draft: ScheduleDraft,
-    now: NaiveDateTime,
+    now: DateTime,
 ) -> Result<ScheduledThread, String> {
     let mut schedule = ScheduledThread {
         id,
@@ -66,10 +67,10 @@ pub fn new_schedule(
 pub fn update(
     schedule: &mut ScheduledThread,
     draft: ScheduleDraft,
-    now: NaiveDateTime,
+    now: DateTime,
 ) -> Result<(), String> {
-    let time = NaiveTime::parse_from_str(draft.time.trim(), "%H:%M")
-        .map_err(|_| "Choose a time.".to_owned())?;
+    let time =
+        Time::strptime("%H:%M", draft.time.trim()).map_err(|_| "Choose a time.".to_owned())?;
     let mut days = draft.days;
     days.sort_unstable();
     days.dedup();
@@ -87,13 +88,13 @@ pub fn update(
     schedule.project = draft.project.filter(|path| !path.trim().is_empty());
     schedule.message = message.to_owned();
     schedule.choice = draft.choice;
-    schedule.time = time.format("%H:%M").to_string();
+    schedule.time = time.strftime("%H:%M").to_string();
     schedule.days = days;
     start_from(schedule, now);
     Ok(())
 }
 
-pub fn enable(schedule: &mut ScheduledThread, enabled: bool, now: NaiveDateTime) {
+pub fn enable(schedule: &mut ScheduledThread, enabled: bool, now: DateTime) {
     if enabled && !schedule.enabled {
         start_from(schedule, now);
     }
@@ -101,14 +102,14 @@ pub fn enable(schedule: &mut ScheduledThread, enabled: bool, now: NaiveDateTime)
 }
 
 /// Whether today's run should start. One missed earlier today still counts.
-pub fn due(schedule: &ScheduledThread, now: NaiveDateTime) -> bool {
+pub fn due(schedule: &ScheduledThread, now: DateTime) -> bool {
     schedule.enabled
         && runs_on(schedule, now.date())
         && time(schedule).is_some_and(|time| now.time() >= time)
         && handled(schedule).is_some_and(|day| day < now.date())
 }
 
-pub fn due_now(schedules: &[ScheduledThread], now: NaiveDateTime) -> Vec<ScheduledThread> {
+pub fn due_now(schedules: &[ScheduledThread], now: DateTime) -> Vec<ScheduledThread> {
     schedules
         .iter()
         .filter(|schedule| due(schedule, now))
@@ -118,13 +119,13 @@ pub fn due_now(schedules: &[ScheduledThread], now: NaiveDateTime) -> Vec<Schedul
 
 /// Gives up runs from earlier days, so a week away starts one thread and not seven. True when
 /// there was one, which the schedule then shows.
-pub fn missed(schedule: &mut ScheduledThread, now: NaiveDateTime, at: &str) -> bool {
+pub fn missed(schedule: &mut ScheduledThread, now: DateTime, at: &str) -> bool {
     let Some(handled) = handled(schedule).filter(|_| schedule.enabled) else {
         return false;
     };
-    let yesterday = now.date() - Days::new(1);
-    let Some(day) = (0..7)
-        .map(|back| yesterday - Days::new(back))
+    let yesterday = now.date().saturating_sub(1.day());
+    let Some(day) = (0_i64..7)
+        .map(|back| yesterday.saturating_sub(back.days()))
         .take_while(|day| *day > handled)
         .find(|day| runs_on(schedule, *day))
     else {
@@ -136,29 +137,29 @@ pub fn missed(schedule: &mut ScheduledThread, now: NaiveDateTime, at: &str) -> b
         thread: None,
         problem: Some(format!(
             "The run on {} did not start. Harness was closed, or had no room for it that day.",
-            day.format(DATE)
+            day.strftime(DATE)
         )),
     });
     true
 }
 
 /// The next run as local `YYYY-MM-DDTHH:MM`. A run that is due shows its own time.
-pub fn next_at(schedule: &ScheduledThread, now: NaiveDateTime) -> Option<String> {
+pub fn next_at(schedule: &ScheduledThread, now: DateTime) -> Option<String> {
     let handled = handled(schedule).filter(|_| schedule.enabled)?;
     let day = now
         .date()
-        .iter_days()
+        .series(1.day())
         .take(8)
         .find(|day| *day > handled && runs_on(schedule, *day))?;
-    Some(format!("{}T{}", day.format(DATE), schedule.time))
+    Some(format!("{}T{}", day.strftime(DATE), schedule.time))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn at(text: &str) -> NaiveDateTime {
-        NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap()
+    fn at(text: &str) -> DateTime {
+        DateTime::strptime("%Y-%m-%d %H:%M", text).unwrap()
     }
 
     fn draft(time: &str, days: &[u8]) -> ScheduleDraft {

@@ -4,7 +4,7 @@ import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import type { WorkerRow } from "../contracts/WorkerRow";
 
-/** A dot's meaning: grey not started, teal pulsing working, green done, amber waits for Lucas, red stuck. */
+/** A dot's meaning: grey not started, teal pulsing working, green done, amber waits for the user, red stuck. */
 export type Dot = "waiting" | "working" | "done" | "needsYou" | "stuck" | "stopped" | "queued" | "blocked" | "previous";
 
 export function hasOpenQuestion(items: ThreadItem[]): boolean {

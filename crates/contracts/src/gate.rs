@@ -60,11 +60,11 @@ pub struct GateSettings {
     #[serde(default = "default_worker_refuse_patterns")]
     pub worker_refuse_patterns: Vec<String>,
     /// How long `ask_user` holds the agent's tool call before it tells the agent to end its
-    /// turn; Lucas's later answer then arrives as his next message. Agents drop a tool call
+    /// turn; the user's later answer then arrives as their next message. Agents drop a tool call
     /// they wait on for long (Claude Code's HTTP MCP calls give up after about a minute).
     #[serde(default = "default_question_wait_seconds")]
     pub question_wait_seconds: u64,
-    /// Workers may ask Lucas through `ask_user`; the card names the worker. Off, a worker
+    /// Workers may ask the user through `ask_user`; the card names the worker. Off, a worker
     /// makes the choice it can undo and reports instead, as the beta's `worker.md` says.
     #[serde(default = "yes")]
     pub worker_questions: bool,
@@ -74,12 +74,12 @@ pub struct GateSettings {
     #[serde(default = "yes")]
     pub orchestrate_only: bool,
     /// Spec 71: the main agent proposes its plan with `propose_plan`, and no worker but a
-    /// reader starts until Lucas approved it. Spec 72: one of the run rules, which hold at
+    /// reader starts until the user approved it. Spec 72: one of the run rules, which hold at
     /// trust Ask me only.
     #[serde(default = "yes")]
     pub plan_first: bool,
     /// Independent reviews in a row that send required fixes back to the main agent without
-    /// Lucas writing. Past this the thread stops as blocked and waits for him, so two agents
+    /// the user writing. Past this the thread stops as blocked and waits for them, so two agents
     /// that keep disagreeing cannot spend quota all night.
     #[serde(default = "default_review_rounds")]
     pub review_rounds: u32,

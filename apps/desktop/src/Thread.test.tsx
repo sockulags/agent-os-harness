@@ -102,11 +102,11 @@ describe("thread view", () => {
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
     expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("uses the command rules in Settings → Permissions");
-    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\e-forms · 18.2k in \/ 940 out · /);
+    expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\my-store · 18.2k in \/ 940 out · /);
     // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });
     expect(within(section).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
-    expect(within(section).getByText("e-forms")).toBeTruthy();
+    expect(within(section).getByText("my-store")).toBeTruthy();
   });
 
   it("shows an agent reply as Markdown with a code block named by its file", async () => {

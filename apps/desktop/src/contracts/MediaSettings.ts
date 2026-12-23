@@ -19,7 +19,7 @@ thumbnails: number,
  */
 folderLimit: number, 
 /**
- * The largest file Lucas can attach to a message.
+ * The largest file the user can attach to a message.
  */
 attachmentMaxMb: number, 
 /**

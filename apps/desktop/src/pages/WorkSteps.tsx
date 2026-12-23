@@ -70,11 +70,11 @@ function summary(worker: WorkerRow): string | null {
   return "No report.";
 }
 
-/** Spec 71: what Lucas can do with one worker besides stopping it. */
+/** Spec 71: what the user can do with one worker besides stopping it. */
 export interface Steering {
   onMessage?(worker: string, text: string): void;
   onRestart?(worker: string, model: string | null): void;
-  /** The providers and the models Lucas keeps for each, for Run again. */
+  /** The providers and the models the user keeps for each, for Run again. */
   models?: MainAgentChoice[];
   /** A worker whose question the user wants to see: its row opens. A new object asks again. */
   asked?: { worker: string } | null;
@@ -125,7 +125,7 @@ function RunAgain({ worker, onRestart }: { worker: WorkerRow; onRestart(worker: 
   );
 }
 
-/** Spec 71: a line to the worker; its turn stops and goes on with Lucas's words. */
+/** Spec 71: a line to the worker; its turn stops and goes on with the user's words. */
 function WorkerMessage({ worker, onMessage, onDone }: { worker: WorkerRow; onMessage(worker: string, text: string): void; onDone(): void }) {
   const [text, setText] = useState("");
   return (

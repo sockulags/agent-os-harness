@@ -10,8 +10,8 @@ provider output and private paths outside the repository.
 | Unit | Status | Required observation |
 | --- | --- | --- |
 | U6 | Unverified | Record a Windows probe with live Claude Code, Codex and Agy. The historical signed 0.1 to 0.2 update needs its own observation. |
-| U12 | Unverified | Repeat the same e-forms investigation on the same base with Claude and Codex each leading. Record the stage, playbook read, relevant gate decisions and end of both runs. |
-| U19 | Unverified | Take one real e-forms feature to an authorized pull request. Record provider roles, the integrated change, independent findings, corrections and evidence for the final revision. |
+| U12 | Unverified | Repeat the same investigation in a real project on the same base with Claude and Codex each leading. Record the stage, playbook read, relevant gate decisions and end of both runs. |
+| U19 | Unverified | Take one real feature to an authorized pull request. Record provider roles, the integrated change, independent findings, corrections and evidence for the final revision. |
 | U27 | Unverified | Record a week of the owner's ordinary use, including any settings file opened by hand, why it was needed and which problems recur. |
 
 ### Local checks completed
@@ -20,7 +20,7 @@ Linux x86-64, Debian 13, Rust 1.100.1, WebKitGTK 2.54.3, Node 24.22.3 and
 Chromium 156. The desktop ran in an isolated virtual display with its built
 frontend. The agent was the project's scripted ACP process. Temporary playbooks
 and temporary Git projects exercised the local contracts. No live accounts,
-e-forms data, released installer or real beta deployment were used.
+real project data, released installer or real beta deployment were used.
 
 * Passed. A Swedish question without a project produced an answer, five ledger
   entries and the same answer after the process restarted. Three further
@@ -63,7 +63,7 @@ e-forms data, released installer or real beta deployment were used.
    Check Git and the probe files. During a response send a unique instruction
    and confirm it appears once, or waits for the next turn on a failed steering
    check. Cancel another response and verify the next message after restart.
-3. For U12, start each lead on the same clean, approved e-forms revision with
+3. For U12, start each lead on the same clean, approved project revision with
    the same selected beta. Use the same question about the path of a field from
    form input to storage. Verify stage and tool events, an attempted premature
    change under Ask, the absence of edits, the answer and reopening. Include

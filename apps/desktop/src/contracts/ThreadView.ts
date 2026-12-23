@@ -54,7 +54,7 @@ live: LiveText | null,
  */
 now: string | null, 
 /**
- * Spec 69: when the unfinished turn began (Lucas's message), for its running time.
+ * Spec 69: when the unfinished turn began (the user's message), for its running time.
  */
 turnStartedAt: string | null, 
 /**

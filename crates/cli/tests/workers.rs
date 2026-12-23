@@ -45,6 +45,8 @@ mod skills;
 mod skip;
 #[path = "workers/tasks.rs"]
 mod tasks;
+#[path = "workers/tokens.rs"]
+mod tokens;
 #[path = "workers/world.rs"]
 mod world;
 use world::{

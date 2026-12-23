@@ -7,6 +7,7 @@ import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
 import { AutomationsPage } from "./pages/AutomationsPage";
+import { BackupPage } from "./pages/BackupPage";
 import { MatrixPage } from "./pages/MatrixPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { PhonePage } from "./pages/PhonePage";
@@ -61,7 +62,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             loaded={providers.matrix}
             probe={providers.probe}
             versions={providers.versions}
-            onGeminiAccount={api.geminiAccount} usage={api}
+            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread}
             onVersion={providers.syncVersions}
             onRunProbe={providers.runProbe}
             choices={providers.choices}
@@ -92,6 +93,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           />
         )}
         {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
+        {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}
@@ -102,6 +104,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             fields={fields}
             version={version}
             update={update}
+            updateNotes={api.updateNotes}
             updateCheck={updateCheck}
             updateError={updateError}
             onCheck={() => {

@@ -13,7 +13,7 @@ const TREE: Record<string, FolderEntry[]> = {
   ],
   "C:\\code": [
     { name: "agent-os", path: "C:\\code\\agent-os", repo: true, branch: "agent/beta-skeleton" },
-    { name: "e-forms", path: "C:\\code\\e-forms", repo: true, branch: "main" },
+    { name: "my-store", path: "C:\\code\\my-store", repo: true, branch: "main" },
     { name: "scratch", path: "C:\\code\\scratch", repo: false, branch: null },
   ],
 };

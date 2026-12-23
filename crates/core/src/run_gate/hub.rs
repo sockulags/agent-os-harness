@@ -1,7 +1,7 @@
 //! The thread's shared gate: cards for the user, permission answers and Harness's own tools.
 use super::*;
 
-/// Shows Lucas a question on a card and waits for his answer.
+/// Shows the user a question on a card and waits for their answer.
 pub trait Asker: Send + Sync {
     fn ask(&self, question: String, options: Vec<String>) -> AskFuture;
 
@@ -83,7 +83,7 @@ impl RunHub {
         self.0.lock().state().clone()
     }
 
-    /// Starts a fresh run after the last one ended, for Lucas's next piece of work.
+    /// Starts a fresh run after the last one ended, for the user's next piece of work.
     pub fn open_new_run(&self) -> Result<(), String> {
         let mut gate = self.0.lock();
         if gate.state.user_paused == Some(true) {
@@ -96,7 +96,7 @@ impl RunHub {
         Ok(())
     }
 
-    /// `gate.reviewRounds`: automatic review fixes before the thread waits for Lucas.
+    /// `gate.reviewRounds`: automatic review fixes before the thread waits for the user.
     pub fn review_rounds(&self) -> u32 {
         self.0.lock().config.settings.review_rounds
     }
@@ -115,9 +115,9 @@ impl RunHub {
         self.0.lock().run_rules()
     }
 
-    /// Spec 72: Lucas's next message; the turn it starts is checked again.
-    pub fn lucas_wrote(&self) -> Result<(), String> {
-        self.0.lock().lucas_wrote()
+    /// Spec 72: the user's next message; the turn it starts is checked again.
+    pub fn user_wrote(&self) -> Result<(), String> {
+        self.0.lock().user_wrote()
     }
 
     pub fn trust(&self) -> Trust {
@@ -258,7 +258,7 @@ impl HubInner {
         }
     }
 
-    /// Spec 47: at trust level ask, a change the run rules allow still waits for Lucas.
+    /// Spec 47: at trust level ask, a change the run rules allow still waits for the user.
     pub(super) fn change_with_trust(
         self: Arc<Self>,
         paths: &[PathBuf],
@@ -404,9 +404,9 @@ impl ToolHandler for RunHub {
                     };
                     match tokio::time::timeout(wait, hub.asker.ask_card(card)).await {
                         Ok(answer) => ToolOutcome::ok(answer),
-                        // The card stays open; Cards sends the late answer as Lucas's next message.
+                        // The card stays open; Cards sends the late answer as the user's next message.
                         Err(_) => {
-                            hub.lock().awaiting_lucas();
+                            hub.lock().awaiting_user();
                             ToolOutcome::ok(LATE_ANSWER)
                         }
                     }
@@ -437,7 +437,7 @@ impl ToolHandler for RunHub {
                             gate.state.plan_approved = false;
                             gate.state.plan_revision
                         };
-                        // The plan is the task list too, so Lucas sees it beside the thread.
+                        // The plan is the task list too, so the user sees it beside the thread.
                         hub.replace_plan(
                             steps.clone(),
                             vec!["pending".to_owned(); steps.len()],
@@ -479,7 +479,7 @@ impl ToolHandler for RunHub {
                                 "The user wants the plan changed: {answer}\n\nRevise it and call propose_plan again."
                             )),
                             Err(_) => {
-                                hub.lock().awaiting_lucas();
+                                hub.lock().awaiting_user();
                                 ToolOutcome::ok(PLAN_LATE)
                             }
                         }

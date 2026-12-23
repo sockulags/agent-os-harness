@@ -12,8 +12,10 @@ import { sampleListFolders } from "./fixtures/sample-folders";
 import { SAMPLE_RESOURCES } from "./fixtures/sample-resources";
 import { SAMPLE_FIELDS, SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
+import { sampleBackup } from "./fixtures/sample-backup";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
+import { sampleTokens } from "./fixtures/sample-tokens";
 import { sampleThink } from "./fixtures/sample-think";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
@@ -43,6 +45,7 @@ export const previewApi: Api = {
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
   providerUsage: async () => [],
+  tokenUse: async () => sampleTokens,
   // A real read starts the provider's CLI and takes a few seconds.
   refreshProviderUsage: (provider) => new Promise((done) => setTimeout(() => done(sampleUsage(provider)), 1200)),
   defaultTrust: async () => "standard",
@@ -67,6 +70,7 @@ export const previewApi: Api = {
   restoreThread: async (id) => { previewRows = SAMPLE_ROWS.filter(row => row.meta.id === id || previewRows.includes(row)); },
   deleteThread: async () => undefined,
   ...sampleStorage,
+  ...sampleBackup,
   ...sampleAutomations,
   ...sampleThink,
   appHealth: async () => ({
@@ -119,7 +123,7 @@ export const previewApi: Api = {
     return next;
   },
   gitProject: async () => ({
-    repository: "studio/e-forms", branch: "address",
+    repository: "studio/my-store", branch: "address",
     pulls: [{ number: 42, title: "Keep the postcode when changing country", branch: "address",
       head: "a".repeat(40), base: "main", fork: false, blocked: null, dependsOn: null, issues: [32],
       body: "Keep the current address when the country changes. Validate it when the user leaves the field.",
@@ -238,7 +242,7 @@ export const previewApi: Api = {
     };
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
     if (query.has("stream")) return { ...SAMPLE_THREAD, turnRunning: true, live: null };
-    // `?steer` previews spec 73: a message Lucas added while the turn ran.
+    // `?steer` previews spec 73: a message the user added while the turn ran.
     if (query.has("steer"))
       return {
         ...SAMPLE_THREAD,
@@ -306,7 +310,7 @@ export const previewApi: Api = {
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
   sendLater: async () => undefined,
-  saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
+  saveAttachment: async (file) => ({ path: `C:\\Users\\you\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,
   mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,
@@ -325,6 +329,7 @@ export const previewApi: Api = {
   switchMainAgent: async () => undefined,
   checkForUpdates: async () => { throw new Error("Updates are unavailable in preview."); },
   updateReady: async () => (new URLSearchParams(window.location.search).has("update") ? "0.4.5" : null),
+  updateNotes: async () => "- Threads start faster.\n- Fixed a message that could be sent twice.",
   restartToUpdate: async () => undefined,
   stopWorker: async () => undefined,
   messageWorker: async () => undefined,

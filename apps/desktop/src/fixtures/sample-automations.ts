@@ -5,12 +5,12 @@ import type { ScheduledThread } from "../contracts/ScheduledThread";
 import { SAMPLE_META } from "./sample-thread";
 
 const watch = (thread: string, number: number): PullWatch => ({
-  repository: "studio/e-forms", number, title: "Keep the postcode when changing country", thread,
+  repository: "studio/my-store", number, title: "Keep the postcode when changing country", thread,
   since: "2026-12-21T08:00:00.000Z", failedHead: null, attempts: 0, whenChecksPass: null, greenHead: null, seen: [], lastWake: "2026-12-21T14:12:00.000Z", problem: null,
 });
 
 export const SAMPLE_SCHEDULE: ScheduledThread = {
-  id: "s1", enabled: true, provider: "claude", project: "C:\\code\\e-forms",
+  id: "s1", enabled: true, provider: "claude", project: "C:\\code\\my-store",
   message: "Go through last night’s failed tests and suggest fixes",
   choice: { model: null, thoughtLevel: null, trust: "standard" }, time: "08:00", days: [1, 2, 3, 4, 5], handled: "2026-12-22",
   lastRun: { at: "2026-12-22T07:00:04.000Z", thread: SAMPLE_META.id, problem: null }, nextAt: "2026-12-23T08:00", waiting: null,

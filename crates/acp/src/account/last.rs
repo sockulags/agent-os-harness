@@ -1,6 +1,6 @@
 //! The last account usage read per provider, kept in memory so a page can show it at once.
 
-use super::{AccountUsage, Utc};
+use super::{AccountUsage, Timestamp};
 use harness_contracts::{ProviderDefinition, ProviderUsage};
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
@@ -30,7 +30,7 @@ pub(super) fn keep(provider: &str, usage: Option<&AccountUsage>) {
             problem: None,
             read_at: 0,
         });
-    entry.read_at = Utc::now().timestamp();
+    entry.read_at = Timestamp::now().as_second();
     match usage {
         Some(usage) => {
             entry.account = Some(usage.clone());

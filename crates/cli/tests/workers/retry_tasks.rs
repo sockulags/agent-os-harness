@@ -258,7 +258,7 @@ async fn retry_checks_the_latest_prerequisites_before_starting_a_worker() {
 }
 
 #[tokio::test]
-async fn spec_71_lucas_runs_a_workers_task_again_and_writes_to_workers() {
+async fn spec_71_the_user_runs_a_workers_task_again_and_writes_to_workers() {
     let world = World::new();
     let deps = world.harness(|_| {}).await;
     let script = [

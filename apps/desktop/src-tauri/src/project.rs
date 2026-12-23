@@ -1,4 +1,4 @@
-//! Project guidance and session-scoped routing, loaded when Lucas opens the project menu.
+//! Project guidance and session-scoped routing, loaded when the user opens the project menu.
 
 use std::{collections::BTreeMap, fs::File, io::Read, path::Path, sync::Arc};
 

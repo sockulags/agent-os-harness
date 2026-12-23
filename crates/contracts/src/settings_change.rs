@@ -10,7 +10,7 @@ pub struct SettingsSettings {
     /// Keys `change_setting` refuses, with everything under them (spec 49).
     #[serde(default = "default_locked_keys")]
     pub locked_keys: Vec<String>,
-    /// Keys the main agent may not change or undo, though Lucas may on the settings page, so an
+    /// Keys the main agent may not change or undo, though the user may on the settings page, so an
     /// agent cannot loosen its own gate (spec 49, rev 6).
     #[serde(default = "default_agent_locked_keys")]
     pub agent_locked_keys: Vec<String>,
@@ -54,7 +54,7 @@ pub struct SettingChange {
     #[ts(type = "number")]
     pub id: u64,
     pub at: String,
-    /// The thread whose main agent made the change; none when Lucas made it.
+    /// The thread whose main agent made the change; none when the user made it.
     pub thread: Option<String>,
     pub scope: SettingScope,
     /// The settings file that changed.

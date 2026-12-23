@@ -20,8 +20,11 @@ import type { AppHealth } from "./contracts/AppHealth";
 import type { ExtraMcpServer } from "./contracts/ExtraMcpServer";
 import type { CopyChanges } from "./contracts/CopyChanges";
 import type { StorageUse } from "./contracts/StorageUse";
+import { type BackupApi, backupApi } from "./backupApi";
+export type { BackupApi };
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
+import type { TokenSummary } from "./contracts/TokenSummary";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { SkillInfo } from "./contracts/SkillInfo";
@@ -65,6 +68,7 @@ export interface Api {
   providerVersions?(): Promise<ProviderVersion[]>;
   /** The account usage read so far. Starts no process. */
   providerUsage?(): Promise<ProviderUsage[]>;
+  tokenUse?(today: number, week: number): Promise<TokenSummary>;
   /** Asks one provider's account for its limits now. */
   refreshProviderUsage?(provider: string): Promise<ProviderUsage>;
   syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
@@ -179,10 +183,12 @@ export interface Api {
   /** Spec 70: the version of a downloaded update waiting for a restart. */
   checkForUpdates(): Promise<string | null>;
   updateReady(): Promise<string | null>;
+  /** What the waiting update changes, as Markdown. */
+  updateNotes?(): Promise<string | null>;
   restartToUpdate(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
-  /** Spec 71: Lucas's words for one worker. */
+  /** Spec 71: the user's words for one worker. */
   messageWorker(id: string, worker: string, text: string): Promise<void>;
   /** Spec 71: runs a worker's task again, on another model or the role's. */
   restartWorker(id: string, worker: string, model: string | null): Promise<void>;
@@ -190,16 +196,16 @@ export interface Api {
   compactThread(id: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
   undoSetting(id: string, change: number): Promise<void>;
-  /** An answer that nothing waits for any more goes to the agent as Lucas's next message. */
+  /** An answer that nothing waits for any more goes to the agent as the user's next message. */
   answerCard(thread: string, card: string, answer: string): Promise<void>;
   /** Spec 53: the global settings, the log and the files. */
   settingsPage(): Promise<SettingsPage>;
   /** What each setting can hold. */
   settingFields(): Promise<SettingField[]>;
-  /** Lucas's preferences.md, which the main agent reads. */
+  /** The user's preferences.md, which the main agent reads. */
   preferences(): Promise<string>;
   savePreferences(text: string): Promise<void>;
-  /** Lucas's own change; `value` is JSON, or text for a string. */
+  /** The user's own change; `value` is JSON, or text for a string. */
   changeSetting(key: string, value: string, reason: string): Promise<void>;
   undoSettingChange(change: number): Promise<void>;
   skills(project: string | null, provider: string): Promise<SkillInfo[]>;
@@ -222,6 +228,8 @@ export interface Api {
   onUpdateReady(callback: (version: string) => void): () => void;
   /** Spec 70: a notification asks to open a thread. */
   onOpenThread(callback: (id: string) => void): () => void;
+  /** Backups go through the computer's own file dialogs. */
+  backup?: BackupApi;
   /** Phone access. Only the computer decides who may connect. */
   phone?: PhoneAccess;
   /** On a phone: its own notifications. */
@@ -251,6 +259,7 @@ export const createApi = (
   geminiAccount: (signIn) => call<string>("gemini_account", { signIn }),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
   providerUsage: () => call<ProviderUsage[]>("provider_usage"),
+  tokenUse: (today, week) => call<TokenSummary>("token_use", { today, week }),
   refreshProviderUsage: (provider) => call<ProviderUsage>("refresh_provider_usage", { provider }),
   syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),
   onVersionsChanged: (callback) => listenTo("provider-versions-changed", callback),
@@ -342,6 +351,7 @@ export const createApi = (
   switchMainAgent: (id, provider, model) => call<void>("switch_main_agent", { id, provider, model: model ?? null }),
   checkForUpdates: () => call<string | null>("check_for_updates"),
   updateReady: () => call<string | null>("update_ready"),
+  updateNotes: () => call<string | null>("update_notes"),
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),
@@ -382,6 +392,7 @@ export const createApi = (
   onUpdateReady: (callback) => listenTo("update-ready", callback),
   onOpenThread: (callback) => listenTo("open-thread", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
+  backup: backupApi(call),
   phone: {
     status: () => call<RemoteStatus>("remote_status"),
     enable: (enabled) => call<RemoteStatus>("remote_enable", { enabled }),

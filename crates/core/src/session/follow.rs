@@ -315,7 +315,7 @@ impl ThreadSession {
             notify(&self.id());
         }
         reclaimed?;
-        if let Err(reason) = self.hub.lucas_wrote() {
+        if let Err(reason) = self.hub.user_wrote() {
             // Keep the unsent first prompt and restore the context needed by Try again.
             self.preferences_sent = None;
             return Err(SessionError::Checkout(reason));
@@ -340,6 +340,8 @@ impl ThreadSession {
             if let Some(receipt) = self.receipt.take() {
                 receipt();
             }
+            self.tokens
+                .turn_ended(&self.provider.id, "main", response.usage.as_ref());
             if let Some(usage) = &response.usage {
                 self.record(ThreadEvent::Usage {
                     input_tokens: usage.input_tokens,

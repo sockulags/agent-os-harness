@@ -24,7 +24,7 @@ impl Threads {
                     let Ok(view) = open_view(&threads, id.clone()).await else {
                         continue;
                     };
-                    // A stall shows once per quiet stretch: the view refreshes and Lucas hears it.
+                    // A stall shows once per quiet stretch: the view refreshes and the user hears it.
                     let stall = view.stalled.then(|| {
                         format!("{id}@{}", view.last_activity_at.clone().unwrap_or_default())
                     });

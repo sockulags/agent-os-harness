@@ -226,7 +226,7 @@ describe("providers page", () => {
 });
 
 describe("preferences", () => {
-  it("loads Lucas's preferences and saves his edit", async () => {
+  it("loads the user's preferences and saves their edit", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
     const box = (await screen.findByRole("textbox", { name: "Preferences" })) as HTMLTextAreaElement;

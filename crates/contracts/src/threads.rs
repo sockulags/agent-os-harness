@@ -32,7 +32,7 @@ pub struct ThreadsSettings {
     #[serde(default = "default_live_refresh_ms")]
     #[ts(type = "number")]
     pub live_refresh_ms: u64,
-    /// Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
+    /// Spec 69: a Windows notification when a thread waits for the user or finishes while the
     /// window is not in front.
     #[serde(default = "default_true")]
     pub notify: bool,
@@ -58,13 +58,13 @@ pub struct ThreadsSettings {
     /// Spec 73: what Send does while a turn runs; Ctrl+Enter does the other.
     #[serde(default)]
     pub follow_up: FollowUp,
-    /// Spec 73: when Lucas sends and the main agent's context is at least this full, in percent,
+    /// Spec 73: when the user sends and the main agent's context is at least this full, in percent,
     /// it first goes on in a fresh session. 0 turns it off.
     #[serde(default = "default_fresh_at_percent")]
     pub fresh_at_percent: u32,
 }
 
-/// Spec 73: a message Lucas sends while a turn runs.
+/// Spec 73: a message the user sends while a turn runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]

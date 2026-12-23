@@ -95,7 +95,7 @@ pub enum ThreadItem {
         question: String,
         options: Vec<String>,
         answer: Option<String>,
-        /// Spec 69: Lucas closed it without answering.
+        /// Spec 69: the user closed it without answering.
         dismissed: bool,
         /// Spec 71: when it was asked.
         at: String,
@@ -103,7 +103,7 @@ pub enum ThreadItem {
         recommended: Option<String>,
         /// Spec 71: a proposed plan's steps; empty for a plain question.
         steps: Vec<String>,
-        /// Spec 71: Harness answered with the recommendation after Lucas's time ran out.
+        /// Spec 71: Harness answered with the recommendation after the user's time ran out.
         auto: bool,
     },
     /// Spec 71: the main agent went on in a fresh session from here.

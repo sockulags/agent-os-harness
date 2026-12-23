@@ -1,5 +1,5 @@
 //! The folder picker's listing (spec 13, rev 6): folders only, repositories marked with their
-//! branch, so Lucas can find a project without typing its path.
+//! branch, so the user can find a project without typing its path.
 
 use std::path::{Path, PathBuf};
 
@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn lists_folders_marks_repositories_and_their_branch() {
         let root = tempfile::tempdir().unwrap();
-        let repo = root.path().join("e-forms");
+        let repo = root.path().join("my-store");
         std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::fs::write(repo.join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
         let detached = root.path().join("Archive");
@@ -101,7 +101,7 @@ mod tests {
 
         let listing = list(Some(root.path()), None).unwrap();
         let names: Vec<&str> = listing.folders.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["Archive", "e-forms", "notes"]);
+        assert_eq!(names, ["Archive", "my-store", "notes"]);
         assert!(listing.folders[1].repo);
         assert_eq!(listing.folders[1].branch.as_deref(), Some("main"));
         assert!(listing.folders[0].repo);

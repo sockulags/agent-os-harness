@@ -26,7 +26,7 @@ export const HistoryItem = memo(Item);
 
 interface ItemProps {
   item: ThreadItem;
-  /** Spec 70: puts one of Lucas's messages back in the composer to change and send again. */
+  /** Spec 70: puts one of the user's messages back in the composer to change and send again. */
   onEdit?(text: string): void;
   onAnswer: (card: string, answer: string) => void;
   onDismiss?: (card: string) => void;
@@ -51,7 +51,7 @@ export function ThreadReplies({ children }: { children: ReactNode }) {
 
 /**
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
- * Spec 71: a plan is a question too: its steps, Run it, or the change Lucas wants.
+ * Spec 71: a plan is a question too: its steps, Run it, or the change the user wants.
  */
 function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (card: string, answer: string) => void; onDismiss?: (card: string) => void }) {
   const plan = item.steps.length > 0;
@@ -233,7 +233,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       const bubble = item.text && (
         <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground"><SkillText text={item.text} /></div>
       );
-      // Spec 68: what Lucas attached sits above his bubble, on the same side.
+      // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
         <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (

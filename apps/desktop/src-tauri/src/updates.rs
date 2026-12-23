@@ -31,6 +31,19 @@ pub fn update_ready(pending: tauri::State<'_, Pending>) -> Option<String> {
         .map(|(update, _)| update.version.clone())
 }
 
+/// What the waiting update changes, as Markdown from its release. Only the installer is signed,
+/// so this is text to show and nothing more.
+#[tauri::command]
+pub fn update_notes(pending: tauri::State<'_, Pending>) -> Option<String> {
+    pending
+        .ready
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+        .and_then(|(update, _)| update.body.clone())
+        .filter(|notes| !notes.trim().is_empty())
+}
+
 /// Spec 70: installs the waiting update now; on Windows the installer takes over and starts
 /// the new version.
 #[tauri::command]

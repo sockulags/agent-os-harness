@@ -165,9 +165,9 @@ describe("start page", () => {
   it("starts in a recent project with one press", async () => {
     render(<App api={api(SAMPLE_THREAD, { listThreads: async () => SAMPLE_ROWS })} />);
     const recent = await screen.findByRole("group", { name: "Recent projects" });
-    expect(within(recent).getAllByRole("button").map((button) => button.textContent)).toEqual(["e-shop", "billing", "e-forms"]);
-    fireEvent.click(within(recent).getByRole("button", { name: "e-forms" }));
-    expect(await screen.findByRole("button", { name: "Project: e-forms" })).toBeTruthy();
+    expect(within(recent).getAllByRole("button").map((button) => button.textContent)).toEqual(["e-shop", "billing", "my-store"]);
+    fireEvent.click(within(recent).getByRole("button", { name: "my-store" }));
+    expect(await screen.findByRole("button", { name: "Project: my-store" })).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Recent projects" })).toBeNull();
   });
 

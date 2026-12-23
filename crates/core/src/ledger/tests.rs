@@ -64,7 +64,7 @@ fn replays_the_same_events_in_order_after_a_restart() {
     let home = tempfile::tempdir().unwrap();
     let store = ThreadStore::new(home.path());
     let mut thread = store
-        .create("Probe question", "claude", Some("/work/e-forms"))
+        .create("Probe question", "claude", Some("/work/my-store"))
         .unwrap();
     let id = thread.meta().id.clone();
     for event in events() {
@@ -88,7 +88,7 @@ fn replays_the_same_events_in_order_after_a_restart() {
         [1, 2, 3, 4, 5]
     );
     assert_eq!(thread.meta().session_id.as_deref(), Some("session-1"));
-    assert_eq!(thread.meta().project.as_deref(), Some("/work/e-forms"));
+    assert_eq!(thread.meta().project.as_deref(), Some("/work/my-store"));
 
     let next = thread
         .append(ThreadEvent::UserMessage {

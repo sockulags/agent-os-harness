@@ -250,7 +250,7 @@ impl Agent {
             self.waiting = Some(id);
             return;
         }
-        // A prompt Harness built ends with Lucas's message after a blank line; each of its lines
+        // A prompt Harness built ends with the user's message after a blank line; each of its lines
         // is one step of the turn.
         self.images = params["prompt"]
             .as_array()

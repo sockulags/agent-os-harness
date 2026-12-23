@@ -606,10 +606,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1773,8 +1771,8 @@ name = "harness-acp"
 version = "0.13.0"
 dependencies = [
  "agent-client-protocol-schema",
- "chrono",
  "harness-contracts",
+ "jiff 1.1.0",
  "serde",
  "serde_json",
  "sysinfo",
@@ -1811,11 +1809,11 @@ version = "0.13.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
- "chrono",
  "dom_query",
  "getrandom 0.4.4",
  "harness-acp",
  "harness-contracts",
+ "jiff 1.1.0",
  "minisign-verify",
  "regex",
  "serde",
@@ -1825,6 +1823,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -6151,6 +6150,7 @@ checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.14.2",
  "libc",

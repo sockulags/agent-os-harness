@@ -6,7 +6,7 @@ pub fn stop_turn(threads: Shared<'_>, id: String) -> Result<Vec<Queued>, String>
     threads.stop_and_restore(&id)
 }
 
-/// Spec 69, 73: Lucas sends his waiting messages now: into the running turn when the agent
+/// Spec 69, 73: the user sends their waiting messages now: into the running turn when the agent
 /// takes them there, otherwise the turn stops and they go at once.
 #[tauri::command]
 pub async fn steer_turn(threads: Shared<'_>, id: String) -> Result<(), String> {

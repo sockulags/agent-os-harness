@@ -1,5 +1,5 @@
-//! Lucas's preferences in his own words: how he wants work split between agents and models.
-//! The main agent gets them with its first message and again whenever he changes them.
+//! The user's preferences in their own words: how they want work split between agents and models.
+//! The main agent gets them with its first message and again whenever they change them.
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +17,7 @@ pub fn write(home: &Path, text: &str) -> Result<(), String> {
     std::fs::write(path(home), text).map_err(|error| error.to_string())
 }
 
-/// What goes in front of Lucas's message when the preferences are new to the agent.
+/// What goes in front of the user's message when the preferences are new to the agent.
 pub fn for_prompt(text: &str) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| {

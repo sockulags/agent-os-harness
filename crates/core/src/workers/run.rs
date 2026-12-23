@@ -115,6 +115,8 @@ impl Workers {
                 .await
                 .map_err(|error| error.to_string())?;
             crate::antigravity::compatible(&definition, &initialized)?;
+            let mut tokens = context.tokens.clone();
+            tokens.started(&initialized);
             let servers = context.servers(&tools, &settings, assignment.role, aside)?;
             let created = agent
                 .new_session(cwd, servers)
@@ -175,6 +177,7 @@ impl Workers {
                 .await
             };
             let model_options = after.clone().unwrap_or_else(|| options.to_vec());
+            tokens.runs_on(&model_options);
             // A new model can offer other levels, so the level is set from the options after it.
             if assignment.thought_level.is_some() {
                 let options = after
@@ -287,7 +290,7 @@ impl Workers {
                                 }
                                 break response;
                             }
-                            // Spec 71: Lucas wrote to the worker: its turn stops and takes his words.
+                            // Spec 71: the user wrote to the worker: its turn stops and takes their words.
                             () = message_signal.notified() => {
                                 let _ = agent.cancel(&session);
                             }
@@ -302,6 +305,7 @@ impl Workers {
                 {
                     let backup = self.approved_reserve(&assignment, model.as_deref(), &pick)?;
                     let updated = confirm_model(&agent, &session, &model_options, &backup).await?;
+                    tokens.runs_on(updated.as_deref().unwrap_or_default());
                     if let Some(level) = assignment.thought_level.as_deref() {
                         choose_option(
                             &agent,
@@ -328,6 +332,8 @@ impl Workers {
                 }
                 reserve_allowed = false;
                 let response = response.map_err(|error| error.to_string())?;
+                // Every answered prompt is a turn, also one the user's words cut short.
+                tokens.turn_ended(&assignment.provider, role.name(), response.usage.as_ref());
                 if let Some(usage) = &response.usage {
                     tagged(ThreadEvent::Usage {
                         input_tokens: usage.input_tokens,

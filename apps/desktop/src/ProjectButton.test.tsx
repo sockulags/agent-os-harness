@@ -45,7 +45,7 @@ describe("thread project context", () => {
       </ProjectRouting>,
     );
     expect(await screen.findByText("Builder · Codex")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Project · e-forms" }));
+    fireEvent.click(screen.getByRole("button", { name: "Project · my-store" }));
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "claude" } });
     await screen.findByText("Thread override");
     fireEvent.click(screen.getByRole("button", { name: "Close project context" }));
@@ -62,7 +62,7 @@ describe("thread project context", () => {
       points: ["new", "old"], diff: "-after\n+before", folder: null,
     }));
     render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), checkpoints }} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Project.*my-store/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Checkpoints" }));
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Compare old" }));
@@ -80,7 +80,7 @@ describe("thread project context", () => {
       .mockResolvedValueOnce({ revision: 2, entries: [{ text: "Use stable MSVC", source: SAMPLE_META.id, date: "2026-12-13" }] })
       .mockResolvedValueOnce({ revision: 3, entries: [] });
     render(<ProjectButton api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), projectMemory: memory }} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: /Project.*e-forms/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Project.*my-store/ }));
     const field = await screen.findByRole("textbox", { name: "Project decision" });
     fireEvent.change(field, { target: { value: "Use MSVC" } });
     expect(memory).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe("thread project context", () => {
     const openThreadFolder = vi.fn().mockResolvedValue(undefined);
     render(<ProjectButton api={{ projectContext, overrideRoute, openThreadFolder }} meta={SAMPLE_META} />);
     expect(projectContext).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Project · e-forms" }));
+    fireEvent.click(screen.getByRole("button", { name: "Project · my-store" }));
     const picker = await screen.findByRole("combobox", { name: "Provider for builder" });
     expect(projectContext).toHaveBeenCalledWith(SAMPLE_META.id);
     expect(screen.getByText("pnpm test forms")).toBeTruthy();
@@ -128,7 +128,7 @@ describe("thread project context", () => {
       openThreadFolder: vi.fn(),
     };
     render(<ProjectButton api={api} meta={SAMPLE_META} />);
-    fireEvent.click(screen.getByRole("button", { name: "Project · e-forms" }));
+    fireEvent.click(screen.getByRole("button", { name: "Project · my-store" }));
     const picker = await screen.findByRole("combobox");
     fireEvent.change(picker, { target: { value: "codex" } });
     expect((await screen.findByRole("alert")).textContent).toContain("Cannot review your own change");

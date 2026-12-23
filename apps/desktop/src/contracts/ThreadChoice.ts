@@ -2,6 +2,6 @@
 import type { Trust } from "./Trust";
 
 /**
- * What the user picks when he starts a thread (spec 46, 47).
+ * What the user picks when they start a thread (spec 46, 47).
  */
 export type ThreadChoice = { model: string | null, thoughtLevel: string | null, trust: Trust, };

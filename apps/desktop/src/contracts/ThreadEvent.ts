@@ -13,7 +13,7 @@ import type { WorkerState } from "./WorkerState";
  */
 export type ThreadEvent = { "type": "sideQuestion", worker: string, text: string, } | { "type": "taskLinks", planRevision?: number, links: Array<TaskLink>, } | { "type": "render", id: string, title: string, height: number, } | { "type": "renderLog", id: string, lines: Array<string>, } | { "type": "sessionStarted", sessionId: string, mode: string | null, } | { "type": "userMessage", text: string, 
 /**
- * Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
+ * Spec 68: images and files the user attached; saved under `~/.harness/media`.
  */
 attachments: Array<MediaFile>, } | { "type": "agentMessage", text: string, } | { "type": "agentThought", text: string, } | { "type": "toolCall", id: string, title: string, kind: string, status: string, 
 /**
@@ -34,11 +34,11 @@ recommended?: string | null,
  */
 steps?: Array<string>, } | { "type": "cardAnswer", id: string, answer: string, 
 /**
- * Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
+ * Spec 71: Harness gave the recommended answer because the user did not answer in time.
  */
 auto?: boolean, } | { "type": "turnEnded", stopReason: string, } | { "type": "context", used: number, size: number, } | { "type": "compacted", provider: string, 
 /**
- * Spec 73: Harness did it because the context was full when Lucas sent.
+ * Spec 73: Harness did it because the context was full when the user sent.
  */
 auto?: boolean, } | { "type": "usage", inputTokens: number, outputTokens: number, } | { "type": "error", message: string, } | { "type": "workerQueued", 
 /**

@@ -4,7 +4,7 @@ use harness_contracts::{PendingDecision, PushKind, PushMessage};
 mod seen;
 pub(super) use seen::Seen;
 
-/// Spec 69 and 70: a Windows notification when a thread stops running and waits for Lucas, is
+/// Spec 69 and 70: a Windows notification when a thread stops running and waits for the user, is
 /// stuck, or is done, while the window is not in front. It says what happened in the thread's
 /// own words, and a question with few options can be answered from it.
 ///

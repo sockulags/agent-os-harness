@@ -12,7 +12,7 @@ impl RunHub {
     pub(crate) fn chat_result_revision(&self) -> Option<u64> {
         let gate = self.0.lock();
         let state = &gate.state;
-        (!gate.awaiting_lucas
+        (!gate.awaiting_user
             && !state.paused
             && state.user_paused != Some(true)
             && state.interrupted != Some(true)
@@ -29,7 +29,7 @@ impl RunHub {
             || state.run.is_none()
             || state.acceptance.is_none()
             || (gate.run_rules() && !state.plan_approved)
-            || gate.awaiting_lucas
+            || gate.awaiting_user
             || state.paused
             || state.interrupted == Some(true)
             || state.user_paused == Some(true)
@@ -103,8 +103,8 @@ impl RunHub {
 }
 
 impl RunGate {
-    /// Lucas wrote: check the turn's end again and establish its baseline before ACP.
-    pub fn lucas_wrote(&mut self) -> Result<(), String> {
+    /// The user wrote: check the turn's end again and establish its baseline before ACP.
+    pub fn user_wrote(&mut self) -> Result<(), String> {
         self.progress = Progress::default();
         self.delivery = Default::default();
         let state = &mut self.state;
@@ -139,7 +139,7 @@ impl RunGate {
             }
         }
         state.interrupted = None;
-        self.awaiting_lucas = false;
+        self.awaiting_user = false;
         Ok(())
     }
 
@@ -183,7 +183,7 @@ impl RunGate {
             && !state.paused
             && state.user_paused != Some(true)
             && state.interrupted != Some(true)
-            && !self.awaiting_lucas
+            && !self.awaiting_user
             && !closing(state)
             && state.blocked.is_none()
             && state.follow_ups < self.config.settings.follow_up_limit
@@ -200,8 +200,8 @@ impl RunGate {
         if closing(&self.state) {
             return (TurnCheck::Done, self.finish());
         }
-        // Spec 72: a turn that ended to wait for Lucas is not chased.
-        if self.awaiting_lucas {
+        // Spec 72: a turn that ended to wait for the user is not chased.
+        if self.awaiting_user {
             self.state.follow_ups = 0;
             return (TurnCheck::Done, Vec::new());
         }

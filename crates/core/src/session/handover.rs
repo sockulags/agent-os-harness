@@ -9,7 +9,7 @@ fn clip_message(number: usize, text: &str, limit: usize) -> String {
     format!("#{number} {kept}… (cut; read_thread with from {number} gives all of it)")
 }
 
-/// Spec 73: what a new main agent reads first. Lucas's first message, then the latest
+/// Spec 73: what a new main agent reads first. The user's first message, then the latest
 /// messages back as far as `budget` characters and `limit` messages go. What is left out is
 /// named, so the agent can read it with `read_thread`.
 pub(super) fn handover(

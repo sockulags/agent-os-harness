@@ -150,7 +150,7 @@ pub struct RunState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub review_requires_changes: Option<bool>,
-    /// Spec 71: Lucas approved the plan the agent proposed in this run.
+    /// Spec 71: the user approved the plan the agent proposed in this run.
     #[serde(default)]
     pub plan_approved: bool,
     #[serde(default)]

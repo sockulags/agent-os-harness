@@ -1,4 +1,4 @@
-//! Spec 68: the images, videos, files and diffs a thread shows, and the files Lucas attaches.
+//! Spec 68: the images, videos, files and diffs a thread shows, and the files the user attaches.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -154,7 +154,7 @@ pub enum SaveError {
     },
 }
 
-/// Saves a file Lucas attached, or an image the agent sent, in its own folder under
+/// Saves a file the user attached, or an image the agent sent, in its own folder under
 /// `~/.harness/media`, so two files with one name never meet.
 pub fn save(home: &Path, name: &str, bytes: &[u8], limit_mb: u32) -> Result<MediaFile, SaveError> {
     let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);

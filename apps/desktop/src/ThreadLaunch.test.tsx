@@ -16,7 +16,7 @@ describe("thread view", () => {
     const page = render(<App api={api(SAMPLE_THREAD, { prepareCheckout })} />);
     fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
     expect(prepareCheckout).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("option", { name: /e-forms/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
     await waitFor(() => expect(prepareCheckout).toHaveBeenCalledWith(SAMPLE_META.project));
     page.unmount();
     expect(prepareCheckout).toHaveBeenLastCalledWith(null);

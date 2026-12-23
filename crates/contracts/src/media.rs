@@ -67,7 +67,7 @@ pub struct MediaSettings {
     /// The most images of one folder the thread lists.
     #[serde(default = "default_folder_limit")]
     pub folder_limit: u32,
-    /// The largest file Lucas can attach to a message.
+    /// The largest file the user can attach to a message.
     #[serde(default = "default_attachment_max_mb")]
     pub attachment_max_mb: u32,
     /// Files other than images and videos that show as a row when a message names them.

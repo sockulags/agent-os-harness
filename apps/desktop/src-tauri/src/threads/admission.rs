@@ -19,7 +19,7 @@ impl Drop for Slot {
 }
 
 impl Threads {
-    /// The shared deps with the settings as the file says now, since a thread or Lucas may
+    /// The shared deps with the settings as the file says now, since a thread or the user may
     /// have changed them (spec 52). A file that does not load leaves the last good settings.
     pub(crate) fn deps(&self) -> SessionDeps {
         self.refresh_settings().0.clone()
@@ -157,17 +157,29 @@ impl Threads {
             }
             return Ok(active);
         }
+        self.project_here(id)?;
         let session = ThreadSession::open_owned(self.deps(), id).map_err(|e| e.to_string())?;
         Ok(self.adopt(session).await)
     }
 
-    pub(super) fn admit_existing(&self, id: &str) -> Result<(), String> {
+    /// A thread from another computer, or one whose folder was moved, can only be read.
+    fn project_here(&self, id: &str) -> Result<Option<String>, String> {
         let project = self
             .deps()
             .store()
             .meta(id)
             .map_err(|e| e.to_string())?
             .project;
+        match project {
+            Some(path) if !std::path::Path::new(&path).is_dir() => Err(format!(
+                "This thread's folder is not on this computer: {path}. You can read the thread. To continue it, put the project back there."
+            )),
+            project => Ok(project),
+        }
+    }
+
+    pub(super) fn admit_existing(&self, id: &str) -> Result<(), String> {
+        let project = self.project_here(id)?;
         self.admit(Some(id), project.map(PathBuf::from)).map(|_| ())
     }
 }

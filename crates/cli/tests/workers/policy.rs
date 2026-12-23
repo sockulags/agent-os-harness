@@ -37,7 +37,7 @@ async fn spec_63_workers_elsewhere_keep_that_providers_default_level_and_kept_mo
     let entries = world.entries(&session);
     // The starting level is for threads. A worker on another provider keeps its default.
     assert_eq!(agent_text(&entries, Some("w1")), ["effort: medium"]);
-    // A model Lucas does not keep for the provider is refused with the ones he keeps.
+    // A model the user does not keep for the provider is refused with the ones they keep.
     let main = agent_text(&entries, None).join("\n");
     assert!(
         main.contains("standard is not a model the user keeps for other; use one of strong"),

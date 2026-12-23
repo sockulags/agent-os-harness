@@ -277,7 +277,7 @@ impl Thread {
         read_run(&self.dir)
     }
 
-    /// Spec 46, 47: the model, thought level and trust level Lucas picked for the thread.
+    /// Spec 46, 47: the model, thought level and trust level the user picked for the thread.
     pub fn set_choice(&mut self, choice: ThreadChoice) -> Result<(), LedgerError> {
         self.change_meta(|meta| meta.choose(choice))
     }

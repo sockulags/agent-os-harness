@@ -53,7 +53,7 @@ pub struct RunConfig {
     /// The beta's `skills/work/` folder.
     pub work_skill: PathBuf,
     pub settings: GateSettings,
-    /// Spec 47: what waits for Lucas's yes.
+    /// Spec 47: what waits for the user's yes.
     pub trust: Trust,
     /// The Harness home folder, whose own files an agent never changes unasked.
     pub home: PathBuf,
@@ -76,7 +76,7 @@ pub enum TurnCheck {
     Done,
     /// Send the agent this prompt.
     FollowUp(String),
-    /// The follow-ups ran out; the turn ends and Lucas sees what was missing.
+    /// The follow-ups ran out; the turn ends and the user sees what was missing.
     GiveUp(String),
 }
 
@@ -85,9 +85,9 @@ pub struct RunGate {
     project: PathBuf,
     patterns: Arc<[Regex]>,
     state: RunState,
-    /// Spec 72: the agent ended its turn to wait for Lucas's answer on a card; the turn's end
-    /// sends no follow-up until his next message.
-    awaiting_lucas: bool,
+    /// Spec 72: the agent ended its turn to wait for the user's answer on a card; the turn's end
+    /// sends no follow-up until their next message.
+    awaiting_user: bool,
     progress: conversation::Progress,
     delivery: delivery::Delivery,
 }
@@ -167,7 +167,7 @@ fn git(project: &Path, args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// The project's Harness settings: Harness and Lucas change them, not the work (spec 48).
+/// The project's Harness settings: Harness and the user change them, not the work (spec 48).
 pub const PROJECT_SETTINGS: &str = ".harness/settings.json";
 
 /// One value for the commit and the changed files with their sizes and times. A different value
@@ -243,7 +243,7 @@ impl RunGate {
             project,
             patterns,
             state,
-            awaiting_lucas: false,
+            awaiting_user: false,
             progress: Default::default(),
             delivery: Default::default(),
         })
@@ -253,9 +253,9 @@ impl RunGate {
         !self.config.work_skill.as_os_str().is_empty() && self.config.trust == Trust::Ask
     }
 
-    /// Spec 72: the agent is told to end its turn and wait for Lucas's answer.
-    pub fn awaiting_lucas(&mut self) {
-        self.awaiting_lucas = true;
+    /// Spec 72: the agent is told to end its turn and wait for the user's answer.
+    pub fn awaiting_user(&mut self) {
+        self.awaiting_user = true;
     }
 
     pub fn state(&self) -> &RunState {
@@ -290,7 +290,7 @@ impl RunGate {
         }
     }
 
-    /// Lucas explicitly approved this plan.
+    /// The user explicitly approved this plan.
     fn approve_plan(&mut self, revision: u64) -> bool {
         if self.state.plan_revision != revision {
             return false;
@@ -303,7 +303,7 @@ impl RunGate {
         self.config.trust
     }
 
-    /// Spec 47: Lucas changed the thread's trust level; it holds from the next decision on.
+    /// Spec 47: the user changed the thread's trust level; it holds from the next decision on.
     pub fn set_trust(&mut self, trust: Trust) {
         self.config.trust = trust;
     }

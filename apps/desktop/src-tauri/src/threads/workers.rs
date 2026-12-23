@@ -1,4 +1,4 @@
-//! Lucas's hand on one worker: message, restart, stop and undo.
+//! The user's hand on one worker: message, restart, stop and undo.
 use super::*;
 
 #[tauri::command]
@@ -28,7 +28,7 @@ pub async fn undo_builder(threads: Shared<'_>, id: String, worker: String) -> Re
     Ok(())
 }
 
-/// Spec 71: Lucas's words for one worker of the open thread.
+/// Spec 71: the user's words for one worker of the open thread.
 #[tauri::command]
 pub fn message_worker(
     threads: Shared<'_>,

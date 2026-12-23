@@ -1,4 +1,4 @@
-//! What happens between Lucas's message and the turn that carries it.
+//! What happens between the user's message and the turn that carries it.
 use super::*;
 
 impl ThreadSession {
@@ -13,7 +13,7 @@ impl ThreadSession {
             .is_some_and(|(used, size)| size > 0 && used * 100 >= size * percent))
     }
 
-    /// Spec 73: Compact without Lucas asking, because the context was full when he sent.
+    /// Spec 73: Compact without the user asking, because the context was full when they sent.
     async fn start_afresh(&mut self) -> Result<(), SessionError> {
         self.stop_agent().await;
         lock(&self.thread).forget_session()?;

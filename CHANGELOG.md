@@ -11,6 +11,12 @@ What changed for the person using Harness, newest first. The app shows this file
 - The Providers page says what each check means and what to do when one fails.
 - Advanced settings have menus, switches and limits instead of free text.
 - Dictation in Think aloud is marked as experimental.
+- See what a downloaded update changes before you restart.
+- See the tokens your threads used today and in the last 7 days, per provider and model, and which
+  threads used the most, under **Settings → Providers**.
+- Back up conversations, settings, skills, schedules and attachments to one file, and import it on
+  another computer, under **Settings → System → Backup**. The file is not encrypted.
+- A regular expression that is not valid is refused when you save it.
 
 ## 0.13.0 · 2026-12-23
 

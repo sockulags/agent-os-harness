@@ -215,3 +215,22 @@ async fn increasing_capacity_releases_waiters_and_protects_in_flight_work() {
         [message("once")]
     );
 }
+
+#[tokio::test]
+async fn a_thread_whose_folder_is_elsewhere_is_read_only_and_says_so() {
+    let (home, deps, threads) = test_threads().await;
+    let folder = home.path().join("elsewhere");
+    let id = deps
+        .store()
+        .create("imported", "fake", Some(&folder.to_string_lossy()))
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let error = threads.activate(&id).await.err().unwrap();
+    assert!(error.contains("not on this computer") && error.contains("elsewhere"));
+    assert_eq!(threads.admit_existing(&id).unwrap_err(), error);
+    assert!(deps.store().entries(&id).is_ok());
+    std::fs::create_dir(&folder).unwrap();
+    assert!(threads.activate(&id).await.is_ok());
+}

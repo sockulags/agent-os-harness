@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import { PANEL, RAISED } from "./lib/glass";
 
-// Lucas felt the whole window stutter while threads worked. These keep the causes out.
+// The user felt the whole window stutter while threads worked. These keep the causes out.
 it("the working meter animates on the compositor, never through layout", () => {
   const css = readFileSync(resolve(__dirname, "index.css"), "utf8");
   const keyframes = /@keyframes meter\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";

@@ -4,8 +4,8 @@ mod tests;
 mod last;
 pub use last::{cached, refresh};
 
-use chrono::{DateTime, Utc};
 use harness_contracts::{AccountUsage, UsageAmount, UsageWindow};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -54,7 +54,7 @@ fn codex(data: &Value) -> Option<AccountUsage> {
                 used_percent: percent(&w["usedPercent"]),
                 resets_at: w["resetsAt"]
                     .as_i64()
-                    .filter(|n| DateTime::from_timestamp(*n, 0).is_some()),
+                    .filter(|n| Timestamp::from_second(*n).is_ok()),
             });
         }
     };
@@ -92,8 +92,8 @@ fn claude(data: &Value) -> Option<AccountUsage> {
                 used_percent: percent(&w["utilization"]),
                 resets_at: w["resets_at"]
                     .as_str()
-                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-                    .map(|t| t.timestamp()),
+                    .and_then(|s| s.parse::<Timestamp>().ok())
+                    .map(|t| t.as_second()),
             });
         }
     };
@@ -218,7 +218,7 @@ async fn fetch(provider: &harness_contracts::ProviderDefinition) -> Option<Accou
             } else {
                 codex(result)
             }?;
-            usage.checked_at = Utc::now().timestamp();
+            usage.checked_at = Timestamp::now().as_second();
             return Some(usage);
         }
     }

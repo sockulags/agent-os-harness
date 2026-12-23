@@ -48,7 +48,7 @@ struct Controls {
     choice: ChoiceSlot,
     /// Spec 69: the words the running turn is writing.
     words: session::LiveSlot,
-    /// Spec 73: puts Lucas's messages into the running turn.
+    /// Spec 73: puts the user's messages into the running turn.
     steerer: Steerer,
 }
 
@@ -246,7 +246,7 @@ pub use processes::*;
 mod cards;
 pub use cards::*;
 
-/// Spec 51: Lucas's Undo on a settings line in a thread.
+/// Spec 51: the user's Undo on a settings line in a thread.
 #[tauri::command(async)]
 pub fn undo_setting(threads: Shared<'_>, id: String, change: u64) -> Result<(), String> {
     let hub = threads.controls(&id).map(|controls| controls.hub.clone());

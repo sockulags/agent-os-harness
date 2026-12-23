@@ -1,7 +1,7 @@
 use super::*;
 
 /// U23 ground truth: the main agent changes a setting, the thread uses it from its next turn,
-/// and Lucas undoes it from the thread.
+/// and the user undoes it from the thread.
 #[tokio::test]
 async fn a_setting_the_main_agent_changes_holds_from_the_next_turn_and_can_be_undone() {
     let world = World::new();
@@ -165,7 +165,7 @@ async fn resources_sample_the_running_agents_and_a_stopped_main_agent_comes_back
 }
 
 #[tokio::test]
-async fn the_main_agent_helps_lucas_write_his_preferences_and_gets_them_next_turn() {
+async fn the_main_agent_helps_the_user_write_their_preferences_and_gets_them_next_turn() {
     let world = World::new();
     let deps = world.harness(|_| {}).await;
     let script = [

@@ -4,6 +4,8 @@
 mod automations;
 #[cfg(windows)]
 mod background;
+mod backup;
+mod dialogs;
 mod health;
 mod media;
 mod project;
@@ -44,21 +46,6 @@ async fn gemini_account(
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
-}
-
-#[cfg(windows)]
-#[tauri::command]
-async fn choose_project(
-    window: tauri::WebviewWindow,
-) -> Result<Option<harness_contracts::FolderEntry>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        rfd::FileDialog::new()
-            .set_parent(&window)
-            .pick_folder()
-            .map(|path| harness_core::folders::entry(&path))
-    })
-    .await
-    .map_err(|error| error.to_string())
 }
 
 /// The new-thread folder picker: the folders in `path`, or the places to start from.
@@ -200,7 +187,7 @@ fn main_window(
 }
 
 /// Acrylic is redrawn late on every move and resize of the window (Windows 10 1903+ and
-/// Windows 11), which Lucas felt as the whole app stuttering; Mica is drawn once.
+/// Windows 11), which the user felt as the whole app stuttering; Mica is drawn once.
 fn backdrop(material: WindowMaterial) -> tauri::window::Effect {
     match material {
         WindowMaterial::Mica => tauri::window::Effect::Mica,
@@ -311,12 +298,18 @@ pub fn run() {
             window_shell,
             list_folders,
             #[cfg(windows)]
-            choose_project,
+            dialogs::choose_project,
+            backup::check_backup,
+            backup::export_backup,
+            backup::open_backup,
+            backup::import_backup,
+            backup::cancel_import,
             threads::probe_matrix,
             gemini_account,
             threads::provider_versions,
             threads::catalog::provider_usage,
             threads::catalog::refresh_provider_usage,
+            threads::catalog::token_use,
             threads::sync_providers,
             theme_override,
             threads::main_agents,
@@ -366,6 +359,7 @@ pub fn run() {
             threads::rerun_thread,
             threads::switch_main_agent,
             updates::update_ready,
+            updates::update_notes,
             updates::check_for_updates,
             updates::restart_to_update,
             threads::steer_turn,
@@ -401,6 +395,7 @@ pub fn run() {
                 Mode::Window => {
                     threads::install(app, settings.clone());
                     automations::install(app);
+                    backup::install(app);
                     main_window(app, shell, material)?;
                     remote::install(app);
                     #[cfg(windows)]
