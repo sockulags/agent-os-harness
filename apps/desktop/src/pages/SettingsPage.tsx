@@ -1,5 +1,6 @@
 import { Appearance, NOTIFY } from "./Appearance";
 import { PermissionsPage } from "./PermissionsPage";
+import { WhatsNew } from "./WhatsNew";
 import { type ReactNode, useState } from "react";
 
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
@@ -178,6 +179,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
             {update ? `Harness ${update} is ready to install.` : updateCheck === "current" ? "Harness is up to date." : null}
           </div>
           {updateError && <ErrorText>{updateError}</ErrorText>}
+          <WhatsNew version={version} />
         </Panel>
       </section>
       {error && <ErrorText>{error}</ErrorText>}

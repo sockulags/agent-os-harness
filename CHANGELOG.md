@@ -1,0 +1,60 @@
+# Changelog
+
+What changed for the person using Harness, newest first. The app shows this file under
+**Settings → General → What's new**, and each release uses its section as release notes.
+
+## Unreleased
+
+- See what changed in each version under **Settings → General → What's new**.
+
+## 0.13.0 · 2026-12-23
+
+- Use Harness from your phone. **Settings → Phone** pairs a phone through your own Tailscale network.
+- Think aloud. Press `Ctrl+J` to talk or type while you work, collect notes, prepare drafts and
+  answer open questions. Dictation is experimental and needs Referat's dictation component.
+- Removed the optional CrabOS integration.
+
+## 0.12.6 · 2026-12-23
+
+- Fixed answers that stopped after a few characters and showed the rest much later.
+- Fixed a pale area that could stay behind the glass window.
+
+## 0.12.5 · 2026-12-22
+
+- Copy a visual as a picture, and zoom it in its own window.
+- **Settings → System** counts all the memory an agent uses, not only its launcher.
+
+## 0.12.4 · 2026-12-22
+
+- Updated dependencies.
+
+## 0.12.3 · 2026-12-22
+
+- Use a skill anywhere in a message by typing `/`.
+- `/proof` checks the latest work and shows the evidence. Evidence no longer appears unasked.
+- Settings has fewer pages.
+
+## 0.12.2 · 2026-12-22
+
+- Pick provider, model and reasoning in the composer.
+- Near a provider's limit, choose to send a message when the limit starts over.
+- Notifications no longer approve permissions or plans. You review those in the thread.
+- A thread that runs beside another counts as the project it came from.
+
+## 0.12.1 · 2026-12-22
+
+- Ask an agent to continue when a pull request's checks pass.
+- See what an agent does between turns. Commands Claude leaves running keep running.
+- Free up disk space from Settings.
+
+## 0.12.0 · 2026-12-22
+
+- Start threads on a schedule, and let failed checks or comments on a pull request wake a thread.
+- See each provider's account limits.
+- Search the messages of your threads, answer questions with `Alt+1–9`, and see how far each thread
+  has come in the list.
+- A repository's settings can only make the command gate stricter, and its MCP servers wait for
+  your approval.
+- **Copy diagnostics** when something goes wrong.
+
+Older versions are listed under [releases](https://github.com/sockulags/agent-os-harness/releases).
