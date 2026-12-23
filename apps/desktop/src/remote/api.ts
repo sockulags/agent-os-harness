@@ -23,6 +23,7 @@ export function remoteApi({ host, onReconnect }: ReturnType<typeof remoteHost>, 
     chooseProject: undefined,
     onOpenThread,
     phone: undefined,
+    backup: undefined,
     push,
   };
 }

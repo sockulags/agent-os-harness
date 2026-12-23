@@ -77,9 +77,14 @@ impl Threads {
 
     /// Keep new submissions out until the installer has taken over.
     pub(crate) async fn idle_for_update(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
+        self.idle("Work is still running or queued. Wait for threads and background agents to finish before restarting. You can change parallel limits without restarting.").await
+    }
+
+    /// Nothing starts while the guard is held. `busy` says why not when work is under way.
+    pub(crate) async fn idle(&self, busy: &str) -> Result<tokio::sync::MutexGuard<'_, ()>, String> {
         let guard = self.admission.lock().await;
         if self.has_work() {
-            return Err("Work is still running or queued. Wait for threads and background agents to finish before restarting. You can change parallel limits without restarting.".into());
+            return Err(busy.into());
         }
         Ok(guard)
     }

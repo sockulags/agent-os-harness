@@ -57,6 +57,14 @@ impl Desk {
         Ok(result)
     }
 
+    /// Brings in schedules from a backup.
+    pub(crate) fn import(&self, edit: &mut dyn FnMut(&mut Automations)) -> Result<(), String> {
+        self.change(|all| {
+            edit(all);
+            Ok(())
+        })
+    }
+
     fn schedule<T>(
         &self,
         id: &str,
@@ -311,7 +319,7 @@ pub fn unwatch_pull(desk: Shared<'_>, repository: String, number: u32) -> Result
     })
 }
 
-fn announce(app: &AppHandle) {
+pub(crate) fn announce(app: &AppHandle) {
     let _ = app.emit(CHANGED, ());
 }
 

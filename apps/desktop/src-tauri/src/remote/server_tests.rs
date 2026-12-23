@@ -158,7 +158,17 @@ async fn a_paired_phone_runs_commands_except_the_computers_own() {
     assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("[1]"));
     let failed = app.send("POST /api/call/fails", &headers, "{}").await;
     assert!(failed.starts_with("HTTP/1.1 422") && failed.ends_with("\"no\""));
-    for command in ["remote_pair", "remote_enable", "open_media", "plugin:x|y"] {
+    for command in [
+        "remote_pair",
+        "remote_enable",
+        "open_media",
+        "plugin:x|y",
+        "check_backup",
+        "export_backup",
+        "open_backup",
+        "import_backup",
+        "cancel_import",
+    ] {
         let line = format!("POST /api/call/{command}");
         let answer = app.send(&line, &headers, "{}").await;
         assert!(answer.starts_with("HTTP/1.1 422"), "{answer}");
