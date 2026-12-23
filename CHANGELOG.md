@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.16.0 · 2026-12-23
+
 - Review a thread's changes without leaving the app. Read them file by file, comment on a line, a
   file or the whole change, and send all comments to the agent as one round. The next round shows
   only what is new since you read it. When it is right, merge the pull request from the same place.
