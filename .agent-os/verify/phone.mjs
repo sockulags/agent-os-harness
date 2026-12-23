@@ -144,7 +144,7 @@ try {
   assert.equal(device.name, "iPhone");
   await app.page.evaluate(id => window.__TAURI_INTERNALS__.invoke("remote_forget", { id }), device.id);
   await phone.getByText("Pair this phone").waitFor({ timeout: 25000 });
-  assert.equal(await phone.evaluate(() => fetch("/api/session").then(response => response.status)), 401);
+  assert.equal(await phone.evaluate(() => fetch("/api/session", { headers: { "x-harness": localStorage.getItem("harness.remote.proof") } }).then(response => response.status)), 401);
   await app.page.evaluate(() => window.__TAURI_INTERNALS__.invoke("remote_enable", { enabled: false }));
   assert.equal(await answers(address), 0, "off again");
   assert.deepEqual(problems, []);

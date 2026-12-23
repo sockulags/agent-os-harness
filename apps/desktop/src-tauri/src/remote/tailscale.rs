@@ -1,5 +1,4 @@
-//! Gives the server on this computer an HTTPS address that only the user's own Tailscale devices
-//! can reach. `serve` stays inside the tailnet; the public `funnel` is never used.
+//! Gives the server on this computer an HTTPS address inside the user's tailnet. `serve` stays inside the tailnet; the public `funnel` is never used.
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -126,9 +125,11 @@ pub async fn publish(port: u16) -> Result<String, Problem> {
     Ok(format!("https://{name}:{port}"))
 }
 
-pub async fn withdraw(port: u16) {
-    if let Ok((false, output)) = run(&["serve", &format!("--https={port}"), "off"]).await {
-        harness_core::log::note(format!("Tailscale kept the phone address: {output}"));
+pub async fn withdraw(port: u16) -> Result<(), String> {
+    match run(&["serve", &format!("--https={port}"), "off"]).await {
+        Ok((false, output)) => Err(output.trim().to_owned()),
+        // Without Tailscale there is no address to take back.
+        _ => Ok(()),
     }
 }
 

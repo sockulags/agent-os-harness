@@ -54,6 +54,7 @@ struct Running {
     port: u16,
     store: Arc<Store>,
     host: Arc<Fake>,
+    proof: Mutex<String>,
     _dir: tempfile::TempDir,
 }
 
@@ -76,6 +77,7 @@ async fn running() -> Running {
         port,
         store,
         host,
+        proof: Mutex::default(),
         _dir: dir,
     }
 }
@@ -102,7 +104,8 @@ impl Running {
         let (code, _) = self.store.new_code(now()).unwrap();
         let body = format!(r#"{{"code":"{code}"}}"#);
         let answer = self.send("POST /api/pair", "x-harness: 1\r\n", &body).await;
-        assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        let proof = answer.split('"').nth_back(1).unwrap();
         let line = answer
             .lines()
             .find_map(|line| line.strip_prefix("set-cookie: "))
@@ -110,7 +113,12 @@ impl Running {
         for rule in ["HttpOnly", "Secure", "SameSite=Strict"] {
             assert!(line.contains(rule), "{line}");
         }
+        *self.proof.lock().unwrap() = format!("x-harness: {proof}\r\n");
         format!("Cookie: {}\r\n", line.split(';').next().unwrap())
+    }
+
+    fn proof(&self) -> String {
+        self.proof.lock().unwrap().clone()
     }
 }
 
@@ -138,7 +146,7 @@ async fn a_stranger_gets_the_page_and_nothing_else() {
 async fn a_paired_phone_runs_commands_except_the_computers_own() {
     let app = running().await;
     let cookie = app.cookie().await;
-    let headers = format!("{cookie}x-harness: 1\r\n");
+    let headers = format!("{cookie}{}", app.proof());
     let answer = app
         .send("POST /api/call/list_threads", &headers, r#"{"a":1}"#)
         .await;
@@ -161,6 +169,44 @@ async fn a_paired_phone_runs_commands_except_the_computers_own() {
             r#"save_attachment "a.png" 3"#
         ]
     );
+}
+
+#[tokio::test]
+async fn the_cookie_alone_runs_nothing_and_a_removed_phone_cannot_finish_a_request() {
+    let app = running().await;
+    let cookie = app.cookie().await;
+    let leaked = format!("{cookie}x-harness: 1\r\n");
+    for line in ["POST /api/call/list_threads", "GET /api/session"] {
+        let answer = app.send(line, &leaked, "{}").await;
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+    }
+    let headers = format!("{cookie}{}", app.proof());
+    let session = app.send("GET /api/session", &headers, "").await;
+    assert!(session.starts_with("HTTP/1.1 204"), "{session}");
+
+    let mut stream = TcpStream::connect(("127.0.0.1", app.port)).await.unwrap();
+    let start = format!(
+        "POST /api/call/list_threads HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 2\r\n{headers}\r\n{{"
+    );
+    stream.write_all(start.as_bytes()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    app.store.forget(&app.store.devices()[0].id).unwrap();
+    stream.write_all(b"}").await.unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+    assert!(app.host.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn strangers_cannot_send_much_and_data_never_runs_as_a_page() {
+    let app = running().await;
+    let large = format!(r#"{{"code":"{}"}}"#, "a".repeat(PAIR_LIMIT));
+    let refused = app.send("POST /api/pair", "x-harness: 1\r\n", &large).await;
+    assert!(refused.starts_with("HTTP/1.1 413"), "{refused}");
+    let cookie = app.cookie().await;
+    let media = app.send("GET /media?path=%3Cscript%3E", &cookie, "").await;
+    assert!(media.contains("default-src 'none'; frame-ancestors 'none'; sandbox"));
 }
 
 #[tokio::test]

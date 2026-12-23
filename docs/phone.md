@@ -45,11 +45,17 @@ Remote Desktop and install the last good version from the releases page.
 
 - The server listens on `127.0.0.1`. `tailscale serve` gives it an HTTPS address inside your
   tailnet. Harness never uses Tailscale Funnel and refuses requests that come through it.
-- The QR code works once and for ten minutes. The phone then holds its own key in a cookie that
-  scripts cannot read. The computer keeps only the key's hash, in `~/.harness/remote.json`.
+- The QR code works once and for ten minutes. The phone then holds a key in a cookie that
+  scripts cannot read and a second key in the web app's storage. Commands need both. The computer
+  keeps only their hashes, in `~/.harness/remote.json`.
+- Browsers send the cookie to every HTTPS port on the same computer name. Another service you
+  publish there could use it to read files and events from open threads, but not to run commands.
+- Everyone your tailnet's rules allow can open the pairing page. Without a code it does nothing.
 - A paired phone can do everything you can do in Harness, including starting agents with full
-  access. If you lose it, remove it under **Settings → Phone** and from your tailnet.
-- Only the computer can turn phone access on, show a code or remove a phone.
+  access. If you lose it, remove it under **Settings → Phone** and from your tailnet. Removing it
+  does not undo what it already did, so also check running threads, schedules and the phone list.
+- Only the computer's settings can turn phone access on, show a code or remove a phone.
+- The address stays in Tailscale while Harness is closed. Turn phone access off to take it back.
 
 The computer's name in the tailnet appears in public certificate logs when Tailscale makes the
 HTTPS certificate. Rename the computer in Tailscale first if the name is private.

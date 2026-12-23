@@ -135,14 +135,19 @@ impl Remote {
         }
     }
 
-    async fn stop(&self) {
+    async fn stop(&self) -> Result<(), String> {
         let live = std::mem::take(&mut *self.live());
         if let Some(task) = live.task {
             task.abort();
         }
         if self.store.own_address().is_none() {
-            tailscale::withdraw(self.store.port()).await;
+            tailscale::withdraw(self.store.port())
+                .await
+                .map_err(|error| {
+                    format!("Phone access is off, but Tailscale kept its address. {error}")
+                })?;
         }
+        Ok(())
     }
 }
 
@@ -245,14 +250,19 @@ pub async fn remote_enable(
     let _switching = remote.switching.lock().await;
     if remote.store.enabled() != enabled {
         remote.store.set_enabled(enabled)?;
-        if enabled {
+        let stopped = if enabled {
             remote.start(&app);
+            Ok(())
         } else {
-            remote.stop().await;
-        }
+            remote.stop().await
+        };
         let owner = Arc::clone(&remote);
         let _ =
             tauri::async_runtime::spawn_blocking(move || owner.start_with_windows(enabled)).await;
+        if stopped.is_err() {
+            let _ = app.emit(CHANGED, ());
+        }
+        stopped?;
     }
     Ok(remote.status())
 }

@@ -16,13 +16,17 @@ use futures_util::stream::{self, Stream};
 use serde::Deserialize;
 use tokio::sync::broadcast;
 
-use super::store::{Store, now};
+use super::store::{Keys, Store, now};
 
 const COOKIE: &str = "harness_device";
 /// Browsers keep a cookie for at most 400 days.
 const COOKIE_SECONDS: u32 = 400 * 24 * 3600;
 const PING: Duration = Duration::from_secs(15);
 const BODY_LIMIT: usize = 128 * 1024 * 1024;
+/// Anyone in the tailnet may send this much.
+const PAIR_LIMIT: usize = 1024;
+/// For answers that are not pages: nothing in them may run if a link opens one.
+const DATA_POLICY: &str = "default-src 'none'; frame-ancestors 'none'; sandbox";
 /// The page's own rules. The desktop's name addresses only its webview can reach.
 const PAGE_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; \
     font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; \
@@ -71,14 +75,17 @@ pub struct Server {
 
 pub fn router(server: Server) -> Router {
     let private = Router::new()
-        .route("/api/session", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/api/session", get(session))
         .route("/api/call/{command}", post(call))
         .route("/api/events", get(events))
         .route("/media", get(media))
         .route("/render/{id}", get(render))
         .layer(middleware::from_fn_with_state(server.clone(), paired_only));
     Router::new()
-        .route("/api/pair", post(pair))
+        .route(
+            "/api/pair",
+            post(pair).layer(DefaultBodyLimit::max(PAIR_LIMIT)),
+        )
         .route("/lib/chart.js", get(chart))
         .merge(private)
         .fallback(get(asset))
@@ -108,6 +115,12 @@ async fn guard(request: Request, next: Next) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
+    if !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(DATA_POLICY),
+        );
+    }
     if !headers.contains_key(header::CACHE_CONTROL) {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
@@ -163,14 +176,34 @@ async fn pair(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
     match server.store.pair(&body.code, device_name(agent), now()) {
-        Ok(key) => {
+        Ok(Keys { key, proof }) => {
             server.host.paired();
             let cookie = format!(
                 "{COOKIE}={key}; Max-Age={COOKIE_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict"
             );
-            (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+            let proof = axum::Json(serde_json::json!({ "proof": proof }));
+            ([(header::SET_COOKIE, cookie)], proof).into_response()
         }
         Err(reason) => (StatusCode::FORBIDDEN, reason).into_response(),
+    }
+}
+
+fn proven(server: &Server, id: &str, headers: &HeaderMap) -> bool {
+    headers
+        .get("x-harness")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|proof| server.store.proves(id, proof))
+}
+
+async fn session(
+    State(server): State<Server>,
+    axum::Extension(DeviceId(id)): axum::Extension<DeviceId>,
+    headers: HeaderMap,
+) -> StatusCode {
+    if proven(&server, &id, &headers) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::UNAUTHORIZED
     }
 }
 
@@ -184,10 +217,15 @@ fn allowed(command: &str) -> bool {
 
 async fn call(
     State(server): State<Server>,
+    axum::Extension(DeviceId(id)): axum::Extension<DeviceId>,
     Path(command): Path<String>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
+    // The body may have taken long to arrive, and the phone may be removed by now.
+    if !proven(&server, &id, &headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
     if !allowed(&command) {
         let reason = serde_json::json!("This works only on the computer.");
         return (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(reason)).into_response();

@@ -18,6 +18,7 @@ let stop = () => {};
 
 beforeEach(() => {
   vi.useFakeTimers();
+  localStorage.setItem("harness.remote.proof", "p1");
   Source.all = [];
   fetching.mockReset();
   vi.stubGlobal("EventSource", Source);
@@ -45,7 +46,7 @@ it("runs commands with the header other sites cannot send, and passes on refusal
   await expect(api.defaultTrust()).resolves.toBe("Standard");
   const [url, options] = fetching.mock.calls[0]!;
   expect(url).toBe("/api/call/default_trust");
-  expect(options?.headers).toMatchObject({ "x-harness": "1" });
+  expect(options?.headers).toMatchObject({ "x-harness": "p1" });
   fetching.mockResolvedValueOnce(Response.json("Too long", { status: 422 }));
   await expect(api.renameThread("a", "b")).rejects.toBe("Too long");
   fetching.mockRejectedValueOnce(new TypeError("Load failed"));

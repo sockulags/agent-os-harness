@@ -46,7 +46,7 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
       {error && <ErrorText>{error}</ErrorText>}
       {status && !status.enabled && (
         <Panel className="gap-3">
-          <p className="text-sm">Install Tailscale on this computer and on your phone, and sign in to the same account on both. Only your own Tailscale devices can reach Harness.</p>
+          <p className="text-sm">Install Tailscale on this computer and on your phone, and sign in to the same account on both. Only devices in your Tailscale network can reach Harness, and only paired phones can use it.</p>
           <p className="text-sm text-muted-foreground">While phone access is on, Harness starts when you sign in to Windows, stays open in the tray and keeps the computer from going to sleep by itself. If Windows restarts, someone has to sign in before the phone can connect again.</p>
           <Button className="self-start" disabled={busy} onClick={() => toggle(true)}>{busy ? "Turning on…" : "Turn on phone access"}</Button>
         </Panel>

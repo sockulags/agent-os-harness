@@ -19,6 +19,14 @@ struct Device {
     #[serde(flatten)]
     shown: RemoteDevice,
     key_hash: String,
+    proof_hash: String,
+}
+
+/// What a phone keeps. Cookies also reach other ports of the same computer name, so the key
+/// alone runs nothing; the page keeps the proof in storage that belongs to this port only.
+pub struct Keys {
+    pub key: String,
+    pub proof: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -143,8 +151,8 @@ impl Store {
         Ok((code, expires_at))
     }
 
-    /// Trades a code for the phone's own key. The code works once.
-    pub fn pair(&self, code: &str, name: &str, now: u64) -> Result<String, String> {
+    /// Trades a code for the phone's own keys. The code works once.
+    pub fn pair(&self, code: &str, name: &str, now: u64) -> Result<Keys, String> {
         if !self.enabled() {
             return Err("Phone access is off.".into());
         }
@@ -155,7 +163,10 @@ impl Store {
         {
             return Err("This code is used or too old. Show a new one on the computer.".into());
         }
-        let key = secret::<32>()?;
+        let keys = Keys {
+            key: secret::<32>()?,
+            proof: secret::<32>()?,
+        };
         let device = Device {
             shown: RemoteDevice {
                 id: secret::<8>()?,
@@ -163,11 +174,12 @@ impl Store {
                 paired_at: now,
                 seen_at: now,
             },
-            key_hash: hash(&key),
+            key_hash: hash(&keys.key),
+            proof_hash: hash(&keys.proof),
         };
         self.change(|saved| saved.devices.push(device))?;
         *current = None;
-        Ok(key)
+        Ok(keys)
     }
 
     /// The id of the phone with this key, while access is on.
@@ -197,6 +209,16 @@ impl Store {
         Some(id)
     }
 
+    pub fn proves(&self, id: &str, proof: &str) -> bool {
+        let wanted = hash(proof);
+        let saved = lock(&self.saved);
+        saved.enabled
+            && saved
+                .devices
+                .iter()
+                .any(|row| row.shown.id == id && row.proof_hash == wanted)
+    }
+
     pub fn allows(&self, id: &str) -> bool {
         let saved = lock(&self.saved);
         saved.enabled && saved.devices.iter().any(|row| row.shown.id == id)
@@ -222,7 +244,7 @@ mod tests {
         let (replaced, _) = store.new_code(100).unwrap();
         let (code, _) = store.new_code(100).unwrap();
         assert!(store.pair(&replaced, "x", 101).is_err());
-        let key = store.pair(&code, "iPhone", 101).unwrap();
+        let key = store.pair(&code, "iPhone", 101).unwrap().key;
         assert!(store.pair(&code, "x", 102).is_err());
         assert_eq!(store.device(&key, 102), Some(store.devices()[0].id.clone()));
         assert_eq!(store.device("other", 102), None);
@@ -234,13 +256,14 @@ mod tests {
         let first = store(&dir);
         first.set_enabled(true).unwrap();
         let (code, _) = first.new_code(1).unwrap();
-        let key = first.pair(&code, "iPhone", 1).unwrap();
+        let Keys { key, proof } = first.pair(&code, "iPhone", 1).unwrap();
         let text = std::fs::read_to_string(dir.path().join("remote.json")).unwrap();
-        assert!(!text.contains(&key) && !text.contains(&code));
+        assert!(!text.contains(&key) && !text.contains(&code) && !text.contains(&proof));
 
         let again = store(&dir);
         let id = again.device(&key, 2).unwrap();
-        assert!(again.allows(&id));
+        assert!(again.allows(&id) && again.proves(&id, &proof));
+        assert!(!again.proves(&id, &key) && !again.proves("other", &proof));
         again.set_enabled(false).unwrap();
         assert!(!again.allows(&id) && again.device(&key, 2).is_none());
         again.set_enabled(true).unwrap();

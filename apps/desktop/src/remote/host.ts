@@ -11,6 +11,10 @@ export type Connection = "connected" | "away" | "unpaired";
 const PLAIN = ["automations-changed", "provider-versions-changed"];
 const UNREACHABLE = "Could not reach your computer.";
 
+/** Storage belongs to this address and port, unlike the cookie. The computer asks for both. */
+const PROOF = "harness.remote.proof";
+const proof = () => localStorage.getItem(PROOF) || "none";
+
 /** Talks to Harness on the computer that served this page. */
 export function remoteHost(options: { reload(): void } = { reload: () => location.reload() }) {
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
@@ -91,7 +95,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
     let response: Response;
     try {
       response = await fetch("/api/call/" + command, {
-        method: "POST", body, headers: { "x-harness": "1", ...headers },
+        method: "POST", body, headers: { "x-harness": proof(), ...headers },
       });
     } catch {
       // The app closes before it can answer.
@@ -160,7 +164,7 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
 /** Whether this phone is paired; null when the computer did not answer. */
 export async function session(): Promise<boolean | null> {
   try {
-    const response = await fetch("/api/session");
+    const response = await fetch("/api/session", { headers: { "x-harness": proof() } });
     if (response.status === 401) return false;
     return response.ok ? true : null;
   } catch {
@@ -180,4 +184,5 @@ export async function pair(code: string): Promise<void> {
     throw new Error(UNREACHABLE + " Check that Tailscale is on.");
   }
   if (!response.ok) throw new Error(response.status === 403 ? await response.text() : UNREACHABLE);
+  localStorage.setItem(PROOF, (await response.json() as { proof: string }).proof);
 }

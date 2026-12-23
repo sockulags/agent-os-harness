@@ -165,6 +165,7 @@ fn range(header: &str, length: u64) -> Option<(u64, u64)> {
 fn status(code: StatusCode, text: &str) -> Response<Vec<u8>> {
     Response::builder()
         .status(code)
+        .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
         .body(text.as_bytes().to_vec())
         .unwrap_or_default()
 }
@@ -176,7 +177,8 @@ pub fn serve(allowed: &Allowed, request: &Request<Vec<u8>>) -> Response<Vec<u8>>
     };
     let path = match allowed.playable(&path) {
         Ok(path) => path,
-        Err(reason) => return status(StatusCode::FORBIDDEN, &reason),
+        // The reason names the path, which a link may have chosen.
+        Err(_) => return status(StatusCode::FORBIDDEN, "not shown in an open thread"),
     };
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut file) = std::fs::File::open(&path) else {
@@ -435,6 +437,12 @@ mod tests {
 
         let refused = serve(&allowed, &request(&encode(&hidden), None));
         assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let script = serve(&allowed, &request("%3Cscript%3E", None));
+        assert_eq!(
+            script.headers()[header::CONTENT_TYPE],
+            "text/plain; charset=utf-8"
+        );
+        assert!(!String::from_utf8_lossy(script.body()).contains("script"));
     }
 
     #[test]
