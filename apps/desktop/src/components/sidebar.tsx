@@ -1,4 +1,4 @@
-import { IconChevronRight, IconFiles, IconInbox, IconKeyboard, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconInbox, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
@@ -26,6 +26,7 @@ interface Props {
   settingsOpen: boolean;
   onSettings(): void;
   onShortcuts(): void;
+  onThink?(): void;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
   search?(words: string): Promise<ThreadHit[]>;
@@ -103,7 +104,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 }
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, actions, search, update = null, onRestart }: Props) {
+export function Sidebar({ git, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onThink, actions, search, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -188,6 +189,11 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
         <FootButton label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" current={false} onClick={onShortcuts}>
           <IconKeyboard />
         </FootButton>
+        {onThink && (
+          <FootButton label="Think aloud" title="Think aloud (Ctrl+J)" current={false} onClick={onThink}>
+            <IconMicrophone />
+          </FootButton>
+        )}
         {update && (
           <button
             type="button"

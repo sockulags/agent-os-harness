@@ -14,6 +14,7 @@ import { SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
+import { sampleThink } from "./fixtures/sample-think";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
 const previewMemory = new Map<string, ProjectMemory>();
@@ -67,6 +68,7 @@ export const previewApi: Api = {
   deleteThread: async () => undefined,
   ...sampleStorage,
   ...sampleAutomations,
+  ...sampleThink,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
     diagnostics: "Harness preview",

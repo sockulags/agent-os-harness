@@ -61,7 +61,8 @@ impl Default for AgentsSettings {
 }
 
 mod resources;
-pub use resources::*;
+mod think;
+pub use {resources::*, think::*};
 
 /// One folder in the new-thread folder picker (spec 13, rev 6).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -1105,10 +1106,9 @@ pub struct ProcessSample {
     pub cpu_percent: Option<f32>,
 }
 
-mod review;
-pub use review::*;
 mod history;
-pub use history::*;
+mod review;
+pub use {history::*, review::*};
 
 #[cfg(test)]
 mod tests {

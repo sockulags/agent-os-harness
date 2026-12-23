@@ -33,6 +33,7 @@ pub mod settings_change;
 pub mod sidebar;
 pub mod skills;
 pub mod storage;
+pub mod think;
 pub mod update;
 pub mod versions;
 pub mod view;

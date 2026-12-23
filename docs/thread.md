@@ -105,6 +105,24 @@ When the running-turn check passes, Harness uses Google's
 instructions. Otherwise they wait for the next turn. If delivery is unconfirmed,
 check the thread before sending again.
 
+## Think aloud
+
+Press `Ctrl+J`, or use the microphone at the foot of the thread list, and dictate or type.
+Dictation needs its own app, such as Referat. Pasted text is heard after a short pause
+and typed text on Enter. Ideas become notes. A clear request can find threads, open one
+or prepare a draft. A draft reaches an agent only when you press **Send** or say `skicka`
+or `send` alone. A draft for a new thread goes to the new-thread form, where you choose
+the project and send it.
+
+Open questions from all threads appear in the panel, one at a time. Say the number of an
+option, or `svara` followed by your own words. Harness shows the answer and sends it when
+you say `ja` or `yes`. Say `ångra` to change it, or `nästa` to take another question
+first. `två, kör` answers at once. These phrases are fixed and never go to a model.
+Permissions and plans are still reviewed in their thread.
+
+Everything else you say goes to Claude Haiku through your signed-in Claude Code and
+counts toward its limits, together with your thread titles and notes. That model has no
+tools. **Start over** clears the notes and the conversation.
 ## While you are away
 
 On Windows the close button hides the window while work is active. Click the

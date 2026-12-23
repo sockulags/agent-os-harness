@@ -11,6 +11,7 @@ const KEYS: { group: string; rows: [keys: string, does: string][] }[] = [
     ["Ctrl+N", "New thread"],
     ["Ctrl+K", "Search threads"],
     ["Ctrl+B", "Show or hide the thread list"],
+    ["Ctrl+J", "Think aloud"],
     ["Ctrl+,", "Settings"],
     ["Ctrl+/", "This list"],
   ] },
@@ -35,11 +36,12 @@ interface Options {
   current: string | null;
   sidebarVisible: boolean;
   toggleSidebar(): void;
+  think?(): void;
   open(page: { kind: "new" } | { kind: "settings" } | { kind: "thread"; id: string }): void;
 }
 
 /** The keys that work wherever the focus is. */
-export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, open }: Options) {
+export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, think, open }: Options) {
   const [listed, setListed] = useState(false);
   const [searching, setSearching] = useState(0);
   // The field is not there until a hidden thread list has come back.
@@ -68,6 +70,9 @@ export function useShortcuts({ rows, current, sidebarVisible, toggleSidebar, ope
     else if (command && key === "b") {
       event.preventDefault();
       toggleSidebar();
+    } else if (command && key === "j" && think) {
+      event.preventDefault();
+      think();
     } else if (command && key === "k") {
       event.preventDefault();
       if (!sidebarVisible) toggleSidebar();
