@@ -1105,10 +1105,10 @@ pub struct ProcessSample {
     pub cpu_percent: Option<f32>,
 }
 
-mod review;
-pub use review::*;
 mod history;
-pub use history::*;
+mod remote;
+mod review;
+pub use {history::*, remote::*, review::*};
 
 #[cfg(test)]
 mod tests {

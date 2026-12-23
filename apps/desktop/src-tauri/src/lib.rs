@@ -8,6 +8,7 @@ mod health;
 mod media;
 mod project;
 mod project_git;
+mod remote;
 mod render;
 mod settings_page;
 mod threads;
@@ -378,7 +379,11 @@ pub fn run() {
             settings_page::undo_setting_change,
             settings_page::skills,
             settings_page::read_skill,
-            settings_page::change_skill
+            settings_page::change_skill,
+            remote::remote_status,
+            remote::remote_enable,
+            remote::remote_pair,
+            remote::remote_forget
         ]))
         .setup(move |app| {
             let handle = app.handle();
@@ -387,6 +392,7 @@ pub fn run() {
                     threads::install(app, settings.clone());
                     automations::install(app);
                     main_window(app, shell, material)?;
+                    remote::install(app);
                     #[cfg(windows)]
                     if let Err(error) = background::install(handle) {
                         harness_core::log::note(format!("Background mode unavailable: {error}"));

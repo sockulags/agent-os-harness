@@ -20,21 +20,29 @@ tauri-build = { version = "2", features = [] }
 harness-contracts = { path = "../../../crates/contracts" }
 harness-core = { path = "../../../crates/core" }
 harness-acp = { path = "../../../crates/acp" }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = "0.4"
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
 serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-snap-layout = "1.0.9"
 tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
-tokio = { version = "1", features = ["time", "sync"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+keepawake = "0.6"
 rfd = { version = "0.18", default-features = false }
 tauri-winrt-notification = "0.8"
 windows-version = "0.101"
 
 [dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
 tempfile = "3"
 
 [lints]
