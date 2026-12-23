@@ -24,3 +24,17 @@ pub enum Trust {
     /// Skip confirmations while respecting explicit denials.
     Full,
 }
+
+/// Spec 70: a playbook the composer offers as `/name`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybookCommand {
+    pub name: String,
+    /// The playbook's first heading.
+    pub description: String,
+}
+
+impl Trust {
+    pub const ALL: [Trust; 3] = [Trust::Ask, Trust::Standard, Trust::Full];
+}

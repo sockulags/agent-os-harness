@@ -9,6 +9,10 @@ use crate::update::{self, Manifest, WINDOWS_PLATFORM};
 /// Files that carry the app version. The Tauri app takes its version from Cargo.
 pub const VERSIONED_FILES: [&str; 2] = ["Cargo.toml", "apps/desktop/package.json"];
 
+/// What changed in each version. The app shows it, and a release takes its notes from it.
+const CHANGELOG: &str = "CHANGELOG.md";
+const UNRELEASED: &str = "Unreleased";
+
 pub fn installer_name(version: &str) -> String {
     format!("Harness_{version}_x64-setup.exe")
 }
@@ -55,8 +59,36 @@ fn read(root: &Path, file: &str) -> Result<(PathBuf, String), String> {
         .map_err(|error| format!("could not read {}: {error}", path.display()))
 }
 
-/// The version every manifest agrees on; refuses a mismatch.
+/// The heading's line and the text under `## <name>`, up to the next version.
+fn section(changelog: &str, name: &str) -> Option<(usize, String)> {
+    let titled = |line: &str| line.strip_prefix("## ").map(str::to_owned);
+    let start = changelog.lines().position(|line| {
+        titled(line).is_some_and(|title| title.split(" · ").next() == Some(name))
+    })?;
+    let text: Vec<&str> = changelog
+        .lines()
+        .skip(start + 1)
+        .take_while(|line| titled(line).is_none())
+        .collect();
+    Some((start, text.join("\n").trim().to_owned()))
+}
+
+/// The release notes for one version; refuses a version without any.
+pub fn notes(root: &Path, version: &str) -> Result<String, String> {
+    let (_, text) = read(root, CHANGELOG)?;
+    section(&text, version)
+        .map(|(_, notes)| notes)
+        .filter(|notes| !notes.is_empty())
+        .ok_or_else(|| format!("{CHANGELOG} says nothing about {version}"))
+}
+
+/// The version every manifest agrees on; refuses a mismatch and a version without notes.
 pub fn check(root: &Path) -> Result<String, String> {
+    let version = agreed(root)?;
+    notes(root, &version).map(|_| version)
+}
+
+fn agreed(root: &Path) -> Result<String, String> {
     let mut found: Vec<(String, String)> = Vec::new();
     for file in VERSIONED_FILES {
         let (_, text) = read(root, file)?;
@@ -79,10 +111,19 @@ pub fn check(root: &Path) -> Result<String, String> {
     }
 }
 
-/// Sets `version` in every manifest.
-pub fn prepare(root: &Path, version: &str) -> Result<(), String> {
+/// Sets `version` in every manifest and gives it the unreleased notes, dated `today`.
+pub fn prepare(root: &Path, version: &str, today: &str) -> Result<(), String> {
     if !is_version(version) {
         return Err(format!("{version} is not a version like 1.2.3"));
+    }
+    // Before anything is written, so a release without notes leaves the manifests alone.
+    if notes(root, version).is_err() {
+        notes(root, UNRELEASED)?;
+        let (path, text) = read(root, CHANGELOG)?;
+        let dated = format!("## {UNRELEASED}\n\n## {version} · {today}");
+        let updated = text.replacen(&format!("## {UNRELEASED}"), &dated, 1);
+        std::fs::write(&path, updated)
+            .map_err(|error| format!("could not write {}: {error}", path.display()))?;
     }
     for file in VERSIONED_FILES {
         let (path, text) = read(root, file)?;
@@ -188,9 +229,11 @@ mod tests {
         std::fs::write(dir.path().join("Cargo.toml"), cargo).unwrap();
         std::fs::create_dir_all(dir.path().join("apps/desktop")).unwrap();
         std::fs::write(dir.path().join("apps/desktop/package.json"), package).unwrap();
+        std::fs::write(dir.path().join(CHANGELOG), LOG).unwrap();
         dir
     }
 
+    const LOG: &str = "# Changelog\n\n## Unreleased\n\n- New.\n\n## 0.0.1 · 2026-12-01\n\n- Old.\n";
     const CARGO: &str = "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"0.0.1\"\nedition = \"2024\"\n\n[workspace.lints.rust]\n";
     const PACKAGE: &str =
         "{\n  \"name\": \"harness-desktop\",\n  \"version\": \"0.0.1\",\n  \"private\": true\n}\n";
@@ -199,10 +242,24 @@ mod tests {
     fn prepare_sets_every_manifest_and_check_agrees() {
         let dir = repo(CARGO, PACKAGE);
         assert_eq!(check(dir.path()), Ok("0.0.1".into()));
-        prepare(dir.path(), "0.2.0").unwrap();
+        prepare(dir.path(), "0.2.0", "2026-12-24").unwrap();
         assert_eq!(check(dir.path()), Ok("0.2.0".into()));
         let cargo = std::fs::read_to_string(dir.path().join("Cargo.toml")).unwrap();
         assert!(cargo.contains("[workspace.package]\nversion = \"0.2.0\"\nedition"));
+    }
+
+    #[test]
+    fn a_release_takes_the_unreleased_notes_and_needs_some() {
+        let dir = repo(CARGO, PACKAGE);
+        assert_eq!(notes(dir.path(), "0.0.1"), Ok("- Old.".into()));
+        prepare(dir.path(), "0.2.0", "2026-12-24").unwrap();
+        assert_eq!(notes(dir.path(), "0.2.0"), Ok("- New.".into()));
+        let log = std::fs::read_to_string(dir.path().join(CHANGELOG)).unwrap();
+        assert!(log.contains("## Unreleased\n\n## 0.2.0 · 2026-12-24\n\n- New."));
+
+        // The unreleased section is empty now, so the next version has nothing to say.
+        assert!(prepare(dir.path(), "0.3.0", "2026-12-25").is_err());
+        assert_eq!(check(dir.path()), Ok("0.2.0".into()));
     }
 
     #[test]
@@ -213,7 +270,7 @@ mod tests {
             error.contains("Cargo.toml 0.0.1, apps/desktop/package.json 0.0.2"),
             "{error}"
         );
-        assert!(prepare(dir.path(), "v1.2").is_err());
+        assert!(prepare(dir.path(), "v1.2", "2026-12-24").is_err());
     }
 
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/update");

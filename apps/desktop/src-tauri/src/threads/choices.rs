@@ -77,3 +77,32 @@ pub async fn change_choice(
     }
     Ok(())
 }
+
+#[tauri::command(async)]
+pub fn main_agents(
+    threads: Shared<'_>,
+    project: Option<String>,
+) -> Result<Vec<MainAgentChoice>, String> {
+    let deps = threads.deps();
+    let settings = harness_core::settings::load_for_project(
+        &deps.home.join("settings.json"),
+        project.as_deref().map(std::path::Path::new),
+    )?;
+    let mut choices = session::with_pickers(
+        main_agent_choices(deps.probe.as_ref(), &deps.providers),
+        &settings.pickers,
+    );
+    for choice in &mut choices {
+        if let Err(reason) = harness_core::settings::check_provider(&settings, &choice.provider) {
+            choice.available = false;
+            choice.reason = Some(reason);
+        }
+    }
+    Ok(choices)
+}
+
+/// The trust level the new-thread page preselects (setting `threads.defaultTrust`).
+#[tauri::command(async)]
+pub fn default_trust(threads: Shared<'_>) -> Trust {
+    threads.deps().settings.threads.default_trust
+}

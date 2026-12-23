@@ -126,12 +126,12 @@ async fn a_reviewer_may_not_run_on_a_builders_provider() {
     // With the rule off, the next check is the probe, which has not seen claude.
     let (_dir, relaxed) = workers(false).await;
     let refusal = relaxed.delegate("reviewer", "review it").unwrap_err();
-    assert!(refusal.contains("probe has not checked it"), "{refusal}");
+    assert!(refusal.contains("Harness has not tested it"), "{refusal}");
 
     strict.new_run();
     let refusal = strict.delegate("reviewer", "review it").unwrap_err();
     assert!(
-        refusal.contains("probe has not checked it"),
+        refusal.contains("Harness has not tested it"),
         "a new run forgets the last run's builders: {refusal}"
     );
 }

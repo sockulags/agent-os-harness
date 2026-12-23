@@ -20,10 +20,17 @@ tauri-build = { version = "2", features = [] }
 harness-contracts = { path = "../../../crates/contracts" }
 harness-core = { path = "../../../crates/core" }
 harness-acp = { path = "../../../crates/acp" }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.23"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
+hkdf = "0.13"
+p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "getrandom"] }
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+# The updater uses the same two, with the same features.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 serde_json = "1"
@@ -42,7 +49,7 @@ tauri-winrt-notification = "0.8"
 windows-version = "0.101"
 
 [dev-dependencies]
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }
 tempfile = "3"
 
 [lints]

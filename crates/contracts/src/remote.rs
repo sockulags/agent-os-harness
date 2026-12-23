@@ -43,3 +43,47 @@ pub struct PairingCode {
     #[ts(type = "number")]
     pub expires_at: u64,
 }
+
+/// What a phone needs to turn its notifications on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PushStatus {
+    /// The computer's public key, which the browser ties its subscription to.
+    pub key: String,
+    /// The computer sends notifications to this phone.
+    pub subscribed: bool,
+}
+
+/// Where a browser takes its notifications, and the keys only it can read them with.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PhoneSubscription {
+    pub endpoint: String,
+    pub p256dh: String,
+    pub auth: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum PushKind {
+    /// A question waits for an answer.
+    Answer,
+    Problem,
+    Finished,
+    /// Nothing has happened for a while.
+    Quiet,
+}
+
+/// All that a notification on a phone carries. It never holds prompts, replies or code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct PushMessage {
+    pub title: String,
+    pub kind: PushKind,
+    /// The thread to open, if it is about one.
+    pub thread: Option<String>,
+}

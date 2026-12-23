@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { ErrorBoundary } from "./components/error-boundary";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
+import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
 import { AutomationsPage } from "./pages/AutomationsPage";
 import { MatrixPage } from "./pages/MatrixPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 import { PhonePage } from "./pages/PhonePage";
 import { PreferencesPage } from "./pages/PreferencesPage";
 import { ResourcesPage } from "./pages/ResourcesPage";
@@ -37,12 +39,14 @@ interface Props {
 /** Everything behind the settings dialog. Each section loads when it opens. */
 export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const { resources, sampleResources } = useResources(api, section === "system", setError);
   const onSettings = section === "settings" || section === "permissions";
-  const loadSettings = useCallback(() => api.settingsPage().then(
-    (loaded) => setSettings(loaded),
+  // Without the allowed values the page still works, with every setting as text.
+  const loadSettings = useCallback(() => Promise.all([api.settingsPage(), api.settingFields().catch(() => [])]).then(
+    ([loaded, allowed]) => { setFields(allowed); setSettings(loaded); },
     (failure: unknown) => setError(message(failure)),
   ), [api, setError]);
   useEffect(() => {
@@ -50,7 +54,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
   }, [onSettings, loadSettings]);
 
   return (
-    <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)}>
+    <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)} notifications={Boolean(api.push)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
         {section === "providers" && (
           <MatrixPage
@@ -89,11 +93,13 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         )}
         {section === "system" && api.storage && <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} />}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
+        {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
           <SettingsPage permissions={section === "permissions"}
             preferences={<PreferencesPage load={api.preferences} save={api.savePreferences} />}
             page={settings}
+            fields={fields}
             version={version}
             update={update}
             updateCheck={updateCheck}

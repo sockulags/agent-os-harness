@@ -168,7 +168,7 @@ async fn resumed_workers_follow_the_verified_launch_even_when_the_probe_finishes
     assert!(
         select(&controls.workers)
             .unwrap_err()
-            .contains("the probe has not checked")
+            .contains("Harness has not tested it")
     );
     let launch = adapters::resolve(home.path(), &catalog.targets).remove(0);
     assert_ne!(launch, def);

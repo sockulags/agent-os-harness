@@ -1,3 +1,6 @@
+import { IconAlertTriangle } from "@tabler/icons-react";
+
+import { CHECKS, problemsIn } from "./checkWords";
 import type { CheckStatus } from "../contracts/CheckStatus";
 import type { ProviderReport } from "../contracts/ProviderReport";
 import type { ProviderStatus } from "../contracts/ProviderStatus";
@@ -18,10 +21,10 @@ export const PROVIDER_LABEL: Record<ProviderStatus, string> = {
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: "Works",
-  fail: "Broken",
+  fail: "Failed",
   unsupported: "Not offered",
-  error: "Error",
-  notReached: "Not reached",
+  error: "Test stopped",
+  notReached: "Not tested",
 };
 
 const STATUS_CLASS: Record<CheckStatus, string> = {
@@ -33,27 +36,35 @@ const STATUS_CLASS: Record<CheckStatus, string> = {
 };
 
 const VERSION_LABEL = {
-  current: "Up to date", pending: "Awaiting check", verified: "Ready to switch", failed: "Check failed",
+  current: "Up to date", pending: "Not tested yet", verified: "Tested and ready", failed: "Failed its test",
 };
 
-/** Spec 65: what went wrong, and nothing else. Checks a provider does not offer are not problems. */
-export function Problems({ report }: { report: ProviderReport }) {
-  const problems = report.checks.filter((check) => check.status === "fail" || check.status === "error");
-  if (problems.length === 0 && report.status === "ready") {
-    return null;
-  }
+/** The recorded words behind a plain sentence, for a bug report or a closer look. */
+export function TechnicalDetail({ children }: { children: string }) {
+  if (!children) return null;
   return (
-    <ul className="flex flex-col gap-2 rounded-xl bg-amber-500/[0.07] px-3 py-2.5" aria-label={`Problems for ${providerName(report.provider)}`}>
-      {report.status !== "ready" && report.statusDetail && (problems.length === 0 || report.status === "notSignedIn") && (
-        <li className="text-sm">
-          <span className="font-medium text-amber-950 dark:text-amber-200">{PROVIDER_LABEL[report.status]}</span>
-          <span className="block text-xs text-muted-foreground">{report.statusDetail}</span>
-        </li>
-      )}
-      {problems.map((check) => (
-        <li key={check.id} className="text-sm">
-          <span className="font-medium text-amber-950 dark:text-amber-200">{check.title}</span>
-          <span className="block text-xs whitespace-pre-wrap text-muted-foreground">{check.detail}</span>
+    <details className="mt-1 text-xs text-muted-foreground">
+      <summary className="w-fit cursor-pointer rounded-md select-none">Technical details</summary>
+      <p className="mt-1 font-mono whitespace-pre-wrap wrap-anywhere">{children}</p>
+    </details>
+  );
+}
+
+/** Spec 65: what went wrong, what it means and what to do. What could touch files stands out. */
+export function Problems({ report }: { report: ProviderReport }) {
+  const problems = problemsIn(report);
+  if (problems.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
+      {problems.map((problem) => (
+        <li key={problem.id} className={cn("rounded-xl px-3 py-2.5 text-sm", problem.unsafe ? "bg-destructive/[0.07] ring-1 ring-destructive/25" : "bg-amber-500/[0.07]")}>
+          <p className={cn("flex items-start gap-1.5 font-medium", problem.unsafe ? "text-destructive" : "text-amber-950 dark:text-amber-200")}>
+            {problem.unsafe && <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
+            {problem.title}
+          </p>
+          <p className="mt-0.5 whitespace-pre-wrap">{problem.means}</p>
+          {problem.next && <p className="mt-0.5 text-muted-foreground">{problem.next}</p>}
+          <TechnicalDetail>{problem.detail}</TechnicalDetail>
         </li>
       ))}
     </ul>
@@ -68,15 +79,18 @@ export function VersionRow({ version: v, busy, onChange }: { version: ProviderVe
     <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={`Adapter for ${providerName(v.provider)}`}>
       <div className="mr-auto flex flex-wrap gap-x-3 text-muted-foreground">
         <span className="font-medium text-foreground">Adapter</span>
-        <span>{v.active ? `Active ${v.active}` : "No verified version"}</span>
-        <span>{v.target === "Installed" ? "Managed externally" : `Target ${v.target}`}</span>
+        <span>{v.active ? `Active ${v.active}` : "No tested version"}</span>
+        <span>{v.target === "Installed" ? "Installed by you" : v.target !== v.active && `Recommended ${v.target}`}</span>
         <span>{v.pinned ? "Pinned" : VERSION_LABEL[v.state]}</span>
       </div>
       {(v.canPin || v.pinned) && <Button size="xs" variant="outline" disabled={busy} onClick={() => onChange(v.provider, v.pinned ? "unpin" : "pin")}>{v.pinned ? "Unpin" : "Pin"}</Button>}
       {v.previous && <Button size="xs" variant="outline" disabled={busy} onClick={() => onChange(v.provider, "rollback")}>Roll back to {v.previous}</Button>}
       {v.state === "verified" && !v.pinned && <Button size="xs" disabled={busy} onClick={() => onChange(v.provider, "activate")}>Use {v.target}</Button>}
       <Button size="xs" variant="outline" disabled={busy || v.pinned} aria-label={`Sync ${providerName(v.provider)}`} onClick={() => onChange(v.provider, "sync")}>Sync</Button>
-      {v.problem && <ErrorText className="basis-full">{v.problem}</ErrorText>}
+      {v.problem && <ErrorText className="basis-full">{v.problem.charAt(0).toUpperCase() + v.problem.slice(1)}</ErrorText>}
+      <p className="basis-full text-xs text-muted-foreground">
+        The adapter is the program that connects Harness to {providerName(v.provider)}. Sync {v.target === "Installed" ? "tests the one you installed" : "gets and tests the recommended version"}, which uses a little quota.{(v.canPin || v.pinned) && " Pin keeps the current version."}
+      </p>
     </div>
   );
 }
@@ -93,17 +107,19 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
         <TableRow>
           <TableHead>Check</TableHead>
           <TableHead>Result</TableHead>
-          <TableHead>Detail</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {report.checks.map((check) => (
           <TableRow key={check.id}>
-            <TableCell className="whitespace-normal">{check.title}</TableCell>
-            <TableCell>
+            <TableCell className="whitespace-normal">
+              {CHECKS[check.id].title}
+              <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>
+              <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground wrap-anywhere">{check.detail}</span>
+            </TableCell>
+            <TableCell className="align-top">
               <Badge className={STATUS_CLASS[check.status]}>{STATUS_LABEL[check.status]}</Badge>
             </TableCell>
-            <TableCell className="text-xs whitespace-normal text-muted-foreground">{check.detail}</TableCell>
           </TableRow>
         ))}
       </TableBody>

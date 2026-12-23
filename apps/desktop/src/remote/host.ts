@@ -105,6 +105,8 @@ export function remoteHost(options: { reload(): void } = { reload: () => locatio
     try {
       response = await fetch("/api/call/" + command, {
         method: "POST", body, headers: { "x-harness": proof(), ...headers },
+        // The app says that it leaves the screen just as it does.
+        keepalive: command === "push_open",
       });
     } catch {
       // The app closes before it can answer.

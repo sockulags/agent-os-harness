@@ -49,6 +49,7 @@ function api(overrides: Partial<Api> = {}): Api {
     preferences: async () => "",
     savePreferences: async () => undefined,
     settingsPage: fail,
+    settingFields: async () => [],
     changeSetting: async () => undefined,
     undoSettingChange: async () => undefined,
     skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),

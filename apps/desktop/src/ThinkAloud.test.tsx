@@ -315,6 +315,9 @@ it("turns the microphone off when the window is closed to the tray", async () =>
   }
   render(<WithMicrophone value={deps()} />);
   const button = await screen.findByRole("button", { name: "Microphone" });
+  // It says that it is experimental and what it needs, also to a screen reader.
+  const note = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+  expect(note?.textContent).toMatch(/Experimental.*Referat’s dictation component/);
   await act(async () => { fireEvent.click(button); });
   expect(button.getAttribute("aria-pressed")).toBe("true");
   await act(async () => hide());

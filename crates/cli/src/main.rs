@@ -3,13 +3,14 @@ use std::process::ExitCode;
 
 use harness_contracts::{CapabilityMatrix, ProviderDefinition, VERSION};
 use harness_core::mcp::McpServer;
-use harness_core::{matrix, probe, providers, release, settings};
+use harness_core::{clock, matrix, probe, providers, release, settings};
 
 const USAGE: &str = "usage:
   harness --version
   harness probe [claude|codex|gemini|<id>...|all] [--providers <file>] [--out <file>]
   harness release check
   harness release prepare <version>
+  harness release notes <version>
   harness release verify <version> [--repo <owner/name>] [--public-key <file>]";
 
 fn main() -> ExitCode {
@@ -171,9 +172,18 @@ fn run_release(args: &[String]) -> ExitCode {
             }
             Err(error) => fail(error),
         },
-        (Some("prepare"), Some(version)) => match release::prepare(&root, version) {
-            Ok(()) => {
-                println!("set {version} in {}", release::VERSIONED_FILES.join(", "));
+        (Some("prepare"), Some(version)) => {
+            match release::prepare(&root, version, &clock::now_utc()[..10]) {
+                Ok(()) => {
+                    println!("set {version} in {}", release::VERSIONED_FILES.join(", "));
+                    ExitCode::SUCCESS
+                }
+                Err(error) => fail(error),
+            }
+        }
+        (Some("notes"), Some(version)) => match release::notes(&root, version) {
+            Ok(notes) => {
+                println!("{notes}");
                 ExitCode::SUCCESS
             }
             Err(error) => fail(error),

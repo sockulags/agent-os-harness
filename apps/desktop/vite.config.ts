@@ -6,8 +6,11 @@ import { defineConfig } from "vitest/config";
 
 // Vite checks both the on-disk path and the full module id for raw imports.
 // Share only the packaged assets the browser preview actually uses.
-const previewAssets = ["render.css", "skills/present/SKILL.md", "skills/proof/SKILL.md"].flatMap((asset) => {
-  const file = fileURLToPath(new URL("../../crates/core/src/" + asset, import.meta.url));
+const previewAssets = [
+  "CHANGELOG.md", "crates/core/src/render.css",
+  "crates/core/src/skills/present/SKILL.md", "crates/core/src/skills/proof/SKILL.md",
+].flatMap((asset) => {
+  const file = fileURLToPath(new URL("../../" + asset, import.meta.url));
   return [file, file + "?raw"];
 });
 

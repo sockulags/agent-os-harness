@@ -47,7 +47,7 @@ e-forms data, released installer or real beta deployment were used.
 
 1. On a clean Windows profile, record the OS, Harness build, WebView2 version,
    selected agent-os revision, adapter versions and starting Git revision. Use the
-   [Windows verification commands](../README.md#verification) for the scripted
+   [Windows verification commands](development.md#verification) for the scripted
    restart test first. Check that the ordinary installed app can reopen an old
    thread and start a question without a project.
 2. With explicit authorization to consume provider quota, run

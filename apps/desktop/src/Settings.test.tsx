@@ -65,7 +65,7 @@ describe("settings page", () => {
     const workers = await screen.findByRole("region", { name: "Workers" });
     const row = (key: string) => screen.getByRole("listitem", { name: key });
     expect(within(workers).getByText("Max parallel")).toBeTruthy();
-    expect(row("workers.maxParallel").textContent).toContain("3");
+    expect((within(row("workers.maxParallel")).getByRole("spinbutton", { name: "Max parallel" }) as HTMLInputElement).value).toBe("3");
     expect(row("workers.maxParallel").textContent).toContain("without restarting");
     expect(within(row("workers.waitSeconds")).getByTitle("Default")).toBeTruthy();
     // Locked keys cannot be changed, so they are not listed.
@@ -90,35 +90,115 @@ describe("settings page", () => {
     await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
   });
 
-  it("edits a setting in place and saves on Enter", async () => {
+  const control = (role: string, name: string) => screen.findByRole(role, { name, hidden: true });
+  const row = (key: string) => within(screen.getByRole("listitem", { name: key, hidden: true }));
+
+  it("offers known values in a picker, with words for leaving it unset", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
+    const provider = await control("combobox", "Builder · Provider") as HTMLSelectElement;
+    expect([...provider.options].map((option) => option.text)).toEqual(["Same as the main agent", "Claude", "Codex", "Gemini"]);
+    expect(provider.value).toBe("codex");
+    fireEvent.change(provider, { target: { value: "claude" } });
+    await waitFor(() => expect(calls.changeSetting).toHaveBeenCalledWith("roles.builder.provider", '"claude"', "Changed in settings"));
+    await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
+    fireEvent.change(provider, { target: { value: "" } });
+    expect(calls.changeSetting).toHaveBeenLastCalledWith("roles.builder.provider", "null", "Changed in settings");
+  });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Edit roles.builder.provider" }));
-    const input = screen.getByLabelText("Value of roles.builder.provider") as HTMLInputElement;
-    expect(input.value).toBe("codex");
-    fireEvent.change(input, { target: { value: "claude" } });
-    fireEvent.submit(input);
+  it("keeps a saved value the core no longer offers", async () => {
+    const values = SAMPLE_SETTINGS.values.map((value) => value.key === "roles.builder.model" ? { ...value, value: '"old"', inFile: true } : value);
+    render(<App api={api({ settingsPage: async () => ({ ...SAMPLE_SETTINGS, values }) })} initial={settings} />);
+    const model = await control("combobox", "Builder · Model") as HTMLSelectElement;
+    expect(model.value).toBe("old");
+    expect(model.selectedOptions[0]?.text).toBe("old (not available)");
+  });
+
+  it("switches at once and restores a default", async () => {
+    const calls = api();
+    render(<App api={calls} initial={settings} />);
+    const toggle = await control("switch", "Keep worktrees");
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(calls.changeSetting).toHaveBeenCalledWith("workers.keepWorktrees", "true", "Changed in settings");
+    fireEvent.click(await control("button", "Restore default for Max parallel"));
+    expect(calls.changeSetting).toHaveBeenLastCalledWith("workers.maxParallel", "null", "Changed in settings");
+    expect(screen.queryByRole("button", { name: "Restore default for Keep worktrees", hidden: true })).toBeNull();
+  });
+
+  it("holds a number to its limits and saves it on Enter", async () => {
+    const calls = api();
+    render(<App api={calls} initial={settings} />);
+    const percent = await control("spinbutton", "Fresh at percent") as HTMLInputElement;
+    expect([percent.min, percent.max]).toEqual(["0", "100"]);
+    fireEvent.change(percent, { target: { value: "120" } });
+    fireEvent.submit(percent);
+    expect(row("threads.freshAtPercent").getByRole("alert", { hidden: true }).textContent).toBe("Enter a whole number from 0 to 100.");
+    expect(calls.changeSetting).not.toHaveBeenCalled();
+    fireEvent.change(percent, { target: { value: "90" } });
+    fireEvent.submit(percent);
+    expect(calls.changeSetting).toHaveBeenCalledWith("threads.freshAtPercent", "90", "Changed in settings");
+    const slots = await control("spinbutton", "Max parallel");
+    fireEvent.change(slots, { target: { value: "0" } });
+    fireEvent.submit(slots);
+    expect(row("workers.maxParallel").getByRole("alert", { hidden: true }).textContent).toBe("Enter a whole number, 1 or more.");
+  });
+
+  it("shows why the core refused a change and keeps what was typed until Escape", async () => {
+    const calls = api({ changeSetting: vi.fn(async () => { throw new Error("`workers.maxParallel` is locked"); }) });
+    render(<App api={calls} initial={settings} />);
+    const slots = await control("spinbutton", "Max parallel") as HTMLInputElement;
+    fireEvent.change(slots, { target: { value: "7" } });
+    fireEvent.submit(slots);
+    expect((await row("workers.maxParallel").findByRole("alert", { hidden: true })).textContent).toContain("is locked");
+    expect(slots.value).toBe("7");
+    fireEvent.keyDown(slots, { key: "Escape" });
+    expect(slots.value).toBe("3");
+    expect(row("workers.maxParallel").queryByRole("alert", { hidden: true })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the order of the allowed providers and never removes the last one", async () => {
+    const calls = api();
+    render(<App api={calls} initial={settings} />);
+    await control("group", "Allowed providers");
+    const pick = (name: string) => fireEvent.click(row("roles.allowedProviders").getByRole("button", { name, hidden: true }));
+    pick("Gemini");
+    await waitFor(() => expect(calls.changeSetting).toHaveBeenLastCalledWith("roles.allowedProviders", '["claude","codex","gemini"]', "Changed in settings"));
+    await waitFor(() => expect(calls.settingsPage).toHaveBeenCalledTimes(2));
+    pick("Any provider");
+    expect(calls.changeSetting).toHaveBeenLastCalledWith("roles.allowedProviders", "null", "Changed in settings");
+    cleanup();
+
+    const values = SAMPLE_SETTINGS.values.map((value) => value.key === "roles.allowedProviders" ? { ...value, value: '["claude"]' } : value);
+    const last = api({ settingsPage: async () => ({ ...SAMPLE_SETTINGS, values }) });
+    render(<App api={last} initial={settings} />);
+    await control("group", "Allowed providers");
+    pick("1. Claude");
+    expect(last.changeSetting).not.toHaveBeenCalled();
+  });
+
+  it("edits a list line by line", async () => {
+    const calls = api();
+    render(<App api={calls} initial={settings} />);
+    fireEvent.click(await control("button", "Edit Confirm patterns"));
+    const lines = await control("textbox", "Confirm patterns") as HTMLTextAreaElement;
+    expect(lines.value).toBe("npm\\s+publish\\b\nterraform\\s+apply\\b");
+    fireEvent.change(lines, { target: { value: "npm\\s+publish\\b\n\nmake deploy" } });
+    fireEvent.submit(lines);
+    expect(calls.changeSetting).toHaveBeenCalledWith("gate.confirmPatterns", JSON.stringify(["npm\\s+publish\\b", "make deploy"]), "Changed in settings");
+  });
+
+  it("falls back to plain text when the allowed values cannot be read", async () => {
+    const calls = api({ settingFields: async () => { throw new Error("broken providers.json"); } });
+    render(<App api={calls} initial={settings} />);
+    fireEvent.click(await control("button", "Edit Builder · Provider"));
+    const text = await control("textbox", "Builder · Provider") as HTMLTextAreaElement;
+    expect(text.value).toBe("codex");
+    fireEvent.change(text, { target: { value: "claude" } });
+    fireEvent.submit(text);
     expect(calls.changeSetting).toHaveBeenCalledWith("roles.builder.provider", "claude", "Changed in settings");
   });
-
-  it("shows why a change was refused in its row and keeps what was typed", async () => {
-    const calls = api({
-      changeSetting: vi.fn(async () => {
-        throw new Error("`workers.maxParallel` cannot be \"many\"");
-      }),
-    });
-    render(<App api={calls} initial={settings} />);
-
-    fireEvent.click(await screen.findByRole("button", { name: "Edit workers.maxParallel" }));
-    const input = screen.getByLabelText("Value of workers.maxParallel");
-    fireEvent.change(input, { target: { value: "many" } });
-    fireEvent.submit(input);
-    const row = screen.getByRole("listitem", { name: "workers.maxParallel" });
-    expect((await within(row).findByRole("alert")).textContent).toContain("cannot be");
-    expect((screen.getByLabelText("Value of workers.maxParallel") as HTMLInputElement).value).toBe("many");
-  });
-
 });
 
 describe("providers page", () => {

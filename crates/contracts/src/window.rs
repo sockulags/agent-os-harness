@@ -26,6 +26,10 @@ pub enum WindowMaterial {
     Acrylic,
 }
 
+impl WindowMaterial {
+    pub const ALL: [WindowMaterial; 2] = [WindowMaterial::Mica, WindowMaterial::Acrylic];
+}
+
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {
@@ -47,4 +51,15 @@ mod tests {
         assert_eq!(chosen.material, WindowMaterial::Acrylic);
         assert!(chosen.glass);
     }
+}
+
+/// How the window is drawn (spec 62), so the UI paints the background the window lacks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowShell {
+    /// The desktop shows through the window, blurred (Acrylic on Windows 11).
+    pub glass: bool,
+    /// The window has no native frame, so the UI draws the window buttons.
+    pub custom_frame: bool,
 }

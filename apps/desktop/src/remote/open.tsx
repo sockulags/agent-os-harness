@@ -2,15 +2,10 @@ import { createRoot } from "react-dom/client";
 
 import type { Api } from "../api";
 import { remoteApi } from "./api";
+import { tabOnApple } from "./device";
 import { pair, remoteHost, session } from "./host";
 import { ConnectionNotice, PairPage } from "./PairPage";
-
-const tabOnApple = () => {
-  const apple = /iPhone|iPad/.test(navigator.userAgent) ||
-    (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
-  return apple && !matchMedia("(display-mode: standalone)").matches &&
-    !("standalone" in navigator && navigator.standalone === true);
-};
+import { remotePush } from "./push";
 
 /** Fits the page to what the on-screen keyboard leaves, and keeps iOS from zooming in on fields. */
 function fitScreen() {
@@ -49,5 +44,8 @@ export async function openRemote(): Promise<Api> {
   const notice = document.createElement("div");
   document.body.append(notice);
   createRoot(notice).render(<ConnectionNotice onState={remote.onState} />);
-  return remoteApi(remote);
+  const push = remotePush(remote.host);
+  // It tries again the next time the app opens.
+  void push.start().catch(() => undefined);
+  return remoteApi(remote, push.access);
 }

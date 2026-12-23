@@ -28,11 +28,14 @@ download whose signature does not match is refused and nothing is installed.
 
 ## Each release
 
-1. On a branch `release/<version>`: `harness release prepare <version>`, commit, open a pull
-   request. CI runs `harness release check`, and the update rehearsal builds the candidate,
+1. Check that **Unreleased** in [CHANGELOG.md](../CHANGELOG.md) says what changed for the user.
+   Each pull request that changes something they notice adds a line there. The app shows the file,
+   and the release takes its notes from it.
+2. On a branch `release/<version>`: `harness release prepare <version>`, commit, open a pull
+   request. The command moves the unreleased notes to the new version and refuses if there are none. CI runs `harness release check`, and the update rehearsal builds the candidate,
    installs an older build on a clean Windows runner, updates it through the real updater and
    starts it without a window.
-2. Merge, then tag the merge commit `v<version>` and push the tag. The release workflow builds
+3. Merge, then tag the merge commit `v<version>` and push the tag. The release workflow builds
    the signed installer and `latest.json`, publishes a non-draft release marked Latest, and runs
    `harness release verify <version>`.
 
@@ -56,5 +59,6 @@ dependencies for known vulnerabilities every week and when a lockfile changes.
 
 New threads do not use the Agent OS stages and evidence reports. The gate keeps them so threads
 started by older versions still open and finish. They go in the first release after 31 March 2027:
-`run_gate/goal.rs`, `run_gate/reports.rs`, the stage tables in `run_gate.rs`, `agent_os.rs` and
-their settings. Before removing them, check that an old thread still opens for reading.
+`run_gate/goal.rs`, `run_gate/reports.rs`, the stage tables and `begin_stage` in
+`run_gate/stages.rs`, `agent_os.rs` and their settings. Before removing them, check that an old
+thread still opens for reading.

@@ -124,7 +124,10 @@ Everything else you say goes to Claude Haiku through your signed-in Claude Code 
 counts toward its limits, together with your thread titles and notes. That model has no
 tools. **Start over** clears the notes and the conversation.
 
-### Talk with the microphone
+### Talk with the microphone (experimental)
+
+Dictation with the microphone is experimental and may change. It needs the dictation
+component of Referat, a separate app. Typing and pasting work without it.
 
 Press `Ctrl+Shift+J`, or the microphone in the panel, and talk. The words appear while
 you speak, and each thought is heard when you pause. If you keep talking, it is heard in
@@ -422,7 +425,8 @@ appear in older threads. There is no mandatory review cycle in a new conversatio
 **Settings → General** starts with theme, text size, density and notifications, then your
 preferences for how work is split. The first
 three apply at once and stay on this computer. On Windows you can answer an ordinary question
-from its notification. A permission or a plan opens in the thread, where you see all of it. The rest of the settings file and its history
+from its notification. A permission or a plan opens in the thread, where you see all of it. A
+[phone](phone.md#notifications) can get notifications too. The rest of the settings file and its history
 are under **Advanced**.
 
 ## Watch a provider's limit
@@ -441,7 +445,7 @@ it yourself. An update also waits until the message has gone.
 
 ## Change parallel limits while working
 
-In **Settings → General → Advanced**, edit **Threads → Max parallel** (default 3) for active threads or
+In **Settings → General → Advanced**, set **Threads → Max parallel** (default 3) for active threads or
 **Workers → Max parallel** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
 current work finish. A project's worker limit or an occupied checkout can still

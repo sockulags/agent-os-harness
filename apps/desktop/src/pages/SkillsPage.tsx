@@ -2,6 +2,7 @@ import { IconBooks, IconBrandGithub, IconCheck, IconPlus, IconSearch, IconSparkl
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Page, Panel, ErrorText, selectClass } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { SkillInfo } from "../contracts/SkillInfo";
@@ -354,27 +355,10 @@ export function SkillsPage({ library }: { library: Library }) {
                           {skill.draft ? "Review" : skill.versions && !skill.github ? "Edit" : "View"}
                         </Button>
                         {!skill.draft && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            role="switch"
-                            aria-label={"Enable " + skill.name}
-                            aria-checked={skill.enabled}
-                            onClick={() =>
-                              void change(
-                                { action: "enable", id: skill.id, enabled: !skill.enabled },
-                                skill.enabled ? "Disabled in Harness." : "Enabled in Harness.",
-                              )
-                            }
-                            className="w-9 shrink-0 rounded-full bg-foreground/25 p-0.5 transition-colors aria-checked:bg-primary"
-                          >
-                            <span
-                              className={
-                                "block size-4 rounded-full bg-white shadow transition-transform " +
-                                (skill.enabled ? "translate-x-4" : "")
-                              }
-                            />
-                          </button>
+                          <Switch checked={skill.enabled} disabled={busy} aria-label={"Enable " + skill.name}
+                            onChange={(enabled) =>
+                              void change({ action: "enable", id: skill.id, enabled }, enabled ? "Enabled in Harness." : "Disabled in Harness.")
+                            } />
                         )}
                       </div>
                     </div>

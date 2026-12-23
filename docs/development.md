@@ -1,0 +1,40 @@
+# Developing Harness
+
+## Build from source
+
+Use Node 24, pnpm 10 and the Rust version in `rust-toolchain.toml`, which rustup installs by itself.
+
+    pnpm --dir apps/desktop install --frozen-lockfile
+    pnpm --dir apps/desktop tauri dev
+
+`pnpm --dir apps/desktop dev` shows the interface in a browser with sample data. CI runs the
+checks in [ci.yml](../.github/workflows/ci.yml).
+
+## Verification
+
+On Windows use Node 24 and install agent-video under %APPDATA%\npm with Playwright
+and Chromium available. From the repository root run
+
+    pnpm --dir apps/desktop install --frozen-lockfile --ignore-scripts
+
+    node .agent-os/verify/check.mjs
+
+This checks a browser preview. For desktop recovery run
+
+    pnpm --dir apps/desktop build
+    cargo build --locked -p harness-desktop --features tauri/custom-protocol
+    cargo build --locked -p harness-cli --bins
+    node .agent-os/verify/native.mjs
+    node .agent-os/verify/phone.mjs
+
+Inspect the restarted window and ledger.
+The separate accounts helper sends real prompts and consumes provider quota. Keep its
+output private.
+
+## Releases and plans
+
+- [Releasing Harness](releasing.md)
+- [Field checks for daily work](phase-gates.md)
+- The numbered requirements and unit contracts are in
+  [intents/2026-12-harness](../intents/2026-12-harness): intent, spec and plan. The two historical
+  U64 titles share one entry in [the unit registry](../intents/2026-12-harness/units.json).

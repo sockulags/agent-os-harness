@@ -202,3 +202,30 @@ pub enum ThreadEvent {
         attachments: Vec<MediaFile>,
     },
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum Decision {
+    Allowed,
+    Blocked,
+    Refused,
+    /// Waiting for Lucas's answer on a card.
+    Asked,
+}
+
+/// A ledger line.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerEntry {
+    /// Counts from 1 in each thread.
+    #[ts(type = "number")]
+    pub seq: u64,
+    pub at: String,
+    /// The worker whose session this came from; none for the main agent and Harness itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub worker: Option<String>,
+    pub event: ThreadEvent,
+}

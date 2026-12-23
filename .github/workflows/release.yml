@@ -130,9 +130,14 @@ jobs:
         run: |
           $installer = "Harness_$($env:VERSION)_x64-setup.exe"
           $dir = "target\release\bundle\nsis"
+          # The runner's own code page would garble the dashes in the notes.
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $notes = "$env:RUNNER_TEMP\notes.md"
+          cargo run -q -p harness-cli -- release notes $env:VERSION > $notes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # A tag created here with the workflow's own token starts no second run.
           gh release create "v$($env:VERSION)" "$dir\$installer" "$dir\$installer.sig" "$dir\latest.json" `
-            --title "Harness $($env:VERSION)" --notes "Harness $($env:VERSION)" --latest `
+            --title "Harness $($env:VERSION)" --notes-file $notes --latest `
             --target $env:GITHUB_SHA
       - name: Verify the published release
         run: cargo run -q -p harness-cli -- release verify $env:VERSION

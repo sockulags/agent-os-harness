@@ -1,13 +1,15 @@
 //! Phone access: Harness as a web app on the user's own devices, with this computer as the server.
 mod host;
+mod push;
 mod server;
 mod store;
 mod tailscale;
+mod webpush;
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use harness_contracts::{PairingCode, RemoteStatus};
+use harness_contracts::{PairingCode, PushMessage, RemoteStatus};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use self::store::Store;
@@ -34,6 +36,7 @@ struct Live {
 pub struct Remote {
     store: Arc<Store>,
     host: Arc<host::App>,
+    push: Arc<push::Push>,
     live: Mutex<Live>,
     /// One switch at a time, so on and off cannot interleave.
     switching: tokio::sync::Mutex<()>,
@@ -93,6 +96,7 @@ impl Remote {
             let router = server::router(server::Server {
                 store: Arc::clone(&remote.store),
                 host: remote.host.clone(),
+                push: Arc::clone(&remote.push),
             });
             // Tailscale may start after Harness, or be set up while the user reads the page.
             let publishing = async {
@@ -222,8 +226,10 @@ pub fn install(app: &tauri::App) {
         app.state::<crate::health::Health>().report(problem);
     }
     let handle = app.handle();
+    let store = Arc::new(store);
     let remote = Arc::new(Remote {
-        store: Arc::new(store),
+        push: push::Push::new(Arc::clone(&store)),
+        store,
         host: host::App::new(handle.clone()),
         live: Mutex::default(),
         switching: tokio::sync::Mutex::default(),
@@ -234,6 +240,19 @@ pub fn install(app: &tauri::App) {
         tauri::async_runtime::spawn_blocking(move || remote.start_with_windows(true));
     }
     app.manage(remote);
+}
+
+/// Whether any phone wants notifications.
+pub fn notifies(app: &AppHandle) -> bool {
+    app.try_state::<Arc<Remote>>()
+        .is_some_and(|remote| !remote.store.subscribed().is_empty())
+}
+
+/// Tells the phones that want to know. It returns at once, and a failure only reaches the log.
+pub fn notify(app: &AppHandle, message: PushMessage) {
+    if let Some(remote) = app.try_state::<Arc<Remote>>() {
+        remote.push.send(message);
+    }
 }
 
 /// A closed window must not end Harness while a phone may need it.

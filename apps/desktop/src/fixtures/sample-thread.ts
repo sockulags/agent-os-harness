@@ -270,7 +270,7 @@ export const SAMPLE_CHOICES: MainAgentChoice[] = [
     provider: "gemini",
     installed: false,
     available: false,
-    reason: "the probe found it not ready: `agy` was not found on PATH",
+    reason: "the last test found a problem: `agy` was not found on PATH",
     mode: null,
     models: [],
     allModels: [],
