@@ -44,7 +44,7 @@ function open(failSave = false) {
   };
 }
 
-it.each(["Edit", "Restore draft", "Stop", "Send"])("restores text and files to A when %s finishes in B", async action => {
+it.each(["Edit", "Edit first", "Stop", "Send"])("restores text and files to A when %s finishes in B", async action => {
   if (action === "Send") saveFiles("a", [{ file, preview: "" }]);
   const { calls, switchTo, complete } = open();
   await screen.findByLabelText("Message");

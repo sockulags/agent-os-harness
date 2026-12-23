@@ -41,6 +41,12 @@ For desktop recovery run
     cargo build --locked -p harness-cli --bins
     node .agent-os/verify/native.mjs
     node .agent-os/verify/phone.mjs
+    node .agent-os/verify/daily-work.mjs
+    node .agent-os/verify/interruptions.mjs
+
+`daily-work.mjs` answers questions, reviews twice and merges. `interruptions.mjs` kills the app and
+the agents and checks what each thread says. All but `phone.mjs` also run on Linux with Xvfb, where
+a browser stands in for the window. Set `PLAYWRIGHT_ROOT` to a folder with Playwright in it.
 
 Inspect the restarted window and ledger.
 The separate accounts helper sends real prompts and consumes provider quota. Keep its

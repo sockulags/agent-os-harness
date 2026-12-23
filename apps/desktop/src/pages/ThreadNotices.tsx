@@ -11,7 +11,8 @@ function minutesSince(at: string | null): number | null {
   return Number.isNaN(then) ? null : Math.max(0, Math.floor((Date.now() - then) / 60_000));
 }
 
-export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed before your last turn finished. Check the task list and your workers with gate_status and wait_workers, then go on.";
+export const CONTINUE_MESSAGE = "Continue where you stopped: Harness closed before your last turn finished. Check what is already done, and your workers with wait_workers, before you do anything again. Then go on.";
+export const RESUME_MESSAGE = "Continue where you stopped: your last turn broke off before you were done. Check what is already done before you do anything again. Then go on.";
 export const NUDGE_MESSAGE = "Nothing has happened in this thread for a while. If you are stuck, say what blocks you; otherwise go on, and check your workers with wait_workers.";
 
 interface Props {
@@ -23,6 +24,7 @@ interface Props {
 /** Why the thread stands still, and the one thing that gets it going. */
 export function StoppedNotices({ view, held, onSend }: Props) {
   const block = view.run.blocked;
+  const waiting = view.queued.length > 0;
   const reviewing = block?.reviewState === "queued" || block?.reviewState === "running";
   const reviewed = !block?.refreshReview && block?.reviewState === "done";
   const blockTitle = block?.reviewState === "queued" ? "Independent review queued"
@@ -34,11 +36,15 @@ export function StoppedNotices({ view, held, onSend }: Props) {
     <>
       {view.interrupted && !view.uncertain && !block && !view.turnRunning && !held && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-teal-600/25 bg-teal-500/5 px-4 py-3 text-sm" role="status" aria-label="Interrupted">
-          <span className="flex-auto basis-48">Harness closed before this turn finished.</span>
-          <Button size="sm" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
+          <span className="flex-auto basis-48">
+            Harness closed before the agent was done.
+            {view.questionLost && " The agent was waiting for your answer. It asks again if it still needs it."}
+            {waiting && " Send the waiting message to go on."}
+          </span>
+          {!waiting && <Button size="sm" onClick={() => onSend(CONTINUE_MESSAGE, [])}>
             <IconPlayerPlay data-icon="inline-start" />
             Continue
-          </Button>
+          </Button>}
         </div>
       )}
       {block && !view.turnRunning && (

@@ -303,11 +303,17 @@ with the conversation and the waiting queue before choosing Already received or
 Resend first. Move all to draft combines the texts for editing and sends nothing.
 
 The desktop saves ordinary prompts and waiting messages in the thread folder.
-Accepting a send means the desktop has taken responsibility for it. A provider reply
-acknowledges a prompt. In-turn delivery needs an explicit injection receipt.
-An interrupted delivery may already have reached the agent. Review unconfirmed
-messages before restoring or dismissing them. A recorded user line alone does
-not prove receipt.
+Accepting a send means the desktop has taken responsibility for it. The first sign of work
+from the agent acknowledges a prompt. In-turn delivery needs an explicit injection receipt.
+If Harness closes before that, the message may already have reached the agent. The thread
+says so and offers **Send again**, **Edit first** and **Remove**. Nothing is sent by itself.
+
+When a turn breaks off, the thread says why and has one button to go on:
+
+- Harness closed: **Continue**. What the agent had written is still there, up to the last two
+  seconds. A permission it waited for is gone, and it asks again if it still needs it. If a
+  message was waiting, **Send now** goes on with that one instead.
+- The agent stopped or lost the network: **Continue** if it had begun, else **Try again**.
 
 If another thread is using this checkout or all slots are occupied, a follow-up
 waits in its original thread. A clock marks the queue. Harness sends it when

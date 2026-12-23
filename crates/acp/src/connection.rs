@@ -212,6 +212,11 @@ impl AgentConnection {
         self.pid
     }
 
+    /// True once the agent's program has ended. Nothing sent to it can be answered.
+    pub fn is_closed(&self) -> bool {
+        self.shared.closed.load(Ordering::SeqCst)
+    }
+
     /// The agent's last stderr lines, for error reports.
     pub fn stderr_tail(&self) -> String {
         let tail = lock(&self.shared.stderr_tail);

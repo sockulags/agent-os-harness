@@ -205,6 +205,12 @@ pub fn thread_view(
         }
     }
     let plan = crate::run_gate::PlanReplay::read(entries, run.plan_revision);
+    let question_lost = main
+        .items
+        .iter()
+        .rev()
+        .take_while(|item| !matches!(item, ThreadItem::User { .. }))
+        .any(crate::session::cards::expired);
     main.items
         .retain(|item| crate::session::cards::visible(item, plan.pending, turn_running));
     if let Some(project) = &meta.project {
@@ -268,6 +274,7 @@ pub fn thread_view(
     let interrupted = !turn_running && crate::sidebar::interrupted(entries);
     ThreadView {
         uncertain: None,
+        question_lost: (interrupted && question_lost).then_some(true),
         isolated_worktree: meta
             .project
             .as_deref()

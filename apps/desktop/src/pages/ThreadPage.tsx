@@ -20,7 +20,7 @@ import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
-import { StoppedNotices, TroubleNotices } from "./ThreadNotices";
+import { StoppedNotices, TroubleNotices, RESUME_MESSAGE } from "./ThreadNotices";
 import { ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
 import { IconAppWindow, IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
 import { VisualPinContext } from "@/components/visual-pin";
@@ -186,6 +186,8 @@ export function ThreadPage({
   };
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
+  // Sending the same task again could do the finished half twice.
+  const begun = failed && view.items.slice(view.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
   const projectControls = useMemo(() => <>
     {view.meta.project && projectApi?.gitProject && (
       <GitView key={threadId} api={projectApi} view={view} src={media.src}
@@ -259,10 +261,9 @@ export function ThreadPage({
               </Bookmarks.Provider>
               {failed && !held && !view.uncertain && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => onSend(lastSent.text, [])}>
-                    Try again
+                  <Button variant="outline" size="sm" onClick={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}>
+                    {begun ? "Continue" : "Try again"}
                   </Button>
-                  {lastSent.attachments.length > 0 && <span className="text-xs text-muted-foreground">Only the text will be sent again.</span>}
                 </div>
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />

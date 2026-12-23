@@ -236,21 +236,14 @@ pub struct Thread {
     meta: ThreadMeta,
     file: File,
     next_seq: u64,
+    /// A write failed halfway, such as on a full disk.
+    torn: bool,
 }
 
 impl Thread {
     fn open_dir(dir: PathBuf, meta: ThreadMeta) -> Result<Self, LedgerError> {
         let path = dir.join(LEDGER);
-        // Windows refuses to truncate through an append-only handle, so the repair gets its own.
-        let mut repair = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(&path)
-            .map_err(io(&path))?;
-        drop_torn_tail(&mut repair, &path)?;
-        drop(repair);
+        drop_torn_tail(&path)?;
         let file = OpenOptions::new()
             .append(true)
             .open(&path)
@@ -261,6 +254,7 @@ impl Thread {
             meta,
             file,
             next_seq,
+            torn: false,
         })
     }
 
@@ -352,9 +346,15 @@ impl Thread {
             message: error.to_string(),
         })?;
         line.push('\n');
+        // Half a line in the middle would make the whole thread unreadable.
+        if self.torn {
+            drop_torn_tail(&path)?;
+        }
+        self.torn = true;
         self.file.write_all(line.as_bytes()).map_err(io(&path))?;
-        self.file.sync_data().map_err(io(&path))?;
+        self.torn = false;
         self.next_seq += 1;
+        self.file.sync_data().map_err(io(&path))?;
         Ok(entry)
     }
 
@@ -364,9 +364,17 @@ impl Thread {
     }
 }
 
-/// A crash while writing can leave a last line without its newline; drop it so the next append
+/// A crash or a full disk while writing can leave a last line without its newline; drop it so the next append
 /// starts on a line of its own.
-fn drop_torn_tail(file: &mut File, path: &Path) -> Result<(), LedgerError> {
+fn drop_torn_tail(path: &Path) -> Result<(), LedgerError> {
+    // Windows refuses to truncate through an append-only handle, so the repair gets its own.
+    let mut file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(io(path))?;
     let length = file.metadata().map_err(io(path))?.len();
     if length == 0 {
         return Ok(());

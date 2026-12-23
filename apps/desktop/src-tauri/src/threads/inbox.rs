@@ -281,6 +281,7 @@ pub async fn dismiss_delivery(
     threads: Shared<'_>,
     id: String,
     items: Vec<Queued>,
+    again: Option<bool>,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
     let controls = threads.activate(&id).await?;
@@ -298,6 +299,10 @@ pub async fn dismiss_delivery(
     {
         return Err("The waiting messages changed.".into());
     }
+    let again = again.unwrap_or(false);
+    if again {
+        threads.check_hold(&id)?;
+    }
     threads.queued.change(&id, |q| {
         if q.claimed == batch {
             q.claimed.clear();
@@ -306,8 +311,14 @@ pub async fn dismiss_delivery(
         } else {
             return Err::<(), String>("The waiting messages changed.".into());
         }
+        if again {
+            q.pending.splice(0..0, batch);
+        }
         Ok(())
     })??;
+    if again {
+        threads.send_waiting(controls)?;
+    }
     if let Some(notify) = threads.deps().notify {
         notify(&id);
     }

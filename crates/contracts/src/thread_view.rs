@@ -16,6 +16,10 @@ pub struct ThreadView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub uncertain: Option<Vec<WaitingMessage>>,
+    /// Harness closed while the agent waited for a permission. That question cannot be answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub question_lost: Option<bool>,
     /// This thread works in its own persistent checkout.
     pub isolated_worktree: bool,
     /// Only available while the accepted patch still belongs to the open session.

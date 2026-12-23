@@ -26,7 +26,8 @@ impl ThreadSession {
     /// Opens an earlier thread, after Harness restarted. The agent starts on the next message,
     /// with `session/load`, and the run continues where it was.
     pub fn open(mut deps: SessionDeps, id: &str) -> Result<Self, SessionError> {
-        let thread = deps.store().open(id)?;
+        let mut thread = deps.store().open(id)?;
+        unsaved::Unsaved::of(&deps.home, id).recover(&mut thread)?;
         let meta = thread.meta().clone();
         if let Some(project) = &meta.project {
             deps.settings = crate::settings::for_project(&deps.settings, Path::new(project))
@@ -53,7 +54,6 @@ impl ThreadSession {
         }
         .map_err(SessionError::Gate)?;
         let current_plan = gate.restore_plan(&entries);
-        let mut thread = thread;
         let first_worker = close_orphan_workers(&mut thread, &entries)?;
         let mut session = Self::assemble(deps, thread, gate, definition, cwd, work_skill)?;
         if meta.session_id.is_none() && !entries.is_empty() {

@@ -8,7 +8,7 @@ import { SAMPLE_SHOTS } from "./fixtures/sample-media";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
 describe("spec 68: media in the thread", () => {
-  it("warns before retrying a message without its original attachments", async () => {
+  it("tries a failed message again with its attachments", async () => {
     const calls = api({
       ...SAMPLE_THREAD,
       turnRunning: false,
@@ -19,10 +19,24 @@ describe("spec 68: media in the thread", () => {
     });
     render(<App api={calls} initial={thread} />);
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(screen.getByText("Only the text will be sent again.")).toBeTruthy();
     expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(retry);
-    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Check this view", []);
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Check this view", SAMPLE_SHOTS);
+  });
+
+  it("goes on instead of repeating a task that had begun when the agent stopped", async () => {
+    const calls = api({
+      ...SAMPLE_THREAD,
+      turnRunning: false,
+      items: [
+        { type: "user", text: "Rename the files", attachments: [], at: SAMPLE_META.createdAt, steered: false },
+        { type: "agent", text: "Three are done", at: SAMPLE_META.createdAt, media: [], diffs: [] },
+        { type: "error", message: "agent connection closed; last stderr lines:" },
+      ],
+    });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("already done"), []);
   });
 
   it("warns about repeated failures without stopping work until the user intervenes", async () => {
@@ -42,6 +56,13 @@ describe("spec 68: media in the thread", () => {
     const interrupted = await screen.findByRole("status", { name: "Interrupted" });
     fireEvent.click(within(interrupted).getByRole("button", { name: "Continue" }));
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("Continue where you stopped"), []);
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, interrupted: true, questionLost: true, queued: ["Then test"] })} initial={thread} />);
+    const waiting = await screen.findByRole("status", { name: "Interrupted" });
+    expect(waiting.textContent).toContain("waiting for your answer");
+    expect(waiting.textContent).toContain("Send the waiting message");
+    expect(within(waiting).queryByRole("button")).toBeNull();
     cleanup();
 
     const stuck = api({ ...SAMPLE_THREAD, stalled: true, lastActivityAt: new Date(Date.now() - 12 * 60_000).toISOString() });

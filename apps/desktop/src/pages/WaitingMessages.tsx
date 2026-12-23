@@ -44,13 +44,13 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
       setBusy(false);
     }
   }
-  async function resolve(edit: boolean) {
+  async function resolve(then: "edit" | "send" | "remove") {
     if (!items || !dismiss || busy) return;
     setBusy(true);
     setError("");
     try {
-      await dismiss(view.meta.id, items);
-      if (edit) {
+      await dismiss(view.meta.id, items, then === "send");
+      if (then === "edit") {
         takeBack(items.map(item => item.text));
         restore(items.flatMap(item => item.attachments));
       }
@@ -61,17 +61,18 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
     }
   }
   return <>
-    {items?.length && <section className="rounded-xl border p-3 text-sm">
-      <details>
-        <summary>May already have been sent · Check the thread first</summary>
-        {items.map((item, i) => <div key={i} className="my-2 whitespace-pre-wrap wrap-anywhere">
+    {items?.length && <section aria-label="Unconfirmed message" className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+      <p>The agent never answered this message, so it may not have arrived.</p>
+      <div className="mt-2 max-h-40 overflow-y-auto border-l-2 pl-3 text-muted-foreground">
+        {items.map((item, i) => <div key={i} className="whitespace-pre-wrap wrap-anywhere">
           {item.text}
           {item.attachments.map(file => <p key={file.path}>{file.path}</p>)}
         </div>)}
-      </details>
-      <div className="mt-2 flex gap-2">
-        <Button size="sm" disabled={busy || !dismiss} onClick={() => void resolve(true)}>Restore draft</Button>
-        <Button variant="ghost" size="sm" disabled={busy || !dismiss} onClick={() => void resolve(false)}>Dismiss</Button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" disabled={busy || held || !dismiss} onClick={() => void resolve("send")}>Send again</Button>
+        <Button variant="outline" size="sm" disabled={busy || !dismiss} onClick={() => void resolve("edit")}>Edit first</Button>
+        <Button variant="ghost" size="sm" disabled={busy || !dismiss} onClick={() => void resolve("remove")}>Remove</Button>
       </div>
     </section>}
     {error && <p role="alert">{error}</p>}

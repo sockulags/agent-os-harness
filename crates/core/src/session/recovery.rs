@@ -200,13 +200,17 @@ impl ThreadSession {
     pub(super) async fn agent(
         &mut self,
     ) -> Result<(Arc<AgentConnection>, acp::SessionId), SessionError> {
-        if let Some(live) = self
+        let live = self
             .live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-        {
-            return Ok(live);
+            .clone();
+        if let Some(live) = live {
+            if !live.0.is_closed() {
+                return Ok(live);
+            }
+            // The program died, during a turn or since. The next one takes the session over.
+            self.stop_agent().await;
         }
         // Old threads remain readable even when the binary has changed. Check the
         // current launch before sending their history to a new process.

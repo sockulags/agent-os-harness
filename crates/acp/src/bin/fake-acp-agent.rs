@@ -291,9 +291,15 @@ impl Agent {
             .filter(|line| !line.is_empty())
             .collect();
         for line in &lines {
-            if *line == "wait" {
-                self.update(&session, "agent_message_chunk", "waiting");
+            if matches!(*line, "wait" | "silence") {
+                if *line == "wait" {
+                    self.update(&session, "agent_message_chunk", "waiting");
+                }
                 self.waiting = Some(id);
+                return;
+            }
+            if let Some(why) = line.strip_prefix("fail ") {
+                self.fail(id, -32603, why);
                 return;
             }
             self.step(&session, line, &past);

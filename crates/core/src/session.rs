@@ -155,6 +155,7 @@ pub use choice_slot::{ChoiceSlot, change_stored_choice};
 mod choices;
 pub use choices::{main_agent_choices, reasoning_for, with_pickers, worker_choices};
 
+mod delivery;
 mod follow;
 mod open;
 mod prepare;
@@ -228,7 +229,7 @@ pub struct ThreadSession {
     events: Option<mpsc::UnboundedReceiver<AgentEvent>>,
     helpers: Helpers,
     background: Option<helpers::Background>,
-    inbox: Option<follow::Inbox>,
+    inbox: Option<delivery::Inbox>,
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
     stream: stream::Stream,
@@ -451,3 +452,4 @@ mod handover_tests;
 #[cfg(test)]
 mod picker_tests;
 mod stream;
+mod unsaved;
