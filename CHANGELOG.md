@@ -6,6 +6,8 @@ What changed for the person using Harness, newest first. The app shows this file
 ## Unreleased
 
 - See what changed in each version under **Settings → General → What's new**.
+- Get a notification on your phone when a thread needs an answer, hits a problem or finishes. Turn
+  it on under **Settings → Notifications** on the phone.
 
 ## 0.13.0 · 2026-12-23
 
