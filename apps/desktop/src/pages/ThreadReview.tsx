@@ -147,7 +147,7 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
       return;
     }
     if (!load || !run) {
-      setError("Evidence unavailable for this run.");
+      setError("This evidence could not be read.");
       return;
     }
     setLoading(true);
@@ -177,7 +177,7 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
 
 const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
   if (section === "Report") {
-    return data.summary ? <Markdown text={data.summary} /> : <p>No report has been recorded for this run.</p>;
+    return data.summary ? <Markdown text={data.summary} /> : <p>This work has no report.</p>;
   }
   if (section === "Changes") {
     return (
@@ -190,13 +190,13 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
             </ul>
           </details>
         )}
-        {data.diff ? <CodeBlock language="diff" code={data.diff} /> : <p>No text diff is available.</p>}
+        {data.diff ? <CodeBlock language="diff" code={data.diff} /> : <p>There are no text changes to show.</p>}
       </>
     );
   }
   if (section === "Verification") {
     const rows = verificationRows(data);
-    if (!rows.length) return <p>No claims have been recorded for this run.</p>;
+    if (!rows.length) return <p>This work has no checked points.</p>;
     return (
       <ol className="divide-y">
         {rows.map((claim, index) => (
@@ -224,7 +224,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
     <ol className="divide-y">
       {lines.map((text, index) => <li key={index} className="py-4 first:pt-0"><Markdown text={text} /></li>)}
     </ol>
-  ) : <p>{section === "Review" ? "No review has been recorded." : "No decisions have been recorded."}</p>;
+  ) : <p>{section === "Review" ? "This work has no review." : "This work has no decisions."}</p>;
 });
 
 export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
@@ -257,7 +257,7 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
             </div>
           ) : section && data ? (
             <>
-              <p className="mb-3 text-xs text-muted-foreground">{data.scope} Results reflect saved checks. Opening the report does not rerun them.</p>
+              <p className="mb-3 text-xs text-muted-foreground">{data.scope} These are the saved results. Opening the report does not run the checks again.</p>
               {data.verification && <VerificationNotice snapshot={data.verification} />}
               {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">{text}</p>)}
               <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />

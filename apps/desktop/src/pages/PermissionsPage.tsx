@@ -18,7 +18,7 @@ const groups = [
 const choices = [
   { value: "allow", title: "Allow", active: "bg-teal-700 text-white dark:bg-teal-300 dark:text-teal-950" },
   { value: "ask", title: "Ask", active: "bg-background text-foreground ring-1 ring-border" },
-  { value: "deny", title: "Deny", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
+  { value: "deny", title: "Refuse", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
 ] as const;
 
 type Props = {
@@ -54,7 +54,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
   return (
     <Page title="Permissions" description="Choose how Auto handles shell commands across projects. Changes save immediately and apply from the next turn.">
       <p className="text-sm text-muted-foreground">
-        <strong className="font-medium text-foreground">Deny</strong> always blocks a matching command.
+        <strong className="font-medium text-foreground">Refuse</strong> always blocks a matching command.
         {" "}<strong className="font-medium text-foreground">Ask me</strong> asks before every command, change and outside tool.
         {" "}<strong className="font-medium text-foreground">Full</strong> skips confirmations.
       </p>
@@ -116,7 +116,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
         </section>
       ))}
       <p className="text-sm text-muted-foreground">
-        Harness checks commands it receives. When several rules match, Deny takes priority, then Ask.
+        Harness checks commands it receives. When several rules match, Refuse takes priority, then Ask.
         Your own rules can still ask in Auto. Provider and worker restrictions still apply.
       </p>
       {own}

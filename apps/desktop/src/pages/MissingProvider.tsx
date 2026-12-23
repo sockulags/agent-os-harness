@@ -30,7 +30,7 @@ export function MissingProvider({ report, probe, onProbe }: { report: ProviderRe
           <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(!open)}>How to install</Button>
         )}
         <Button variant="ghost" size="xs" disabled={probe.running} onClick={onProbe} aria-label={`Check again for ${name}`}
-          title="If it is installed now, this sends a short prompt and uses a little quota">
+          title="If it is installed now, this sends a short prompt and uses a little of your usage">
           {mine ? "Checking…" : "Check again"}
         </Button>
       </div>

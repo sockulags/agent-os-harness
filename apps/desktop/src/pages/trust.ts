@@ -8,5 +8,5 @@ export const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 export const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   ask: "asks before each permitted command or change",
   standard: "uses the command rules in Settings → Permissions",
-  full: "skips confirmations, respects Deny rules",
+  full: "skips confirmations, but never runs what you refuse",
 };

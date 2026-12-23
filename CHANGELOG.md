@@ -5,6 +5,14 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- When an agent needs your approval, the question shows the whole command, says in plain words what
+  it does and whether it can be undone, and tells you which rule made Harness ask. It looks the same
+  on the phone.
+- **Settings → General → Advanced** is grouped by what the settings are for, with clearer names.
+  Technical values show only if you have changed them, and all of them still work in
+  `settings.json`. Your own command rules are now under **Permissions**.
+- The app uses one word for each thing. A thread's own copy of a project is always a working copy,
+  and **Deny** is now **Refuse** everywhere.
 - Pages stay still while they load. Notices, limits, images and figures have their place from the
   start or lie over the page, so what you are about to click does not move.
 - Errors say what happened and what to do now, also when they come from Windows, Git, GitHub CLI,

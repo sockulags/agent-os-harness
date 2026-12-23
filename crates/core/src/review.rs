@@ -162,7 +162,11 @@ pub fn review_artifact(
         return Err("This run has changed. Refresh the review.".into());
     }
     let meta = store.meta(id).map_err(|e| e.to_string())?;
-    let project = Path::new(meta.project.as_deref().ok_or("No project checkout.")?);
+    let project = Path::new(
+        meta.project
+            .as_deref()
+            .ok_or("This thread has no project.")?,
+    );
     let mut review = ThreadReview::default();
     let folder = review_dir(project, run, &state);
     evidence(project, folder, run, &mut review);
@@ -266,7 +270,7 @@ fn git(project: &Path, args: &[&str]) -> Result<(String, bool), String> {
     let status = child.wait().map_err(|e| e.to_string())?;
     read.map_err(|e| e.to_string())?;
     if !truncated && !status.success() {
-        return Err("Git could not read this checkout or the run's base commit.".into());
+        return Err("Git could not read the project, or the commit the work started from.".into());
     }
     data.truncate(MAX_BYTES);
     Ok((String::from_utf8_lossy(&data).into_owned(), truncated))
@@ -284,7 +288,7 @@ fn changes(
         .filter(|s| matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit()))
         .unwrap_or("HEAD");
     review.scope = format!(
-        "Current checkout against {}. May include other edits.",
+        "The files now, compared with {}. May include other edits.",
         &base[..base.len().min(8)]
     );
     let diff = [
@@ -407,7 +411,7 @@ pub fn thread_review(
     let entries = store.entries(id).map_err(|e| e.to_string())?;
     let mut review = ThreadReview {
         run: state.run.clone(),
-        scope: "No project checkout.".into(),
+        scope: "This thread has no project.".into(),
         ..ThreadReview::default()
     };
     let start = entries

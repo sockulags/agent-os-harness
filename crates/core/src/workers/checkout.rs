@@ -31,7 +31,7 @@ impl Workers {
         let source = ctx.project.clone();
         let tree = tokio::task::spawn_blocking(move || input.checkout(&source, &path))
             .await
-            .map_err(|e| format!("builder checkout failed: {e}"))??;
+            .map_err(|e| format!("could not make a working copy for the worker: {e}"))??;
         let cwd = tree.path.clone();
         self.table()
             .get_mut(id)

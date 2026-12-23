@@ -44,8 +44,8 @@ it("holds later instructions on failure, even across a reload and continued typi
   expect(held.textContent).toContain("Apply the plan");
   fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
   expect(sendMessage).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Resend first" }));
-  const next = await screen.findByRole("button", { name: "Send first" });
+  fireEvent.click(screen.getByRole("button", { name: "Send the first again" }));
+  const next = await screen.findByRole("button", { name: "Send the first" });
   expect(sendMessage).toHaveBeenCalledTimes(2);
   fireEvent.click(next);
   await waitFor(() => expect(screen.queryByLabelText("Launch follow-ups")).toBeNull());
@@ -62,7 +62,7 @@ it("recovers launch notes before an ID exists without replay into a new thread",
   render(<App api={api(SAMPLE_THREAD, { sendMessage })} restore />);
   const text = await screen.findByLabelText("Recovered follow-ups") as HTMLTextAreaElement;
   expect(text.value).toBe("Unsent draft");
-  expect((screen.getByLabelText("Follow-up 1 · Normal delivery") as HTMLTextAreaElement).value).toBe("Limit edits to docs");
-  expect((screen.getByLabelText("Follow-up 2 · Alternate delivery") as HTMLTextAreaElement).value).toBe("Apply the plan");
+  expect((screen.getByLabelText("Follow-up 1 · Sent as usual") as HTMLTextAreaElement).value).toBe("Limit edits to docs");
+  expect((screen.getByLabelText("Follow-up 2 · Sent the other way") as HTMLTextAreaElement).value).toBe("Apply the plan");
   expect(sendMessage).not.toHaveBeenCalled();
 });

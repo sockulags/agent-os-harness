@@ -52,7 +52,7 @@ export function canvas(width: number, height: number) {
 }
 
 export async function windowStream(signal: AbortSignal) {
-  if (!navigator.mediaDevices?.getDisplayMedia) throw Error("Window capture is unavailable in this webview.");
+  if (!navigator.mediaDevices?.getDisplayMedia) throw Error("Window pictures do not work here.");
   // A hint cannot enforce a window-only choice. Reject the stream before reading a frame.
   const stream = await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:"window", frameRate:15},audio:false});
   const stop = () => stream.getTracks().forEach(track => track.stop());

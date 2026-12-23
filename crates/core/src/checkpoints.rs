@@ -28,7 +28,7 @@ fn list(root: &Path, prefix: &str) -> Result<Vec<String>, String> {
 
 fn clean_index(root: &Path) -> Result<(), String> {
     git(root, &["diff", "--cached", "--quiet", "HEAD", "--"]).map_err(|_| {
-        "The index has staged changes. Leave them intact and use a separate checkout.".to_owned()
+        "Some changes are staged in Git. Commit or unstage them, or open the checkpoint in its own working copy.".to_owned()
     })?;
     Ok(())
 }
@@ -55,7 +55,10 @@ fn capture(root: &Path, prefix: &str) -> Result<String, String> {
             .to_owned()
     };
     if snapshot.is_empty() {
-        return Err("The checkout changed during capture.".into());
+        return Err(
+            "The files changed while the checkpoint was saved. Pause the work and save again."
+                .into(),
+        );
     }
     let stamp = crate::clock::now_utc().replace(['-', ':', 'T', 'Z', '.'], "");
     let point = format!("{stamp}-{base}-{snapshot}");
@@ -170,7 +173,7 @@ pub fn handle(
                 )?;
             } else {
                 if base != last_base || git(root, &["rev-parse", "HEAD"])?.trim() != base {
-                    return Err("HEAD changed. Open the checkpoint in a separate checkout.".into());
+                    return Err("There are new commits since the checkpoint. Open it in its own working copy instead.".into());
                 }
                 clean_index(root)?;
                 git(root, &["diff", "--quiet", &current, "--"]).map_err(|_| {
@@ -189,7 +192,7 @@ pub fn handle(
                     ],
                 )
                 .map_err(|_| {
-                    "Restore only supports edits to existing files. Use a separate checkout."
+                    "Restoring here cannot add or remove files, and this checkpoint would. Open the checkpoint in its own working copy instead."
                         .to_owned()
                 })?;
                 let data = patch(root, &current, &target)?;

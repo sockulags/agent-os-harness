@@ -138,7 +138,7 @@ pub fn thread_directory_for_session(
         return Ok(project.to_owned());
     };
     if !new_thread {
-        return Err("Another thread is using this checkout. Start a new thread for an isolated copy or wait for it to finish.".into());
+        return Err("Another thread is working in this folder. Wait for it to finish, or start a new thread, which gets its own working copy.".into());
     }
     let root = root.ok_or("This folder is in use. Parallel work in the same folder needs a Git repository with a commit.")?;
     let relative = folder.strip_prefix(&boundary).map_err(|e| e.to_string())?;

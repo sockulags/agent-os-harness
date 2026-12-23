@@ -33,7 +33,7 @@ pub async fn checkpoints(
     let deps = threads.deps();
     tauri::async_runtime::spawn_blocking(move || {
         let meta = deps.store().meta(&id).map_err(|e| e.to_string())?;
-        let root = PathBuf::from(meta.project.ok_or("No project checkout.")?);
+        let root = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
         harness_core::checkpoints::handle(&deps.home, &root, &id, &active, action)
     })
     .await

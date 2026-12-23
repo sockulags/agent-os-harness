@@ -8,7 +8,7 @@ it("does not start mapping on mount, remembers decline and allows later opt-in",
   const request = vi.fn().mockResolvedValueOnce("Ask").mockResolvedValueOnce("Declined")
     .mockResolvedValueOnce("Declined").mockResolvedValueOnce("Enabled");
   const prompt = render(<ProjectMap id="one" request={request}><MapControl /></ProjectMap>);
-  fireEvent.click(await screen.findByText("Continue without a map"));
+  fireEvent.click(await screen.findByText("No, continue without"));
   expect(request.mock.calls).toEqual([["one", null], ["one", "Decline"]]);
   prompt.unmount();
   render(<ProjectMap id="two" request={request}><MapControl /></ProjectMap>);

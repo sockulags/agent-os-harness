@@ -12,7 +12,7 @@ it("shows a queued follow-up in its original thread and allows taking it back", 
     unqueueMessage: async () => ({ text: "Is #1051 current?", attachments: [] }),
   });
   render(<App api={calls} initial={initial} />);
-  expect(await screen.findByText(/Sends when the checkout/)).toBeTruthy();
+  expect(await screen.findByText(/Sends when the project folder/)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Send now" }).hasAttribute("disabled")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   expect(await screen.findByDisplayValue("Is #1051 current?")).toBeTruthy();

@@ -53,7 +53,7 @@ it("respects locked and mixed settings and keeps the previous choice if saving f
   expect(radio("Deploy", "Allow").disabled).toBe(true);
   expect(screen.getByText(/Custom rules vary by command/)).toBeTruthy();
   expect(radio("Merge", "Ask").checked).toBe(false);
-  fireEvent.click(radio("Force push", "Deny"));
+  fireEvent.click(radio("Force push", "Refuse"));
   expect((await screen.findByRole("alert")).textContent).toContain("Cannot save this setting");
   expect(radio("Force push", "Ask").checked).toBe(true);
   expect(changeSetting).toHaveBeenCalledTimes(1);

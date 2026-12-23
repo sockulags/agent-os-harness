@@ -249,7 +249,7 @@ and after session load. Probes run real turns and can consume provider usage.
   Decide later and the assignments for new workers.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Open the decision inbox in the sidebar when decisions are waiting. Answer a question there
+- Open **Questions for you** in the sidebar when something waits for an answer. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
 - Choose Decide later to keep an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
@@ -441,9 +441,9 @@ file or an agent's settings tool cannot override them.
 
 - **Allow** lets the matching command through in Auto.
 - **Ask** prompts once for the command in Auto.
-- **Deny** refuses the command without a prompt at every trust level.
+- **Refuse** blocks the command without a prompt at every trust level.
 
-When a command includes several recognized actions, Deny wins, then Ask.
+When a command includes several recognized actions, Refuse wins, then Ask.
 **Ask me** asks before every other command and change, and before any tool
 Harness does not recognise. **Full** skips confirmations and keeps explicit
 denials. Harness's own files, such as its settings, still ask at every level. Worker restrictions still apply.

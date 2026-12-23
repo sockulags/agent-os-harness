@@ -90,7 +90,7 @@ export function VersionRow({ version: v, busy, onChange }: { version: ProviderVe
       <Button size="xs" variant="outline" disabled={busy || v.pinned} aria-label={`Sync ${providerName(v.provider)}`} onClick={() => onChange(v.provider, "sync")}>Sync</Button>
       {v.problem && <ErrorText className="basis-full">{plain(v.problem)}</ErrorText>}
       <p className="basis-full text-xs text-muted-foreground">
-        The adapter is the program that connects Harness to {providerName(v.provider)}. Sync {v.target === "Installed" ? "tests the one you installed" : "gets and tests the recommended version"}, which uses a little quota.{(v.canPin || v.pinned) && " Pin keeps the current version."}
+        The adapter is the program that connects Harness to {providerName(v.provider)}. Sync {v.target === "Installed" ? "tests the one you installed" : "gets and tests the recommended version"}, which uses a little of your usage.{(v.canPin || v.pinned) && " Pin keeps the current version."}
       </p>
     </div>
   );

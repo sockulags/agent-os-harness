@@ -8,7 +8,7 @@ export type Feed = Awaited<ReturnType<typeof windowStream>>;
 export async function record(source: Feed | undefined, area: Size, signal: AbortSignal,
   onReady: (stop: () => void) => void): Promise<Blob> {
   if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported("video/webm"))
-    throw Error("WebM recording is unavailable in this webview.");
+    throw Error("Recording does not work in this window.");
   const feed = source ?? await windowStream(signal);
   const {video,track} = feed;
   let output: MediaStream | undefined;

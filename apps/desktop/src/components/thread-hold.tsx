@@ -70,9 +70,9 @@ export function ThreadHold({ view, id, reserve, stopping, undoBuilder, files, on
         </>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">Resume asks the agent to inspect your edits, update its plan and rerun affected checks.</p>
+          <p className="text-xs text-muted-foreground">Resume asks the agent to look at your edits, update its plan and run the checks they affect again.</p>
           {tasks.options}
-          {reserve && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={release} onChange={event => setRelease(event.target.checked)} />Remove the {reserve}% quota reserve</label>}
+          {reserve && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={release} onChange={event => setRelease(event.target.checked)} />Also use the last {reserve}% that is kept back</label>}
           <div className="flex flex-wrap items-center gap-2">
             <Input className="flex-auto basis-52 rounded-lg bg-background/70 text-sm" placeholder="Instructions (optional)" aria-label="Resume instructions" value={guidance} onChange={(event) => setGuidance(event.target.value)} />
             <Button size="sm" disabled={busy || tasks.disabled} onClick={() => void run(resume)}><IconPlayerPlay /> Resume</Button>

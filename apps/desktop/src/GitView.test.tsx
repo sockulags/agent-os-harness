@@ -148,7 +148,7 @@ it("warns about outdated local evidence without overruling GitHub", async () => 
     ...pull,
     verification: { current: false, revision: "b".repeat(40), files: [], claims: ["Draft saved"] },
   });
-  expect(screen.getByText("Local evidence is not current for this revision.")).toBeTruthy();
+  expect(screen.getByText("The evidence here is from an earlier version.")).toBeTruthy();
   expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(false);
 });
 

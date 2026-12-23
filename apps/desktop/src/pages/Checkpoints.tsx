@@ -28,7 +28,7 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
       setData(result);
       if (action.kind === "compare") setSelected(action.point);
       if (action.kind === "restore") setMessage("Restored. Save a new checkpoint before restoring again.");
-      if (result.folder) setMessage("Separate checkout: " + result.folder);
+      if (result.folder) setMessage("New working copy: " + result.folder);
     } catch (reason) {
       setMessage(plainMessage(reason));
     } finally {
@@ -42,9 +42,9 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
         <Button size="sm" variant="outline" onClick={() => void act({ kind: "list" })}>Checkpoints</Button>
         {data && <Button size="sm" onClick={() => void act({ kind: "save" })}>Save checkpoint</Button>}
       </div>
-      {busy && <p role="status">Reading checkout…</p>}
+      {busy && <p role="status">Reading the files…</p>}
       {message && <p role="status" className="rounded-lg bg-muted px-3 py-2">{message}</p>}
-      {data && <p className="text-muted-foreground">Pause active work and leave the index clean. Checkpoints include tracked files only. Compare any point with the latest one.</p>}
+      {data && <p className="text-muted-foreground">Pause the work first, and leave nothing staged in Git. A checkpoint holds only files that Git tracks. You can compare any checkpoint with the latest one.</p>}
       {data && !latest && <p>No checkpoints saved.</p>}
       {latest && data?.points.map((point, index) => (
         <div key={point} className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-muted/50 px-2 py-1 text-xs tabular-nums">
@@ -57,10 +57,10 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
           <p className="font-medium tabular-nums">Latest → {label(selected)}</p>
           <pre className="max-h-52 overflow-auto rounded-lg bg-muted p-2 text-xs">{data.diff || "No differences"}</pre>
           <div className="flex flex-wrap gap-2">
-            <Button size="xs" variant="outline" onClick={() => void act({ kind: "fork", point: selected, latest })}>Open separate checkout</Button>
+            <Button size="xs" variant="outline" onClick={() => void act({ kind: "fork", point: selected, latest })}>Open in its own working copy</Button>
             {data.diff && !confirm && <Button size="xs" variant="outline" onClick={() => setConfirm(true)}>Restore</Button>}
             {confirm && <>
-              <p className="basis-full rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">Apply this diff to existing files in the current checkout?</p>
+              <p className="basis-full rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">Restore these files to the checkpoint?</p>
               <Button size="xs" variant="destructive" onClick={() => void act({ kind: "restore", point: selected, latest })}>Confirm restore</Button>
               <Button size="xs" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             </>}

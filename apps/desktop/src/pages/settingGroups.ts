@@ -6,12 +6,12 @@ export const GROUPS = {
     title: "Threads",
     keys: {
       "threads.defaultTrust": ["Trust in new threads", "What a new thread starts with. Ask me asks before every change, Auto follows Settings → Permissions, and Full skips confirmations."],
-      "threads.maxParallel": ["Threads at the same time", "Active threads, including background work. Saving rechecks the queue immediately. A busy checkout still has to be released."],
+      "threads.maxParallel": ["Threads at the same time", "Active threads, including background work. A change applies at once. Two threads still cannot work in the same project folder at the same time."],
       "threads.followUp": ["Sending while an agent works", "What Send does while an agent works. Ctrl+Enter does the other."],
       "threads.freshAtPercent": ["Start fresh when memory is this full (%)", "When the conversation fills this much of the agent's memory, your next message continues in a fresh session. 0 turns it off."],
       "threads.stallMinutes": ["Call a thread stuck after (minutes)", "Minutes without progress before a thread is shown as stuck. 0 turns it off."],
       "threads.foldDoneAfterHours": ["Move to Earlier after (hours)", "Hours before a quiet thread moves to Earlier in the thread list."],
-      "threads.prepareCheckout": ["Prepare a working copy early", "Prepare a working copy as soon as you choose a busy project, so the thread starts faster. This may run the project's Git checkout hooks before you send."],
+      "threads.prepareCheckout": ["Prepare a working copy early", "Prepare a working copy as soon as you choose a busy project, so the thread starts faster. Git may then run the project's own scripts (post-checkout hooks) before you send."],
     },
   },
   work: {
@@ -31,8 +31,8 @@ export const GROUPS = {
     title: "Checks and tools",
     keys: {
       "checks.commands": ["Check commands", "Commands agents can run to check a project, by name. For example {\"test\": \"pnpm test\"}."],
-      "mcpServers": ["Tool servers", "Extra tool servers for agents, as JSON. Each needs a name, a command or url, and who gets it in \"to\"."],
-      "projectServers": ["Approved project servers", "Tool servers from project files that you have approved."],
+      "mcpServers": ["MCP servers", "Programs that give agents more tools, as JSON. Each needs a name, a command or url, and who gets it in \"to\"."],
+      "projectServers": ["Approved MCP servers in projects", "MCP servers from project files that you have approved."],
     },
   },
   window: {
