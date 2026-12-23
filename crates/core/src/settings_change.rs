@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::clock;
 
+mod fields;
 mod page;
 mod permissions;
 use permissions::overlaps;

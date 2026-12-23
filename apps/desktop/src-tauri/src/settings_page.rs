@@ -1,6 +1,7 @@
 //! Spec 53: the settings page. Lucas's changes go through the same check and log as the main
 //! agent's, with Lucas as the author; open threads pick them up on their next turn.
 
+use harness_contracts::settings_form::SettingField;
 use harness_contracts::{SettingScope, SettingsPage, SkillChange, SkillInfo};
 use harness_core::settings_change::{ChangeRequest, SettingsFiles, typed_value};
 use harness_core::{paths, skills::Catalog};
@@ -27,6 +28,15 @@ pub fn save_preferences(text: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn settings_page() -> Result<SettingsPage, String> {
     files()?.page()
+}
+
+/// How the page edits each key: its allowed values and limits.
+#[tauri::command(async)]
+pub fn setting_fields(
+    threads: tauri::State<'_, std::sync::Arc<crate::threads::Threads>>,
+) -> Result<Vec<SettingField>, String> {
+    let deps = threads.deps();
+    files()?.fields(&deps.providers, deps.probe.as_ref())
 }
 
 /// `value` is what Lucas typed: JSON, or plain text for a string.

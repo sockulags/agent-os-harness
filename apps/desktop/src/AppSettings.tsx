@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { ErrorBoundary } from "./components/error-boundary";
 import { SettingsDialog, type SettingsSection } from "./components/settings-dialog";
+import type { SettingField } from "./contracts/SettingField";
 import type { SettingsPage as SettingsData } from "./contracts/SettingsPage";
 import { message } from "./lib/utils";
 import { AutomationsPage } from "./pages/AutomationsPage";
@@ -38,12 +39,14 @@ interface Props {
 /** Everything behind the settings dialog. Each section loads when it opens. */
 export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
   const { resources, sampleResources } = useResources(api, section === "system", setError);
   const onSettings = section === "settings" || section === "permissions";
-  const loadSettings = useCallback(() => api.settingsPage().then(
-    (loaded) => setSettings(loaded),
+  // Without the allowed values the page still works, with every setting as text.
+  const loadSettings = useCallback(() => Promise.all([api.settingsPage(), api.settingFields().catch(() => [])]).then(
+    ([loaded, allowed]) => { setFields(allowed); setSettings(loaded); },
     (failure: unknown) => setError(message(failure)),
   ), [api, setError]);
   useEffect(() => {
@@ -96,6 +99,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
           <SettingsPage permissions={section === "permissions"}
             preferences={<PreferencesPage load={api.preferences} save={api.savePreferences} />}
             page={settings}
+            fields={fields}
             version={version}
             update={update}
             updateCheck={updateCheck}

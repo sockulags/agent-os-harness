@@ -1,7 +1,7 @@
 import type { Api } from "../api";
 
 /** Stands in for the model in the browser preview. */
-export const sampleThink: Pick<Api, "thinkAloud" | "forgetThoughts"> = {
+export const sampleThink: Pick<Api, "thinkAloud" | "forgetThoughts" | "speech"> = {
   thinkAloud: async (text, context) => {
     await new Promise(done => setTimeout(done, 700));
     const words = text.toLowerCase();
@@ -12,4 +12,9 @@ export const sampleThink: Pick<Api, "thinkAloud" | "forgetThoughts"> = {
     return { notes: [text], actions: [], reply: "" };
   },
   forgetThoughts: async () => undefined,
+  // `?mic` shows the microphone, as with Referat's dictation component installed.
+  speech: {
+    available: async () => new URLSearchParams(window.location.search).has("mic"),
+    start: async () => undefined, audio: async () => undefined, stop: async () => undefined, onHidden: () => () => undefined,
+  },
 };

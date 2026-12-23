@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { IconArrowUp, IconEraser, IconMicrophone, IconMicrophoneOff, IconX } from "@tabler/icons-react";
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -99,13 +100,19 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
         {microphone && <>
           <Button size="xs" variant="ghost" disabled={mic.phase !== "off"} aria-label={`Speech language: ${microphone.language === "en" ? "English" : "Swedish"}`} title="Speech language"
             onClick={() => microphone.setLanguage(microphone.language === "en" ? "sv" : "en")}>{microphone.language.toUpperCase()}</Button>
-          <Button size="icon-sm" variant={mic.on ? "default" : "ghost"} aria-pressed={mic.on} aria-label="Microphone" title={(mic.on ? "Stop listening" : "Listen") + " (Ctrl+Shift+J)"} onClick={microphone.toggle}>
+          <Button size="icon-sm" variant={mic.on ? "default" : "ghost"} aria-pressed={mic.on} aria-label="Microphone" aria-describedby="think-microphone" title={(mic.on ? "Stop listening" : "Listen") + " (Ctrl+Shift+J)"} onClick={microphone.toggle}>
             {mic.on ? <IconMicrophone /> : <IconMicrophoneOff />}
           </Button>
         </>}
         <Button size="icon-sm" variant="ghost" aria-label="Start over" title="Start over. Clears the notes, keeps the drafts." onClick={startOver}><IconEraser /></Button>
         <Button size="icon-sm" variant="ghost" aria-label="Close Think aloud" title="Close (Ctrl+J)" onClick={onClose}><IconX /></Button>
       </header>
+      {microphone && (
+        <p id="think-microphone" className="px-4 pb-3 text-xs leading-relaxed text-muted-foreground">
+          <Badge variant="outline" className="mr-1.5 text-muted-foreground">Experimental</Badge>
+          The microphone needs Referat’s dictation component.
+        </p>
+      )}
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {question && <Ask store={store} question={question} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
           unsent={shown ? state.unsent[shown] : undefined} hearing={state.hearing} />}

@@ -31,6 +31,7 @@ mod run_record;
 mod servers;
 mod settings;
 mod settings_change;
+pub mod settings_form;
 mod sidebar;
 mod skills;
 mod storage;

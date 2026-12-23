@@ -34,3 +34,7 @@ pub struct PlaybookCommand {
     /// The playbook's first heading.
     pub description: String,
 }
+
+impl Trust {
+    pub const ALL: [Trust; 3] = [Trust::Ask, Trust::Standard, Trust::Full];
+}

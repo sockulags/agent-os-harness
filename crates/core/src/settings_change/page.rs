@@ -1,4 +1,27 @@
+use harness_contracts::Role;
+
 use super::*;
+
+/// The keys the page lists. A role without an entry still shows its provider and model, so
+/// each can be picked on its own.
+pub(super) fn keys(effective: &Value) -> Vec<String> {
+    let mut all = Vec::new();
+    leaves(effective, "", &mut all);
+    let mut keys = Vec::new();
+    for key in all {
+        if overlaps(&key, "roles.reserveModels") || overlaps(&key, "gate.permissions") {
+            continue;
+        }
+        let role = key.strip_prefix("roles.").and_then(Role::from_name);
+        if role.is_some() {
+            keys.extend([format!("{key}.provider"), format!("{key}.model")]);
+        } else {
+            keys.push(key);
+        }
+    }
+    keys.push("roles.reserveModels".into());
+    keys
+}
 
 impl SettingsFiles {
     /// Spec 53: the effective global settings key by key, and the log newest first.
@@ -7,22 +30,14 @@ impl SettingsFiles {
         let settings = crate::settings::load_from(&self.global())?;
         let effective = serde_json::to_value(&settings)
             .map_err(|error| format!("could not encode the settings: {error}"))?;
-        let mut keys = Vec::new();
-        leaves(&effective, "", &mut keys);
-        keys.retain(|key| {
-            !overlaps(key, "roles.reserveModels") && !overlaps(key, "gate.permissions")
-        });
-        keys.push("roles.reserveModels".into());
         let mut locked = settings.settings.locked_keys.clone();
         locked.push(LOCK_LIST.into());
-        let values = keys
+        let values = keys(&effective)
             .into_iter()
             .map(|key| {
                 let parts: Vec<&str> = key.split('.').collect();
                 SettingValue {
-                    value: get(&effective, &parts)
-                        .map(Value::to_string)
-                        .unwrap_or_default(),
+                    value: get(&effective, &parts).unwrap_or(&Value::Null).to_string(),
                     in_file: get(&file, &parts).is_some(),
                     locked: locked
                         .iter()

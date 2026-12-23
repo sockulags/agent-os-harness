@@ -8,6 +8,9 @@ What changed for the person using Harness, newest first. The app shows this file
 - See what changed in each version under **Settings → General → What's new**.
 - Get a notification on your phone when a thread needs an answer, hits a problem or finishes. Turn
   it on under **Settings → Notifications** on the phone.
+- The Providers page says what each check means and what to do when one fails.
+- Advanced settings have menus, switches and limits instead of free text.
+- Dictation in Think aloud is marked as experimental.
 
 ## 0.13.0 · 2026-12-23
 
