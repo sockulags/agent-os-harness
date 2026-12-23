@@ -6,7 +6,8 @@ import { App } from "./App";
 import type { ThinkReply } from "./contracts/ThinkReply";
 import type { ThreadRow } from "./contracts/ThreadRow";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
-import { ThinkAloud, useThinkStore } from "./pages/ThinkAloud";
+import type { SpeechApi } from "./pages/listening";
+import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import type { ThinkDeps } from "./pages/thinkStore";
 import { previewApi } from "./preview";
 
@@ -300,4 +301,23 @@ it("opens with Ctrl+J and puts a new thread's draft in the form without sending 
   await waitFor(() => expect(document.activeElement).toBe(field()));
   fireEvent.keyDown(window, { key: "j", ctrlKey: true });
   expect(screen.queryByRole("complementary", { name: "Think aloud" })).toBeNull();
+});
+
+it("turns the microphone off when the window is closed to the tray", async () => {
+  let hide: () => void = () => undefined;
+  const speech: SpeechApi = { available: async () => true, start: async () => undefined, audio: async () => undefined, stop: vi.fn(async () => undefined),
+    onHidden: listener => { hide = listener; return () => undefined; } };
+  const close = vi.fn();
+  const open = async () => close;
+  function WithMicrophone({ value }: { value: ThinkDeps }) {
+    const store = useThinkStore(value);
+    return <ThinkAloud store={store} microphone={useListening(store, speech, [], open)} rows={value.rows} compact={false} inset={false} onClose={() => undefined} />;
+  }
+  render(<WithMicrophone value={deps()} />);
+  const button = await screen.findByRole("button", { name: "Microphone" });
+  await act(async () => { fireEvent.click(button); });
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  await act(async () => hide());
+  expect(close).toHaveBeenCalledOnce();
+  expect(button.getAttribute("aria-pressed")).toBe("false");
 });

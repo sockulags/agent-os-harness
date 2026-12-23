@@ -206,6 +206,12 @@ impl Session {
                     self.queue.push_back(sound);
                     false
                 }
+                Cut::Split(sound) => {
+                    self.queue.push_back(Some(sound));
+                    self.utterance += 1;
+                    self.read = 0;
+                    true
+                }
             };
             (self.report)(SpeechEvent::Voice { on });
         }

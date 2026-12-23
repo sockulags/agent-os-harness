@@ -21,6 +21,8 @@ pub enum Cut {
     Began,
     /// The sound of the utterance, or nothing when it was only a click.
     Ended(Option<Vec<i16>>),
+    /// The first part of an utterance that goes on.
+    Split(Vec<i16>),
 }
 
 pub struct Cutter {
@@ -92,18 +94,15 @@ impl Cutter {
         if self.quiet >= PAUSE {
             cuts.push(self.end());
         } else if self.levels.len() >= LONGEST {
-            // The rest belongs to the next utterance, which begins at once.
+            // The rest is read on its own.
             let from = self.levels.len() - SEARCH;
             let at = (from..self.levels.len())
                 .min_by(|a, b| self.levels[*a].total_cmp(&self.levels[*b]))
                 .unwrap_or(from);
             let sound = self.sound.split_off(at * FRAME);
             let levels = self.levels.split_off(at);
-            cuts.push(self.end());
-            cuts.push(Cut::Began);
-            self.speaking = true;
+            cuts.push(Cut::Split(std::mem::replace(&mut self.sound, sound)));
             self.loud = levels.len();
-            self.sound = sound;
             self.levels = levels;
         }
     }
@@ -147,6 +146,7 @@ mod tests {
         cuts.iter()
             .filter_map(|cut| match cut {
                 Cut::Ended(sound) => Some(sound.as_ref().map(|sound| sound.len() / FRAME)),
+                Cut::Split(sound) => Some(Some(sound.len() / FRAME)),
                 Cut::Began => None,
             })
             .collect()
@@ -195,10 +195,7 @@ mod tests {
     fn long_speech_is_cut_where_it_is_quietest_without_losing_sound() {
         let mut cutter = Cutter::default();
         let mut cuts = cutter.push(&[tone(100, 3000), tone(1, 700), tone(40, 3000)].concat());
-        assert_eq!(
-            cuts,
-            [Cut::Began, Cut::Ended(Some(tone(100, 3000))), Cut::Began]
-        );
+        assert_eq!(cuts, [Cut::Began, Cut::Split(tone(100, 3000))]);
         cuts.extend(cutter.finish());
         assert_eq!(ended(&cuts), [Some(100), Some(41)]);
     }

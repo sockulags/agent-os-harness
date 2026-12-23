@@ -7,12 +7,14 @@ export interface SpeechApi {
   start(language: string, words: string[], onEvent: (event: SpeechEvent) => void): Promise<void>;
   audio(pcm: ArrayBuffer): Promise<void>;
   stop(): Promise<void>;
+  /** The window was closed to the tray. */
+  onHidden(listener: () => void): () => void;
 }
 
 /** A source of 16 kHz mono samples. */
 export type OpenMicrophone = (onSound: (pcm: ArrayBuffer) => void, onLost: () => void) => Promise<() => void>;
 
-export interface ListeningState { on: boolean; phase: "off" | "loading" | "listening" | "finishing"; error: string }
+export interface ListeningState { on: boolean; phase: "off" | "loading" | "listening" | "finishing" | "restarting"; error: string }
 
 /** The engine reports half a second of quiet. This much more ends a thought. */
 const THOUGHT = 250;
@@ -56,15 +58,15 @@ export class Listening {
     for (const listener of this.listeners) listener();
   }
 
-  toggle = (language: string, words: string[]) => this.state.on ? this.stop() : this.start(language, words);
+  toggle = (language: string, words: string[]) => this.state.on || this.again ? this.stop() : this.start(language, words);
 
   start = async (language: string, words: string[]) => {
     if (this.state.on) return;
     if (this.state.phase === "finishing") {
       this.again = () => void this.start(language, words);
-      this.set({ on: true, error: "" });
-      return;
+      this.set({ phase: "restarting", error: "" });
     }
+    if (this.again) return;
     this.reset();
     const session = ++this.session;
     const mine = () => session === this.session;
@@ -84,12 +86,11 @@ export class Listening {
 
   /** The last words still arrive, and then the engine reports that it has stopped. */
   stop = () => {
-    if (!this.state.on) return;
     if (this.again) {
       this.again = null;
-      this.set({ on: false });
-      return;
+      this.set({ phase: "finishing" });
     }
+    if (!this.state.on) return;
     const session = this.session;
     this.release();
     this.set({ on: false, phase: "finishing" });
@@ -109,7 +110,7 @@ export class Listening {
   }
 
   private fail(error: string) {
-    const tell = this.state.on && !this.again;
+    const tell = this.state.on;
     this.over(false, error);
     if (tell) this.inOrder(() => this.speech.stop()).catch(() => undefined);
   }
@@ -164,14 +165,17 @@ export class Listening {
 
   private event(event: SpeechEvent) {
     this.forget();
-    // Another session is waiting to start, and the state shown is for that one.
-    const on = this.state.on && !this.again;
     switch (event.kind) {
-      case "loading": if (on) this.set({ phase: "loading" }); return;
-      case "ready": if (on) this.set({ phase: "listening" }); return;
+      case "loading": if (this.state.on) this.set({ phase: "loading" }); return;
+      case "ready": if (this.state.on) this.set({ phase: "listening" }); return;
       case "voice":
-        // A thought begins after a real pause.
-        if (event.on) this.begun.push({ began: this.store.begin(), fresh: Date.now() - this.lastVoice >= THOUGHT });
+        if (event.on) {
+          // Long speech is cut without a pause, and still began when it began.
+          const longer = this.speaking ? this.begun.at(-1) : undefined;
+          this.begun.push(longer ? { began: longer.began, fresh: false }
+            // A thought begins after a real pause.
+            : { began: this.store.begin(), fresh: Date.now() - this.lastVoice >= THOUGHT });
+        }
         this.speaking = event.on;
         this.lastVoice = Date.now();
         break;

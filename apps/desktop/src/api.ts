@@ -262,6 +262,7 @@ export const tauriApi: Api = {
     },
     audio: pcm => invoke<void>("listen_audio", new Uint8Array(pcm)),
     stop: () => call<void>("listen_stop"),
+    onHidden: listener => listenTo("window-hidden", listener),
   },
   automations: () => call<Automations>("automations"),
   saveSchedule: (draft) => call<void>("save_schedule", { draft }),

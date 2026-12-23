@@ -62,6 +62,7 @@ pub enum SpeechEvent {
     Loading,
     Ready,
     /// Someone began or stopped talking. Every beginning is followed by one `Sentence`, in order.
+    /// A beginning without a stop before it goes on with the same utterance.
     Voice {
         on: bool,
     },

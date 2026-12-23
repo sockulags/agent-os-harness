@@ -135,7 +135,9 @@ The microphone button appears when Referat's dictation component is installed. H
 runs its own copy of that engine, which takes about 2.3 GB of graphics memory and is
 released ten minutes after you stop. The sound stays on your computer. The text goes to
 Claude Haiku as described above. Choose Swedish or English with **SV** or **EN** while the
-microphone is off. It turns off when you close the panel and after five quiet minutes.
+microphone is off. It turns off when you close the panel, when you close the window to the tray and
+after five quiet minutes. If you turn it off and on at once, it writes the last words
+before it listens again.
 ## While you are away
 
 On Windows the close button hides the window while work is active. Click the

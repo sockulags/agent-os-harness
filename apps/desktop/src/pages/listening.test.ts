@@ -18,7 +18,7 @@ async function setup() {
     open: vi.fn(), compose: () => true, send: vi.fn(async () => undefined), answer: vi.fn(async () => undefined) };
   const sessions: ((event: SpeechEvent) => void)[] = [];
   const speech = { available: async () => true, start: vi.fn<SpeechApi["start"]>(async (_language, _words, onEvent) => { sessions.push(onEvent); }),
-    audio: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) };
+    audio: vi.fn(async () => undefined), stop: vi.fn(async () => undefined), onHidden: () => () => undefined };
   const close = vi.fn<() => void>();
   let sound: (pcm: ArrayBuffer) => void = () => undefined;
   let lose: () => void = () => undefined;
@@ -208,7 +208,7 @@ it("waits for the last words before it starts again", async () => {
   mic.began();
   mic.listening.stop();
   await mic.listening.start("sv", []);
-  expect(mic.listening.snapshot().on).toBe(true);
+  expect(mic.listening.snapshot()).toMatchObject({ on: false, phase: "restarting" });
   expect(mic.speech.start).toHaveBeenCalledTimes(1);
   mic.ended("Sista tanken.");
   mic.tell({ kind: "stopped" });
@@ -264,4 +264,50 @@ it("sends sound in order and stops after it", async () => {
   first();
   await later(0);
   expect(order).toEqual(["one", "two", "stop"]);
+});
+
+it("treats long speech cut without a pause as old after Start over", async () => {
+  const mic = await setup();
+  mic.began();
+  mic.store.clear();
+  mic.began();
+  mic.tell({ kind: "sentence", text: "Gammalt" });
+  mic.ended("skicka det.");
+  await later(500);
+  expect(mic.ask).not.toHaveBeenCalled();
+  mic.began();
+  mic.ended("Nytt.");
+  await later(300);
+  expect(mic.ask).toHaveBeenCalledExactlyOnceWith("Nytt.", expect.anything());
+});
+
+it("can take back a restart that waits, and never opens the microphone for it", async () => {
+  const mic = await setup();
+  mic.listening.stop();
+  void mic.listening.toggle("sv", []);
+  void mic.listening.toggle("sv", []);
+  expect(mic.listening.snapshot().phase).toBe("finishing");
+  void mic.listening.toggle("sv", []);
+  // Closing the panel or the window stops it too.
+  mic.listening.stop();
+  mic.tell({ kind: "stopped" });
+  await later(0);
+  expect(mic.open).toHaveBeenCalledTimes(1);
+  expect(mic.listening.snapshot()).toMatchObject({ on: false, phase: "off" });
+});
+
+it("closes a microphone that opens while a restart waits", async () => {
+  const mic = await setup();
+  mic.listening.stop();
+  mic.tell({ kind: "stopped" });
+  let opened: (close: () => void) => void = () => undefined;
+  mic.open.mockImplementationOnce(() => new Promise(done => { opened = done; }));
+  const starting = mic.listening.start("sv", []);
+  await later(0);
+  mic.listening.stop();
+  void mic.listening.toggle("sv", []);
+  const close = vi.fn();
+  opened(close);
+  await starting;
+  expect(close).toHaveBeenCalledOnce();
 });

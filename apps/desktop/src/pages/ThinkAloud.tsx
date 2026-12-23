@@ -31,12 +31,13 @@ export function useListening(store: ThinkStore, speech: SpeechApi | null, words:
   useEffect(() => {
     let made: Listening | null = null;
     let gone = false;
+    const unhide = speech?.onHidden(() => made?.stop());
     void speech?.available().then(available => {
       if (gone || !available) return;
       made = new Listening(store, speech, open);
       setListening(made);
     }, () => undefined);
-    return () => { gone = true; made?.stop(); setListening(null); };
+    return () => { gone = true; unhide?.(); made?.stop(); setListening(null); };
   }, [store, speech, open]);
   return listening && {
     listening, language,
@@ -121,7 +122,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
         )}
         {(mic.phase !== "off" || state.hearing) && (
           <p aria-label="Heard so far" className="pt-1 text-muted-foreground italic wrap-anywhere">
-            {state.hearing || (mic.phase === "loading" ? "Loading the speech model. You can start talking." : mic.phase === "finishing" ? "Writing the last words…" : "Listening…")}
+            {state.hearing || (mic.phase === "loading" ? "Loading the speech model. You can start talking." : mic.phase === "restarting" ? "Starts listening in a moment. Wait before you talk." : mic.phase === "finishing" ? "Writing the last words…" : "Listening…")}
           </p>
         )}
         {mic.error && <p role="alert" className="pt-1 text-destructive wrap-anywhere">{mic.error}</p>}
