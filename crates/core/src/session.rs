@@ -123,7 +123,7 @@ impl SessionDeps {
     }
 }
 
-/// Spec 51: Lucas's Undo on a settings line in a thread. The line for the undo goes through
+/// Spec 51: the user's Undo on a settings line in a thread. The line for the undo goes through
 /// the open session's hub when the thread is open, so its view and next turn see it; otherwise
 /// straight into the thread's ledger.
 pub fn undo_setting(
@@ -180,13 +180,13 @@ struct Cards {
     approve_plan: std::sync::OnceLock<Arc<dyn Fn(u64) -> bool + Send + Sync>>,
 }
 
-/// Where Lucas's answer on a card went.
+/// Where the user's answer on a card went.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answered {
     /// The agent was still waiting and has it.
     Delivered,
     /// Nothing waits for it any more (the question timed out, or the app restarted): the
-    /// answer goes to the agent as Lucas's next message, which is this text.
+    /// answer goes to the agent as the user's next message, which is this text.
     AsMessage(String),
 }
 
@@ -276,7 +276,7 @@ mod blocks;
 use blocks::{plain, prompt_blocks, starts_subagent, text_of};
 
 impl ThreadSession {
-    /// Starts a thread with Lucas's first message and runs its first turn.
+    /// Starts a thread with the user's first message and runs its first turn.
     pub async fn start(
         deps: SessionDeps,
         provider: &str,
@@ -290,7 +290,7 @@ impl ThreadSession {
         Self::start_with(deps, provider, project, message, choice).await
     }
 
-    /// `start` with the model and trust level Lucas picked (spec 46, 47).
+    /// `start` with the model and trust level the user picked (spec 46, 47).
     pub async fn start_with(
         deps: SessionDeps,
         provider: &str,
@@ -339,12 +339,12 @@ impl ThreadSession {
             .is_some()
     }
 
-    /// Lucas's next message in the thread.
+    /// The user's next message in the thread.
     pub async fn send(&mut self, message: &str) -> Result<TurnOutcome, SessionError> {
         self.send_with(message, Vec::new()).await
     }
 
-    /// Spec 68: a message with the files Lucas attached. Each must be one `media::save` wrote.
+    /// Spec 68: a message with the files the user attached. Each must be one `media::save` wrote.
     pub async fn send_with(
         &mut self,
         message: &str,

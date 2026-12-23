@@ -5,7 +5,7 @@ pub(super) struct WorkerTools {
     pub(super) skills: crate::skills::tools::SkillTools,
     pub(super) work_skill: PathBuf,
     pub(super) record: Tagged,
-    /// None when Lucas turned worker questions off.
+    /// None when the user turned worker questions off.
     pub(super) asker: Option<Arc<dyn Asker>>,
     /// Who asks, as the card says it.
     pub(super) label: String,

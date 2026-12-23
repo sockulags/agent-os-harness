@@ -9,7 +9,7 @@ source: files
 # Plan: phase 0, probe and skeleton; phase 1, one thread; phase 2, workers; phase 3, settings
 
 Execution: units are delivered one at a time in the order below. Every unit leaves the repository
-checks green on Windows and Linux. U6 needs Lucas at his Windows machine and runs when he has
+checks green on Windows and Linux. U6 needs the user at their Windows machine and runs when they have
 time to test; it does not block phase 1.
 
 ## Units
@@ -19,7 +19,7 @@ time to test; it does not block phase 1.
 - [U3] `harness probe` and the capability matrix — depends on U2
 - [U4] Tauri shell with version, matrix and default theme — depends on U1
 - [U5] Signed auto update and the release flow — depends on U4
-- [U6] Phase 0 check on Lucas's machine, deferred — depends on U3, U5
+- [U6] Phase 0 check on the user's machine, deferred — depends on U3, U5
 
 Phase 1 (spec rev 2), in this order:
 
@@ -28,7 +28,7 @@ Phase 1 (spec rev 2), in this order:
 - [U9] Gate rules from the beta — depends on U7, U8
 - [U10] Main agent session — depends on U8, U9
 - [U11] Thread view — depends on U4, U10
-- [U12] Phase 1 check on Lucas's machine, deferred — depends on U11
+- [U12] Phase 1 check on the user's machine, deferred — depends on U11
 
 Phase 2 (spec rev 3), in this order. U3 also gained a "Run probe" button in the app (PR 27), so
 an installed app can pick a main agent without a developer checkout.
@@ -41,9 +41,9 @@ an installed app can pick a main agent without a developer checkout.
 - [U18] Extra MCP servers — depends on U14
 - [U20] Compact thread, model and trust at thread start — depends on U17
 - [U21] Thought level at thread start — depends on U20
-- [U19] Phase 2 check on Lucas's machine — depends on U15, U16, U17, U20, U21
+- [U19] Phase 2 check on the user's machine — depends on U15, U16, U17, U20, U21
 
-Phase 3 (spec rev 5), in this order. Lucas asked to go on to phase 3 while U19 waits for his
+Phase 3 (spec rev 5), in this order. The user asked to go on to phase 3 while U19 waits for their
 time; a defect U19 finds gets its own unit.
 
 - [U22] Settings changes with log and Undo — depends on U13
@@ -51,7 +51,7 @@ time; a defect U19 finds gets its own unit.
 - [U24] Settings page — depends on U22
 - [U25] agent-os version choice — depends on U22
 - [U26] Resources page — depends on U17
-- [U27] Phase 3 check on Lucas's machine — depends on U23, U24, U25, U26, U28, U29, U30, U31, U32
+- [U27] Phase 3 check on the user's machine — depends on U23, U24, U25, U26, U28, U29, U30, U31, U32
 
 Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 2026-12-08:
 
@@ -60,7 +60,7 @@ Before U27 (spec rev 6), from a review of 0.3.0's code and a recorded demo on 20
 - [U30] Folder picker at thread start — depends on U11
 - [U31] Compact activity lines that name Harness tools — depends on U20
 
-Before U27 (spec rev 7), from Lucas's first run of 0.3.1 on 2026-12-09:
+Before U27 (spec rev 7), from the user's first run of 0.3.1 on 2026-12-09:
 
 - [U32] Stop an agent's whole process tree, without console windows — depends on U2, U3
 - [U33] The whole app on the shadcn preset — depends on U4, U31
@@ -116,7 +116,7 @@ Acceptance: spec 8 to 12.
 Ground truth: CI rehearsal job green; a refused tampered update in a test.
 Dependencies: U4.
 
-### U6 Phase 0 check on Lucas's machine, deferred
+### U6 Phase 0 check on the user's machine, deferred
 
 Outcome: the probe matrix from real Claude Code, Codex and Agy on Windows is committed, and 0.1 to
 0.2 by auto update is observed.
@@ -165,7 +165,7 @@ Dependencies: U7, U8.
 
 Outcome: starting a thread with a chosen provider, with or without a project folder, in the
 provider's write-turn mode from the probe; the first prompt built from the preamble, the beta's
-`work` skill and Lucas's message; prompt, cancel, idle stop and resume through `session/load`.
+`work` skill and the user's message; prompt, cancel, idle stop and resume through `session/load`.
 Boundaries: one thread at a time. No UI beyond commands for U11.
 Acceptance: spec 13 to 15, 26 and 28.
 Ground truth: `cargo test` runs a scripted investigation with the fake agent as main agent: it
@@ -183,14 +183,14 @@ Acceptance: spec 13, 14 and 27.
 Ground truth: UI tests against recorded ledgers; screenshots, light and dark, in the pull request.
 Dependencies: U4, U10.
 
-### U12 Phase 1 check on Lucas's machine, deferred
+### U12 Phase 1 check on the user's machine, deferred
 
-Outcome: the beta's `investigation` run end to end in e-forms with Claude and with Codex as main
+Outcome: the beta's `investigation` run end to end in a real project with Claude and with Codex as main
 agent, recorded in `docs/phase-gates.md` with date and versions.
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 1 ground truth.
 Ground truth: the recorded runs.
-Dependencies: U11. Runs when Lucas has time; does not block phase 2 planning.
+Dependencies: U11. Runs when the user has time; does not block phase 2 planning.
 
 ### U13 Repository settings and roles
 
@@ -279,14 +279,14 @@ Acceptance: spec 46.
 Ground truth: `cargo test` with the fake agent's effort option; UI test for the picker.
 Dependencies: U20.
 
-### U19 Phase 2 check on Lucas's machine
+### U19 Phase 2 check on the user's machine
 
-Outcome: a `feature` journey in e-forms delivered to a pull request with builder and reviewer on
+Outcome: a `feature` journey in a real project delivered to a pull request with builder and reviewer on
 different providers, recorded in `docs/phase-gates.md` with date and versions.
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 2 ground truth.
 Ground truth: the recorded run and its pull request.
-Dependencies: U15, U16, U17, U20, U21. Lucas runs it on the release that carries them.
+Dependencies: U15, U16, U17, U20, U21. The user runs it on the release that carries them.
 
 ### U22 Settings changes with log and Undo
 
@@ -313,7 +313,7 @@ Dependencies: U22.
 
 ### U24 Settings page
 
-Outcome: the page of spec 53, with Lucas's own changes going through the same check and log.
+Outcome: the page of spec 53, with the user's own changes going through the same check and log.
 Boundaries: styled only through tokens; the UI renders what the core gives it.
 Acceptance: spec 53.
 Ground truth: UI tests against a recorded log; screenshots light and dark.
@@ -338,9 +338,9 @@ Ground truth: `cargo test` sampling the fake agent; UI test against recorded sam
 screenshots light and dark.
 Dependencies: U17.
 
-### U27 Phase 3 check on Lucas's machine
+### U27 Phase 3 check on the user's machine
 
-Outcome: a week of Lucas's own threads without opening a settings file by hand, recorded in
+Outcome: a week of the user's own threads without opening a settings file by hand, recorded in
 `docs/phase-gates.md`. Then release 1.0.
 Boundaries: no code change unless the check finds a defect, which then gets its own unit.
 Acceptance: spec's phase 3 ground truth.
@@ -356,7 +356,7 @@ search for `mail` do not wait or get refused. The setting `settings.agentLockedK
 Boundaries: no change to the run rules or the trust levels.
 Acceptance: spec 23 and 49 as of rev 6.
 Ground truth: `cargo test` with a table of commands that must and must not match, and a
-locked key refused to a thread but accepted from Lucas.
+locked key refused to a thread but accepted from the user.
 Dependencies: U23.
 
 ### U29 Pinned adapter versions
@@ -497,7 +497,7 @@ Dependencies: U39.
 ### U44 Media in the thread
 
 Outcome: spec 68. Images, videos, files and diffs the agent produces show in the thread, and
-Lucas can attach images and files to his messages.
+The user can attach images and files to their messages.
 Boundaries: no web previews of links; no change to how turns fold (spec 45 rev 6 holds); no
 release.
 Acceptance: a named image, folder or file reaches the view as media under its message; a turn's
@@ -549,7 +549,7 @@ Outcome: spec 72.
 Boundaries: the run rules stay as they are at trust Ask me; workers keep their gate; the
 confirm patterns do not change; an adapter that is not installed still runs through `npx`.
 Acceptance: at Auto a change goes without a begun run and the turn ends without a follow-up;
-Ask me brings the rules back from the next decision; a turn that waits for Lucas is not chased;
+Ask me brings the rules back from the next decision; a turn that waits for the user is not chased;
 an installed adapter starts with Node and keeps its arguments; the thread view shows a setting
 by name and a worker's provider by name.
 Ground truth: `cargo test` (rule_72 tests in `crates/cli/tests/gate.rs`, `adapters` and
@@ -576,7 +576,7 @@ Dependencies: U47.
 Outcome: spec 74.
 Boundaries: the ledger keeps every plan; only the view drops a finished one; the gate's run
 state is unchanged.
-Acceptance: a finished list shows until Lucas's next message and is gone after it; an
+Acceptance: a finished list shows until the user's next message and is gone after it; an
 unfinished list stays.
 Ground truth: `cargo test` (`a_finished_task_list_clears_when_lucas_starts_something_new` in
 `crates/core/src/view.rs`).
@@ -882,7 +882,7 @@ Dependencies: U59, U65, U71.
 Outcome: spec 93. Remove model recommendations (U69) and the bounded queue (U70).
 Boundaries: crates/contracts, crates/core, the desktop thread controller, the project panel
 and their tests. Checkpoints (U68) stay as they are, without new work.
-Acceptance: workers start only through the main agent and Lucas's Run again. The project
+Acceptance: workers start only through the main agent and the user's Run again. The project
 panel shows routes without a suggestion. Settings files that still name
 `workers.recommendationSamples` load as before.
 Ground truth: repository checks.
@@ -1253,7 +1253,7 @@ Ground truth: layout tests at 480 and 1100 px with no overlapping boxes, arrows 
 
 ### U148 Keep the window smooth while threads work
 
-Lucas felt the whole app stutter: moving the window, typing, and while an agent writes. Remove the
+The user felt the whole app stutter: moving the window, typing, and while an agent writes. Remove the
 causes found by profiling. Animate the working meter with transforms, so a running thread no longer
 lays out and repaints the window every frame. Drop backdrop blur from the composer and panels, which
 nothing scrolls behind. Use Mica for the glass by default and keep Acrylic as `window.material`.
@@ -1261,7 +1261,7 @@ Show code and diagrams in streamed words as plain text until the message is comp
 reading position once per frame instead of on every scroll event.
 
 Ground truth: in the browser preview with `?stream`, an idle running thread lays out only when
-something changes, and scrolling and typing keep 60 frames per second. Lucas confirms on Windows 11
+something changes, and scrolling and typing keep 60 frames per second. The user confirms on Windows 11
 that dragging the window, typing and streaming feel smooth.
 
 ### U149 Preserve instructions and current evidence through a full working day

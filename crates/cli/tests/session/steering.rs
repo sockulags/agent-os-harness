@@ -59,7 +59,7 @@ async fn spec_73_a_message_goes_into_the_running_turn() {
                 }
         })
         .unwrap();
-    // The words before Lucas's message stay before it.
+    // The words before the user's message stay before it.
     assert!(waiting < steered && steered < reply);
     let view = session.view().unwrap();
     assert!(view.items.iter().any(|item| matches!(

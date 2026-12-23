@@ -39,7 +39,7 @@ foldDoneAfterHours: number,
  */
 liveRefreshMs: number, 
 /**
- * Spec 69: a Windows notification when a thread waits for Lucas or finishes while the
+ * Spec 69: a Windows notification when a thread waits for the user or finishes while the
  * window is not in front.
  */
 notify: boolean, 
@@ -67,7 +67,7 @@ handoverChars: number,
  */
 followUp: FollowUp, 
 /**
- * Spec 73: when Lucas sends and the main agent's context is at least this full, in percent,
+ * Spec 73: when the user sends and the main agent's context is at least this full, in percent,
  * it first goes on in a fresh session. 0 turns it off.
  */
 freshAtPercent: number, };

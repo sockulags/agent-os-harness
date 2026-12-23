@@ -47,7 +47,7 @@ interface Props {
   view: ThreadView;
   onReview?: LoadReview;
   onArtifact?: LoadArtifact;
-  /** Lucas's message with the files attached to it (spec 68). */
+  /** The user's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   /** `at` keeps the message in the thread until that time, in Unix seconds. */
   onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number): void | Promise<boolean>;
@@ -68,7 +68,7 @@ interface Props {
   /** Spec 69: closes a question without answering it. */
   onDismiss(card: string): void;
   onStopWorker(worker: string): void;
-  /** Spec 71: Lucas's words for one worker. */
+  /** Spec 71: the user's words for one worker. */
   onMessageWorker?(worker: string, text: string): void;
   /** Spec 71: a worker's task again, on `model` or the role's. */
   onRestartWorker?(worker: string, model: string | null): void;

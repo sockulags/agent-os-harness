@@ -27,13 +27,13 @@ the reasoning.
 | Shell and core | Tauri, Rust core in one process |
 | Provider connection | ACP for all three; `codex app-server` only if the probe shows ACP missing something |
 | Main agent | Chosen among the same agents that can be workers |
-| Autonomy | Set by the playbook (agent-os beta); merge, deploy, data deletion, force-push, messages and tracker writes need Lucas's yes |
+| Autonomy | Set by the playbook (agent-os beta); merge, deploy, data deletion, force-push, messages and tracker writes need the user's yes |
 | Away from the desk | Beta's `autonomous-run`; schedules and watched pull requests start work in the open app (spec 99, 100) |
 | Settings | Files: global under `~/.harness`, one per repo that overrides; the main agent edits them with a log and Undo; it never touches provider connections |
 | agent-os | Read as is, from a chosen version (tag, branch or local folder); never changed by Harness |
-| Look | shadcn/ui with Lucas's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
+| Look | shadcn/ui with the user's preset `b5eYdLr0c` (Base UI, stone, teal, Outfit, Tabler icons), Tailwind v4; components are copied into the app, so nothing tracks an outside design system; `~/.harness/theme.json` can replace any preset variable without a code change (rev 7, replaces the Basis engine) |
 | First version | One thread, one playbook, workers |
-| First test repo | e-forms, where the beta ran |
+| First test repo | A real web app, where the beta ran |
 | Updates | Signed auto update from the first release; installs when the window closes, never mid-turn |
 | Data in the thread (spec 76) | Rendered by the app: Shiki, KaTeX and mermaid loaded on first use; pages an agent draws go through `show_html` into a sandboxed frame on Harness's own `render` scheme, never into the app's own page; Chart.js is bundled for offline charts; MCP Apps wait until a provider sends them over ACP |
 
@@ -89,7 +89,7 @@ the reasoning.
 
 - `cargo test` covers 1 to 6 and 10 against a scripted fake ACP agent.
 - CI runs 11 and 12 on Windows.
-- Deferred until Lucas has time to test (decided 2026-12-07), and not blocking phase 1: on his
+- Deferred until the user has time to test (decided 2026-12-07), and not blocking phase 1: on their
   Windows machine, `harness probe` with real Claude Code, Codex and Agy, the matrix committed;
   version 0.1 installed from the GitHub Release; 0.2 arrives by auto update. Recorded in
   `docs/phase-gates.md` with date and versions.
@@ -97,22 +97,22 @@ the reasoning.
 ## Behavior: phase 1, one thread
 
 Phase 1 runs one thread at a time with one main agent and no workers. The main agent follows the
-agent-os beta's `work` skill as it is on Lucas's chosen checkout; Harness changes nothing in
+agent-os beta's `work` skill as it is on the user's chosen checkout; Harness changes nothing in
 agent-os. Where the beta tells the agent to run `node <plugin>/scripts/gate.mjs`, Harness gives it
 MCP tools that do the same, and the gate lives in Harness instead of a host hook.
 
 ### Starting a thread
 
-13. When Lucas starts a thread, he picks the main agent among the providers the latest probe shows
+13. When the user starts a thread, they pick the main agent among the providers the latest probe shows
     as ready, and optionally a project folder. Without a folder the thread runs in a scratch folder
-    under the Harness home and can still read files Lucas names.
-    (rev 6) He picks the folder without typing a path: from the projects of earlier threads, or by
-    browsing folders inside the app from his home folder or a drive, where Git repositories show
+    under the Harness home and can still read files the user names.
+    (rev 6) They pick the folder without typing a path: from the projects of earlier threads, or by
+    browsing folders inside the app from their home folder or a drive, where Git repositories show
     their branch. The system's own file dialog is not the way in.
 14. The main agent's session starts in the mode the probe recorded as the provider's mode for
     write turns. A provider without one cannot be picked as main agent, and the picker says why.
 15. On the first prompt of each fresh Work session, invoke the agent-os `work` skill by
-    reference through `harness.read_playbook({"path":"SKILL.md"})` and pass Lucas's message.
+    reference through `harness.read_playbook({"path":"SKILL.md"})` and pass the user's message.
     Keep the skill body, generic workflow instructions and trust reminders out of the prompt.
     Preserve requested playbooks, attachments, saved preferences, relevant memory and handovers.
     Use the checkout from 54 and 55 for the entry and its files. Refuse an unreadable entry
@@ -131,7 +131,7 @@ MCP tools that do the same, and the gate lives in Harness instead of a host hook
       the agent has written its task list (an ACP `plan` update), as the beta refuses it.
     - `end_run()`: the beta's `gate.mjs end`, for a run that changed no file.
     - `gate_status()`: the open run, its stages, what the gate will refuse next and why.
-    - `ask_user(question, options?)`: shows Lucas a card in the thread and returns his answer.
+    - `ask_user(question, options?)`: shows the user a card in the thread and returns their answer.
       The agent's turn waits; nothing else in the thread runs meanwhile.
 18. The probe gets a ninth check: the agent calls a Harness MCP tool over HTTP and gets its
     answer. A provider that fails it cannot be main agent.
@@ -151,13 +151,13 @@ writes, tool calls and the git working tree.
 22. When a turn ends while the run's rules are unmet (a run that changed files has no current
     evidence report, or a run is open and neither ended nor paused), Harness sends the agent one
     follow-up prompt naming what is missing. After two such prompts in a row the turn ends and
-    the thread shows Lucas what was missing.
+    the thread shows the user what was missing.
     Standalone presentations via show_html and new documents outside source control
     do not need an implementation run. A render grants no verification credit. A project
     edit in the same turn still needs evidence. Respect Agent OS delivery decisions.
     An inconclusive claim may describe only the missing observation and blocks verification.
 23. A shell command that merges, deploys, deletes data, force-pushes a shared branch, sends a
-    message or writes to a tracker waits for Lucas's yes on a card, whatever the agent's mode.
+    message or writes to a tracker waits for the user's yes on a card, whatever the agent's mode.
     The patterns are a setting.
     (rev 6) A pattern matches the command itself, not a word in its arguments: it starts where
     a command starts (the start, after `;`, `&&`, `|`, `(`, a quote, or inside a
@@ -166,7 +166,7 @@ writes, tool calls and the git working tree.
 
 ### Ledger and resume
 
-25. Each thread has an append-only ledger `~/.harness/threads/<id>/ledger.jsonl`: Lucas's
+25. Each thread has an append-only ledger `~/.harness/threads/<id>/ledger.jsonl`: the user's
     messages, the agent's message and thought chunks, tool calls and their updates, permission and
     gate decisions, MCP tool calls, cards and answers, turn ends, usage. The thread view is built
     from it and nothing else.
@@ -176,7 +176,7 @@ writes, tool calls and the git working tree.
 ### Thread view
 
 27. The thread view shows the conversation, tool calls folded to one line each, the run's journey
-    and current stage, gate refusals and cards. Lucas can send a message while no turn runs, stop
+    and current stage, gate refusals and cards. The user can send a message while no turn runs, stop
     a running turn, and answer a card.
 28. The agent process stops after `agents.idleStopSeconds` without a turn and starts again, with
     `session/load`, on the next message.
@@ -186,8 +186,8 @@ writes, tool calls and the git working tree.
 - `cargo test` covers 16 to 26 against the scripted fake agent, which gains an MCP client so it
   can call Harness's tools.
 - The UI tests cover 13, 14, 27 against recorded ledgers.
-- On Lucas's machine, when he has time (not blocking phase 2): the beta's `investigation` run end
-  to end in e-forms with Claude as main agent and again with Codex, each ending in `end_run` with
+- On the user's machine, when they have time (not blocking phase 2): the beta's `investigation` run end
+  to end in a real project with Claude as main agent and again with Codex, each ending in `end_run` with
   the gate's log showing every stage begun. Recorded in `docs/phase-gates.md`.
 
 ## Behavior: phase 2, workers
@@ -202,7 +202,7 @@ Claude. Still one thread at a time.
 29. The setting `roles` maps each beta role (reader, builder, verifier, reviewer, judge) to a
     provider and, optionally, a model. A role without an entry runs on the main agent's provider.
     The repository's `.harness/settings.json`, when present, overrides the global settings key by
-    key, so e-forms can say "builder: codex" without changing other repos.
+    key, so a project can say "builder: codex" without changing other repos.
 30. A worker's model is set over ACP when the provider offers a model choice for the session.
     When it does not, the worker runs on the provider's default, and the ledger says so.
 31. With `roles.reviewerOtherProvider` true (the default), a reviewer may not run on the
@@ -260,7 +260,7 @@ Claude. Still one thread at a time.
     provider, the model it really ran on and whether the model was set, its result, and each
     `run_check` with its exit code. This is Harness's form of the beta's `runs.jsonl` line.
 43. The thread view shows each worker as one row (role, provider, state, files changed) that
-    opens its own transcript. Lucas can stop a worker from its row.
+    opens its own transcript. The user can stop a worker from its row.
 
 ### Extra MCP servers
 
@@ -268,7 +268,7 @@ Claude. Still one thread at a time.
     and to the roles each entry names. This is how Basis tools reach a thread, without Harness
     depending on Basis.
 
-### A thread Lucas can work in (rev 4, after Lucas looked at the phase 2 screenshots)
+### A thread the user can work in (rev 4, after the user looked at the phase 2 screenshots)
 
 45. The thread view folds the steps between two messages into one activity line that counts
     what happened (files read, edits, commands, Harness calls, thoughts) and opens to the single
@@ -280,12 +280,12 @@ Claude. Still one thread at a time.
     message, open cards, errors and settings changes folds under one such line above that
     message; inside it, each run of steps is again one line.
 
-46. Starting a thread, Lucas picks the main agent's model and thought level (reasoning effort)
+46. Starting a thread, the user picks the main agent's model and thought level (reasoning effort)
     among those the probe saw the provider offer in its ACP config options, or leaves the
     provider's defaults. The thread keeps the choices and sets them again when the session is
     loaded after a restart.
-47. Starting a thread, Lucas picks a trust level, kept with the thread: `ask` (every change and
-    every command of the main agent waits for his yes on a card, once the run rules allow it),
+47. Starting a thread, the user picks a trust level, kept with the thread: `ask` (every change and
+    every command of the main agent waits for their yes on a card, once the run rules allow it),
     `standard` (only commands matching `gate.confirmPatterns` wait) or `full` (no command
     waits). The run rules and the worker refusals hold at every level. The setting
     `threads.defaultTrust` (standard) is preselected.
@@ -297,13 +297,13 @@ Claude. Still one thread at a time.
   refused on the builder's provider.
 - The UI tests cover 43 and 45 to 47 against recorded ledgers; `cargo test` covers the folding
   of 45, the model of 46 with the fake agent's model option, and each trust level of 47.
-- On Lucas's machine (the phase gate): a `feature` journey in e-forms delivered to a pull
+- On the user's machine (the phase gate): a `feature` journey in a real project delivered to a pull
   request, with the builder and the reviewer on different providers, recorded in
   `docs/phase-gates.md`.
 
 ## Behavior: phase 3, settings
 
-Lucas never opens a settings file by hand: he asks the main agent in a thread, or uses the
+The user never opens a settings file by hand: they ask the main agent in a thread, or use the
 settings page, and every change can be undone.
 
 ### Changing settings
@@ -319,11 +319,11 @@ settings page, and every change can be undone.
     listed in the setting `settings.lockedKeys` (by default `updates` and `mcp`). The lock list
     itself is always locked.
     (rev 6) The keys in `settings.agentLockedKeys` (by default `gate` and
-    `roles.reviewerOtherProvider`) are refused to the main agent but not to Lucas on the
+    `roles.reviewerOtherProvider`) are refused to the main agent but not to the user on the
     settings page, so an agent cannot loosen its own gate. That list is always locked to the
     agent too.
-50. Every change, by the agent or by Lucas, is one line in `~/.harness/settings-log.jsonl`: when,
-    who (the thread or Lucas), the file, the key, the value before and after, and the reason.
+50. Every change, by the agent or by the user, is one line in `~/.harness/settings-log.jsonl`: when,
+    who (the thread or the user), the file, the key, the value before and after, and the reason.
     Undo writes the value from before back, as a new line that names the line it undoes. Undo is
     refused when the key has changed since, and says by which line.
 51. A change made in a thread is also a line in that thread's view, with an Undo button.
@@ -333,8 +333,8 @@ settings page, and every change can be undone.
 ### Settings page
 
 53. The settings page shows the effective global settings, the log with an Undo button on each
-    change that can still be undone, and where the files are. Lucas can change a value there; it
-    goes through the same check and log as the agent's change, with Lucas as the author.
+    change that can still be undone, and where the files are. The user can change a value there; it
+    goes through the same check and log as the agent's change, with the user as the author.
 
 ### agent-os version
 
@@ -349,7 +349,7 @@ settings page, and every change can be undone.
     **Use latest main** sets up `sockulags/agent-os` on `main` with the plugin at
     `plugins/agent-os-work` even with no previous source, a local override or an older
     beta folder. The switch checks that the Work skill is readable, respects locks,
-    and records a single change that Lucas can undo. **Fetch newest** updates the
+    and records a single change that the user can undo. **Fetch newest** updates the
     selected version. A failed download leaves the existing selection usable.
 
 ### Resources
@@ -357,21 +357,21 @@ settings page, and every change can be undone.
 56. A resources page lists every running agent process (main agents and workers) with its
     provider, thread, role, memory and CPU, and Harness's own process, sampled every
     `resources.sampleSeconds` while the page is open.
-57. Lucas can stop an agent process from that page; its thread or worker then reads stopped,
+57. The user can stop an agent process from that page; its thread or worker then reads stopped,
     as with the stop buttons in the thread.
-58. In an open thread, Lucas can pick another model, thought level or trust level from the
+58. In an open thread, the user can pick another model, thought level or trust level from the
     composer. It holds from the next turn: a running turn keeps what it started with, a new model
     or thought level restarts the agent with `session/load`, and the thread's file keeps the pick.
 59. A thread's workers sit in one quiet card beside the chat. Each step is one row: a dot, what
     it does in plain words (the `title` the main agent gives `delegate`, else its role), and the
     model at the end. Grey is not started, teal pulsing is working, green is done, amber waits for
-    Lucas, red is stuck. Steps the main agent gives the same `group` (an issue or unit) sit under
+    the user, red is stuck. Steps the main agent gives the same `group` (an issue or unit) sit under
     one row that carries the most urgent dot, or a check once every step is done, and opens to
     show its steps. A review round and its fixes are steps like any other. A step opens to its
     summary, and from there to its change and transcript. When the card appears, the chat column
     narrows smoothly to make room. In a thread narrower than about 56rem the card folds into a chip
     in the header (a dot per row and a count) that drops the card down over the chat, leaving the
-    chat's width alone, until Lucas clicks outside it.
+    chat's width alone, until the user clicks outside it.
 60. A thread's header holds only its title, and the work chip in a narrow thread. Where the work
     stands, in plain words ("Bug fix · working") and in the beta's own names (run, journey,
     stage), the project path and the token count are a hover on the title. The main agent's task
@@ -379,7 +379,7 @@ settings page, and every change can be undone.
     Threads sit in the sidebar by where they stand (spec 61).
 61. The sidebar groups threads as Waiting for you, In progress and Done. The core works out each
     thread's status from its ledger and from whether its turn or a worker runs now: open questions
-    (cards with no answer in a turn that has not ended) make it waiting, an error after Lucas's
+    (cards with no answer in a turn that has not ended) make it waiting, an error after the user's
     last message makes it stuck, a live turn, worker or provider helper keeps it in progress, anything else is
     done. A row is the title on one line and the project below it; a running thread shows a small
     meter at the project line's end, a waiting one the number of questions, a stuck one "!". On
@@ -401,7 +401,7 @@ settings page, and every change can be undone.
     top-left corner and a light grain.
 63. Pickers offer fewer, better choices. The new-thread page picks provider and
     model in one menu, as a thread does: the kept models under each provider's name, and an
-    unfit provider with its reason instead of models. On the Providers page Lucas picks, per provider, which of the probed models the
+    unfit provider with its reason instead of models. On the Providers page the user picks, per provider, which of the probed models the
     pickers and `delegate` offer (`pickers.<provider>.models`; empty means all). Reasoning is
     picked in the composer, beside the model: a new thread starts on the level last picked for
     the provider, and a change in a thread holds for that thread from the next reply. A thread
@@ -439,68 +439,68 @@ settings page, and every change can be undone.
     way. A click opens a separate desktop viewer with the path, "n / total", arrows and the
     arrow keys, Show in folder, Copy path and Esc. Edits the agent made in a turn (ACP diffs) show
     under its last message, one folded line per file with its added and removed line counts,
-    that opens to the diff. Lucas adds images and files to a message by pasting, dropping or
+    that opens to the diff. The user adds images and files to a message by pasting, dropping or
     the paperclip (at most `media.attachmentMaxMb`, 20 MB each); they are saved under
-    `~/.harness/media`, show above his bubble, and reach the agent as image blocks when it
+    `~/.harness/media`, show above their bubble, and reach the agent as image blocks when it
     accepts them and as paths otherwise. The app serves only files the thread view names, and
     links stay plain links with no web preview.
 
-69. One thread, kept up with (Lucas, 2026-12-10). While a turn runs the agent's words and
+69. One thread, kept up with (the user, 2026-12-10). While a turn runs the agent's words and
     thoughts show as they arrive (at most every `threads.liveRefreshMs`, 120), and a line says
     how long the turn has run and the step it is on. A question card lists its options one per
-    row, always takes a typed answer, and has a close button: the agent hears that Lucas closed
+    row, always takes a typed answer, and has a close button: the agent hears that the user closed
     it (a gate reads it as no), and a card nothing waits for is only marked closed. A waiting
     message can go now (the turn stops and the waiting messages go), be taken back to edit, or
     be removed; Stop brings waiting messages back to the composer. The view does not jump to
-    the bottom while Lucas reads further up; a "Latest" button takes him there. Each thread
-    keeps its unsent text; Up in an empty composer brings back his last message; a turn that
+    the bottom while the user reads further up; a "Latest" button takes them there. Each thread
+    keeps its unsent text; Up in an empty composer brings back their last message; a turn that
     ended in an error offers Try again. Messages show their time and a copy button on hover.
     When the window is not in front and a thread starts waiting, stops on an error or is done,
     Windows shows a notification (`threads.notify`). The main agent names the thread with
     `set_title` once it understands the work.
 
-70. More from one thread (Lucas, 2026-12-10, round two). The trust level `standard` reads as
-    Auto. Keys 1–9 answer the open question and Esc closes it, unless Lucas is typing. A
+70. More from one thread (the user, 2026-12-10, round two). The trust level `standard` reads as
+    Auto. Keys 1–9 answer the open question and Esc closes it, unless the user is typing. A
     downloaded update shows as "Restart for <version>" at the sidebar's foot. "Run again"
     (sidebar menu, and under a finished turn) starts a new thread with the same project, main
     agent, picks and first message. `/` in the composer offers the agent-os playbooks;
-    `/name rest` asks the main agent to read and follow `playbooks/name.md`. Lucas can change
+    `/name rest` asks the main agent to read and follow `playbooks/name.md`. The user can change
     an earlier message and send it again; the agent hears which message it replaces. A
     notification says what happened in the thread's words (the question, the error, the
     reply's first line); on Windows a question with at most `threads.notifyButtons` (3)
     options offers them as buttons, and a click on the notification opens the thread. A
     permission or a plan offers only "Review in thread", since the notification cuts it. The
     work card shows what a running worker is on. A folded turn says how long it ran and its
-    tokens. Lucas can hand the thread to another main agent: a new session that first reads
+    tokens. The user can hand the thread to another main agent: a new session that first reads
     the latest `threads.handoverMessages` (30) messages; the run and its workers stay. Pasted
     text of `media.pasteAsFileLines` (40) lines or more goes as a text file.
-71. Plan, context and steering (Lucas, 2026-12-10, round three). Before it delegates any
+71. Plan, context and steering (the user, 2026-12-10, round three). Before it delegates any
     worker but a reader, the main agent shows its plan with `propose_plan`: a card with the
     steps, which also become the task list. "Run it" approves it; any other answer is the
-    change Lucas wants. With `gate.planFirst` (on) the gate refuses `delegate` of other roles
+    change the user wants. With `gate.planFirst` (on) the gate refuses `delegate` of other roles
     until the run's plan is approved. A question can name the option the agent recommends;
     with trust Auto or Full, an open question with a recommendation is answered with it after
-    `threads.autoAnswerMinutes` (10), and the card says it was answered for him. A small ring
+    `threads.autoAnswerMinutes` (10), and the card says it was answered for them. A small ring
     in the composer fills with the main agent's context, as its `usage_update` reports it; a
     click shows the numbers and, when no turn or worker runs, Compact: the main agent goes on
     in a fresh session of the same provider that reads the latest messages and the task list
-    first. In the work card Lucas can write to a running worker (its turn stops and goes on
-    with his words) and run a worker's task again, on the same or another model; the earlier
+    first. In the work card the user can write to a running worker (its turn stops and goes on
+    with their words) and run a worker's task again, on the same or another model; the earlier
     worker stops and its report names the new one. A turn or workers that Harness closed show
     Continue. A running thread with no new line in the ledger for `threads.stallMinutes` (10)
     shows that it may be stuck, with Nudge and Stop, and notifies once.
-72. Fewer gates; the trust level decides (Lucas, 2026-12-12: "ta bort onödiga grindar,
+72. Fewer gates; the trust level decides (the user, 2026-12-12: "ta bort onödiga grindar,
     modellval styr behörighet"). The agent-os beta's run rules (no change before
     `begin_stage`, the playbook steps in the task list first, no change before the run began,
     `gate.orchestrateOnly`, `gate.planFirst`, the code rule, the evidence report before the run
     ends, and a builder's changes only into a begun run) hold at trust Ask me only. At Auto and
     Full the main agent answers questions and makes small changes itself; `begin_stage`,
     `end_run`, `propose_plan` and the evidence report stay available, and a check runs without
-    a run (its output goes to the evidence folder's `checks/`). What waits for Lucas is then
+    a run (its output goes to the evidence folder's `checks/`). What waits for the user is then
     only what the trust level says: at Auto the commands matching `gate.confirmPatterns`, at
     Full nothing. A begun run at Auto or Full stays open until `end_run`. The gate enforces
     the current permissions and reports them through `gate_status`. No
-    follow-up chases a turn that ended to wait for Lucas's answer, and a run at Ask me that
+    follow-up chases a turn that ended to wait for the user's answer, and a run at Ask me that
     changed nothing ends quietly with the turn instead of asking for `end_run`. Workers keep
     their own gate (a builder writes only in its worktree; `gate.workerRefusePatterns`). The
     npm adapters are installed once under `~/.harness/adapters` in the background and then
@@ -511,33 +511,33 @@ settings page, and every change can be undone.
     rows as "Not allowed" and "Asked you", and no rows for a stage that began or a run that
     ended.
 
-73. Switching, steering and a fresh start (Lucas, 2026-12-12, after looking at T3 Code). The
+73. Switching, steering and a fresh start (the user, 2026-12-12, after looking at T3 Code). The
     model chip lists, under the thread's own models, the models of every other main agent
-    Lucas can pick, one group per provider; picking one hands the thread to that provider with
+    the user can pick, one group per provider; picking one hands the thread to that provider with
     that model (spec 70), from the next message. While a turn runs those choices wait for it. A
     new main agent, after a hand-over, Compact or a fresh session, reads the thread as numbered
-    messages (Lucas's, the main agent's naming its provider, and finished workers' reports):
-    Lucas's first message, then the latest, as many as fit in `threads.handoverChars` (24000)
+    messages (the user's, the main agent's naming its provider, and finished workers' reports):
+    the user's first message, then the latest, as many as fit in `threads.handoverChars` (24000)
     characters and `threads.handoverMessages`. A message longer than a quarter of that is cut,
     and the agent is told which numbers it did not get; the Harness tool `read_thread` gives
-    any of them in full by number. While a turn runs, Enter puts Lucas's message into that
+    any of them in full by number. While a turn runs, Enter puts the user's message into that
     turn when the agent takes steering (the ACP `_session/steering` request, which Claude's and
     Codex's adapters offer); with `threads.followUp` set to `queue` it waits for the turn
     instead, and Ctrl+Enter does the other. A message that goes in shows in the turn, marked
     as added during it; one the agent cannot take, or that comes as the turn ends, waits as
     before. Send now on a waiting message puts it into the turn the same way, and stops the
-    turn only for an agent without steering. When Lucas sends and the main agent's context is
+    turn only for an agent without steering. When the user sends and the main agent's context is
     at least `threads.freshAtPercent` (85, 0 turns it off) full, the main agent first goes on
     in a fresh session of the same provider, as Compact does, and the thread says the context
     was full.
 
-74. A fresh task list for new work (Lucas, 2026-12-12). When Lucas writes after every step of
+74. A fresh task list for new work (the user, 2026-12-12). When the user writes after every step of
     the main agent's task list is done, the work card drops that list, so the next piece of
     work starts with an empty one; a list with steps left stays. The main agent is told to
     begin a new task list for new work rather than add to a finished one.
 
-75. Media shows by itself (Lucas, 2026-12-12: images often came as a link, and showed only when
-    he asked). The main agent has `show_media` with paths (absolute or from the project): the
+75. Media shows by itself (the user, 2026-12-12: images often came as a link, and showed only when
+    they asked). The main agent has `show_media` with paths (absolute or from the project): the
     files, any kind, and folders of images show in the thread at once; it hears which paths
     were not found. The `show_media` description explains how to display local files. Paths
     also count inside Markdown links and images, angle-bracketed targets with spaces, and
@@ -546,8 +546,8 @@ settings page, and every change can be undone.
     under the turn's reply when the turn folds. Local links and Markdown images show as
     their words. Web links stay links.
 
-76. Data in the thread (Lucas, 2026-12-12, after looking at T3 Code: "important to me").
-    What an agent shows, Lucas sees in the thread without opening a file. Five parts, built in
+76. Data in the thread (the user, 2026-12-12, after looking at T3 Code: "important to me").
+    What an agent shows, the user sees in the thread without opening a file. Five parts, built in
     this order; each stands on its own.
     a. Replies read like documents. Fenced code is coloured by its language (Shiki, loaded on
        first use, the theme following light and dark). A table wider than the column scrolls
@@ -579,10 +579,10 @@ settings page, and every change can be undone.
        rendered; HTML in the same sandbox as c; text and code coloured; audio with a player;
        images zoom and pan. Office files and anything else keep Open in Windows' app. A file row
        under a message opens the viewer for these kinds instead of Windows' app.
-    e. Pictures back to the agent. In the viewer Lucas can draw boxes and arrows on an image or a
+    e. Pictures back to the agent. In the viewer the user can draw boxes and arrows on an image or a
        diagram and add a note (a visual reply is first saved as a picture by the agent); Send
        puts the marked-up picture and the note in the composer as an attachment.
-    f. Diagrams that read at their real size (Lucas, 2026-12-15, after a mermaid flow drew as a
+    f. Diagrams that read at their real size (the user, 2026-12-15, after a mermaid flow drew as a
        strip of tiny boxes). A fenced `diagram` block holds JSON with groups, nodes (label, note,
        kind, accent) and edges; Harness lays it out itself for the thread's current width:
        groups are bands from top to bottom, steps run left to right and wrap into balanced rows,
@@ -594,9 +594,9 @@ settings page, and every change can be undone.
        height and is scaled to fit when wider than the thread; one taller than
        `media.renderMaxHeight` folds behind Show all.
     h. Each diagram, page, picture or supported file opens in an independent desktop
-       window. Lucas can move it to another monitor, resize or maximize it, and keep
+       window. The user can move it to another monitor, resize or maximize it, and keep
        using the thread. Esc closes the focused viewer. Each window retains access to
-       its selection when Lucas changes threads. Annotations return to the original
+       its selection when the user changes threads. Annotations return to the original
        draft. A page opens as a fresh copy while the inline version keeps running.
        A diagram opens at full size along its roomier side, with Fit to see all of it.
     Not in this spec: interactive MCP Apps (later, once a provider sends their UI over ACP), a
@@ -608,7 +608,7 @@ settings page, and every change can be undone.
   undone; locked keys refused; a session using a changed value on its next turn; a checkout of a
   ref in a scratch repository.
 - The UI tests cover 51, 53, 55 and 56 against recorded data; screenshots light and dark.
-- On Lucas's machine (the phase gate): a week of his own threads without opening a settings file
+- On the user's machine (the phase gate): a week of their own threads without opening a settings file
   by hand, recorded in `docs/phase-gates.md`. Then 1.0.
 
 ## Behavior: one thread through review
@@ -665,8 +665,8 @@ settings page, and every change can be undone.
     once against the current scope. Never invent a user message. Both the review card and
     message links open web addresses in the default browser.
 
-88. A thread that waits for Lucas (a question, a plan, a documented obstacle, an error) or
-    that he paused still owns its checkout. A new thread in the same Git checkout then
+88. A thread that waits for the user (a question, a plan, a documented obstacle, an error) or
+    that they paused still owns its checkout. A new thread in the same Git checkout then
     starts in its own worktree. Reopening a thread keeps the rule of spec 83.
 89. Project memory and the project's `.harness/settings.json` belong to the checkout a
     parallel thread's worktree came from, so every thread of a project reads and writes the
@@ -677,15 +677,15 @@ settings page, and every change can be undone.
     uncommitted or untracked files, and its commit is on a branch or tag. Otherwise the
     worktree stays.
 91. Automatic review fixes (spec 86) stop after `gate.reviewRounds` rounds (default three)
-    without a message from Lucas. The thread then shows as blocked and waits for him.
+    without a message from the user. The thread then shows as blocked and waits for them.
 92. A visual reply loads nothing from the network unless `media.renderHosts` names the host.
     The list is empty by default.
-93. In 1.0 workers start only through the main agent, or when Lucas runs a worker's task
+93. In 1.0 workers start only through the main agent, or when the user runs a worker's task
     again. There is no separate work queue and no model suggestion from completion history:
     a worker that finished is not evidence of a good result.
 
 94. Gemini runs through Antigravity CLI in the project's directory, including for
-    resumed threads and workers in separate checkouts. Lucas can check sign-in or
+    resumed threads and workers in separate checkouts. The user can check sign-in or
     start Google sign-in explicitly. The provider probe verifies HTTP MCP and the
     short Work entry from spec 15. Work requires observed editor and command refusals
     in Default mode. Explore requires independent evidence for both in a read-only
@@ -711,7 +711,7 @@ settings page, and every change can be undone.
     Ask me. Existing choices survive the upgrade. A user can restore defaults
     without editing JSON. Agents and project files cannot set these choices.
 
-99. Lucas can schedule threads by local time and weekday. This supersedes "no scheduled
+99. The user can schedule threads by local time and weekday. This supersedes "no scheduled
     threads". Every run is a new thread under the ordinary permissions. A due run starts at
     most once, also after a crash, and never beside the previous run. A run missed the same day
     is caught up; earlier ones are skipped and reported. There is no server, so nothing runs

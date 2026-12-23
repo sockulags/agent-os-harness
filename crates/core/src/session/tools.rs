@@ -21,7 +21,7 @@ pub(super) struct SettingsAccess {
 }
 
 impl SettingsAccess {
-    /// Lucas's preferences.md: the main agent reads it, and writes it when Lucas asks it to.
+    /// The user's preferences.md: the main agent reads it, and writes it when the user asks it to.
     fn preferences(&self, tool: &str, arguments: &Value) -> ToolOutcome {
         let current = crate::preferences::read(&self.home);
         if tool == "read_preferences" {
@@ -42,7 +42,7 @@ impl SettingsAccess {
         }
     }
 
-    /// Spec 69: the main agent names the thread, as Lucas would from the sidebar.
+    /// Spec 69: the main agent names the thread, as the user would from the sidebar.
     fn set_title(&self, arguments: &Value) -> ToolOutcome {
         let title = arguments["title"]
             .as_str()
@@ -348,7 +348,7 @@ impl ToolHandler for ThreadTools {
                 });
                 return outcome;
             }
-            // Spec 71: no worker but a reader before Lucas approved the plan.
+            // Spec 71: no worker but a reader before the user approved the plan.
             if tool == "delegate"
                 && let Some(reason) =
                     hub.plan_refusal(arguments["role"].as_str().unwrap_or_default())

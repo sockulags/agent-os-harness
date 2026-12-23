@@ -10,7 +10,7 @@ interface Props {
   onStop(row: ResourceRow): void;
 }
 
-/** What a process is, as Lucas reads it; the worker id stays out of sight. */
+/** What a process is, as the user reads it; the worker id stays out of sight. */
 function what(row: ResourceRow): string {
   switch (row.kind) {
     case "harness":

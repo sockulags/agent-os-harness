@@ -1,5 +1,5 @@
-//! Spec 53: the settings page. Lucas's changes go through the same check and log as the main
-//! agent's, with Lucas as the author; open threads pick them up on their next turn.
+//! Spec 53: the settings page. The user's changes go through the same check and log as the main
+//! agent's, with the user as the author; open threads pick them up on their next turn.
 
 use harness_contracts::settings_form::SettingField;
 use harness_contracts::{SettingScope, SettingsPage, SkillChange, SkillInfo};
@@ -12,7 +12,7 @@ fn files() -> Result<SettingsFiles, String> {
         .ok_or_else(|| "no home folder for Harness".to_owned())
 }
 
-/// Lucas's preferences in his own words; the main agent gets them on its next turn.
+/// The user's preferences in their own words; the main agent gets them on its next turn.
 #[tauri::command(async)]
 pub fn preferences() -> Result<String, String> {
     let home = paths::harness_home().ok_or("no home folder for Harness")?;
@@ -39,7 +39,7 @@ pub fn setting_fields(
     files()?.fields(&deps.providers, deps.probe.as_ref())
 }
 
-/// `value` is what Lucas typed: JSON, or plain text for a string.
+/// `value` is what the user typed: JSON, or plain text for a string.
 #[tauri::command(async)]
 pub fn change_setting(
     app: tauri::AppHandle,

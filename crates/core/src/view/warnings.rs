@@ -58,9 +58,9 @@ pub fn mark_repeated_failures(view: &mut ThreadView, threshold: u32) {
 }
 
 /// Spec 71: a thread that runs (its turn or a worker) and has had no new line in the ledger
-/// for `minutes` seems stuck. A question waiting for Lucas is his turn, not a stall.
+/// for `minutes` seems stuck. A question waiting for the user is their turn, not a stall.
 pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
-    let waits_for_lucas = |items: &[ThreadItem]| {
+    let waits_for_user = |items: &[ThreadItem]| {
         items.iter().any(|item| match item {
             ThreadItem::Card { answer, .. } => answer.is_none(),
             ThreadItem::Turn { items, .. } => items
@@ -78,11 +78,11 @@ pub fn mark_stalled(view: &mut ThreadView, now_ms: u64, minutes: u64) {
             .workers
             .iter()
             .any(|worker| worker.state == WorkerState::Running);
-    let asking = waits_for_lucas(&view.items)
+    let asking = waits_for_user(&view.items)
         || view
             .workers
             .iter()
-            .any(|worker| waits_for_lucas(&worker.items));
+            .any(|worker| waits_for_user(&worker.items));
     let quiet_since = view
         .last_activity_at
         .as_deref()

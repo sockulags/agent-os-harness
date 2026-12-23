@@ -28,7 +28,7 @@ pub(super) fn worker_prompt(
     if role == Role::Reviewer {
         role_rules.push_str("\nStart each finding on its own line with P1 for high priority, P2 for a required correction, or P3 for optional polish. End with CHANGES_REQUESTED for any P1 or P2, otherwise APPROVED. When a review cannot run, explain why and end with INCONCLUSIVE.");
     }
-    // Lucas wants questions from workers to reach him on a card, as a coordinator relays them.
+    // The user wants questions from workers to reach them on a card, as a coordinator relays them.
     let asking = if asks {
         "\n\nIn Harness, where the rules say to stop and report to your parent over a choice only the user can make (product behavior, a public interface, a new dependency, a system outside this repository), post the question with ask_user. The coordinator receives the answer. Continue unrelated work without waiting. Decide reversible details yourself."
     } else {

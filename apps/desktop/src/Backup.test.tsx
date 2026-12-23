@@ -40,7 +40,8 @@ it("says what the file holds and lacks before it is saved, and what was skipped 
 it("keeps this computer's data unless the user chooses the backup's", async () => {
   const { backup, onThreads } = show();
   await press("Import…");
-  expect((await screen.findByRole("heading", { name: "What to import" })) === document.activeElement).toBe(true);
+  const heading = await screen.findByRole("heading", { name: "What to import" });
+  await waitFor(() => expect(heading === document.activeElement).toBe(true));
   expect(screen.getByText(/4 are here already and stay as they are/)).toBeTruthy();
   expect(backup.import).not.toHaveBeenCalled();
   await press("Import");

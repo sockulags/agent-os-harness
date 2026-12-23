@@ -69,9 +69,9 @@ impl World {
             "# investigation\nLook before you change.",
         )
         .unwrap();
-        let project = root.path().join("e-forms");
+        let project = root.path().join("my-store");
         std::fs::create_dir_all(&project).unwrap();
-        std::fs::write(project.join("README.md"), "e-forms\n").unwrap();
+        std::fs::write(project.join("README.md"), "my-store\n").unwrap();
         for args in [
             &["init", "-q"][..],
             &["add", "."],

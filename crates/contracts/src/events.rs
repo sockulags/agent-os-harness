@@ -34,7 +34,7 @@ pub enum ThreadEvent {
     },
     UserMessage {
         text: String,
-        /// Spec 68: images and files Lucas attached; saved under `~/.harness/media`.
+        /// Spec 68: images and files the user attached; saved under `~/.harness/media`.
         #[serde(default)]
         attachments: Vec<MediaFile>,
     },
@@ -119,7 +119,7 @@ pub enum ThreadEvent {
     CardAnswer {
         id: String,
         answer: String,
-        /// Spec 71: Harness gave the recommended answer because Lucas did not answer in time.
+        /// Spec 71: Harness gave the recommended answer because the user did not answer in time.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         auto: bool,
     },
@@ -133,11 +133,11 @@ pub enum ThreadEvent {
         #[ts(type = "number")]
         size: u64,
     },
-    /// Spec 71: Lucas compacted the thread: the main agent goes on in a fresh session that
+    /// Spec 71: the user compacted the thread: the main agent goes on in a fresh session that
     /// reads the latest messages first.
     Compacted {
         provider: String,
-        /// Spec 73: Harness did it because the context was full when Lucas sent.
+        /// Spec 73: Harness did it because the context was full when the user sent.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         auto: bool,
     },
@@ -186,16 +186,16 @@ pub enum ThreadEvent {
         #[serde(default)]
         files: Vec<String>,
     },
-    /// Spec 51: a setting changed from this thread, by its main agent or by Lucas's Undo.
+    /// Spec 51: a setting changed from this thread, by its main agent or by the user's Undo.
     SettingChanged {
         change: SettingChange,
     },
-    /// Spec 70: Lucas gave the thread another main agent; it starts a new session.
+    /// Spec 70: the user gave the thread another main agent; it starts a new session.
     MainAgentChanged {
         from: String,
         to: String,
     },
-    /// Spec 73: a message Lucas sent into the running turn.
+    /// Spec 73: a message the user sent into the running turn.
     Steered {
         text: String,
         #[serde(default)]
@@ -210,7 +210,7 @@ pub enum Decision {
     Allowed,
     Blocked,
     Refused,
-    /// Waiting for Lucas's answer on a card.
+    /// Waiting for the user's answer on a card.
     Asked,
 }
 

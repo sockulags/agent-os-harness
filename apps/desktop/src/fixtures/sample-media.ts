@@ -2,7 +2,7 @@ import type { MediaFile } from "../contracts/MediaFile";
 import type { ThreadView } from "../contracts/ThreadView";
 import { SAMPLE_META, SAMPLE_THREAD } from "./sample-thread";
 
-/** Spec 68: a thread with the media the agent named and Lucas attached. Invented sketches. */
+/** Spec 68: a thread with the media the agent named and the user attached. Invented sketches. */
 const SHOTS = "C:\\NextJs\\wt\\shots";
 
 const shot = (name: string): MediaFile => ({ path: `${SHOTS}\\skisser-${name}.png`, kind: "image", bytes: 48_000 });
@@ -21,7 +21,7 @@ const PATCH = [
 
 export const SAMPLE_MEDIA_THREAD: ThreadView = {
   ...SAMPLE_THREAD,
-  meta: { ...SAMPLE_META, title: "Layoutskisser för adress och kontakt", project: "C:\\NextJs\\e-forms" },
+  meta: { ...SAMPLE_META, title: "Layoutskisser för adress och kontakt", project: "C:\\code\\my-store" },
   workers: [],
   plan: [],
   subagents: [],
@@ -43,7 +43,7 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
         {
           folder: null,
           files: [
-            { path: "C:\\NextJs\\e-forms\\.agent-os\\evidence\\layout-skisser\\resume.md", kind: "file", bytes: 2_100 },
+            { path: "C:\\code\\my-store\\.agent-os\\evidence\\layout-skisser\\resume.md", kind: "file", bytes: 2_100 },
           ],
           total: 0,
         },
@@ -54,7 +54,7 @@ export const SAMPLE_MEDIA_THREAD: ThreadView = {
       ],
     },
     { type: "turnEnded", stopReason: "end_turn" },
-    { type: "user", at: "2026-12-10T10:12:00.000Z", text: "Kan rubriken ligga så här i stället, ovanför stegen?", attachments: [{ ...shot("c-kontakt-mobil"), path: "C:\\Users\\lucas\\.harness\\media\\1765360000-0\\skisser-c-kontakt-mobil.png" }], steered: false },
+    { type: "user", at: "2026-12-10T10:12:00.000Z", text: "Kan rubriken ligga så här i stället, ovanför stegen?", attachments: [{ ...shot("c-kontakt-mobil"), path: "C:\\Users\\you\\.harness\\media\\1765360000-0\\skisser-c-kontakt-mobil.png" }], steered: false },
     { type: "turn", seconds: 71, inputTokens: 18000, outputTokens: 900,  summary: "1 edit · ran 1 command", items: [] },
     {
       type: "agent", at: "2026-12-10T10:14:00.000Z",

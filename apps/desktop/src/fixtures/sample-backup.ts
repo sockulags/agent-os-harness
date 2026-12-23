@@ -19,7 +19,7 @@ export const sampleBackup: Pick<Api, "backup"> = {
         harnessVersion: "0.4.0",
         newConversations: 38,
         keptConversations: fresh ? 0 : 4,
-        missingFolders: ["C:\\code\\e-forms", "C:\\code\\webshop"],
+        missingFolders: ["C:\\code\\my-store", "C:\\code\\webshop"],
         loweredTrust: 3,
         settings: fresh ? "new" : "different",
         guarded: [

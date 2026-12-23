@@ -166,7 +166,7 @@ async fn review_cycle_fixes_required_findings_then_continues_without_a_user_mess
 }
 
 #[tokio::test]
-async fn review_fixes_stop_after_the_configured_rounds_and_wait_for_lucas() {
+async fn review_fixes_stop_after_the_configured_rounds_and_wait_for_the_user() {
     let world = World::new();
     let mut deps = world
         .harness(|settings| {

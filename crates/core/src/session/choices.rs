@@ -63,8 +63,8 @@ pub fn main_agent_choices(
         .collect()
 }
 
-/// Spec 63: the choices as the pickers offer them: only the models Lucas keeps, and the
-/// reasoning level he set for the provider, when the provider offers it.
+/// Spec 63: the choices as the pickers offer them: only the models the user keeps, and the
+/// reasoning level they set for the provider, when the provider offers it.
 pub fn with_pickers(
     mut choices: Vec<MainAgentChoice>,
     pickers: &BTreeMap<String, ProviderPicker>,
@@ -112,7 +112,7 @@ fn apply_picker(choice: &mut MainAgentChoice, picker: &ProviderPicker) {
     });
 }
 
-/// Spec 63: the reasoning level Lucas set for a provider, if any.
+/// Spec 63: the reasoning level the user set for a provider, if any.
 pub fn reasoning_for(settings: &Settings, provider: &str) -> Option<String> {
     settings
         .pickers

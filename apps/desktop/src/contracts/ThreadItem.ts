@@ -35,7 +35,7 @@ diffs: Array<FileDiff>, } | { "type": "harnessTool", tool: string, arguments: st
  */
 seconds: number | null, inputTokens: number, outputTokens: number, } | { "type": "agentChanged", from: string, to: string, } | { "type": "gate", rule: string, subject: string, decision: Decision, reason: string, } | { "type": "stage", run: string, journey: string, stage: string, } | { "type": "runEnded", run: string, } | { "type": "card", id: string, question: string, options: Array<string>, answer: string | null, 
 /**
- * Spec 69: Lucas closed it without answering.
+ * Spec 69: the user closed it without answering.
  */
 dismissed: boolean, 
 /**
@@ -51,7 +51,7 @@ recommended: string | null,
  */
 steps: Array<string>, 
 /**
- * Spec 71: Harness answered with the recommendation after Lucas's time ran out.
+ * Spec 71: Harness answered with the recommendation after the user's time ran out.
  */
 auto: boolean, } | { "type": "compacted", provider: string, 
 /**

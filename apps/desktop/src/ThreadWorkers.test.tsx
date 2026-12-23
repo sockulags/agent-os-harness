@@ -78,7 +78,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.restartWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2", "gpt-5.5-codex");
   });
 
-  it("spec 71: Lucas writes to a running worker and runs a task again on another model", async () => {
+  it("spec 71: the user writes to a running worker and runs a task again on another model", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
     await screen.findByRole("region", { name: "Workers" });

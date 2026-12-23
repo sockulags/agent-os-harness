@@ -1,6 +1,6 @@
 use super::*;
 
-/// Spec 73: the thread's messages, numbered from 1 in order: Lucas's (also those sent into a
+/// Spec 73: the thread's messages, numbered from 1 in order: the user's (also those sent into a
 /// running turn), the main agent's, and the reports of finished workers. `read_thread` and the
 /// hand-over use the same numbers.
 pub fn thread_messages(entries: &[LedgerEntry], agent: &str) -> Vec<(usize, String)> {

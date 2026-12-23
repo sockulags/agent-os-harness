@@ -53,7 +53,7 @@ function useTopmost(active = true) {
 }
 
 /**
- * A window inside the app window that Lucas can move by its title bar and resize from its corner.
+ * A window inside the app window that the user can move by its title bar and resize from its corner.
  * It sits in the top layer without a backdrop, so the thread stays usable behind it.
  */
 export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: (event: KeyboardEvent) => void) {

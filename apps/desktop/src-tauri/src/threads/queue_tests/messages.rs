@@ -153,7 +153,7 @@ async fn saved_plan_ahead_invalidates_sidebar_cache_and_notification() {
 }
 
 #[tokio::test]
-async fn a_thread_waiting_for_lucas_keeps_its_checkout_from_a_new_thread() {
+async fn a_thread_waiting_for_the_user_keeps_its_checkout_from_a_new_thread() {
     use harness_contracts::ThreadEvent;
     let (home, deps, threads) = test_threads().await;
     let project = home.path().join("project");

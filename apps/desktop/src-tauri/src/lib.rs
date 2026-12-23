@@ -187,7 +187,7 @@ fn main_window(
 }
 
 /// Acrylic is redrawn late on every move and resize of the window (Windows 10 1903+ and
-/// Windows 11), which Lucas felt as the whole app stuttering; Mica is drawn once.
+/// Windows 11), which the user felt as the whole app stuttering; Mica is drawn once.
 fn backdrop(material: WindowMaterial) -> tauri::window::Effect {
     match material {
         WindowMaterial::Mica => tauri::window::Effect::Mica,

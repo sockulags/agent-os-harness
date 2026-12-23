@@ -19,7 +19,7 @@ impl Drop for Slot {
 }
 
 impl Threads {
-    /// The shared deps with the settings as the file says now, since a thread or Lucas may
+    /// The shared deps with the settings as the file says now, since a thread or the user may
     /// have changed them (spec 52). A file that does not load leaves the last good settings.
     pub(crate) fn deps(&self) -> SessionDeps {
         self.refresh_settings().0.clone()

@@ -290,7 +290,7 @@ impl Workers {
                                 }
                                 break response;
                             }
-                            // Spec 71: Lucas wrote to the worker: its turn stops and takes his words.
+                            // Spec 71: the user wrote to the worker: its turn stops and takes their words.
                             () = message_signal.notified() => {
                                 let _ = agent.cancel(&session);
                             }

@@ -29,7 +29,7 @@ pub struct ChangeRequest<'a> {
     /// `null` removes the key from the file, so the default or the global value applies again.
     pub value: Value,
     pub reason: &'a str,
-    /// The thread whose main agent asks; none for Lucas.
+    /// The thread whose main agent asks; none for the user.
     pub thread: Option<String>,
 }
 
@@ -249,7 +249,7 @@ fn read_file(path: &Path) -> Result<Value, String> {
     }
 }
 
-/// What Lucas types on the settings page: JSON, or else plain text taken as a string.
+/// What the user types on the settings page: JSON, or else plain text taken as a string.
 pub fn typed_value(text: &str) -> Value {
     serde_json::from_str(text.trim()).unwrap_or_else(|_| Value::String(text.trim().to_owned()))
 }

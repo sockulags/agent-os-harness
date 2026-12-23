@@ -198,7 +198,7 @@ html.glass body {
 .fade-bottom {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent 100%);
 }
-/* Lucas: every scroll area gets the sidebar's thin, quiet bar, never the system one with arrows. */
+/* Every scroll area gets the sidebar's thin, quiet bar, never the system one with arrows. */
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;

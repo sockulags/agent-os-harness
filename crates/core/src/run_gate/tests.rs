@@ -2,7 +2,7 @@ use super::changes::Place;
 use super::*;
 use serde_json::json;
 
-/// Lucas never answers.
+/// The user never answers.
 struct Silent;
 
 impl Asker for Silent {
@@ -211,7 +211,7 @@ async fn an_unanswered_question_tells_the_agent_to_end_its_turn() {
 }
 
 #[tokio::test]
-async fn a_turn_that_waits_for_lucas_is_not_chased() {
+async fn a_turn_that_waits_for_user_is_not_chased() {
     let dir = tempfile::tempdir().unwrap();
     let (hub, _) = hub(dir.path());
     hub.set_settings(GateSettings {
@@ -232,7 +232,7 @@ async fn a_turn_that_waits_for_lucas_is_not_chased() {
     )
     .await;
     assert_eq!(hub.turn_ended(), TurnCheck::Done);
-    hub.lucas_wrote().unwrap();
+    hub.user_wrote().unwrap();
     assert!(matches!(hub.turn_ended(), TurnCheck::FollowUp(_)));
 }
 
@@ -355,11 +355,11 @@ fn default_patterns_catch_merges_deploys_and_deletes_but_not_reads() {
         "bash -lc git merge main",
         "pwsh -Command gh pr merge 4",
         "NPM_TOKEN=x npm publish",
-        "git -C ../e-forms merge main",
+        "git -C ../my-store merge main",
         "gh release create v1.0.0",
         "vercel deploy --prod",
         "kubectl apply -f deploy.yaml",
-        "mail -s hi lucas@example.test",
+        "mail -s hi someone@example.test",
     ] {
         assert!(gate.confirmation_for(risky).is_some(), "{risky}");
     }

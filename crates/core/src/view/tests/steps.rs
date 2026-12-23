@@ -186,7 +186,7 @@ fn folds_steps_between_messages_into_one_activity_line() {
 }
 
 #[test]
-fn a_finished_task_list_clears_when_lucas_starts_something_new() {
+fn a_finished_task_list_clears_when_the_user_starts_something_new() {
     let meta = meta();
     let plan = |statuses: &[&str]| ThreadEvent::Plan {
         plan_revision: None,

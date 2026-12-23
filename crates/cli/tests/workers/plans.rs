@@ -377,7 +377,7 @@ async fn closing_or_rejecting_a_plan_never_approves_it_even_after_restart() {
 }
 
 #[tokio::test]
-async fn spec_71_no_worker_but_a_reader_starts_before_lucas_approves_the_plan() {
+async fn spec_71_no_worker_but_a_reader_starts_before_the_user_approves_the_plan() {
     let world = World::new();
     let deps = world
         .harness(|settings| {
@@ -436,7 +436,7 @@ async fn spec_71_no_worker_but_a_reader_starts_before_lucas_approves_the_plan() 
         "a reader may read before the plan"
     );
 
-    // Lucas approves after the tool call gave up waiting.
+    // The user approves after the tool call gave up waiting.
     let _ = session.card_answerer().answer(&card, "Run it");
     let script = [
         call("delegate", json!({"role": "verifier", "brief": "check it"})),

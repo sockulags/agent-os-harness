@@ -2,12 +2,12 @@ import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadMeta } from "../contracts/ThreadMeta";
 import type { ThreadView } from "../contracts/ThreadView";
 
-/** A recorded investigation in e-forms, as the core's thread view gives it. Invented data. */
+/** A recorded investigation in my-store, as the core's thread view gives it. Invented data. */
 export const SAMPLE_META: ThreadMeta = {
   id: "t20261208091500-a1b2c3d4",
   title: "Why does the address form lose the postcode?",
   provider: "claude",
-  project: "C:\\code\\e-forms",
+  project: "C:\\code\\my-store",
   createdAt: "2026-12-08T09:15:00.000Z",
   sessionId: "sess-1",
   model: "default",
@@ -96,7 +96,7 @@ export const SAMPLE_THREAD: ThreadView = {
         at: "2026-12-08T10:12:00Z",
         thread: "t-20261208-0001",
         scope: "project",
-        file: "C:/code/e-forms/.harness/settings.json",
+        file: "C:/code/my-store/.harness/settings.json",
         key: "checks.commands.forms",
         before: null,
         after: '"pnpm test forms"',

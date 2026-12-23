@@ -14,7 +14,7 @@ describe("new thread", () => {
   });
 
   it("filters paths, selects by keyboard and preserves the draft on Escape", async () => {
-    localStorage.setItem("harness.projectFolders", JSON.stringify(["C:\\code\\agent-os", "C:\\code\\e-forms"]));
+    localStorage.setItem("harness.projectFolders", JSON.stringify(["C:\\code\\agent-os", "C:\\code\\my-store"]));
     render(<App api={api()} />);
     const message = await screen.findByLabelText("Message");
     fireEvent.change(message, { target: { value: "Keep me" } });
@@ -24,7 +24,7 @@ describe("new thread", () => {
     expect(screen.getAllByRole("option")).toHaveLength(2);
     fireEvent.keyDown(search, { key: "ArrowDown" });
     fireEvent.keyDown(search, { key: "Enter" });
-    const trigger = await screen.findByRole("button", { name: "Project: e-forms" });
+    const trigger = await screen.findByRole("button", { name: "Project: my-store" });
     fireEvent.click(trigger);
     const again = await screen.findByRole("combobox", { name: "Search projects" });
     fireEvent.change(again, { target: { value: "agent" } });
@@ -92,10 +92,10 @@ describe("new thread", () => {
     render(<App api={calls} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
-    const recent = await screen.findByRole("option", { name: /e-forms/ });
+    const recent = await screen.findByRole("option", { name: /my-store/ });
     recent.focus();
     fireEvent.click(recent);
-    const selected = await screen.findByRole("button", { name: "Project: e-forms" });
+    const selected = await screen.findByRole("button", { name: "Project: my-store" });
     expect(within(selected).getByText("git · main")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     expect(selected.getAttribute("aria-expanded")).toBe("false");
@@ -111,7 +111,7 @@ describe("new thread", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\e-forms", "Why is the form slow?", {
+    expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\my-store", "Why is the form slow?", {
       model: "gpt-5.5",
       thoughtLevel: null,
       trust: "standard",
@@ -128,8 +128,8 @@ describe("new thread", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Model" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
     fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
-    fireEvent.click(await screen.findByRole("option", { name: /e-forms/ }));
-    await screen.findByRole("button", { name: "Project: e-forms" });
+    fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
+    await screen.findByRole("button", { name: "Project: my-store" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
     expect(await screen.findByText(/Codex cannot lead a thread yet: Project policy excludes codex/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
@@ -172,16 +172,16 @@ describe("new thread", () => {
     expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));
     fireEvent.click(await within(browser).findByRole("button", { name: "C:\\" }));
     fireEvent.click(await within(browser).findByRole("button", { name: "code" }));
-    fireEvent.change(within(browser).getByLabelText("Filter folders"), { target: { value: "for" } });
+    fireEvent.change(within(browser).getByLabelText("Filter folders"), { target: { value: "sto" } });
     expect(within(browser).queryByText("agent-os")).toBeNull();
-    fireEvent.click(await within(browser).findByRole("button", { name: "Use e-forms" }));
+    fireEvent.click(await within(browser).findByRole("button", { name: "Use my-store" }));
 
     expect(screen.queryByRole("region", { name: "Browse folders" })).toBeNull();
-    expect(screen.getByTitle("C:\\code\\e-forms")).toBeTruthy();
+    expect(screen.getByTitle("C:\\code\\my-store")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-    expect(calls.startThread).toHaveBeenCalledWith("claude", "C:\\code\\e-forms", "Why is the form slow?", {
+    expect(calls.startThread).toHaveBeenCalledWith("claude", "C:\\code\\my-store", "Why is the form slow?", {
       model: null,
       thoughtLevel: null,
       trust: "standard",

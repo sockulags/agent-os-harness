@@ -9,7 +9,7 @@ interface Props {
   save(text: string): Promise<void>;
 }
 
-/** Lucas's own words on how work is split; the main agent gets them on its next turn. */
+/** The user's own words on how work is split; the main agent gets them on its next turn. */
 export function PreferencesPage({ load, save }: Props) {
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState("");

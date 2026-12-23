@@ -10,7 +10,7 @@ export type SettingChange = {
  */
 id: number, at: string, 
 /**
- * The thread whose main agent made the change; none when Lucas made it.
+ * The thread whose main agent made the change; none when the user made it.
  */
 thread: string | null, scope: SettingScope, 
 /**

@@ -315,7 +315,7 @@ impl ThreadSession {
             notify(&self.id());
         }
         reclaimed?;
-        if let Err(reason) = self.hub.lucas_wrote() {
+        if let Err(reason) = self.hub.user_wrote() {
             // Keep the unsent first prompt and restore the context needed by Try again.
             self.preferences_sent = None;
             return Err(SessionError::Checkout(reason));

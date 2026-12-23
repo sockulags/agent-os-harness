@@ -35,7 +35,7 @@ pub struct MainAgentChoice {
     pub thought_levels: Vec<ModelOption>,
     pub default_thought_level: Option<String>,
     /// Spec 63: every model the probe saw, for the Providers page; `models` holds the ones
-    /// Lucas keeps in the pickers.
+    /// the user keeps in the pickers.
     pub all_models: Vec<ModelOption>,
     /// Spec 63: the thought level a thread starts on when it has not picked one; none keeps
     /// the provider's default.

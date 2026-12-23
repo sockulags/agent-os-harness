@@ -41,6 +41,6 @@ pub struct WorkerContext {
     pub record: WorkerRecorder,
     pub worker_plan: Arc<WorkerPlan>,
     pub check_group: Arc<GroupCheck>,
-    /// Puts a worker's question to Lucas on a card in the thread; none in tests.
+    /// Puts a worker's question to the user on a card in the thread; none in tests.
     pub asker: Option<Arc<dyn Asker>>,
 }

@@ -1,7 +1,7 @@
-//! The choice Lucas makes for the next turn.
+//! The choice the user makes for the next turn.
 use super::*;
 
-/// Spec 58: a model, thought level or trust level Lucas picked in the open thread, waiting for
+/// Spec 58: a model, thought level or trust level the user picked in the open thread, waiting for
 /// the session to be free. It holds from the next turn; a running turn keeps what it started with.
 #[derive(Clone, Default)]
 pub struct ChoiceSlot(Arc<Mutex<Option<ThreadChoice>>>);

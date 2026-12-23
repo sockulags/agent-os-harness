@@ -183,10 +183,10 @@ mod tests {
     #[test]
     fn keeps_who_wrote_a_comment_and_where() {
         let row = json!({
-            "id": 5, "user": {"login": "Lucas"}, "author_association": "OWNER",
+            "id": 5, "user": {"login": "Robin"}, "author_association": "OWNER",
             "created_at": "2026-12-22T10:00:00Z", "path": "src/a.rs", "line": 12, "body": " Rename "
         });
-        let line = remark("line", &row, "lucas").unwrap();
+        let line = remark("line", &row, "robin").unwrap();
         assert_eq!((line.id.as_str(), line.body.as_str()), ("line-5", "Rename"));
         assert_eq!(line.place.as_deref(), Some("src/a.rs:12"));
         assert!(line.own && line.trusted);

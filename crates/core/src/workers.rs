@@ -67,12 +67,12 @@ struct Entry {
     worktree: Option<Worktree>,
     accepted: bool,
     delivery: Delivery,
-    /// Spec 71: what it was asked, so Lucas can run it again on another model.
+    /// Spec 71: what it was asked, so the user can run it again on another model.
     task: Task,
-    /// Spec 71: Lucas's words for the worker, and what wakes its turn to take them.
+    /// Spec 71: the user's words for the worker, and what wakes its turn to take them.
     messages: Vec<String>,
     message_signal: Arc<Notify>,
-    /// Spec 71: the report when Lucas stopped it to run the task again.
+    /// Spec 71: the report when the user stopped it to run the task again.
     stop_note: Option<String>,
 }
 
@@ -336,7 +336,7 @@ impl Workers {
             .collect()
     }
 
-    /// Spec 71: Lucas's words for a worker. A running worker's turn stops and goes on with
+    /// Spec 71: the user's words for a worker. A running worker's turn stops and goes on with
     /// them; a queued one reads them after its brief.
     pub fn message(&self, id: &str, text: &str) -> Result<(), String> {
         let text = text.trim();

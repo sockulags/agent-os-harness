@@ -106,7 +106,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
         {ready && <UsageBlock provider={report.provider} state={usage} />}
         {ready && <TokenBlock provider={report.provider} use={tokens} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
-        {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
+        {/* The models show whenever the probe saw some, even if the provider cannot lead a thread. */}
         {choice && <ProviderModels choice={choice} onSave={onSave} />}
         {(details || ready) && (
           <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">

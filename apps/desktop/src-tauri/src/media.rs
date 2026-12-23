@@ -1,5 +1,5 @@
 //! Spec 68: the files a thread shows. The webview loads them through the `media` protocol, which
-//! serves only files the thread view named or Lucas attached, never any other path.
+//! serves only files the thread view named or the user attached, never any other path.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -247,7 +247,7 @@ pub fn protocol<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
         })
 }
 
-/// Saves a file Lucas pasted, dropped or picked. The body is the file; the `name` header its
+/// Saves a file the user pasted, dropped or picked. The body is the file; the `name` header its
 /// name, URI-encoded.
 #[tauri::command(async)]
 pub fn save_attachment(

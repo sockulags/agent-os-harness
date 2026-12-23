@@ -19,7 +19,7 @@ impl SettingsFiles {
         }
     }
 
-    /// Spec 49, rev 6: keys only Lucas changes, so an agent cannot loosen its own gate.
+    /// Spec 49, rev 6: keys only the user changes, so an agent cannot loosen its own gate.
     pub(super) fn check_open_to_agent(&self, key: &str) -> Result<(), String> {
         let settings = crate::settings::load_from(&self.global())?;
         let mut locked = settings.settings.agent_locked_keys;

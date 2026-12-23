@@ -33,7 +33,7 @@ async function open(row: ProjectPull = pull) {
     number: 4,
     title: "Typing",
     body: "A draft disappears",
-    comments: ["Lucas · Example"],
+    comments: ["Robin · Example"],
   }));
   const send = vi.fn(async () => true);
   const prepare = vi.fn();
@@ -112,7 +112,7 @@ it("prepares issue context in the composer without posting a comment", async () 
   const { prepare, send } = await open();
   fireEvent.click(screen.getByText("Issue #4"));
   fireEvent.click(await screen.findByText("Prepare task"));
-  expect(prepare).toHaveBeenCalledWith(expect.stringContaining("Lucas · Example"));
+  expect(prepare).toHaveBeenCalledWith(expect.stringContaining("Robin · Example"));
   expect(send).not.toHaveBeenCalled();
 });
 

@@ -38,7 +38,7 @@ fn state(head: &str, outcomes: &[Outcome]) -> PullState {
 fn remark(id: &str, at: &str) -> Remark {
     Remark {
         id: id.into(),
-        author: "lucas".into(),
+        author: "robin".into(),
         trusted: true,
         own: false,
         at: format!("2026-12-22T{at}Z"),

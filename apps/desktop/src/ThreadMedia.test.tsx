@@ -108,7 +108,7 @@ describe("spec 68: media in the thread", () => {
     expect(diff.querySelector("[data-kind=code]")?.textContent).toContain('+    <Stepper steps={steps} current="address" />');
   });
 
-  it("shows Lucas's attachment above his bubble", async () => {
+  it("shows the user's attachment above their bubble", async () => {
     render(<App api={api(SAMPLE_MEDIA_THREAD)} initial={thread} />);
     const bubble = await screen.findByText("Kan rubriken ligga så här i stället, ovanför stegen?");
     expect(within(bubble.parentElement!).getByRole("img", { name: "skisser-c-kontakt-mobil.png" })).toBeTruthy();

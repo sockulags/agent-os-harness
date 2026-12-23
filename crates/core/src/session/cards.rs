@@ -3,6 +3,7 @@ use super::*;
 /// Closing a question without answering never grants permission.
 pub const DISMISSED: &str = "The user closed this question without answering. Nothing was approved. Leave dependent work on hold.";
 
+/// Also knows the texts older versions wrote into saved threads.
 pub fn dismissed(answer: &str) -> bool {
     answer == DISMISSED
         || answer

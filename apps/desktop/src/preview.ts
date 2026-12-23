@@ -123,7 +123,7 @@ export const previewApi: Api = {
     return next;
   },
   gitProject: async () => ({
-    repository: "studio/e-forms", branch: "address",
+    repository: "studio/my-store", branch: "address",
     pulls: [{ number: 42, title: "Keep the postcode when changing country", branch: "address",
       head: "a".repeat(40), base: "main", fork: false, blocked: null, dependsOn: null, issues: [32],
       body: "Keep the current address when the country changes. Validate it when the user leaves the field.",
@@ -242,7 +242,7 @@ export const previewApi: Api = {
     };
     if (query.has("media")) return SAMPLE_MEDIA_THREAD;
     if (query.has("stream")) return { ...SAMPLE_THREAD, turnRunning: true, live: null };
-    // `?steer` previews spec 73: a message Lucas added while the turn ran.
+    // `?steer` previews spec 73: a message the user added while the turn ran.
     if (query.has("steer"))
       return {
         ...SAMPLE_THREAD,
@@ -310,7 +310,7 @@ export const previewApi: Api = {
   startThread: async () => SAMPLE_META.id,
   sendMessage: async () => undefined,
   sendLater: async () => undefined,
-  saveAttachment: async (file) => ({ path: `C:\\Users\\lucas\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
+  saveAttachment: async (file) => ({ path: `C:\\Users\\you\\.harness\\media\\${file.name}`, kind: file.type.startsWith("image/") ? "image" : "file", bytes: file.size }),
   // The sample sketches by file name; any other path shows as missing.
   renderSrc: (id: string) => id === "comparison" ? renderExample : `render://localhost/${id}`,
   mediaSrc: (path) => SKETCHES[`./fixtures/media/${path.split("\\").pop() ?? ""}`] ?? path,

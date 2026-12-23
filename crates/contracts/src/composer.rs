@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What the user picks when he starts a thread (spec 46, 47).
+/// What the user picks when they start a thread (spec 46, 47).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -11,7 +11,7 @@ pub struct ThreadChoice {
     pub trust: Trust,
 }
 
-/// How much the main agent may do before Lucas says yes (spec 47).
+/// How much the main agent may do before the user says yes (spec 47).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]

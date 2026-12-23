@@ -87,7 +87,7 @@ fn presentation_does_not_clear_a_previous_turn_or_pending_review() {
     let dir = tempfile::tempdir().unwrap();
     let hub = presentation(dir.path());
     show(&hub);
-    hub.0.lock().lucas_wrote().unwrap();
+    hub.0.lock().user_wrote().unwrap();
     assert!(matches!(hub.turn_ended(), TurnCheck::Blocked(_)));
     show(&hub);
     assert!(matches!(hub.turn_ended(), TurnCheck::Blocked(_)));

@@ -161,7 +161,7 @@ async fn the_worker_gate_refuses_what_worker_md_forbids() {
 }
 
 #[tokio::test]
-async fn a_workers_question_reaches_lucas_on_a_card_that_names_the_worker() {
+async fn a_workers_question_reaches_the_user_on_a_card_that_names_the_worker() {
     let world = World::new();
     let deps = world
         .harness(|settings| {

@@ -66,7 +66,7 @@ reviewWorker?: string,
  */
 deliveredReview?: string, reviewRequiresChanges?: boolean, 
 /**
- * Spec 71: Lucas approved the plan the agent proposed in this run.
+ * Spec 71: the user approved the plan the agent proposed in this run.
  */
 planApproved: boolean, planRevision: number, 
 /**

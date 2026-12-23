@@ -286,7 +286,7 @@ impl AgentConnection {
         .await
     }
 
-    /// A prompt with more than text, such as the images Lucas attached.
+    /// A prompt with more than text, such as the images the user attached.
     pub async fn prompt_blocks(
         &self,
         session_id: &acp::SessionId,

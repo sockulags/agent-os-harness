@@ -188,7 +188,7 @@ export interface Api {
   restartToUpdate(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
-  /** Spec 71: Lucas's words for one worker. */
+  /** Spec 71: the user's words for one worker. */
   messageWorker(id: string, worker: string, text: string): Promise<void>;
   /** Spec 71: runs a worker's task again, on another model or the role's. */
   restartWorker(id: string, worker: string, model: string | null): Promise<void>;
@@ -196,16 +196,16 @@ export interface Api {
   compactThread(id: string): Promise<void>;
   /** Spec 51: undoes a settings change made in the thread. */
   undoSetting(id: string, change: number): Promise<void>;
-  /** An answer that nothing waits for any more goes to the agent as Lucas's next message. */
+  /** An answer that nothing waits for any more goes to the agent as the user's next message. */
   answerCard(thread: string, card: string, answer: string): Promise<void>;
   /** Spec 53: the global settings, the log and the files. */
   settingsPage(): Promise<SettingsPage>;
   /** What each setting can hold. */
   settingFields(): Promise<SettingField[]>;
-  /** Lucas's preferences.md, which the main agent reads. */
+  /** The user's preferences.md, which the main agent reads. */
   preferences(): Promise<string>;
   savePreferences(text: string): Promise<void>;
-  /** Lucas's own change; `value` is JSON, or text for a string. */
+  /** The user's own change; `value` is JSON, or text for a string. */
   changeSetting(key: string, value: string, reason: string): Promise<void>;
   undoSettingChange(change: number): Promise<void>;
   skills(project: string | null, provider: string): Promise<SkillInfo[]>;

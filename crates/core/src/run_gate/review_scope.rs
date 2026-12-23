@@ -251,7 +251,7 @@ impl RunHub {
         let gate = self.0.lock();
         let state = &gate.state;
         state.phase == RunPhase::Begun
-            && !gate.awaiting_lucas
+            && !gate.awaiting_user
             && !state.paused
             && state.interrupted != Some(true)
             && state.user_paused != Some(true)

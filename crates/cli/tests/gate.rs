@@ -239,7 +239,7 @@ async fn rule_22_a_turn_ends_only_with_a_current_report_after_two_follow_ups() {
 }
 
 #[tokio::test]
-async fn rule_23_risky_commands_wait_for_lucas() {
+async fn rule_23_risky_commands_wait_for_the_user() {
     let mut scene = Scene::with_trust(Trust::Standard).await;
     scene
         .asker

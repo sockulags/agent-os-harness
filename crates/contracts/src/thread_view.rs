@@ -55,7 +55,7 @@ pub struct ThreadView {
     pub live: Option<LiveText>,
     /// Spec 69: the step the unfinished turn is on, in a few words.
     pub now: Option<String>,
-    /// Spec 69: when the unfinished turn began (Lucas's message), for its running time.
+    /// Spec 69: when the unfinished turn began (the user's message), for its running time.
     pub turn_started_at: Option<String>,
     /// Number of data rows shown in file previews.
     pub table_rows: u32,

@@ -1,7 +1,7 @@
 //! Answering and closing the questions a thread asks.
 use super::*;
 
-/// Spec 69: Lucas closes a question without answering it.
+/// Spec 69: the user closes a question without answering it.
 #[tauri::command]
 pub fn dismiss_card(threads: Shared<'_>, id: String, card: String) -> Result<(), String> {
     let open = threads.controls(&id).map(|controls| controls.cards.clone());
