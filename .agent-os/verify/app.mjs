@@ -32,7 +32,7 @@ export async function freePort() {
 
 /** A folder for one check: its home, its scripted agents and its answers from GitHub.
  * `scripts` says what an agent does when a message contains something. */
-export async function profile(name, { agents = ["claude", "codex"], scripts = [], remote } = {}) {
+export async function profile(name, { agents = ["claude", "codex"], scripts = [], env: own = {}, remote } = {}) {
   const output = resolve(process.argv[2] ?? join(root, "target/evidence"));
   await mkdir(output, { recursive: true });
   const dir = await mkdtemp(join(output, name + "-"));
@@ -48,7 +48,7 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   const env = { ...process.env, HARNESS_HOME: home, FAKE_GH: answers, [path]: programs + delimiter + process.env[path] };
   const providers = join(home, "providers.json");
   await writeFile(providers, JSON.stringify(agents.map(id => ({
-    id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(scripts) },
+    id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(scripts), ...own[id] },
   }))));
   for (const id of agents) await mkdir(join(dir, id));
   await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
@@ -61,7 +61,7 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
     { env, cwd: dir, windowsHide: true, timeout: 120000, encoding: "utf8" });
   assert.equal(probed.status, 0, probed.error?.message ?? probed.stderr);
   return {
-    dir, home, env, port, address: "http://localhost:" + port,
+    dir, home, env, providers: JSON.parse(await readFile(join(home, "probe/latest.json"), "utf8")).providers, port, address: "http://localhost:" + port,
     github: rules => writeFile(answers, JSON.stringify(rules)),
     asked: async () => (await readFile(answers + ".log", "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line)),
   };

@@ -1,82 +1,27 @@
+// Starts, replays and interrupts a thread in the real app, and checks what is on disk.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, watch, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { launch as start, profile } from "./app.mjs";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const require = createRequire(join(process.env.APPDATA, "npm/node_modules/agent-video/package.json"));
-const { chromium } = require("playwright");
-const bin = name => join(root, "target/debug", name + ".exe");
-const output = resolve(process.argv[2] ?? "target/evidence");
-await mkdir(output, { recursive: true });
-const dir = await mkdtemp(join(output, "native-"));
-console.log("Evidence", dir);
-const home = join(dir, "home");
-await mkdir(home);
-const env = { ...process.env, HARNESS_HOME: home };
+const work = await profile("native", { agents: ["claude", "codex", "gemini"], env: { gemini: { FAKE_ACP_SIGNED_OUT: "1" } } });
+const { dir, home } = work;
 const json = async file => JSON.parse(await readFile(file, "utf8"));
-const definitions = ["claude", "codex", "gemini"].map(id => ({
-  id, command: bin("harness-fake-agent"),
-  env: { FAKE_ACP_STATE: join(dir, id), ...(id === "gemini" ? { FAKE_ACP_SIGNED_OUT: "1" } : {}) },
-}));
-for (const { id } of definitions) await mkdir(join(dir, id));
-const file = join(home, "providers.json");
-await writeFile(file, JSON.stringify(definitions));
-await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
-const probe = spawnSync(bin("harness"), ["probe", ...definitions.map(d => d.id),
-  "--providers", file, "--out", join(dir, "probe.md")], {
-  env, cwd: dir, windowsHide: true, timeout: 120000, encoding: "utf8",
-});
-assert.equal(probe.status, 0, probe.error?.message ?? probe.stderr);
-const matrix = await json(join(home, "probe/latest.json"));
-for (const { id } of definitions) {
-  const report = matrix.providers.find(p => p.provider === id);
-  console.log("Scripted", id, report?.status);
-  assert.equal(report?.status, id === "gemini" ? "notSignedIn" : "ready");
-}
-
-async function endpoint(profile, signal) {
-  for await (const event of watch(profile, { signal })) {
-    if (!event.filename?.endsWith("DevToolsActivePort")) continue;
-    const [port, path] = (await readFile(join(profile, event.filename), "utf8")).trim().split(/\r?\n/);
-    if (/^\d+$/.test(port) && path?.startsWith("/devtools/browser/"))
-      return "ws://127.0.0.1:" + port + path;
-  }
+for (const { provider, status } of work.providers) {
+  console.log("Scripted", provider, status);
+  assert.equal(status, provider === "gemini" ? "notSignedIn" : "ready");
 }
 
 async function launch(name, drive) {
-  const profile = join(dir, name);
-  const webview = join(profile, "EBWebView");
-  await mkdir(webview, { recursive: true });
-  const controller = new AbortController();
-  const address = endpoint(webview, controller.signal);
-  const child = spawn(bin("harness-desktop"), [], {
-    cwd: dir, windowsHide: true, stdio: "inherit",
-    env: { ...env, WEBVIEW2_USER_DATA_FOLDER: profile,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0" },
-  });
-  const pid = child.pid;
-  const exited = once(child, "exit");
-  const timer = setTimeout(() => controller.abort(), 30000);
-  let browser;
+  const app = await start(work, name);
   try {
-    const ws = await Promise.race([address, exited.then(() => { throw Error("Tauri exited early"); })]);
-    browser = await chromium.connectOverCDP(ws, { timeout: 15000 });
-    const [context] = browser.contexts();
-    const page = context.pages()[0] ?? await context.waitForEvent("page", { timeout: 15000 });
-    await page.waitForURL(/^https?:\/\/tauri\.localhost\//);
-    assert.ok(await page.evaluate(() => "__TAURI_INTERNALS__" in window));
-    console.log("Tauri", pid, page.url());
-    await drive(page);
+    await drive(app.page);
+  } catch (error) {
+    await capture(app.page, name + "-failed");
+    console.log(await app.page.locator("body").ariaSnapshot());
+    throw error;
   } finally {
-    clearTimeout(timer);
-    controller.abort();
-    if (pid && pid === child.pid && child.exitCode === null && child.signalCode === null) child.kill();
-    await exited;
-    await browser?.close();
+    await app.kill();
   }
 }
 
@@ -147,7 +92,7 @@ await launch("interrupted", async page => {
 
 await launch("held", async page => {
   await reopen(page);
-  await page.getByText(/Delivery unconfirmed/).first().click();
+  await page.getByText(/May already have been sent/).first().click();
   const send = page.getByRole("button", { name: "Send now" });
   assert.ok(await send.isDisabled());
   assert.ok(!(await readFile(ledger, "utf8")).includes(correction));
@@ -160,3 +105,4 @@ await launch("held", async page => {
 const after = (await readFile(ledger, "utf8")).trimEnd().split("\n").map(line => JSON.parse(line).event);
 assert.deepEqual(after.filter(e => e.type === "userMessage").map(e => e.text), [prompt, "wait", correction]);
 console.log("PASS Tauri interrupted dispatch and explicit recovery");
+process.exit();
