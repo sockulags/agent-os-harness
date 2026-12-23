@@ -237,7 +237,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
   return (
     <li ref={row} className="rounded-xl border">
       <div className={cn("sticky -top-5 z-10 flex items-center gap-2 rounded-xl bg-popover pr-2", open && "rounded-b-none border-b")}>
-        <button type="button" aria-expanded={open} aria-label={about} onClick={() => onOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-foreground/5">
+        <button type="button" aria-expanded={open} aria-label={about} onClick={() => onOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 pointer-coarse:min-h-11 text-left hover:bg-foreground/5">
           <IconChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
           <span className="flex min-w-0 font-mono text-xs" title={file.path}>
             <span className="min-w-0 truncate text-muted-foreground">{file.path.slice(0, slash)}</span><span className={cn("max-w-full min-w-0 shrink-[0.05] truncate", state !== "read" && "font-semibold")}>{file.path.slice(slash)}</span>

@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import type { ThreadHit } from "@/contracts/ThreadHit";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
+import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { read } from "../pages/localDraft";
 import { Row, type ThreadActions } from "./thread-row";
@@ -94,7 +95,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
       aria-current={current}
       onClick={onClick}
       className={cn(
-        "flex h-8 items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
+        "flex h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
         className,
       )}
     >
@@ -133,13 +134,13 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
           title="New thread (Ctrl+N)"
           aria-current={page === "new"}
           onClick={onNew}
-          className="ml-auto flex h-7 items-center gap-1 rounded-lg bg-background/70 px-2 text-xs font-medium shadow-xs ring-1 ring-foreground/10 transition-colors hover:bg-background"
+          className="ml-auto flex h-7 pointer-coarse:h-10 pointer-coarse:px-3 items-center gap-1 rounded-lg bg-background/70 px-2 text-xs font-medium shadow-xs ring-1 ring-foreground/10 transition-colors hover:bg-background"
         >
           <IconPlus className="size-3.5" /> New
         </button>
       </div>
       <div className="mb-2 flex items-center gap-1 border-b border-foreground/8 pb-2">
-        <label className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-foreground/5 focus-within:ring-1 focus-within:ring-ring/40">
+        <label className="flex h-8 pointer-coarse:h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-foreground/5 focus-within:ring-1 focus-within:ring-ring/40">
           <IconSearch className="size-4 shrink-0" />
           <input id="thread-search" type="search" aria-keyshortcuts="Control+k" title="Search titles, projects and messages (Ctrl+K)" aria-label="Search threads" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => { if (event.key === "Escape") setQuery(""); }}
@@ -152,7 +153,7 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
         {git}
         {hasDecisions && (
           <button type="button" onClick={() => onTool("inbox")} aria-label="Open questions for you" title="Open questions for you"
-            className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
+            className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 pointer-coarse:min-h-10 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
             <IconInbox className="size-4" />
           </button>
         )}
@@ -186,9 +187,9 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings /> Settings
         </FootButton>
-        <FootButton label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" current={false} onClick={onShortcuts}>
+        {!touch() && <FootButton label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" current={false} onClick={onShortcuts}>
           <IconKeyboard />
-        </FootButton>
+        </FootButton>}
         {onThink && (
           <FootButton label="Think aloud" title="Think aloud (Ctrl+J)" current={false} onClick={onThink}>
             <IconMicrophone />
@@ -199,7 +200,7 @@ export function Sidebar({ git, rows, current, page, version, onNew, canCompare, 
             type="button"
             onClick={onRestart}
             title={`Version ${update} is downloaded. Restart to use it; it also installs when you close the app.`}
-            className="ml-auto flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
+            className="ml-auto flex h-7 pointer-coarse:h-10 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
           >
             <span className="size-1.5 rounded-full bg-primary" aria-hidden />
             Restart for {update}

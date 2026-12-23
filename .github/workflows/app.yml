@@ -60,7 +60,10 @@ jobs:
       - name: Starting, restarting and settings
         if: success() || failure()
         run: node .agent-os/verify/native.mjs target/evidence
-      - name: A phone
+      - name: A day on the phone
+        if: success() || failure()
+        run: node .agent-os/verify/phone-work.mjs target/evidence
+      - name: Pairing a phone
         if: (success() || failure()) && runner.os == 'Windows'
         run: node .agent-os/verify/phone.mjs target/evidence
       - name: Keep the pictures

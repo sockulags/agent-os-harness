@@ -16,6 +16,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
+import { Attention, waitingCount } from "./components/attention";
 import { Sidebar } from "./components/sidebar";
 import { ShortcutList, useShortcuts } from "./components/shortcuts";
 import type { ThreadActions } from "./components/thread-row";
@@ -248,6 +249,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload, rerun]);
 
+  const waiting = waitingCount(threads);
   const sidebar = useMemo(() => (
     <Sidebar
       git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
@@ -351,8 +353,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <ErrorBoundary name="The thread list" report={api.reportUiError}>{sidebar}</ErrorBoundary>
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
-          <button type="button" className="absolute left-2 top-2 z-20 grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
+          <button type="button" className="absolute left-2 top-2 z-20 grid size-8 pointer-coarse:top-1 pointer-coarse:left-1 pointer-coarse:size-10 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : waiting ? `Show threads, ${waiting} waiting for you` : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
             <IconLayoutSidebar className="size-4.5" />
+            {!sidebarVisible && waiting > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-500 px-1 text-[0.625rem] font-semibold text-black tabular-nums">{waiting}</span>}
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
@@ -411,6 +414,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
+        {page.kind === "new" && compact && <Attention rows={threads} onOpen={actions.open} />}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}

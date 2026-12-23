@@ -128,7 +128,7 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
   return (
     <div className="mt-1 flex flex-col border-t pt-1">
       {links.map(({ name, section, Icon, note, warn }) => (
-        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
+        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:min-h-11 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
           <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", warn && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{note}</span>

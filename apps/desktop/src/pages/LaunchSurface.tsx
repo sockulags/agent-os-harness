@@ -7,6 +7,7 @@ import { deliver } from "./launchDelivery";
 import { write } from "./localDraft";
 import { appendDraft } from "./ThreadNavigation";
 import { Button } from "@/components/ui/button";
+import { sends } from "@/lib/touch";
 import { IconArrowUp } from "@tabler/icons-react";
 
 type Pending = {
@@ -125,7 +126,7 @@ export function LaunchSurface({ ref, children, send, failed }: {
           <Textarea ref={input} autoFocus aria-label="Follow-up draft" placeholder="Add a follow-up…"
             value={draft} onSelect={rememberSelection} onChange={event => edit(event.target.value)}
             onKeyDown={event => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || !canSend) return;
+              if (!sends(event) || !canSend) return;
               event.preventDefault();
               submit(event.ctrlKey);
             }} />

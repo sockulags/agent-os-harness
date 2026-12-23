@@ -53,9 +53,9 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   for (const id of agents) await mkdir(join(dir, id));
   await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
   const port = await freePort();
-  await writeFile(join(home, "remote.json"), JSON.stringify(remote?.(port) ?? {
-    enabled: !windows, port, address: "http://localhost:" + port,
-    devices: [{ id: "check", name: "Check", pairedAt: 1, seenAt: 1, keyHash: secret("key"), proofHash: secret("proof") }],
+  const device = { id: "check", name: "Check", pairedAt: 1, seenAt: 1, keyHash: secret("key"), proofHash: secret("proof") };
+  await writeFile(join(home, "remote.json"), JSON.stringify(remote?.(port, device) ?? {
+    enabled: !windows, port, address: "http://localhost:" + port, devices: [device],
   }));
   const probed = spawnSync(bin("harness"), ["probe", ...agents, "--providers", providers, "--out", join(dir, "probe.md")],
     { env, cwd: dir, windowsHide: true, timeout: 120000, encoding: "utf8" });

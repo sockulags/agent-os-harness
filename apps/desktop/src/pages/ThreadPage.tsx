@@ -11,6 +11,7 @@ import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
+import { sends, touch } from "@/lib/touch";
 import { short, compact, sendHint } from "./threadLabels";
 import { backgroundCount, status } from "./runStatus";
 import { memo, useCallback, useMemo, useState } from "react";
@@ -206,10 +207,10 @@ export function ThreadPage({
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:pt-2 @max-[34rem]:pb-2", headerInset && "pr-36")} data-tauri-drag-region>
+      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:py-1.5 @max-[34rem]:pl-2", headerInset && "pr-36")} data-tauri-drag-region>
         <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:order-last @max-[34rem]:-ml-8 @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-2rem)] @max-[34rem]:pr-16"
+          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-1rem)] @max-[34rem]:pr-24 @max-[34rem]:pl-10 @max-[34rem]:leading-9"
           title={[
             view.meta.project ?? "no project",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -222,7 +223,7 @@ export function ThreadPage({
           {view.meta.title}
         </h2>
         {view.isolatedWorktree && (
-          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:-ml-8"
+          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:mr-1 @max-[34rem]:ml-auto"
             title={`This thread works in its own copy of the project. Its changes stay there until you merge them.\n${view.meta.project}`}>
             Own working copy
           </span>
@@ -240,7 +241,7 @@ export function ThreadPage({
           </Button>
         )}
         {hasWork && (
-          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden @max-[34rem]:absolute @max-[34rem]:right-2 @max-[34rem]:bottom-1.5" />
+          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden @max-[34rem]:absolute @max-[34rem]:right-2 @max-[34rem]:top-1.5" />
         )}
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
@@ -374,9 +375,10 @@ export function ThreadPage({
                     }
                     // Enter sends, also while a turn runs (spec 73: into the turn or after it, as
                     // threads.followUp says; Ctrl+Enter does the other); Shift+Enter is a new line.
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    // On a phone Enter is a new line.
+                    if (sends(event)) {
                       event.preventDefault();
-                      send(event.ctrlKey || event.metaKey);
+                      send(!touch() && (event.ctrlKey || event.metaKey));
                     }
                   }}
                 />

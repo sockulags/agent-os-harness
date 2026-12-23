@@ -47,6 +47,8 @@ try {
   await shot(phone, "phone-new");
 
   await message.fill("Hello from the phone");
+  await message.press("Enter");
+  assert.equal(await message.inputValue(), "Hello from the phone\n", "Enter is a new line on a phone");
   await phone.getByRole("button", { name: "Start thread" }).tap();
   await phone.getByText("echo: Hello from the phone", { exact: true }).waitFor();
   await shot(phone, "phone-thread");
@@ -62,7 +64,7 @@ try {
   await phone.getByRole("button", { name: "Remove icon-180.png" }).waitFor();
   const reply = phone.getByRole("textbox", { name: "Message", exact: true });
   await reply.fill("With a picture");
-  await reply.press("Enter");
+  await phone.getByRole("button", { name: "Send", exact: true }).tap();
   const picture = phone.locator('img[src^="/media?path="]').first();
   await picture.waitFor();
   assert.ok(await picture.evaluate(image => image.decode().then(() => image.naturalWidth > 0)), "the picture loads");
@@ -84,7 +86,7 @@ try {
   app = await computer("second");
   await phone.getByText(/^Reconnecting/).waitFor({ state: "detached", timeout: 20000 });
   await reply.fill("After the restart");
-  await reply.press("Enter");
+  await phone.getByRole("button", { name: "Send", exact: true }).tap();
   await phone.getByText("echo: After the restart", { exact: true }).waitFor();
   console.log("PASS the phone returns after the app restarted");
 

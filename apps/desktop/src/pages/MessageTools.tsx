@@ -21,7 +21,7 @@ export function MessageTools({ text, at, className, onEdit, author }: { text: st
   const [copied, setCopied] = useState(false);
   const time = clockTime(at);
   return (
-    <div className={cn("flex h-6 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
+    <div className={cn("flex h-6 pointer-coarse:h-9 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
       {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
       <MessageBookmark author={author} at={at} text={text} />
       {onEdit && (

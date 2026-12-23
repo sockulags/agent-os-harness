@@ -43,9 +43,11 @@ For desktop recovery run
     node .agent-os/verify/phone.mjs
     node .agent-os/verify/daily-work.mjs
     node .agent-os/verify/interruptions.mjs
+    node .agent-os/verify/phone-work.mjs
 
 `daily-work.mjs` answers questions, reviews twice and merges. `interruptions.mjs` kills the app and
-the agents and checks what each thread says. All but `phone.mjs` also run on Linux with Xvfb, where
+the agents and checks what each thread says. `phone-work.mjs` answers, reviews and starts a thread
+on an emulated iPhone. The App workflow runs them all on Windows for every change. All but `phone.mjs` also run on Linux with Xvfb, where
 a browser stands in for the window. Set `PLAYWRIGHT_ROOT` to a folder with Playwright in it.
 
 Inspect the restarted window and ledger.
