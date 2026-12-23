@@ -55,7 +55,7 @@ it("streams into the running turn without rendering the window again", async () 
 
 it("does not repeat words that have become a message", async () => {
   const listen = vi.fn<Api["onThreadLive"]>(() => () => undefined);
-  const view = { ...SAMPLE_THREAD, turnRunning: true, live: null, items: [{ type: "agent" as const, text: "All of it is done", at: "" }] };
+  const view = { ...SAMPLE_THREAD, turnRunning: true, live: null, items: [{ type: "agent" as const, text: "All of it is done", at: "", media: [], diffs: [] }] };
   await act(async () => { render(<App api={api(view, { onThreadLive: listen })} initial={{ kind: "thread", id: SAMPLE_META.id }} />); });
   const stream = listen.mock.calls.at(-1)![0];
   act(() => stream({ id: SAMPLE_META.id, live: { text: "All of it is done", thought: false } }));

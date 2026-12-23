@@ -51,6 +51,7 @@ jobs:
       - run: cargo build --locked -p harness-desktop --features tauri/custom-protocol
       - run: cargo build --locked -p harness-cli --bins
       - name: Browser for the checks
+        id: ready
         shell: bash
         run: |
           npm install --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund playwright@1.64.1
@@ -70,16 +71,16 @@ jobs:
       - name: A day's work
         run: node .agent-os/verify/daily-work.mjs target/evidence
       - name: Interruptions
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node .agent-os/verify/interruptions.mjs target/evidence
       - name: Starting, restarting and settings
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node .agent-os/verify/native.mjs target/evidence
       - name: A day on the phone
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node .agent-os/verify/phone-work.mjs target/evidence
       - name: Pairing a phone
-        if: (success() || failure()) && runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Windows' }}
         run: node .agent-os/verify/phone.mjs target/evidence
       - name: Keep the pictures
         if: always()

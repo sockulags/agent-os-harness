@@ -9,6 +9,8 @@ What changed for the person using Harness, newest first. The app shows this file
   of a turn, the thread says what happened and has one button to go on. What the agent had written
   stays, and a task that had begun is continued instead of sent again.
 - After an agent's program had stopped, the next message failed too. Harness now starts it again.
+- Two agents that started at the same moment in one project could fail to start. They now wait for
+  each other.
 - A disk that ran full while a thread was saved could make that thread unreadable. It no longer does.
 - On the phone, New thread shows what goes on now, and the thread list's button shows how many
   threads wait for you. Buttons and rows are larger, the top of a thread takes less room, and tapping
