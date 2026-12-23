@@ -1,3 +1,4 @@
+import { message as plainMessage } from "@/lib/utils";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -14,7 +15,7 @@ export function GeminiAccount({ run, disabled, agent }: { run: GeminiLogin; disa
     try {
       setMessage(await run(signIn));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setMessage(plainMessage(error));
     } finally {
       setAction(null);
     }

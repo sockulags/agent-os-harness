@@ -10,7 +10,7 @@ import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
 import type { ThreadView } from "@/contracts/ThreadView";
 import { asksForProof } from "@/lib/skills";
-import { cn } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 
 export type LoadArtifact = (id: string, run: string, path: string) => Promise<ArtifactPreview>;
 export type LoadReview = (id: string, includeDiff?: boolean) => Promise<ThreadReview>;
@@ -64,7 +64,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     const request = { id, key, includesDiff: includeDiff };
     load(id, includeDiff).then(
       (data) => { if (active) setSnapshot({ ...request, data }); },
-      (error: unknown) => { if (active) setSnapshot({ ...request, error: String(error) }); },
+      (error: unknown) => { if (active) setSnapshot({ ...request, error: message(error) }); },
     );
     return () => { active = false; };
   }, [id, key, includeDiff, needsLoad, load]);
@@ -155,7 +155,7 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
     try {
       setPreview(await load(id, run, file.path));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(message(failure));
     } finally {
       setLoading(false);
     }

@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import type { ReactNode } from "react";
 import type { Api } from "../api";
 import type { ThreadView } from "../contracts/ThreadView";
@@ -20,7 +21,7 @@ export function ResultWindows({ api, thread, tableRows, onError, children }: Pro
       try {
         await open({ thread, title, content, tableRows });
       } catch (error) {
-        onError("Could not open a separate window. Showing the result here. " + String(error));
+        onError("Could not open a separate window. Showing the result here. " + message(error));
         throw error;
       }
     } : null}>

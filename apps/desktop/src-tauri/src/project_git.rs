@@ -13,6 +13,17 @@ type Result<T> = std::result::Result<T, String>;
 
 const FIELDS: &str = "number,state,title,body,baseRefName,headRefName,headRefOid,isDraft,mergeStateStatus,reviewDecision,closingIssuesReferences,statusCheckRollup,isCrossRepository";
 
+/// A folder that is gone fails the same way as a program that is not installed.
+fn not_run(command: &Command, error: &std::io::Error) -> String {
+    command
+        .get_current_dir()
+        .and_then(harness_core::folders::trouble)
+        .unwrap_or_else(|| {
+            let program = command.get_program().to_string_lossy();
+            format!("could not run {program}: {error}")
+        })
+}
+
 fn output(mut command: Command) -> Result<String> {
     let out = harness_acp::no_window(&mut command)
         .env("GH_PROMPT_DISABLED", "1")
@@ -20,7 +31,7 @@ fn output(mut command: Command) -> Result<String> {
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| not_run(&command, &error))?;
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }

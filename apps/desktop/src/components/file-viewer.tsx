@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { IconFolderOpen } from "@tabler/icons-react";
 import { useContext, useEffect, useMemo, useState } from "react";
 
@@ -42,7 +43,7 @@ function TablePreview({ text, separator, limit }: { text: string; separator: ","
     try {
       return parseDelimited(text, separator, limit);
     } catch (error) {
-      return String(error);
+      return message(error);
     }
   }, [text, separator, limit]);
   if (typeof table === "string") return <p role="alert">{table}</p>;
@@ -71,7 +72,7 @@ function Contents({ path, name, kind, media, onClose }: Props) {
     };
     void read().then(
       (value) => { if (!signal.aborted) setData(value); },
-      (failure: unknown) => { if (!signal.aborted) setError(String(failure)); },
+      (failure: unknown) => { if (!signal.aborted) setError(message(failure)); },
     );
     return () => controller.abort();
   }, [kind, path, thread, media, url]);

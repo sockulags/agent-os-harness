@@ -61,13 +61,12 @@ it("opens a heavy thread, and names a deleted one only as deleted", async () => 
   expect(within(list).getAllByRole("button")).toHaveLength(3);
 });
 
-it("shows the page before the counts arrive, and keeps it when they cannot be read", async () => {
+it("draws the page once the counts have arrived or failed, so they never push it down", async () => {
   let fail: (reason: Error) => void = () => undefined;
   show(() => new Promise((_, reject) => { fail = reject; }));
-  expect(screen.getByRole("region", { name: "Claude" })).toBeTruthy();
-  expect(screen.queryByRole("region", { name: "Token use" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Claude" })).toBeNull();
   fail(new Error("disk error"));
-  expect((await screen.findByRole("alert")).textContent).toBe("Could not read token use. disk error");
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not read token use. Disk error.");
   expect(screen.getByRole("region", { name: "Claude" })).toBeTruthy();
 });
 

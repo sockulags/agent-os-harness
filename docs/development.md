@@ -19,7 +19,22 @@ and Chromium available. From the repository root run
 
     node .agent-os/verify/check.mjs
 
-This checks a browser preview. For desktop recovery run
+This checks a browser preview. To see that nothing on a page moves by itself run
+
+    node .agent-os/verify/layout.mjs
+
+It opens each page with every answer held back, lets them arrive one at a time and names what
+moved and which answer moved it. A name after the command checks only the pages that contain it.
+Set `PLAYWRIGHT_ROOT` to a folder with Playwright when the repository has none. CI runs it too.
+A new page belongs in its list. Give late content its room from the start, or let it lie over the
+page.
+
+Show every failure with `message()` from `apps/desktop/src/lib/utils.ts`, and an error text that
+came as data with `plain()`. They turn system codes and the words of git, gh, npm and the agents
+into what happened and what to do now. The rules are in `apps/desktop/src/lib/plain.ts`. The raw
+text from a command in the app window goes to `logs/harness.log`.
+
+For desktop recovery run
 
     pnpm --dir apps/desktop build
     cargo build --locked -p harness-desktop --features tauri/custom-protocol

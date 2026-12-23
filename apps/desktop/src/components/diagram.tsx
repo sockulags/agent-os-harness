@@ -1,3 +1,5 @@
+import { drawnHeight, rememberHeight, sourceId } from "@/lib/drawnHeights";
+import { cn, message } from "@/lib/utils";
 import { VisualCopy, VisualPin } from "./visual-pin";
 import { IconCopy, IconDownload } from "@tabler/icons-react";
 import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline";
@@ -64,7 +66,7 @@ function draw(source: string, active: () => boolean, done: (svg: string) => void
     const { svg } = await mermaid.render("diagram" + ++serial, source);
     if (active()) done(svg);
   }).catch((error: unknown) => {
-    if (active()) failed(error instanceof Error ? error.message : String(error));
+    if (active()) failed(message(error));
   });
 }
 
@@ -183,6 +185,9 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
   const [wrapper, width] = useColumnWidth();
   const [result, setResult] = useState<{ source: string; language: string; drawing?: Drawing; error?: string }>();
   const [open, setOpen] = useState(false);
+  const id = sourceId(language + source);
+  const [before] = useState(() => drawnHeight(id));
+  const [shown, setShown] = useState(false);
   const layoutWidth = language === "diagram" ? width : 0;
   useEffect(() => {
     let generation = 0;
@@ -195,14 +200,14 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
           const drawing = svgImage(source);
           setResult({ source, language, drawing: { ...drawing, ...sized(drawing.svg) } });
         } catch (error) {
-          fail(error instanceof Error ? error.message : "Invalid SVG markup.");
+          fail(message(error));
         }
         return;
       }
       if (language === "diagram") {
         laidOut(source, layoutWidth).then(
           (drawing) => { if (active()) setResult({ source, language, drawing }); },
-          (error: unknown) => { if (active()) fail(error instanceof Error ? error.message : String(error)); },
+          (error: unknown) => { if (active()) fail(message(error)); },
         );
         return;
       }
@@ -216,7 +221,7 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
   }, [source, language, layoutWidth]);
   let body;
   if (result?.source !== source || result.language !== language) {
-    body = <div role="status" className="grid min-h-32 place-items-center text-sm text-muted-foreground">Drawing diagram…</div>;
+    body = <div role="status" className={cn("grid place-items-center", !before && "min-h-32")} style={{ minHeight: before }}><span className="text-sm text-muted-foreground">Drawing diagram…</span></div>;
   } else if (!result.drawing) {
     body = (
       <div>
@@ -240,6 +245,7 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
               className={(language === "diagram" ? "flex justify-start" : "grid place-items-center py-1") + " w-full min-w-0 cursor-zoom-in focus-visible:outline-2 focus-visible:outline-ring"}>
               <span className="sr-only">{drawing.title}</span>
               <img ref={inlineImage} src={src} alt={drawing.description || drawing.title}
+                onLoad={() => { setShown(true); rememberHeight(id, wrapper.current?.offsetHeight ?? 0); }}
                 style={drawing.width ? { width: drawing.width } : undefined}
                 className={(language === "diagram" ? "" : "max-h-[32rem] ") + "h-auto min-w-0 max-w-full"} />
             </button>
@@ -257,5 +263,5 @@ export function Diagram({ source, language = "mermaid", standalone }: DiagramPro
       </>
     );
   }
-  return <div ref={wrapper} className="min-w-0">{body}</div>;
+  return <div ref={wrapper} className="min-w-0" style={shown || result?.error ? undefined : { minHeight: before }}>{body}</div>;
 }

@@ -11,7 +11,7 @@ import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { cn, providerName } from "@/lib/utils";
+import { cn, providerName, message } from "@/lib/utils";
 
 export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
 
@@ -159,7 +159,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
     let current = true;
     memory(id, null).then(
       result => { if (current) setData(result); },
-      reason => { if (current) setError(String(reason)); },
+      reason => { if (current) setError(message(reason)); },
     );
     return () => { current = false; };
   }, [id, memory]);
@@ -174,7 +174,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
       setEditing(null);
       setRemoving(null);
     } catch (reason) {
-      setError(String(reason));
+      setError(message(reason));
     } finally {
       setSaving(false);
     }
@@ -273,7 +273,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
       setData(next);
       setWaiting(next.pendingServers.length > 0);
     } catch (reason) {
-      setError(String(reason));
+      setError(message(reason));
     }
   }
 
@@ -285,7 +285,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
       routing?.changed();
       await load();
     } catch (reason) {
-      setError(String(reason));
+      setError(message(reason));
     } finally {
       setSaving(false);
     }
@@ -298,7 +298,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
       await api.approveProjectServers(meta.id, data.pendingServers);
       await load();
     } catch (reason) {
-      setError(String(reason));
+      setError(message(reason));
     } finally {
       setSaving(false);
     }
@@ -332,7 +332,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
             </p>
             {meta.project && (
               <Button variant="ghost" size="icon-sm" aria-label="Open project folder" title="Open project folder"
-                onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(String(reason)))}>
+                onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(message(reason)))}>
                 <IconFolderOpen />
               </Button>
             )}

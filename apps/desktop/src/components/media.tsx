@@ -10,7 +10,7 @@ import {
   IconPlayerPlayFilled,
   IconX,
 } from "@tabler/icons-react";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Annotate } from "./annotate";
 import { ZoomPan } from "./zoom-pan";
 
@@ -75,11 +75,19 @@ function Still({ file, className }: { file: MediaFile; className?: string }) {
   return <img src={src(file.path)} alt={fileName(file.path)} loading="lazy" className={className} />;
 }
 
+/** The room a picture will take, known before it has loaded so the text around it stays still. */
+function room({ shape }: MediaFile, wide: number, high: number): CSSProperties | undefined {
+  if (!shape) return undefined;
+  const [width, height] = shape;
+  return { width: `min(${width}px, ${wide}rem, ${(high * width / height).toFixed(2)}rem)`, aspectRatio: `${width} / ${height}` };
+}
+
 /** One image on its own: larger, never above its own size. */
 function Single({ file, compact, onOpen }: { file: MediaFile; compact?: boolean; onOpen(): void }) {
+  const known = compact ? room(file, 100, 10) : room(file, 28, 20);
   return (
-    <button type="button" title={file.path} onClick={onOpen} className={cn(frame, "relative block w-fit max-w-full cursor-zoom-in transition hover:ring-primary/50")}>
-      <Still file={file} className={cn("block h-auto w-auto max-w-full", compact ? "max-h-40" : "max-h-80 max-w-md")} />
+    <button type="button" title={file.path} onClick={onOpen} style={known} className={cn(frame, "relative block w-fit max-w-full cursor-zoom-in transition hover:ring-primary/50")}>
+      <Still file={file} className={cn("block", known ? "size-full" : ["h-auto w-auto max-w-full", compact ? "max-h-40" : "max-h-80 max-w-md"])} />
       {file.kind === "video" && <PlayMark />}
     </button>
   );

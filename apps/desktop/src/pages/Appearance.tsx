@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
 
 import { ErrorText, Panel } from "@/components/page";
@@ -33,7 +34,7 @@ function Notify({ setting, onChange }: { setting: SettingValue; onChange(key: st
         <Segmented label="Notifications" value={setting.value} disabled={saving} options={[["true", "On"], ["false", "Off"]]} onChange={(value) => {
           setSaving(true);
           setProblem("");
-          onChange(setting.key, value).catch((failure: unknown) => setProblem(failure instanceof Error ? failure.message : String(failure)))
+          onChange(setting.key, value).catch((failure: unknown) => setProblem(message(failure)))
             .finally(() => setSaving(false));
         }} />
       </Line>

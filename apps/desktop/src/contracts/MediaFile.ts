@@ -8,4 +8,8 @@ export type MediaFile = {
 /**
  * Absolute.
  */
-path: string, kind: MediaKind, bytes: number, };
+path: string, kind: MediaKind, bytes: number, 
+/**
+ * An image's width and height in pixels, when its first bytes say.
+ */
+shape?: [number, number], };

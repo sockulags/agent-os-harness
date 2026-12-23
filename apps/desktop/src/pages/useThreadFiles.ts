@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ViewerAnnotation } from "../contracts/ViewerAnnotation";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -72,8 +73,7 @@ export function useThreadFiles(id: string, src: (path: string) => string, attach
       merge(id, [saved], saved.kind === "image" ? file : undefined);
       if (note) appendDraft(id, note);
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : String(reason);
-      write(errorKey, [read(errorKey), file.name + ": " + message].filter(Boolean).join("\n"));
+      write(errorKey, [read(errorKey), file.name + ": " + message(reason)].filter(Boolean).join("\n"));
       throw reason;
     } finally {
       const remaining = (saves.get(id) ?? 1) - 1;

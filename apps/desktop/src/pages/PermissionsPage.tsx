@@ -2,7 +2,7 @@ import { useState } from "react";
 import { IconBrandGithub, IconCloudUpload, IconDatabase, IconGitBranch, IconLock, IconRestore } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { ErrorText, Page, Panel } from "@/components/page";
-import { cn } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import type { CommandAccess } from "../contracts/CommandAccess";
 import type { CommandCategory } from "../contracts/CommandCategory";
 import type { CommandPermission } from "../contracts/CommandPermission";
@@ -57,7 +57,7 @@ export function PermissionsPage({ rows, error, onChange }: Props) {
       await onChange(`gate.permissions.${category}`, value ?? "null", `${label} · ${value ?? "restore default"}`);
       setNotice(`${label} saved. Applies from the next turn.`);
     } catch (reason) {
-      setFailure({ category, message: reason instanceof Error ? reason.message : String(reason) });
+      setFailure({ category, message: message(reason) });
     } finally {
       setSaving(null);
     }

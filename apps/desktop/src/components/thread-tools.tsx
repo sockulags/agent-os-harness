@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { IconX } from "@tabler/icons-react";
 import type { PathConflict } from "../contracts/PathConflict";
 import { useEffect, useState } from "react";
@@ -32,7 +33,7 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
     setBusy(true);
     scan().then(
       result => { if (current) { setFiles(result); setError(""); setBusy(false); } },
-      reason => { if (current) { setError(String(reason)); setBusy(false); } },
+      reason => { if (current) { setError(message(reason)); setBusy(false); } },
     );
     return () => { current = false; };
   }, [active, scan, version]);

@@ -3,26 +3,38 @@ import { useEffect, useState } from "react";
 import { ErrorText, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { message } from "@/lib/utils";
+
+interface Loaded { text: string | null; error: string | null }
 
 interface Props {
-  load(): Promise<string>;
+  loaded: Loaded | null;
   save(text: string): Promise<void>;
 }
 
-/** The user's own words on how work is split; the main agent gets them on its next turn. */
-export function PreferencesPage({ load, save }: Props) {
-  const [text, setText] = useState<string | null>(null);
-  const [saved, setSaved] = useState("");
-  const [error, setError] = useState<string | null>(null);
+/** The field is as tall as its words, so the page waits for them instead of growing. */
+export function usePreferences(load: () => Promise<string>, wanted: boolean): Loaded | null {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
+    if (!wanted) return;
+    let live = true;
     load().then(
-      (current) => {
-        setText(current);
-        setSaved(current);
-      },
-      (failure: unknown) => setError(String(failure)),
+      (text) => { if (live) setLoaded({ text, error: null }); },
+      (failure: unknown) => { if (live) setLoaded({ text: null, error: message(failure) }); },
     );
-  }, [load]);
+    return () => {
+      live = false;
+      setLoaded(null);
+    };
+  }, [load, wanted]);
+  return loaded;
+}
+
+/** The user's own words on how work is split; the main agent gets them on its next turn. */
+export function PreferencesPage({ loaded, save }: Props) {
+  const [text, setText] = useState(loaded?.text ?? null);
+  const [saved, setSaved] = useState(loaded?.text ?? "");
+  const [error, setError] = useState(loaded?.error ?? null);
   return (
     <section aria-label="Instructions">
       <Panel className="gap-3">
@@ -47,7 +59,7 @@ export function PreferencesPage({ load, save }: Props) {
             setError(null);
             save(text).then(
               () => setSaved(text),
-              (failure: unknown) => setError(String(failure)),
+              (failure: unknown) => setError(message(failure)),
             );
           }}
         >

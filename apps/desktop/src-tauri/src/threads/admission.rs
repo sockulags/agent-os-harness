@@ -170,11 +170,9 @@ impl Threads {
             .meta(id)
             .map_err(|e| e.to_string())?
             .project;
-        match project {
-            Some(path) if !std::path::Path::new(&path).is_dir() => Err(format!(
-                "This thread's folder is not on this computer: {path}. You can read the thread. To continue it, put the project back there."
-            )),
-            project => Ok(project),
+        match project.as_deref().map(std::path::Path::new) {
+            Some(path) => harness_core::folders::trouble(path).map_or(Ok(project), Err),
+            None => Ok(None),
         }
     }
 

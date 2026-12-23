@@ -1,10 +1,11 @@
+import { plain } from "@/lib/plain";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { IconRefresh } from "@tabler/icons-react";
 
 import type { ProviderUsage } from "../contracts/ProviderUsage";
 import type { UsageWindow } from "../contracts/UsageWindow";
 import { Button } from "@/components/ui/button";
-import { cn, providerName } from "@/lib/utils";
+import { cn, providerName, message } from "@/lib/utils";
 
 /** How old a reading may be before the page asks the provider again. */
 const STALE_SECONDS = 5 * 60;
@@ -19,6 +20,8 @@ export interface UsageSource {
 export interface UsageState {
   usage: Map<string, ProviderUsage>;
   reading: Set<string>;
+  /** What was read before has arrived, or could not be read. */
+  loaded: boolean;
   refresh(provider: string): void;
 }
 
@@ -28,6 +31,7 @@ export function useProviderUsage(api: UsageSource | undefined, providers: string
   const read = api?.refreshProviderUsage;
   const [usage, setUsage] = useState(() => new Map<string, ProviderUsage>());
   const [reading, setReading] = useState(() => new Set<string>());
+  const [loaded, setLoaded] = useState(!load);
   const latest = useRef(usage);
   latest.current = usage;
   const busy = useRef(new Set<string>());
@@ -39,7 +43,7 @@ export function useProviderUsage(api: UsageSource | undefined, providers: string
       (fresh) => setUsage((old) => new Map(old).set(provider, fresh)),
       (failure: unknown) => setUsage((old) => {
         const before = old.get(provider);
-        return new Map(old).set(provider, { provider, supported: before?.supported ?? true, account: before?.account ?? null, problem: failure instanceof Error ? failure.message : String(failure), readAt: Math.floor(Date.now() / 1000) });
+        return new Map(old).set(provider, { provider, supported: before?.supported ?? true, account: before?.account ?? null, problem: message(failure), readAt: Math.floor(Date.now() / 1000) });
       }),
     ).finally(() => {
       busy.current.delete(provider);
@@ -65,15 +69,19 @@ export function useProviderUsage(api: UsageSource | undefined, providers: string
         latest.current = next;
         return next;
       });
+      setLoaded(true);
       stale();
-    }, stale);
+    }, () => {
+      setLoaded(true);
+      stale();
+    });
     const timer = window.setInterval(stale, freshFor * 1000);
     return () => {
       live = false;
       window.clearInterval(timer);
     };
   }, [load, key, refresh, freshFor]);
-  return { usage, reading, refresh };
+  return { usage, reading, loaded, refresh };
 }
 
 export function span(minutes: number): string {
@@ -127,6 +135,17 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
   );
 }
 
+/** The height of two limits and the line under them, with the reset times beside or below the bars. */
+const ROOM = "min-h-26 @min-[32rem]:min-h-16";
+
+function WaitingLimits({ name }: { name: string }) {
+  return (
+    <div className={cn("flex flex-col gap-2 pt-1", ROOM)} role="group" aria-label={`Usage for ${name}`}>
+      {[0, 1].map((row) => <div key={row} className="h-1.5 rounded-full bg-foreground/5 not-last:mb-2.5" aria-hidden />)}
+    </div>
+  );
+}
+
 function extras(usage: ProviderUsage): string[] {
   const account = usage.account;
   if (!account) return [];
@@ -156,11 +175,14 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
   const shown = all ? windows : main.length ? main : scoped.slice(0, 2);
   const hidden = windows.length - shown.length;
   const name = providerName(provider);
+  // The first reading takes seconds. Two limits and a line keep its place, so the page below stays still.
+  const [first] = useState(!usage);
+  if (!usage && reading) return <WaitingLimits name={name} />;
   if (usage && !usage.supported) {
-    return <p className="text-xs text-muted-foreground">{`${name} does not report account usage to Harness.`}</p>;
+    return <p className={cn("text-xs text-muted-foreground", first && ROOM)}>{`${name} does not report account usage to Harness.`}</p>;
   }
   return (
-    <div className="flex flex-col gap-2" role="group" aria-label={`Usage for ${name}`}>
+    <div className={cn("flex flex-col gap-2", first && ROOM)} role="group" aria-label={`Usage for ${name}`}>
       {shown.length > 0 && (
         <ul className="flex flex-col gap-2">
           {shown.map((w, index) => <Meter key={`${w.scope}-${w.minutes}-${index}`} window={w} now={now} />)}
@@ -173,7 +195,7 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
             {`${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
           </button>
         )}
-        {usage?.problem && <span>{usage.account ? `Last reading failed. ${usage.problem}` : usage.problem}</span>}
+        {usage?.problem && <span>{usage.account ? `Last reading failed. ${plain(usage.problem)}` : plain(usage.problem)}</span>}
         {!usage && !reading && <span>No usage read yet.</span>}
       </div>
     </div>
@@ -187,8 +209,8 @@ export function UsageAge({ provider, state }: { provider: string; state: UsageSt
   if (usage && !usage.supported) return null;
   const age = usage?.account && `Limits updated ${ago(usage.account.checkedAt, Math.floor(Date.now() / 1000))}`;
   return (
-    <span className="ml-auto flex items-center gap-1 tabular-nums" aria-live="polite">
-      {reading ? "Reading usage…" : age}
+    <span className="ml-auto flex w-48 items-center justify-end gap-1 tabular-nums" aria-live="polite">
+      <span key={String(reading)}>{reading ? "Reading usage…" : age}</span>
       <Button variant="ghost" size="icon-xs" aria-label={`Read usage for ${providerName(provider)}`} disabled={reading} onClick={() => state.refresh(provider)}>
         <IconRefresh className={cn(reading && "animate-spin")} />
       </Button>

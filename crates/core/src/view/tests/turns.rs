@@ -91,6 +91,7 @@ fn spec_68_media_joins_its_message_and_a_turns_diffs_join_its_last_message() {
         path: "C:/shots/a.png".into(),
         kind: MediaKind::Image,
         bytes: 3,
+        shape: None,
     };
     let change = |added, patch: &str| FileDiff {
         path: "src/a.ts".into(),

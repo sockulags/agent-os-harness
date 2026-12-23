@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { read, write as save } from "./localDraft";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,6 @@ import type { ProjectPull } from "@/contracts/ProjectPull";
 import type { GitViewProps as Props } from "./GitView";
 import { WatchPull } from "./WatchPull";
 
-const note = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type PullProps = Props & {
   data: ProjectGit;
@@ -63,7 +63,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
     try {
       await fn();
     } catch (e) {
-      setError(note(e));
+      setError(message(e));
     } finally {
       setPending("");
     }

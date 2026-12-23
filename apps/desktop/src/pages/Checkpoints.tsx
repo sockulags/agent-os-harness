@@ -1,3 +1,4 @@
+import { message as plainMessage } from "@/lib/utils";
 import { useState } from "react";
 import type { Api } from "@/api";
 import type { CheckpointAction } from "@/contracts/CheckpointAction";
@@ -29,7 +30,7 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
       if (action.kind === "restore") setMessage("Restored. Save a new checkpoint before restoring again.");
       if (result.folder) setMessage("Separate checkout: " + result.folder);
     } catch (reason) {
-      setMessage(String(reason));
+      setMessage(plainMessage(reason));
     } finally {
       setBusy(false);
     }

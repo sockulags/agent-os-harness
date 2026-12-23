@@ -1,3 +1,4 @@
+import { ComposerLine } from "./ComposerLine";
 import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillField, SkillList, SkillProblem, useSkillPicker } from "@/components/skill-picker";
@@ -30,7 +31,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { RAISED } from "@/lib/glass";
-import { cn, providerName } from "@/lib/utils";
+import { cn, message as plainMessage, providerName } from "@/lib/utils";
 
 interface Props {
   /** Where to read how much is left of each provider's limits. */
@@ -45,6 +46,8 @@ interface Props {
   prepareCheckout?(project: string | null): Promise<void>;
   /** Why the providers could not be read; an empty list alone means there are none. */
   choicesError?: string | null;
+  /** False until the providers have answered; they are not missing before that. */
+  choicesLoaded?: boolean;
   defaultTrust: Trust;
   onStart(provider: string, project: string | null, message: string, choice: ThreadChoice, attachments: MediaFile[], at?: number): void;
   saveAttachment(file: File): Promise<MediaFile>;
@@ -62,7 +65,7 @@ const chip = "font-normal data-popup-open:bg-muted";
 const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -72,7 +75,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
     let active = true;
     projectChoices(path).then(
       (providers) => { if (active) setScope({ path, source: choices, providers }); },
-      (failure: unknown) => { if (active) setScope({ path, source: choices, providers: [], error: String(failure) }); },
+      (failure: unknown) => { if (active) setScope({ path, source: choices, providers: [], error: plainMessage(failure) }); },
     );
     return () => { active = false; };
   }, [path, projectChoices, choices]);
@@ -130,7 +133,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         (failure: unknown) => {
           URL.revokeObjectURL(preview);
           previews.current.delete(preview);
-          setAttachError(failure instanceof Error ? failure.message : String(failure));
+          setAttachError(plainMessage(failure));
         },
       ).finally(() => setSaving((count) => count - 1));
     }
@@ -155,7 +158,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-5 px-5 pt-6 pb-[10vh] sm:px-8">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[18vh] pb-10 sm:px-8 sm:pt-[25vh]">
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
@@ -179,21 +182,6 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
           start();
         }}
       >
-        {current?.error && <ErrorText>{current.error}</ErrorText>}
-        {!current?.error && offered.length === 0 && choicesError && <ErrorText>Could not load the providers: {choicesError}</ErrorText>}
-        {!current?.error && offered.length === 0 && !choicesError && (
-          <p className="text-sm text-muted-foreground">
-            No providers yet.{" "}
-            <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
-              Check your providers
-            </Button>{" "}
-            first.
-          </p>
-        )}
-        {attachError && <ErrorText>{attachError}</ErrorText>}
-        {saving > 0 && <span role="status">Attaching files…</span>}
-        {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider} later={{ ready, send: start }}
-          others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
         <DropZone onFiles={attach} className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/40", RAISED)}>
           <SkillList picker={picker} />
           <SkillProblem picker={picker} />
@@ -220,7 +208,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
               }
             }}
           />
-          <div className="flex flex-wrap items-center gap-2 px-3 pb-3">
+          {/* The buttons show together, once the providers are known, so none of them jumps aside. */}
+          <div className={cn("flex flex-wrap items-center gap-2 px-3 pb-3", !choicesLoaded && "invisible")}>
             <AttachButton onFiles={attach} />
             <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
               setProvider(picked);
@@ -254,6 +243,23 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             </Button>
           </div>
         </DropZone>
+        <ComposerLine>
+          {choice?.available && <QuotaNotice source={usage} provider={choice.provider} onSwitch={setProvider} later={{ ready, send: start }}
+            others={offered.filter(known => known.available && known.provider !== choice.provider).map(known => known.provider)} />}
+        </ComposerLine>
+        {current?.error && <ErrorText>{current.error}</ErrorText>}
+        {!current?.error && offered.length === 0 && choicesError && <ErrorText>Could not load the providers: {choicesError}</ErrorText>}
+        {!current?.error && choicesLoaded && offered.length === 0 && !choicesError && (
+          <p className="text-sm text-muted-foreground">
+            No providers yet.{" "}
+            <Button variant="link" className="h-auto p-0" onClick={onOpenProviders}>
+              Check your providers
+            </Button>{" "}
+            first.
+          </p>
+        )}
+        {attachError && <ErrorText>{attachError}</ErrorText>}
+        {saving > 0 && <span role="status">Attaching files…</span>}
         {(!path || current) && !current?.error && (
           <div className="px-3 text-sm text-muted-foreground empty:hidden" role="status">
             {provider && !choice && offered.length > 0 && <>

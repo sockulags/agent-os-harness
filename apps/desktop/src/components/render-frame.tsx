@@ -2,6 +2,7 @@ import outfit from "@fontsource-variable/outfit/files/outfit-latin-wght-normal.w
 import { useViewer } from "./viewer-context";
 import { VisualCopy, VisualPin } from "./visual-pin";
 import { copyPageImage, PageControls } from "./page-view";
+import { drawnHeight, rememberHeight } from "@/lib/drawnHeights";
 import { observeTheme, visualTheme } from "./visual-theme";
 import { IconMaximize } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
@@ -31,12 +32,13 @@ type Props = { id: string; title: string } & (
 
 export function RenderFrame(props: Props) {
   const { id, title } = props;
+  const alone = Boolean(props.full);
   const openViewer = useViewer();
   const { maxHeight, src } = useContext(RenderContext);
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
-  const [height, setHeight] = useState(props.full ? maxHeight : props.height);
+  const [height, setHeight] = useState(props.full ? maxHeight : drawnHeight(id) ?? props.height);
   const close = () => {
     if (props.full) return props.onClose();
     setExpanded(false);
@@ -71,7 +73,11 @@ export function RenderFrame(props: Props) {
         }
       }
       if (data?.type === "escape") escape();
-      if (data?.type === "height" && Number.isFinite(data.height)) setHeight(Math.ceil(data.height));
+      if (data?.type === "height" && Number.isFinite(data.height)) {
+        const measured = Math.ceil(data.height);
+        setHeight(measured);
+        if (!alone) rememberHeight(id, measured);
+      }
     };
     const disconnect = observeTheme(theme);
     window.addEventListener("message", receive);
@@ -80,7 +86,7 @@ export function RenderFrame(props: Props) {
       window.removeEventListener("message", receive);
       window.removeEventListener("pointermove", clearHover);
     };
-  }, [id]);
+  }, [id, alone]);
   useEffect(() => { sendMode(); }, [inline]);
 
   const full = Math.max(80, height);

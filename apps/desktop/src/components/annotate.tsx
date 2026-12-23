@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { IconArrowUpRight, IconArrowBackUp, IconPencil, IconSend, IconSquare, IconTypography, IconX } from "@tabler/icons-react";
 import { createContext, useContext, useEffect, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -115,7 +116,7 @@ function Editor({ src, name, onClose, save, cancel }: Picture & { save: Save; ca
       await save(await flatten(image.current, overlay.current, name), note.trim());
       onClose();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(message(failure));
       setBusy(false);
     }
   };

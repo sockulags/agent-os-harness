@@ -116,6 +116,7 @@ async fn busy_checkout_defers_followups_in_place_and_claims_the_batch_once() {
         path: "absent.png".into(),
         kind: MediaKind::Image,
         bytes: 5,
+        shape: None,
     };
     assert!(
         threads

@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { IconCamera, IconFocus2, IconPointer } from "@tabler/icons-react";
 import { patch, control, dimensions, type Target, type Region, type Submit, type Selection, type Size } from "./model";
@@ -64,7 +65,7 @@ export function WindowStage({hidden, target, thread, title, send, source, close}
       setSize({width:current.width,height:current.height});
       setVersion(crypto.randomUUID());
       setError("");
-    } catch (reason) { setError(String(reason)); }
+    } catch (reason) { setError(message(reason)); }
   }
   function live() {
     if (!video.videoWidth || !video.videoHeight) return setError("Window unavailable.");

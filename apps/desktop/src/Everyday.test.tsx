@@ -203,6 +203,6 @@ describe("general settings", () => {
     const notify = await screen.findByRole("radiogroup", { name: "Notifications" });
     await act(async () => { fireEvent.click(within(notify).getByRole("radio", { name: "Off" })); });
     expect(changeSetting).toHaveBeenCalledWith("threads.notify", "false", "Changed in settings");
-    expect(await screen.findByText("The file is read-only")).toBeTruthy();
+    expect(await screen.findByText("The file is read-only.")).toBeTruthy();
   });
 });

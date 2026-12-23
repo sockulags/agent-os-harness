@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { Compare } from "./preview/Compare";
 import { useSnapshots } from "./preview/shelf";
 import { WindowStage } from "./preview/WindowStage";
@@ -42,7 +43,7 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
       setSource(feed);
       setTarget({kind:"window",id:crypto.randomUUID()});
       setChoosing(false);
-    } catch (reason) { if (!controller.signal.aborted) setError(String(reason)); }
+    } catch (reason) { if (!controller.signal.aborted) setError(message(reason)); }
     finally { if (!controller.signal.aborted) setPicking(false); }
   }
   const [full, setFull] = useState(false);
@@ -60,7 +61,7 @@ export function ThreadPreview({ thread, title = thread, items, send, close }: Pr
         setTarget({kind:"prototype",id:page,title});
         setChoosing(false);
       }
-    } catch (reason) { if (current === load.current) setError(String(reason)); }
+    } catch (reason) { if (current === load.current) setError(message(reason)); }
   }
   useEffect(() => { if (!shots.length) setComparing(false); }, [shots.length]);
   const compare = comparing && shots.length > 0;

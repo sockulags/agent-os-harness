@@ -5,6 +5,13 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Pages stay still while they load. Notices, limits, images and figures have their place from the
+  start or lie over the page, so what you are about to click does not move.
+- Errors say what happened and what to do now, also when they come from Windows, Git, GitHub CLI,
+  npm or an agent. The original text is in the log.
+- A thread whose folder Harness may not open no longer says that the folder is not on this
+  computer. The line goes away by itself when the folder works again.
+
 ## 0.14.0 · 2026-12-23
 
 - See what changed in each version under **Settings → General → What's new**.

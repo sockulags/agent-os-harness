@@ -47,6 +47,9 @@ export function useTokenUse(source: TokenSource | undefined): TokenUse {
   return use;
 }
 
+/** The first answer has come, good or bad, or nobody is asked. */
+export const settled = (use: TokenUse, source: TokenSource | undefined) => !source?.tokenUse || use.summary !== null || use.error !== null;
+
 const EMPTY: TokenCount = { input: 0, output: 0, turns: 0, unreported: 0, unclear: 0 };
 
 function sum(counts: TokenCount[]): TokenCount {

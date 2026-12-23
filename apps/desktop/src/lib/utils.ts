@@ -1,3 +1,5 @@
+import { plain } from "./plain";
+
 export { cn } from "cn"
 
 /** Names that do not read well spelled out from the key. */
@@ -22,4 +24,6 @@ export function providerName(id: string) {
   return id.charAt(0).toUpperCase() + id.slice(1);
 }
 
-export const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+/** A failure in words for the user. Every page shows its errors through this. */
+// eslint-disable-next-line no-restricted-syntax
+export const message = (error: unknown) => plain(error instanceof Error ? error.message : String(error));

@@ -1,3 +1,4 @@
+import { plain } from "@/lib/plain";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
@@ -90,7 +91,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                           </button>
                         </>}
                       </p>
-                      {last?.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{moment(last.at)}: {last.problem}</p>}
+                      {last?.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{moment(last.at)}: {plain(last.problem)}</p>}
                     </div>
                     {confirming === row.id ? (
                       <>
@@ -124,7 +125,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         {name} · {row.lastWake ? `Woke the thread ${moment(row.lastWake)}` : "Nothing new yet"}
                       </p>
                       {row.whenChecksPass && <p className="text-xs text-muted-foreground wrap-anywhere">When all checks pass: {row.whenChecksPass}</p>}
-                      {row.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{row.problem}</p>}
+                      {row.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.problem)}</p>}
                     </div>
                     <Button variant="outline" size="xs" aria-label={`Open the thread for ${name}`} onClick={() => onOpenThread(row.thread)}>Open thread</Button>
                     <Button variant="ghost" size="xs" disabled={busy} aria-label={`Stop watching ${name}`} onClick={() => void run(api.unwatchPull?.(row.repository, row.number))}>Stop watching</Button>

@@ -1,3 +1,4 @@
+import { message } from "@/lib/utils";
 import { useState } from "react";
 
 export function usePause(id: string, onPause?: (id: string) => Promise<void>) {
@@ -10,7 +11,7 @@ export function usePause(id: string, onPause?: (id: string) => Promise<void>) {
     try {
       await onPause(id);
     } catch (reason) {
-      setPauseError(reason instanceof Error ? reason.message : String(reason));
+      setPauseError(message(reason));
     } finally {
       setPausing(false);
     }

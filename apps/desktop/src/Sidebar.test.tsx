@@ -203,7 +203,7 @@ describe("sidebar (spec 61)", () => {
     const input = await panel.findByRole("textbox", { name: "Your answer" });
     fireEvent.change(input, { target: { value: "  ledger.rs  " } });
     fireEvent.click(panel.getByRole("button", { name: "Answer" }));
-    expect((await panel.findByRole("alert")).textContent).toBe("Thread paused");
+    expect((await panel.findByRole("alert")).textContent).toBe("Thread paused.");
     expect(input).toHaveProperty("value", "  ledger.rs  ");
     expect(answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "c1", "ledger.rs");
     fireEvent.click(panel.getByRole("button", { name: "Review in thread" }));

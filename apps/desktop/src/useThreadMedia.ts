@@ -1,8 +1,8 @@
+import { message } from "@/lib/utils";
 import { useMemo } from "react";
 import type { Api } from "./api";
 
 export function useThreadMedia(api: Api, setError: (message: string) => void) {
-  const message = (error: unknown) => error instanceof Error ? error.message : String(error);
   return useMemo(
     () => ({
       src: (path: string) => api.mediaSrc(path),

@@ -1,3 +1,4 @@
+import { plain } from "@/lib/plain";
 import { IconAlertTriangle } from "@tabler/icons-react";
 
 import { CHECKS, problemsIn } from "./checkWords";
@@ -87,7 +88,7 @@ export function VersionRow({ version: v, busy, onChange }: { version: ProviderVe
       {v.previous && <Button size="xs" variant="outline" disabled={busy} onClick={() => onChange(v.provider, "rollback")}>Roll back to {v.previous}</Button>}
       {v.state === "verified" && !v.pinned && <Button size="xs" disabled={busy} onClick={() => onChange(v.provider, "activate")}>Use {v.target}</Button>}
       <Button size="xs" variant="outline" disabled={busy || v.pinned} aria-label={`Sync ${providerName(v.provider)}`} onClick={() => onChange(v.provider, "sync")}>Sync</Button>
-      {v.problem && <ErrorText className="basis-full">{v.problem.charAt(0).toUpperCase() + v.problem.slice(1)}</ErrorText>}
+      {v.problem && <ErrorText className="basis-full">{plain(v.problem)}</ErrorText>}
       <p className="basis-full text-xs text-muted-foreground">
         The adapter is the program that connects Harness to {providerName(v.provider)}. Sync {v.target === "Installed" ? "tests the one you installed" : "gets and tests the recommended version"}, which uses a little quota.{(v.canPin || v.pinned) && " Pin keeps the current version."}
       </p>

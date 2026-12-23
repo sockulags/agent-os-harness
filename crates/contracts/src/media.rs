@@ -20,6 +20,10 @@ pub struct MediaFile {
     pub kind: MediaKind,
     #[ts(type = "number")]
     pub bytes: u64,
+    /// An image's width and height in pixels, when its first bytes say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shape: Option<[u32; 2]>,
 }
 
 /// Spec 68: media shown together under a message: a folder's images, or the files one message

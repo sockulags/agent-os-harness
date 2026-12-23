@@ -45,6 +45,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
+  const [shellKnown, setShellKnown] = useState(false);
   const providers = useProviders(api);
   const { choices } = providers;
   const [archived, setArchived] = useState<Archived | null>(null);
@@ -76,7 +77,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
 
   useEffect(() => {
     api.appVersion().then(setVersion, () => setVersion(null));
-    api.windowShell().then(setShell, () => undefined);
+    api.windowShell().then(setShell, () => undefined).finally(() => setShellKnown(true));
     api.defaultTrust().then(setDefaultTrust, () => setDefaultTrust("standard"));
     api.updateReady().then((ready) => { if (ready) setUpdate(ready); }, () => {});
     refreshList();
@@ -262,7 +263,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
   ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
-  const thread = useMemo(() => page.kind === "thread" && view?.meta.id === page.id && (
+  // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
+  const ready = shellKnown && providers.choicesLoaded;
+  const thread = useMemo(() => ready && page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
     <ThreadPage
@@ -319,7 +322,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [page, view, origin, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [ready, page, view, origin, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
@@ -361,7 +364,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         aria-busy={pendingId !== null}
       >
         {page.kind === "thread" && skills.items.some(s => s.draft) &&
-          <button className="shrink-0 bg-primary/10 px-14 py-2 text-sm text-primary hover:underline" onClick={() => setDialog("skills")}>Review pending skill proposals</button>}
+          <button className="absolute top-13 right-3 z-10 rounded-full border bg-popover px-3 py-1 text-xs text-primary shadow-lg hover:underline" onClick={() => setDialog("skills")}>Review pending skill proposals</button>}
         {page.kind === "new" && (
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
@@ -369,7 +372,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             <NewThreadPage key={composed} usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
-              choices={choices} choicesError={providers.choicesError}
+              choices={choices} choicesError={providers.choicesError} choicesLoaded={providers.choicesLoaded}
               projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}
               recentFolders={recentFolders}
               chooseProject={api.chooseProject}

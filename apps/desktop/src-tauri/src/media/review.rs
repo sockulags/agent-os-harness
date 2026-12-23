@@ -121,6 +121,7 @@ fn closing_one_review_does_not_clear_the_chat_or_a_newer_review() {
         path: video.canonicalize().unwrap().display().to_string(),
         kind: harness_contracts::MediaKind::Video,
         bytes: 5,
+        shape: None,
     };
     allowed.allow_proof("project", std::iter::once(&proof));
     allowed.allow_proof("chat", std::iter::empty());

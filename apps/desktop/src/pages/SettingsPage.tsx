@@ -79,7 +79,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
         <Panel className="gap-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-heading text-base font-semibold">
-              Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version ?? "Version unavailable"}</span>
+              Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version}</span>
             </h3>
             {update ? (
               <Button onClick={onRestart}>Restart to update</Button>
