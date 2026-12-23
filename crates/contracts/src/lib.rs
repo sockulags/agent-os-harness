@@ -40,6 +40,7 @@ mod think;
 mod thread_item;
 mod thread_view;
 mod threads;
+mod token_use;
 mod versions;
 mod viewer;
 mod window;
@@ -56,7 +57,7 @@ pub use {
     media::*, pickers::*, probe::*, project_context::*, project_git::*, project_memory::*,
     provider::*, remote::*, resources::*, review::*, run_decision::*, run_record::*, settings::*,
     settings_change::*, sidebar::*, skills::*, storage::*, tasks::*, think::*, thread_item::*,
-    thread_view::*, versions::*, viewer::*, workers::*,
+    thread_view::*, token_use::*, versions::*, viewer::*, workers::*,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

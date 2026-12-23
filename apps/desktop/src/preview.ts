@@ -14,6 +14,7 @@ import { SAMPLE_FIELDS, SAMPLE_SETTINGS } from "./fixtures/sample-settings";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 import { sampleStorage } from "./fixtures/sample-storage";
 import { sampleUsage } from "./fixtures/sample-usage";
+import { sampleTokens } from "./fixtures/sample-tokens";
 import { sampleThink } from "./fixtures/sample-think";
 
 const previewMaps = new Map<string, import("./contracts/MapStatus").MapStatus>();
@@ -43,6 +44,7 @@ export const previewApi: Api = {
   probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
   themeOverride: async () => null,
   providerUsage: async () => [],
+  tokenUse: async () => sampleTokens,
   // A real read starts the provider's CLI and takes a few seconds.
   refreshProviderUsage: (provider) => new Promise((done) => setTimeout(() => done(sampleUsage(provider)), 1200)),
   defaultTrust: async () => "standard",

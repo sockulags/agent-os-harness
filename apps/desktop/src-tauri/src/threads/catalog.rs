@@ -171,6 +171,16 @@ pub async fn refresh_provider_usage(
     Ok(harness_acp::account::refresh(&definition, std::time::Duration::from_secs(30)).await)
 }
 
+/// What Harness's own turns used since the user's day began and in the last seven days.
+#[tauri::command(async)]
+pub fn token_use(
+    threads: Shared<'_>,
+    today: u64,
+    week: u64,
+) -> Result<harness_contracts::TokenSummary, String> {
+    harness_core::tokens::summary(&threads.deps().home, today, week)
+}
+
 impl Threads {
     pub(super) async fn update_versions(
         &self,

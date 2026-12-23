@@ -232,6 +232,7 @@ pub struct ThreadSession {
     receipt: Option<Box<dyn FnOnce() + Send + Sync>>,
     last_turn: Instant,
     stream: stream::Stream,
+    tokens: crate::tokens::TokenLedger,
     first_prompt: Option<FirstPrompt>,
     running: Arc<AtomicBool>,
     settings_access: SettingsAccess,

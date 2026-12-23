@@ -22,6 +22,7 @@ import type { CopyChanges } from "./contracts/CopyChanges";
 import type { StorageUse } from "./contracts/StorageUse";
 import type { ArtifactPreview } from "./contracts/ArtifactPreview";
 import type { ProviderUsage } from "./contracts/ProviderUsage";
+import type { TokenSummary } from "./contracts/TokenSummary";
 import type { ProviderVersion } from "./contracts/ProviderVersion";
 import type { VersionAction } from "./contracts/VersionAction";
 import type { SkillInfo } from "./contracts/SkillInfo";
@@ -65,6 +66,7 @@ export interface Api {
   providerVersions?(): Promise<ProviderVersion[]>;
   /** The account usage read so far. Starts no process. */
   providerUsage?(): Promise<ProviderUsage[]>;
+  tokenUse?(today: number, week: number): Promise<TokenSummary>;
   /** Asks one provider's account for its limits now. */
   refreshProviderUsage?(provider: string): Promise<ProviderUsage>;
   syncProviders?(provider: string | null, action: VersionAction): Promise<CapabilityMatrix | null>;
@@ -251,6 +253,7 @@ export const createApi = (
   geminiAccount: (signIn) => call<string>("gemini_account", { signIn }),
   providerVersions: () => call<ProviderVersion[]>("provider_versions"),
   providerUsage: () => call<ProviderUsage[]>("provider_usage"),
+  tokenUse: (today, week) => call<TokenSummary>("token_use", { today, week }),
   refreshProviderUsage: (provider) => call<ProviderUsage>("refresh_provider_usage", { provider }),
   syncProviders: (provider, action) => call<CapabilityMatrix | null>("sync_providers", { provider, action }),
   onVersionsChanged: (callback) => listenTo("provider-versions-changed", callback),

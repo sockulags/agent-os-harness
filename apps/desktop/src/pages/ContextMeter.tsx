@@ -1,15 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { tokens } from "@/lib/tokens";
 import { cn, providerName } from "@/lib/utils";
 import { backgroundCount } from "./runStatus";
 import type { ThreadView } from "../contracts/ThreadView";
-
-/** Spec 71: 12k, 1.2M. */
-function tokens(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (count >= 1000) return `${Math.round(count / 1000)}k`;
-  return String(count);
-}
 
 /**
  * Spec 71: a small ring that fills as the main agent's context does. A click shows the numbers,

@@ -35,6 +35,7 @@ pub mod skills;
 pub mod speech;
 pub mod storage;
 pub mod think;
+pub mod tokens;
 pub mod update;
 pub mod versions;
 pub mod view;

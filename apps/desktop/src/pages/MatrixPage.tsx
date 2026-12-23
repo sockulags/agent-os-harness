@@ -7,6 +7,7 @@ import { MissingProvider, isMissing } from "./MissingProvider";
 import { AllChecks, PROVIDER_LABEL, Problems, VersionRow, versionNeedsUser } from "./ProviderHealth";
 import { ProviderModels } from "./ProviderPickers";
 import { UsageAge, UsageBlock, planName, useProviderUsage, type UsageSource, type UsageState } from "./ProviderUsage";
+import { TokenBlock, TokenPanel, useTokenUse, type TokenSource, type TokenUse } from "./TokenUse";
 import type { ProviderVersion } from "../contracts/ProviderVersion";
 import type { VersionAction } from "../contracts/VersionAction";
 import type { CapabilityMatrix } from "../contracts/CapabilityMatrix";
@@ -55,6 +56,7 @@ interface ProviderProps {
   choice: MainAgentChoice | undefined;
   version: ProviderVersion | undefined;
   usage: UsageState;
+  tokens: TokenUse;
   probe: ProbeRun;
   versionBusy: boolean;
   onProbe(): void;
@@ -64,7 +66,7 @@ interface ProviderProps {
 }
 
 /** Spec 65: one provider in one group. Status, problems, limits and models show; checks and the adapter fold away. */
-function Provider({ report, choice, version, usage, probe, versionBusy, onProbe, onSave, onVersion, onGeminiAccount }: ProviderProps) {
+function Provider({ report, choice, version, usage, tokens, probe, versionBusy, onProbe, onSave, onVersion, onGeminiAccount }: ProviderProps) {
   const [open, setOpen] = useState(false);
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
@@ -102,6 +104,7 @@ function Provider({ report, choice, version, usage, probe, versionBusy, onProbe,
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
         {ready && <UsageBlock provider={report.provider} state={usage} />}
+        {ready && <TokenBlock provider={report.provider} use={tokens} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
         {/* Lucas: the models show whenever the probe saw some, even if the provider cannot lead a thread. */}
         {choice && <ProviderModels choice={choice} onSave={onSave} />}
@@ -142,8 +145,9 @@ interface Props {
   choices?: MainAgentChoice[];
   /** Saves a picker setting; `value` is JSON. */
   onPicker?(key: string, value: string): void;
-  /** Where the account limits come from. Without it the page shows none. */
-  usage?: UsageSource;
+  /** Where the account limits and token counts come from. Without it the page shows none. */
+  usage?: UsageSource & TokenSource;
+  onOpenThread?(id: string): void;
 }
 
 function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe" | "onRunProbe" | "versions" | "onVersion">) {
@@ -181,10 +185,11 @@ function Frame({ description, children, ...actions }: Pick<Props, "probe" | "onR
   );
 }
 
-export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage }: Props) {
+export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage, onOpenThread }: Props) {
   const matrix = loaded.state === "ready" ? loaded.matrix : null;
   const ready = useMemo(() => (matrix?.providers ?? []).filter((p) => p.status === "ready").map((p) => p.provider), [matrix]);
   const state = useProviderUsage(usage, ready);
+  const tokens = useTokenUse(usage);
   const actions = { probe, onRunProbe, versions, onVersion };
   if (loaded.state === "loading") return null;
   const orphans = onVersion ? versions.filter((v) => !matrix?.providers.some((p) => p.provider === v.provider)) : [];
@@ -198,11 +203,13 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
       ))}
     </Panel>
   );
+  const tokenPanel = <TokenPanel use={tokens} carded={ready} onOpenThread={onOpenThread} />;
   if (loaded.state === "error") {
     return (
       <Frame {...actions}>
         <p className="text-sm text-muted-foreground">Could not read the last test: {loaded.message}</p>
         {loose}
+        {tokenPanel}
       </Frame>
     );
   }
@@ -223,6 +230,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
           <p className="text-sm text-muted-foreground">Not tested yet. Test all sends each provider a short prompt, which uses a little quota.</p>
         </Panel>
         {loose}
+        {tokenPanel}
       </Frame>
     );
   }
@@ -239,6 +247,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
           choice={choices.find((choice) => choice.provider === report.provider)}
           version={versionOf(report)}
           usage={state}
+          tokens={tokens}
           probe={probe}
           versionBusy={probe.running}
           onProbe={() => onRunProbe(report.provider)}
@@ -247,6 +256,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
         />
       ))}
       {loose}
+      {tokenPanel}
       {missing.map((report) => (
         <MissingProvider key={report.provider} report={report} probe={probe} onProbe={() => onRunProbe(report.provider)} />
       ))}

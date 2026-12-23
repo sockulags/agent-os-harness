@@ -317,6 +317,7 @@ pub fn run() {
             threads::provider_versions,
             threads::catalog::provider_usage,
             threads::catalog::refresh_provider_usage,
+            threads::catalog::token_use,
             threads::sync_providers,
             theme_override,
             threads::main_agents,

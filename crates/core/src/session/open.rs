@@ -106,7 +106,9 @@ impl ThreadSession {
         let graph_store = deps.store();
         let graph_id = worker_id.clone();
         let (graph_hub, plan_hub) = (hub.clone(), hub.clone());
+        let tokens = crate::tokens::TokenLedger::new(&deps.home, &worker_id);
         let worker_context = WorkerContext {
+            tokens: tokens.clone(),
             worker_plan: Arc::new(move |role| {
                 if plan_hub.on_hold() {
                     return Err("Thread paused.");
@@ -179,6 +181,7 @@ impl ThreadSession {
             receipt: None,
             last_turn: Instant::now(),
             stream: stream::Stream::default(),
+            tokens,
             first_prompt,
             owner: None,
             recovery: None,
