@@ -14,7 +14,11 @@ impl Host for Fake {
         "1.2.3".into()
     }
     fn asset(&self, path: &str) -> Option<(String, Vec<u8>)> {
-        (path == "/index.html").then(|| ("text/html".into(), b"<html>".to_vec()))
+        match path {
+            "/index.html" => Some(("text/html".into(), b"<html>".to_vec())),
+            "/sw.js" => Some(("text/javascript".into(), b"self".to_vec())),
+            _ => None,
+        }
     }
     fn call(&self, command: String, input: Input) -> BoxFuture<'static, Answer> {
         let input = match input {
@@ -71,6 +75,7 @@ async fn running() -> Running {
     let app = router(Server {
         store: Arc::clone(&store),
         host: host.clone(),
+        push: Push::new(Arc::clone(&store)),
     });
     tokio::spawn(async move { axum::serve(listener, app).await });
     Running {
@@ -273,4 +278,56 @@ async fn events_stream_until_the_phone_is_forgotten() {
     assert!(!rest.contains("secret"));
     let after = app.send("GET /api/session", &cookie, "").await;
     assert!(after.starts_with("HTTP/1.1 401"));
+}
+
+#[tokio::test]
+async fn the_service_worker_covers_the_whole_app_and_is_never_kept_stale() {
+    let app = running().await;
+    // Its scope is the folder it is served from, so the root needs no extra header.
+    let worker = app.send("GET /sw.js", "", "").await;
+    assert!(worker.starts_with("HTTP/1.1 200") && worker.ends_with("self"));
+    assert!(worker.contains("content-type: text/javascript\r\n"));
+    assert!(worker.contains("cache-control: no-cache\r\n"));
+}
+
+#[tokio::test]
+async fn notifications_need_both_keys_and_a_known_push_service() {
+    let app = running().await;
+    let cookie = app.cookie().await;
+    let id = app.store.devices()[0].id.clone();
+    let body = |endpoint: &str| {
+        serde_json::json!({ "subscription": {
+            "endpoint": endpoint,
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+        }})
+        .to_string()
+    };
+    let good = body("https://web.push.apple.com/abc");
+    let subscribe = "POST /api/call/push_subscribe";
+    let leaked = format!("{cookie}x-harness: 1\r\n");
+    for headers in ["x-harness: 1\r\n", &leaked] {
+        let answer = app.send(subscribe, headers, &good).await;
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+    }
+    assert!(app.store.subscribed().is_empty());
+
+    let headers = format!("{cookie}{}", app.proof());
+    let inside = app
+        .send(subscribe, &headers, &body("https://127.0.0.1/abc"))
+        .await;
+    assert!(inside.starts_with("HTTP/1.1 422"), "{inside}");
+    let answer = app.send(subscribe, &headers, &good).await;
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    assert_eq!(app.store.subscribed(), [id]);
+    let status = app.send("POST /api/call/push_status", &headers, "{}").await;
+    assert!(status.contains(r#""subscribed":true"#), "{status}");
+    assert!(!status.contains(&app.store.push_key().unwrap()));
+    let off = app
+        .send("POST /api/call/push_unsubscribe", &headers, "{}")
+        .await;
+    assert!(off.starts_with("HTTP/1.1 200") && app.store.subscribed().is_empty());
+    let unknown = app.send("POST /api/call/push_x", &headers, "{}").await;
+    assert!(unknown.starts_with("HTTP/1.1 422"), "{unknown}");
+    assert!(app.host.calls.lock().unwrap().is_empty());
 }

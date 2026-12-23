@@ -1,10 +1,10 @@
 //! Phone access on disk: whether it is on, and the paired phones. Only hashes of their keys are
-//! kept, so the file does not let anyone in.
+//! kept, so the file does not let anyone in. It does hold what sends notifications to them.
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use harness_contracts::RemoteDevice;
+use harness_contracts::{PhoneSubscription, RemoteDevice};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -13,13 +13,16 @@ const CODE_SECONDS: u64 = 600;
 /// How stale a phone's last visit may get on disk.
 const SEEN_SECONDS: u64 = 600;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Device {
     #[serde(flatten)]
     shown: RemoteDevice,
     key_hash: String,
     proof_hash: String,
+    /// Set while the phone wants notifications. It goes when the phone is removed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    push: Option<PhoneSubscription>,
 }
 
 /// What a phone keeps. Cookies also reach other ports of the same computer name, so the key
@@ -29,7 +32,7 @@ pub struct Keys {
     pub proof: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Saved {
     enabled: bool,
@@ -37,6 +40,9 @@ struct Saved {
     /// Set by hand to use another HTTPS proxy than Tailscale.
     address: Option<String>,
     devices: Vec<Device>,
+    /// The private key that signs notifications. Only its public half leaves the computer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    push_key: Option<String>,
 }
 
 struct Code {
@@ -176,6 +182,7 @@ impl Store {
             },
             key_hash: hash(&keys.key),
             proof_hash: hash(&keys.proof),
+            push: None,
         };
         self.change(|saved| saved.devices.push(device))?;
         *current = None;
@@ -222,6 +229,64 @@ impl Store {
     pub fn allows(&self, id: &str) -> bool {
         let saved = lock(&self.saved);
         saved.enabled && saved.devices.iter().any(|row| row.shown.id == id)
+    }
+
+    /// The private key for notifications, made the first time a phone asks about them.
+    pub fn push_key(&self) -> Result<String, String> {
+        if let Some(key) = lock(&self.saved).push_key.clone() {
+            return Ok(key);
+        }
+        self.change(|saved| {
+            saved
+                .push_key
+                .get_or_insert_with(super::webpush::new_key)
+                .clone()
+        })
+    }
+
+    /// The phones that want notifications, while access is on.
+    pub fn subscribed(&self) -> Vec<String> {
+        let saved = lock(&self.saved);
+        let wanting = saved.devices.iter().filter(|row| row.push.is_some());
+        let ids = wanting.map(|row| row.shown.id.clone());
+        if saved.enabled { ids.collect() } else { vec![] }
+    }
+
+    pub fn subscription(&self, id: &str) -> Option<PhoneSubscription> {
+        let saved = lock(&self.saved);
+        let row = saved.devices.iter().find(|row| row.shown.id == id)?;
+        row.push.clone().filter(|_| saved.enabled)
+    }
+
+    /// A phone that paired again keeps its address, so an older pairing gives it up.
+    pub fn subscribe(&self, id: &str, push: PhoneSubscription) -> Result<(), String> {
+        if self.subscription(id).as_ref() == Some(&push) {
+            return Ok(());
+        }
+        self.change(|saved| {
+            for row in &mut saved.devices {
+                if row.shown.id == id {
+                    row.push = Some(push.clone());
+                } else if row
+                    .push
+                    .as_ref()
+                    .is_some_and(|old| old.endpoint == push.endpoint)
+                {
+                    row.push = None;
+                }
+            }
+        })
+    }
+
+    /// With `only`, a newer subscription than that one stays.
+    pub fn unsubscribe(&self, id: &str, only: Option<&PhoneSubscription>) -> Result<(), String> {
+        self.change(|saved| {
+            for row in &mut saved.devices {
+                if row.shown.id == id && (only.is_none() || row.push.as_ref() == only) {
+                    row.push = None;
+                }
+            }
+        })
     }
 }
 
@@ -290,5 +355,57 @@ mod tests {
         std::fs::write(dir.path().join("remote.json"), "{").unwrap();
         let (store, problem) = Store::open(dir.path().join("remote.json"));
         assert!(!store.enabled() && problem.is_some());
+    }
+
+    fn at(endpoint: &str) -> PhoneSubscription {
+        PhoneSubscription {
+            endpoint: endpoint.into(),
+            p256dh: "k".into(),
+            auth: "a".into(),
+        }
+    }
+
+    #[test]
+    fn a_subscription_lives_as_long_as_its_phone_and_its_address_has_one_owner() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(&dir);
+        first.set_enabled(true).unwrap();
+        for _ in 0..2 {
+            let (code, _) = first.new_code(1).unwrap();
+            first.pair(&code, "iPhone", 1).unwrap();
+        }
+        let ids: Vec<_> = first.devices().into_iter().map(|row| row.id).collect();
+        first.subscribe(&ids[0], at("one")).unwrap();
+        first.subscribe(&ids[1], at("one")).unwrap();
+        assert_eq!(first.subscribed(), [ids[1].clone()]);
+        let key = first.push_key().unwrap();
+
+        let again = store(&dir);
+        assert_eq!(again.push_key().unwrap(), key);
+        again.subscribe(&ids[1], at("two")).unwrap();
+        // The answer about an old address came late.
+        again.unsubscribe(&ids[1], Some(&at("one"))).unwrap();
+        assert!(again.subscription(&ids[1]) == Some(at("two")));
+        again.set_enabled(false).unwrap();
+        assert!(again.subscribed().is_empty() && again.subscription(&ids[1]).is_none());
+        again.set_enabled(true).unwrap();
+        again.forget(&ids[1]).unwrap();
+        assert!(again.subscribed().is_empty());
+        let text = std::fs::read_to_string(dir.path().join("remote.json")).unwrap();
+        assert!(!text.contains("two"));
+        assert!(
+            !serde_json::to_string(&again.devices())
+                .unwrap()
+                .contains(&key)
+        );
+    }
+
+    #[test]
+    fn a_file_from_before_notifications_still_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"{"enabled":true,"devices":[{"id":"a","name":"iPhone","pairedAt":1,"seenAt":1,"keyHash":"k","proofHash":"p"}]}"#;
+        std::fs::write(dir.path().join("remote.json"), old).unwrap();
+        let (store, problem) = Store::open(dir.path().join("remote.json"));
+        assert!(problem.is_none() && store.allows("a") && store.subscribed().is_empty());
     }
 }

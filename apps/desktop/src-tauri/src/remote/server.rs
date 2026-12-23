@@ -16,6 +16,7 @@ use futures_util::stream::{self, Stream};
 use serde::Deserialize;
 use tokio::sync::broadcast;
 
+use super::push::Push;
 use super::store::{Keys, Store, now};
 
 const COOKIE: &str = "harness_device";
@@ -71,6 +72,7 @@ pub trait Host: Send + Sync + 'static {
 pub struct Server {
     pub store: Arc<Store>,
     pub host: Arc<dyn Host>,
+    pub push: Arc<Push>,
 }
 
 pub fn router(server: Server) -> Router {
@@ -244,7 +246,12 @@ async fn call(
             Err(_) => return StatusCode::BAD_REQUEST.into_response(),
         }
     };
-    match server.host.call(command, input).await {
+    // These belong to the phone that asks, which the app's own commands do not know about.
+    let answer = match (command.strip_prefix("push_"), input) {
+        (Some(command), Input::Json(input)) => server.push.call(&id, command, input),
+        (_, input) => server.host.call(command, input).await,
+    };
+    match answer {
         Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
         Err(reason) => (StatusCode::UNPROCESSABLE_ENTITY, axum::Json(reason)).into_response(),
     }
