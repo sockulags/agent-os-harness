@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.15.0 · 2026-12-23
+
 - Pages stay still while they load. Notices, limits, images and figures have their place from the
   start or lie over the page, so what you are about to click does not move.
 - Errors say what happened and what to do now, also when they come from Windows, Git, GitHub CLI,
