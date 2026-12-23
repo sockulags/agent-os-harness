@@ -6,12 +6,11 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 mod agent_os;
 mod gate;
-pub use gate::*;
 mod project_git;
 mod project_memory;
 mod skills;
 mod viewer;
-pub use {agent_os::*, project_git::*, project_memory::*, skills::*, viewer::*};
+pub use {agent_os::*, gate::*, project_git::*, project_memory::*, skills::*, viewer::*};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -1107,8 +1106,9 @@ pub struct ProcessSample {
 }
 
 mod history;
+mod remote;
 mod review;
-pub use {history::*, review::*};
+pub use {history::*, remote::*, review::*};
 
 #[cfg(test)]
 mod tests {

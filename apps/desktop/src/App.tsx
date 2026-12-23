@@ -91,6 +91,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     refreshList.changed(id);
   }), [api, refreshList, reload]);
 
+  // A phone sleeps and changes networks, so it reads everything again when it is back.
+  useEffect(() => api.onReconnect?.(() => {
+    reload.current?.load();
+    refreshList();
+    api.updateReady().then(setUpdate, () => undefined);
+  }), [api, refreshList, reload]);
+
   // The see-through window needs the page behind the app to be see-through too.
   useEffect(() => {
     document.documentElement.classList.toggle("glass", shell.glass);
@@ -316,7 +323,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   return (
     <div
       className={cn(
-        "relative h-screen overflow-hidden text-foreground",
+        "relative h-full overflow-hidden text-foreground",
         // Glass: a tint over the blurred desktop. Without it, the same tone, solid.
         shell.glass ? "bg-stone-50/78 dark:bg-stone-950/80" : "bg-stone-50 dark:bg-stone-950",
       )}

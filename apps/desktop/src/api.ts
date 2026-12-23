@@ -7,9 +7,12 @@ import type { IssueHit } from "./contracts/IssueHit";
 import type { ProjectGit } from "./contracts/ProjectGit";
 import type { ProjectIssue } from "./contracts/ProjectIssue";
 import type { ReviewedPull } from "./contracts/ReviewedPull";
-import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { SpeechEvent } from "./contracts/SpeechEvent";
 import type { SpeechApi } from "./pages/listening";
+import type { PairingCode } from "./contracts/PairingCode";
+import type { RemoteStatus } from "./contracts/RemoteStatus";
+import { type Host, tauriHost } from "./host";
 
 import type { Automations } from "./contracts/Automations";
 import type { ScheduleDraft } from "./contracts/ScheduleDraft";
@@ -215,19 +218,26 @@ export interface Api {
   onUpdateReady(callback: (version: string) => void): () => void;
   /** Spec 70: a notification asks to open a thread. */
   onOpenThread(callback: (id: string) => void): () => void;
+  /** Phone access. Only the computer decides who may connect. */
+  phone?: PhoneAccess;
+  /** On a phone: the connection was away, so changes may have been missed. */
+  onReconnect?(callback: () => void): () => void;
 }
 
-export function inTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export interface PhoneAccess {
+  status(): Promise<RemoteStatus>;
+  enable(enabled: boolean): Promise<RemoteStatus>;
+  pair(): Promise<PairingCode>;
+  forget(id: string): Promise<RemoteStatus>;
+  onChanged(callback: () => void): () => void;
 }
 
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  return invoke<T>(command, args);
-}
+type Reader = ReturnType<typeof threadReader>;
 
-const readThread = threadReader((id, previous) => call("thread_view", { id, previous }));
-
-export const tauriApi: Api = {
+export const createApi = (
+  { call, upload, listenTo, source }: Host,
+  readThread: Reader = threadReader((id, previous) => call("thread_view", { id, previous })),
+): Api => ({
   appVersion: () => call<string>("app_version"),
   openViewer: (request) => call<void>("open_viewer", { request }),
   viewerAnnotation: (file, note) => call<void>("viewer_annotation", { file, note }),
@@ -253,17 +263,6 @@ export const tauriApi: Api = {
   deleteThread: (id) => call<void>("delete_thread", { id }),
   thinkAloud: (text, context) => call<ThinkReply>("think_aloud", { text, context }),
   forgetThoughts: () => call<void>("forget_thoughts"),
-  speech: {
-    available: () => call<boolean>("speech_available"),
-    start: (language, words, listener) => {
-      const onEvent = new Channel<SpeechEvent>();
-      onEvent.onmessage = listener;
-      return call<void>("listen_start", { language, words, onEvent });
-    },
-    audio: pcm => invoke<void>("listen_audio", new Uint8Array(pcm)),
-    stop: () => call<void>("listen_stop"),
-    onHidden: listener => listenTo("window-hidden", listener),
-  },
   automations: () => call<Automations>("automations"),
   saveSchedule: (draft) => call<void>("save_schedule", { draft }),
   enableSchedule: (id, enabled) => call<void>("enable_schedule", { id, enabled }),
@@ -321,14 +320,9 @@ export const tauriApi: Api = {
     call<string>("start_thread", { provider, project, message, choice, attachments, at: at ?? null }),
   sendLater: (id, message, attachments, at) => call<void>("send_later", { id, message, attachments, at }),
   sendMessage: (id, message, attachments, other) => call<void>("send_message", { id, message, attachments, other: other ?? false }),
-  saveAttachment: async (file) => {
-    // The bytes go as the raw body; the name rides in a header, URI-encoded.
-    return invoke<MediaFile>("save_attachment", new Uint8Array(await file.arrayBuffer()), {
-      headers: { name: encodeURIComponent(file.name || "pasted.png") },
-    });
-  },
-  renderSrc: (id) => convertFileSrc(id, "render"),
-  mediaSrc: (path) => convertFileSrc(path, "media"),
+  saveAttachment: upload,
+  renderSrc: (id) => source(id, "render"),
+  mediaSrc: (path) => source(path, "media"),
   previewHtml: (thread, path) => call<string>("preview_html", { thread, path }),
   openMedia: (path) => call<void>("open_media", { path }),
   revealMedia: (path) => call<void>("reveal_media", { path }),
@@ -381,19 +375,27 @@ export const tauriApi: Api = {
   onUpdateReady: (callback) => listenTo("update-ready", callback),
   onOpenThread: (callback) => listenTo("open-thread", callback),
   onProbeProgress: (callback) => listenTo("probe-progress", callback),
-};
+  phone: {
+    status: () => call<RemoteStatus>("remote_status"),
+    enable: (enabled) => call<RemoteStatus>("remote_enable", { enabled }),
+    pair: () => call<PairingCode>("remote_pair"),
+    forget: (id) => call<RemoteStatus>("remote_forget", { id }),
+    onChanged: (callback) => listenTo("remote-changed", callback),
+  },
+});
 
-function listenTo<T = string>(event: string, callback: (payload: T) => void, ready?: () => void): () => void {
-  let stop: (() => void) | null = null;
-  let stopped = false;
-  void import("@tauri-apps/api/event").then(({ listen }) =>
-    listen<T>(event, (message) => callback(message.payload)).then((unlisten) => {
-      if (stopped) unlisten();
-      else { stop = unlisten; ready?.(); }
-    }),
-  );
-  return () => {
-    stopped = true;
-    stop?.();
-  };
-}
+export const tauriApi: Api = {
+  ...createApi(tauriHost),
+  // The sound goes through the app window, so a phone has no microphone here.
+  speech: {
+    available: () => tauriHost.call<boolean>("speech_available"),
+    start: (language, words, listener) => {
+      const onEvent = new Channel<SpeechEvent>();
+      onEvent.onmessage = listener;
+      return tauriHost.call<void>("listen_start", { language, words, onEvent });
+    },
+    audio: pcm => invoke<void>("listen_audio", new Uint8Array(pcm)),
+    stop: () => tauriHost.call<void>("listen_stop"),
+    onHidden: listener => tauriHost.listenTo("window-hidden", listener),
+  },
+};
