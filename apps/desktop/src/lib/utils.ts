@@ -14,11 +14,6 @@ export function settingWords(part: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-/** Spec 72: `checks.commands.forms` reads as Checks · Commands · Forms. */
-export function settingName(key: string): string {
-  return key.split(".").map(settingWords).join(" · ");
-}
-
 /** A provider id as people read it: `claude` becomes Claude. */
 export function providerName(id: string) {
   return id.charAt(0).toUpperCase() + id.slice(1);

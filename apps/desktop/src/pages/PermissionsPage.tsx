@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { IconBrandGithub, IconCloudUpload, IconDatabase, IconGitBranch, IconLock, IconRestore } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { ErrorText, Page, Panel } from "@/components/page";
@@ -24,10 +24,12 @@ const choices = [
 type Props = {
   rows: CommandAccess[];
   error: string | null;
+  /** The user's own patterns, after the ready-made choices. */
+  own?: ReactNode;
   onChange(key: string, value: string, reason: string): Promise<void>;
 };
 
-export function PermissionsPage({ rows, error, onChange }: Props) {
+export function PermissionsPage({ rows, error, own, onChange }: Props) {
   const [saving, setSaving] = useState<CommandCategory | null>(null);
   const [failure, setFailure] = useState<{ category: CommandCategory; message: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -115,8 +117,9 @@ export function PermissionsPage({ rows, error, onChange }: Props) {
       ))}
       <p className="text-sm text-muted-foreground">
         Harness checks commands it receives. When several rules match, Deny takes priority, then Ask.
-        Custom confirmation patterns can still prompt in Auto. Provider and worker restrictions still apply.
+        Your own rules can still ask in Auto. Provider and worker restrictions still apply.
       </p>
+      {own}
     </Page>
   );
 }

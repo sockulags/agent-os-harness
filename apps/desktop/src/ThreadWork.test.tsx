@@ -107,7 +107,7 @@ describe("thread view", () => {
 
     const line = await screen.findByRole("note", { name: "Setting checks.commands.forms changed" });
     // Spec 72: the setting reads as words, with the key on hover.
-    expect(line.textContent).toContain("Checks · Commands · Forms");
+    expect(line.textContent).toContain("Check commands · forms");
     expect(within(line).getByText("The forms tests are the check for this kind of bug.")).toBeTruthy();
     expect(line.textContent).toContain("unset → pnpm test forms");
     fireEvent.click(within(line).getByRole("button", { name: "Undo" }));

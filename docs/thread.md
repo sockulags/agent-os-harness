@@ -471,7 +471,9 @@ preferences for how work is split. The first
 three apply at once and stay on this computer. On Windows you can answer an ordinary question
 from its notification. A permission or a plan opens in the thread, where you see all of it. A
 [phone](phone.md#notifications) can get notifications too. The rest of the settings file and its history
-are under **Advanced**.
+are under **Advanced**, in groups by what they are for. Your own command rules are under
+**Permissions**. Technical values, such as time limits and page sizes, show only once you have changed
+them. All of them can still be set in `~/.harness/settings.json`, or by asking an agent.
 
 ## Watch a provider's limit
 
@@ -511,8 +513,8 @@ you delete a thread. The page then shows it as a deleted thread, without its tit
 
 ## Change parallel limits while working
 
-In **Settings → General → Advanced**, set **Threads → Max parallel** (default 3) for active threads or
-**Workers → Max parallel** (default 4) for Harness workers shared across threads.
+In **Settings → General → Advanced**, set **Threads at the same time** (default 3) for active threads or
+**Workers at the same time** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
 current work finish. A project's worker limit or an occupied checkout can still
 make a message wait. Provider-internal tasks use their provider's limits.

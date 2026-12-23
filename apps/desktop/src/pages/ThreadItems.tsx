@@ -1,5 +1,6 @@
 import { plain } from "@/lib/plain";
 import { ApprovalDetails } from "./ApprovalDetails";
+import { settingLabel } from "./settingText";
 import { PlanSteps } from "./PlanSteps";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
@@ -15,7 +16,7 @@ import { DiffRows, MediaGroups } from "@/components/media";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { cn, providerName, settingName } from "@/lib/utils";
+import { cn, providerName } from "@/lib/utils";
 import { hasOpenQuestion } from "./WorkCard";
 
 /** `"a"` reads as a, and a missing value as unset. */
@@ -371,12 +372,12 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
-                  <span className="text-foreground" title={change.key}>{settingName(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
+                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
                   {change.reason && <> · <span>{change.reason}</span></>}
                 </>
               ) : (
                 <>
-                  Undid change {change.undoes}: <span title={change.key}>{settingName(change.key)}</span> is {settingValue(change.after)} again
+                  Undid change {change.undoes}: <span title={change.key}>{settingLabel(change.key)}</span> is {settingValue(change.after)} again
                 </>
               )}
             </span>

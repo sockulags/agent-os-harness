@@ -15,7 +15,7 @@ function reason({ why, action }: Approval): string {
   switch (why.type) {
     case "askMe": return `This thread is set to Ask me, so Harness asks before every ${action === "command" ? "command" : action === "files" ? "change" : "tool that may change something"}.`;
     case "category": return `${categories[why.category][0]} is set to Ask under Settings → Permissions.`;
-    case "pattern": return `One of your own rules matches (Confirm patterns under Settings → General): ${why.pattern}`;
+    case "pattern": return `One of your own rules under Settings → Permissions matches: ${why.pattern}`;
     case "ownFile": return "This is one of Harness's own files.";
   }
 }
