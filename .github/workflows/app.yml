@@ -43,6 +43,9 @@ jobs:
         with:
           toolchain: 1.97.0
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # A failed check does not make the build less useful to the next run.
+          cache-on-failure: true
       - run: pnpm --dir apps/desktop install --frozen-lockfile
       - run: pnpm --dir apps/desktop build
       - run: cargo build --locked -p harness-desktop --features tauri/custom-protocol
@@ -52,6 +55,10 @@ jobs:
         run: |
           npm install --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund playwright@1.64.1
           node "$PLAYWRIGHT_ROOT/node_modules/playwright/cli.js" install chromium
+      - name: Diagnose
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .agent-os/verify/diag.ps1
       - name: A day's work
         run: node .agent-os/verify/daily-work.mjs target/evidence
       - name: Interruptions

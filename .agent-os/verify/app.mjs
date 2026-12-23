@@ -127,7 +127,7 @@ async function display() {
 }
 
 async function inBrowser(start, address, folder) {
-  const { child, exited, early } = start({ DISPLAY: await display() });
+  const { child, exited, early } = start({ DISPLAY: await display(), DBUS_SESSION_BUS_ADDRESS: "disabled:" });
   early.catch(() => {});
   const up = async () => { while (!await fetch(address).then(() => true, () => false)) await new Promise(done => setTimeout(done, 50)); };
   await Promise.race([up(), early]);

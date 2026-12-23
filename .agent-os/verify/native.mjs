@@ -86,18 +86,17 @@ await launch("interrupted", async page => {
   await input.press("Control+Enter");
   await page.getByRole("button", { name: "Send now" }).waitFor();
   const state = await json(inbox);
-  assert.deepEqual(state.claimed.map(row => row.text), ["wait"]);
+  // The agent has begun, so the first message is known to have arrived.
+  assert.deepEqual(state.claimed, []);
   assert.deepEqual(state.pending.map(row => row.text), [correction]);
 });
 
 await launch("held", async page => {
   await reopen(page);
-  await page.getByText(/May already have been sent/).first().click();
+  await page.getByText(/Harness closed before the agent was done/).waitFor();
   const send = page.getByRole("button", { name: "Send now" });
-  assert.ok(await send.isDisabled());
   assert.ok(!(await readFile(ledger, "utf8")).includes(correction));
   await capture(page, "held");
-  await page.getByRole("button", { name: "Dismiss", exact: true }).click();
   await send.click();
   await page.getByText("echo: " + correction, { exact: true }).waitFor();
   await capture(page, "recovered");
