@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import packageJson from "../package.json";
 import changelog from "../../../CHANGELOG.md?raw";
 import { releases } from "./lib/changelog";
-import { WhatsNew } from "./pages/WhatsNew";
+import { UpdateNotes, WhatsNew } from "./pages/WhatsNew";
 
 afterEach(cleanup);
 
@@ -28,4 +28,13 @@ it("shows the changes when opened and marks the installed version", async () => 
   fireEvent(details, new Event("toggle"));
   expect(await screen.findByRole("list", { name: "Changes by version" })).toBeTruthy();
   expect(screen.getAllByText(/Installed/)).toHaveLength(1);
+});
+
+it("shows what a waiting update changes, and nothing for one without notes", async () => {
+  const { container, rerender } = render(<UpdateNotes key="a" version="9.1.0" load={async () => "- Faster."} />);
+  expect((await screen.findByRole("region", { name: "New in 9.1.0" })).textContent).toContain("Faster.");
+  const load = vi.fn(async () => null);
+  rerender(<UpdateNotes key="b" version="9.0.0" load={load} />);
+  await waitFor(() => expect(load).toHaveBeenCalled());
+  expect(container.textContent).toBe("");
 });

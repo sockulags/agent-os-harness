@@ -102,6 +102,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             fields={fields}
             version={version}
             update={update}
+            updateNotes={api.updateNotes}
             updateCheck={updateCheck}
             updateError={updateError}
             onCheck={() => {

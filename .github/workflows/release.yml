@@ -84,8 +84,14 @@ jobs:
         run: |
           $installer = "Harness_$($env:VERSION)_x64-setup.exe"
           $dir = "target\release\bundle\nsis"
+          # The runner's own code page would garble the dashes in the notes.
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          $notes = "$env:RUNNER_TEMP\notes.md"
+          cargo run -q -p harness-cli -- release notes $env:VERSION > $notes
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           @{
             version   = $env:VERSION
+            notes     = (Get-Content $notes -Raw).Trim()
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{ "windows-x86_64" = @{
               signature = (Get-Content "$dir\$installer.sig" -Raw).Trim()
@@ -130,11 +136,7 @@ jobs:
         run: |
           $installer = "Harness_$($env:VERSION)_x64-setup.exe"
           $dir = "target\release\bundle\nsis"
-          # The runner's own code page would garble the dashes in the notes.
-          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           $notes = "$env:RUNNER_TEMP\notes.md"
-          cargo run -q -p harness-cli -- release notes $env:VERSION > $notes
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # A tag created here with the workflow's own token starts no second run.
           gh release create "v$($env:VERSION)" "$dir\$installer" "$dir\$installer.sig" "$dir\latest.json" `
             --title "Harness $($env:VERSION)" --notes-file $notes --latest `

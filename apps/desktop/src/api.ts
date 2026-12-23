@@ -179,6 +179,8 @@ export interface Api {
   /** Spec 70: the version of a downloaded update waiting for a restart. */
   checkForUpdates(): Promise<string | null>;
   updateReady(): Promise<string | null>;
+  /** What the waiting update changes, as Markdown. */
+  updateNotes?(): Promise<string | null>;
   restartToUpdate(): Promise<void>;
   /** Stops one worker of the open thread. */
   stopWorker(id: string, worker: string): Promise<void>;
@@ -342,6 +344,7 @@ export const createApi = (
   switchMainAgent: (id, provider, model) => call<void>("switch_main_agent", { id, provider, model: model ?? null }),
   checkForUpdates: () => call<string | null>("check_for_updates"),
   updateReady: () => call<string | null>("update_ready"),
+  updateNotes: () => call<string | null>("update_notes"),
   restartToUpdate: () => call<void>("restart_to_update"),
   stopWorker: (id, worker) => call<void>("stop_worker", { id, worker }),
   messageWorker: (id, worker, text) => call<void>("message_worker", { id, worker, text }),

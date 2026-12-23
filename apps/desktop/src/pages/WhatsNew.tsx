@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import changelog from "../../../../CHANGELOG.md?raw";
 import { Markdown } from "@/components/markdown";
@@ -29,5 +29,22 @@ export function WhatsNew({ version }: { version: string | null }) {
         </ol>
       )}
     </details>
+  );
+}
+
+/** What a downloaded update changes, before the restart that installs it. Older releases have no notes. */
+export function UpdateNotes({ version, load }: { version: string; load(): Promise<string | null> }) {
+  const [notes, setNotes] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    load().then((found) => { if (active) setNotes(found); }, () => undefined);
+    return () => { active = false; };
+  }, [load]);
+  if (!notes) return null;
+  return (
+    <section aria-label={`New in ${version}`} className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-xl bg-muted/50 px-3 py-2 text-sm" tabIndex={0}>
+      <h4 className="font-medium">New in {version}</h4>
+      <Markdown text={notes} />
+    </section>
   );
 }

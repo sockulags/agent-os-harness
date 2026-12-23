@@ -1,6 +1,6 @@
 import { Appearance, NOTIFY } from "./Appearance";
 import { PermissionsPage } from "./PermissionsPage";
-import { WhatsNew } from "./WhatsNew";
+import { UpdateNotes, WhatsNew } from "./WhatsNew";
 import type { ReactNode } from "react";
 
 import type { AgentOsSettings } from "../contracts/AgentOsSettings";
@@ -18,6 +18,7 @@ interface Props {
   preferences?: ReactNode;
   version: string | null;
   update: string | null;
+  updateNotes?(): Promise<string | null>;
   updateCheck: "idle" | "checking" | "current";
   updateError: string | null;
   onCheck(): void;
@@ -56,7 +57,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ permissions, preferences, version, update, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
+export function SettingsPage({ permissions, preferences, version, update, updateNotes, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -92,6 +93,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
             {update ? `Harness ${update} is ready to install.` : updateCheck === "current" ? "Harness is up to date." : null}
           </div>
           {updateError && <ErrorText>{updateError}</ErrorText>}
+          {update && updateNotes && <UpdateNotes key={update} version={update} load={updateNotes} />}
           <WhatsNew version={version} />
         </Panel>
       </section>

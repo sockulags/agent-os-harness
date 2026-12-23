@@ -366,6 +366,7 @@ pub fn run() {
             threads::rerun_thread,
             threads::switch_main_agent,
             updates::update_ready,
+            updates::update_notes,
             updates::check_for_updates,
             updates::restart_to_update,
             threads::steer_turn,

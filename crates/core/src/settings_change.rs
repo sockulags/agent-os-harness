@@ -290,6 +290,31 @@ fn read_key(file: &Path, key: &str) -> Result<Option<Value>, String> {
 }
 
 /// Sets or removes the key, checks the result, writes the file, and returns the value before.
+/// A pattern that cannot be read would stop every thread, so it is refused before it is saved.
+/// Other keys can still change while an older file holds a bad one.
+fn check_patterns(gate: &harness_contracts::GateSettings, key: &str) -> Result<(), String> {
+    for (name, patterns) in [
+        ("gate.confirmPatterns", &gate.confirm_patterns),
+        ("gate.workerRefusePatterns", &gate.worker_refuse_patterns),
+    ] {
+        if !overlaps(key, name) {
+            continue;
+        }
+        for pattern in patterns {
+            regex::Regex::new(pattern).map_err(|error| {
+                // The first lines draw the pattern again. The last one says what is wrong.
+                let error = error.to_string();
+                let reason = error.lines().last().unwrap_or_default();
+                let reason = reason.trim_start_matches("error: ");
+                format!(
+                    "`{pattern}` is not a valid regular expression: {reason}. Nothing was saved."
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
 fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, String> {
     let parts = segments(key)?;
     let mut document = read_file(file)?;
@@ -302,6 +327,7 @@ fn write_key(file: &Path, key: &str, value: Value) -> Result<Option<Value>, Stri
     let settings: Settings = serde_json::from_value(document.clone())
         .map_err(|error| format!("`{key}` cannot be {value}: {error}"))?;
     crate::settings::validate_routes(&settings)?;
+    check_patterns(&settings.gate, key)?;
     // The schema ignores keys it does not know; a key that does not come back after reading
     // the settings is one it does not know.
     if !value.is_null() {

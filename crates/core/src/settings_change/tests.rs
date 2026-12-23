@@ -232,3 +232,32 @@ fn typed_text_is_json_or_a_string() {
     assert_eq!(typed_value("[\"a\"]"), serde_json::json!(["a"]));
     assert_eq!(typed_value("null"), Value::Null);
 }
+
+#[test]
+fn a_pattern_that_cannot_be_read_is_refused_and_leaves_the_file_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let files = SettingsFiles::new(home.path());
+    // The user's own edit: agents cannot change these keys at all.
+    let edit = |key, value| {
+        files.change(ChangeRequest {
+            thread: None,
+            ..request(key, value)
+        })
+    };
+    let good = serde_json::json!(["^make release"]);
+    edit("gate.confirmPatterns", good.clone()).unwrap();
+    for key in ["gate.confirmPatterns", "gate.workerRefusePatterns"] {
+        let error = edit(key, serde_json::json!(["ok", "rm ("])).unwrap_err();
+        assert!(error.starts_with("`rm (` is not a valid"), "{error}");
+        assert!(error.contains("unclosed group"), "{error}");
+    }
+    assert_eq!(
+        file(&files.global()),
+        serde_json::json!({"gate": {"confirmPatterns": good}})
+    );
+
+    // A file edited by hand can already hold one. It must not lock the other settings.
+    std::fs::write(files.global(), r#"{"gate":{"confirmPatterns":["["]}}"#).unwrap();
+    edit("gate.planFirst", serde_json::json!(false)).unwrap();
+    edit("gate.confirmPatterns", Value::Null).unwrap();
+}

@@ -325,6 +325,7 @@ export const previewApi: Api = {
   switchMainAgent: async () => undefined,
   checkForUpdates: async () => { throw new Error("Updates are unavailable in preview."); },
   updateReady: async () => (new URLSearchParams(window.location.search).has("update") ? "0.4.5" : null),
+  updateNotes: async () => "- Threads start faster.\n- Fixed a message that could be sent twice.",
   restartToUpdate: async () => undefined,
   stopWorker: async () => undefined,
   messageWorker: async () => undefined,
