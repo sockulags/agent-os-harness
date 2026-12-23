@@ -32,10 +32,15 @@ export class Listening {
   private lastVoice = 0;
   private speaking = false;
   /** What was on screen as each utterance began. Its words come later, in the same order. */
-  private begun: Began[] = [];
+  private begun: { began: Began; fresh: boolean }[] = [];
   private sentences: string[] = [];
   private began: Began | null = null;
   private since = 0;
+  /** The beginning of this thought was already heard, so the rest of it is no command. */
+  private split = false;
+  /** Starts again when the last words of the session before are in. */
+  private again: (() => void) | null = null;
+  private line: Promise<unknown> = Promise.resolve();
   private tail = "";
   private pending = 0;
 
@@ -55,15 +60,18 @@ export class Listening {
 
   start = async (language: string, words: string[]) => {
     if (this.state.on) return;
-    // Words from a session that is still finishing are kept.
-    this.flush(true);
+    if (this.state.phase === "finishing") {
+      this.again = () => void this.start(language, words);
+      this.set({ on: true, error: "" });
+      return;
+    }
     this.reset();
     const session = ++this.session;
     const mine = () => session === this.session;
     this.lastVoice = Date.now();
     this.set({ on: true, phase: "loading", error: "" });
     try {
-      await this.speech.start(language, words, event => { if (mine()) this.event(event); });
+      await this.inOrder(() => this.speech.start(language, words, event => { if (mine()) this.event(event); }));
       if (!mine() || !this.state.on) return;
       const close = await this.open(pcm => { if (mine()) this.sound(pcm); }, () => { if (mine()) this.fail("The microphone was disconnected."); });
       // Turned off while the permission question was open.
@@ -77,11 +85,23 @@ export class Listening {
   /** The last words still arrive, and then the engine reports that it has stopped. */
   stop = () => {
     if (!this.state.on) return;
+    if (this.again) {
+      this.again = null;
+      this.set({ on: false });
+      return;
+    }
     const session = this.session;
     this.release();
     this.set({ on: false, phase: "finishing" });
-    void this.speech.stop().catch(failure => { if (session === this.session) this.fail(message(failure)); });
+    this.inOrder(() => this.speech.stop()).catch(failure => { if (session === this.session) this.fail(message(failure)); });
   };
+
+  /** Calls to the backend may overtake each other, and sound must not. */
+  private inOrder(call: () => Promise<void>): Promise<void> {
+    const sent = this.line.then(call);
+    this.line = sent.catch(() => undefined);
+    return sent;
+  }
 
   private release() {
     this.close?.();
@@ -89,13 +109,21 @@ export class Listening {
   }
 
   private fail(error: string) {
-    const wasOn = this.state.on;
+    const tell = this.state.on && !this.again;
+    this.over(false, error);
+    if (tell) this.inOrder(() => this.speech.stop()).catch(() => undefined);
+  }
+
+  /** The session has ended. Without all its words, what it did hear is not a command. */
+  private over(whole: boolean, error: string) {
     this.release();
-    this.flush(true);
+    this.flush(true, whole);
     this.reset();
     this.session++;
-    this.set({ on: false, phase: "off", error });
-    if (wasOn) void this.speech.stop().catch(() => undefined);
+    this.set({ on: false, phase: "off", error: error || this.state.error });
+    const again = this.again;
+    this.again = null;
+    again?.();
   }
 
   private reset() {
@@ -106,6 +134,7 @@ export class Listening {
     this.began = null;
     this.tail = "";
     this.pending = 0;
+    this.split = false;
     this.store.hearing("");
   }
 
@@ -119,39 +148,55 @@ export class Listening {
     if (this.pending > 100) return this.fail("The speech engine fell behind.");
     const session = this.session;
     this.pending++;
-    this.speech.audio(pcm).then(
+    this.inOrder(() => this.speech.audio(pcm)).then(
       () => { if (session === this.session) this.pending--; },
       failure => { if (session === this.session && this.state.on) this.fail(message(failure)); },
     );
   }
 
+  /** Drops what was said before the user started over. Its events still arrive, in order. */
+  private forget() {
+    if (this.began && !this.store.isCurrent(this.began)) {
+      this.sentences = [];
+      this.began = null;
+    }
+  }
+
   private event(event: SpeechEvent) {
+    this.forget();
+    // Another session is waiting to start, and the state shown is for that one.
+    const on = this.state.on && !this.again;
     switch (event.kind) {
-      case "loading": if (this.state.on) this.set({ phase: "loading" }); return;
-      case "ready": if (this.state.on) this.set({ phase: "listening" }); return;
+      case "loading": if (on) this.set({ phase: "loading" }); return;
+      case "ready": if (on) this.set({ phase: "listening" }); return;
       case "voice":
+        // A thought begins after a real pause.
+        if (event.on) this.begun.push({ began: this.store.begin(), fresh: Date.now() - this.lastVoice >= THOUGHT });
         this.speaking = event.on;
         this.lastVoice = Date.now();
-        if (event.on) this.begun.push(this.store.begin());
         break;
-      case "partial": this.tail = event.text; break;
+      case "partial": {
+        const current = this.begun.at(-1);
+        this.tail = current && this.store.isCurrent(current.began) ? event.text : "";
+        break;
+      }
       case "sentence": {
-        const began = this.begun.shift() ?? null;
+        const spoken = this.begun.shift();
         const text = event.text.trim();
         this.tail = "";
-        if (text && !INVENTED.test(text)) {
+        if (spoken?.fresh && !this.sentences.length) this.split = false;
+        if (spoken && this.store.isCurrent(spoken.began) && text && !INVENTED.test(text)) {
           if (!this.sentences.length) {
             this.since = Date.now();
-            this.began = began;
+            this.began = spoken.began;
           }
           this.sentences.push(text);
         }
         break;
       }
       case "stopped":
-        this.flush(true);
-        this.reset();
-        this.set({ on: false, phase: "off" });
+        // The backend also stops when the window is hidden, so the microphone may still be open.
+        this.over(true, "");
         return;
       case "failed": this.fail(event.message); return;
     }
@@ -164,8 +209,9 @@ export class Listening {
   }
 
   /** Hears the sentences as one thought, when it is over. */
-  private flush(now: boolean) {
+  private flush(now: boolean, whole = false) {
     clearTimeout(this.timer);
+    this.forget();
     if (!this.sentences.length) return;
     const text = this.sentences.join(" ");
     const at = Date.now();
@@ -178,9 +224,12 @@ export class Listening {
       return;
     }
     const began = this.began ?? undefined;
+    const paused = whole || left <= 0;
+    const part = this.split || !paused;
+    this.split = !paused;
     this.sentences = [];
     this.began = null;
     this.show();
-    this.store.hear(text, began);
+    this.store.hear(text, began, part);
   }
 }

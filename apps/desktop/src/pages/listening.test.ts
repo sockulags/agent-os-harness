@@ -139,6 +139,7 @@ it("closes a microphone that opens after it was turned off", async () => {
 it("ignores a session that is over", async () => {
   const mic = await setup();
   mic.listening.stop();
+  mic.tell({ kind: "stopped" });
   await mic.listening.start("sv", []);
   mic.sessions[0]!({ kind: "voice", on: true });
   mic.sessions[0]!({ kind: "sentence", text: "Gammalt" });
@@ -154,6 +155,7 @@ it("goes off with a reason, keeping what was heard", async () => {
   mic.ended("En tanke.");
   mic.lose();
   await later(0);
+  expect(mic.answer).not.toHaveBeenCalled();
   expect(mic.ask).toHaveBeenCalledOnce();
   expect(mic.close).toHaveBeenCalledOnce();
   expect(mic.speech.stop).toHaveBeenCalledOnce();
@@ -169,4 +171,97 @@ it("goes off by itself when nobody speaks", async () => {
   mic.sound();
   expect(mic.listening.snapshot()).toMatchObject({ on: false, error: "The microphone went off after five quiet minutes." });
   expect(mic.close).toHaveBeenCalledOnce();
+});
+
+it("drops everything said before Start over, and pairs the words after it", async () => {
+  const mic = await setup();
+  mic.began();
+  mic.ended("Gammal tanke.");
+  mic.began();
+  mic.store.clear();
+  mic.tell({ kind: "partial", text: "Gammalt" });
+  expect(mic.store.snapshot().hearing).toBe("");
+  mic.ended("Gammalt slut.");
+  await later(500);
+  expect(mic.ask).not.toHaveBeenCalled();
+  mic.began();
+  mic.ended("Ny tanke.");
+  await later(300);
+  expect(mic.ask).toHaveBeenCalledExactlyOnceWith("Ny tanke.", expect.anything());
+});
+
+it("takes no yes from a sentence that was broken off", async () => {
+  const mic = await setup();
+  mic.began();
+  mic.ended("Två.");
+  await later(300);
+  mic.began();
+  mic.ended("Ja,");
+  mic.began();
+  mic.lose();
+  await later(0);
+  expect(mic.answer).not.toHaveBeenCalled();
+});
+
+it("waits for the last words before it starts again", async () => {
+  const mic = await setup();
+  mic.began();
+  mic.listening.stop();
+  await mic.listening.start("sv", []);
+  expect(mic.listening.snapshot().on).toBe(true);
+  expect(mic.speech.start).toHaveBeenCalledTimes(1);
+  mic.ended("Sista tanken.");
+  mic.tell({ kind: "stopped" });
+  await later(0);
+  expect(mic.ask).toHaveBeenCalledExactlyOnceWith("Sista tanken.", expect.anything());
+  expect(mic.speech.start).toHaveBeenCalledTimes(2);
+  mic.tell({ kind: "ready" });
+  expect(mic.listening.snapshot()).toMatchObject({ on: true, phase: "listening" });
+});
+
+it("does not take the end of a longer sentence for a command", async () => {
+  const mic = await setup();
+  const id = rows[0]!.meta.id;
+  mic.ask.mockResolvedValueOnce({ notes: [], actions: [{ do: "draft", thread: id, text: "Draft" }], reply: "" });
+  mic.began();
+  mic.ended("Be den mäta.");
+  await later(1000);
+  const send = vi.mocked(mic.store.deps.send);
+  mic.began();
+  mic.ended("Kanske borde vi vänta innan vi");
+  mic.began();
+  await later(4100);
+  mic.ended("");
+  mic.began();
+  await later(200);
+  mic.ended("skicka det.");
+  await later(300);
+  expect(send).not.toHaveBeenCalled();
+  mic.began();
+  mic.ended("Skicka.");
+  await later(300);
+  expect(send).toHaveBeenCalledExactlyOnceWith(id, "Draft");
+});
+
+it("closes the microphone when the backend stops by itself", async () => {
+  const mic = await setup();
+  mic.tell({ kind: "stopped" });
+  expect(mic.close).toHaveBeenCalledOnce();
+  expect(mic.listening.snapshot()).toMatchObject({ on: false, phase: "off" });
+});
+
+it("sends sound in order and stops after it", async () => {
+  const mic = await setup();
+  const order: string[] = [];
+  let first: () => void = () => undefined;
+  mic.speech.audio.mockImplementationOnce(() => new Promise(done => { first = () => { order.push("one"); done(undefined); }; }));
+  mic.speech.audio.mockImplementation(async () => { order.push("two"); });
+  mic.speech.stop.mockImplementation(async () => { order.push("stop"); });
+  mic.sound();
+  mic.sound();
+  mic.listening.stop();
+  await later(0);
+  first();
+  await later(0);
+  expect(order).toEqual(["one", "two", "stop"]);
 });

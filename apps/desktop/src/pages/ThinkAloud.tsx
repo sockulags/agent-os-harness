@@ -72,8 +72,19 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
   // What was on screen when the text in the field began.
   const began = useRef<Began | undefined>(undefined);
 
-  const hear = (value: string) => {
+  const settle = () => {
     clearTimeout(timer.current);
+    timer.current = undefined;
+  };
+  const startOver = () => {
+    // Dictation that waits for its pause goes too. Text the user is typing stays.
+    if (timer.current !== undefined) setText("");
+    settle();
+    began.current = undefined;
+    store.clear();
+  };
+  const hear = (value: string) => {
+    settle();
     setText("");
     store.hear(value, began.current);
     began.current = undefined;
@@ -91,7 +102,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
             {mic.on ? <IconMicrophone /> : <IconMicrophoneOff />}
           </Button>
         </>}
-        <Button size="icon-sm" variant="ghost" aria-label="Start over" title="Start over. Clears the notes, keeps the drafts." onClick={store.clear}><IconEraser /></Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Start over" title="Start over. Clears the notes, keeps the drafts." onClick={startOver}><IconEraser /></Button>
         <Button size="icon-sm" variant="ghost" aria-label="Close Think aloud" title="Close (Ctrl+J)" onClick={onClose}><IconX /></Button>
       </header>
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
@@ -160,7 +171,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
             const value = event.target.value;
             if (!text) began.current = store.begin();
             setText(value);
-            clearTimeout(timer.current);
+            settle();
             if (pasted.current) timer.current = setTimeout(() => hear(value), PAUSE);
             pasted.current = false;
           }}

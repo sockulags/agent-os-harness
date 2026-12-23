@@ -131,6 +131,12 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
                     .visible
                     .store(true, Ordering::Release);
                 let _ = main.hide();
+                // Nobody expects a window they closed to listen. The page hears of it and
+                // closes the microphone.
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    app.state::<harness_core::speech::Speech>().stop().await;
+                });
             }
         }
         WindowEvent::Focused(true) => refresh(&app),

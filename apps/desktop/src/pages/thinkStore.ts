@@ -26,7 +26,7 @@ export type Draft = { id: string; number: number; thread: string | null; text: s
 export type Said = { id: string; text: string; failed?: string };
 
 /** What was on screen when the user began to speak. Dictation arrives later, and things change meanwhile. */
-export interface Began { shown: string | null; picked: string | null; waiting: boolean; made: number; settled: boolean }
+export interface Began { shown: string | null; picked: string | null; waiting: boolean; made: number; settled: boolean; round: number }
 
 export interface ThinkState {
   said: Said[];
@@ -121,9 +121,12 @@ export class ThinkStore {
     const { picked, waiting } = this.state;
     return {
       shown, picked: picked && picked.card === shown ? picked.answer : null, waiting: waiting > 0, made: this.made.length,
-      settled: Date.now() - this.replacedAt > SETTLE,
+      settled: Date.now() - this.replacedAt > SETTLE, round: this.round,
     };
   };
+
+  /** False for words that began before the user started over. */
+  isCurrent = (began: Began): boolean => began.round === this.round;
 
   /** Whether these words alone would do something, so a pause must end them first. */
   isCommand = (text: string): boolean =>
@@ -132,17 +135,21 @@ export class ThinkStore {
   /** Shows words that may still change. They do nothing yet. */
   hearing = (text: string) => { if (text !== this.state.hearing) this.set({ hearing: text }); };
 
-  /** Everything said or typed comes here. Answers to a question never wait for the model. */
-  hear = (raw: string, began: Began = this.begin()) => {
+  /** Everything said or typed comes here. Answers to a question never wait for the model.
+   *  A part of something longer is never a command, whatever its words are. */
+  hear = (raw: string, began: Began = this.begin(), part = false) => {
     const text = raw.trim();
-    if (!text) return;
+    if (!text || !this.isCurrent(began)) return;
     const question = this.asked();
     const key = question && cardKey(question.thread, question.card.id);
     const picked = this.state.picked?.card === key ? this.state.picked?.answer ?? null : null;
-    const command = answerCommand(text, question?.card ?? null, picked);
+    const send = part ? null : sendCommand(text);
+    // Beside an answer that is read back, "skicka det" means the answer and not a draft.
+    const yes = send?.kind === "send" && send.draft === null;
+    const command = part ? null : yes && picked !== null ? { kind: "confirm" as const } : answerCommand(text, question?.card ?? null, picked);
     this.set({ picked: null, reply: "", error: "", current: key });
     // The user answered something that is no longer there.
-    if ((command && began.shown !== key) || (began.picked !== null && picked === null && isReply(text))) {
+    if ((command && began.shown !== key) || (!part && began.picked !== null && picked !== began.picked && (yes || isReply(text)))) {
       this.set({ reply: "The question changed. Answer again." });
       return;
     }
@@ -153,7 +160,6 @@ export class ThinkStore {
       else if (command.kind === "skip") this.skip(question);
       return;
     }
-    const send = sendCommand(text);
     if (send?.kind === "send" && (this.state.drafts.length || this.state.waiting)) {
       this.sendSaid(send.draft, began);
       return;

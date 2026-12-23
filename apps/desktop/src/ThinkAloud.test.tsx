@@ -223,6 +223,27 @@ it("reads an answer back when its question only just took the place of another",
   expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[1]!.meta.id, "c2", "In settings");
 });
 
+it("takes “skicka det” beside a read-back as yes to the answer, not as the draft", async () => {
+  const value = deps({ ask: drafting(base[1]!.meta.id), rows: [asks(base[0]!, "c1"), base[1]!] });
+  render(<Panel value={value} />);
+  await say("Mät tiden");
+  await say("två");
+  await say("Skicka det.");
+  expect(value.answer).toHaveBeenCalledExactlyOnceWith(base[0]!.meta.id, "c1", "In settings");
+  expect(value.send).not.toHaveBeenCalled();
+});
+
+it("forgets dictation that waits when starting over, but keeps typed text", async () => {
+  const value = deps();
+  render(<Panel value={value} />);
+  await dictate("Gammalt", () => fireEvent.click(screen.getByRole("button", { name: "Start over" })));
+  expect(value.ask).not.toHaveBeenCalled();
+  fireEvent.change(field(), { target: { value: "Typed" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+  await act(async () => { fireEvent.keyDown(field(), { key: "Enter" }); });
+  expect(value.ask).toHaveBeenCalledExactlyOnceWith("Typed", expect.anything());
+});
+
 it("keeps a draft's number while others are sent", async () => {
   const id = base[0]!.meta.id;
   const value = deps({ ask: drafting(id) });
