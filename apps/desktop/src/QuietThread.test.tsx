@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const report: ThreadReview = {
-  run: null, scope: "Current checkout.", files: ["form.ts"], diff: "", summary: null, reviews: [], warnings: [],
+  run: null, scope: "Current checkout.", files: ["form.ts"], summary: null, reviews: [], warnings: [],
   claims: [{ claim: "Keeps postal codes", verdict: "VERIFIED", check: "read it back", artifacts: [] }],
   decisions: ["Kept the column order."],
 };

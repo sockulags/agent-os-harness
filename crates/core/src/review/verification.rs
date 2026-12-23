@@ -120,7 +120,7 @@ mod tests {
         let thread = store.create("Test", "fake", root.to_str()).unwrap();
         thread.save_run_state(&state).unwrap();
         let read = || {
-            thread_review(&store, &thread.meta().id, None, false)
+            thread_review(&store, &thread.meta().id, None)
                 .unwrap()
                 .verification
                 .unwrap()

@@ -11,7 +11,6 @@ pub struct ThreadReview {
     pub run: Option<String>,
     pub scope: String,
     pub files: Vec<String>,
-    pub diff: String,
     pub summary: Option<String>,
     pub claims: Vec<ReviewClaim>,
     pub decisions: Vec<String>,
@@ -76,4 +75,55 @@ pub struct VerificationSnapshot {
     pub criteria: Vec<String>,
     pub retired: Vec<String>,
     pub revision: Option<String>,
+}
+
+/// What a thread has changed since the work began, file by file.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangeList {
+    /// The commit the files are compared with. A review keeps it, so commits between rounds do not
+    /// hide what was already changed.
+    pub base: String,
+    pub head: String,
+    /// Changes that are not in a commit yet.
+    pub uncommitted: bool,
+    pub files: Vec<ChangedFile>,
+    /// False when more files changed than the list holds, also outside the project folder.
+    pub whole: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangedFile {
+    pub path: String,
+    pub kind: FileChange,
+    pub added: u32,
+    pub removed: u32,
+    /// Git's name for exactly these contents. Absent when the file is gone or cannot be told apart.
+    pub stamp: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum FileChange {
+    Added,
+    Edited,
+    Deleted,
+    /// Not text, or too large to show.
+    Binary,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePatch {
+    /// Hunks only: `@@` lines, and lines starting with `+`, `-` or a space.
+    pub patch: String,
+    /// Compared with the contents the user saw last, not with the start of the work.
+    pub since: bool,
+    /// Only the beginning is here.
+    pub cut: bool,
 }

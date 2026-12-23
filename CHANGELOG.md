@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Review a thread's changes without leaving the app. Read them file by file, comment on a line, a
+  file or the whole change, and send all comments to the agent as one round. The next round shows
+  only what is new since you read it. When it is right, merge the pull request from the same place.
 - When an agent needs your approval, the question shows the whole command, says in plain words what
   it does and whether it can be undone, and tells you which rule made Harness ask. It looks the same
   on the phone.

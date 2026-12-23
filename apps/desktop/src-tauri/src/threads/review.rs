@@ -109,12 +109,58 @@ pub async fn review_artifact(
 pub async fn thread_review(
     threads: Shared<'_>,
     id: String,
-    include_diff: bool,
 ) -> Result<harness_contracts::ThreadReview, String> {
     let deps = threads.deps();
     let live = threads.controls(&id).map(|controls| controls.hub.state());
     tauri::async_runtime::spawn_blocking(move || {
-        harness_core::review::thread_review(&deps.store(), &id, live, include_diff)
+        harness_core::review::thread_review(&deps.store(), &id, live)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn thread_changes(
+    threads: Shared<'_>,
+    id: String,
+    base: Option<String>,
+) -> Result<harness_contracts::ChangeList, String> {
+    let deps = threads.deps();
+    let live = threads.controls(&id).map(|controls| controls.hub.state());
+    tauri::async_runtime::spawn_blocking(move || {
+        harness_core::review::thread_changes(&deps.store(), &id, live, base.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn file_patch(
+    threads: Shared<'_>,
+    id: String,
+    base: String,
+    path: String,
+    seen: Option<String>,
+) -> Result<harness_contracts::FilePatch, String> {
+    let store = threads.deps().store();
+    tauri::async_runtime::spawn_blocking(move || {
+        harness_core::review::file_patch(&store, &id, &base, &path, seen.as_deref())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn keep_seen(
+    threads: Shared<'_>,
+    id: String,
+    base: String,
+    path: String,
+    stamp: String,
+) -> Result<(), String> {
+    let store = threads.deps().store();
+    tauri::async_runtime::spawn_blocking(move || {
+        harness_core::review::keep_seen(&store, &id, &base, &path, &stamp)
     })
     .await
     .map_err(|error| error.to_string())?

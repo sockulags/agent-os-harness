@@ -439,7 +439,7 @@ export function ThreadPage({
             </div>
           )}
         </aside>
-        {review && <ReviewDialog review={review} title={view.meta.title} />}
+        {review && <ReviewDialog review={review} title={view.meta.title} api={projectApi} send={async text => (await onSend(text, [])) !== false} />}
       </div>
     </div>
       </AnnotationContext.Provider>

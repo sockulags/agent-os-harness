@@ -459,7 +459,22 @@ tool. Providers can also request approval separately.
 
 ## Review a result
 
-Open Changes for the repository diff, Verification for checks and artifacts,
+Choose **Review changes** after a turn, or **Changes** in the work panel:
+
+1. Open a file. Choose the number beside a line to comment on it, or comment on the whole file or
+   the whole change. Choose **Mark read** to go on to the next unread file.
+2. **Send** gives the agent all comments as one message.
+3. When the agent is done, files it has changed say **Changed since you read it** and show only what
+   is new. **Show the whole change** shows the rest.
+4. When the pull request holds exactly the files on the screen, **Merge into** merges it. Otherwise
+   you can ask the agent to create the pull request or push what is missing.
+
+Comments and read marks stay on the device you review from until the merge. A thread with its own
+working copy is compared with where its branch left the main branch, other threads with where the
+work started. A file you have marked as read is saved in Git's object store, outside every branch.
+Git may clear it after some weeks, and then the whole change is shown again.
+
+Open Verification for checks and evidence,
 Review for reviewer reports and Decisions for recorded choices. Ask for checks
 or an independent review when useful. Historical evidence and decisions may
 appear in older threads. There is no mandatory review cycle in a new conversation.

@@ -20,7 +20,7 @@ mod viewer;
 
 use std::path::{Path, PathBuf};
 
-use harness_contracts::{CapabilityMatrix, FolderListing, WindowMaterial, WindowShell};
+use harness_contracts::{CapabilityMatrix, WindowMaterial, WindowShell};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
 
@@ -46,19 +46,6 @@ async fn gemini_account(
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
-}
-
-/// The new-thread folder picker: the folders in `path`, or the places to start from.
-#[tauri::command(async)]
-fn list_folders(path: Option<String>) -> Result<FolderListing, String> {
-    let home = std::env::home_dir();
-    harness_core::folders::list(path.as_deref().map(Path::new), home.as_deref())
-}
-
-/// Why a thread's folder cannot be used now, for the line under its composer.
-#[tauri::command(async)]
-fn folder_trouble(path: String) -> Option<String> {
-    harness_core::folders::trouble(Path::new(&path))
 }
 
 /// Spec 62: how the window was drawn, so the UI paints what the window lacks.
@@ -302,8 +289,8 @@ pub fn run() {
             automations::unwatch_pull,
             open_web_link,
             window_shell,
-            list_folders,
-            folder_trouble,
+            project::list_folders,
+            project::folder_trouble,
             #[cfg(windows)]
             dialogs::choose_project,
             backup::check_backup,
@@ -345,6 +332,9 @@ pub fn run() {
             threads::thread_view,
             threads::thread_live,
             threads::thread_review,
+            threads::thread_changes,
+            threads::file_patch,
+            threads::keep_seen,
             threads::checkpoints,
             threads::conflicts,
             threads::project_memory,

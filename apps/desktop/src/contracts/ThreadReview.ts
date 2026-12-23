@@ -5,4 +5,4 @@ import type { VerificationSnapshot } from "./VerificationSnapshot";
 /**
  * Review of one thread's current run. The working tree may also contain human edits.
  */
-export type ThreadReview = { verification?: VerificationSnapshot, run: string | null, scope: string, files: Array<string>, diff: string, summary: string | null, claims: Array<ReviewClaim>, decisions: Array<string>, reviews: Array<string>, warnings: Array<string>, };
+export type ThreadReview = { verification?: VerificationSnapshot, run: string | null, scope: string, files: Array<string>, summary: string | null, claims: Array<ReviewClaim>, decisions: Array<string>, reviews: Array<string>, warnings: Array<string>, };

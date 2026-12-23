@@ -17,8 +17,10 @@ use serde_json::Value;
 use crate::ledger::ThreadStore;
 use crate::run_gate::evidence_dir;
 
+mod changes;
 mod evidence;
 mod verification;
+pub use changes::{file_patch, keep_seen, thread_changes};
 use evidence::{evidence, review_dir};
 
 // A ceiling on each untrusted file or process response, including when it grows while read.
@@ -241,16 +243,19 @@ fn record(entries: &[LedgerEntry], review: &mut ThreadReview) {
 }
 
 fn git(project: &Path, args: &[&str]) -> Result<(String, bool), String> {
+    git_scoped(project, args, &OWN)
+}
+
+/// Everything but the files Harness and its checks leave behind.
+const OWN: [&str; 3] = [".", ":(exclude).agent-os/evidence", ":(exclude).harness"];
+
+fn git_scoped(project: &Path, args: &[&str], scope: &[&str]) -> Result<(String, bool), String> {
     let mut child = harness_acp::no_window(&mut Command::new("git"))
         .current_dir(project)
         .args(["--no-optional-locks", "-c", "core.quotePath=false"])
         .args(args)
-        .args([
-            "--",
-            ".",
-            ":(exclude).agent-os/evidence",
-            ":(exclude).harness",
-        ])
+        .arg("--")
+        .args(scope)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
@@ -276,12 +281,7 @@ fn git(project: &Path, args: &[&str]) -> Result<(String, bool), String> {
     Ok((String::from_utf8_lossy(&data).into_owned(), truncated))
 }
 
-fn changes(
-    project: &Path,
-    state: &RunState,
-    include_diff: bool,
-    review: &mut ThreadReview,
-) -> Result<(), String> {
+fn changes(project: &Path, state: &RunState, review: &mut ThreadReview) -> Result<(), String> {
     let base = state
         .base_commit
         .as_deref()
@@ -307,15 +307,6 @@ fn changes(
     review
         .files
         .extend(paths.split_terminator('\0').map(str::to_owned));
-    if include_diff && !review.files.is_empty() {
-        let (patch, truncated) = git(project, &diff)?;
-        review.diff = patch;
-        if truncated {
-            review
-                .warnings
-                .push("Only the beginning of this large diff is shown.".into());
-        }
-    }
     let (untracked, truncated) = git(
         project,
         &["ls-files", "--others", "--exclude-standard", "-z"],
@@ -332,9 +323,6 @@ fn append_untracked(
         return Err("The untracked file list is too large. The scan is incomplete.".into());
     }
     if !untracked.is_empty() {
-        review
-            .warnings
-            .push("Untracked files are listed by name only.".into());
         review
             .files
             .extend(untracked.split_terminator('\0').map(str::to_owned));
@@ -370,7 +358,7 @@ pub fn conflicts(
         let mut files = BTreeMap::<String, Vec<ConflictThread>>::new();
         for (root, state, thread) in projects {
             let mut review = ThreadReview::default();
-            changes(&root, &state, false, &mut review)?;
+            changes(&root, &state, &mut review)?;
             for path in review.files.into_iter().collect::<BTreeSet<_>>() {
                 files.entry(path).or_default().push(thread.clone());
             }
@@ -398,7 +386,6 @@ pub fn thread_review(
     store: &ThreadStore,
     id: &str,
     live: Option<RunState>,
-    include_diff: bool,
 ) -> Result<ThreadReview, String> {
     let meta = store.meta(id).map_err(|e| e.to_string())?;
     let state = match live {
@@ -430,7 +417,11 @@ pub fn thread_review(
             evidence(project, folder, run, &mut review);
             verification::describe(project, &state, &mut review);
         }
-        if let Err(error) = changes(project, &state, include_diff, &mut review) {
+        let start = RunState {
+            base_commit: changes::base(project, &state, None).ok(),
+            ..RunState::default()
+        };
+        if let Err(error) = changes(project, &start, &mut review) {
             review.warnings.push(error);
         }
     }

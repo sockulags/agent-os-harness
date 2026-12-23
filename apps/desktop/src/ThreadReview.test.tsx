@@ -13,7 +13,6 @@ const snapshot: ThreadReview = {
   run: SAMPLE_THREAD.run.run,
   scope: "Current checkout since this run began.",
   files: ["form.ts"],
-  diff: "-old\n+new",
   summary: "Submitted and read back the address.",
   claims: [
     { claim: "Keeps postal codes", verdict: "VERIFIED", check: "read saved order", artifacts: [{ path: "before.txt", side: "before" }, { path: "after/order.txt", side: "after" }] },
@@ -54,18 +53,16 @@ describe("Thread review", () => {
     expect(panel.getByText("Missing baseline")).toBeTruthy();
     expect(await panel.findByText("1/2 confirmed")).toBeTruthy();
     rerender(<Panel load={load} view={{ ...view, now: "Reading a file" }} />);
-    expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id, false);
+    expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id);
   });
 
-  it("loads the diff on demand and separates saved evidence, decisions and review", async () => {
-    const load = vi.fn(async (_id: string, diff = false) => ({ ...snapshot, diff: diff ? snapshot.diff : "" }));
+  it("separates saved evidence, decisions and review", async () => {
+    const load = vi.fn(async () => snapshot);
     render(<Panel load={load} />);
     expect(await screen.findByText("1 file")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
     const dialog = within(await screen.findByRole("dialog"));
-    expect(await dialog.findByText("+new")).toBeTruthy();
-    expect(load).toHaveBeenLastCalledWith(SAMPLE_THREAD.meta.id, true);
-    expect(dialog.getByText("May contain other edits.")).toBeTruthy();
+    expect(await dialog.findByText("May contain other edits.")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Verification" }));
     expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
     expect(dialog.getByText("after/order.txt")).toBeTruthy();
@@ -131,7 +128,7 @@ it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async
   fireEvent.click(button);
   const container = mode === "wide" ? screen.getByRole("region", { name: "Workers" }) : await screen.findByRole("dialog");
   expect(await within(container).findByText("1/2 confirmed")).toBeTruthy();
-  expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id, false);
+  expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id);
   fireEvent.click(within(container).getByText("Evidence"));
   const review = await screen.findByRole("dialog", { name: /^Review ·/ });
   expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();

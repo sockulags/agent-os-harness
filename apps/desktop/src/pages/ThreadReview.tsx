@@ -1,8 +1,10 @@
+import { backgroundCount } from "./runStatus";
+import { ReviewChanges, type ChangesApi } from "./ReviewChanges";
 import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
 import { IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
 import { memo, useMemo, useEffect, useRef, useState } from "react";
 
-import { CodeBlock, Markdown } from "@/components/markdown";
+import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
@@ -13,7 +15,7 @@ import { asksForProof } from "@/lib/skills";
 import { cn, message } from "@/lib/utils";
 
 export type LoadArtifact = (id: string, run: string, path: string) => Promise<ArtifactPreview>;
-export type LoadReview = (id: string, includeDiff?: boolean) => Promise<ThreadReview>;
+export type LoadReview = (id: string) => Promise<ThreadReview>;
 
 const sections = ["Report", "Changes", "Verification", "Review", "Decisions"] as const;
 type Section = typeof sections[number];
@@ -21,7 +23,6 @@ type Section = typeof sections[number];
 interface Snapshot {
   id: string;
   key: string;
-  includesDiff: boolean;
   data?: ThreadReview;
   error?: string;
 }
@@ -33,7 +34,7 @@ function filled(data: ThreadReview): Section[] {
     Verification: verificationRows(data).length > 0 || Boolean(data.verification),
     Review: data.reviews.length > 0,
     Decisions: data.decisions.length > 0,
-    Changes: data.files.length > 0 || Boolean(data.diff),
+    Changes: data.files.length > 0,
   };
   return (["Report", "Verification", "Review", "Decisions", "Changes"] as const).filter((name) => has[name]);
 }
@@ -55,19 +56,18 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   // An older answer for the same thread counts until the new one is here, so the panel does not blink.
   const known = snapshot?.id === id ? snapshot.data : undefined;
   const hasRows = Boolean(known && reviewRows(known, asked).length);
-  const includeDiff = section === "Changes" || Boolean(current?.includesDiff);
   const visible = details || popover || section !== null;
-  const needsLoad = visible && (!current || (includeDiff && !current.includesDiff));
+  const needsLoad = visible && !current;
   useEffect(() => {
     if (!load || !needsLoad) return;
     let active = true;
-    const request = { id, key, includesDiff: includeDiff };
-    load(id, includeDiff).then(
+    const request = { id, key };
+    load(id).then(
       (data) => { if (active) setSnapshot({ ...request, data }); },
       (error: unknown) => { if (active) setSnapshot({ ...request, error: message(error) }); },
     );
     return () => { active = false; };
-  }, [id, key, includeDiff, needsLoad, load]);
+  }, [id, key, needsLoad, load]);
 
   return useMemo(() => load ? {
     chip,
@@ -78,6 +78,8 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     id,
     artifact,
     section,
+    revision: key,
+    busy: view.turnRunning || backgroundCount(view) > 0,
     data: current?.data,
     error: current?.error,
     loading: needsLoad,
@@ -87,7 +89,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, current, needsLoad, visible, asked, hasRows]);
+  } : null, [load, id, artifact, section, key, view, current, needsLoad, visible, asked, hasRows]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
@@ -179,21 +181,6 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
   if (section === "Report") {
     return data.summary ? <Markdown text={data.summary} /> : <p>This work has no report.</p>;
   }
-  if (section === "Changes") {
-    return (
-      <>
-        {data.files.length > 0 && (
-          <details className="mb-4 rounded-xl border p-3" open={!data.diff}>
-            <summary className="cursor-pointer font-medium">{data.files.length} changed {data.files.length === 1 ? "file" : "files"}</summary>
-            <ul className="mt-2 space-y-1 font-mono text-xs">
-              {data.files.map((file) => <li key={file}>{file}</li>)}
-            </ul>
-          </details>
-        )}
-        {data.diff ? <CodeBlock language="diff" code={data.diff} /> : <p>There are no text changes to show.</p>}
-      </>
-    );
-  }
   if (section === "Verification") {
     const rows = verificationRows(data);
     if (!rows.length) return <p>This work has no checked points.</p>;
@@ -227,7 +214,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
   ) : <p>{section === "Review" ? "This work has no review." : "This work has no decisions."}</p>;
 });
 
-export function ReviewDialog({ review, title }: { review: ReviewControls; title: string }) {
+export function ReviewDialog({ review, title, api, send }: { review: ReviewControls; title: string; api?: ChangesApi; send?(text: string): Promise<boolean> }) {
   const { section, data, error, loading } = review;
   const tabs = data ? sections.filter((name) => name === section || filled(data).includes(name)) : [];
   if (!useDialogMount(section !== null)) return null;
@@ -235,7 +222,7 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
       <DialogContent
         finalFocus={() => review.chip.current?.offsetWidth ? review.chip.current : true}
-        className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
+        className="flex h-[88vh] w-[min(68rem,96vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
       >
         <div className="flex items-center gap-2 px-5 pt-4">
           <DialogTitle className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={title}>Review · {title}</DialogTitle>
@@ -250,7 +237,9 @@ export function ReviewDialog({ review, title }: { review: ReviewControls; title:
           ))}
         </div>}
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
-          {loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
+          {section === "Changes" && api?.threadChanges && api.filePatch && send ? (
+            <ReviewChanges key={review.id} id={review.id} api={api} busy={review.busy} revision={review.revision} send={send} />
+          ) : loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
             <div role="alert" className="rounded-xl bg-red-500/10 p-4">
               <p>{error}</p>
               <Button variant="outline" className="mt-3" onClick={review.refresh}>Try again</Button>
