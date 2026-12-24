@@ -21,6 +21,7 @@ import { AgentPicker } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { sends } from "@/lib/touch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -158,7 +159,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[18vh] pb-10 sm:px-8 sm:pt-[25vh]">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[8vh] pb-10 sm:px-8 sm:pt-[25vh]">
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
@@ -202,7 +203,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             onChange={(event) => setMessage(event.target.value)}
             onKeyDown={(event) => {
               // As in a thread: Enter starts, Shift+Enter is a new line.
-              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              if (sends(event)) {
                 event.preventDefault();
                 start();
               }
@@ -237,8 +238,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
-            <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-xl" aria-label="Start thread" disabled={!ready}>
+            <span className="pointer-coarse:hidden min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
+            <Button type="submit" size="icon-sm" className="ml-auto size-8 pointer-coarse:size-10 rounded-xl" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>
           </div>

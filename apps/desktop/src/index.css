@@ -308,3 +308,8 @@ select option {
     opacity: 0;
   }
 }
+
+/* iPhone zooms into a field whose text is smaller than this, and does not zoom out again. */
+@media (pointer: coarse) {
+  input, textarea, select { font-size: 16px !important; }
+}

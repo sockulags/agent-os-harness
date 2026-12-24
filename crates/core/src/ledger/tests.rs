@@ -239,3 +239,23 @@ fn simultaneous_metadata_changes_all_land() {
     let left = std::fs::read_dir(dir.path().join(&id)).unwrap().count();
     assert_eq!(left, 2, "only the ledger and the metadata remain");
 }
+
+#[test]
+fn a_write_that_failed_halfway_does_not_spoil_the_thread() {
+    let home = tempfile::tempdir().unwrap();
+    let store = ThreadStore::new(home.path());
+    let mut thread = store.create("Full disk", "fake", None).unwrap();
+    let say = |text: &str| ThreadEvent::AgentMessage { text: text.into() };
+    thread.append(say("before")).unwrap();
+    // What a full disk leaves: the start of the line, and an error to the caller.
+    thread.file.write_all(b"{\"seq\":2,\"at\":").unwrap();
+    thread.torn = true;
+    thread.append(say("after")).unwrap();
+    let texts: Vec<_> = thread
+        .replay()
+        .unwrap()
+        .into_iter()
+        .map(|e| (e.seq, e.event))
+        .collect();
+    assert_eq!(texts, [(1, say("before")), (2, say("after"))]);
+}

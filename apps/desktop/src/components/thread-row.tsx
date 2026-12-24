@@ -175,7 +175,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
       <ContextMenu.Root>
         <ContextMenu.Trigger
           className={cn(
-            "group/row relative flex rounded-lg px-2.5 py-1.5 transition-colors duration-150",
+            "group/row relative flex rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 transition-colors duration-150",
             current ? cn(SELECTED, "before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
             menuOpen && !current && "bg-black/[0.035] dark:bg-white/[0.05]",
           )}

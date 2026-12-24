@@ -2,6 +2,7 @@ import { IconMessagePlus } from "@tabler/icons-react";
 import { useMemo, useState, type KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
+import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import type { ReviewComment } from "./reviewDraft";
 
@@ -59,14 +60,17 @@ export function PatchLines({ patch, comments, onAdd, children }: Props) {
   return (
     <div>
       {loose.length > 0 && <div className="flex flex-col gap-2 p-3">{loose.map(({ comment }) => <div key={comment.id}>{children(comment)}</div>)}</div>}
-      <div className="py-1 font-mono text-xs leading-5" onKeyDown={moveFocus}>
+      <div className="py-1 font-mono text-xs leading-5 pointer-coarse:leading-8" onKeyDown={moveFocus}>
         {lines.slice(0, shown).map((line, index) => {
           if (line.kind === "hunk") return index === 0 && !line.text ? null : <div key={index} className="my-1 truncate bg-muted/60 px-3 py-0.5 text-muted-foreground">⋯ {line.text}</div>;
           const side = sideOf(line);
           const number = line[side];
           return (
             <div key={index}>
-              <div className={cn("group/line flex", line.kind === "new" && "bg-emerald-500/12", line.kind === "old" && "bg-red-500/12")}>
+              <div onClick={(event) => {
+                // A finger hits the line more easily than its number.
+                if (touch() && !(event.target instanceof Element && event.target.closest("button"))) setOpen(open === index ? null : index);
+              }} className={cn("group/line flex", line.kind === "new" && "bg-emerald-500/12", line.kind === "old" && "bg-red-500/12")}>
                 <button type="button" data-line={index} tabIndex={index === first ? 0 : -1} aria-expanded={open === index}
                   aria-label={`Comment on ${side === "old" ? "removed line" : "line"} ${number}`} onClick={() => setOpen(open === index ? null : index)}
                   className="relative w-14 shrink-0 cursor-pointer pr-2 text-right text-muted-foreground tabular-nums select-none hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">

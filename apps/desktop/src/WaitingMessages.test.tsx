@@ -21,8 +21,8 @@ function setup(fail = false) {
 it("restores text and attachments without sending the next waiting request", async () => {
   const { items, dismiss, restore, steer, takeBack } = setup();
   fireEvent.click(screen.getByText("Send now"));
-  fireEvent.click(screen.getByText("Restore draft"));
-  await waitFor(() => expect(dismiss).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, items));
+  fireEvent.click(screen.getByText("Edit first"));
+  await waitFor(() => expect(dismiss).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, items, false));
   expect(restore).toHaveBeenCalledWith(items[0]!.attachments);
   expect(takeBack).toHaveBeenCalledWith([items[0]!.text]);
   expect(steer).not.toHaveBeenCalled();
@@ -36,9 +36,17 @@ it("warns when a stale edit cannot be applied and preserves the draft", async ()
   expect(takeBack).not.toHaveBeenCalled();
 });
 
+it("sends an unanswered message again without touching the draft", async () => {
+  const { items, dismiss, restore, takeBack } = setup();
+  fireEvent.click(screen.getByText("Send again"));
+  await waitFor(() => expect(dismiss).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, items, true));
+  expect(restore).not.toHaveBeenCalled();
+  expect(takeBack).not.toHaveBeenCalled();
+});
+
 it("leaves the draft alone when dismissing a duplicate", async () => {
   const { dismiss, restore, takeBack } = setup();
-  fireEvent.click(screen.getByText("Dismiss"));
+  fireEvent.click(screen.getByText("Remove"));
   await waitFor(() => expect(dismiss).toHaveBeenCalledOnce());
   expect(restore).not.toHaveBeenCalled();
   expect(takeBack).not.toHaveBeenCalled();
@@ -46,7 +54,7 @@ it("leaves the draft alone when dismissing a duplicate", async () => {
 
 it("keeps the existing draft intact when delivery resolution is refused", async () => {
   const { restore, takeBack } = setup(true);
-  fireEvent.click(screen.getByText("Restore draft"));
+  fireEvent.click(screen.getByText("Edit first"));
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(restore).not.toHaveBeenCalled();
   expect(takeBack).not.toHaveBeenCalled();

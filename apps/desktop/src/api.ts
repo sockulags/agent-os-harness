@@ -182,7 +182,7 @@ export interface Api {
   /** Spec 69: stops the running turn so the waiting messages go at once. */
   steerTurn(id: string): Promise<void>;
   /** Spec 69: takes a waiting message back; its text, or null when it already went. */
-  dismissDelivery?(id: string, items: WaitingMessage[]): Promise<void>;
+  dismissDelivery?(id: string, items: WaitingMessage[], again?: boolean): Promise<void>;
   unqueueMessage(id: string, index: number, revision: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
@@ -358,7 +358,7 @@ export const createApi = (
   changeChoice: (id, choice) => call<void>("change_choice", { id, choice }),
   stopTurn: (id) => call<WaitingMessage[]>("stop_turn", { id }),
   steerTurn: (id) => call<void>("steer_turn", { id }),
-  dismissDelivery: (id, items) => call<void>("dismiss_delivery", { id, items }),
+  dismissDelivery: (id, items, again) => call<void>("dismiss_delivery", { id, items, again }),
   unqueueMessage: (id, index, revision) => call<WaitingMessage | null>("unqueue_message", { id, index, revision }),
   dismissCard: (thread, card) => call<void>("dismiss_card", { id: thread, card }),
   rerunThread: (id) => call<string>("rerun_thread", { id }),

@@ -1,3 +1,4 @@
+use super::unsaved::Unsaved;
 use super::*;
 use harness_acp::tasks::{TASK, TURN};
 
@@ -14,6 +15,8 @@ pub(super) struct Stream {
     /// Spec 69: `pending` as the view sees it, and when it was last sent out or will be.
     pub(super) words: LiveSlot,
     words_sent: Option<Instant>,
+    /// A copy of `pending` will be saved in a while.
+    saving: Arc<AtomicBool>,
     /// Spec 71: the context use last written to the ledger.
     pub(super) context_sent: Option<(u64, u64)>,
 }
@@ -31,6 +34,10 @@ pub(super) struct Sink<'a> {
 impl Sink<'_> {
     fn id(&self) -> String {
         lock(self.thread).meta().id.clone()
+    }
+
+    fn unsaved(&self) -> Unsaved {
+        Unsaved::of(&self.deps.home, &self.id())
     }
 
     pub(super) fn record(&self, event: ThreadEvent) -> Result<(), SessionError> {
@@ -54,6 +61,7 @@ impl Stream {
     pub(super) fn between_turns(&self) -> Self {
         Self {
             words: Arc::clone(&self.words),
+            saving: Arc::clone(&self.saving),
             context_sent: self.context_sent,
             ..Self::default()
         }
@@ -72,10 +80,13 @@ impl Stream {
         self.words_sent = None;
         if let Some(pending) = self.pending.take() {
             if pending.thought {
-                return sink.record(ThreadEvent::AgentThought { text: pending.text });
+                sink.record(ThreadEvent::AgentThought { text: pending.text })?;
+                sink.unsaved().clear();
+                return Ok(());
             }
             let groups = crate::media::find(&pending.text, sink.cwd, &sink.deps.settings.media);
             sink.record(ThreadEvent::AgentMessage { text: pending.text })?;
+            sink.unsaved().clear();
             if !groups.is_empty() {
                 sink.record(ThreadEvent::Media { groups })?;
             }
@@ -139,6 +150,8 @@ impl Stream {
             text: pending.text.clone(),
         };
         *lock_words(&self.words) = Some(words.clone());
+        sink.unsaved()
+            .save_soon(Arc::clone(&self.words), Arc::clone(&self.saving));
         let Some(live) = &sink.deps.live else {
             return;
         };

@@ -27,7 +27,8 @@ async fn active_builder_checkouts_warn_about_a_shared_contract_until_the_overlap
     assert!(
         running
             .iter()
-            .all(|r| r.as_ref().unwrap().state == WorkerState::Running)
+            .all(|r| r.as_ref().unwrap().state == WorkerState::Running),
+        "{running:?}"
     );
     let scan = || {
         harness_core::review::conflicts(workers.conflict_checkouts(
@@ -97,7 +98,8 @@ async fn skipping_a_named_builder_preserves_its_files_and_only_stops_that_task()
         .await;
     assert!(
         rows.iter()
-            .all(|r| r.as_ref().unwrap().state == WorkerState::Running)
+            .all(|r| r.as_ref().unwrap().state == WorkerState::Running),
+        "{rows:?}"
     );
     let path = deps
         .home

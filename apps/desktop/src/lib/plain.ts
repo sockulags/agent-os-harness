@@ -84,14 +84,16 @@ const NPM: Rule[] = [
 ];
 
 const SIGNED_OUT = /auth(?:entication|orization)?[ _]required|not (?:logged|signed) in|\/login|invalid api key|\b401\b/i;
+const NO_NETWORK = /unable to connect to api|fetch failed|stream disconnected|\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|ENETDOWN|ERR_INTERNET_DISCONNECTED)\b|error sending request|dns error|getaddrinfo/i;
 const last = (text: string) => text.trim().split("\n").map((line) => line.trim()).filter(Boolean).at(-1) ?? "";
 const AGENT: Rule[] = [
   [/agent answered with error (-?\d+): ([\s\S]+)/, ([, , said]) => SIGNED_OUT.test(said!)
     ? `The provider is not signed in. Open ${PROVIDERS}, test the connection and follow the steps there.`
+    : NO_NETWORK.test(said!) ? `The agent could not reach its service. ${ONLINE}`
     : `The agent answered with an error: ${said}`],
   [/agent connection closed; last stderr lines:([\s\S]*)/, ([, said]) => SIGNED_OUT.test(said!)
     ? `The provider is not signed in. Open ${PROVIDERS}, test the connection and follow the steps there.`
-    : `The agent stopped before it answered. Try again. If it stops again, test the connection under ${PROVIDERS}.${last(said!) ? ` Its last words: ${last(said!)}` : ""}`],
+    : `The agent stopped before it was done. If it happens again, test the connection under ${PROVIDERS}.${last(said!) ? ` Its last words: ${last(said!)}` : ""}`],
   [/message from agent did not match the protocol: ([\s\S]*)/, ([, why]) => `Harness could not read the agent's answer. Update the provider under ${PROVIDERS}. ${AGAIN} (${why})`],
   [/no provider named `(.+?)`/, ([, id]) => `The provider ${id} is no longer in Harness. Choose another one, or add it again under ${PROVIDERS}.`],
 ];

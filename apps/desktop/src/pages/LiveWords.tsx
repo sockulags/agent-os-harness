@@ -29,7 +29,9 @@ export function RunningTurn({ view, subscribe, children }: {
   useEffect(() => subscribe?.(({ id, live }) => {
     if (id === thread) setStream(previous => ({ ...previous, live }));
   }, thread), [thread, subscribe]);
-  const { live } = stream;
+  // On a phone the last words can come later than the message they became.
+  const last = view.items.at(-1);
+  const live = stream.live && last?.type === "agent" && last.text.startsWith(stream.live.text) ? null : stream.live;
   return <>
     {live && <LiveWords live={live} />}
     <div className="flex items-center gap-1">

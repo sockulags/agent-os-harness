@@ -18,6 +18,10 @@ import type { WorkerRow } from "./WorkerRow";
  */
 export type ThreadView = { uncertain?: Array<WaitingMessage>, 
 /**
+ * Harness closed while the agent waited for a permission. That question cannot be answered.
+ */
+questionLost?: boolean, 
+/**
  * This thread works in its own persistent checkout.
  */
 isolatedWorktree: boolean, 

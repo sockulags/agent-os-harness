@@ -1,54 +1,6 @@
 use super::*;
 
-pub(super) struct Inbox {
-    changed: Arc<tokio::sync::Notify>,
-    waiting: Box<dyn Fn() -> bool + Send + Sync>,
-}
-
-impl Inbox {
-    async fn pending(&self) {
-        loop {
-            let changed = self.changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            if (self.waiting)() {
-                return;
-            }
-            changed.await;
-        }
-    }
-}
-
 impl ThreadSession {
-    /// Spec 73: sends messages into the running turn.
-    pub fn steerer(&self) -> Steerer {
-        Steerer {
-            sender: self.steer_sender.clone(),
-            running: Arc::clone(&self.running),
-            steers: Arc::clone(&self.steers),
-        }
-    }
-
-    pub fn watch_inbox(
-        &mut self,
-        changed: Arc<tokio::sync::Notify>,
-        waiting: impl Fn() -> bool + Send + Sync + 'static,
-    ) {
-        self.inbox = Some(Inbox {
-            changed,
-            waiting: Box::new(waiting),
-        });
-    }
-
-    pub fn on_delivery(&mut self, receipt: impl FnOnce() + Send + Sync + 'static) {
-        self.receipt = Some(Box::new(receipt));
-    }
-
-    pub fn clear_delivery(&mut self) {
-        self.inbox = None;
-        self.receipt = None;
-    }
-
     pub(super) fn review_is_stale(&self, state: &RunState) -> bool {
         crate::run_gate::ReviewScope::stale(&self.cwd, state)
     }
@@ -261,7 +213,10 @@ impl ThreadSession {
         let result = 'stream: loop {
             tokio::select! {
                 biased;
-                Some(event) = events.recv() => if let Err(error) = self.take(event) { break Err(error); },
+                Some(event) = events.recv() => {
+                    self.confirm_delivery(&event.notification.update);
+                    if let Err(error) = self.take(event) { break Err(error); }
+                },
                 response = &mut prompt => {
                     while let Ok(event) = events.try_recv() {
                         if let Err(error) = self.take(event) { break 'stream Err(error); }
@@ -286,7 +241,9 @@ impl ThreadSession {
                 message: message.clone(),
             })?;
         }
-        let response = result?;
+        // The agent has been asked. The thread shows what went wrong and offers to try again.
+        // Before this point the message stays unconfirmed, so that a pause cannot lose it.
+        let response = result.inspect_err(|_| self.delivered())?;
         for row in reporting {
             self.workers.acknowledge_result(&row.id);
         }
@@ -337,9 +294,7 @@ impl ThreadSession {
                     missing: None,
                 };
             };
-            if let Some(receipt) = self.receipt.take() {
-                receipt();
-            }
+            self.delivered();
             self.tokens
                 .turn_ended(&self.provider.id, "main", response.usage.as_ref());
             if let Some(usage) = &response.usage {

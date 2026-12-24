@@ -22,6 +22,8 @@ interface Props {
   api: ChangesApi;
   /** The files may still change. */
   busy: boolean;
+  /** Set while the agent waits for an answer in the thread behind this view. */
+  onAnswer?(): void;
   /** Changes when the files should be read again. */
   revision: string;
   send(text: string): Promise<boolean>;
@@ -33,7 +35,7 @@ const ROWS = 100;
 const KIND = { added: "New", deleted: "Deleted", binary: "Not text", edited: "" };
 
 /** The user reads the change file by file, comments, sends a round to the agent and merges what is right. */
-export function ReviewChanges({ id, api, busy, revision, send }: Props) {
+export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props) {
   const [draft, setDraft] = useState(() => readDraft(id));
   const [list, setList] = useState<ChangeList>();
   const [error, setError] = useState("");
@@ -108,9 +110,15 @@ export function ReviewChanges({ id, api, busy, revision, send }: Props) {
         <span className="text-sm font-medium text-foreground">{files.length - unread.length} of {files.length} read</span>
         <span className="tabular-nums"><span className="text-emerald-700 dark:text-emerald-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span></span>
         {draft.round > 0 && <span>{draft.round === 1 ? "1 round sent" : `${draft.round} rounds sent`}</span>}
-        {busy && <span role="status">The agent is working. The files may still change.</span>}
+        {busy && !onAnswer && <span role="status">The agent is working. The files may still change.</span>}
         {files.length > MANY && <Input className="ml-auto h-7 w-52 text-xs" aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(event) => setFilter(event.target.value)} />}
       </div>
+      {onAnswer && (
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+          <span>The agent is waiting for your answer.</span>
+          <Button size="xs" variant="outline" onClick={onAnswer}>Go to the question</Button>
+        </div>
+      )}
       {!list.whole && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">More files have changed than this list shows. The rest did not fit, or are outside the project folder.</p>}
       {files.length === 0 && <p>No files have changed.</p>}
       <ul className="flex flex-col gap-1.5" aria-label="Changed files">
@@ -229,7 +237,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
   return (
     <li ref={row} className="rounded-xl border">
       <div className={cn("sticky -top-5 z-10 flex items-center gap-2 rounded-xl bg-popover pr-2", open && "rounded-b-none border-b")}>
-        <button type="button" aria-expanded={open} aria-label={about} onClick={() => onOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-foreground/5">
+        <button type="button" aria-expanded={open} aria-label={about} onClick={() => onOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 pointer-coarse:min-h-11 text-left hover:bg-foreground/5">
           <IconChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
           <span className="flex min-w-0 font-mono text-xs" title={file.path}>
             <span className="min-w-0 truncate text-muted-foreground">{file.path.slice(0, slash)}</span><span className={cn("max-w-full min-w-0 shrink-[0.05] truncate", state !== "read" && "font-semibold")}>{file.path.slice(slash)}</span>

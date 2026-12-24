@@ -162,7 +162,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
               </ul>
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={choices.guarded}
-                  onChange={({ target }) => setChoices((now) => ({ ...now, guarded: target.checked }))} />
+                  onChange={({ target: { checked } }) => setChoices((now) => ({ ...now, guarded: checked }))} />
                 I have read these. Use the backup’s values.
               </label>
             </fieldset>

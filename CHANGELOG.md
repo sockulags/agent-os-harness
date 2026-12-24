@@ -5,6 +5,21 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- If Harness closes, the computer restarts, the agent stops or the network goes away in the middle
+  of a turn, the thread says what happened and has one button to go on. What the agent had written
+  stays, and a task that had begun is continued instead of sent again.
+- After an agent's program had stopped, the next message failed too. Harness now starts it again.
+- Two agents that started at the same moment in one project could fail to start. They now wait for
+  each other.
+- A disk that ran full while a thread was saved could make that thread unreadable. It no longer does.
+- On the phone, New thread shows what goes on now, and the thread list's button shows how many
+  threads wait for you. Buttons and rows are larger, the top of a thread takes less room, and tapping
+  a line in a review comments on it.
+- On the phone, Enter makes a new line. The button sends. The page no longer zooms in when you write.
+- In **Ask me**, saying yes to a file change is enough. The same change is no longer asked about twice.
+- While you review, Harness says if the agent waits for your answer. **Refresh** also reads the pull
+  request again, and a file added to Git at that moment no longer disappears from the list.
+
 ## 0.16.0 · 2026-12-23
 
 - Review a thread's changes without leaving the app. Read them file by file, comment on a line, a

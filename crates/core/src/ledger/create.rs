@@ -48,6 +48,7 @@ impl ThreadStore {
             meta,
             file,
             next_seq: 1,
+            torn: false,
         })
     }
 

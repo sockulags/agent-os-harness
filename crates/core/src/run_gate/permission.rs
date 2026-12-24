@@ -95,8 +95,12 @@ impl Gate for RunHub {
         let hub = Arc::clone(&self.0);
         match request {
             GateRequest::ReadFile { .. } => Box::pin(async { GateDecision::Allow }),
-            GateRequest::WriteFile { path, .. } => {
+            GateRequest::WriteFile { path, session_id } => {
                 let subject = format!("write {}", path.display());
+                if hub.lock().take_grant(&session_id, &path) {
+                    let decision = hub.change(&[path], &subject);
+                    return Box::pin(async move { decision });
+                }
                 hub.change_with_trust(&[path], subject)
             }
             GateRequest::Permission(request) => {
@@ -110,7 +114,16 @@ impl Gate for RunHub {
                             .flatten()
                             .map(|location| location.path.clone())
                             .collect();
-                        hub.change_with_trust(&paths, title)
+                        let session = request.session_id.to_string();
+                        let asks = hub.lock().trust() == Trust::Ask;
+                        let decision = hub.clone().change_with_trust(&paths, title.clone());
+                        Box::pin(async move {
+                            let decision = decision.await;
+                            if asks && decision == GateDecision::Allow {
+                                hub.lock().grant(&session, &paths, &title);
+                            }
+                            decision
+                        })
                     }
                     Some(acp::ToolKind::Execute) => {
                         let command = command_of(fields);

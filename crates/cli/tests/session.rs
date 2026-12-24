@@ -13,6 +13,8 @@ use harness_contracts::{ContextUse, LiveText, ThreadItem};
 use harness_core::mcp::McpServer;
 use harness_core::session::{self, SessionDeps, SessionError, ThreadSession, main_agent_choices};
 
+#[path = "session/broken.rs"]
+mod broken;
 #[path = "session/choices.rs"]
 mod choices;
 #[path = "session/decisions.rs"]

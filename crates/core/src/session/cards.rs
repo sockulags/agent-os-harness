@@ -20,6 +20,11 @@ pub(crate) fn permission(id: &str, options: &[String]) -> bool {
     id.starts_with(PERMISSION) || (!id.starts_with(QUESTION) && options == ["Allow", "Refuse"])
 }
 
+/// A permission nobody answered. Only the turn that asked can take the answer.
+pub(crate) fn expired(item: &harness_contracts::ThreadItem) -> bool {
+    matches!(item, harness_contracts::ThreadItem::Card { id, options, answer: None, .. } if permission(id, options))
+}
+
 pub(crate) fn visible(
     item: &harness_contracts::ThreadItem,
     plan: Option<&str>,

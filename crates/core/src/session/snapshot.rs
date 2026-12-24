@@ -11,7 +11,19 @@ pub fn ledger_view(
 ) -> Result<ThreadView, SessionError> {
     let store = deps.store();
     let meta = store.meta(id)?;
-    let entries = store.entries(id)?;
+    let mut entries = store.entries(id)?;
+    if live.is_none()
+        && let Some(event) = unsaved::Unsaved::of(&deps.home, id).lost(&entries)
+    {
+        entries.push(LedgerEntry {
+            seq: entries.last().map_or(1, |entry| entry.seq + 1),
+            at: entries
+                .last()
+                .map_or_else(String::new, |entry| entry.at.clone()),
+            worker: None,
+            event,
+        });
+    }
     let (state, running) = match live {
         Some((hub, running)) => (hub.state(), running),
         None => {

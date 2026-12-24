@@ -111,6 +111,11 @@ fn list(
         }
         Ok(text)
     };
+    // First, so a file the agent adds to Git meanwhile is in both lists rather than in none.
+    let untracked = read(
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+        &loose,
+    )?;
     let names = read(
         &[&DIFF[..], &["--name-status", "-z", base]].concat(),
         &tracked,
@@ -141,10 +146,6 @@ fn list(
             stamp: None,
         });
     }
-    let untracked = read(
-        &["ls-files", "--others", "--exclude-standard", "-z"],
-        &loose,
-    )?;
     let total = files.len() + untracked.split_terminator('\0').count();
     for path in untracked
         .split_terminator('\0')

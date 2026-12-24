@@ -1,4 +1,5 @@
 import { backgroundCount } from "./runStatus";
+import { hasOpenQuestion } from "./work-status";
 import { ReviewChanges, type ChangesApi } from "./ReviewChanges";
 import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
 import { IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
@@ -80,6 +81,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     section,
     revision: key,
     busy: view.turnRunning || backgroundCount(view) > 0,
+    asks: hasOpenQuestion(view.items),
     data: current?.data,
     error: current?.error,
     loading: needsLoad,
@@ -126,7 +128,7 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
   return (
     <div className="mt-1 flex flex-col border-t pt-1">
       {links.map(({ name, section, Icon, note, warn }) => (
-        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
+        <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:min-h-11 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
           <Icon className="size-3.5 text-muted-foreground" />
           {name}
           <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", warn && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{note}</span>
@@ -238,7 +240,7 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
         </div>}
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
           {section === "Changes" && api?.threadChanges && api.filePatch && send ? (
-            <ReviewChanges key={review.id} id={review.id} api={api} busy={review.busy} revision={review.revision} send={send} />
+            <ReviewChanges key={review.id} id={review.id} api={api} busy={review.busy} onAnswer={review.asks ? review.close : undefined} revision={review.revision} send={send} />
           ) : loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
             <div role="alert" className="rounded-xl bg-red-500/10 p-4">
               <p>{error}</p>

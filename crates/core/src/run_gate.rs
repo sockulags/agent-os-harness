@@ -92,9 +92,12 @@ pub struct RunGate {
     awaiting_user: bool,
     progress: conversation::Progress,
     delivery: delivery::Delivery,
+    /// Writes the user has already said yes to.
+    granted: Vec<granted::Granted>,
 }
 
 mod commands;
+mod granted;
 mod own_files;
 mod patterns;
 mod shell;
@@ -248,6 +251,7 @@ impl RunGate {
             awaiting_user: false,
             progress: Default::default(),
             delivery: Default::default(),
+            granted: Vec::new(),
         })
     }
 
@@ -308,6 +312,7 @@ impl RunGate {
     /// Spec 47: the user changed the thread's trust level; it holds from the next decision on.
     pub fn set_trust(&mut self, trust: Trust) {
         self.config.trust = trust;
+        self.granted.clear();
     }
 }
 

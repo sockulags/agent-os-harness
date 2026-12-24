@@ -333,7 +333,7 @@ export function AttachButton({ onFiles, disabled }: { onFiles(files: File[]): vo
         title="Attach files (or paste, or drop them here)"
         disabled={disabled}
         onClick={() => input.current?.click()}
-        className="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="grid size-7 pointer-coarse:size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         <IconPaperclip className="size-4" />
       </button>

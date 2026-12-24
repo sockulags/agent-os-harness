@@ -29,7 +29,7 @@ export function ReviewMerge({ api, id, list, unread, comments, busy, ask, onMerg
     // Without GitHub there is nothing to merge here. The Git view says why.
     api.gitProject(id).then((data) => { if (active) setGit(data); }, () => { if (active) setGit(null); });
     return () => { active = false; };
-  }, [api, id, busy, list.head]);
+  }, [api, id, busy, list]);
 
   if (merged) return <p role="status" className="text-sm text-emerald-800 dark:text-emerald-300">{merged}</p>;
   if (!git || busy) return null;
