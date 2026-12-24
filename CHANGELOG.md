@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.17.0 · 2026-12-24
+
 - If Harness closes, the computer restarts, the agent stops or the network goes away in the middle
   of a turn, the thread says what happened and has one button to go on. What the agent had written
   stays, and a task that had begun is continued instead of sent again.
