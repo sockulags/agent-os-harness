@@ -34,7 +34,6 @@ export function StorageCopies({ copies, ...rest }: Props) {
   return (
     <Panel className="@container gap-2">
       <h3 className="font-heading text-base font-semibold">Working copies</h3>
-      <p className="text-xs text-muted-foreground">A thread that runs beside another in the same repository gets its own copy of the files, with its own build files.</p>
       <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Working copies">
         {copies.map((copy) => <CopyRow key={copy.path} copy={copy} {...rest} />)}
       </ul>
@@ -55,9 +54,9 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     api.copyChanges?.(copy.path).then(setChanges, (failure: unknown) => setError(message(failure)));
   };
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="truncate font-medium" title={copy.path}>{name}</p>
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
+      <div className="min-w-0 flex-1 basis-32">
+        <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
         <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}</p>
       </div>
       {copy.state === "inUse" && thread && (

@@ -23,9 +23,8 @@ export function MissingProvider({ report, probe, onProbe }: { report: ProviderRe
   const mine = probe.running && (probe.provider === report.provider || probe.provider === null);
   return (
     <section aria-label={name} className="flex flex-col gap-1.5 px-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-medium text-muted-foreground">{name}</h3>
-        <span className="mr-auto text-xs text-muted-foreground">Not installed</span>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
+        <h3 className="mr-auto text-sm font-medium text-muted-foreground">{name} <span className="text-xs font-normal">Not installed</span></h3>
         {report.statusDetail && (
           <Button variant="ghost" size="xs" aria-expanded={open} onClick={() => setOpen(!open)}>How to install</Button>
         )}

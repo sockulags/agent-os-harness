@@ -96,7 +96,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
     );
   };
   if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange}
-    own={group("rules", "Regular expressions, one per line. The ready-made ones decide what the choices above start as, so if you remove one, Harness may stop asking.")} />;
+    own={group("rules", "The ready-made ones decide what the choices above start as. If you remove one, Harness may stop asking.")} />;
   return (
     <Page title="General">
       <Appearance notify={notify} onChange={change} />

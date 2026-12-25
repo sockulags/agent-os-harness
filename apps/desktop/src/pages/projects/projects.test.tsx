@@ -35,6 +35,14 @@ function shown(overrides: Partial<Api> = {}, project = SAMPLE_PROJECT) {
 
 const openProject = async () => fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
 
+/** Everything the project has, opened from the side at one part. */
+async function openOverview(part: "Repositories" | "Memory") {
+  await openProject();
+  const side = await screen.findByRole("complementary", { name: "Project" });
+  fireEvent.click(await within(side).findByRole("button", { name: new RegExp(`^${part}`) }));
+  return screen.findByRole("dialog", { name: "Project overview" });
+}
+
 it("lists the project by name with what waits, and keeps its threads out of the thread list", async () => {
   shown();
   const list = await screen.findByRole("region", { name: "Projects" });
@@ -51,11 +59,12 @@ it("shows every thread in the ordinary list when the projects cannot be read", a
   expect(await screen.findByRole("button", { name: "Accept discount codes in the API" })).toBeTruthy();
 });
 
-it("opens the chat with threads, repositories and memory beside it, and leads back from a thread", async () => {
+it("opens the chat with its threads and the way to the rest beside it, and leads back from a thread", async () => {
   shown();
   await openProject();
   const side = await screen.findByRole("complementary", { name: "Project" });
-  expect(within(side).getByText(/studio\/shop-api · added by the agent/)).toBeTruthy();
+  const more = await within(side).findByRole("list", { name: "More about the project" });
+  expect(within(more).getAllByRole("button").map((button) => button.textContent)).toEqual(["Repositories2", "Memory2"]);
   fireEvent.click(within(side).getByRole("button", { name: "Accept discount codes in the API" }));
   fireEvent.click(await screen.findByRole("button", { name: "Back to Web shop" }));
   expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
@@ -63,8 +72,7 @@ it("opens the chat with threads, repositories and memory beside it, and leads ba
 
 it("adds a repository by its GitHub name or its folder, and keeps the text when that fails", async () => {
   const calls = shown();
-  await openProject();
-  const side = await screen.findByRole("complementary", { name: "Project" });
+  const side = await openOverview("Repositories");
   const add = async (text: string) => {
     fireEvent.click(within(side).getByRole("button", { name: "Add a repository" }));
     fireEvent.change(within(side).getByLabelText("Repository"), { target: { value: text } });
@@ -85,8 +93,7 @@ it("adds a repository by its GitHub name or its folder, and keeps the text when 
 
 it("changes, adds and removes a line of memory", async () => {
   const { editProjectMemory } = shown();
-  await openProject();
-  const side = await screen.findByRole("complementary", { name: "Project" });
+  const side = await openOverview("Memory");
   const line = SAMPLE_PROJECT.memory[0]!;
   fireEvent.click(within(side).getByText(line));
   fireEvent.click(within(side).getByRole("button", { name: "Remove" }));
@@ -157,6 +164,6 @@ it("knows the message the core writes and shows only its news", () => {
   expect(core("schedules.rs")).toContain(`"${SCHEDULE_OPENING}"`);
   expect(readNews(`${SCHEDULE_OPENING} It grants no permissions.\n\nLook at the PRs\n\nAll of them`)).toEqual({ from: "Scheduled: Look at the PRs", body: "Look at the PRs\n\nAll of them" });
   const { from, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
-  expect(from).toBe("News from Fix it");
+  expect(from).toBe("Update from Fix it");
   expect(body).toBe('- "Fix it" finished its turn.\nDone.\n\nAll of it.');
 });

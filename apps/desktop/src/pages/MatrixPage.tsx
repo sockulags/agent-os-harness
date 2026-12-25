@@ -152,12 +152,14 @@ interface Props {
   known?: boolean;
 }
 
-function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe" | "onRunProbe" | "versions" | "onVersion">) {
+type Actioned = Pick<Props, "probe" | "onRunProbe" | "versions" | "onVersion"> & { tested?: string };
+
+function Actions({ probe, onRunProbe, versions, onVersion, tested }: Actioned) {
   const all = probe.running && probe.provider === null;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" disabled={probe.running} onClick={() => onRunProbe(null)}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" disabled={probe.running} onClick={() => onRunProbe(null)} title="Sends a short prompt to each provider and uses a little of your usage">
           <IconPlayerPlay data-icon="inline-start" />
           {all ? "Testing…" : "Test all"}
         </Button>
@@ -167,17 +169,17 @@ function Actions({ probe, onRunProbe, versions, onVersion }: Pick<Props, "probe"
             Sync all adapters
           </Button>
         )}
+        {/* Beside the buttons, so a check that starts by itself does not push the page down. */}
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">{all ? progressWords(probe.lines) : tested && `Last tested ${tested}`}</p>
       </div>
-      {/* Its line is always there: a check that starts by itself must not push the page down. */}
-      <p className="h-4 truncate text-xs text-muted-foreground" aria-live="polite">{all && progressWords(probe.lines)}</p>
       {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}
     </div>
   );
 }
 
-function Frame({ description, children, ...actions }: Pick<Props, "probe" | "onRunProbe" | "versions" | "onVersion"> & { description?: ReactNode; children: ReactNode }) {
+function Frame({ children, ...actions }: Actioned & { children: ReactNode }) {
   return (
-    <Page title="Providers" description={description}>
+    <Page title="Providers">
       <Actions {...actions} />
       {children}
     </Page>
@@ -237,7 +239,7 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
   const versionOf = (report: ProviderReport) => versions.find((v) => v.provider === report.provider);
   const missing = matrix.providers.filter((report) => isMissing(report, versionOf(report)));
   return (
-    <Frame {...actions} description={`Last tested ${matrix.date}. A test sends a short prompt and uses a little of your usage.`}>
+    <Frame {...actions} tested={matrix.date}>
       {setup}
       {matrix.providers.filter((report) => !missing.includes(report)).map((report) => (
         <Provider

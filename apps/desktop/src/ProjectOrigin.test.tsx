@@ -6,9 +6,9 @@ import type { ThreadRow } from "./contracts/ThreadRow";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { api } from "./fixtures/threadApi";
+import { FolderInMenu } from "./fixtures/threadMenu";
 import { isThreadCopy, recentProjects } from "./lib/project";
 import { FolderPicker } from "./pages/FolderPicker";
-import { ProjectButton } from "./pages/ProjectButton";
 import { ProjectGit } from "./pages/ProjectGit";
 
 const PROJECT = "C:\\code\\forms";
@@ -43,7 +43,8 @@ it("lists a copy's thread under its project in Git folders", () => {
   expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([PROJECT]);
 });
 
-it("names the project in the thread header", () => {
-  render(<ProjectButton api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
-  expect(screen.getByLabelText("Folder · forms")).toBeTruthy();
+it("names the project in the thread menu", async () => {
+  render(<FolderInMenu api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  expect(await screen.findByRole("menuitem", { name: "Folder · forms" })).toBeTruthy();
 });

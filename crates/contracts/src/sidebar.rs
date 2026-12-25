@@ -167,6 +167,10 @@ pub struct ThreadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub now: Option<String>,
+    /// The first line of the error that stopped the thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub problem: Option<String>,
     /// When the running turn began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

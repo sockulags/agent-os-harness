@@ -441,7 +441,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           </LaunchSurface>
         )}
         {page.kind === "new" && compact && projects && threads.length > 0 && <ProjectCards projects={projects.projects} rows={threads} onOpen={actions.open} onNew={api.createProject && (() => setNewProject(true))} />}
-        {page.kind === "new" && compact && <Attention rows={threads} onOpen={actions.open} />}
+        {page.kind === "new" && compact && <Attention rows={threads} grouped={grouped} onOpen={actions.open} />}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}

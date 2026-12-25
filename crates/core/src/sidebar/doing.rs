@@ -21,6 +21,27 @@ pub(super) fn turn_started(entries: &[LedgerEntry]) -> Option<String> {
         .map(|entry| entry.at.clone())
 }
 
+/// Why a stopped thread stopped, in one short line. Only an error says it in words for the user.
+pub(super) fn problem(entries: &[LedgerEntry], status: ThreadStatus) -> Option<String> {
+    if status != ThreadStatus::Stuck {
+        return None;
+    }
+    let message = entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.worker.is_none())
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::Error { message } => Some(Some(message)),
+            ThreadEvent::UserMessage { .. } => Some(None),
+            _ => None,
+        })??;
+    let line = message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    Some(line.chars().take(LONGEST).collect())
+}
+
 /// The lead's latest step in this turn. Nothing once it has started to answer.
 pub(super) fn now(entries: &[LedgerEntry]) -> Option<String> {
     for entry in entries.iter().rev().filter(|entry| entry.worker.is_none()) {
@@ -144,5 +165,23 @@ mod tests {
         }]);
         assert_eq!(steps(&log, 1), Some(StepCount { done: 1, total: 2 }));
         assert_eq!(steps(&[], 0), None);
+    }
+
+    #[test]
+    fn a_stuck_thread_says_its_last_error_until_the_user_writes_again() {
+        let failed = |message: &str| ThreadEvent::Error {
+            message: message.into(),
+        };
+        let mut log = entries(vec![asked(), failed("\nNo header row.\nat import.rs")]);
+        let said = problem(&log, ThreadStatus::Stuck);
+        assert_eq!(said.as_deref(), Some("No header row."));
+        assert_eq!(problem(&log, ThreadStatus::Running), None);
+        let mut worker = log[1].clone();
+        worker.worker = Some("w1".into());
+        worker.event = failed("a worker's own trouble");
+        log.push(worker);
+        assert_eq!(problem(&log, ThreadStatus::Stuck), said);
+        let again = entries(vec![failed("old"), asked()]);
+        assert_eq!(problem(&again, ThreadStatus::Stuck), None);
     }
 }

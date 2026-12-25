@@ -1,4 +1,5 @@
 import { api } from "./fixtures/threadApi";
+import { pickInThreadMenu } from "./fixtures/threadMenu";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +34,7 @@ describe("thread view", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show earlier messages" }));
     expect(screen.getByText("Question 49")).toBeTruthy();
     expect(screen.queryByText("Question 0")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Find in thread" }));
+    await pickInThreadMenu(/Find in thread/);
     expect(screen.getByText("Question 0")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Search messages"), { target: { value: "Question 0" } });
     expect(screen.getByText("Question 0").closest("[data-thread-match]")).toBeTruthy();

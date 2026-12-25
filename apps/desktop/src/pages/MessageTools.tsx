@@ -16,12 +16,12 @@ function clockTime(at: string): string | null {
   return when.toDateString() === new Date().toDateString() ? time : `${date.format(when)} ${time}`;
 }
 
-/** Spec 69: a message's time and a copy button, shown while the pointer is on the message. */
+/** Spec 69: a message's time and a copy button, shown while the pointer is on the message, or after a tap on it. */
 export function MessageTools({ text, at, className, onEdit, author }: { text: string; at: string; className?: string; onEdit?(): void; author: "user" | "agent" }) {
   const [copied, setCopied] = useState(false);
   const time = clockTime(at);
   return (
-    <div className={cn("flex h-6 pointer-coarse:h-9 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity pointer-coarse:opacity-100 group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
+    <div className={cn("flex h-6 pointer-coarse:h-9 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity pointer-coarse:hidden pointer-coarse:opacity-100 pointer-coarse:has-[[data-bookmarked]]:flex pointer-coarse:group-data-tapped/message:flex group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
       {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
       <MessageBookmark author={author} at={at} text={text} />
       {onEdit && (

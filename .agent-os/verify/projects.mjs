@@ -54,12 +54,15 @@ try {
   await app.page.getByRole("textbox", { name: "Name" }).fill("Web shop");
   await app.page.getByRole("textbox", { name: "What it is about" }).fill("The shop and its API");
   await button("Create project").click();
-  await side().getByText("The shop and its API").waitFor();
+  await button(/^Memory/, side()).waitFor();
   await shot("empty");
   await send("I want discount codes in the shop");
   await app.page.getByText("I started one thread in each repository.").waitFor();
-  await side().getByText("example/api · added by the agent").waitFor();
-  await side().getByText("Prices are in SEK").waitFor();
+  await button(/^Repositories 2/, side()).click();
+  const overview = app.page.getByRole("dialog", { name: "Project overview" });
+  for (const text of ["The shop and its API", "example/api", "Prices are in SEK"]) await overview.getByText(text).first().waitFor();
+  await shot("overview");
+  await button("Close the overview", overview).click();
   const { projects: [known] } = await call(app.page, "list_projects");
   assert.deepEqual(known.repositories.map(({ name, byAgent }) => [name, byAgent]), [["shop", true], ["api", true]], "a folder without Git is not added");
   console.log("PASS the chat adds repositories, starts threads and remembers");
@@ -88,7 +91,7 @@ try {
   ]);
   app = await open("second");
   await list().getByRole("button", { name: /^Web shop/ }).click();
-  await side().getByText("Prices are in SEK").waitFor();
+  await button(/^Memory 1/, side()).waitFor();
   const told = await app.page.locator('[data-kind="news"]').count();
   const rows = await call(app.page, "list_threads");
   assert.equal(rows.length, 3);

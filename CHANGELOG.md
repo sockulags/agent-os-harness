@@ -5,6 +5,19 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Less to read everywhere. Dates, counts and explanations that said nothing at the moment are gone, and
+  the settings pages are shorter.
+- A thread that waits shows its question in the lists, and one that stopped shows why.
+- Everything at the top of a thread is in one menu, **⋯**: pull requests, the folder, the preview,
+  search, the report and running it again.
+- Beside a project's chat are its threads and files. **Repositories**, **Schedules** and **Memory**
+  open the page where all of it can be changed.
+- **While you were away** no longer repeats what waits for you. The question itself stands under it.
+- A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
+- **Decide later** on a question is a small **–** beside its close button.
+- On the phone, the time and buttons under a message show when you tap it.
+- Under **Settings → Providers**, tokens are one line that opens to each model.
+- Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
 - An agent in a project changes a line in memory by its words, so it never hits another line by
   mistake. It cannot change or remove lines you wrote.
 - When a project's chat cannot hear from its threads, each thread notifies you itself.

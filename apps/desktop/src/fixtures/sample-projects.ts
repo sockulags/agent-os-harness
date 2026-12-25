@@ -68,7 +68,7 @@ export const SAMPLE_AWAY: ProjectAway = {
   items: [first, second].flatMap((row) => row ? [{ thread: row.meta.id, title: row.meta.title, status: row.status, words: "The API accepts codes and says when one has expired." }] : []),
 };
 let files: ProjectFile[] = [
-  { file: { path: "C:\\code\\shop-web\\discount-field.png", kind: "image", bytes: 48_213 }, at: "2026-12-25T09:20:00.000Z", thread: first?.meta.id ?? null },
+  { file: { path: "C:\\code\\shop-web\\skisser-b-adress-dator.png", kind: "image", bytes: 48_213 }, at: "2026-12-25T09:20:00.000Z", thread: first?.meta.id ?? null },
   { file: { path: "C:\\Users\\you\\.harness\\project-files\\p1\\Price list 2027.xlsx", kind: "file", bytes: 18_220 }, at: "2026-12-25T09:00:00.000Z", thread: null },
   { file: { path: "C:\\code\\shop-api\\codes.md", kind: "file", bytes: 2_048 }, at: "2026-12-25T08:50:00.000Z", thread: first?.meta.id ?? null },
 ];

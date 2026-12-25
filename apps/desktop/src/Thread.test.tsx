@@ -86,7 +86,7 @@ describe("thread view", () => {
   it("folds a finished turn under one line, and its steps into activity lines that open", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const turn = (await screen.findByText(/^read 1 file · 1 search · read_playbook · begin_stage/)).closest("details");
+    const turn = (await screen.findByText(/^read 1 file · 1 search · thought · 1 refused/)).closest("details");
     expect(turn?.dataset.kind).toBe("turn");
     expect(turn?.open).toBe(false);
     // The turn's last message stays outside the fold.
@@ -134,7 +134,7 @@ describe("spec 68: media in the thread", () => {
   it("spec 70: an earlier message can be changed and sent again, and a turn shows its time", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
     render(<App api={calls} initial={thread} />);
-    expect((await screen.findAllByText(/· 2:14 · 42.1k in \/ 1.8k out/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/· 42.1k in \/ 1.8k out/)).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Edit and send again" })[0] as HTMLElement);
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
     expect(box.value).toBe("Why does the address form lose the postcode?");

@@ -114,10 +114,8 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
   if (!target) return null;
   return (
     <div role="status" aria-label="Waiting for you" className="pointer-events-auto flex items-center gap-2 rounded-xl border border-amber-500/50 bg-popover py-1 pr-1 pl-3 text-sm shadow-sm">
-      <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">
-        {waiting.length} {waiting.length === 1 ? "decision" : "decisions"} waiting
-      </span>
-      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={target.card.question}>
+      {waiting.length > 1 && <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">{waiting.length} waiting</span>}
+      <span className="min-w-0 flex-1 truncate" title={target.card.question}>
         {target.worker && `${target.worker}: `}{target.card.question}
       </span>
       <Button size="xs" variant="outline" className="shrink-0" onClick={() => {

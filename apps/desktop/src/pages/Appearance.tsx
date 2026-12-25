@@ -30,7 +30,7 @@ function Notify({ setting, onChange }: { setting: SettingValue; onChange(key: st
   const [problem, setProblem] = useState("");
   return (
     <>
-      <Line label="Notifications" note="When a thread finishes or needs an answer while Harness is in the background">
+      <Line label="Notifications" note="When a thread finishes or needs you">
         <Segmented label="Notifications" value={setting.value} disabled={saving} options={[["true", "On"], ["false", "Off"]]} onChange={(value) => {
           setSaving(true);
           setProblem("");

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { api } from "./fixtures/threadApi";
+import { pickInThreadMenu } from "./fixtures/threadMenu";
 import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { RenderContext } from "./components/render-frame";
 import { ThreadPreview } from "./pages/ThreadPreview";
@@ -125,7 +126,7 @@ it("delivers edited notes only to the open thread without attachments", async ()
   const calls = api(SAMPLE_THREAD);
   const id = SAMPLE_THREAD.meta.id;
   render(<App api={calls} initial={{ kind: "thread", id }} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+  await pickInThreadMenu("Preview");
   open("http://localhost:3000/");
   fireEvent.click(screen.getByText("Inspect"));
   pin("Discard");

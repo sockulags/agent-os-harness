@@ -1,17 +1,36 @@
-import { IconClipboardCheck, IconDots, IconFolderSymlink, IconRepeat } from "@tabler/icons-react";
+import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFolder, IconFolderSymlink, IconRepeat, IconRoute, IconSearch } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { touch } from "@/lib/touch";
 
-/** What a thread can do that is not worth a place of its own on the screen. */
-export function ThreadMenu({ onReport, onRerun, onMove }: { onReport?(): void; onRerun?(): void; onMove?(): void }) {
-  if (!onReport && !onRerun && !onMove) return null;
+interface Props {
+  onGit?(): void;
+  /** What the thread works in: its folder, or how workers are chosen when it has none. */
+  folder?: { name: string | null; waiting: boolean; open(): void };
+  onPreview(): void;
+  onFind(): void;
+  onReport?(): void;
+  onRerun?(): void;
+  onMove?(): void;
+}
+
+/** All that a thread can show or do besides its text, by name. */
+export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onMove }: Props) {
+  const label = folder?.waiting ? "More · MCP servers wait for approval" : "More";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="size-7 rounded-lg text-muted-foreground data-popup-open:bg-muted" aria-label="More" title="More" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="relative size-7 shrink-0 rounded-lg text-muted-foreground pointer-coarse:size-10 data-popup-open:bg-muted" aria-label={label} title={label} />}>
         <IconDots className="size-4" />
+        {folder?.waiting && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500" />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-56">
+      <DropdownMenuContent align="end" className="w-auto min-w-56">
+        {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />Pull requests and issues</DropdownMenuItem>}
+        {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Folder · ${folder.name}` : "Worker routing"}
+          {folder.waiting && <span className="ml-auto text-xs text-amber-800 dark:text-amber-300">Needs approval</span>}</DropdownMenuItem>}
+        <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview</DropdownMenuItem>
+        <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
+        {(onReport || onRerun || onMove) && <DropdownMenuSeparator />}
         {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Open report</DropdownMenuItem>}
         {onRerun && <DropdownMenuItem title="A new thread with the same folder and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}
         {onMove && <DropdownMenuItem onClick={onMove}><IconFolderSymlink />Move to project…</DropdownMenuItem>}

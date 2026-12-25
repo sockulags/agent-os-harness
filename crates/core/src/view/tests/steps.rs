@@ -167,7 +167,7 @@ fn folds_steps_between_messages_into_one_activity_line() {
         shape,
         [
             "user",
-            "read 2 files · 1 edit · ran 1 command · begin_stage · thought (7 steps)",
+            "read 2 files · 1 edit · ran 1 command · thought (7 steps)",
             "gate Refused",
             "ran 1 command · 1 other step (2 steps)",
             "agent",

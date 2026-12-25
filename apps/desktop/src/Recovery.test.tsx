@@ -8,7 +8,7 @@ import type { ProjectContext } from "./contracts/ProjectContext";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_META } from "./fixtures/sample-thread";
 import { api } from "./fixtures/threadApi";
-import { ProjectButton } from "./pages/ProjectButton";
+import { FolderInMenu, pickInThreadMenu } from "./fixtures/threadMenu";
 
 afterEach(() => {
   cleanup();
@@ -70,8 +70,9 @@ it("shows what a project's MCP server would run and approves exactly that", asyn
     allowedProviders: [], availableProviders: [], canOverride: true, routes: [], checks: {}, guidance: {}, pendingServers: pending,
   });
   const approveProjectServers = vi.fn(async () => { pending = []; });
-  render(<ProjectButton api={{ projectContext: context, projectServersWait: async () => pending.length > 0, approveProjectServers, openThreadFolder: async () => undefined }} meta={SAMPLE_META} />);
-  fireEvent.click(await screen.findByRole("button", { name: /wait for approval/ }));
+  render(<FolderInMenu api={{ projectContext: context, projectServersWait: async () => pending.length > 0, approveProjectServers, openThreadFolder: async () => undefined }} meta={SAMPLE_META} />);
+  await screen.findByRole("button", { name: /wait for approval/ });
+  await pickInThreadMenu(/Needs approval/);
   const panel = await screen.findByRole("region", { name: "MCP servers to approve" });
   expect(within(panel).getByText("npx docs-mcp")).toBeTruthy();
   expect(panel.textContent).toContain("MODE=x");

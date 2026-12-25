@@ -1,4 +1,4 @@
-import { providerName, message } from "@/lib/utils";
+import { message } from "@/lib/utils";
 import { IconBooks, IconBrandGithub, IconCheck, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-react";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { Page, Panel, ErrorText, selectClass } from "@/components/page";
@@ -80,7 +80,7 @@ export function SkillsPage({ library }: { library: Library }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
-  const { items, provider, project } = library;
+  const { items } = library;
   const filtered = items.filter((s) => [s.name, s.description, s.source].join(" ").toLowerCase().includes(filter.toLowerCase()));
   const perform = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -120,7 +120,7 @@ export function SkillsPage({ library }: { library: Library }) {
   return (
     <Page
       title="Skills"
-      description="Give agents reusable instructions. They see a short description and can read the full skill when it fits your request."
+      description="Instructions that agents use when they fit. Type / in a chat to choose one yourself."
     >
       {library.error && <ErrorText>{library.error}</ErrorText>}
       {problem && <ErrorText>{problem}</ErrorText>}
@@ -273,7 +273,7 @@ export function SkillsPage({ library }: { library: Library }) {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="relative min-w-36 flex-1">
+            <label className="relative min-w-36 flex-1 max-sm:basis-full">
               <IconSearch className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
               <Input
                 className="pl-9"
@@ -307,19 +307,6 @@ export function SkillsPage({ library }: { library: Library }) {
               New skill
             </Button>
           </div>
-          <div className="space-y-2 pt-2 text-sm text-muted-foreground">
-            <p>
-              Type <code>/</code> in a chat to choose a skill. Ask the main agent to draft one for review, or use{" "}
-              <code>/save-skill name instructions</code> to activate a named skill immediately.
-            </p>
-            <p>
-              Project skills live in <code>.harness/skills</code> or <code>.agents/skills</code>. Provider tools can also load
-              their own skills independently.
-            </p>
-            <p>
-              {`Showing skills for ${provider ? providerName(provider) : "the selected provider"}${project ? " in " + project : ""}.`}
-            </p>
-          </div>
           {(["Drafts", "Shared", "Folder & provider"] as const).map((group) => {
             const isGlobal = (s: SkillInfo) => s.versions > 0 || s.source === "Local";
             const rows = filtered.filter((s) =>
@@ -332,31 +319,20 @@ export function SkillsPage({ library }: { library: Library }) {
                   <h3 className="font-medium">
                     {group} · {rows.length}
                   </h3>
-                  {group === "Shared" && <span>All providers</span>}
                 </div>
                 <Panel className="gap-0 divide-y py-0">
                   {rows.map((skill) => (
-                    <div key={skill.id} className="flex flex-wrap items-center gap-3 py-4">
-                      <div className="flex min-w-40 flex-1 items-start gap-3 max-sm:basis-full">
-                        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-                          {skill.name === "present" ? <IconSparkles size={19} /> : <IconBooks size={19} />}
+                    <div key={skill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                      <span className="row-span-2 grid size-9 max-sm:hidden shrink-0 place-items-center self-start rounded-xl bg-primary/10 text-primary">
+                        {skill.name === "present" ? <IconSparkles size={19} /> : <IconBooks size={19} />}
+                      </span>
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 wrap-anywhere">
+                        <span className="font-mono text-sm font-medium">/{skill.name}</span>
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                          {skill.source}
                         </span>
-                        <div className="min-w-0 wrap-anywhere">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-medium">/{skill.name}</span>
-                            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                              {skill.source}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-sm text-muted-foreground">{skill.description}</p>
-                          {skill.github && (
-                            <p className="mt-1 font-mono text-xs">
-                              {skill.github.repository} · {skill.github.branch} · {skill.github.commit.slice(0, 8)}
-                            </p>
-                          )}
-                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
                         {skill.github && (
                           <Button
                             disabled={busy}
@@ -375,6 +351,14 @@ export function SkillsPage({ library }: { library: Library }) {
                             onChange={(enabled) =>
                               void change({ action: "enable", id: skill.id, enabled }, enabled ? "Enabled in Harness." : "Disabled in Harness.")
                             } />
+                        )}
+                      </div>
+                      <div className="min-w-0 wrap-anywhere max-sm:col-span-2 sm:col-start-2">
+                        <p className="text-sm text-muted-foreground">{skill.description}</p>
+                        {skill.github && (
+                          <p className="mt-1 font-mono text-xs">
+                            {skill.github.repository} · {skill.github.branch} · {skill.github.commit.slice(0, 8)}
+                          </p>
                         )}
                       </div>
                     </div>

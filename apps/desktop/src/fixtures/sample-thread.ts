@@ -24,7 +24,7 @@ export const SAMPLE_THREAD: ThreadView = {
     { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [], steered: false },
     {
       type: "turn", seconds: 134, inputTokens: 42100, outputTokens: 1830,
-      summary: "read 1 file · 1 search · read_playbook · begin_stage · thought · 1 refused",
+      summary: "read 1 file · 1 search · thought · 1 refused",
       items: [
       {
         type: "activity",

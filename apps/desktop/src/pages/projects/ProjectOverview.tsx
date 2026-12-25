@@ -1,5 +1,5 @@
 import { IconChevronRight, IconX } from "@tabler/icons-react";
-import { useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/page";
 import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from "@/components/ui/dialog";
@@ -11,8 +11,13 @@ import { ProjectFiles, type useProjectFiles } from "./ProjectFiles";
 import { About, Memory, Repositories, type Source } from "./ProjectPanel";
 import { ProjectSchedules, type useProjectSchedules } from "./ProjectSchedules";
 
+/** What the side beside the chat leads to. */
+export type OverviewPart = "Repositories" | "Schedules" | "Memory";
+
 interface Props {
   open: boolean;
+  /** The part to show first. */
+  start: OverviewPart | null;
   onOpenChange(open: boolean): void;
   api: Source;
   project: Project;
@@ -27,7 +32,7 @@ function Told({ read, project }: { read: NonNullable<Source["projectPrompt"]>; p
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
-    <details className="group px-2.5 text-xs text-muted-foreground" onToggle={(event) => {
+    <details className="group px-2.5 md:col-span-2 text-xs text-muted-foreground" onToggle={(event) => {
       if (event.currentTarget.open) read(project).then((found) => { setText(found); setError(null); }, (failure: unknown) => setError(message(failure)));
     }}>
       <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1 hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
@@ -39,8 +44,16 @@ function Told({ read, project }: { read: NonNullable<Source["projectPrompt"]>; p
   );
 }
 
+/** Lives inside the dialog, so it runs once the parts are in the page. */
+function StartAt({ part, body }: { part: OverviewPart; body: RefObject<HTMLDivElement | null> }) {
+  useEffect(() => {
+    body.current?.querySelector(`[aria-label="${part}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [part, body]);
+  return null;
+}
+
 /** All that a project has, in one place to look through, change and remove. */
-export function ProjectOverview({ open, onOpenChange, api, project, rows, files, schedules, onOpen }: Props) {
+export function ProjectOverview({ open, start, onOpenChange, api, project, rows, files, schedules, onOpen }: Props) {
   const mounted = useDialogMount(open);
   const body = useRef<HTMLDivElement>(null);
   if (!mounted) return null;
@@ -50,22 +63,23 @@ export function ProjectOverview({ open, onOpenChange, api, project, rows, files,
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent initialFocus={body} className={cn("flex h-[min(46rem,calc(100vh-4rem))] w-[min(64rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl text-foreground max-md:size-[calc(100%-1rem)]", WINDOW)}>
-        <div className="flex h-12 shrink-0 items-center justify-between pr-2 pl-5">
-          <DialogTitle className="text-sm">Project overview</DialogTitle>
+      <DialogContent initialFocus={body} className={cn("flex max-h-[min(46rem,calc(100vh-4rem))] w-[min(64rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl text-foreground max-md:size-[calc(100%-1rem)] max-md:max-h-none", WINDOW, "max-md:bg-popover max-md:dark:bg-popover")}>
+        <div className="flex shrink-0 items-start justify-between gap-2 pt-4 pr-2 pb-4 pl-2.5">
+          <DialogTitle className="sr-only">Project overview</DialogTitle>
+          <div className="min-w-0 flex-1"><About api={api} project={project} /></div>
           <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </div>
         <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pb-6 outline-none md:grid-cols-2">
+          {start && <StartAt part={start} body={body} />}
           <div className="flex min-w-0 flex-col gap-6">
-            <About api={api} project={project} />
-            <Memory api={api} project={project} managed />
-            {api.projectPrompt && <Told read={api.projectPrompt} project={project.id} />}
+            <Memory api={api} project={project} />
+            {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />}
-            <Repositories api={api} project={project} managed />
-            {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
+            <Repositories api={api} project={project} />
           </div>
+          {api.projectPrompt && <Told read={api.projectPrompt} project={project.id} />}
         </div>
       </DialogContent>
     </Dialog>

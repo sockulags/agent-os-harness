@@ -44,6 +44,15 @@ it("sums up what happened while the user was away, until it is closed", async ()
   expect(screen.queryByRole("region", { name: "While you were away" })).toBeNull();
 });
 
+it("leaves a thread that waits out of the summary, since its question stands right under it", async () => {
+  const asks = SAMPLE_PROJECT_ROWS.find(({ status }) => status === "waiting")!;
+  const item = { thread: asks.meta.id, title: asks.meta.title, status: asks.status, words: "Which one?" };
+  shown({ visitProject: async () => ({ since: "2026-12-25T08:00:00.000Z", items: [item] }) });
+  await openProject();
+  await screen.findByRole("list", { name: "More about the project" });
+  expect(screen.queryByRole("region", { name: "While you were away" })).toBeNull();
+});
+
 it("moves a thread into a project from its own menu", async () => {
   const moveThread = vi.fn(async () => undefined);
   shown({ moveThread });
@@ -74,7 +83,9 @@ it("keeps schedules that write to the chat", async () => {
   const deleteSchedule = vi.fn(async () => undefined);
   const own = { ...SAMPLE_SCHEDULE, id: "s3", inProject: SAMPLE_PROJECT.id, message: "Look at the pull requests" };
   shown({ saveSchedule, deleteSchedule, automations: async () => ({ schedules: [SAMPLE_SCHEDULE, own], watches: [] }) });
-  const side = within(await within(await openProject()).findByRole("region", { name: "Schedules" }));
+  fireEvent.click(await within(await openProject()).findByRole("button", { name: /^Schedules/ }));
+  const page = await screen.findByRole("dialog", { name: "Project overview" });
+  const side = within(within(page).getByRole("region", { name: "Schedules" }));
   expect(await side.findByText("Look at the pull requests")).toBeTruthy();
   expect(side.queryByText(SAMPLE_SCHEDULE.message)).toBeNull();
   fireEvent.click(side.getByRole("button", { name: "New schedule" }));

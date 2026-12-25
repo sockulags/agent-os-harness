@@ -21,7 +21,7 @@ import { AgentPicker } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { sends } from "@/lib/touch";
+import { sends, touch } from "@/lib/touch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -159,7 +159,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[8vh] pb-10 sm:px-8 sm:pt-[25vh]">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[8vh] pb-4 sm:px-8 sm:pb-10 sm:pt-[25vh]">
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
@@ -197,7 +197,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             }}
             autoFocus
             className="max-h-72 min-h-28 @max-[33rem]/composer:min-h-20 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
-            aria-label="Message"
+            aria-label="Message" title={touch() ? undefined : "Enter starts · Shift+Enter new line"}
             placeholder="Describe the outcome or ask a question"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
@@ -238,7 +238,6 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground pointer-coarse:hidden @max-[33rem]/composer:hidden">Enter starts · Shift+Enter new line</span>
             <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-full pointer-coarse:size-10" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>

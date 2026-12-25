@@ -19,6 +19,14 @@ it("lists what waits before what works, and leaves out what is finished", () => 
   expect(waitingCount(rows)).toBe(1);
 });
 
+it("says what a thread asks or why it stopped, and leaves project threads to their project", () => {
+  const asks = { ...row("Asks", "waiting"), decisions: [{ id: "c", question: "Which address?", options: [], recommended: null, reviewInThread: false }] } as ThreadRow;
+  const stopped = { ...row("Stopped", "stuck"), problem: "The import file has no header row." } as ThreadRow;
+  const theirs = { ...row("In a project", "waiting"), meta: { ...SAMPLE_META, member: { project: "p1", chat: false } } } as ThreadRow;
+  render(<Attention rows={[asks, stopped, theirs]} grouped={new Set(["p1"])} onOpen={() => {}} />);
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["AsksWhich address?", "StoppedThe import file has no header row."]);
+});
+
 it("shows nothing when nothing goes on", () => {
   const { container } = render(<Attention rows={[row("Finished", "idle")]} onOpen={() => {}} />);
   expect(container.innerHTML).toBe("");

@@ -129,7 +129,6 @@ describe("thread view", () => {
     if (!first || !second) throw new Error("two setting lines");
     expect(within(first).queryByRole("button", { name: "Undo" })).toBeNull();
     expect(within(first).getByText("undone")).toBeTruthy();
-    expect(second.textContent).toContain("Undid change 4");
     expect(second.textContent).toContain("is unset again");
     expect(within(second).queryByRole("button", { name: "Undo" })).toBeNull();
   });

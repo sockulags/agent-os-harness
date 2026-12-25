@@ -62,7 +62,7 @@ describe("thread navigation", () => {
     fireEvent.click(within(message).getByRole("button", { name: "Bookmark message" }));
     first.unmount();
     const { container } = open();
-    fireEvent.click(screen.getByRole("button", { name: "Find in thread" }));
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: "f" });
     const filter = screen.getByRole("combobox", { name: "Filter thread" });
     const selected = () => container.querySelector<HTMLElement>("[data-thread-match]");
     for (const [value, expected] of [["Decisions", "decision"], ["Code", "result"], ["Questions", "question"], ["Results", "result"], ["Bookmarks", "result"]]) {
@@ -96,7 +96,7 @@ describe("thread navigation", () => {
     const { container } = open("a", items);
     fireEvent.click(screen.getAllByRole("button", { name: "Bookmark message" })[1]!);
     expect(JSON.stringify(localStorage)).not.toContain("value B");
-    fireEvent.click(screen.getByRole("button", { name: "Find in thread" }));
+    fireEvent.keyDown(document.body, { ctrlKey: true, key: "f" });
     const search = screen.getByRole("textbox", { name: "Search messages" });
     const hit = () => container.querySelector("[data-thread-match]")?.textContent;
     fireEvent.change(search, { target: { value: "value" } });
@@ -112,9 +112,10 @@ describe("thread navigation", () => {
 
   it("offers a jump only when a reply arrived since the previous visit", () => {
     open().unmount();
-    const items: ThreadItem[] = [...SAMPLE_THREAD.items, { type: "agent", text: "Ready to review", at: "2030-01-01T10:00:00Z", media: [], diffs: [] }];
+    const reply = (text: string): ThreadItem => ({ type: "agent", text, at: "2030-01-01T10:00:00Z", media: [], diffs: [] });
+    const items = [...SAMPLE_THREAD.items, reply("Two fixes"), reply("Ready to review")];
     const next = open("a", items);
-    fireEvent.click(screen.getByRole("button", { name: /1 new update since/ }));
+    fireEvent.click(screen.getByRole("button", { name: /2 new since/ }));
     expect(screen.queryByText(/since your last visit/)).toBeNull();
     next.unmount();
     open("a", items);
@@ -128,8 +129,23 @@ describe("thread navigation", () => {
     refresh(items);
     fireEvent.blur(window);
     refresh([...items, reply("2030-01-01T10:01:00Z")]);
+    fireEvent.focus(window);
+    // One reply is in sight anyway.
+    expect(screen.queryByText(/since your last visit/)).toBeNull();
+    fireEvent.blur(window);
+    refresh([...items, ...["01", "02", "03"].map((minute) => reply(`2030-01-01T10:${minute}:00Z`))]);
     expect(screen.queryByText(/since your last visit/)).toBeNull();
     fireEvent.focus(window);
-    expect(screen.getByText(/1 new update since/)).toBeTruthy();
+    expect(screen.getByText(/2 new since/)).toBeTruthy();
   });
+});
+
+it("shows the buttons under an own message once it is tapped", () => {
+  const { container } = open();
+  const message = container.querySelector<HTMLElement>('[data-kind="user"]')!;
+  expect(message.dataset.tapped).toBeUndefined();
+  fireEvent.click(message);
+  expect(message.dataset.tapped).toBe("true");
+  fireEvent.click(within(message).getByRole("button", { name: "Copy message" }));
+  expect(message.dataset.tapped).toBe("true");
 });

@@ -27,7 +27,7 @@ P4. The user adds a repository with the folder picker or by its GitHub name (`ow
     the computer in this or another project is used where it is. Otherwise it is cloned with the
     user's own Git sign-in to `~/.harness/repositories/<owner>/<name>`. The agent may only clone
     repositories the user can write to, so text it reads cannot make it bring in a stranger's code.
-P5. The project's side lists its repositories and says which ones the agent added. Removing one only
+P5. The project lists its repositories (P31). Removing one only
     takes it off the list. Its folder, threads and clone stay.
 P6. A thread belongs to at most one project, stored in the thread's metadata. A thread without a
     project behaves exactly as before.
@@ -83,8 +83,8 @@ P16. Project memory is separate from the decisions a repository already has. A t
 P17. The sidebar has a **Projects** list over the threads, with only names and a mark when
     something waits for the user. The project's threads are not in the ordinary thread list. Questions
     for you, search and the keyboard shortcuts still cover them.
-P18. A project opens in its own view: the chat in the middle, and beside it the threads by state, the
-    repositories and the memory. In a narrow window and on the phone the side is a sheet.
+P18. A project opens in its own view: the chat in the middle, and beside it the threads by state and
+    the files. Repositories, schedules and memory are one row each there, and open the overview (P31). In a narrow window and on the phone the side is a sheet.
 P19. Opening a thread from the project shows it as today, with a way back to the project.
 P20. **New project** asks for a name and what it is about. Repositories are optional. The first message
     goes to the chat.
@@ -109,7 +109,7 @@ P27. Questions from the project's threads show in the chat as well as in the thr
     either place counts in both. Permissions can be answered in the chat, since all of what they
     allow shows there. Plans open in their thread.
 P28. When the user is back after `threads.awayMinutes`, the chat shows one summary of its threads:
-    what waits, what stopped, what is done and what works. Harness builds it from what is saved, so
+    what stopped, what is done and what works. What waits shows as its question right under it (P27). Harness builds it from what is saved, so
     it costs no turn. While other threads work, the chat's turns about news send no notification.
     Questions and problems always do.
 P29. The project's agents save rules, preferences, decisions and lasting facts to memory by themselves.
@@ -119,7 +119,7 @@ P30. The chat's agent can make, change and remove schedules for its own project,
     message from such a schedule is marked as the agent's. It grants nothing, counts as an automatic
     turn of the chat (P13), and never starts a project that came with a backup (P26). A change by the
     user makes the schedule the user's.
-P31. **Overview** gathers the project's description, memory, files, repositories and schedules, and the
+P31. The overview gathers the project's description, memory, files, repositories and schedules, and the
     words its agent is told. Everything there can be changed or removed. A file in the project's own
     folder is deleted. Any other file only leaves the list, until a thread shows it again.
 P32. Every agent in a project is told the names of the newest files in the project's own folder, at most

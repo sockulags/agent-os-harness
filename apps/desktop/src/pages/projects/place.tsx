@@ -32,8 +32,8 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   if (!list || !project) return undefined;
   if (!member.chat) return {
     back: (
-      <Button size="xs" variant="ghost" className="h-7 max-w-40 min-w-0 shrink-0 rounded-lg px-1.5 text-muted-foreground @max-[34rem]:ml-9" title={`Back to ${project.name}`} aria-label={`Back to ${project.name}`} onClick={() => actions.open(project.chat)}>
-        <IconArrowLeft className="size-4" /><span className="truncate">{project.name}</span>
+      <Button size="xs" variant="ghost" className="h-7 max-w-40 min-w-0 shrink-0 rounded-lg px-1.5 text-muted-foreground pointer-coarse:h-10" title={`Back to ${project.name}`} aria-label={`Back to ${project.name}`} onClick={() => actions.open(project.chat)}>
+        <IconArrowLeft className="size-4" /><span className="truncate @max-[34rem]:hidden">{project.name}</span>
       </Button>
     ),
   };
@@ -59,8 +59,8 @@ export function ProjectSheet({ children, className }: { children: ReactNode; cla
   const mounted = useDialogMount(open);
   return (
     <>
-      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground pointer-coarse:h-10 ${className ?? ""}`} aria-label="Project threads and repositories" onClick={() => setOpen(true)}>
-        <IconLayoutSidebarRight className="size-4" />Project
+      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground pointer-coarse:size-10 ${className ?? ""}`} aria-label="Project threads and files" title="Project" onClick={() => setOpen(true)}>
+        <IconLayoutSidebarRight className="size-4" />
       </Button>
       {mounted && (
         <Dialog open={open} onOpenChange={setOpen}>

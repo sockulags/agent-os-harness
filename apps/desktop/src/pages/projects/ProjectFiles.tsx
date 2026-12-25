@@ -7,7 +7,6 @@ import type { Project } from "@/contracts/Project";
 import type { ProjectFile } from "@/contracts/ProjectFile";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { message } from "@/lib/utils";
-import { moment } from "../scheduleWords";
 import { Part, Remove, useChange } from "./parts";
 
 export type FilesApi = "projectFiles" | "addProjectFiles" | "removeProjectFile" | "saveAttachment";
@@ -58,27 +57,18 @@ export function ProjectFiles({ api, project, known: { files, failed }, rows, onO
   const own = (path: string) => path.split(/[\\/]/).join("/").includes(`/project-files/${project}/`);
   return (
     <Part title="Files" action={api.addProjectFiles && <AttachButton label="Add files to the project" onFiles={add} disabled={busy} />}>
-      {files?.length === 0 && <p className="px-2.5 text-xs text-muted-foreground">None yet. Images, videos and documents from every thread gather here. Files you add can be used by all of them.</p>}
+      {files?.length === 0 && <p className="px-2.5 text-xs text-muted-foreground">What the threads make gathers here. All of them can use what you add.</p>}
       {pictures.length > 0 && !managed && <div className="px-2.5 pb-1 *:items-start"><MediaGroups compact tiles groups={[{ folder: null, files: pictures, total: pictures.length }]} /></div>}
-      <ul className="flex flex-col gap-1 px-2.5">
-        {shown.map(({ file, thread, at }) => {
+      <ul className="flex flex-col px-2.5">
+        {shown.map(({ file, thread }) => {
           const row = rows.find(({ meta }) => meta.id === thread);
-          if (managed) return (
-            <li key={file.path} className="flex min-w-0 items-center gap-2">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <FileRow file={file} />
-                <span className="flex min-w-0 px-1 text-xs text-muted-foreground">
-                  <span className="shrink-0">{moment(at)}</span>
-                  {row && <button type="button" className="ml-1 min-w-0 truncate hover:text-foreground" onClick={() => onOpen(row.meta.id)}>· {row.meta.title}</button>}
-                </span>
-              </div>
-              {api.removeProjectFile && <Remove name={file.path.split(/[\\/]/).at(-1) ?? file.path} label={own(file.path) ? "Delete" : "Remove"} busy={busy} onRemove={() => void run(api.removeProjectFile?.(project, file.path))} />}
-            </li>
-          );
           return (
-            <li key={file.path} className="flex min-w-0 flex-col">
-              <FileRow file={file} />
-              {row && <button type="button" className="min-h-6 max-w-full truncate px-1 text-left text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10" onClick={() => onOpen(row.meta.id)}>{row.meta.title}</button>}
+            <li key={file.path} className="flex min-w-0 items-center gap-2 rounded-lg py-1">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <FileRow file={file} plain />
+                {row && <button type="button" className="max-w-full truncate pl-6 text-left text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-8" onClick={() => onOpen(row.meta.id)}>{row.meta.title}</button>}
+              </div>
+              {managed && api.removeProjectFile && <Remove name={file.path.split(/[\\/]/).at(-1) ?? file.path} label={own(file.path) ? "Delete" : "Remove"} busy={busy} onRemove={() => void run(api.removeProjectFile?.(project, file.path))} />}
             </li>
           );
         })}

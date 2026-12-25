@@ -10,7 +10,7 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Project } from "@/contracts/Project";
 import type { ProjectDraft } from "@/contracts/ProjectDraft";
 import type { Trust } from "@/contracts/Trust";
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { AgentPicker } from "../AgentPicker";
 import { lastLevels, offeredLevel } from "../lastLevels";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "../trust";
@@ -56,7 +56,7 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
           <DialogTitle className="text-base">New project</DialogTitle>
           <DialogClose aria-label="Close" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        <p className="mb-4 text-sm text-muted-foreground">You talk with one agent. It starts a thread for each piece of work, in any of the project’s repositories, and tells you what matters.</p>
+        <p className="mb-4 text-sm text-muted-foreground">You talk with one agent. It starts the threads and tells you what matters.</p>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <label className={fieldClass}>Name
             <Input autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
@@ -69,7 +69,7 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
               <span className="flex h-8 items-center"><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
             </div>
             <label className={fieldClass}>Trust
-              <select className={selectClass} value={trust} title={TRUST[trust]}
+              <select className={cn(selectClass, "text-xs!")} value={trust} title={TRUST[trust]}
                 onChange={(event) => setTrust(TRUST_ORDER.find((value) => value === event.target.value) ?? trust)}>
                 {TRUST_ORDER.map((value) => <option key={value} value={value}>{TRUST_LABEL[value]}</option>)}
               </select>

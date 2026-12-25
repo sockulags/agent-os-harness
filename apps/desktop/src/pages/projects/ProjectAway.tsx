@@ -11,7 +11,6 @@ import { read, write } from "../localDraft";
 import { moment } from "../scheduleWords";
 
 const GROUPS: { label: string; statuses: ThreadStatus[]; urgent?: boolean }[] = [
-  { label: "Waits for you", statuses: ["waiting"], urgent: true },
   { label: "Stopped on a problem", statuses: ["stuck", "blocked"], urgent: true },
   { label: "Done", statuses: ["idle", "done"] },
   { label: "Still working", statuses: ["running", "queued", "paused"] },
@@ -28,7 +27,8 @@ const saved = (key: string): Away | null => {
   }
 };
 
-/** One summary when the user is back, instead of one message for each thread to read through. */
+/** One summary when the user is back, instead of one message for each thread to read through.
+ * What waits for an answer stands under it as a question, so it is not said here too. */
 export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children }: { visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; onNavigate(): void; children: ReactNode }) {
   const key = `harness.project.${project}.away`;
   const [away, setAway] = useState(() => saved(key));
@@ -74,7 +74,7 @@ export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children
   // A question that was answered meanwhile has moved on, so the rows say where each stands now.
   const items = away.items.flatMap((item) => {
     const row = rows.find(({ meta }) => meta.id === item.thread);
-    return row ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
+    return row && row.status !== "waiting" ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
   });
   if (!items.length) return children;
   return <>
