@@ -8,7 +8,6 @@ import type { CopyChanges } from "@/contracts/CopyChanges";
 import type { CopyState } from "@/contracts/CopyState";
 import type { ThreadCopy } from "@/contracts/ThreadCopy";
 import { size } from "@/lib/bytes";
-import { folderName } from "@/components/thread-row";
 import { cn, message } from "@/lib/utils";
 
 const STATES: Record<CopyState, string> = {
@@ -44,7 +43,7 @@ export function StorageCopies({ copies, ...rest }: Props) {
         {(all ? copies : asking).map((copy) => <CopyRow key={copy.path} copy={copy} {...rest} />)}
       </ul>
       {others > 0 && <button type="button" aria-expanded={all} className="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10" onClick={() => setAll(!all)}>
-        <IconChevronRight className={cn("size-3.5 transition-transform", all && "rotate-90")} aria-hidden />
+        <IconChevronRight className={cn("size-3 transition-transform", all && "rotate-90")} aria-hidden />
         {all ? "Show fewer" : `Show ${others}${asking.length ? " more" : ""}`}
       </button>}
     </Panel>
@@ -66,7 +65,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
       <div className="min-w-0 flex-1 basis-32">
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
-        <p className="text-xs text-muted-foreground">{size(copy.bytes)}{!copy.title && ` · ${folderName(copy.path)}`} · {STATES[copy.state]}</p>
+        <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:basis-full">
         {copy.state === "inUse" && thread && (

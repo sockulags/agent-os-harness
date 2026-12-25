@@ -6,7 +6,7 @@ import { IconArrowUp, IconChevronDown, IconSearch, IconCheck, IconFolder, IconFo
 
 import { ErrorText } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { folderName } from "../components/thread-row";
@@ -30,8 +30,6 @@ function savedProjects(): string[] {
 interface Props {
   /** Before the first thread, the button says what it is for. */
   first?: boolean;
-  /** Whether recent folders get buttons of their own. */
-  quick?: boolean;
   /** The chosen folder; none runs the thread in a scratch folder. */
   value: FolderEntry | null;
   composer: React.RefObject<HTMLTextAreaElement | null>;
@@ -53,7 +51,7 @@ function GitBadge({ folder }: { folder: FolderEntry }) {
 }
 
 /** Spec 13, rev 6: pick the project from recent ones or by browsing, without typing a path. */
-export function FolderPicker({ first, quick: offered = true, value, composer, onChange, recent, listFolders, chooseProject }: Props) {
+export function FolderPicker({ first, value, composer, onChange, recent, listFolders, chooseProject }: Props) {
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState<FolderListing | null>(null);
 
@@ -142,16 +140,16 @@ export function FolderPicker({ first, quick: offered = true, value, composer, on
   };
 
   // The newest work first: most threads start where the last one was.
-  const quick = value || !offered ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
+  const quick = value ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {/* The recent projects come late: they follow the picker, on one row that slides sideways when it is full. */}
-      <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
+      <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
           aria-label={`Folder: ${value?.name ?? "No folder"}`}
           title={value?.path}
-          className={cn("flex max-w-full shrink-0 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm hover:bg-muted", (value || offered) ? "font-medium" : "max-w-40 gap-1.5 rounded-lg border-transparent px-2 py-1 text-xs text-muted-foreground", first && !value && "border-transparent bg-primary text-primary-foreground hover:bg-primary/90 [&_svg]:text-current")}
+          className={cn(buttonVariants({ variant: "outline" }), "max-w-full shrink-0 gap-2 rounded-xl")}
         >
           <IconFolder className="size-4 shrink-0" />
           <span className="truncate">{value?.name ?? (first && touch() ? "Choose a folder on your computer" : "Choose a folder")}</span>

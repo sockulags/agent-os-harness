@@ -114,7 +114,6 @@ export function ago(at: number, now: number): string {
 
 function fill(percent: number): string {
   if (percent >= 90) return "bg-destructive";
-  if (percent >= 70) return "bg-amber-500";
   return "bg-teal-600 dark:bg-teal-400";
 }
 
@@ -123,13 +122,13 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
   const used = w.usedPercent;
   const reset = resets(w.resetsAt, now);
   return (
-    <li className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs tabular-nums @min-[32rem]:grid-cols-[6rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
-      <span className="truncate" title={label}>{label}</span>
+    <li className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs @min-[32rem]:grid-cols-[6.5rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
+      <span className="truncate" title={label}>{w.minutes ? `${label} limit` : label}</span>
       <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} left`}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={used === null ? undefined : Math.max(0, 100 - used)}>
         {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.max(1, 100 - used)}%` }} />}
       </div>
-      <span className="text-right">{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
+      <span className={cn("text-right", used !== null && used >= 90 && "font-medium text-destructive")}>{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
       {reset && <span className="col-start-2 col-end-4 text-muted-foreground @min-[32rem]:col-auto">{reset}</span>}
     </li>
   );
@@ -150,7 +149,7 @@ function extras(usage: ProviderUsage): string[] {
   const account = usage.account;
   if (!account) return [];
   const lines: string[] = [];
-  if (account.creditBalance !== null) lines.push(`Credits left ${account.creditBalance}`);
+  if (account.creditBalance !== null) lines.push(`${account.creditBalance} credits left`);
   if (account.creditsUsed !== null) lines.push(`${account.creditsUsed} credits of extra usage spent`);
   if (account.extraSpend) lines.push(`${account.extraSpend.currency} ${account.extraSpend.amount} of extra usage spent`);
   if (account.billed) lines.push(`Billed ${account.billed.currency} ${account.billed.amount}`);

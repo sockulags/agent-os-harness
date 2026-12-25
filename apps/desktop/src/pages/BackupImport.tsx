@@ -139,7 +139,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
           )}
           {preview.missingFolders.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-sm text-amber-800 dark:text-amber-300">These folders are not on this computer. You can read their threads. To continue one, put the folder at the same path.</p>
+              <p className="text-sm text-foreground">These folders are not on this computer. You can read their threads. To continue one, put the folder at the same path.</p>
               <ul aria-label="Missing folders" className="max-h-32 overflow-y-auto font-mono text-xs">{preview.missingFolders.map((path) => <li key={path} className="wrap-anywhere">{path}</li>)}</ul>
             </div>
           )}

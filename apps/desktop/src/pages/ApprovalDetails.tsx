@@ -34,10 +34,23 @@ export function permissionAnswer(option: string, approval?: Approval | null): { 
 }
 
 /** What this force push takes, instead of what force pushes can take. */
-function Overwritten({ branch, commits }: Overwrites) {
+function Overwritten({ commits }: Overwrites) {
   return <span title="Counted when the repository was last fetched">{commits
-    ? `${commits} ${commits === 1 ? "commit disappears" : "commits disappear"} from ${branch}.`
-    : `Replaces ${branch}. No commit known here disappears.`}</span>;
+    ? `${commits} ${commits === 1 ? "commit disappears" : "commits disappear"}.`
+    : "No commit known here disappears."}</span>;
+}
+
+/** The newest of them by name: whose work it is decides the answer. */
+function Lost({ commits, latest }: Overwrites) {
+  if (!latest.length) return null;
+  return (
+    <ul className="mt-2 mb-1 flex flex-col gap-1 border-l-2 pl-3" aria-label="Commits that disappear">
+      {latest.map(({ subject, author }, index) => <li key={index} className="flex min-w-0 gap-2">
+        <span className="truncate" title={subject}>{subject}</span><span className="shrink-0 text-muted-foreground">{author}</span>
+      </li>)}
+      {commits > latest.length && <li className="text-muted-foreground">and {commits - latest.length} more</li>}
+    </ul>
+  );
 }
 
 /** What the user is asked to allow: the whole of it, what it does, whether it can be undone and why Harness asks. */
@@ -47,20 +60,24 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <p className="pr-8 font-medium pointer-coarse:pr-10">{TITLE[action]}</p>
-      <pre tabIndex={0} aria-label={action === "command" ? "Command" : action === "files" ? "Change" : "Tool"} className="max-h-48 overflow-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{subject}</pre>
-      {purpose && <p className="text-sm wrap-anywhere"><span className="text-muted-foreground">The agent says:</span> {purpose}</p>}
-      {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}
+      <p className="pr-8 text-[0.9375rem] font-medium pointer-coarse:pr-10">{overwrites ? `Allow a force push to ${overwrites.branch}?` : TITLE[action]}</p>
       {known.length > 0 && (
         <ul className="flex flex-col gap-2 text-sm" aria-label="What it does">
           {known.map(({ category, does, final, back }) => (
             <li key={category}>
-              <p className={cn(final && "font-medium")}>{category === "forcePush" && overwrites ? <Overwritten {...overwrites} /> : does}</p>
-              <p className={final ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{back}</p>
+              {/* What goes and that it is gone are one thought, so they are one line. */}
+              <p>
+                <span className={cn(final && "font-medium")}>{category === "forcePush" && overwrites ? <Overwritten {...overwrites} /> : does}</span>{" "}
+                <span className={final ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{back}</span>
+              </p>
+              {category === "forcePush" && overwrites && <Lost {...overwrites} />}
             </li>
           ))}
         </ul>
       )}
+      <pre tabIndex={0} aria-label={action === "command" ? "Command" : action === "files" ? "Change" : "Tool"} className="max-h-48 overflow-auto rounded-lg bg-foreground/[0.06] px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{subject}</pre>
+      {purpose && <p className="text-sm wrap-anywhere"><span className="text-muted-foreground">The agent says:</span> {purpose}</p>}
+      {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}
       {action === "command" && known.length === 0 && <p className="text-sm">Harness does not know what this command does. Read it before you allow it.</p>}
       {asked && <p className="text-xs text-muted-foreground wrap-anywhere">{asked}</p>}
     </div>

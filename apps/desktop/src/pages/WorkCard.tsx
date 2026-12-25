@@ -46,10 +46,9 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         )}
         <RunGoal run={run} snapshot={review?.data?.verification} />
       </div>
-      {review?.visible && <ReviewLinks review={review} />}
       {graph && <TaskGraph graph={graph} workers={view.workers} Item={Item} onStop={onStop} {...steering} />}
       {loose.length > 0 && (
-        <ul className={cn("flex flex-col gap-0.5", graph && "mt-1 border-t pt-1")}>
+        <ul className={cn("flex flex-col gap-0.5", graph && "mt-1.5 border-t pt-1.5")}>
           {loose.map((row) =>
             row.name === null ? (
               row.workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)
@@ -60,13 +59,14 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         </ul>
       )}
       {subagents.length > 0 && (
-        <ul aria-label="Helpers" className="mt-1 flex flex-col gap-0.5 border-t pt-1">
+        <ul aria-label="Helpers" className="mt-1.5 flex flex-col gap-0.5 border-t pt-1.5">
           {(rows.length > 0 || graph) && <li className="px-2.5 pt-1 text-muted-foreground">In the background</li>}
           {subagents.map((helper) => (
             <Subagent key={helper.id} helper={helper} />
           ))}
         </ul>
       )}
+      {review?.visible && <ReviewLinks review={review} />}
       {!graph && plan.length > 0 && <TaskList plan={plan} open={!working} />}
       {previous.length > 0 && (
         <details className="mt-1 border-t pt-1">

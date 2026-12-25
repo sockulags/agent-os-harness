@@ -151,7 +151,6 @@ export function ThreadPage({
   const [previewOpen, showPreview] = useState(false);
   const held = Boolean(view.run.userPaused);
   const activeWork = view.turnRunning || backgroundCount(view) > 0;
-  const { pause, pausing, pauseError } = usePause(threadId, onPause);
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
   // Spec 70: the earlier message being changed.
@@ -209,6 +208,7 @@ export function ThreadPage({
     restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
     restore(messages.flatMap(item => item.attachments));
   };
+  const { stop, pausing, pauseError } = usePause(threadId, onPause, () => onStop().then(takeBack));
   const { lastSent, hasTurn } = useHistoryActions(view.items);
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   // Sending the same task again could do the finished half twice.
@@ -228,14 +228,16 @@ export function ThreadPage({
   const folder = projectApi?.projectContext ? threadFolder(view.meta, origin) : undefined;
   const [renaming, setRenaming] = useState(false);
   const { setOpen: setFinding } = navigation;
+  const stoppable = (view.turnRunning || (activeWork && Boolean(onPause))) && !held;
   const menu = useMemo(() => <ThreadMenu
+    onStop={stoppable && answering.waits ? () => void stop() : undefined}
     onGit={hasGit ? () => openGit.current?.() : undefined}
     folder={folder === undefined ? undefined : { name: folder, waiting: serversWait, open: () => openFolder.current?.() }}
     onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
     onFind={() => setFinding(true)}
     onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
     own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [stop, stoppable, answering.waits, review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   // While a question waits, a phone needs the room for it more than for the buttons.
   const [opened, setOpened] = useState(false);
@@ -255,7 +257,7 @@ export function ThreadPage({
           if (title) threadActions.rename(threadId, title);
         }} /></div> : <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1"
+          className={cn("min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1", !place?.home && "@max-[34rem]:line-clamp-2 @max-[34rem]:leading-[1.125rem] @max-[34rem]:whitespace-normal")}
           title={[
             view.meta.project ?? "no folder",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -297,7 +299,7 @@ export function ThreadPage({
             ref={itemsRef}
             onScroll={event => rememberPosition(event.currentTarget)}
           >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-6 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
               {first > 0 && <button type="button" ref={sentinel} onClick={earlier}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
@@ -432,16 +434,15 @@ export function ThreadPage({
                   <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
                   <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
-                    {(view.turnRunning || (activeWork && onPause)) && !held && (
-                      <Button variant="ghost" size={answering.waits ? "sm" : "icon-sm"} className={cn("rounded-full", answering.waits ? "text-muted-foreground" : "bg-destructive/10 text-destructive")} aria-label="Stop"
+                    {stoppable && !answering.waits && (
+                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-destructive/10 text-destructive" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
                         onClick={event => {
-                          if (!onPause) return void onStop().then(takeBack);
                           const button = event.currentTarget;
                           button.disabled = true;
-                          void pause().finally(() => { button.disabled = false; });
+                          void stop().finally(() => { button.disabled = false; });
                         }}>
-                        <IconPlayerStopFilled />{answering.waits && <span className="max-sm:hidden">Stop</span>}
+                        <IconPlayerStopFilled />
                       </Button>
                     )}
                     <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>

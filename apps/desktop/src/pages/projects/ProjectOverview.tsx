@@ -66,13 +66,13 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent initialFocus={body} data-edit={editing || undefined} className={cn("flex max-h-[min(46rem,calc(100vh-4rem))] w-[min(64rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl text-foreground max-md:size-full max-md:max-h-none max-md:rounded-none", WINDOW, "bg-popover dark:bg-popover")}>
-        <div className="flex shrink-0 items-start justify-between gap-2 border-b pt-4 pr-2 pb-4 pl-2.5">
+        <div className="flex shrink-0 items-start justify-between gap-2 border-b py-4 pr-3 pl-2.5 pointer-coarse:pr-1">
           <DialogTitle className="sr-only">Project overview</DialogTitle>
           <div className="min-w-0 flex-1"><About api={api} project={project} /></div>
-          <Button variant="ghost" size="xs" className="hidden pointer-coarse:inline-flex" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Button>
-          <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
+          <Button variant="ghost" size="xs" className="hidden text-muted-foreground pointer-coarse:-mt-2 pointer-coarse:inline-flex pointer-coarse:min-h-10" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Button>
+          <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground pointer-coarse:-mt-2 pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </div>
-        <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pt-4 pb-6 outline-none md:grid-cols-2">
+        <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pt-5 pb-6 outline-none md:grid-cols-2">
           {start && <StartAt part={start} body={body} />}
           <div className="flex min-w-0 flex-col gap-6">
             {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />}

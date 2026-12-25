@@ -43,7 +43,7 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: 
     <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
       {card.approval
         ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
-        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-sm font-medium">{card.question}</p>}
+        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-[0.9375rem] font-medium">{card.question}</p>}
       {elsewhere ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
@@ -52,9 +52,9 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: 
             {card.options.map((option, index) => {
               const answer = card.approval && permissionAnswer(option, card.approval);
               return <Button key={option} variant={answer?.variant ?? "outline"} className={cn("h-auto whitespace-normal wrap-anywhere", answer?.className, card.approval ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => void send(option)}>
-                {!card.approval && <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>{index + 1}</span>}
-                <span className="min-w-0">{answer?.label ?? option}</span>
-                {option === card.recommended && <span className="shrink-0 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}
+                {!card.approval && <span className="w-3 shrink-0 text-xs text-muted-foreground" aria-hidden>{index + 1}</span>}
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-3"><span>{answer?.label ?? option}</span>
+                  {option === card.recommended && <span className="text-xs font-medium whitespace-nowrap text-teal-700 dark:text-teal-300">Recommended</span>}</span>
               </Button>;
             })}
           </div>
@@ -65,7 +65,7 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: 
             <input autoFocus={card.options.length > 0} aria-label="Your answer" placeholder="Your answer" value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
             <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
           </form>}
-          {!card.approval && (!writing || onSkip) && <div className="mt-1 -ml-1 flex gap-1">
+          {!card.approval && (!writing || onSkip) && <div className="mt-1 -mb-1 -ml-2.5 flex gap-1 pointer-coarse:-mb-3">
             {!writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>Write your own answer</Button>}
             {onSkip && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => void act(onSkip(meta.id, card.id))}>Skip question</Button>}
           </div>}

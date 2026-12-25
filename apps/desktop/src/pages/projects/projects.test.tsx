@@ -9,7 +9,6 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
 import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
-import { projectState } from "./ProjectCards";
 import { CHAT_OPENING, fromChat, NEWS_OPENING, readNews, SCHEDULE_OPENING } from "./news";
 
 afterEach(cleanup);
@@ -170,9 +169,14 @@ it("takes the answer to a permission in the chat, and leads to the thread for a 
   await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Allow"));
 });
 
-it("says in a few words what a project is at", () => {
-  expect(projectState([])).toBe("Nothing going on");
-  expect(projectState(SAMPLE_PROJECT_ROWS)).toContain("1 waiting for you");
+it("asks in the project and not on the start page", async () => {
+  shown();
+  const list = within(await screen.findByRole("region", { name: "Projects" }));
+  expect((await list.findByRole("button", { name: /^Web shop/ })).textContent).toContain("Should an expired code say when it expired?");
+  expect(within(screen.getByRole("navigation", { name: "Threads" })).queryByRole("region", { name: "Waiting for you" })).toBeNull();
+  const main = within(screen.getByRole("main"));
+  expect(main.getByRole("heading", { name: "What should we work on?" })).toBeTruthy();
+  expect(main.queryByText("Should an expired code say when it expired?")).toBeNull();
 });
 
 it("knows the message the core writes and shows only its news", () => {

@@ -33,7 +33,7 @@ export function useFolderTrouble(project: string | null, look: Api["folderTroubl
 
 export function FolderTrouble({ text }: { text: string }) {
   return (
-    <span role="status" aria-label="Project folder" title={text} className="line-clamp-2 min-w-0 flex-1 text-amber-800 wrap-anywhere dark:text-amber-300">
+    <span role="status" aria-label="Project folder" title={text} className="line-clamp-2 min-w-0 flex-1 wrap-anywhere text-foreground">
       {text}
     </span>
   );

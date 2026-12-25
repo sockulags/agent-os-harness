@@ -2,6 +2,8 @@ import { Switch } from "@/components/ui/switch";
 import { plain } from "@/lib/plain";
 import { useCallback, useEffect, useState } from "react";
 
+import { IconAlertTriangle } from "@tabler/icons-react";
+
 import type { Api } from "@/api";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -14,7 +16,7 @@ import { dayNames, folderName, moment, spokenDates } from "./scheduleWords";
 import { TRUST_LABEL } from "./trust";
 
 interface Props {
-  api: Pick<Api, "mainAgents" | "saveSchedule" | "enableSchedule" | "deleteSchedule" | "runSchedule" | "unwatchPull" | "onAutomationsChanged">;
+  api: Pick<Api, "mainAgents" | "listProjects" | "saveSchedule" | "enableSchedule" | "deleteSchedule" | "runSchedule" | "unwatchPull" | "onAutomationsChanged">;
   load: NonNullable<Api["automations"]>;
   choices: MainAgentChoice[];
   /** Project folders of earlier threads, newest first. */
@@ -25,11 +27,21 @@ interface Props {
 /** Threads that start on a schedule, and pull requests that wake one. */
 export function AutomationsPage({ api, load, choices, recentFolders, onOpenThread }: Props) {
   const [all, setAll] = useState<Automations | null>(null);
+  /** Project names by id. */
+  const [projects, setProjects] = useState<ReadonlyMap<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The schedule in the form: an existing one, or "new". */
   const [editing, setEditing] = useState<ScheduledThread | "new" | null>(null);
-  const refresh = useCallback(() => load().then(setAll, (failure: unknown) => setError(message(failure))), [load]);
+  const refresh = useCallback(async () => {
+    try {
+      const [automations, list] = await Promise.all([load(), api.listProjects?.()]);
+      setProjects(new Map(list?.projects.map(({ id, name }) => [id, name])));
+      setAll(automations);
+    } catch (failure) {
+      setError(message(failure));
+    }
+  }, [api, load]);
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => api.onAutomationsChanged?.(() => void refresh()), [api, refresh]);
 
@@ -82,17 +94,17 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         className="line-clamp-2 text-left font-medium wrap-anywhere underline-offset-2 hover:underline">{title}</button>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={[row.project, row.nextAt && `Next ${moment(row.nextAt)}`].filter(Boolean).join(" · ")}>
                         {dayNames(row.days)} {row.time}
-                        {" · "}{row.inProject ? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
+                        {" · "}{row.inProject ? projects.get(row.inProject) ?? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
                         {!row.enabled && !row.waiting && " · Off"}
                         {row.waiting && ` · Due now. ${row.waiting}`}
                         {last?.thread && <>
-                          {" · "}
+                          <span className="max-sm:hidden">{" · "}</span><br className="sm:hidden" />
                           <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
                             Last run {moment(last.at)}
                           </button>
                         </>}
                       </p>
-                      {last?.problem && <p className="text-amber-800 wrap-anywhere dark:text-amber-300" title={moment(last.at)}>{spokenDates(plain(last.problem))}</p>}
+                      {last?.problem && <p className="mt-0.5 flex items-start gap-1.5 text-foreground" title={moment(last.at)}><IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden /><span className="min-w-0 wrap-anywhere">{spokenDates(plain(last.problem))}</span></p>}
                     </div>
                     <div className="flex gap-2 max-sm:basis-full items-center">
                       <Button variant={last?.problem ? "default" : "outline"} size="xs" disabled={busy} aria-label={`Run ${title} now`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
@@ -120,9 +132,9 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         {name} · {row.lastWake ? `Woke the thread ${moment(row.lastWake)}` : "Nothing new yet"}
                       </p>
                       {row.whenChecksPass && <p className="text-xs text-muted-foreground wrap-anywhere">When all checks pass: {row.whenChecksPass}</p>}
-                      {row.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.problem)}</p>}
+                      {row.problem && <p className="text-xs wrap-anywhere text-foreground">{plain(row.problem)}</p>}
                     </div>
-                    <Button variant="ghost" size="xs" disabled={busy} aria-label={`Stop watching ${name}`} onClick={() => void run(api.unwatchPull?.(row.repository, row.number))}>Stop watching</Button>
+                    <Button variant="outline" size="xs" disabled={busy} aria-label={`Stop watching ${name}`} onClick={() => void run(api.unwatchPull?.(row.repository, row.number))}>Stop watching</Button>
                   </li>
                 );
               })}

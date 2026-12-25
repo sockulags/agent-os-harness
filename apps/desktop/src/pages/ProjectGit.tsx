@@ -56,7 +56,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   const close = () => select(null);
   return <>
     <button type="button" title="By folder" onClick={() => select("")}
-      className="flex h-8 pointer-coarse:h-10 w-full items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
+      className="flex h-8 pointer-coarse:h-10 w-full items-center gap-1.5 rounded-lg px-2 text-sm pointer-coarse:text-base text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
       <IconBrandGithub className="size-4 shrink-0" />Pull requests and issues
     </button>
     {selected !== null && !view && <Dialog open onOpenChange={open => { if (!open) close(); }}>

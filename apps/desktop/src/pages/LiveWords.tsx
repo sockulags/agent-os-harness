@@ -3,7 +3,7 @@ import type { Api } from "../api";
 import { GoesOn, Working } from "./Working";
 import { Markdown } from "@/components/markdown";
 import type { ThreadView } from "../contracts/ThreadView";
-import { running } from "./runStatus";
+import { goesOn } from "./runStatus";
 import { waitingCards } from "./waiting";
 
 /** Spec 69: what the agent is writing or thinking, before it is a message. */
@@ -35,7 +35,7 @@ export function RunningTurn({ view, subscribe }: {
   const live = stream.live && last?.type === "agent" && last.text.startsWith(stream.live.text) ? null : stream.live;
   // The agent stands still until its own question is answered. A worker's question stops only that worker.
   const open = waitingCards(view).filter(({ worker }) => !worker);
-  const beside = running(view);
+  const beside = goesOn(view);
   return <>
     {live && <LiveWords live={live} />}
     {/* The card says that the thread waits; this says who goes on. A question about leave says that too. */}

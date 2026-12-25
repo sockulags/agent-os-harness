@@ -10,14 +10,14 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Project } from "@/contracts/Project";
 import type { ProjectDraft } from "@/contracts/ProjectDraft";
 import type { Trust } from "@/contracts/Trust";
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { isPath } from "./parts";
 import { AgentPicker } from "../AgentPicker";
 import { lastLevels, offeredLevel } from "../lastLevels";
 import { TrustPicker } from "../TrustPicker";
 
 /** The menus look like the fields beside them. */
-const CONTROL = "flex *:h-8 *:rounded-[10px] *:bg-input/50 *:px-3 *:text-sm *:text-foreground";
+const CONTROL = "flex max-sm:w-full *:h-8! *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground max-sm:*:flex-1 max-sm:*:justify-start max-sm:[&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
 
 interface Props {
   choices: MainAgentChoice[];
@@ -65,34 +65,34 @@ export function NewProject({ choices, defaultTrust, create, addRepository, folde
   };
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[90vh] w-[min(32rem,94vw)] flex-col overflow-y-auto rounded-2xl border bg-popover p-5 text-popover-foreground shadow-xl">
+      <DialogContent className="flex max-h-[90vh] w-[min(32rem,94vw)] flex-col overflow-y-auto rounded-2xl border bg-popover p-5 max-sm:p-4 text-popover-foreground shadow-xl">
         <div className="mb-1 flex items-center justify-between">
           <DialogTitle className="text-base">New project</DialogTitle>
           <DialogClose aria-label="Close" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        <p className="mb-4 text-sm text-muted-foreground">You talk with one agent. It starts the threads and tells you what matters.</p>
-        <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+        <p className="mb-4 text-sm text-muted-foreground max-sm:mb-3">You talk with one agent. It starts the threads and tells you what matters.</p>
+        <form className="flex flex-col gap-4 max-sm:gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <label className={fieldClass}>Name
             <Input autoFocus className="font-normal" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           </label>
           <label className={fieldClass}>What it is about (optional)
-            <Textarea className="min-h-20 font-normal" value={about} placeholder="For example: the shop, its API and the app" onChange={(event) => setAbout(event.target.value)} />
+            <Textarea className="min-h-20 font-normal max-sm:min-h-14" value={about} placeholder="For example: the shop, its API and the app" onChange={(event) => setAbout(event.target.value)} />
           </label>
           {addRepository && <label className={fieldClass}>Repository (optional)
-            <Input className="font-normal [&::-webkit-calendar-picker-indicator]:opacity-50" list="project-folders" value={repository} placeholder="owner/name or a folder" onChange={(event) => setRepository(event.target.value)} />
+            <Input className="font-normal [&::-webkit-calendar-picker-indicator]:hidden!" list="project-folders" value={repository} placeholder="owner/name or a folder" onChange={(event) => setRepository(event.target.value)} />
             <datalist id="project-folders">{folders.map((path) => <option key={path} value={path} />)}</datalist>
           </label>}
           <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-            <div className={fieldClass}>Agent
+            <div className={cn(fieldClass, "max-sm:basis-full")}>Agent
               <span className={CONTROL}><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
             </div>
-            <div className={fieldClass}>Permissions
+            <div className={cn(fieldClass, "max-sm:basis-full")}>Permissions
               <span className={CONTROL}><TrustPicker level={trust} onPick={setTrust} /></span>
             </div>
           </div>
           {!agent?.available && <p className="text-sm text-muted-foreground">{agent ? `This agent is not ready: ${agent.reason}` : "No agent is ready yet. Check Providers in Settings."}</p>}
           {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:*:flex-1">
             {made && <Button type="button" variant="ghost" disabled={busy} onClick={() => onCreated(made)}>Open without it</Button>}
             <Button type="submit" disabled={busy || !name.trim() || !agent?.available}>{busy ? "Creating…" : made ? "Try again" : "Create project"}</Button>
           </div>

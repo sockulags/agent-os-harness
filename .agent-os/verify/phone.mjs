@@ -74,8 +74,8 @@ try {
   await phone.getByRole("navigation", { name: "Threads" }).waitFor();
   await shot(phone, "phone-threads");
   await phone.getByRole("button", { name: "Open settings" }).tap();
-  await phone.getByRole("button", { name: "General", exact: true }).waitFor();
-  assert.equal(await phone.getByRole("button", { name: "Phone", exact: true }).count(), 0);
+  await phone.getByRole("combobox", { name: "Settings page" }).waitFor();
+  assert.equal(await phone.locator("option", { hasText: "Phone" }).count(), 0);
   await shot(phone, "phone-settings");
   await phone.getByRole("button", { name: "Close settings" }).tap();
   console.log("PASS pairing, thread, picture and settings");

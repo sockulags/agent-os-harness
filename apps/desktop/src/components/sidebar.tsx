@@ -1,4 +1,4 @@
-import { IconChevronRight, IconFiles, IconHome, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
@@ -14,7 +14,7 @@ export type SidebarPage = "new" | null;
 
 interface Props {
   git?: ReactNode;
-  /** The projects over the thread list. */
+  /** The projects over the thread list, or false until the threads are known: the whole list comes at once. */
   projects?: ReactNode;
   /** Projects by id, with their names, or null until they are known. Their threads show there; the thread list has only those that need the user. */
   grouped?: ReadonlyMap<string, string> | null;
@@ -24,16 +24,12 @@ interface Props {
   page: SidebarPage;
   version: string | null;
   onNew(): void;
-  /** The start page, with what waits for the user. */
-  onHome(): void;
   canCompare: boolean;
   onTool(tool: "inbox" | "conflicts"): void;
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
   onThink?(): void;
-  /** The start page stands beside the list with what waits, so the list does not have it too. */
-  told?: boolean;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
   search?(words: string): Promise<ThreadHit[]>;
@@ -50,9 +46,6 @@ export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Recent", statuses: ["idle"] },
   { label: "Done", statuses: ["done"] },
 ];
-
-/** These show in the thread list even when their project lists them too. */
-const NEEDS: ThreadStatus[] = ["waiting", "blocked", "stuck"];
 
 /** The threads from top to bottom, for moving between them with the keyboard. */
 export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
@@ -105,7 +98,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
       aria-current={current}
       onClick={onClick}
       className={cn(
-        "flex h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
+        "flex h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4",
         className,
       )}
     >
@@ -117,11 +110,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, onHome, canCompare, onTool, settingsOpen, onSettings, onThink, told, actions, search, update = null, onRestart }: Props) {
-  // A project's chat lists its own threads beside it, so they do not stand here too.
-  const open = rows.find(({ meta }) => meta.id === current)?.meta.member;
-  const beside = open?.chat ? open.project : null;
-  const waiting = rows.filter(({ status }) => status === "waiting").length;
+export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -129,7 +118,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
     [meta.title, origin, meta.project ?? "No folder", meta.provider, meta.model, meta.confirmedModelName,
       ...(activeWorkers ?? []).flatMap(worker => [worker.id, worker.title, worker.provider, worker.model])]
       .some(value => value?.toLowerCase().includes(term)),
-  ).map(row => row.older ? { ...row, older: false } : row) : rows.filter(({ meta, status }) => !NEEDS.includes(status) || !(told || beside && meta.member?.project === beside)).filter(({ meta, status }) => !meta.member || !grouped?.has(meta.member.project) || NEEDS.includes(status));
+  ).map(row => row.older ? { ...row, older: false } : row) : rows.filter(({ meta }) => !meta.member || !grouped?.has(meta.member.project));
   const content = useThreadSearch(term, search);
   const matched = new Set(matches.map(row => row.meta.id));
   const said = content.hits.flatMap(({ id, excerpt }) => {
@@ -138,10 +127,10 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
   });
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
-      <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
+      <div className="-mt-2 flex h-12 shrink-0 items-center pr-2.5 pl-2" data-tauri-drag-region>
         {/* The logo is the sidebar's first row, so the window needs no title strip. */}
-        <span className="flex items-center gap-2 text-sm" data-tauri-drag-region title={version ? `Harness v${version}` : "Harness"}>
-          <img src={logo} alt="" className="pointer-events-none size-5" />
+        <span className="flex items-center gap-1 text-sm" data-tauri-drag-region title={version ? `Harness v${version}` : "Harness"}>
+          <img src={logo} alt="" className="pointer-events-none size-4.5" />
           <span className="pointer-events-none font-heading font-semibold">Harness</span>
         </span>
         <button
@@ -168,14 +157,9 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
         )}
         </div>
-        <button type="button" aria-current={page === "new"} onClick={onHome}
-          className="flex h-8 pointer-coarse:h-10 w-full items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground">
-          <IconHome className="size-4 shrink-0" />Home
-          {waiting > 0 && <span className="ml-auto text-xs text-amber-800 tabular-nums dark:text-amber-300">{waiting} waiting</span>}
-        </button>
         {git}
       </div>
-      <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+      {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {!term && projects}
         {SECTIONS.map((section) => (
           <Section
@@ -184,7 +168,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             projects={grouped}
             action={hasDecisions && section.statuses.includes("waiting") && (
               <button type="button" onClick={() => onTool("inbox")} title="All open questions in one window"
-                className="-my-1 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:py-2">Go through all</button>
+                className="-my-1 -mr-1.5 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:py-2">Go through all</button>
             )}
             rows={matches.filter((row) => section.statuses.includes(row.status))}
             current={current}
@@ -203,9 +187,8 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         {term && !matches.length && !said.length && (
           <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}</p>
         )}
-        {!term && grouped && rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet</p>}
-      </div>
-      <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
+      </div>}
+      <div className="mt-auto flex items-center gap-1 border-t border-black/5 pt-1.5 dark:border-white/5">
         {/* Spec 64: Providers, Resources and Settings live in one dialog. */}
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings /> Settings

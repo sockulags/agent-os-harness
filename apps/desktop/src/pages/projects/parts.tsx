@@ -40,7 +40,7 @@ export function Remove({ name, busy, label = "Remove", onRemove }: { name: strin
 export function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-1">
-      <div className="flex min-h-7 items-center justify-between px-2.5">
+      <div className="flex min-h-7 items-center justify-between pr-0.5 pl-2.5 pointer-coarse:-mr-1.5 pointer-coarse:pr-0">
         <h3 className="text-sm font-medium">{title}</h3>
         {action}
       </div>

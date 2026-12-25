@@ -3,11 +3,10 @@ import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
 import { ApprovalDetails, permissionAnswer } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
-import { PlanSteps } from "./PlanSteps";
+import { PlanLimit, PlanSteps, SwapProvider } from "./PlanSteps";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
-import { elapsed } from "./Working";
 import { short, argumentsLine } from "./threadLabels";
 import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useMemo, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
@@ -19,6 +18,7 @@ import { DiffRows, MediaGroups } from "@/components/media";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 import { hasOpenQuestion } from "./WorkCard";
 
@@ -130,7 +130,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
     );
   }
   return (
-    <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", "rounded-2xl ring-amber-500/50 dark:ring-amber-400/40")} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+    <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", "rounded-2xl ring-amber-600/80 dark:ring-amber-400/65", RAISED)} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
@@ -150,23 +150,26 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         <div className="relative">
           <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
             {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
-              <p className="pr-8 font-medium">Approve this plan?</p>
+              <p className="pr-8 text-[0.9375rem] font-medium">Approve this plan?</p>
               <p className="wrap-anywhere">{item.question}</p>
-            </> : <p className="pr-8 font-medium wrap-anywhere pointer-coarse:pr-10">{item.question}</p>}
+            </> : <p className="pr-8 text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>}
           </div>
           {/* Over the corner, so only the first line gives them room. */}
           <div className="absolute top-0 right-0 flex gap-1">
-            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground pointer-coarse:-mt-2.5" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
+            <Button variant="ghost" size="icon-xs" className="-mr-1.5 text-muted-foreground pointer-coarse:-mt-1.5 pointer-coarse:-mr-3" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
                 <IconChevronUp />
               </Button>
           </div>
         </div>
-        {plan && <PlanSteps steps={item.steps} source={replies.usage} />}
+        {plan && <PlanSteps steps={item.steps} />}
         {plan && (
-          <details>
-            <summary className={foldSummary}><Chevron />Change who does each step</summary>
-            <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
-          </details>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:justify-between">
+            <details className="max-w-full open:basis-full">
+              <summary className={cn(foldSummary, "min-h-6 max-sm:min-h-10 whitespace-nowrap pointer-coarse:min-h-10")}><Chevron /><PlanLimit steps={item.steps} source={replies.usage} /></summary>
+              <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
+            </details>
+            <SwapProvider steps={item.steps} source={replies.usage} onChange={(text) => onAnswer(item.id, typedAnswer(item, text))} />
+          </div>
         )}
         {permission && replies.unfinished}
         <div className={cn("flex gap-2", plan || permission ? "items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
@@ -177,18 +180,18 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
             return <Button
               key={option}
               variant={answer?.variant ?? (plan ? "default" : "outline")}
-              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "justify-center rounded-lg py-1.5 font-medium" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full", answer?.className)}
+              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "justify-center gap-1.5 rounded-lg py-1.5 font-medium" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full", answer?.className)}
               onClick={() => onAnswer(item.id, option)}
             >
               {plan ? (
                 <IconPlayerPlay data-icon="inline-start" />
               ) : permission ? null : (
-                <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>
+                <span className="w-3 shrink-0 text-xs text-muted-foreground" aria-hidden>
                   {index + 1}
                 </span>
               )}
-              <span className="min-w-0">{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
-              {!plan && option === item.recommended && <span className="shrink-0 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-3"><span>{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
+                {!plan && option === item.recommended && <span className="text-xs font-medium whitespace-nowrap text-teal-700 dark:text-teal-300">Recommended</span>}</span>
             </Button>;
           })}
           {plan && <Button variant="secondary" className="h-auto rounded-lg py-1.5" onClick={() => onAnswer(item.id, "Reject plan")}>Reject and stop</Button>}
@@ -204,7 +207,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         )}
         {/* A permission is refused instead. */}
         {!plan && !permission && onDismiss && (
-          <Button variant="ghost" size="xs" className="-mt-1 -ml-1 w-fit text-muted-foreground" onClick={() => onDismiss(item.id)}>Skip question</Button>
+          <Button variant="ghost" size="xs" className="-mt-1 -mb-1 -ml-2.5 w-fit pointer-coarse:-mb-3 text-muted-foreground" onClick={() => onDismiss(item.id)}>Skip question</Button>
         )}
       </CardContent>
     </Card>
@@ -216,7 +219,7 @@ const LATER = "Not until the checks are done";
 
 // A fold reads as one quiet line with a chevron that turns when it opens.
 const foldSummary =
-  "flex w-fit max-w-full cursor-pointer list-none items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden";
+  "flex w-fit max-w-full cursor-pointer list-none items-center gap-1 rounded-lg -ml-1.5 px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden";
 const foldBody = "mt-1 mb-2 ml-3 flex flex-col gap-1.5 border-l pl-3";
 
 function Chevron() {
@@ -254,7 +257,7 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
 /** What was not allowed may be missing from the result, so it stands out. */
 function Summary({ text }: { text: string }) {
   return text.split(" · ").map((part, index) => (
-    <span key={index} className={cn(part.endsWith("not allowed") && "text-amber-800 dark:text-amber-300")}>{index > 0 && " · "}{part}</span>
+    <span key={index} className={cn(part.endsWith("not allowed") && "text-foreground")}>{index > 0 && " · "}{part}</span>
   ));
 }
 
@@ -324,7 +327,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "harnessTool":
       return (
         <details className="group text-xs" data-kind="harness" data-thread-entry="tool">
-          <summary className={cn(foldSummary, "px-0 hover:bg-transparent")}>
+          <summary className={cn(foldSummary, "ml-0 px-0 hover:bg-transparent")}>
             <Chevron />
             <span className={kindClass}>harness</span>
             <span className="truncate font-mono">
@@ -350,14 +353,14 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "turn":
       return (
-        <details className="group" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
+        <details className="group pointer-coarse:mt-1.5" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
             <span className="truncate first-letter:uppercase" title={item.summary}><Summary text={item.summary} /></span>
             {/* Spec 70: how long the turn ran. What it spent is in the tooltip. */}
             {item.seconds !== null && (
-              <span className="ml-auto shrink-0 pl-1 text-muted-foreground tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
-                · {elapsed(item.seconds)}
+              <span className="shrink-0 whitespace-pre text-muted-foreground" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
+                {"· "}{item.seconds < 60 ? `${item.seconds} s` : `${Math.round(item.seconds / 60)} min`}
               </span>
             )}
           </summary>
@@ -420,10 +423,10 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       // A command by its name says more as a sentence than as a setting.
       const checked = change.after !== null && /^checks\.commands\.(.+)$/.exec(change.key)?.[1];
       return (
-        <div className="flex items-baseline gap-2 px-1.5 text-xs text-muted-foreground" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
+        <div className="flex items-baseline gap-2 text-xs text-muted-foreground" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
           <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null && checked ? (
-                <>The agent now checks {checked} with <code className="font-mono text-foreground" title={change.reason ?? undefined}>{settingValue(change.after)}</code></>
+                <>From now on the agent checks {checked} with <code className="font-mono text-foreground" title={change.reason ?? undefined}>{settingValue(change.after)}</code></>
               ) : change.undoes === null ? (
                 <>
                   The agent set <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> to{" "}

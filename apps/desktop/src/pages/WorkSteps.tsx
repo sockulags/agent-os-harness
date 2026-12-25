@@ -195,12 +195,12 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
               dot === "working" && "text-teal-800 dark:text-teal-300",
               dot === "needsYou" && "font-medium text-amber-800 dark:text-amber-300",
               dot === "stuck" && "font-medium text-red-800 dark:text-red-300",
-            )}>· {dot === "needsYou" ? "Waiting for you" : worker.state}</span>
+            )}>{dot === "working" ? <span className="sr-only">running</span> : `· ${dot === "needsYou" ? "Waiting for you" : worker.state}`}</span>
           </span>
           {/* Spec 70: what a running worker is on now, in one quiet line. */}
           {worker.now && (
             <span className="mt-1 truncate font-mono leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
-              {worker.now}
+              {worker.now.replace(/^(Read|Edit|Write) \S*\/(\S+)$/, "$1 $2")}
             </span>
           )}
         </span>
@@ -290,9 +290,9 @@ function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
 export function Subagent({ helper }: { helper: SubagentRow }) {
   const dot = STEP_DOT[helper.status];
   return (
-    <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
+    <li className="flex items-start gap-2 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
-      <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
+      <span className={cn("min-w-0 flex-1 text-[0.8125rem] leading-5 wrap-anywhere", dot === "done" && "text-muted-foreground")}>{helper.title}</span>
       <span className="shrink-0 leading-5 text-muted-foreground first-letter:uppercase">
         {[dot === "stuck" ? helper.status : dot !== "done" && DOT_LABEL[dot]].filter(Boolean).join(" · ")}
       </span>

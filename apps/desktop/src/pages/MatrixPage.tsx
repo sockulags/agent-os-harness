@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { IconChevronDown, IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconPlayerPlay, IconRefresh } from "@tabler/icons-react";
 
 import { progressWords } from "./checkWords";
 import { GeminiAccount, type GeminiLogin } from "./GeminiAccount";
@@ -27,16 +27,15 @@ export type Loaded =
 
 type Tone = "good" | "warn" | "bad";
 
-const DOT: Record<Tone, string> = {
+const DOT = {
   good: "bg-emerald-500",
-  warn: "bg-amber-500",
   bad: "bg-destructive",
 };
 
 function Status({ label, tone }: { label: string; tone: Tone }) {
   return (
     <span className={cn("flex shrink-0 items-center gap-1.5 text-xs", tone === "bad" ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-      <span className={cn("size-1.5 rounded-full", DOT[tone])} aria-hidden />
+      {tone === "warn" ? <IconAlertTriangle className="size-3.5 text-foreground" aria-hidden /> : <span className={cn("size-1.5 rounded-full", DOT[tone])} aria-hidden />}
       {label}
     </span>
   );
@@ -47,7 +46,7 @@ function Fold({ summary, open, onToggle }: { summary: string; open: boolean; onT
   return (
     <button type="button" aria-expanded={open} onClick={onToggle}
       className="-ml-1.5 flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 transition-colors hover:bg-foreground/5 hover:text-foreground">
-      <IconChevronDown className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")} aria-hidden />
+      <IconChevronDown className={cn("size-3 shrink-0 transition-transform", !open && "-rotate-90")} aria-hidden />
       <span className="truncate">{summary}</span>
     </button>
   );
@@ -95,7 +94,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
       <Panel className="@container gap-3">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="shrink-0 font-heading text-base font-semibold">{name}</h3>
-          <Status label={refused ? "Blocked for safety" : limited ? "Works, with a problem" : PROVIDER_LABEL[report.status]} tone={tone} />
+          <Status label={refused ? "Blocked for safety" : limited ? `Works · ${problemsIn(report).length > 1 ? `${problemsIn(report).length} problems` : "1 problem"}` : PROVIDER_LABEL[report.status]} tone={tone} />
           {plan && !refused && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
           {/* A provider that works needs no test in sight. */}
           {(tone !== "good" && !troubled || mine) && test}
@@ -103,6 +102,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
         {report.provider === "gemini" && onGeminiAccount && (
           <GeminiAccount run={onGeminiAccount} disabled={probe.running} agent={report.agent} />
         )}
+        {ready && !refused && <UsageBlock provider={report.provider} state={usage} />}
         {mine ? (
           <p className="text-xs text-muted-foreground" aria-live="polite">
             {progressWords(probe.lines)}
@@ -111,7 +111,6 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
           <Problems report={report} onRunning={onRunning} test={tone !== "good" && test} />
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
-        {ready && !refused && <UsageBlock provider={report.provider} state={usage} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
         {/* The models show whenever the probe saw some, even if the provider cannot lead a thread. */}
         {choice && !refused && <ProviderModels choice={choice} onSave={onSave} />}

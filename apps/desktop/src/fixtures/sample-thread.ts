@@ -119,7 +119,9 @@ export const SAMPLE_THREAD: ThreadView = {
       approval: {
         action: "command", subject: "git push --force origin main", effects: ["forcePush"],
         why: { type: "category", category: "forcePush" }, purpose: "Update main with the rebased fix",
-        overwrites: { branch: "origin/main", commits: 3 },
+        overwrites: { branch: "origin/main", commits: 3, latest: [
+          { subject: "Round totals to whole öre", author: "Elin" }, { subject: "Show delivery time in the cart", author: "Elin" }, { subject: "Fix typo in the receipt", author: "You" },
+        ] },
       },
     },
   ],

@@ -1,7 +1,8 @@
 import { message } from "@/lib/utils";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-export function usePause(id: string, onPause?: (id: string) => Promise<void>) {
+/** Pauses the thread and its workers; where that is not offered, `stop` ends the turn. */
+export function usePause(id: string, onPause: ((id: string) => Promise<void>) | undefined, endTurn: () => Promise<void>) {
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState("");
   async function pause() {
@@ -16,5 +17,8 @@ export function usePause(id: string, onPause?: (id: string) => Promise<void>) {
       setPausing(false);
     }
   }
-  return { pause, pausing, pauseError };
+  const latest = useRef<() => Promise<void>>(endTurn);
+  useEffect(() => { latest.current = onPause ? pause : endTurn; });
+  const stop = useCallback(() => latest.current(), []);
+  return { stop, pausing, pauseError };
 }

@@ -74,7 +74,8 @@ describe("thread view", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-1", "Refuse");
 
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
   });
 });

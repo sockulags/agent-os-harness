@@ -2,7 +2,7 @@ import { IconChevronRight, IconFolderPlus, IconGitBranch, IconPencil, IconPlus }
 import { type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
-import { cn } from "@/lib/utils";
+import { touch } from "@/lib/touch";
 import { ErrorText } from "@/components/page";
 import { Section, SECTIONS } from "@/components/sidebar";
 import type { ThreadActions } from "@/components/thread-row";
@@ -35,7 +35,7 @@ export function About({ api, project }: { api: Source; project: Project }) {
         <h2 className="truncate font-heading text-sm font-semibold">{project.name}</h2>
         {project.about && <p className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">{project.about}</p>}
       </div>
-      <button type="button" className={cn(iconButton, "pointer-coarse:hidden pointer-coarse:[[data-edit]_&]:grid")} aria-label="Edit project" title="Edit project" onClick={() => setDraft({ name: project.name, about: project.about })}><IconPencil /></button>
+      <Button type="button" size="xs" variant="ghost" className="text-muted-foreground pointer-coarse:hidden pointer-coarse:[[data-edit]_&]:inline-flex" aria-label="Edit project" title="Edit name and description" onClick={() => setDraft({ name: project.name, about: project.about })}>{touch() ? <IconPencil /> : "Edit"}</Button>
     </div>
   );
   return (
@@ -176,8 +176,8 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
             <li key={part}>
               <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-sm hover:bg-foreground/[0.035] pointer-coarse:min-h-10" onClick={() => setOpen(part)}>
                 <span className="flex-1">{part}</span>
-                {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
-                <IconChevronRight className="size-3.5 text-muted-foreground" />
+                {count > 0 && <span className="text-xs text-muted-foreground">{count}</span>}
+                <IconChevronRight className="-mr-1 size-3.5 text-muted-foreground" />
               </button>
             </li>
           ))}

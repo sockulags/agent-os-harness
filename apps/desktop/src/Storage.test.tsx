@@ -57,10 +57,12 @@ it("leads with what can be freed and measures again afterwards", async () => {
   const { calls, load } = show({ unusedAdapters: 1_000_000_000, copies: [copy("done", "removable", 5_000_000_000), copy("live", "inUse")] });
   expect(await screen.findByRole("heading", { name: "6.0 GB can be freed" })).toBeTruthy();
   load.mockResolvedValue(USE);
-  fireEvent.click(screen.getByRole("button", { name: "Free up space" }));
+  fireEvent.click(screen.getByRole("button", { name: "Free up space…" }));
+  expect(calls.freeSpace).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove 6.0 GB" }));
   expect(await screen.findByRole("heading", { name: "Nothing to free" })).toBeTruthy();
   expect(calls.freeSpace).toHaveBeenCalledOnce();
-  expect(screen.queryByRole("button", { name: "Free up space" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Free up space…" })).toBeNull();
 });
 
 it("shows what a copy holds and asks before unsaved work goes", async () => {

@@ -16,7 +16,8 @@ describe("thread view", () => {
     expect(details.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(details);
     expect(details.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
     expect(pauseThread).toHaveBeenCalledWith(SAMPLE_META.id);
     expect(calls.stopTurn).not.toHaveBeenCalled();
   });

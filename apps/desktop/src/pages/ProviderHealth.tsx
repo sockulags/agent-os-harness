@@ -34,7 +34,7 @@ const STATUS_CLASS: Record<CheckStatus, string> = {
   fail: "bg-destructive/10 text-destructive",
   unsupported: "bg-muted text-muted-foreground",
   error: "bg-destructive/10 text-destructive",
-  notReached: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  notReached: "bg-muted text-muted-foreground",
 };
 
 const VERSION_LABEL = {
@@ -59,8 +59,8 @@ export function Problems({ report, onRunning, test }: { report: ProviderReport; 
   return (
     <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
       {problems.map((problem, index) => (
-        <li key={problem.id} className={cn("rounded-xl px-3 py-2.5 text-sm", problem.unsafe ? "bg-destructive/[0.07] ring-1 ring-destructive/25" : "bg-amber-500/[0.07]")}>
-          <p className={cn("flex items-start gap-1.5 font-medium", problem.unsafe ? "text-destructive" : "text-amber-950 dark:text-amber-200")}>
+        <li key={problem.id} className={cn("rounded-xl px-3 py-2.5 text-sm", problem.unsafe ? "bg-destructive/[0.07] ring-1 ring-destructive/25" : "bg-foreground/[0.05]")}>
+          <p className={cn("flex items-start gap-1.5 font-medium", problem.unsafe && "text-destructive")}>
             {problem.unsafe && <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
             {problem.title}
           </p>
@@ -70,7 +70,8 @@ export function Problems({ report, onRunning, test }: { report: ProviderReport; 
             {problem.id === "cancel" && onRunning && <Button size="sm" variant="outline" onClick={onRunning}>See running agents</Button>}
             {index === 0 && test}
           </div>}
-          <TechnicalDetail>{problem.detail}</TechnicalDetail>
+          {/* The details under the provider have every check in its own words. */}
+          {!report.checks.some(({ id }) => id === problem.id) && <TechnicalDetail>{problem.detail}</TechnicalDetail>}
         </li>
       ))}
     </ul>

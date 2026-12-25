@@ -13,7 +13,7 @@ export const SAMPLE_SCHEDULE: ScheduledThread = {
   id: "s1", enabled: true, provider: "claude", project: "C:\\code\\my-store",
   message: "Go through last night’s failed tests and suggest fixes",
   choice: { model: null, thoughtLevel: null, trust: "standard" }, time: "08:00", days: [1, 2, 3, 4, 5], inProject: null, byAgent: false, handled: "2026-12-22",
-  lastRun: { at: "2026-12-22T07:00:04.000Z", thread: SAMPLE_META.id, problem: null }, nextAt: "2026-12-23T08:00", waiting: null,
+  lastRun: { at: "2026-12-22T08:00:04", thread: SAMPLE_META.id, problem: null }, nextAt: "2026-12-23T08:00", waiting: null,
 };
 
 let all: Automations = {

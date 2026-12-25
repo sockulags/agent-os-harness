@@ -34,8 +34,7 @@ export function statusDetail(row: ThreadRow, now: number): string | null {
       return [row.steps && `${row.steps.done} of ${row.steps.total} steps`, time].filter(Boolean).join(" · ") || (row.now ? plain(row.now) : null);
     }
     case "waiting": {
-      const question = row.decisions?.[0]?.question ?? null;
-      return question && row.questions > 1 ? `Question 1 of ${row.questions} · ${question}` : question;
+      return row.decisions?.[0]?.question ?? null;
     }
     case "blocked": return "Checks not finished";
     case "stuck": return row.problem ? plainError(row.problem) : null;

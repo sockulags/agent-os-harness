@@ -31,7 +31,7 @@ export function Reasoning({ choice, level, fallback, label = "Reasoning", onPick
           title={fallback ? `This model does not offer ${name}.` : "How much the agent reasons"} />}
       >
         <span className="truncate">{shown}{!fallback && <span className="@max-[33rem]/composer:hidden"> effort</span>}</span>
-        <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
+        <IconChevronDown data-icon="inline-end" className="opacity-60 @max-[21rem]/composer:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto min-w-40">
         <DropdownMenuGroup>

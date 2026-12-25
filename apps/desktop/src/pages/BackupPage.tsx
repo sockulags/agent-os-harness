@@ -69,13 +69,13 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
             <p className="text-xs text-muted-foreground">Not included: projects’ names, repositories and memory, threads’ folders, working copies, provider sign-ins, paired phones, watched pull requests, token use, logs and provider versions.</p>
             {check.unsaved.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-sm text-amber-800 dark:text-amber-300">{plural(check.unsaved.length, "working copy has", "working copies have")} changes that exist only there. Commit and push them first if you want to keep them.</p>
+                <p className="text-sm text-foreground">{plural(check.unsaved.length, "working copy has", "working copies have")} changes that exist only there. Commit and push them first if you want to keep them.</p>
                 <Folders label="Working copies with changes" folders={check.unsaved} />
               </div>
             )}
             {check.loose.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-sm text-amber-800 dark:text-amber-300">Files made in threads without a folder are not included. Copy the ones you want to keep.</p>
+                <p className="text-sm text-foreground">Files made in threads without a folder are not included. Copy the ones you want to keep.</p>
                 <Folders label="Folders of threads without a folder" folders={check.loose} />
               </div>
             )}
@@ -92,7 +92,7 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
               <p className="wrap-anywhere">Saved {plural(saved.conversations, "conversation", "conversations")} and your other data ({size(saved.bytes)}) in {saved.path}.</p>
               {saved.skipped.length > 0 && (
                 <>
-                  <p className="text-amber-800 dark:text-amber-300">Some things are missing from the file:</p>
+                  <p className="text-foreground">Some things are missing from the file:</p>
                   <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-xs wrap-anywhere">{saved.skipped.map((line) => <li key={line}>{line}</li>)}</ul>
                 </>
               )}

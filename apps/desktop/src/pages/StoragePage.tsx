@@ -34,6 +34,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [freeing, setFreeing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const refresh = useCallback(() => load().then(setUse, (failure: unknown) => setError(message(failure))), [load]);
   useEffect(() => void refresh(), [refresh]);
@@ -56,6 +57,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
     setFreeing(true);
     await run(api.freeSpace?.());
     setFreeing(false);
+    setAsking(false);
   };
   const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
 
@@ -67,13 +69,16 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
         <>
           <Panel className="@container gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1 basis-32">
+              <div className="min-w-0 flex-1 basis-32 max-sm:basis-full">
                 <h3 className="font-heading text-base font-semibold">{freeable > 0 ? `${size(freeable)} can be freed` : "Nothing to free"}</h3>
                 <p className="text-xs text-muted-foreground">{freeable > 0
                   ? "Old working copies, build files and provider versions. Conversations and unsaved work stay."
                   : "Everything here is in use or needs your decision."}</p>
               </div>
-              {freeable > 0 && <Button size="sm" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : "Free up space"}</Button>}
+              {freeable > 0 && (asking ? <div className="flex gap-2 max-sm:flex-1 max-sm:*:flex-1">
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+                <Button size="sm" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : `Remove ${size(freeable)}`}</Button>
+              </div> : <Button size="sm" className="max-sm:flex-1" disabled={busy} onClick={() => setAsking(true)}>Free up space…</Button>)}
             </div>
           </Panel>
           <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
@@ -87,7 +92,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
                     <p className="text-xs text-muted-foreground wrap-anywhere">
                       {[day(thread.createdAt), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
                     </p>
-                    {thread.folderMissing && <p className="text-xs text-amber-800 dark:text-amber-300">Its folder is gone. You can still read it.</p>}
+                    {thread.folderMissing && <p className="text-xs text-foreground">Its folder is gone. You can still read it.</p>}
                   </div>
                   {confirming === thread.id ? (
                     <>

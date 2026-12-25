@@ -57,7 +57,7 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   }) : undefined;
   const again = low && later ? roomAgain(usage.get(provider), now) : null;
   return (
-    <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-amber-800 dark:text-amber-300")}>
+    <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
       <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
         {limitWords(provider, limit, now)}
       </span>

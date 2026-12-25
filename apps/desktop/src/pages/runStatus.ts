@@ -45,6 +45,12 @@ export function running({ workers }: ThreadView): string | undefined {
   return active[0] && `“${active[0].title}” is still running`;
 }
 
+/** The same beside an open question, by its name: the user should not take it for the work that waits. */
+export function goesOn(view: ThreadView): string | undefined {
+  const active = view.workers.filter((worker) => worker.state === "running");
+  return active.length === 1 && active[0]!.title ? `Still running: ${active[0]!.title}` : running(view);
+}
+
 /** What goes on between turns, in words: a lone command by its own name. */
 export function backgroundWork(view: ThreadView): { label: string; now: string } | null {
   const { commands, agents } = background(view);

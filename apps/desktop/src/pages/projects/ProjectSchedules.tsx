@@ -69,12 +69,10 @@ export function ProjectSchedules({ api, project, known }: Props) {
           const title = row.message.split("\n")[0] ?? row.message;
           return (
             <li key={row.id} className="flex items-start gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
-              <Switch checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
-                      onChange={(on) => change(api.enableSchedule?.(row.id, on))} />
               <button type="button" className="min-h-8 min-w-0 flex-1 text-left" title="Edit schedule" onClick={() => setEditing(row)}>
                 <span className="line-clamp-2 text-sm wrap-anywhere">{title}</span>
                 <span className="block text-xs text-muted-foreground" title={row.nextAt ? `Next ${moment(row.nextAt)}` : undefined}>{dayNames(row.days)} {row.time}{row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? "" : " · Off"}{row.byAgent && " · Made by the agent"}</span>
-                {row.lastRun?.problem && <span className="block text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.lastRun.problem)}</span>}
+                {row.lastRun?.problem && <span className="block text-xs wrap-anywhere text-foreground">{plain(row.lastRun.problem)}</span>}
               </button>
               {confirming === row.id
                 ? <Button variant="destructive" size="xs" disabled={busy} aria-label={`Confirm deleting ${title}`} onClick={() => change(api.deleteSchedule?.(row.id))}>Delete</Button>
@@ -82,6 +80,8 @@ export function ProjectSchedules({ api, project, known }: Props) {
                   <button type="button" disabled={busy} className={rowButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
                   <button type="button" disabled={busy} className={rowButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
                 </>}
+              <Switch checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
+                onChange={(on) => change(api.enableSchedule?.(row.id, on))} />
             </li>
           );
         })}

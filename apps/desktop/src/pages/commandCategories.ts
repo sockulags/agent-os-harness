@@ -19,7 +19,7 @@ export const categories = {
 /** What the user should know before allowing one: what it does, and whether it can be taken back. */
 export const effects = {
   gitPush: { does: "Sends commits to the remote repository, where others can see them.", final: false, back: "A new commit can reverse the change, but the commits stay in the history." },
-  forcePush: { does: "Replaces the branch in the remote repository. Commits that are only there disappear.", final: true, allow: "Allow force push once", back: "Hard to undo. Others who use the branch are affected." },
+  forcePush: { does: "Replaces the branch in the remote repository. Commits that are only there disappear.", final: true, allow: "Allow force push once", back: "Hard to undo. Affects others on the branch." },
   merge: { does: "Merges one branch into another.", final: false, back: "A merge can be reversed with a new commit." },
   githubIssues: { does: "Changes or writes in an issue on GitHub, in your name.", final: false, back: "It can be changed back, but others may already have been notified." },
   pullRequests: { does: "Changes or writes in a pull request on GitHub, in your name.", final: false, back: "It can be changed back, but others may already have been notified." },

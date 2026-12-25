@@ -7,6 +7,7 @@ import {
   IconFolderOpen,
   IconMovie, IconPhoto,
   IconPaperclip,
+  IconPlus,
   IconPlayerPlayFilled,
   IconX,
 } from "@tabler/icons-react";
@@ -101,7 +102,7 @@ function Strip({ files, total, shown, compact, onOpen }: { files: MediaFile[]; t
   return (
     <div className="flex flex-wrap gap-2">
       {first.map((file, index) => (
-        <button key={file.path} type="button" title={file.path} onClick={() => onOpen(index)} className={cn(frame, "group relative shrink-0 cursor-zoom-in transition hover:ring-primary/50", tile)}>
+        <button key={file.path} type="button" title={file.path} onClick={() => onOpen(index)} className={cn(frame, "group relative shrink-0 cursor-zoom-in transition hover:ring-primary/50", compact && "rounded-md", tile)}>
           <Still file={file} className="size-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]" />
           {file.kind === "video" && <PlayMark small />}
         </button>
@@ -328,7 +329,7 @@ function RemoveButton({ name, onClick }: { name: string; onClick(): void }) {
 }
 
 /** The paperclip: picks files to attach. */
-export function AttachButton({ onFiles, disabled, label = "Attach files" }: { onFiles(files: File[]): void; disabled?: boolean; label?: string }) {
+export function AttachButton({ onFiles, disabled, label = "Attach files", adds }: { /** In a list's heading, where every other thing is added with a plus. */ adds?: boolean; onFiles(files: File[]): void; disabled?: boolean; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -338,9 +339,9 @@ export function AttachButton({ onFiles, disabled, label = "Attach files" }: { on
         title={label === "Attach files" ? "Attach files (or paste, or drop them here)" : label}
         disabled={disabled}
         onClick={() => input.current?.click()}
-        className="grid size-7 pointer-coarse:size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className={cn(adds ? "size-6 rounded-md" : "size-7 rounded-full", "grid pointer-coarse:size-10 place-items-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40")}
       >
-        <IconPaperclip className="size-4" />
+        {adds ? <IconPlus className="size-3.5" /> : <IconPaperclip className="size-4" />}
       </button>
       <input
         ref={input}

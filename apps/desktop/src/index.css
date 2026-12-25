@@ -154,12 +154,11 @@
   summary:not(.list-none)::before {
     content: "";
     display: inline-block;
-    width: 0.35em;
-    height: 0.35em;
+    width: 0.4em;
+    height: 0.4em;
     margin: 0 0.6em 0.15em 0.15em;
     border: solid currentColor;
     border-width: 1.5px 1.5px 0 0;
-    opacity: 0.6;
     transform: rotate(45deg);
   }
   details[open] > summary:not(.list-none)::before {
@@ -216,10 +215,10 @@ html.glass body {
 
 /* Long lists fade out under their edges instead of being cut. */
 .fade-edges {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
 }
 .fade-bottom {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
 }
 /* Every scroll area gets the sidebar's thin, quiet bar, never the system one with arrows. */
 * {

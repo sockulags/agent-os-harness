@@ -250,7 +250,7 @@ assignments. Choose an override there to change the next worker in this session.
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
 
-On the start page, the folder button in the message field opens your latest folders and the rest.
+On the start page, the folder button over the message field opens your latest folders and the rest.
 
 That dialog also offers a local map of the folder's features and tests. Nothing waits
 for your answer there.
@@ -294,11 +294,12 @@ and after session load. Probes run real turns and can consume provider usage.
   of an ordinary question, and so does the digit alone when you are not writing. The first
   press shows a question that is out of sight. Plans and permissions always need a click.
 - On a plan, **Approve and start** and **Reject and stop** are at hand, and what you write in the message field goes
-  as a change to it. **Change who does each
-  step** holds the assignments for new workers.
-- **Home** lists what waits for you, what stopped and what is new since you looked. A question
-  with up to three short options can be answered there, also in your own words on a computer. **Undo**
-  takes the answer back for five seconds. Plans and permissions open in their thread.
+  as a change to it. **Change agents** holds the assignments for new workers. When a provider in the
+  plan has almost nothing left, that line says so, and the button beside it asks for the same plan
+  with another provider for its steps.
+- The start page is only for starting something new. A question stands in its own thread. In a project
+  you can also answer it in the project's chat. The sidebar shows who waits and what they ask.
+- While a question waits, **Stop the work** is in the thread's **⋯** menu.
 - With one open question in a thread, the message field answers it. A line over the field says where
   the text goes, and lets you send it to the agent as a message instead.
 - When an agent asks for leave while checks or other agents are not done, the card says so.

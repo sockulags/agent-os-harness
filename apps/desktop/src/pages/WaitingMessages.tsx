@@ -29,7 +29,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const asked = view.turnRunning && !wait && waitingCards(view).some(({ worker }) => !worker);
   const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
     : wait ? "Waiting · Sends when the project folder and a thread place are free"
-      : view.turnRunning ? asked ? "Sends after your answer" : "Sends when the agent is done" : "Waiting";
+      : view.turnRunning ? asked ? "Queued until you answer" : "Queued until the agent is done" : "Waiting";
   async function unqueue(index: number, edit: boolean) {
     if (busy) return;
     setBusy(true);

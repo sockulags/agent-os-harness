@@ -8,6 +8,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from 
 import type { ProjectList } from "@/contracts/ProjectList";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { GLOW } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 import { ProjectAway } from "./ProjectAway";
 import { ProjectQuestions, type Answer } from "./ProjectQuestions";
 import { ProjectPanel } from "./ProjectPanel";
@@ -69,8 +71,8 @@ export function ProjectSheet({ name, children, className }: { name: string; chil
       </Button>
       {mounted && (
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="top-0 right-0 left-auto flex h-full w-[min(22rem,100vw)] translate-x-0 translate-y-0 flex-col border-l bg-popover text-popover-foreground shadow-xl">
-            <div className="flex h-12 shrink-0 items-center justify-between px-4">
+          <DialogContent className={cn("top-0 right-0 left-auto flex h-full w-[min(22rem,100vw)] translate-x-0 translate-y-0 flex-col border-l bg-background text-foreground shadow-xl", GLOW)}>
+            <div className="flex h-12 shrink-0 items-center justify-between pr-1.5 pl-4 pointer-coarse:pr-0.5">
               <DialogTitle className="truncate text-sm">{name}</DialogTitle>
               <DialogClose aria-label="Close project" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
             </div>

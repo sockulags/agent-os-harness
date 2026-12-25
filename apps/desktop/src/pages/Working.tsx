@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import type { ThreadView } from "../contracts/ThreadView";
 import { waitingCards } from "./waiting";
-import { backgroundWork } from "./runStatus";
+import { backgroundWork, goesOn } from "./runStatus";
 
 /** 75 reads as 1:15, an hour and more as 1 h 2 min. */
 export function elapsed(seconds: number): string {
@@ -36,12 +36,12 @@ export function Working({ startedAt, now, label = "Working" }: { startedAt: stri
 
 /** In place of the running line while the agent waits for an answer. */
 export function GoesOn({ beside }: { beside: string }) {
-  return <p className="truncate text-xs text-muted-foreground max-sm:hidden" aria-live="polite">{beside}</p>;
+  return <p className="truncate text-xs text-muted-foreground" aria-live="polite">{beside}</p>;
 }
 
 export function BackgroundWork({ view }: { view: ThreadView }) {
   const work = backgroundWork(view);
   // The agents go on with what the question does not stop.
-  if (work && waitingCards(view).some(({ worker }) => !worker)) return <GoesOn beside={`${work.now} still running`} />;
+  if (work && waitingCards(view).some(({ worker }) => !worker)) return <GoesOn beside={goesOn(view) ?? `${work.now} still running`} />;
   return work && <Working startedAt={null} label={work.label} now={work.now} />;
 }

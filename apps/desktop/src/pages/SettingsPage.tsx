@@ -109,9 +109,9 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
               Harness <span className="ml-1 text-sm font-normal text-muted-foreground">{version}</span>
             </h3>
             {update ? (
-              <Button onClick={onRestart}>Restart to update</Button>
+              <Button size="sm" onClick={onRestart}>Restart to update</Button>
             ) : (
-              <Button variant="outline" disabled={updateCheck === "checking"} onClick={onCheck}>
+              <Button size="sm" variant="outline" disabled={updateCheck === "checking"} onClick={onCheck}>
                 {updateCheck === "checking" ? "Checking…" : "Check for updates"}
               </Button>
             )}

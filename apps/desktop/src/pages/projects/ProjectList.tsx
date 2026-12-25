@@ -1,7 +1,8 @@
 import { IconPlus } from "@tabler/icons-react";
 
-import { waitingCount } from "@/components/attention";
+import { needsLook, waitingCount } from "@/lib/needs";
 import { Mark } from "@/components/thread-row";
+import { statusText } from "@/components/thread-status";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SELECTED } from "@/lib/glass";
@@ -16,7 +17,7 @@ interface Props {
   onNew?(): void;
 }
 
-/** The projects by name. Their threads show inside each project. */
+/** The projects by name, and what each asks. Their threads show inside each project. */
 export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
   if (!projects.length && !onNew) return null;
   const open = rows.find((row) => row.meta.id === current)?.meta.member?.project;
@@ -26,7 +27,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
         Projects
         {onNew && (
           <button type="button" aria-label="New project" title="New project" onClick={onNew}
-            className="ml-auto grid size-5 pointer-coarse:size-10 place-items-center rounded-md transition-colors hover:bg-foreground/10 hover:text-foreground">
+            className="-mr-1 ml-auto grid size-5 pointer-coarse:-mr-3 pointer-coarse:size-10 place-items-center rounded-md transition-colors hover:bg-foreground/10 hover:text-foreground">
             <IconPlus className="size-3.5" />
           </button>
         )}
@@ -35,17 +36,23 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
         {projects.map((project) => {
           const members = rows.filter((row) => row.meta.member?.project === project.id);
           const waiting = waitingCount(members);
+          const asks = members.find(({ status }) => status === "waiting") ?? members.find(needsLook);
           const chat = members.find((row) => row.meta.id === project.chat);
           const shown = open === project.id;
           return (
             <li key={project.id}>
               <button type="button" title={project.about || project.name} aria-current={shown} onClick={() => onOpen(project.chat)}
                 className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 text-left text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                  shown ? current === project.chat ? cn(SELECTED, "font-medium") : "font-medium" : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
-                <span className="truncate">{project.name}</span>
+                  shown ? cn(SELECTED, "font-medium") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate", asks && "font-medium")}>{project.name}</span>
+                  {/* Its questions are answered in the project, so the project says what they are. */}
+                  {asks && !shown && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : asks.decisions?.[0]?.question ?? statusText(asks, 0)}</span>}
+                </span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0
                     ? <span role="img" aria-label={`${waiting} waiting for you`} className="size-2 rounded-full bg-amber-500" />
+                    : asks ? <Mark row={asks} current={false} />
                     : chat && <Mark row={chat} current={chat.meta.id === current} />}
                 </span>
               </button>

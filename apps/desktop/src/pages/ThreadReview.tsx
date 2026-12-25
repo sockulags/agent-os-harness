@@ -140,7 +140,7 @@ export function Unfinished({ view, review }: Open) {
   const files = review?.data?.files.length ?? 0;
   return (
     <div className="flex flex-wrap content-start items-start gap-x-2 gap-y-1 text-sm max-sm:min-h-17 max-sm:pointer-coarse:min-h-18">
-      <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />
+      <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
       <span className="min-w-0 flex-1 basis-40 wrap-anywhere  max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
       {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:py-1.5"
         onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</button>}
@@ -161,12 +161,12 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
   const links = data ? reviewRows(data, asked) : [];
   if (!links.length) return null;
   return (
-    <div className="mb-1 flex flex-col border-b pb-1">
+    <div className="mt-1.5 flex flex-col border-t pt-1.5">
       {links.map(({ name, section, Icon, note, warn }) => (
         <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:min-h-11 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
-          <Icon className="size-3.5 text-muted-foreground" />
+          <Icon className="-mx-px size-3.5 text-muted-foreground" />
           {name}
-          <span className={cn("ml-auto text-xs text-muted-foreground tabular-nums", warn && "rounded-md bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-900 dark:text-amber-200")}>{note}</span>
+          <span className={cn("ml-auto text-xs text-muted-foreground", warn && "font-medium text-foreground")}>{note}</span>
           <IconChevronRight className="size-3 text-muted-foreground" />
         </button>
       ))}

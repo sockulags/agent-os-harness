@@ -11,8 +11,8 @@ export function TrustPicker({ level, onPick, className }: { level: Trust; onPick
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn("min-w-0 font-normal", className)} aria-label="Permissions" title={TRUST[level]} />}>
-        <IconShieldHalf data-icon="inline-start" />{TRUST_LABEL[level]}<span data-short className="opacity-75 @max-[36rem]/composer:hidden">· {TRUST_SHORT[level]}</span>
-        <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
+        <IconShieldHalf data-icon="inline-start" />{TRUST_LABEL[level]}<span data-short className="@max-[36rem]/composer:hidden">· {TRUST_SHORT[level]}</span>
+        <IconChevronDown data-icon="inline-end" className="opacity-60 @max-[21rem]/composer:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto min-w-72">
         <DropdownMenuGroup>

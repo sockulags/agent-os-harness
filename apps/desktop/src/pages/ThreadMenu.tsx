@@ -1,4 +1,4 @@
-import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFolder, IconFolderSymlink, IconRepeat, IconRoute, IconSearch } from "@tabler/icons-react";
+import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFolder, IconFolderSymlink, IconPlayerStop, IconRepeat, IconRoute, IconSearch } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -13,13 +13,15 @@ interface Props {
   onFind(): void;
   onReport?(): void;
   onRerun?(): void;
+  /** While a question waits, the field is for the answer and this is where the work is stopped. */
+  onStop?(): void;
   onMove?(): void;
   /** Rename, pin and archive, as in the thread list. */
   own?: Item[];
 }
 
 /** All that a thread can show or do besides its text, by name. */
-export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onMove, own = [] }: Props) {
+export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onStop, onMove, own = [] }: Props) {
   const label = folder?.waiting ? "More · MCP servers wait for approval" : "More";
   return (
     <DropdownMenu>
@@ -34,6 +36,7 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
         {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Show summary</DropdownMenuItem>}
+        {onStop && <><DropdownMenuSeparator /><DropdownMenuItem onClick={onStop}><IconPlayerStop />Stop the work</DropdownMenuItem></>}
         {(own.length > 0 || onRerun || onMove) && <DropdownMenuSeparator />}
         {own.filter(({ label }) => label !== "Archive").map(({ label, icon, run }) => <DropdownMenuItem key={label} onClick={run}>{icon}{label}</DropdownMenuItem>)}
         {onRerun && <DropdownMenuItem title="A new thread with the same folder and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}

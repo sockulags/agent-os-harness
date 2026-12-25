@@ -16,27 +16,26 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
-import { Attention, needsLook, waitingCount, withAnswers } from "./components/attention";
+import { needsLook, waitingCount } from "./lib/needs";
 import { Sidebar } from "./components/sidebar";
 import { ShortcutList, useShortcuts } from "./components/shortcuts";
 import type { ThreadActions } from "./components/thread-row";
 import { WindowControls } from "./components/window-controls";
 import { useSkills } from "./pages/SkillsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import { GLOW } from "./lib/glass";
 import { recentProjects } from "./lib/project";
 import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
 import type { WindowShell } from "./contracts/WindowShell";
 import { cn, message } from "./lib/utils";
 import { NewThreadPage } from "./pages/NewThreadPage";
-import { RESUME_MESSAGE } from "./pages/ThreadNotices";
 import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
 import { MoveThread } from "./pages/projects/MoveThread";
 import { NewProject } from "./pages/projects/NewProject";
-import { ProjectCards } from "./pages/projects/ProjectCards";
 import { ProjectList } from "./pages/projects/ProjectList";
 import { projectPlace } from "./pages/projects/place";
 import { useProjects } from "./pages/projects/useProjects";
@@ -56,7 +55,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [rowsRead, setRowsRead] = useState(false);
   // The start page waits for the first answer, so that its field does not move when the threads arrive.
   const [rowsAsked, setRowsAsked] = useState(false);
-  const [writing, setWriting] = useState(false);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [shellKnown, setShellKnown] = useState(false);
   const providers = useProviders(api);
@@ -272,31 +270,26 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload, rerun, hasProjects]);
 
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
-  const pick = useCallback((id: string, chosen: boolean) => setAnswered((old) => new Set(chosen ? [...old, id] : [...old].filter((other) => other !== id))), []);
-  const told = useMemo(() => withAnswers(threads, answered), [threads, answered]);
-  const asked = waitingCount(told);
+  const asked = waitingCount(threads);
   // A question counts first. With none, a problem shows in red.
-  const waiting = asked || told.filter(needsLook).length;
-  const resumeThread = useCallback((id: string) => api.sendMessage(id, RESUME_MESSAGE, []).then(refreshList), [api, refreshList]);
+  const waiting = asked || threads.filter(needsLook).length;
   const grouped = useMemo(() => projects && new Map(projects.projects.map(({ id, name }) => [id, name])), [projects]);
   const sidebar = useMemo(() => (
     <Sidebar
-      git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
-      rows={projects ? told : NO_ROWS} current={openId} page={page.kind === "new" ? "new" : null}
+      git={!(rowsRead && threads.length === 0) && <ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
+      rows={projects ? threads : NO_ROWS} current={openId} page={page.kind === "new" ? "new" : null}
       grouped={grouped}
-      projects={<ProjectList projects={projects?.projects ?? []} rows={told} current={openId} onOpen={actions.open} onNew={api.createProject ? () => { setDrawer(false); setNewProject(true); } : undefined} />}
+      projects={rowsRead && <ProjectList projects={projects?.projects ?? []} rows={threads} current={openId} onOpen={actions.open} onNew={api.createProject ? () => { setDrawer(false); setNewProject(true); } : undefined} />}
       settingsOpen={dialog !== null} version={version}
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
-      onNew={() => openRef.current({ kind: "new" })} onHome={() => openRef.current({ kind: "new" })}
+      onNew={() => openRef.current({ kind: "new" })}
       onThink={canThink ? () => thinkRef.current() : undefined}
       onSettings={() => openRef.current({ kind: "settings" })}
-      told={page.kind === "new" && !compact}
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, told, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink, compact]);
+  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
   const openRow = threads.find((row) => row.meta.id === openId);
@@ -387,13 +380,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         }
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
-        <div id="thread-sidebar" className={cn("min-h-0 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "w-[min(24rem,88vw)] absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "w-72 bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
+        <div id="thread-sidebar" className={cn("min-h-0 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? cn("w-[min(24rem,88vw)] absolute inset-y-0 left-0 z-40 bg-background shadow-xl", GLOW) : "w-72 bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
           <ErrorBoundary name="The thread list" report={api.reportUiError}>{sidebar}</ErrorBoundary>
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
           <button type="button" className="absolute left-2 top-2 z-20 grid size-8 pointer-coarse:top-1 pointer-coarse:left-1 pointer-coarse:size-10 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : waiting ? `Show threads, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
             {compact ? <IconMenu2 className="size-4.5" /> : <IconLayoutSidebar className="size-4.5" />}
-            {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.625rem] font-semibold tabular-nums ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
+            {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.625rem] font-semibold ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
@@ -410,9 +403,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <Attention statuses={["waiting", "stuck", "idle"]} hold={writing} onAnswer={answerThread} onPick={pick} onResume={resumeThread} rows={threads} projects={grouped} onOpen={actions.open} className="pt-2 sm:px-8 sm:pt-[3vh]" />
-            <NewThreadPage key={composed} first={rowsRead && threads.length === 0} under={threads.some(needsLook)} usage={api} skills={playbooks} onScope={skills.scope}
-              docked={compact && threads.length > 0} restore={restore} onWriting={setWriting}
+            <NewThreadPage key={composed} first={rowsRead && threads.length === 0} usage={api} skills={playbooks} onScope={skills.scope}
+              restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError} choicesLoaded={providers.choicesLoaded}
               projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}
@@ -453,8 +445,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
-        {page.kind === "new" && compact && projects && threads.length > 0 && <ProjectCards projects={projects.projects} rows={threads} onOpen={actions.open} onNew={api.createProject && (() => setNewProject(true))} />}
-        {page.kind === "new" && compact && <Attention statuses={["running"]} rows={threads.filter(({ meta }) => !(meta.member && grouped?.has(meta.member.project)))} onOpen={actions.open} className="pb-8" />}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}

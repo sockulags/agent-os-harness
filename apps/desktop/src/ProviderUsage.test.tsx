@@ -31,7 +31,7 @@ it("shows the last reading at once and reads only stale providers again", async 
   fireEvent.click(within(claude).getByRole("button", { name: "Show 2 more limits" }));
   expect(within(claude).getByRole("listitem", { name: "Opus weekly limit" })).toBeTruthy();
 
-  await screen.findByText("Credits left 4.50");
+  await screen.findByText("4.50 credits left");
   expect(refreshProviderUsage.mock.calls.map(([provider]) => provider).sort())
     .toEqual(ready.filter((p) => p !== "claude").sort());
 });

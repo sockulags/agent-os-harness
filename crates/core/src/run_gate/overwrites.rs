@@ -1,6 +1,9 @@
 //! What a force push would take from the remote branch, as far as this repository knows it.
 use super::*;
-use harness_contracts::Overwrites;
+use harness_contracts::{LostCommit, Overwrites};
+
+/// More than these would hide the question they belong to.
+const NAMED: &str = "--max-count=3";
 
 /// Reads only a plain `git push`. Where a shell, a quote or an unusual flag makes it unsure which
 /// branches are meant, the card keeps to what is always true.
@@ -39,9 +42,17 @@ pub(super) fn overwrites(project: &Path, command: &str) -> Option<Overwrites> {
         .trim()
         .parse()
         .ok()?;
+    let log = git(project, &["log", NAMED, "--format=%s%x1f%an", &range, "--"])?;
+    let latest = log.lines().filter_map(|line| line.split_once('\x1f'));
     Some(Overwrites {
         branch: format!("{remote}/{branch}"),
         commits,
+        latest: latest
+            .map(|(subject, author)| LostCommit {
+                subject: subject.into(),
+                author: author.into(),
+            })
+            .collect(),
     })
 }
 
@@ -80,7 +91,13 @@ mod tests {
             overwrites(dir.path(), "git push --force origin main"),
             Some(Overwrites {
                 branch: "origin/main".into(),
-                commits: 2
+                commits: 2,
+                latest: ["three", "two"]
+                    .map(|subject| LostCommit {
+                        subject: subject.into(),
+                        author: "T".into(),
+                    })
+                    .into(),
             })
         );
         assert_eq!(count("git push origin +HEAD:main"), Some(2));

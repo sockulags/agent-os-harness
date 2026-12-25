@@ -54,12 +54,15 @@ try {
   await start("say Need you\nrun git push origin main", "ask");
   await phone.goto(work.address);
 
-  // One look says what goes on, and one tap opens what waits.
-  const now = phone.getByRole("region", { name: "Waiting for you" });
-  await now.getByRole("button", { name: /say Need you.*Allow/s }).waitFor();
-  await phone.getByRole("region", { name: "In progress" }).getByRole("button", { name: /say Long job/ }).waitFor();
+  // The start page is for something new. The list says what goes on, and one tap opens what waits.
+  await phone.getByRole("heading", { name: "What should we work on?" }).waitFor();
   await look("start");
-  await now.getByRole("button", { name: /say Need you/ }).tap();
+  await button(/^Show threads/).tap();
+  const now = phone.getByRole("region", { name: "Waiting for you" });
+  await now.getByRole("button", { name: /say Need you/ }).first().waitFor();
+  await phone.getByRole("region", { name: "In progress" }).getByRole("button", { name: /say Long job/ }).waitFor();
+  await look("waiting");
+  await now.getByRole("button", { name: "say Need you", exact: false }).first().tap();
   await phone.getByText("Allow the agent to run this?").waitFor();
   await look("question");
   await button("Refuse").tap();
@@ -103,7 +106,6 @@ try {
 
   // A project from start to answer, without leaving its chat.
   await button(/^Show threads/).tap();
-  await button("New thread").tap();
   const projects = phone.getByRole("region", { name: "Projects" });
   await button("New project", projects).tap();
   await phone.getByRole("textbox", { name: "Name" }).fill("Web shop");
@@ -129,9 +131,8 @@ try {
   await look("project-thread");
   await button("Back to Web shop").tap();
   await button(/^Show threads/).tap();
-  await button("New thread").tap();
   await button(/^Web shop/, projects).waitFor();
-  await look("start-projects");
+  await look("threads-projects");
   assert.deepEqual([...problems, ...app.problems], []);
   console.log("PASS run a project");
 } catch (error) {

@@ -70,6 +70,17 @@ pub struct Overwrites {
     /// With its remote, such as `origin/main`.
     pub branch: String,
     pub commits: u32,
+    /// The newest of them.
+    #[serde(default)]
+    pub latest: Vec<LostCommit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct LostCommit {
+    pub subject: String,
+    pub author: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -5,6 +5,7 @@ import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconF
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
+import { hasOpenQuestion } from "./work-status";
 
 const draftEvent = "harness-draft-changed";
 export function appendDraft(thread: string, text: string, prepend = false) {
@@ -219,10 +220,11 @@ export function ThreadNavigation(props: Props) {
     };
   }, [key, latest, props.items]);
   if (props.navigation.open) return <Find {...props} />;
-  if (!updates) return null;
+  // The thread opens at a question that stands last, and this would lie over it.
+  if (!updates || hasOpenQuestion(props.items.slice(-1))) return null;
   return (
-    <div className="flex items-center justify-center gap-1 py-1 text-xs">
-      <Button variant="secondary" size="xs" onClick={() => {
+    <div className="absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border bg-popover p-0.5 text-xs shadow-md">
+      <Button variant="ghost" size="xs" className="rounded-full" onClick={() => {
         const first = [...(props.content.current?.querySelectorAll<HTMLElement>("[data-thread-at]") ?? [])]
           .find((entry) => (entry.dataset.threadAt ?? "") > updates.since);
         if (first) { props.onNavigate(); reveal(first); }
@@ -230,7 +232,7 @@ export function ThreadNavigation(props: Props) {
       }}>
         {updates.count} new since your last visit
       </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
+      <Button variant="ghost" size="icon-xs" className="rounded-full text-muted-foreground" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
     </div>
   );
 }

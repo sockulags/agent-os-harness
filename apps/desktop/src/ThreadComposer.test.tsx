@@ -34,12 +34,14 @@ describe("thread view", () => {
     render(<App api={calls} initial={thread} />);
     fireEvent.click(await screen.findByRole("button", { name: second.title }));
     expect(await screen.findByText("Own working copy")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(second.id);
     fireEvent.click(screen.getByRole("button", { name: SAMPLE_META.title }));
     await screen.findByRole("heading", { name: SAMPLE_META.title });
     expect(screen.queryByText("Own working copy")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
     expect(calls.stopTurn).toHaveBeenLastCalledWith(SAMPLE_META.id);
   });
 
@@ -80,12 +82,12 @@ describe("thread view", () => {
     render(<App api={api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] })} initial={thread} />);
     // The question comes first, so there is no way past it.
     const after = await screen.findByLabelText("Waiting message");
-    expect(after.textContent).toContain("Sends after your answer");
+    expect(after.textContent).toContain("Queued until you answer");
     expect(within(after).queryByRole("button", { name: "Send now" })).toBeNull();
     cleanup();
 
     render(<App api={api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Also check the tests"] })} initial={thread} />);
-    expect((await screen.findByLabelText("Waiting message")).textContent).toContain("Sends when the agent is done");
+    expect((await screen.findByLabelText("Waiting message")).textContent).toContain("Queued until the agent is done");
   });
 
   it("changes the model and the trust level from the composer, for the next reply", async () => {

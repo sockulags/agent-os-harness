@@ -49,7 +49,7 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
       <DialogContent
         initialFocus={body}
         className={cn(
-          "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[11rem_minmax(0,1fr)] max-md:size-[calc(100%-1rem)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl text-foreground",
+          "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[11rem_minmax(0,1fr)] max-md:size-full max-md:rounded-none max-md:shadow-none max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl text-foreground",
           WINDOW,
           "max-md:bg-popover max-md:dark:bg-popover",
         )}

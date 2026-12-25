@@ -28,7 +28,7 @@ export function AgentPicker({ agents, chosen, model, onPick }: {
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="min-w-0 shrink font-normal data-popup-open:bg-muted" aria-label="Model" />}>
         {chosen ? <ModelName provider={chosen.provider} model={name} /> : "Choose a model"}
-        <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
+        <IconChevronDown data-icon="inline-end" className="opacity-60 @max-[21rem]/composer:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto max-w-80 min-w-56">
         {agents.map((agent, index) => {

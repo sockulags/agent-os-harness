@@ -56,7 +56,7 @@ export function ProjectFiles({ api, project, known: { files, failed }, rows, onO
   // The project's own folder ends with its id. A file from elsewhere only leaves the list.
   const own = (path: string) => path.split(/[\\/]/).join("/").includes(`/project-files/${project}/`);
   return (
-    <Part title="Files" action={api.addProjectFiles && <AttachButton label="Add files to the project" onFiles={add} disabled={busy} />}>
+    <Part title="Files" action={api.addProjectFiles && <AttachButton adds label="Add files to the project" onFiles={add} disabled={busy} />}>
       {files?.length === 0 && <p className="px-2.5 text-xs text-muted-foreground">What the threads make gathers here. All of them can use what you add.</p>}
       {pictures.length > 0 && !managed && <div className="px-2.5 pb-1 *:items-start"><MediaGroups compact tiles groups={[{ folder: null, files: pictures, total: pictures.length }]} /></div>}
       <ul className="flex flex-col px-2.5">

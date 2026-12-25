@@ -294,17 +294,6 @@ describe("sidebar (spec 61)", () => {
     expect(titles("Recent")).toHaveLength(7);
   });
 
-  it("leaves what waits to the start page while that is open, and says there is more on the way back", async () => {
-    render(<App api={api()} />);
-    const main = within(await screen.findByRole("main"));
-    expect(await main.findByRole("region", { name: "Waiting for you" })).toBeTruthy();
-    const list = within(screen.getByRole("navigation", { name: "Threads" }));
-    expect(list.queryByRole("region", { name: "Waiting for you" })).toBeNull();
-    fireEvent.click(list.getByRole("button", { name: SAMPLE_META.title }));
-    expect(await list.findByRole("region", { name: "Waiting for you" })).toBeTruthy();
-    expect(list.getByRole("button", { name: /^Home/ }).textContent).toBe("Home1 waiting");
-  });
-
   it("offers archive on threads that are not running and stop only on running ones", async () => {
     const archiveThread = vi.fn(async () => undefined);
     render(<App api={api({ archiveThread })} initial={{ kind: "new" }} />);

@@ -123,7 +123,9 @@ describe("providers (spec 65)", () => {
     expect(within(problems).getByText("Codex is not used, because it could change files without asking you")).toBeTruthy();
     expect(within(problems).getByText(/could not show that Harness can stop Codex/)).toBeTruthy();
     expect(within(problems).getByText(/choose Test connection again/)).toBeTruthy();
-    expect(within(problems).getByText(/wrote without asking in mode `agent`/).closest("details")?.open).toBe(false);
+    expect(within(codex).queryByText(/wrote without asking in mode `agent`/)).toBeNull();
+    fireEvent.click(within(codex).getByRole("button", { name: "Details" }));
+    expect(within(codex).getByText(/wrote without asking in mode `agent`/)).toBeTruthy();
 
     const gemini = screen.getByRole("region", { name: "Gemini" });
     expect(within(gemini).getByText("Not installed")).toBeTruthy();

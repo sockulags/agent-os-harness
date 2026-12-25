@@ -107,7 +107,7 @@ describe("thread view", () => {
 
     const line = await screen.findByRole("note", { name: "Setting checks.commands.forms changed" });
     // Spec 72: the setting reads as words, with the key on hover.
-    expect(line.textContent).toContain("The agent now checks forms with pnpm test forms");
+    expect(line.textContent).toContain("From now on the agent checks forms with pnpm test forms");
     expect(within(line).getByTitle("The forms tests are the check for this kind of bug.")).toBeTruthy();
     fireEvent.click(within(line).getByRole("button", { name: "Undo" }));
     expect(calls.undoSetting).toHaveBeenCalledWith(SAMPLE_META.id, 4);
@@ -152,6 +152,6 @@ describe("spec 68: media in the thread", () => {
   it("spec 70: the work card shows what a running worker is doing", async () => {
     render(<App api={api()} initial={thread} />);
     const card = await screen.findByRole("region", { name: "Workers" });
-    expect(within(card).getByLabelText("Doing now").textContent).toBe("Read src/forms/serialize.test.ts");
+    expect(within(card).getByLabelText("Doing now").textContent).toBe("Read serialize.test.ts");
   });
 });

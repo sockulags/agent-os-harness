@@ -1,4 +1,5 @@
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { cn, providerName } from "@/lib/utils";
 import { type UsageSource, useProviderUsage } from "./ProviderUsage";
 import { FRESH_SECONDS, limitWords, NOTE, tightest } from "./QuotaNotice";
 
@@ -21,23 +22,43 @@ export function usePlanLimits(steps: string[], source: UsageSource | undefined):
   }));
 }
 
-/** Spec 71: a proposed plan's steps, numbered. What is said about a limit stands on the step's own line, so that a late answer moves nothing. */
-export function PlanSteps({ steps, muted, source }: { steps: string[]; muted?: boolean; source?: UsageSource }) {
-  const limits = usePlanLimits(steps, source);
+/** Spec 71: a proposed plan's steps, numbered. */
+export function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
   return (
     <ol className={cn("flex flex-col gap-1 text-sm", muted && "text-muted-foreground")} aria-label="Plan steps">
       {steps.map((step, index) => {
         const { what, who } = parted(step);
-        const low = limits.get(providerIn(step) ?? "");
         return (
           <li key={index} className="flex gap-2.5">
-            <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground tabular-nums">{index + 1}.</span>
+            <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground">{index + 1}.</span>
             <span className="min-w-0 flex-1 leading-5">{what}
-              {who && <span className="block text-xs text-muted-foreground">{who}{low && <span className="text-amber-800 dark:text-amber-300" title={low}> · {low.replace(/^\S+ has /, "").replace(/ until .*/, "")}, may stop halfway</span>}</span>}
+              {who && <span className="block text-xs text-muted-foreground">{who}</span>}
             </span>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** The name of the fold with the agents: when one of them may not manage its steps, that. It comes late, so it takes no room of its own. */
+export function PlanLimit({ steps, source }: { steps: string[]; source: UsageSource | undefined }) {
+  const low = [...usePlanLimits(steps, source).values()][0];
+  if (!low) return "Change agents";
+  return <span className="text-foreground whitespace-nowrap" title={low}>{low.replace(/ until .*/, "")}<span className="max-sm:hidden">, </span><span className="max-sm:block max-sm:leading-4">may stop halfway</span></span>;
+}
+
+/** Asks for the plan again without the provider that has almost nothing left, when another one in it has room. */
+export function SwapProvider({ steps, source, onChange }: { steps: string[]; source: UsageSource | undefined; onChange(text: string): void }) {
+  const limits = usePlanLimits(steps, source);
+  const names = [...new Set(steps.flatMap((step) => providerIn(step) ?? []))];
+  const low = names.find((name) => limits.has(name));
+  const free = names.find((name) => !limits.has(name));
+  if (!low || !free) return null;
+  const numbers = steps.flatMap((step, index) => providerIn(step) === low ? String(index + 1) : []);
+  const which = `${numbers.length === 1 ? "step" : "steps"} ${new Intl.ListFormat("en").format(numbers)}`;
+  return (
+    <Button size="xs" variant="outline" title="Asks for the plan again with this change"
+      onClick={() => onChange(`Use ${providerName(free)} for ${which}.`)}>Use {providerName(free)} for {which}</Button>
   );
 }

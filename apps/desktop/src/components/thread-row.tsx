@@ -67,7 +67,7 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   }, [current, key, seen, row.status, row.lastActivity]);
   if (row.status === "done") return <IconCheck className="size-4 text-muted-foreground" aria-label="Marked done" />;
   if (row.status === "running") return <>
-    {!!row.activeWorkers?.length && <span className="mr-1 tabular-nums text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
+    {!!row.activeWorkers?.length && <span className="text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
     {current && <Meter active />}
   </>;
   if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or until the project folder and a thread place are free" />;
@@ -220,7 +220,6 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
             ) : (
               <span className="min-w-0 flex-1">
                 <span className={cn("text-sm leading-5", current || attention ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
-                  {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
                   {row.meta.title}
                 </span>
                 {second && (
@@ -228,7 +227,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
                     {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
                       {/* A question or a problem says more than the folder, which the row's tooltip has. */}
                       {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
-                      <span className={cn("min-w-0", "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
+                      <span className={cn("min-w-0", attention ? "line-clamp-2 wrap-anywhere" : "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
                     </>}
                   </span>
                 )}
@@ -236,7 +235,8 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
             )}
             <span className="flex h-4 shrink-0 items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
               <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "hidden" : hideForActions)}>
-                {working && row.turnStartedAt && <span className="mr-1.5 tabular-nums">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
+                {working && row.turnStartedAt && <span className="[&+*]:ml-1.5">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
+                {row.meta.pinned && <IconPin className="size-3.5 text-muted-foreground [&+*]:ml-1.5" aria-label="pinned" />}
                 <Mark row={row} current={current} />
               </span>
               <span

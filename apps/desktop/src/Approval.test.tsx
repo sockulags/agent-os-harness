@@ -1,10 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { Approval } from "./contracts/Approval";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { ApprovalDetails } from "./pages/ApprovalDetails";
-import { PlanSteps } from "./pages/PlanSteps";
+import { PlanLimit, PlanSteps, SwapProvider } from "./pages/PlanSteps";
 
 afterEach(cleanup);
 const command = (rest: Partial<Approval>): Approval => ({ action: "command", subject: "git push", effects: [], why: { type: "askMe" }, ...rest });
@@ -42,17 +42,24 @@ it("warns before one of Harness's own files changes", () => {
 
 it("counts what a force push takes, and says when it takes nothing", () => {
   const push = { effects: ["forcePush" as const], why: { type: "category" as const, category: "forcePush" as const } };
-  render(<ApprovalDetails approval={command({ ...push, overwrites: { branch: "origin/main", commits: 3 } })} />);
-  expect(text()).toContain("3 commits disappear from origin/main.");
+  render(<ApprovalDetails approval={command({ ...push, overwrites: { branch: "origin/main", commits: 3, latest: [{ subject: "Round totals", author: "Elin" }, { subject: "Fix the cart", author: "Bo" }] } })} />);
+  expect(text()).toContain("Allow a force push to origin/main?3 commits disappear.");
+  expect(text()).toContain("Round totalsElin");
+  expect(text()).toContain("and 1 more");
   cleanup();
-  render(<ApprovalDetails approval={command({ ...push, overwrites: { branch: "origin/main", commits: 0 } })} />);
+  render(<ApprovalDetails approval={command({ ...push, overwrites: { branch: "origin/main", commits: 0, latest: [] } })} />);
   expect(text()).toContain("No commit known here disappears.");
 });
 
 it("warns when a plan needs a provider that has almost nothing left", async () => {
   const reading = sampleUsage("codex");
   const source = { providerUsage: async () => [{ ...reading, account: { ...reading.account!, windows: [{ minutes: 300, usedPercent: 93, resetsAt: Math.floor(Date.now() / 1000) + 3600, scope: null }] } }] };
-  render(<PlanSteps source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it", "Builder (Codex): add a test"]} />);
-  expect(await screen.findAllByText(/7 % left, may stop halfway/)).toHaveLength(2);
+  render(<PlanLimit source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} />);
+  expect((await screen.findByTitle(/^Codex has 7 % left/)).textContent).toContain("Codex has 7 % left, may stop halfway");
+  const change = vi.fn();
+  render(<SwapProvider source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} onChange={change} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Use Claude for step 1/ }));
+  expect(change).toHaveBeenCalledWith("Use Claude for step 1.");
+  render(<PlanSteps steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} />);
   expect(screen.getAllByRole("listitem")[1]?.textContent).toBe("2.Read itReviewer · Claude");
 });
