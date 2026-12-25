@@ -53,6 +53,18 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
                 asked.join(" / "),
             )
         }
+        ThreadStatus::Stuck if crate::sidebar::interrupted(entries) => {
+            // Opening the thread adds entries, so the turn that broke off is what marks it.
+            let asked = entries.iter().rev().find(|entry| {
+                entry.worker.is_none() && matches!(entry.event, ThreadEvent::UserMessage { .. })
+            });
+            let reason = "Harness closed before its work was done. It can go on from there.";
+            (
+                format!("interrupted:{}", asked.map_or(0, |entry| entry.seq)),
+                format!("\"{title}\" ({id}) stopped: {reason}"),
+                reason.into(),
+            )
+        }
         ThreadStatus::Stuck | ThreadStatus::Blocked => {
             let last = ended()?;
             let reason = match &last.event {
@@ -199,6 +211,20 @@ mod tests {
         let stopped = of(&row(&entries, false), &entries).unwrap();
         assert_eq!(stopped.mark, "stopped:1");
         assert!(stopped.text.contains("No network"));
+    }
+
+    #[test]
+    fn a_first_turn_that_broke_off_is_told_once() {
+        let asked = ThreadEvent::UserMessage {
+            text: "Go".into(),
+            attachments: vec![],
+        };
+        let mut entries = vec![entry(1, None, asked), entry(2, None, said("I start"))];
+        let first = of(&row(&entries, false), &entries).unwrap();
+        assert!(first.text.contains("Harness closed"));
+        entries.push(entry(3, None, said("Late words")));
+        let again = of(&row(&entries, false), &entries).unwrap();
+        assert_eq!(first.mark, again.mark);
     }
 
     #[test]

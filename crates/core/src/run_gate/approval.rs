@@ -45,6 +45,10 @@ fn reason(approval: &Approval) -> String {
         ApprovalReason::OwnFile => {
             "Harness's own files change only with the user's approval".to_owned()
         }
+        ApprovalReason::ProjectChat => {
+            "A project's chat leaves changes to its threads. Start or message a thread for this"
+                .to_owned()
+        }
         ApprovalReason::AskMe => match approval.action {
             ApprovalAction::Command => "The thread asks before every command.".to_owned(),
             ApprovalAction::Files => "the thread's trust level asks before every change".to_owned(),
@@ -78,10 +82,15 @@ impl HubInner {
             let approval = ask(path.display().to_string(), ApprovalReason::OwnFile);
             return Box::pin(self.confirm(subject, approval));
         }
-        if self.lock().trust() != Trust::Ask {
-            return Box::pin(async move { decision });
-        }
-        let approval = ask(subject.clone(), ApprovalReason::AskMe);
+        let why = {
+            let gate = self.lock();
+            match gate.trust() {
+                Trust::Ask => ApprovalReason::AskMe,
+                Trust::Standard if gate.beyond_chat(paths) => ApprovalReason::ProjectChat,
+                Trust::Standard | Trust::Full => return Box::pin(async move { decision }),
+            }
+        };
+        let approval = ask(subject.clone(), why);
         Box::pin(self.confirm(subject, approval))
     }
 

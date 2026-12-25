@@ -18,6 +18,15 @@ What changed for the person using Harness, newest first. The app shows this file
 - On the phone, the time and buttons under a message show when you tap it.
 - Under **Settings → Providers**, tokens are one line that opens to each model.
 - Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
+- An agent in a project changes a line in memory by its words, so it never hits another line by
+  mistake. It cannot change or remove lines you wrote.
+- When a project's chat cannot hear from its threads, each thread notifies you itself.
+- A project's chat hears when Harness closed in the middle of a thread's first turn.
+- A project's chat cannot write to a thread with more trust than its own. In Auto it asks you before
+  it changes files outside the project's own folder.
+- Schedules that a project's agent made count among the 20 turns it takes without you, and wait when
+  they are used up.
+- A thread that a project's chat starts is told that the task comes from the chat and not from you.
 
 ## 0.21.0 · 2026-12-25
 

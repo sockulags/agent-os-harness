@@ -4,4 +4,4 @@ import type { CommandCategory } from "./CommandCategory";
 /**
  * The rule that made Harness ask.
  */
-export type ApprovalReason = { "type": "askMe" } | { "type": "category", category: CommandCategory, } | { "type": "pattern", pattern: string, } | { "type": "ownFile" };
+export type ApprovalReason = { "type": "askMe" } | { "type": "category", category: CommandCategory, } | { "type": "pattern", pattern: string, } | { "type": "ownFile" } | { "type": "projectChat" };

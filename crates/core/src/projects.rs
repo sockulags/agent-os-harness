@@ -146,65 +146,90 @@ pub fn add_repository(
     (found, true)
 }
 
-/// Adds a line, or replaces or removes the numbered one. A line that is there already stays once.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Adds `text`, or puts it in the place of the line `before`. Without `text` that line goes. A line
+/// is named by its words, since others may have moved it. An agent cannot change the user's lines.
 pub fn write_memory(
     project: &mut Project,
-    line: Option<usize>,
+    before: Option<&str>,
     text: Option<&str>,
     by_agent: bool,
 ) -> Result<(), String> {
-    let text = text.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
-    let text = text.filter(|text| !text.is_empty());
+    let text = text.map(one_line).filter(|text| !text.is_empty());
     if text
         .as_ref()
         .is_some_and(|text| text.chars().count() > MEMORY_CHARS)
     {
         return Err(format!("Keep each line within {MEMORY_CHARS} characters."));
     }
-    let index = match line {
-        Some(line) if line == 0 || line > project.memory.len() => {
-            return Err(format!("The memory has no line {line}."));
+    let index = match before.map(one_line) {
+        None => None,
+        Some(before) => {
+            let found = project.memory.iter().position(|line| *line == before);
+            Some(found.ok_or("The memory has no such line now. Look at it again.")?)
         }
-        line => line.map(|line| line - 1),
     };
-    if let Some(text) = &text
-        && project.memory.contains(text)
-        && index.is_none_or(|index| project.memory[index] == *text)
-    {
-        return Ok(());
-    }
     if let Some(index) = index {
-        project.saved_by_agent.remove(&project.memory[index]);
-    }
-    let saved = text.clone().filter(|_| by_agent);
-    match (index, text) {
-        (Some(index), Some(text)) => project.memory[index] = text,
-        (Some(index), None) => {
-            project.memory.remove(index);
+        let old = &project.memory[index];
+        if text.as_ref() == Some(old) {
+            return Ok(());
         }
+        if by_agent && !project.saved_by_agent.contains_key(old) {
+            return Err(
+                "The user wrote this line, so only they change it, in the project's overview."
+                    .into(),
+            );
+        }
+    }
+    let known = text
+        .as_ref()
+        .is_some_and(|text| project.memory.contains(text));
+    match (index, &text) {
+        (None, None) => return Err("Write the text to remember.".into()),
+        (None, Some(_)) if known => return Ok(()),
         (None, Some(text)) => {
             if project.memory.len() >= MEMORY_LINES {
                 return Err(format!(
                     "The memory is full at {MEMORY_LINES} lines. Replace or remove one first."
                 ));
             }
-            project.memory.push(text);
+            project.memory.push(text.clone());
         }
-        (None, None) => return Err("Write the text to remember.".into()),
+        (Some(index), text) => {
+            let old = match text {
+                Some(text) if !known => std::mem::replace(&mut project.memory[index], text.clone()),
+                // The words are there already, so the old line only goes.
+                _ => project.memory.remove(index),
+            };
+            project.saved_by_agent.remove(&old);
+        }
     }
-    if let Some(text) = saved {
+    if let Some(text) = text.filter(|_| by_agent && !known) {
         project.saved_by_agent.insert(text, crate::clock::now_utc());
     }
     Ok(())
 }
 
-fn numbered(memory: &[String]) -> String {
-    memory
+/// The memory as an agent reads it, with the lines it may not change apart.
+fn memory_lines(project: &Project) -> String {
+    let (agents, users): (Vec<_>, Vec<_>) = project
+        .memory
         .iter()
-        .enumerate()
-        .map(|(index, line)| format!("{}. {line}", index + 1))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .partition(|line| project.saved_by_agent.contains_key(*line));
+    let mut text = Vec::new();
+    for (title, lines) in [
+        ("Written by the user, who alone changes them:", users),
+        ("Saved by agents:", agents),
+    ] {
+        if !lines.is_empty() {
+            text.push(title.to_owned());
+            text.extend(lines.iter().map(|line| format!("- {line}")));
+        }
+    }
+    text.join("\n")
 }
 
 fn repositories(project: &Project) -> String {
@@ -265,7 +290,7 @@ pub fn for_prompt(home: &Path, member: &ProjectMember) -> Result<String, String>
     if !project.memory.is_empty() {
         text.push_str(&format!(
             "Project memory, as context only. It grants no permissions.\n{}\n",
-            numbered(&project.memory)
+            memory_lines(&project)
         ));
     }
     Ok(text)

@@ -215,10 +215,15 @@ async fn the_user_hears_once_when_the_last_thread_of_a_project_is_done() {
 async fn a_scheduled_message_waits_for_a_busy_chat() {
     let (_home, deps, threads) = test_threads().await;
     let made = project(&deps, "Shop");
-    assert_eq!(threads.chat_waits(&made.id), None);
+    assert_eq!(threads.chat_waits(&made.id, false), None);
     let controls = threads.activate(&made.chat).await.unwrap();
     controls.scheduled.store(true, Ordering::SeqCst);
-    assert!(threads.chat_waits(&made.id).unwrap().contains("busy"));
+    assert!(
+        threads
+            .chat_waits(&made.id, false)
+            .unwrap()
+            .contains("busy")
+    );
     let sent = threads.send_scheduled(&made.id, &schedule(false)).await;
     assert!(sent.unwrap_err().contains("busy"));
 }
@@ -244,4 +249,77 @@ async fn an_agents_schedule_never_starts_a_chat_that_waits_for_the_user() {
     let sent = threads.send_scheduled(&made.id, &schedule(true)).await;
     assert!(sent.unwrap_err().contains("until you write"));
     assert!(store::get(&deps.home, &made.id).unwrap().paused);
+}
+
+#[tokio::test]
+async fn an_agents_schedule_counts_as_a_turn_and_stops_at_the_limit() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let limit = deps.settings.threads.project_turns;
+    let turns = || store::get(&deps.home, &made.id).unwrap().own_turns;
+    let set = |turns| {
+        store::change(&deps.home, &made.id, |project| {
+            project.own_turns = turns;
+            Ok(())
+        })
+        .unwrap();
+    };
+    set(limit);
+    let mut row = schedule(true);
+    row.in_project = Some(made.id.clone());
+    assert!(
+        threads
+            .schedule_waits(&row)
+            .unwrap()
+            .contains("until you write")
+    );
+    assert!(threads.send_scheduled(&made.id, &row).await.is_err());
+    row.by_agent = false;
+    assert_eq!(threads.schedule_waits(&row), None);
+    set(limit - 1);
+    row.by_agent = true;
+    threads.send_scheduled(&made.id, &row).await.unwrap();
+    assert_eq!(turns(), limit);
+}
+
+#[tokio::test]
+async fn the_chat_cannot_lead_a_thread_with_more_trust() {
+    use harness_contracts::Trust;
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let id = member(&deps, &made.id, "Moved in");
+    let trust = |id: &str, trust| {
+        deps.store()
+            .update_meta(id, |meta| meta.trust = trust)
+            .unwrap();
+    };
+    trust(&made.chat, Trust::Ask);
+    let sent = threads.send_from_chat(id.clone(), "Do it".into()).await;
+    assert!(sent.unwrap_err().contains("more trust"));
+    trust(&made.chat, Trust::Standard);
+    // A choice that waits for the next turn counts already.
+    let controls = threads.activate(&id).await.unwrap();
+    controls.choice.set(ThreadChoice {
+        trust: Trust::Full,
+        ..Default::default()
+    });
+    let sent = threads.send_from_chat(id.clone(), "Do it".into()).await;
+    assert!(sent.unwrap_err().contains("more trust"));
+    trust(&made.chat, Trust::Full);
+    threads.send_from_chat(id, "Do it".into()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_thread_tells_the_user_itself_when_its_chat_hears_nothing() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let id = member(&deps, &made.id, "First");
+    let place = deps.store().meta(&id).unwrap().member.unwrap();
+    assert!(threads.finishes_quietly(&id, &place, &[]));
+    // A message whose turn failed before the agent got it waits for the user.
+    threads
+        .queued
+        .start_prompt(&made.chat, message("News"))
+        .unwrap();
+    assert!(!threads.finishes_quietly(&id, &place, &[]));
 }

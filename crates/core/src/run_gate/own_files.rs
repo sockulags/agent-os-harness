@@ -28,6 +28,17 @@ impl RunGate {
                         .is_ok_and(|inside| !WORK.iter().any(|folder| inside.starts_with(folder)))
             })
     }
+
+    /// Whether a project's chat reaches outside its own folder and the project's files.
+    pub(super) fn beyond_chat(&self, paths: &[PathBuf]) -> bool {
+        self.chat_files.as_ref().is_some_and(|files| {
+            let files = real(files);
+            paths.iter().any(|path| {
+                let target = real(&self.project.join(path));
+                !target.starts_with(&self.project) && !target.starts_with(&files)
+            })
+        })
+    }
 }
 
 #[tokio::test]
@@ -71,4 +82,42 @@ async fn harness_files_wait_for_the_user_even_at_full_trust() {
         assert_eq!(write(path).await, GateDecision::Allow);
     }
     assert_eq!(asker.0.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn a_projects_chat_asks_before_it_changes_files_elsewhere() {
+    struct No;
+    impl Asker for No {
+        fn ask(&self, _question: String, _options: Vec<String>) -> AskFuture {
+            Box::pin(async { "Refuse".into() })
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let chat = home.join("scratch/chat");
+    let files = home.join("project-files/p-chat");
+    std::fs::create_dir_all(&chat).unwrap();
+    let gate = RunGate::open(RunConfig {
+        project: chat.clone(),
+        work_skill: PathBuf::new(),
+        settings: GateSettings::default(),
+        trust: Trust::Standard,
+        home: home.clone(),
+    })
+    .unwrap();
+    let hub = RunHub::new(gate, Arc::new(|_| {}), Arc::new(No));
+    let allows = async |path: PathBuf| {
+        let asked = hub.0.clone().change_with_trust(&[path], "write".into());
+        asked.await == GateDecision::Allow
+    };
+    let code = dir.path().join("shop/main.rs");
+    assert!(allows(code.clone()).await);
+    hub.lead_project(files.clone());
+    assert!(allows(chat.join("notes.md")).await);
+    assert!(allows(files.join("plan.md")).await);
+    assert!(!allows(code.clone()).await);
+    assert!(!allows(home.join("project-files/p-other/plan.md")).await);
+    assert!(!allows(files.join("../p-other/plan.md")).await);
+    hub.set_trust(Trust::Full);
+    assert!(allows(code).await);
 }

@@ -123,10 +123,8 @@ async fn the_chat_adds_a_repository_and_starts_a_thread_there() {
     let asked = scene.app.started.lock().unwrap().remove(0);
     assert_eq!((asked.project, asked.chat), (scene.project, scene.chat));
     assert!(asked.folder.ends_with("api"));
-    assert_eq!(
-        (asked.title.as_str(), asked.brief.as_str()),
-        ("Add search", "Do it")
-    );
+    assert_eq!(asked.title, "Add search");
+    assert!(asked.brief.starts_with(FROM_CHAT) && asked.brief.ends_with("\n\nDo it"));
 }
 
 #[tokio::test]
@@ -185,6 +183,37 @@ async fn a_thread_shares_memory_but_cannot_lead() {
     for schema in schemas(true) {
         assert!(is_ours(schema["name"].as_str().unwrap()));
     }
+}
+
+#[tokio::test]
+async fn a_line_that_moved_is_still_the_one_that_changes() {
+    let scene = Scene::new();
+    let ours = thread(scene.home.path(), "Ours", &scene.project, false);
+    let write = |id, arguments| scene.call(id, "write_project_memory", arguments);
+    for line in ["Due on Friday", "Port is 3000", "Ask before deploying"] {
+        write(&scene.chat, json!({"text": line})).await.unwrap();
+    }
+    write(
+        &scene.chat,
+        json!({"replaces": "Due on Friday", "text": ""}),
+    )
+    .await
+    .unwrap();
+    write(
+        &ours,
+        json!({"replaces": "Port is 3000", "text": "Port is 4000"}),
+    )
+    .await
+    .unwrap();
+    write(&ours, json!({"replaces": "", "text": "Use pnpm"}))
+        .await
+        .unwrap();
+    assert_eq!(
+        get(scene.home.path(), &scene.project).unwrap().memory,
+        ["Port is 4000", "Ask before deploying", "Use pnpm"]
+    );
+    let late = json!({"replaces": "Port is 3000", "text": "Port is 5000"});
+    assert!(write(&scene.chat, late).await.is_err());
 }
 
 #[tokio::test]

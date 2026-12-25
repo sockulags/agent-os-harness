@@ -88,7 +88,25 @@ impl Threads {
     }
 
     pub(crate) async fn send_from_chat(&self, id: String, message: String) -> Result<(), String> {
+        self.within_chats_trust(&id)?;
         self.send_now(id, message, Vec::new(), None).await
+    }
+
+    /// A thread that was moved in, or that the user trusts more, may do what its chat may not.
+    fn within_chats_trust(&self, id: &str) -> Result<(), String> {
+        let trust = |id: &str| {
+            let meta = self.deps().store().meta(id);
+            let saved = meta.map_err(|error| error.to_string())?.trust;
+            // A new choice counts from the next turn, which this message may start.
+            let next = self.controls(id).and_then(|open| open.choice.peek());
+            Ok::<_, String>(next.map_or(saved, |choice| choice.trust))
+        };
+        let (_, project) = self.project_of(id)?;
+        let chat = store::get(&self.deps().home, &project)?.chat;
+        if trust(id)? > trust(&chat)? {
+            return Err("This thread has more trust than the chat, so only the user can write to it. Tell them what it should do, or that they can give both the same trust.".into());
+        }
+        Ok(())
     }
 
     pub(crate) fn status_of(&self, ids: &[String]) -> Vec<(String, ThreadStatus)> {
@@ -165,7 +183,12 @@ impl Threads {
         entries: &[LedgerEntry],
     ) -> bool {
         if !member.chat {
-            return crate::projects::chat_tells(&self.deps().home, &member.project);
+            // A chat that waits for the user to sort out a failed message hears nothing.
+            let home = self.deps().home;
+            return crate::projects::chat_tells(&home, &member.project)
+                && store::get(&home, &member.project).is_ok_and(|project| {
+                    self.running(&project.chat) || self.can_wake(&project.chat)
+                });
         }
         let asked = entries.iter().rev().find_map(|entry| match &entry.event {
             ThreadEvent::UserMessage { text, .. } if entry.worker.is_none() => Some(text),
@@ -239,8 +262,21 @@ impl Threads {
         Ok(())
     }
 
+    /// Why a schedule its agent made waits for the user. Such a run is a turn nobody asked for.
+    fn agent_waits(&self, project: &harness_contracts::Project) -> Option<String> {
+        let limit = self.deps().settings.threads.project_turns;
+        (project.paused || project.own_turns >= limit)
+            .then(|| "The project waits until you write in its chat.".into())
+    }
+
     /// Why a scheduled message cannot go to the project's chat now.
-    pub(crate) fn chat_waits(&self, project: &str) -> Option<String> {
+    pub(crate) fn chat_waits(&self, project: &str, by_agent: bool) -> Option<String> {
+        if by_agent && let Ok(known) = store::get(&self.deps().home, project) {
+            let waits = self.agent_waits(&known);
+            if waits.is_some() {
+                return waits;
+            }
+        }
         let chat = store::get(&self.deps().home, project).ok()?.chat;
         (!self.can_wake(&chat)).then(|| "The project's chat is busy.".into())
     }
@@ -256,11 +292,21 @@ impl Threads {
         if known.archived {
             return Err("The project is archived.".into());
         }
-        if schedule.by_agent && known.paused {
-            return Err("The project waits until you write in its chat.".into());
+        if schedule.by_agent
+            && let Some(problem) = self.agent_waits(&known)
+        {
+            return Err(problem);
         }
         let text = store::schedules::words(schedule);
-        if !self.wake(&known.chat, text, || Ok(true)).await? {
+        let count = || {
+            store::change(&self.deps().home, project, |project| {
+                if schedule.by_agent {
+                    project.own_turns = project.own_turns.saturating_add(1);
+                }
+                Ok(true)
+            })
+        };
+        if !self.wake(&known.chat, text, count).await? {
             return Err("The project's chat was busy.".into());
         }
         if !schedule.by_agent {
