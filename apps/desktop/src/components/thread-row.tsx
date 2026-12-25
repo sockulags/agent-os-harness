@@ -11,7 +11,7 @@ import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
-import { statusText, useMinute } from "./thread-status";
+import { statusDetail, useMinute } from "./thread-status";
 
 export interface ThreadActions {
   open(id: string): void;
@@ -135,7 +135,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
   const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
-  const text = statusText(row, useMinute(row.status === "running"));
+  const text = statusDetail(row, useMinute(row.status === "running"));
   const second = excerpt ?? text;
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const path = projectPath(row);
@@ -215,8 +215,8 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
                 {second && (
                   <span className="flex min-w-0 gap-1 text-xs leading-4 text-muted-foreground">
                     {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
-                      <span className="max-w-[45%] shrink-0 truncate">{project}</span>
-                      <span aria-hidden>·</span>
+                      {/* A question or a problem says more than the folder, which the row's tooltip has. */}
+                      {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
                       <span className="min-w-0 truncate" data-thread-status>{text}</span>
                     </>}
                   </span>

@@ -26,7 +26,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <p className="font-medium">{TITLE[action]}</p>
+      <p className="pr-14 font-medium pointer-coarse:pr-20">{TITLE[action]}</p>
       <pre tabIndex={0} aria-label={action === "command" ? "Command" : action === "files" ? "Change" : "Tool"} className="max-h-48 overflow-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{subject}</pre>
       {purpose && <p className="text-sm wrap-anywhere"><span className="text-muted-foreground">The agent says:</span> {purpose}</p>}
       {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}

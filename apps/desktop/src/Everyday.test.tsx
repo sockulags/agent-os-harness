@@ -123,7 +123,7 @@ describe("waiting decisions", () => {
     const said = Array.from({ length: 60 }, (_, index): ThreadItem => ({ type: "agent", text: `Reply ${index}`, media: [], diffs: [], at: "2026-12-11T00:00:00.000Z" }));
     render(<App api={api({ ...SAMPLE_THREAD, workers: [], items: [card("early"), ...said], historyPageSize: 10 })} initial={thread} />);
     const bar = await screen.findByRole("status", { name: "Waiting for you" });
-    expect(bar.textContent).toContain("1 decision waiting");
+    expect(bar.textContent).toContain("Question early");
     fireEvent.click(within(bar).getByRole("button", { name: "Show" }));
     expect(document.activeElement).toBe(screen.getByRole("group", { name: "Question for you" }));
   });

@@ -11,7 +11,7 @@ import { short, compact, argumentsLine } from "./threadLabels";
 import { createContext, type ReactNode, memo, useContext, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
-import { IconChevronRight, IconPlayerPlay, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconMinus, IconPlayerPlay, IconX } from "@tabler/icons-react";
 import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
 import { DiffRows, MediaGroups } from "@/components/media";
@@ -127,17 +127,24 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
       }}
     >
       <CardContent className="flex flex-col gap-3">
-        <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+        <div className="relative">
+          <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
             {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
-            {permission && <span className="text-xs font-medium text-amber-800 dark:text-amber-300">Requires your approval</span>}
-            {item.approval ? <ApprovalDetails approval={item.approval} /> : <p className="font-medium wrap-anywhere">{item.question}</p>}
+            {item.approval ? <ApprovalDetails approval={item.approval} /> : <p className="pr-14 font-medium wrap-anywhere pointer-coarse:pr-20">{item.question}</p>}
           </div>
-          {onDismiss && (
-            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>
-              <IconX />
-            </Button>
-          )}
+          {/* Over the corner, so only the first line gives them room. */}
+          <div className="absolute top-0 right-0 flex gap-1">
+            {!plan && (
+              <Button variant="ghost" size="icon-xs" className="-mt-0.5 text-muted-foreground" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
+                <IconMinus />
+              </Button>
+            )}
+            {onDismiss && (
+              <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Close question" title={plan ? "Close without approval" : "Close without answering"} onClick={() => onDismiss(item.id)}>
+                <IconX />
+              </Button>
+            )}
+          </div>
         </div>
         {plan && <PlanSteps steps={item.steps} />}
         <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center" : "flex-col")}>
@@ -159,7 +166,6 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
               {!plan && option === item.recommended && <span className="shrink-0 text-[0.7rem] text-muted-foreground">Recommended</span>}
             </Button>
           ))}
-          {!plan && <Button variant="ghost" size="sm" className="self-start" onClick={() => setDeferred(true)}>Decide later</Button>}
         </div>
         {!permission && (
           <FreeAnswer
@@ -216,11 +222,22 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
         send();
       }}
     >
-      <Input aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
+      <Input className="pointer-coarse:h-10" aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
       <Button type="submit" size="sm" variant={text.trim() ? "default" : "outline"} disabled={!text.trim()}>
         {button}
       </Button>
     </form>
+  );
+}
+
+/** On a touch screen the time and buttons under an own message come with a tap, so they do not stand under each one. */
+function OwnMessage({ children }: { children: ReactNode }) {
+  const [tapped, setTapped] = useState(false);
+  return (
+    <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user" data-tapped={tapped || undefined}
+      onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button")) setTapped(!tapped); }}>
+      {children}
+    </div>
   );
 }
 
@@ -241,14 +258,14 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
-        <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
+        <OwnMessage>
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
           {bubble}
           {item.steered && <span className="text-[0.7rem] text-muted-foreground">Added during the turn</span>}
-          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
-        </div>
+          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1 pointer-coarse:hidden pointer-coarse:has-[[data-bookmarked]]:flex pointer-coarse:group-data-tapped/message:flex" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
+        </OwnMessage>
       );
     }
     case "render":
@@ -309,7 +326,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             {item.seconds !== null && (
               <span className="ml-auto shrink-0 pl-1 text-muted-foreground tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
                 · {elapsed(item.seconds)}
-                {item.inputTokens + item.outputTokens > 0 && ` · ${compact(item.inputTokens)} in / ${compact(item.outputTokens)} out`}
+                {item.inputTokens + item.outputTokens > 0 && <span className="max-sm:hidden">{` · ${compact(item.inputTokens)} in / ${compact(item.outputTokens)} out`}</span>}
               </span>
             )}
           </summary>
@@ -371,16 +388,15 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       const { change, undoneBy } = item;
       return (
         <div className="flex items-baseline gap-2 px-1.5 text-xs text-muted-foreground" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
-          <span className={kindClass}>setting</span>
-            <span className="min-w-0 flex-1 wrap-anywhere">
+          <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
-                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
+                  Changed <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
                   {change.reason && <> · <span>{change.reason}</span></>}
                 </>
               ) : (
                 <>
-                  Undid change {change.undoes}: <span title={change.key}>{settingLabel(change.key)}</span> is {settingValue(change.after)} again
+                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> is {settingValue(change.after)} again
                 </>
               )}
             </span>

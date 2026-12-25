@@ -25,7 +25,7 @@ export const SAMPLE_ROWS: ThreadRow[] = [
     { id: "c1", question: "Where should saved addresses appear?", options: ["At checkout", "In account settings"], recommended: "At checkout", reviewInThread: false },
     { id: "c2", question: "Review the address migration plan before changes begin.", options: ["Run it"], recommended: null, reviewInThread: true },
   ] }),
-  row("t2", "Nightly import fails on empty rows", "billing", "stuck"),
+  row("t2", "Nightly import fails on empty rows", "billing", "stuck", { problem: "The import file has no header row" }),
   { ...row(SAMPLE_META.id, SAMPLE_META.title, "my-store", "running", { now: "pnpm vitest run src/forms", steps: { done: 1, total: 3 }, turnStartedAt: ago(4) }), meta: SAMPLE_META },
   row("t4", "Move the PDF export to a background worker", "my-store", "running", { now: "pnpm test export", turnStartedAt: ago(11) }),
   row("t5", "Speed up the search page", "e-shop", "running", { now: "wait_workers", turnStartedAt: ago(76) }),

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
+import { plain as plainError } from "@/lib/plain";
 
 /** The current time, moving twice a minute while something counts minutes. */
 export function useMinute(active: boolean): number {
@@ -23,19 +24,31 @@ function duration(since: string | undefined, now: number): string | null {
 /** A Harness tool reads as its name; anything else is already the agent's own words. */
 const plain = (now: string) => now === "wait_workers" ? "Waits for workers" : (/^[a-z]+(_[a-z]+)+$/.test(now) ? now.replaceAll("_", " ") : now);
 
-/** Where a thread stands, in plain words. Nothing for a thread that is simply finished. */
-export function statusText(row: ThreadRow, now: number): string | null {
+/** What the user needs to know about where a thread stands. Its section and mark already say which state it is in, so null means there is no more to say. */
+export function statusDetail(row: ThreadRow, now: number): string | null {
   switch (row.status) {
     case "running": {
-      const doing = row.steps ? `${row.steps.done} of ${row.steps.total} steps` : row.now ? plain(row.now) : "Working";
+      const doing = row.steps ? `${row.steps.done} of ${row.steps.total} steps` : row.now ? plain(row.now) : null;
       // The time goes first when the step is a long command, so it is not the part cut off.
       const time = duration(row.turnStartedAt, now);
-      return time ? (row.steps || !row.now ? `${doing} · ${time}` : `${time} · ${doing}`) : doing;
+      return (row.steps ? [doing, time] : [time, doing]).filter(Boolean).join(" · ") || null;
     }
-    case "waiting": return "Waits for your answer";
+    case "waiting": return row.decisions?.[0]?.question ?? null;
     case "blocked": return "Verification blocked";
-    case "stuck": return "Stopped on a problem";
+    case "stuck": return row.problem ? plainError(row.problem) : null;
     case "queued": return "Waits to be sent";
+    default: return null;
+  }
+}
+
+/** The same with the state in words, where neither a section nor a mark says it. */
+export function statusText(row: ThreadRow, now: number): string | null {
+  const detail = statusDetail(row, now);
+  if (detail) return detail;
+  switch (row.status) {
+    case "running": return "Working";
+    case "waiting": return "Waits for your answer";
+    case "stuck": return "Stopped on a problem";
     case "paused": return "Paused";
     default: return null;
   }

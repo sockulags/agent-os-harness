@@ -32,6 +32,16 @@ const shot = name => page.screenshot({ path: join(work.dir, name + ".png"), anim
 const button = (name, within = page) => within.getByRole("button", { name, exact: typeof name === "string" });
 const side = () => page.getByRole("complementary", { name: "Project", exact: true });
 const part = name => side().getByRole("region", { name, exact: true });
+/** Opens everything the project has at one part, and leaves it open. */
+const overview = page.getByRole("dialog", { name: "Project overview" });
+const more = async name => {
+  await button(new RegExp("^" + name), side()).click();
+  return overview.getByRole("region", { name, exact: true });
+};
+const closeOverview = async () => {
+  await button("Close the overview", overview).click();
+  await overview.waitFor({ state: "detached" });
+};
 const list = () => page.getByRole("region", { name: "Projects" });
 const composer = () => page.getByRole("textbox", { name: "Message", exact: true });
 
@@ -39,7 +49,7 @@ try {
   await button("New project").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Web shop");
   await button("Create project").click();
-  await part("Files").getByText(/^None yet/).waitFor();
+  await part("Files").getByText(/^What the threads make gathers here/).waitFor();
   const { projects: [{ id, chat }] } = await call(page, "list_projects");
 
   const single = await call(page, "start_thread", {
@@ -55,7 +65,8 @@ try {
   await button("Back to Web shop").click();
   await button("say Hello from a single thread", side()).waitFor();
   // Its repository came along.
-  await part("Repositories").getByText("shop", { exact: true }).waitFor();
+  await (await more("Repositories")).getByText("shop", { exact: true }).waitFor();
+  await closeOverview();
   const rows = await call(page, "list_threads");
   assert.deepEqual(rows.find(({ meta }) => meta.id === single).meta.member, { project: id, chat: false });
   console.log("PASS a single thread moves in with its history and repository");
@@ -87,11 +98,13 @@ try {
   await summary.waitFor({ state: "detached" });
   console.log("PASS one summary says what happened meanwhile");
 
-  await button("New schedule", part("Schedules")).click();
+  const schedules = await more("Schedules");
+  await button("New schedule", schedules).click();
   await page.getByLabel("What to write in the chat").fill("Look at the open pull requests");
   await button("Save schedule").click();
-  await part("Schedules").getByText("Weekdays 08:00", { exact: false }).waitFor();
+  await schedules.getByText("Weekdays 08:00", { exact: false }).waitFor();
   await button("Run Look at the open pull requests now").click();
+  await closeOverview();
   await page.getByText("Nothing needs you today.").waitFor();
   const { schedules: [row] } = await call(page, "automations");
   assert.deepEqual([row.inProject, row.lastRun.thread, row.lastRun.problem], [id, chat, null]);
@@ -101,10 +114,9 @@ try {
   await composer().fill("Always ship on Mondays");
   await composer().press("Enter");
   await page.getByText("I will remember it", { exact: true }).waitFor();
-  await button("Overview", side()).click();
-  const overview = page.getByRole("dialog", { name: "Project overview" });
-  await overview.getByRole("button", { name: /^Ship on Mondays Saved by an agent/ }).waitFor();
-  await overview.getByText("Mon 07:30", { exact: false }).getByText("made by the agent", { exact: false }).waitFor();
+  await more("Memory");
+  await overview.getByRole("button", { name: /^Ship on Mondays Saved by the agent/ }).waitFor();
+  await overview.getByText("Mon 07:30", { exact: false }).getByText("Made by the agent", { exact: false }).waitFor();
   await shot("overview");
   await button("Run List what ships now", overview).click();
   // The run is marked as the agent's own words, not the user's.

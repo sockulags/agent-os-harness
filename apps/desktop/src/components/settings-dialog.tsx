@@ -48,9 +48,10 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
         className={cn(
           "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[11rem_minmax(0,1fr)] max-md:size-[calc(100%-1rem)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl text-foreground",
           WINDOW,
+          "max-md:bg-popover max-md:dark:bg-popover",
         )}
       >
-        <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-3 max-md:border-r-0 max-md:border-b max-sm:grid-cols-2 dark:border-white/[0.06]">
+        <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-3 max-md:border-r-0 max-md:border-b max-sm:gap-x-0 max-sm:[&_svg]:hidden dark:border-white/[0.06]">
           <DialogTitle className="sr-only">Settings</DialogTitle>
           {SECTIONS.filter(({ id }) => (phone || id !== "phone") && (notifications || id !== "notifications")).map((item) => (
             <button

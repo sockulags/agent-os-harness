@@ -19,7 +19,7 @@ async function overview(overrides: Partial<Api>) {
   })} />);
   fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
   const side = await screen.findByRole("complementary", { name: "Project" });
-  fireEvent.click(within(side).getByRole("button", { name: "Overview" }));
+  fireEvent.click(await within(side).findByRole("button", { name: /^Memory/ }));
   return screen.findByRole("dialog", { name: "Project overview" });
 }
 
@@ -28,8 +28,8 @@ it("shows who saved each memory and removes one after a second click", async () 
   const page = await overview({ editProjectMemory });
   const [mine, agents] = SAMPLE_PROJECT.memory as [string, string];
   const memory = within(page).getByRole("region", { name: "Memory" });
-  expect(within(memory).getByRole("button", { name: new RegExp(`^${mine}.*Yours`) })).toBeTruthy();
-  expect(within(memory).getByRole("button", { name: new RegExp(`^${agents}.*Saved by an agent`) })).toBeTruthy();
+  expect(within(memory).getByRole("button", { name: mine })).toBeTruthy();
+  expect(within(memory).getByRole("button", { name: new RegExp(`^${agents}.*Saved by the agent`) })).toBeTruthy();
   fireEvent.click(within(memory).getByRole("button", { name: `Remove ${agents}` }));
   expect(editProjectMemory).not.toHaveBeenCalled();
   fireEvent.click(within(memory).getByRole("button", { name: `Confirm: remove ${agents}` }));

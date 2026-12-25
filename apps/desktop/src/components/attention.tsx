@@ -7,9 +7,9 @@ const FIRST = ["waiting", "blocked", "stuck", "running"];
 /** Threads that wait for the user. */
 export const waitingCount = (rows: ThreadRow[]) => rows.filter(({ status }) => status === "waiting" || status === "blocked").length;
 
-/** What goes on, on a screen with no room for the thread list. */
-export function Attention({ rows, onOpen }: { rows: ThreadRow[]; onOpen(id: string): void }) {
-  const active = rows.filter(({ status }) => FIRST.includes(status)).sort((a, b) => FIRST.indexOf(a.status) - FIRST.indexOf(b.status)).slice(0, 5);
+/** What goes on, on a screen with no room for the thread list. A project's threads show under the project. */
+export function Attention({ rows, grouped, onOpen }: { rows: ThreadRow[]; grouped?: ReadonlySet<string> | null; onOpen(id: string): void }) {
+  const active = rows.filter(({ status, meta }) => FIRST.includes(status) && !(meta.member && grouped?.has(meta.member.project))).sort((a, b) => FIRST.indexOf(a.status) - FIRST.indexOf(b.status)).slice(0, 5);
   const now = useMinute(active.some(({ status }) => status === "running"));
   if (!active.length) return null;
   return (

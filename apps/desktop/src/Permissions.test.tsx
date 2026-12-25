@@ -51,7 +51,7 @@ it("respects locked and mixed settings and keeps the previous choice if saving f
   open({ settingsPage: async () => page, changeSetting });
   await screen.findByRole("radiogroup", { name: "Deploy" });
   expect(radio("Deploy", "Allow").disabled).toBe(true);
-  expect(screen.getByText(/Custom rules vary by command/)).toBeTruthy();
+  expect(screen.getByText(/Your own rules decide by command/)).toBeTruthy();
   expect(radio("Merge", "Ask").checked).toBe(false);
   fireEvent.click(radio("Force push", "Refuse"));
   expect((await screen.findByRole("alert")).textContent).toContain("Cannot save this setting");

@@ -16,7 +16,7 @@ import { GitView } from "./GitView";
 import { sends, touch } from "@/lib/touch";
 import { short, compact, sendHint } from "./threadLabels";
 import { backgroundCount, status } from "./runStatus";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
@@ -24,8 +24,8 @@ import type { MediaFile } from "../contracts/MediaFile";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 import { StoppedNotices, TroubleNotices, RESUME_MESSAGE } from "./ThreadNotices";
-import { ProjectButton, ProjectRouting, type ProjectApi } from "./ProjectButton";
-import { IconAppWindow, IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
+import { ThreadFolder, threadFolder, ProjectRouting, type ProjectApi } from "./ProjectButton";
+import { IconLayoutSidebarRight, IconArrowDown, IconArrowUp, IconPencil, IconPlayerStopFilled } from "@tabler/icons-react";
 import { VisualPinContext } from "@/components/visual-pin";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
@@ -198,16 +198,27 @@ export function ThreadPage({
   const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   // Sending the same task again could do the finished half twice.
   const begun = failed && view.items.slice(view.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
+  const openGit = useRef<() => void>(null);
+  const openFolder = useRef<() => void>(null);
+  const [serversWait, setServersWait] = useState(false);
+  const hasGit = Boolean(view.meta.project && projectApi?.gitProject);
   const projectControls = useMemo(() => <>
-    {view.meta.project && projectApi?.gitProject && (
-      <GitView key={threadId} api={projectApi} view={view} src={media.src}
+    {hasGit && projectApi && (
+      <GitView key={threadId} opener={openGit} api={projectApi} view={view} src={media.src}
         prepare={text => appendDraft(threadId, text)}
         send={async text => (await onSend(text, [])) !== false} />
     )}
-    {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} origin={origin} />}
-  </>, [view, threadId, projectApi, origin, media.src, onSend]);
-  const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove]);
+    {projectApi?.projectContext && <ThreadFolder api={projectApi} meta={view.meta} origin={origin} opener={openFolder} onWaiting={setServersWait} />}
+  </>, [view, threadId, hasGit, projectApi, origin, media.src, onSend]);
+  const folder = projectApi?.projectContext ? threadFolder(view.meta, origin) : undefined;
+  const { setOpen: setFinding } = navigation;
+  const menu = useMemo(() => <ThreadMenu
+    onGit={hasGit ? () => openGit.current?.() : undefined}
+    folder={folder === undefined ? undefined : { name: folder, waiting: serversWait, open: () => openFolder.current?.() }}
+    onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
+    onFind={() => setFinding(true)}
+    onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
@@ -216,11 +227,11 @@ export function ThreadPage({
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:py-1.5 @max-[34rem]:pl-2", headerInset && "pr-36")} data-tauri-drag-region>
+      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:gap-1", headerInset && "pr-36")} data-tauri-drag-region>
         {place?.back}
         <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-1rem)] @max-[34rem]:pr-24 @max-[34rem]:pl-10 @max-[34rem]:leading-9"
+          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1"
           title={[
             view.meta.project ?? "no folder",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -233,15 +244,16 @@ export function ThreadPage({
           {view.meta.title}
         </h2>
         {view.isolatedWorktree && (
-          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:mr-1 @max-[34rem]:ml-auto"
+          <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:hidden"
             title={`This thread works in its own copy of the folder. Its changes stay there until you merge them.\n${view.meta.project}`}>
             Own working copy
           </span>
         )}
         {projectControls}
+        {hasWork && (
+          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="@min-[56rem]:hidden" />
+        )}
         {place?.side && <ProjectSheet className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
-        <Button size="xs" variant="ghost" className="h-7 rounded-lg px-1.5 text-muted-foreground" aria-label="Preview" title="Preview" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}><IconAppWindow className="size-4" /><span className="hidden @min-[72rem]:inline">Preview</span></Button>
-        {navigation.button}
         {menu}
         {hasWork && !view.turnRunning && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
@@ -250,9 +262,6 @@ export function ThreadPage({
             <IconLayoutSidebarRight className="size-4" />
             Details
           </Button>
-        )}
-        {hasWork && (
-          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="ml-auto @min-[56rem]:hidden @max-[34rem]:absolute @max-[34rem]:right-2 @max-[34rem]:top-1.5" />
         )}
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">

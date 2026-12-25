@@ -34,7 +34,7 @@ it("shows today and 7 days per model, with a total for several models", async ()
     ["All models", "48k in91k out", "451k in710k out"],
   ]);
   expect(cells(screen.getByRole("table", { name: "Tokens Harness used with Codex" }))).toHaveLength(1);
-  expect(within(screen.getByRole("region", { name: "Claude" })).getByText("2 turns came back without a token count.")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "Claude" })).getByText("2 turns not counted")).toBeTruthy();
 });
 
 it("says that Gemini reports nothing and never shows a zero for it", async () => {
@@ -48,7 +48,7 @@ it("says when an adapter's numbers may not be for one turn", async () => {
   const unclear = { ...none, turns: 3, unclear: 3 };
   show(async () => ({ providers: [{ provider: "codex", models: [{ model: null, today: none, week: unclear }] }], threads: [], skipped: 1 }));
   expect(cells(await screen.findByRole("table"))).toEqual([["Model not reported", "None", "Not counted"]]);
-  expect(screen.getByText(/3 turns left out/)).toBeTruthy();
+  expect(screen.getByTitle(/3 turns left out/)).toBeTruthy();
   expect(screen.getByText("1 damaged line could not be read.")).toBeTruthy();
 });
 

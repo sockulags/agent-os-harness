@@ -2,8 +2,8 @@ import { message } from "@/lib/utils";
 import { read, write } from "./localDraft";
 import type { IssueHit } from "@/contracts/IssueHit";
 import { Pull } from "./PullReview";
-import { IconBrandGithub, IconRefresh, IconX } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { IconRefresh, IconX } from "@tabler/icons-react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { ProjectGit } from "@/contracts/ProjectGit";
@@ -14,6 +14,8 @@ import type { ProjectApi } from "./ProjectButton";
 import type { WatchApi } from "./WatchPull";
 
 export type GitViewProps = {
+  /** Opens it from the thread's menu. */
+  opener?: Ref<() => void>;
   standalone?(): void;
   api: Pick<ProjectApi, "gitProject" | "gitIssue" | "gitSearchIssues" | "gitMerge" | "gitDiff" | "gitCompare"> & WatchApi;
   view: ThreadView;
@@ -32,6 +34,7 @@ function ThreadGit(props: GitViewProps) {
   const { id } = view.meta;
   const standalone = Boolean(props.standalone);
   const [open, setOpen] = useState(() => standalone || read("harness.activeGit") === id);
+  useImperativeHandle(props.opener, () => () => setOpen(true), []);
   const mountDialog = useDialogMount(open);
   const positionKey = "harness.git." + id;
   useEffect(() => {
@@ -120,17 +123,6 @@ function ThreadGit(props: GitViewProps) {
 
   return (
     <>
-      {!props.standalone && <Button
-        size="xs"
-        variant="ghost"
-        className="h-7 rounded-lg px-1.5 text-muted-foreground"
-        aria-label="Folder Git"
-        title="Git: pull requests, issues and changes on GitHub"
-        onClick={() => setOpen(true)}
-      >
-        <IconBrandGithub className="size-4" />
-        <span className="hidden @min-[72rem]:inline">Git</span>
-      </Button>}
       {mountDialog && <Dialog open={open} onOpenChange={(next) => {
         if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);

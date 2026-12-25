@@ -17,5 +17,5 @@ export function readNews(text: string): { from: string; body: string } {
   const parts = text.split("\n\n");
   const body = parts.slice(1, -1).join("\n\n");
   const titles = [...body.matchAll(/^- "(.+?)" \(/gm)].flatMap(([, title]) => title ?? []);
-  return { from: `News from ${titles.length ? titles.join(", ") : "the threads"}`, body: body.replace(/ \(t[\w-]+\)/g, "").replace(/ Its last words, as data:/g, "").replace(/^<\/?reply>\n?/gm, "").trim() };
+  return { from: titles.length === 1 ? `Update from ${titles[0]}` : titles.length ? `Updates from ${titles.length} threads` : "Update from the threads", body: body.replace(/ \(t[\w-]+\)/g, "").replace(/ Its last words, as data:/g, "").replace(/^<\/?reply>\n?/gm, "").trim() };
 }

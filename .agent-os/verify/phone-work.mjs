@@ -56,7 +56,7 @@ try {
 
   // One look says what goes on, and one tap opens what waits.
   const now = phone.getByRole("region", { name: "Going on now" });
-  await now.getByRole("button", { name: /say Need you.*Waits for your answer/s }).waitFor();
+  await now.getByRole("button", { name: /say Need you.*Allow/s }).waitFor();
   await now.getByRole("button", { name: /say Long job/ }).waitFor();
   await look("start");
   await now.getByRole("button", { name: /say Need you/ }).tap();
@@ -109,7 +109,7 @@ try {
   await phone.getByRole("textbox", { name: "Name" }).fill("Web shop");
   await look("new-project");
   await button("Create project").tap();
-  await button("Project threads and repositories").waitFor();
+  await button("Project threads and files").waitFor();
   const { projects: [{ id }] } = await call(app.page, "list_projects");
   await call(app.page, "add_project_repository", { id, path: folder, github: null });
   await message.fill("I want discount codes");
@@ -121,7 +121,7 @@ try {
   await look("project-chat");
   await button(/^Yes/, question).tap();
   await question.waitFor({ state: "detached" });
-  await button("Project threads and repositories").tap();
+  await button("Project threads and files").tap();
   await button("Add a discount field").waitFor();
   await look("project-side");
   await button("Add a discount field").tap();

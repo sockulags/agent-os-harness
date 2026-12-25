@@ -39,7 +39,7 @@ export function MoveThread({ row, projects, move, onClose }: Props) {
           <DialogTitle className="text-base">Move to a project</DialogTitle>
           <DialogClose aria-label="Close" render={<Button size="icon-sm" variant="ghost" className="pointer-coarse:size-10" />}><IconX /></DialogClose>
         </div>
-        <p className="mb-3 text-sm text-muted-foreground wrap-anywhere">“{row.meta.title}” keeps its history and folder. In a project, the chat can follow it and give it messages.</p>
+        <p className="mb-3 text-sm text-muted-foreground wrap-anywhere">“{row.meta.title}” keeps its history and folder.</p>
         <ul className="flex flex-col gap-1">
           {places.map(({ id, name }) => (
             <li key={id ?? "none"}>

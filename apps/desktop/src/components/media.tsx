@@ -116,7 +116,8 @@ function Strip({ files, total, shown, compact, onOpen }: { files: MediaFile[]; t
 }
 
 /** Preview supported files in place and pass the rest to the system. */
-export function FileRow({ file }: { file: MediaFile }) {
+/** With `plain`, a line in a list instead of a chip of its own. */
+export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
   const media = useMedia();
   const kind = previewKind(file.path);
   const openViewer = useViewer();
@@ -132,7 +133,7 @@ export function FileRow({ file }: { file: MediaFile }) {
           : kind
           ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
           : media.open(file.path)}
-        className="flex w-fit max-w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left ring-1 ring-black/[0.07] transition-colors hover:bg-muted dark:ring-white/[0.08]"
+        className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-sm">{fileName(file.path)}</span>

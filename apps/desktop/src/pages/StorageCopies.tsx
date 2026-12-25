@@ -34,7 +34,6 @@ export function StorageCopies({ copies, ...rest }: Props) {
   return (
     <Panel className="@container gap-2">
       <h3 className="font-heading text-base font-semibold">Working copies</h3>
-      <p className="text-xs text-muted-foreground">A thread that runs beside another in the same repository gets its own copy of the files, with its own build files.</p>
       <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Working copies">
         {copies.map((copy) => <CopyRow key={copy.path} copy={copy} {...rest} />)}
       </ul>

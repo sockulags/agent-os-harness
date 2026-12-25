@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { GitView } from "./pages/GitView";
@@ -40,12 +41,14 @@ async function open(row: ProjectPull = pull) {
   const gitSearchIssues = vi.fn(async () => [{ number: 4, title: "Keep typing" }]);
   const api = { gitSearchIssues, gitProject, gitMerge, gitDiff, gitIssue };
   const { meta } = SAMPLE_THREAD;
+  const opener = createRef<() => void>();
   render(
     <GitView
       api={api}
       send={send}
       prepare={prepare}
       src={(p) => p}
+      opener={opener}
       view={{
         ...SAMPLE_THREAD,
         items: [
@@ -61,7 +64,7 @@ async function open(row: ProjectPull = pull) {
     />,
   );
   expect(gitProject).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Folder Git"));
+  act(() => opener.current?.());
   fireEvent.click(await screen.findByText(pull.title));
   return { gitSearchIssues, gitIssue, gitMerge, gitProject, send, prepare, data, meta };
 }

@@ -52,12 +52,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
   }
 
   return (
-    <Page title="Permissions" description="Choose how Auto handles shell commands in all folders. Changes save immediately and apply from the next turn.">
-      <p className="text-sm text-muted-foreground">
-        <strong className="font-medium text-foreground">Refuse</strong> always blocks a matching command.
-        {" "}<strong className="font-medium text-foreground">Ask me</strong> asks before every command, change and outside tool.
-        {" "}<strong className="font-medium text-foreground">Full</strong> skips confirmations.
-      </p>
+    <Page title="Permissions" description="What agents may do in threads on Auto. Refuse applies to every thread.">
       {error && <ErrorText>{error}</ErrorText>}
       <span className="sr-only" role="status">{saving ? "Saving…" : notice}</span>
       {groups.map(({ title, icon: Icon, keys }) => (
@@ -81,12 +76,12 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
                         {row.locked && <IconLock aria-label="Locked" className="size-3.5 text-muted-foreground" />}
                         {busy && <span className="text-xs text-muted-foreground">Saving…</span>}
                       </div>
-                      <p id={`detail-${category}`} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        {detail}{!selected && " Custom rules vary by command."}
-                      </p>
+                      {(detail || !selected) && <p id={`detail-${category}`} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                        {[detail, !selected && "Your own rules decide by command."].filter(Boolean).join(" ")}
+                      </p>}
                     </div>
                     <div className="flex items-center gap-2">
-                      <div role="radiogroup" aria-label={label} aria-describedby={`detail-${category}`}
+                      <div role="radiogroup" aria-label={label} aria-describedby={detail || !selected ? `detail-${category}` : undefined}
                         className="grid grow grid-cols-3 rounded-xl bg-foreground/5 p-1 @min-[34rem]:w-52">
                         {choices.map(({ value, title, active }) => (
                           <label key={value} className="relative">
@@ -115,10 +110,6 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
           </Panel>
         </section>
       ))}
-      <p className="text-sm text-muted-foreground">
-        Harness checks commands it receives. When several rules match, Refuse takes priority, then Ask.
-        Your own rules can still ask in Auto. Provider and worker restrictions still apply.
-      </p>
       {own}
     </Page>
   );

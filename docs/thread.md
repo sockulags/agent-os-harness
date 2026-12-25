@@ -205,7 +205,7 @@ A project is for work that takes many threads or several repositories. Select **
   follow-up goes to the thread that did the work, also a finished one. The threads show beside the chat. Open one to read or steer it,
   and go back with the project's name at the top.
 - Name a repository in the chat and the agent adds it, from this computer or from GitHub. You can
-  also add one yourself with **+** beside **Repositories**. A repository from GitHub that is not here
+  also add one yourself: open **Repositories** beside the chat and select **+**. A repository from GitHub that is not here
   yet is cloned to `~/.harness/repositories`. The agent can only clone repositories your account can
   write to. Removing one from the list leaves its folder and threads as they are.
 - When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
@@ -213,16 +213,16 @@ A project is for work that takes many threads or several repositories. Select **
   the thread, in the project's chat, under **Questions for you** and as a number by the project's name.
 - Answer in the chat or in the thread, whichever you are in. An answer in one place counts in both.
   A permission shows all it allows and can be answered in the chat. A plan opens in its thread.
-- When you have been away from the chat for 30 minutes, **While you were away** sums up every thread:
-  what waits for you, what stopped, what is done and what still runs. It stays until you close it.
+- When you have been away from the chat for 30 minutes, **While you were away** sums up the threads:
+  what stopped, what is done and what still runs. A thread that waits for you shows its question instead. It stays until you close it.
   `threads.awayMinutes` changes the time. While threads still work, you get one notification when
   the last one is done, and at once for a question or a problem.
 - **Files** gathers images, videos and documents from every thread. Files you add there, and files the
-  agents save for each other, lie in `~/.harness/project-files`. **Overview** can remove a file. One in
+  agents save for each other, lie in `~/.harness/project-files`. Open one of the rows under the files to remove one. One in
   that folder is deleted, and one from elsewhere, such as a repository, only leaves the list.
   Every thread is told which files the folder has. For larger work the agent first writes a plan
   there, and the threads work from it.
-- **Schedules** writes to the chat for you at set times, such as a look at the open pull requests every
+- **Schedules**, beside the chat, writes to the chat for you at set times, such as a look at the open pull requests every
   morning. If the chat is busy then, the message goes when it is free the same day. The agent can
   make, change and remove schedules too. One it made says so in the list, and its messages show as
   **Scheduled** in the chat. They grant nothing and do not count as a word from you. When you change
@@ -232,7 +232,7 @@ A project is for work that takes many threads or several repositories. Select **
 - Threads never get more trust than the chat has. Merging works as in any other thread.
 - **Memory** holds what every thread in the project should know. The agents save rules, decisions and
   facts there by themselves, and you can add your own.
-- **Overview** shows all of this on one page, also on the phone: each line in memory with who saved
+- **Repositories**, **Schedules** and **Memory** beside the chat open one page with all of this, also on the phone: each line in memory with who saved
   it, every file, the repositories, the schedules and the exact words the agent is told. Change or
   remove anything there.
 - After 20 turns without a word from you, the chat stops starting turns by itself and says so. Write
@@ -298,7 +298,7 @@ and after session load. Probes run real turns and can consume provider usage.
   with the next step. An answer that changed nothing has no such line.
 - Open **Questions for you** in the sidebar when something waits for an answer. Answer a question there
   or choose Review in thread to inspect a plan or permission request in context.
-- Choose Decide later to keep an unfinished reply while the thread stays open.
+- Choose **–** on a question to decide later. It keeps an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
@@ -397,7 +397,8 @@ messages or the thread creation time if no message was recorded.
 **Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
 you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
 blocked. The button is there only when one of them has something to show. The three dots in the
-thread's header run the thread again, and open the report when the thread has recorded one.
+thread's header hold the rest: its pull requests and issues, its folder, the preview, search in the
+thread, running it again, and the report when the thread has recorded one.
 
 Between turns, the line under the last reply names what still runs. A command the agent left running,
 such as a dev server, is shown by its own name and is not counted as an agent.
@@ -593,7 +594,7 @@ After a forced exit, review interrupted work and waiting messages before sending
 
 ## Try and annotate a page
 
-Open **Preview** at the top of a thread. Choose an HTML attachment or inline page,
+Choose **Preview** under the three dots at the top of a thread. Choose an HTML attachment or inline page,
 or enter a local HTTP(S) server on localhost or 127.0.0.1. The server must permit
 sandboxed framing. **Other pages** brings the list back. Pick a viewport or expand the
 panel. The **⋯** button holds **Snapshot**, **Record**, **Fit** and a size of your own. Interact runs the page. Inspect blocks input and lets you click a control

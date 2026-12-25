@@ -74,7 +74,7 @@ it("reads the list again when Harness reports a change", async () => {
   expect(await screen.findByText("Handle a paused thread")).toBeTruthy();
   all = { schedules: [], watches: [] };
   tell();
-  expect(await screen.findByText("No watched pull requests.")).toBeTruthy();
+  expect(await screen.findByText(/^None\. Turn it on for a pull request/)).toBeTruthy();
 });
 
 it("watches a pull request for this thread, and says when another one does", async () => {

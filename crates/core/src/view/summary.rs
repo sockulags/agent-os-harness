@@ -8,28 +8,53 @@ pub(super) fn count(number: usize, one: &str, many: &str) -> Option<String> {
     }
 }
 
-/// Spec 45: Harness calls by name, in first-call order, "delegate ×2 · wait_workers".
+/// What a Harness call did, for one and for several. The agent's own bookkeeping says nothing, and
+/// opening the line still shows it.
+fn said(tool: &str) -> Option<(&'static str, &'static str)> {
+    Some(match tool {
+        "delegate" => ("started 1 worker", "started # workers"),
+        "stop_worker" => ("stopped 1 worker", "stopped # workers"),
+        "start_thread" => ("started 1 thread", "started # threads"),
+        "message_thread" => ("wrote to 1 thread", "wrote to threads # times"),
+        "read_thread" | "read_project_thread" => ("read 1 thread", "read threads # times"),
+        "ask_user" => ("asked you", "asked you # times"),
+        "propose_plan" => ("made a plan", "made # plans"),
+        "run_check" => ("ran 1 check", "ran # checks"),
+        "show_media" | "show_html" => ("showed 1 result", "showed # results"),
+        "add_repository" => ("added 1 repository", "added # repositories"),
+        "remove_repository" => ("removed 1 repository", "removed # repositories"),
+        "write_project_memory" => ("saved to memory", "saved to memory # times"),
+        "write_project_schedule" => ("saved 1 schedule", "saved # schedules"),
+        "remove_project_schedule" => ("removed 1 schedule", "removed # schedules"),
+        "write_preferences" => (
+            "changed your preferences",
+            "changed your preferences # times",
+        ),
+        "change_setting" => ("changed 1 setting", "changed # settings"),
+        "read_skill" => ("read 1 skill", "read # skills"),
+        "write_skill" => ("wrote 1 skill", "wrote # skills"),
+        _ => return None,
+    })
+}
+
+/// Harness calls in plain words, in first-call order: "started 2 workers · asked you".
 fn harness_tools(steps: &[ThreadItem]) -> Option<String> {
-    let mut named: Vec<(&str, usize)> = Vec::new();
+    let mut named: Vec<((&str, &str), usize)> = Vec::new();
     for step in steps {
-        if let ThreadItem::HarnessTool { tool, .. } = step {
-            match named.iter_mut().find(|(name, _)| name == tool) {
+        if let ThreadItem::HarnessTool { tool, .. } = step
+            && let Some(words) = said(tool)
+        {
+            match named.iter_mut().find(|(known, _)| *known == words) {
                 Some((_, calls)) => *calls += 1,
-                None => named.push((tool, 1)),
+                None => named.push((words, 1)),
             }
         }
     }
-    if named.is_empty() {
-        return None;
-    }
     let names: Vec<String> = named
         .into_iter()
-        .map(|(name, calls)| match calls {
-            1 => name.to_owned(),
-            _ => format!("{name} ×{calls}"),
-        })
+        .filter_map(|((one, many), calls)| count(calls, one, many))
         .collect();
-    Some(names.join(" · "))
+    (!names.is_empty()).then(|| names.join(" · "))
 }
 
 /// "read 3 files · 2 edits · ran 1 command": what an activity line says.
@@ -68,7 +93,7 @@ pub(super) fn summary(steps: &[ThreadItem]) -> String {
     .flatten()
     .collect();
     if parts.is_empty() {
-        "checked by the gate".to_owned()
+        count(steps.len(), "1 step", "# steps").unwrap_or_default()
     } else {
         parts.join(" · ")
     }

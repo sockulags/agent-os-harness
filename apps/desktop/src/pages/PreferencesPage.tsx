@@ -34,13 +34,14 @@ export function usePreferences(load: () => Promise<string>, wanted: boolean): Lo
 export function PreferencesPage({ loaded, save }: Props) {
   const [text, setText] = useState(loaded?.text ?? null);
   const [saved, setSaved] = useState(loaded?.text ?? "");
+  const [stored, setStored] = useState(false);
   const [error, setError] = useState(loaded?.error ?? null);
   return (
     <section aria-label="Instructions">
       <Panel className="gap-3">
       <header>
         <h3 className="font-heading text-base font-semibold">Preferences</h3>
-        <p className="text-xs text-muted-foreground">How to split the work. The main agent follows this from its next turn.</p>
+        <p className="text-xs text-muted-foreground">What the main agent should follow, such as who does what.</p>
       </header>
       <Textarea
         aria-label="Preferences"
@@ -58,14 +59,14 @@ export function PreferencesPage({ loaded, save }: Props) {
             if (text === null) return;
             setError(null);
             save(text).then(
-              () => setSaved(text),
+              () => { setSaved(text); setStored(true); },
               (failure: unknown) => setError(message(failure)),
             );
           }}
         >
           Save
         </Button>
-        {text !== null && text === saved && saved !== "" && <span role="status" className="text-sm text-teal-800 dark:text-teal-200">Saved</span>}
+        {stored && text === saved && <span role="status" className="text-sm text-teal-800 dark:text-teal-200">Saved</span>}
       </div>
       {error && <ErrorText>{error}</ErrorText>}
       </Panel>

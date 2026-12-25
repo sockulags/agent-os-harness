@@ -30,6 +30,10 @@ lastMessageAt?: string,
  */
 now?: string, 
 /**
+ * The first line of the error that stopped the thread.
+ */
+problem?: string, 
+/**
  * When the running turn began.
  */
 turnStartedAt?: string, 

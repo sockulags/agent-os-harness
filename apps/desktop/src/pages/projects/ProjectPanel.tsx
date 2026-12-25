@@ -1,21 +1,19 @@
-import { IconFolderPlus, IconGitBranch, IconListDetails, IconPencil, IconPlus, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconFolderPlus, IconGitBranch, IconPencil, IconPlus } from "@tabler/icons-react";
 import { type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
 import { ErrorText } from "@/components/page";
 import { Section, SECTIONS } from "@/components/sidebar";
 import type { ThreadActions } from "@/components/thread-row";
-import { moment } from "../scheduleWords";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { iconButton, Part, Remove, useChange } from "./parts";
 import { type FilesApi, ProjectFiles, useProjectFiles } from "./ProjectFiles";
-import { ProjectOverview } from "./ProjectOverview";
-import { ProjectSchedules, type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
+import { type OverviewPart, ProjectOverview } from "./ProjectOverview";
+import { type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
 
 export type Source = Pick<Api, "projectPrompt" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject" | FilesApi | SchedulesApi>;
 
@@ -58,7 +56,7 @@ export function About({ api, project }: { api: Source; project: Project }) {
 /** A folder on this computer, rather than a name on GitHub. */
 const isPath = (text: string) => /^(~|[\\/]|[a-z]:)/i.test(text);
 
-export function Repositories({ api, project, managed }: { api: Source; project: Project; managed?: boolean }) {
+export function Repositories({ api, project }: { api: Source; project: Project }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   const { busy, error, run } = useChange();
@@ -74,19 +72,16 @@ export function Repositories({ api, project, managed }: { api: Source; project: 
   };
   return (
     <Part title="Repositories" action={<button type="button" className={iconButton} aria-label="Add a repository" title="Add a repository" aria-expanded={adding} onClick={() => setAdding(!adding)}><IconPlus /></button>}>
-      {!project.repositories.length && !adding && <p className="px-2.5 text-xs text-muted-foreground">None yet. Add one, or name it in the chat and the agent adds it.</p>}
+      {!project.repositories.length && !adding && <p className="px-2.5 text-xs text-muted-foreground">Name one in the chat and the agent adds it.</p>}
       <ul className="flex flex-col">
         {project.repositories.map((repository) => (
-          <li key={repository.path} className="group/repository flex items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
+          <li key={repository.path} className="flex items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
             <IconGitBranch className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1" title={repository.path}>
               <span className="block truncate text-sm">{repository.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{[repository.github ?? repository.path, repository.byAgent && "added by the agent"].filter(Boolean).join(" · ")}</span>
+              <span className="block truncate text-xs text-muted-foreground">{repository.github ?? repository.path}</span>
             </span>
-            {managed ? <Remove name={repository.name} busy={busy} onRemove={() => void run(api.removeProjectRepository?.(project.id, repository.path))} />
-              : <button type="button" disabled={busy} aria-label={`Remove ${repository.name} from the project`} title="Remove from the project. The folder and its threads stay."
-              className={`${iconButton} opacity-0 group-focus-within/repository:opacity-100 group-hover/repository:opacity-100 pointer-coarse:opacity-100`}
-              onClick={() => void run(api.removeProjectRepository?.(project.id, repository.path))}><IconX /></button>}
+            <Remove name={repository.name} busy={busy} onRemove={() => void run(api.removeProjectRepository?.(project.id, repository.path))} />
           </li>
         ))}
       </ul>
@@ -113,8 +108,8 @@ export function Repositories({ api, project, managed }: { api: Source; project: 
   );
 }
 
-/** With `managed`, each line says who saved it and has its own way out. */
-export function Memory({ api, project, managed }: { api: Source; project: Project; managed?: boolean }) {
+/** Rules, decisions and facts. Only what the agent saved by itself is marked. */
+export function Memory({ api, project }: { api: Source; project: Project }) {
   /** The line being changed; `before` is null for a new one. */
   const [draft, setDraft] = useState<{ before: string | null; text: string } | null>(null);
   const { busy, error, run } = useChange();
@@ -135,17 +130,17 @@ export function Memory({ api, project, managed }: { api: Source; project: Projec
   );
   return (
     <Part title="Memory" action={<button type="button" className={iconButton} aria-label="Add to memory" title="Add to memory" onClick={() => setDraft({ before: null, text: "" })}><IconPlus /></button>}>
-      {!project.memory.length && !draft && <p className="px-2.5 text-xs text-muted-foreground">What every thread in the project should know, such as rules and decisions. The agents save here by themselves.</p>}
+      {!project.memory.length && !draft && <p className="px-2.5 text-xs text-muted-foreground">What every thread should know. The agent saves rules and decisions here.</p>}
       <ul className="flex flex-col">
         {project.memory.map((line) => (
-          <li key={line} className={cn("flex items-start gap-1", managed && "pr-2.5")}>
+          <li key={line} className="flex items-start gap-1 pr-2.5">
             {draft?.before === line ? <div className="min-w-0 flex-1">{form}</div> : <>
               <button type="button" title="Change" onClick={() => setDraft({ before: line, text: line })}
-                className={cn("min-w-0 flex-1 rounded-lg px-2.5 py-1 text-left leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]", managed ? "text-sm" : "text-xs")}>
+                className="min-h-8 min-w-0 flex-1 rounded-lg px-2.5 py-1 text-left text-sm leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]">
                 {line}
-                {managed && <span className="block text-xs text-muted-foreground">{project.savedByAgent[line] ? `Saved by an agent ${moment(project.savedByAgent[line])}` : "Yours"}</span>}
+                {project.savedByAgent[line] && <span className="block text-xs text-muted-foreground">Saved by the agent</span>}
               </button>
-              {managed && <Remove name={line} busy={busy} onRemove={() => void run(api.editProjectMemory?.(project.id, line, null))} />}
+              <Remove name={line} busy={busy} onRemove={() => void run(api.editProjectMemory?.(project.id, line, null))} />
             </>}
           </li>
         ))}
@@ -156,28 +151,39 @@ export function Memory({ api, project, managed }: { api: Source; project: Projec
   );
 }
 
-/** What stands beside a project's chat. */
+/** What stands beside a project's chat: its threads and what they made. The rest is one tap away. */
 export function ProjectPanel({ api, project, rows, actions }: Props) {
   // Shown together, so none of them pushes another down when it comes.
   const files = useProjectFiles(api, project, rows);
   const schedules = useProjectSchedules(api, project.id);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<OverviewPart | null>(null);
+  const parts: [OverviewPart, number][] = [
+    ["Repositories", project.repositories.length],
+    ...(api.automations && schedules.rows ? [["Schedules", schedules.rows.length] as [OverviewPart, number]] : []),
+    ["Memory", project.memory.length],
+  ];
   return (
     <div className="flex flex-col gap-4 py-4">
-      <About api={api} project={project} />
-      <Button size="xs" variant="outline" className="mx-2.5 w-fit" onClick={() => setOpen(true)}><IconListDetails data-icon="inline-start" />Overview</Button>
-      <ProjectOverview open={open} onOpenChange={setOpen} api={api} project={project} rows={rows} files={files} schedules={schedules} onOpen={actions.open} />
+      <ProjectOverview open={open !== null} start={open} onOpenChange={(next) => { if (!next) setOpen(null); }} api={api} project={project} rows={rows} files={files} schedules={schedules} onOpen={actions.open} />
       <div>
-        {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">Ask for something in the chat. The agent starts a thread for each piece of work.</p></Part>}
+        {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">The agent starts one for each piece of work.</p></Part>}
         {SECTIONS.map(({ label, statuses }) => (
           <Section key={label} label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
         ))}
       </div>
       {files.files && schedules.rows && <>
         {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={actions.open} />}
-        <Repositories api={api} project={project} />
-        {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
-        <Memory api={api} project={project} />
+        <ul aria-label="More about the project" className="flex flex-col border-t border-foreground/8 pt-3">
+          {parts.map(([part, count]) => (
+            <li key={part}>
+              <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-sm hover:bg-foreground/[0.035] pointer-coarse:min-h-10" onClick={() => setOpen(part)}>
+                <span className="flex-1">{part}</span>
+                {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
+                <IconChevronRight className="size-3.5 text-muted-foreground" />
+              </button>
+            </li>
+          ))}
+        </ul>
       </>}
     </div>
   );

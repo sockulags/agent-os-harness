@@ -1,6 +1,6 @@
 import { read, write } from "./localDraft";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconFold, IconSearch, IconX } from "@tabler/icons-react";
+import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconFold, IconX } from "@tabler/icons-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,14 +83,7 @@ export function useThreadNavigation(thread: string) {
     window.addEventListener("keydown", keyDown, true);
     return () => window.removeEventListener("keydown", keyDown, true);
   }, [open]);
-  const button = (
-    <Button variant="ghost" size="xs" className="size-7 rounded-lg text-muted-foreground aria-expanded:bg-teal-600/10 aria-expanded:text-teal-800 @min-[72rem]:w-auto dark:aria-expanded:text-teal-300" aria-label="Find in thread" aria-expanded={open}
-      aria-keyshortcuts="Control+f" title="Find messages and bookmarks (Ctrl+F)" onClick={() => setOpen(!open)}>
-      <IconSearch className="size-4" />
-      <span className="hidden @min-[72rem]:inline">Find</span>
-    </Button>
-  );
-  return { button, open, input, bookmarks, setOpen };
+  return { open, input, bookmarks, setOpen };
 }
 
 type Navigation = ReturnType<typeof useThreadNavigation>;
@@ -190,11 +183,11 @@ function updatesSince(items: ThreadItem[], since: string) {
   if (!since) return null;
   const updates = items.filter((item) =>
     (item.type === "card" || item.type === "agent" || item.type === "render") && item.at > since);
-  if (!updates.length) return null;
+  // The thread opens at its end, where a single new reply already stands.
+  if (updates.length < 2) return null;
   return {
     since,
     count: updates.length,
-    waiting: updates.filter((item) => item.type === "card" && item.answer === null).length,
   };
 }
 
@@ -235,8 +228,7 @@ export function ThreadNavigation(props: Props) {
         if (first) { props.onNavigate(); reveal(first); }
         setUpdates(null);
       }}>
-        {updates.count} new {updates.count === 1 ? "update" : "updates"} since your last visit
-        {updates.waiting > 0 && ` · ${updates.waiting} waiting`}
+        {updates.count} new since your last visit
       </Button>
       <Button variant="ghost" size="icon-xs" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
     </div>

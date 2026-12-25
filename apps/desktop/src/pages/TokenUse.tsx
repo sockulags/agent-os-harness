@@ -118,7 +118,9 @@ function TokenTable({ name, models }: { name: string; models: ModelTokens[] }) {
           {models.length > 1 && <Row label="All models" today={today} week={week} strong />}
         </tbody>
       </table>
-      {gaps(week).map((line) => <p key={line} className="text-xs text-muted-foreground">{line}</p>)}
+      {week.unreported + week.unclear > 0 && (
+        <p className="text-xs text-muted-foreground" title={gaps(week).join(" ")}>{`${turns(week.unreported + week.unclear)} not counted`}</p>
+      )}
     </>
   );
 }

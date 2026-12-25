@@ -1,4 +1,4 @@
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
@@ -37,25 +37,26 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer }: Omit<Pro
     <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
       {card.approval
         ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
-        : <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
+        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
       {elsewhere ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            {card.options.map(option => (
-              <Button key={option} variant="outline" className="h-auto max-w-full flex-wrap rounded-lg whitespace-normal wrap-anywhere py-2" onClick={() => void send(option)}>
-                {option}
-                {option === card.recommended && <span className="text-xs text-teal-700 dark:text-teal-300">Recommended</span>}
+          <div className={cn("flex gap-2", card.approval ? "flex-wrap" : "flex-col")}>
+            {card.options.map((option, index) => (
+              <Button key={option} variant="outline" className={cn("h-auto whitespace-normal wrap-anywhere", card.approval ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => void send(option)}>
+                {!card.approval && <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>{index + 1}</span>}
+                <span className={cn("min-w-0", !card.approval && "flex-1")}>{option}</span>
+                {option === card.recommended && <span className="shrink-0 text-xs text-muted-foreground">Recommended</span>}
               </Button>
             ))}
           </div>
           {card.recommended && !card.options.includes(card.recommended) && (
             <p className="break-words text-xs text-muted-foreground">Recommended · {card.recommended}</p>
           )}
-          {!card.approval && <form className="mt-4 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
-            <input aria-label="Your answer" placeholder="Your answer" value={draft} onChange={event => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2" />
-            <Button type="submit" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
+          {!card.approval && <form className="mt-2 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
+            <input aria-label="Your answer" placeholder={card.options.length ? "Or write your own answer" : "Your answer"} value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
+            <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
           </form>}
           {error && <p role="alert" className="mt-2 break-words text-destructive">{error}</p>}
         </>

@@ -47,7 +47,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
   };
 
   return (
-    <Page title="Automation" description="Harness starts this work itself while it is open and the computer is awake. Closing the window then keeps it in the tray.">
+    <Page title="Automation" description="Runs while the computer is awake, also with the window closed.">
       {error && <ErrorText>{error}</ErrorText>}
       {all && (
         <>
@@ -56,7 +56,6 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
               <h3 className="font-heading text-base font-semibold">Scheduled threads</h3>
               {editing === null && <Button size="sm" variant="outline" onClick={() => setEditing("new")}>New schedule</Button>}
             </div>
-            <p className="text-xs text-muted-foreground">Each run is a new thread. Questions and permissions still wait for you. A run missed earlier the same day starts when Harness is back.</p>
             {editing !== null && (
               <ScheduleForm key={editing === "new" ? "new" : editing.id} schedule={editing === "new" ? null : editing} inProject={editing === "new" ? null : editing.inProject}
                 choices={choices} projectChoices={api.mainAgents} recentFolders={recentFolders}
@@ -78,12 +77,11 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                       className="size-3.5 accent-teal-600 dark:accent-teal-400"
                       onChange={(event) => void run(api.enableSchedule?.(row.id, event.target.checked))} />
                     <div className="min-w-0 flex-1 basis-56">
-                      <p className="truncate font-medium" title={row.message}>{title}</p>
+                      <p className="line-clamp-2 font-medium wrap-anywhere" title={row.message}>{title}</p>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={row.project ?? undefined}>
-                        {[`${dayNames(row.days)} ${row.time}`, ...(row.inProject ? ["Writes in a project’s chat"] : [row.project ? folderName(row.project) : "No folder", providerName(row.provider), TRUST_LABEL[row.choice.trust]])].join(" · ")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.waiting ? `Due now. ${row.waiting}` : row.nextAt ? `Next ${moment(row.nextAt)}` : "Off"}
+                        <span title={row.nextAt ? `Next ${moment(row.nextAt)}` : undefined}>{dayNames(row.days)} {row.time}</span>
+                        {" · "}{row.inProject ? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
+                        {row.waiting ? ` · Due now. ${row.waiting}` : !row.nextAt && " · Off"}
                         {last?.thread && <>
                           {" · "}
                           <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
@@ -112,8 +110,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
           </Panel>
           <Panel className="gap-2">
             <h3 className="font-heading text-base font-semibold">Watched pull requests</h3>
-            <p className="text-xs text-muted-foreground">Failed checks and new comments from people with access to the repository wake the thread. Turn it on for a pull request under Git in a thread.</p>
-            {all.watches.length === 0 && <p className="text-sm text-muted-foreground">No watched pull requests.</p>}
+            {all.watches.length === 0 && <p className="text-sm text-muted-foreground">None. Turn it on for a pull request in a thread’s menu, and failed checks and new comments wake the thread.</p>}
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Watched pull requests">
               {all.watches.map((row) => {
                 const name = `${row.repository}#${row.number}`;

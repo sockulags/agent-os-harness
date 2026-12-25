@@ -11,7 +11,9 @@ export function dayNames(days: number[]): string {
 
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 
-/** A time in the user's own zone. Without a zone in the text, it already is. */
+/** A time in the user's own zone. Without a zone in the text, it already is. Today needs no date. */
 export function moment(at: string): string {
-  return new Date(at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const time = { hour: "2-digit", minute: "2-digit" } as const;
+  if (new Date(at).toDateString() === new Date().toDateString()) return new Date(at).toLocaleTimeString(undefined, time);
+  return new Date(at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", ...time });
 }

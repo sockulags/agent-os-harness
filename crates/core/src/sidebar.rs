@@ -73,6 +73,7 @@ pub fn row(
         last_activity,
         last_message_at,
         now: running.then(|| doing::now(entries)).flatten(),
+        problem: doing::problem(entries, status),
         turn_started_at: running.then(|| doing::turn_started(entries)).flatten(),
         steps: running
             .then(|| doing::steps(entries, plan_revision))

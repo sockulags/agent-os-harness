@@ -1,5 +1,5 @@
-import { IconFolder, IconFolderOpen, IconRoute, IconX } from "@tabler/icons-react";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { IconFolderOpen, IconX } from "@tabler/icons-react";
+import { createContext, type Ref, useContext, useEffect, useImperativeHandle, useMemo, useState, type ReactNode } from "react";
 
 import { MapControl, ProjectMap } from "./ProjectMap";
 import { Checkpoints } from "./Checkpoints";
@@ -242,7 +242,14 @@ export function PendingServers({ servers, saving, onApprove }: { servers: ExtraM
   );
 }
 
-export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: ThreadMeta; origin?: string }) {
+/** The folder a thread works in, as its name and a short name for menus. */
+export function threadFolder(meta: ThreadMeta, origin?: string) {
+  const project = origin ?? meta.project;
+  return project?.split(/[\\/]/).filter(Boolean).at(-1) || project || null;
+}
+
+/** What the agents know and may use in the thread's folder. `onWaiting` tells whether something in it waits for the user. */
+export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: ProjectApi; meta: ThreadMeta; origin?: string; opener: Ref<() => void>; onWaiting?(waiting: boolean): void }) {
   const routing = useContext(Routing);
   const [open, setOpen] = useState(false);
   const mountDialog = useDialogMount(open);
@@ -250,20 +257,20 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // A cloned project's servers stay off without a word unless the closed button says so.
-  const [waiting, setWaiting] = useState(false);
   const { projectServersWait } = api;
   useEffect(() => {
     if (!meta.project || !projectServersWait) return;
     let active = true;
     projectServersWait(meta.id).then(
-      (wait) => { if (active) setWaiting(wait); },
+      (wait) => { if (active) onWaiting?.(wait); },
       () => undefined,
     );
     return () => { active = false; };
-  }, [projectServersWait, meta.id, meta.project]);
-  const project = origin ?? meta.project;
-  const name = project?.split(/[\\/]/).filter(Boolean).at(-1) || project;
+  }, [projectServersWait, meta.id, meta.project, onWaiting]);
+  const name = threadFolder(meta, origin);
   const title = name ? `Folder · ${name}` : "Worker routing";
+
+  useImperativeHandle(opener, () => () => { setOpen(true); setData(null); void load(); });
 
   async function load() {
     if (!api.projectContext) return;
@@ -271,7 +278,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
     try {
       const next = await api.projectContext(meta.id);
       setData(next);
-      setWaiting(next.pendingServers.length > 0);
+      onWaiting?.(next.pendingServers.length > 0);
     } catch (reason) {
       setError(message(reason));
     }
@@ -306,16 +313,6 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
 
   return (
     <>
-      <Button
-        variant="ghost" size="xs" title={waiting ? `${title} · MCP servers wait for approval` : title}
-        aria-label={waiting ? `${title} · MCP servers wait for approval` : title} aria-haspopup="dialog"
-        className="max-w-36 rounded-lg bg-foreground/5 text-muted-foreground"
-        onClick={() => { setOpen(true); setData(null); void load(); }}
-      >
-        {name ? <IconFolder /> : <IconRoute />}
-        <span className="hidden truncate @min-[72rem]:inline">{name || "Routing"}</span>
-        {waiting && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
-      </Button>
       {mountDialog && <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className={cn(
           "flex max-h-[90vh] w-[min(36rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-xl",

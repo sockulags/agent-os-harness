@@ -25,7 +25,7 @@ function Row({ title, text, names, choice, onChoice, disabled }: {
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
-      <div className="min-w-0 flex-1 basis-56">
+      <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-medium">{title}</p>
         <p className="text-xs text-muted-foreground">{text}</p>
         {names && names.length > 0 && <p className="max-h-24 overflow-y-auto text-xs wrap-anywhere">{names.join(", ")}</p>}
@@ -109,11 +109,11 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
   return (
     <Panel className="gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1 basis-56">
+        <div className="min-w-0 flex-1 basis-40">
           <h3 ref={heading} tabIndex={-1} className="font-heading text-base font-semibold outline-none">{preview ? "What to import" : "Import"}</h3>
           <p className="text-xs text-muted-foreground wrap-anywhere">{preview
             ? `${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Harness ${preview.harnessVersion}`
-            : "Adds what is missing here. You see what the backup holds before anything changes."}</p>
+            : "Adds what is missing. You see what it holds first."}</p>
         </div>
         {!preview && <Button size="sm" variant="outline" disabled={disabled || busy !== null} onClick={() => void open()}>{busy === "opening" ? "Checking the backup…" : "Import…"}</Button>}
       </div>
@@ -176,7 +176,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
         </>
       )}
       {error && <ErrorText>{error}</ErrorText>}
-      <div role="status">
+      <div role="status" className="empty:-mt-3">
         {done && (
           <div className="flex flex-col gap-1.5 text-sm wrap-anywhere">
             <p>Import finished. {plural(done.conversations, "conversation", "conversations")} added. Restart Harness to use every imported setting.</p>

@@ -55,14 +55,14 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
   });
 
   return (
-    <Page title="Backup" description="Save your Harness data as one file, and import it on another computer or after a disk failure.">
+    <Page title="Backup">
       <Panel className="gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1 basis-56">
+          <div className="min-w-0 flex-1 basis-40">
             <h3 className="font-heading text-base font-semibold">Export</h3>
-            <p className="text-xs text-muted-foreground">Conversations, attachments, settings, preferences, skills, schedules and folder decisions. Threads can keep running.</p>
+            <p className="text-xs text-muted-foreground">Your conversations, settings and skills in one file.</p>
           </div>
-          {!check && <Button size="sm" disabled={busy !== null || importing} onClick={() => void prepare()}>{busy === "checking" ? "Checking…" : "Export…"}</Button>}
+          {!check && <Button size="sm" variant="outline" disabled={busy !== null || importing} onClick={() => void prepare()}>{busy === "checking" ? "Checking…" : "Export…"}</Button>}
         </div>
         {check && (
           <div role="group" aria-label="Before you export" className="flex flex-col gap-3">
@@ -87,7 +87,7 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
           </div>
         )}
         {error && <ErrorText>{error}</ErrorText>}
-        <div role="status">
+        <div role="status" className="empty:-mt-3">
           {saved && (
             <div className="flex flex-col gap-1.5 text-sm">
               <p className="wrap-anywhere">Saved {plural(saved.conversations, "conversation", "conversations")} and your other data ({size(saved.bytes)}) in {saved.path}.</p>
