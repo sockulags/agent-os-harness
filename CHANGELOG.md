@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.20.0 · 2026-12-25
+
 - **Overview** in a project shows all it has on one page: what is in memory and who saved it, every
   file, the repositories, the schedules and the exact words its agent is told. Read, change or remove
   them there.
