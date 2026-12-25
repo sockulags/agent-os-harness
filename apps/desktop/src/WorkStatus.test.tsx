@@ -27,7 +27,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 it("shows the lead's result in the overview and chip and keeps failed attempts inspectable", async () => {
   render(<App api={api({ ...base, graph: graph("completed") })} initial={thread} />);
   const chip = await screen.findByRole("button", { name: "Work overview, 1 of 2 tasks done" });
-  expect(chip.textContent).toBe("1/2");
+  expect(chip.textContent).toBe("");
   const card = within(screen.getByRole("region", { name: "Workers" }));
   expect(card.getByText("1 of 2 tasks done")).toBeTruthy();
   const task = card.getByText("Build").closest("li")!;

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import type { ThreadView } from "../contracts/ThreadView";
 import { ReviewLinks, type ReviewControls } from "./ThreadReview";
 import { overview } from "./work-status";
-import { DOT_CLASS, Group, Step, Subagent, type Steering, type StepProps } from "./WorkSteps";
+import { Group, Step, Subagent, type Steering, type StepProps } from "./WorkSteps";
 import { TaskGraph, TaskList, workersOf } from "./WorkTasks";
 export { hasOpenQuestion } from "./work-status";
 
@@ -27,7 +27,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
   const { rows, groups, previous, progress, done, dots } = overview(view);
   const working = rows.length > 0 || subagents.length > 0;
   const stage = run.stage && run.stage !== "none" ? run.stage.replaceAll("-", " ") : null;
-  const state = [dots.length ? stage : null, run.paused ? "paused" : run.phase === "ended" ? "ended" : null].filter(Boolean).join(" · ");
+  const state = [run.paused ? "paused" : run.phase === "ended" ? "ended" : null].filter(Boolean).join(" · ");
   // A task shows its own workers; only work outside the tasks needs a row of its own.
   const placed = new Set(graph?.flatMap((node) => workersOf(node, view.workers).map((worker) => worker.id)));
   const loose = rows.map((row, index) => ({ ...row, dot: groups[index]!, workers: row.workers.filter((worker) => !placed.has(worker.id)) }))
@@ -46,6 +46,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
         )}
         <RunGoal run={run} snapshot={review?.data?.verification} />
       </div>
+      {review?.visible && <ReviewLinks review={review} />}
       {graph && <TaskGraph graph={graph} workers={view.workers} Item={Item} onStop={onStop} {...steering} />}
       {loose.length > 0 && (
         <ul className={cn("flex flex-col gap-0.5", graph && "mt-1 border-t pt-1")}>
@@ -76,7 +77,6 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
           </ul>
         </details>
       )}
-      {review?.visible && <ReviewLinks review={review} />}
     </section>
   );
 });
@@ -86,7 +86,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
  * card drops down over the chat, so the chat keeps its width.
  */
 export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
-  const { dots, done, attention, progress, failed } = overview(view);
+  const { dots, attention, progress, failed } = overview(view);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const { asked, review } = props;
@@ -105,20 +105,14 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
             ref={(node: HTMLButtonElement | null) => { trigger.current = node; if (review) review.chip.current = node; }}
             variant="ghost"
             size="xs"
-            className={cn("shrink-0 gap-1.5 rounded-full border px-2 text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", className)}
+            className={cn("shrink-0 gap-1.5 rounded-lg px-2 [&_svg]:size-4 text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", className)}
             aria-label={dots.length ? `Work overview, ${progress}${attention}` : "Work overview"}
           />
         }
       >
-        <span className="flex items-center gap-1" aria-hidden>
-          {attention ? (
-            <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />
-          ) : dots.slice(0, 4).map((dot, index) => (
-            <span key={index} className={cn("size-1.5 rounded-full", DOT_CLASS[dot], dot === "working" && "motion-safe:animate-pulse")} />
-          ))}
-        </span>
-        <span>
-          {dots.length ? `${done}/${dots.length}` : <IconLayoutSidebarRight />}
+        <IconLayoutSidebarRight aria-hidden />
+        <span className="flex items-center gap-1 empty:hidden" aria-hidden>
+          {attention && <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />}
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">

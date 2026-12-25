@@ -1,8 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { Api } from "../api";
-import { Working } from "./Working";
+import { WaitsForYou, Working } from "./Working";
 import { Markdown } from "@/components/markdown";
 import type { ThreadView } from "../contracts/ThreadView";
+import { running } from "./runStatus";
+import { waitingCards } from "./waiting";
 
 /** Spec 69: what the agent is writing or thinking, before it is a message. */
 export function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
@@ -18,10 +20,9 @@ export function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
 }
 
 // Keep token updates local to the running turn. A new snapshot supersedes streamed words.
-export function RunningTurn({ view, subscribe, children }: {
+export function RunningTurn({ view, subscribe }: {
   view: ThreadView;
   subscribe?: Api["onThreadLive"];
-  children: ReactNode;
 }) {
   const [stream, setStream] = useState({ view, live: view.live });
   if (stream.view !== view) setStream({ view, live: view.live });
@@ -32,11 +33,10 @@ export function RunningTurn({ view, subscribe, children }: {
   // On a phone the last words can come later than the message they became.
   const last = view.items.at(-1);
   const live = stream.live && last?.type === "agent" && last.text.startsWith(stream.live.text) ? null : stream.live;
+  // The agent stands still until its own question is answered. A worker's question stops only that worker.
+  const asks = waitingCards(view).some(({ worker }) => !worker);
   return <>
     {live && <LiveWords live={live} />}
-    <div className="flex items-center gap-1">
-      <Working startedAt={view.turnStartedAt} now={live && !live.thought ? null : view.now} />
-      {children}
-    </div>
+    {asks ? <WaitsForYou beside={running(view)} /> : <Working startedAt={view.turnStartedAt} now={live && !live.thought ? null : view.now} />}
   </>;
 }

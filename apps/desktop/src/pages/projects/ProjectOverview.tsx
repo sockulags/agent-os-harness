@@ -2,6 +2,7 @@ import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from "@/components/ui/dialog";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
@@ -54,6 +55,7 @@ function StartAt({ part, body }: { part: OverviewPart; body: RefObject<HTMLDivEl
 
 /** All that a project has, in one place to look through, change and remove. */
 export function ProjectOverview({ open, start, onOpenChange, api, project, rows, files, schedules, onOpen }: Props) {
+  const [editing, setEditing] = useState(false);
   const mounted = useDialogMount(open);
   const body = useRef<HTMLDivElement>(null);
   if (!mounted) return null;
@@ -63,10 +65,11 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent initialFocus={body} className={cn("flex max-h-[min(46rem,calc(100vh-4rem))] w-[min(64rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl text-foreground max-md:size-[calc(100%-1rem)] max-md:max-h-none", WINDOW, "max-md:bg-popover max-md:dark:bg-popover")}>
+      <DialogContent initialFocus={body} data-edit={editing || undefined} className={cn("flex max-h-[min(46rem,calc(100vh-4rem))] w-[min(64rem,calc(100vw-4rem))] flex-col overflow-hidden rounded-2xl text-foreground max-md:size-[calc(100%-1rem)] max-md:max-h-none", WINDOW, "max-md:bg-popover max-md:dark:bg-popover")}>
         <div className="flex shrink-0 items-start justify-between gap-2 pt-4 pr-2 pb-4 pl-2.5">
           <DialogTitle className="sr-only">Project overview</DialogTitle>
           <div className="min-w-0 flex-1"><About api={api} project={project} /></div>
+          <Button variant="ghost" size="xs" className="hidden pointer-coarse:inline-flex" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Button>
           <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-7 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </div>
         <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pb-6 outline-none md:grid-cols-2">

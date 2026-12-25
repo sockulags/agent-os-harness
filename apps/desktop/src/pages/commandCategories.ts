@@ -19,15 +19,15 @@ export const categories = {
 /** What the user should know before allowing one: what it does, and whether it can be taken back. */
 export const effects = {
   gitPush: { does: "Sends commits to the remote repository, where others can see them.", final: false, back: "A new commit can reverse the change, but the commits stay in the history." },
-  forcePush: { does: "Replaces the branch in the remote repository. Commits that are only there disappear.", final: true, back: "Hard to undo. Others who use the branch are affected." },
+  forcePush: { does: "Replaces the branch in the remote repository. Commits that are only there disappear.", final: true, allow: "Allow force push", back: "Hard to undo. Others who use the branch are affected." },
   merge: { does: "Merges one branch into another.", final: false, back: "A merge can be reversed with a new commit." },
   githubIssues: { does: "Changes or writes in an issue on GitHub, in your name.", final: false, back: "It can be changed back, but others may already have been notified." },
   pullRequests: { does: "Changes or writes in a pull request on GitHub, in your name.", final: false, back: "It can be changed back, but others may already have been notified." },
   workflows: { does: "Starts a workflow on GitHub. What it does depends on the workflow.", final: false, back: "The run can be cancelled, but not what it has already done." },
-  publish: { does: "Publishes a version that others can download.", final: true, back: "A published version can seldom be taken back." },
+  publish: { does: "Publishes a version that others can download.", final: true, allow: "Allow publishing", back: "A published version can seldom be taken back." },
   deploy: { does: "Changes what is running on a server or in the cloud.", final: false, back: "Whether it can be rolled back depends on the service." },
-  delete: { does: "Deletes files and folders, or things on GitHub, for good. Nothing goes to the recycle bin.", final: true, back: "Cannot be undone, except for files that Git has saved." },
-  database: { does: "Deletes rows, tables or whole databases.", final: true, back: "Cannot be undone without a backup." },
-  network: { does: "Sends data to an address on the internet.", final: true, back: "What has been sent cannot be taken back." },
-  messages: { does: "Sends an email.", final: true, back: "A sent email cannot be taken back." },
-} satisfies Record<CommandCategory, { does: string; final: boolean; back: string }>;
+  delete: { does: "Deletes files and folders, or things on GitHub, for good. Nothing goes to the recycle bin.", final: true, allow: "Allow deletion", back: "Cannot be undone, except for files that Git has saved." },
+  database: { does: "Deletes rows, tables or whole databases.", final: true, allow: "Allow database change", back: "Cannot be undone without a backup." },
+  network: { does: "Sends data to an address on the internet.", final: true, allow: "Allow sending data", back: "What has been sent cannot be taken back." },
+  messages: { does: "Sends an email.", final: true, allow: "Allow sending email", back: "A sent email cannot be taken back." },
+} satisfies Record<CommandCategory, { does: string; back: string } & ({ final: false } | { final: true; allow: string })>;

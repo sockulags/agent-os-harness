@@ -22,6 +22,18 @@ function reason({ why }: Approval): string | null {
   }
 }
 
+/** How an answer to a permission looks: what cannot be taken back is named, and never the button that draws the eye. */
+export function permissionAnswer(option: string, approval?: Approval | null): { label: string; variant: "default" | "outline" | "secondary"; className?: string } {
+  const lasting = approval?.effects.map((category) => effects[category]).filter((effect) => effect.final) ?? [];
+  if (option !== "Allow") return { label: option, variant: lasting.length ? "secondary" : "outline" };
+  if (!lasting.length) return { label: option, variant: "default" };
+  return {
+    label: lasting.length === 1 ? lasting[0]!.allow : "Allow anyway",
+    variant: "outline",
+    className: "border-red-600/50 text-red-700 hover:bg-red-500/10 hover:text-red-700 dark:border-red-400/50 dark:text-red-300 dark:hover:bg-red-500/10 dark:hover:text-red-300",
+  };
+}
+
 /** What the user is asked to allow: the whole of it, what it does, whether it can be undone and why Harness asks. */
 export function ApprovalDetails({ approval }: { approval: Approval }) {
   const { action, subject, why, purpose } = approval;
@@ -29,7 +41,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <p className="pr-14 font-medium pointer-coarse:pr-20">{TITLE[action]}</p>
+      <p className="pr-8 font-medium pointer-coarse:pr-10">{TITLE[action]}</p>
       <pre tabIndex={0} aria-label={action === "command" ? "Command" : action === "files" ? "Change" : "Tool"} className="max-h-48 overflow-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere">{subject}</pre>
       {purpose && <p className="text-sm wrap-anywhere"><span className="text-muted-foreground">The agent says:</span> {purpose}</p>}
       {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}

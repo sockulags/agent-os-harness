@@ -68,7 +68,7 @@ describe("thread view", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Refuse" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-1", "Refuse");
 
-    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
   });
@@ -84,7 +84,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Both");
     fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
-    fireEvent.click(within(card).getByRole("button", { name: "Close question" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Skip question" }));
     expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
     cleanup();
 
@@ -115,9 +115,9 @@ describe("spec 68: media in the thread", () => {
     expect(calls.dismissCard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Deferred/ }));
     const reopened = screen.getByRole("group", { name: "Plan for you" });
-    fireEvent.click(within(reopened).getByRole("button", { name: "Reject plan" }));
+    fireEvent.click(within(reopened).getByRole("button", { name: "Reject" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Reject plan");
-    fireEvent.click(within(reopened).getByRole("button", { name: "Run it" }));
+    fireEvent.click(within(reopened).getByRole("button", { name: "Approve and start" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Run it");
     fireEvent.change(within(reopened).getByLabelText("Your answer"), { target: { value: "Skip the reviewer" } });
     fireEvent.click(within(reopened).getByRole("button", { name: "Change" }));

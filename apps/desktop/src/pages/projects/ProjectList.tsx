@@ -45,7 +45,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
                 <span className="truncate">{project.name}</span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0
-                    ? <span role="img" aria-label={`${waiting} waiting for you`} className="grid h-4 min-w-4 place-items-center rounded-full bg-amber-500/15 px-1 text-[0.625rem] font-semibold text-amber-700 tabular-nums dark:text-amber-400">{waiting}</span>
+                    ? <span role="img" aria-label={`${waiting} waiting for you`} className="size-2 rounded-full bg-amber-500" />
                     : chat && <Mark row={chat} current={chat.meta.id === current} />}
                 </span>
               </button>

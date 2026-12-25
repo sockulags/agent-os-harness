@@ -116,12 +116,12 @@ describe("providers (spec 65)", () => {
     expect(within(claude).queryByRole("list", { name: "Problems for Claude" })).toBeNull();
 
     const codex = screen.getByRole("region", { name: "Codex" });
-    expect(within(codex).getByText("Limited")).toBeTruthy();
+    expect(within(codex).getByText("Blocked for safety")).toBeTruthy();
     const problems = within(codex).getByRole("list", { name: "Problems for Codex" });
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
     // The headline says what it means; the recorded words are one click away.
-    expect(within(problems).getByText("Codex may change files without asking you")).toBeTruthy();
-    expect(within(problems).getByText(/Harness may be unable to stop Codex/)).toBeTruthy();
+    expect(within(problems).getByText("Codex is not used, because it could change files without asking you")).toBeTruthy();
+    expect(within(problems).getByText(/could not show that Harness can stop Codex/)).toBeTruthy();
     expect(within(problems).getByText(/choose Test connection again/)).toBeTruthy();
     expect(within(problems).getByText(/wrote without asking in mode `agent`/).closest("details")?.open).toBe(false);
 

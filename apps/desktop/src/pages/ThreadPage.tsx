@@ -30,11 +30,14 @@ import { VisualPinContext } from "@/components/visual-pin";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
 import { ErrorText } from "@/components/page";
+import { menuItems, RenameField, type ThreadActions } from "@/components/thread-row";
+import type { ThreadRow } from "@/contracts/ThreadRow";
 import { ThreadHold } from "@/components/thread-hold";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
+import { waitingCards } from "./waiting";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
@@ -94,6 +97,9 @@ interface Props {
   origin?: string;
   onRerun?(): void;
   onMove?(): void;
+  /** The thread as the list knows it, for what its menu can do. */
+  row?: ThreadRow;
+  actions?: ThreadActions;
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
@@ -131,6 +137,8 @@ export function ThreadPage({
   origin,
   onRerun,
   onMove,
+  row,
+  actions: threadActions,
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
@@ -153,6 +161,7 @@ export function ThreadPage({
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
+  const asks = waitingCards(view).some(({ worker }) => !worker);
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
@@ -211,6 +220,7 @@ export function ThreadPage({
     {projectApi?.projectContext && <ThreadFolder api={projectApi} meta={view.meta} origin={origin} opener={openFolder} onWaiting={setServersWait} />}
   </>, [view, threadId, hasGit, projectApi, origin, media.src, onSend]);
   const folder = projectApi?.projectContext ? threadFolder(view.meta, origin) : undefined;
+  const [renaming, setRenaming] = useState(false);
   const { setOpen: setFinding } = navigation;
   const menu = useMemo(() => <ThreadMenu
     onGit={hasGit ? () => openGit.current?.() : undefined}
@@ -218,7 +228,8 @@ export function ThreadPage({
     onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
     onFind={() => setFinding(true)}
     onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding]);
+    own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
@@ -229,7 +240,10 @@ export function ThreadPage({
     <div className="@container flex h-full min-h-0 flex-col">
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:gap-1", headerInset && "pr-36")} data-tauri-drag-region>
         {place?.back}
-        <h2
+        {renaming && threadActions ? <div className="w-80 max-w-[60%] min-w-0"><RenameField title={view.meta.title} onDone={(title) => {
+          setRenaming(false);
+          if (title) threadActions.rename(threadId, title);
+        }} /></div> : <h2
           data-tauri-drag-region
           className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1"
           title={[
@@ -242,7 +256,7 @@ export function ThreadPage({
             .join(" · ")}
         >
           {view.meta.title}
-        </h2>
+        </h2>}
         {view.isolatedWorktree && (
           <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:hidden"
             title={`This thread works in its own copy of the folder. Its changes stay there until you merge them.\n${view.meta.project}`}>
@@ -255,7 +269,7 @@ export function ThreadPage({
         )}
         {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
         {menu}
-        {hasWork && !view.turnRunning && (
+        {hasWork && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
             onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
@@ -291,22 +305,14 @@ export function ThreadPage({
               <StoppedNotices view={view} held={held} onSend={onSend} />
               {!held && <TurnResult view={view} review={review} onSend={onSend} />}
               {!held && !view.turnRunning && <BackgroundWork view={view} />}
-              {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive}>
-                {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
-                  aria-expanded={details && !pinned} onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
-                  {details && !pinned ? "Hide details" : "Details"}
-                </Button>}
-              </RunningTurn>}
+              {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
               <TroubleNotices view={view} held={held} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
                 stopTurn={() => void onStop().then(takeBack)} />
-              <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
-                onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
-                restore={restore} />
             </div>
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
             {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
-            <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-1 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
+            <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
                 <Button
                   variant="secondary"
@@ -322,6 +328,9 @@ export function ThreadPage({
                 showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
+              <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
+                onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
+                restore={restore} />
               {recovery}
               {place?.notice}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
@@ -371,7 +380,7 @@ export function ThreadPage({
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
                   value={draft}
-                  placeholder={!view.turnRunning ? "Write a message" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
+                  placeholder={asks ? "Answer above, or write here" : !view.turnRunning ? "Write a message" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -412,7 +421,7 @@ export function ThreadPage({
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {(view.turnRunning || (activeWork && onPause)) && !held && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
+                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-destructive/10 text-destructive" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
                         onClick={event => {
                           if (!onPause) return void onStop().then(takeBack);
@@ -423,11 +432,9 @@ export function ThreadPage({
                         <IconPlayerStopFilled />
                       </Button>
                     )}
-                    {(!view.turnRunning || ready) && (
-                      <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                    <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
                         <IconArrowUp />
                       </button>
-                    )}
                   </div>
                 </div>
               </DropZone>}

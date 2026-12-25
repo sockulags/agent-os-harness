@@ -26,7 +26,7 @@ async function detach() {
   fireEvent.keyDown(draft, { key: "Enter" });
   fireEvent.change(draft, { target: { value: "Not yet sent" } });
   fireEvent.click(existing);
-  await screen.findByRole("button", { name: "Details" });
+  await screen.findByRole("button", { name: "Work details" });
   return { reject, resolve, calls };
 }
 
@@ -55,7 +55,7 @@ it("never delivers the failed follow-ups to another launch", async () => {
   expect((screen.getByLabelText("Recovered follow-ups") as HTMLTextAreaElement).value).toBe("Not yet sent");
   vi.mocked(calls.startThread).mockResolvedValueOnce(SAMPLE_META.id);
   fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
-  await screen.findByRole("button", { name: "Details" });
+  await screen.findByRole("button", { name: "Work details" });
   expect(calls.sendMessage).not.toHaveBeenCalled();
   await goBack();
   expect(screen.getByDisplayValue("Queued")).toBeTruthy();

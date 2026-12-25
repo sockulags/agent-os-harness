@@ -87,7 +87,7 @@ describe("sidebar (spec 61)", () => {
     fireEvent.click(await screen.findByRole("button", { name: SAMPLE_META.title }));
     const message = await screen.findByRole("textbox", { name: "Message" });
     fireEvent.change(message, { target: { value: "Keep this draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Open questions for you" }));
+    fireEvent.click(screen.getByRole("button", { name: "Answer all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
     expect(panel.getAllByRole("button", { name: "Let customers save addresses at checkout" })).toHaveLength(1);
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
@@ -161,12 +161,12 @@ describe("sidebar (spec 61)", () => {
       steps: expect.arrayContaining([expect.any(String)]), answer: null,
     }));
     render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open questions for you" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Answer all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
     fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
     const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
     expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
-    expect(plan.getByRole("button", { name: "Run it" })).toBeTruthy();
+    expect(plan.getByRole("button", { name: "Approve and start" })).toBeTruthy();
   });
 
   it("answers only the intended thread when two decisions share a card ID", async () => {
@@ -177,7 +177,7 @@ describe("sidebar (spec 61)", () => {
     }));
     const answerCard = vi.fn(async (_thread: string, _card: string, _answer: string) => undefined);
     render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open questions for you" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Answer all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
     const billing = within(await panel.findByRole("group", { name: "billing" }));
     expect(billing.getByText("Recommended")).toBeTruthy();
@@ -197,7 +197,7 @@ describe("sidebar (spec 61)", () => {
     const answerCard = vi.fn(async () => { throw new Error("Thread paused"); });
     const threadView = vi.fn(async () => SAMPLE_THREAD);
     render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open questions for you" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Answer all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
     expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
     const input = await panel.findByRole("textbox", { name: "Your answer" });

@@ -39,11 +39,13 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   };
   const members = rows.filter((row) => row.meta.member?.project === project.id && row.meta.id !== project.chat);
   const questions = <ProjectQuestions rows={members} onOpen={actions.open} onAnswer={answer} />;
+  const last = view.items.at(-1);
+  const toldAt = last?.type === "agent" ? last.at ?? undefined : undefined;
   return {
     // The chat's own row comes with the others, so before that nobody knows which threads there are.
     side: rows.some((row) => row.meta.id === project.chat) ? <ProjectPanel api={api} project={project} rows={members} actions={actions} /> : <div />,
     questions: (onNavigate) => api.visitProject
-      ? <ProjectAway key={project.id} visit={api.visitProject} project={project.id} rows={members} onOpen={actions.open} onNavigate={onNavigate}>{questions}</ProjectAway>
+      ? <ProjectAway key={project.id} visit={api.visitProject} project={project.id} rows={members} toldAt={toldAt} onOpen={actions.open} onNavigate={onNavigate}>{questions}</ProjectAway>
       : questions,
     notice: project.paused ? (
       <p role="status" className="px-3 text-xs text-muted-foreground">This project came with a backup. Write something and its agent goes on.</p>

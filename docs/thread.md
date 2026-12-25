@@ -2,8 +2,8 @@
 
 ## Start a conversation
 
-Choose a provider and type your request. A folder is optional. Trust controls
-permissions. The same chat handles questions, file changes and delegation.
+Choose a provider and type your request. A folder is optional. The shield
+in the composer sets its permissions. The same chat handles questions, file changes and delegation.
 Harness sends your message without selecting a workflow or requiring a report.
 The folder's own guidance, provider configuration and saved preferences still apply.
 
@@ -293,13 +293,15 @@ and after session load. Probes run real turns and can consume provider usage.
   **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
   of an ordinary question, and so does the digit alone when you are not writing. The first
   press shows a question that is out of sight. Plans and permissions always need a click.
-- On a plan, **Run it** and **Change** are at hand. **More choices** holds Reject plan,
-  Decide later and the assignments for new workers.
+- On a plan, **Approve and start**, **Reject** and **Change** are at hand. **Change who does each
+  step** holds the assignments for new workers.
+- The start page lists what waits for you, what stopped and what is new since you looked. A question
+  with up to three short options can be answered there. Plans and permissions open in their thread.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Open **Questions for you** in the sidebar when something waits for an answer. Answer a question there
+- Select **Answer all** beside **Waiting for you** in the sidebar to see every open question. Answer one there
   or choose Review in thread to inspect a plan or permission request in context.
-- Choose **–** on a question to decide later. It keeps an unfinished reply while the thread stays open.
+- Choose the arrow in a question's corner to decide later. **Skip question** closes it without an answer. It keeps an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.

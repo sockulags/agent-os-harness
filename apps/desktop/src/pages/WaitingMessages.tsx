@@ -77,21 +77,21 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
     </section>}
     {error && <p role="alert">{error}</p>}
     {view.queued.map((text, index) => (
-      <div key={index} className="flex max-w-[80%] flex-col items-end gap-1 self-end" aria-label="Waiting message">
-        <div className="rounded-2xl rounded-br-md border border-primary/25 bg-primary/10 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-foreground">{text}</div>
-        <div className="flex flex-wrap items-center justify-end gap-1 text-xs text-muted-foreground">
-          <span className="mr-1">{held ? "Included when you resume" : waiting}</span>
-          {/* Spec 69: steer: stop the turn so this goes now. */}
-          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" onClick={onSteer} disabled={held || pausing || wait?.type === "checkout" || Boolean(items)}>
-            Send now
-          </Button>
-          <Button variant="ghost" size="xs" className="h-5 px-1.5 text-[0.7rem]" disabled={busy} onClick={() => void unqueue(index, true)}>
-            Edit
-          </Button>
-          <Button variant="ghost" size="icon-xs" className="size-5" aria-label="Remove waiting message" disabled={busy} onClick={() => void unqueue(index, false)}>
-            <IconX />
-          </Button>
-        </div>
+      <div key={index} className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/5 py-1 pr-1 pl-3 text-sm" aria-label="Waiting message">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate" title={text}>{text}</span>
+          <span className="block text-xs text-muted-foreground">{held ? "Included when you resume" : waiting}</span>
+        </span>
+        {/* Spec 69: steer: stop the turn so this goes now. */}
+        <Button variant="ghost" size="xs" onClick={onSteer} disabled={held || pausing || wait?.type === "checkout" || Boolean(items)}>
+          Send now
+        </Button>
+        <Button variant="ghost" size="xs" disabled={busy} onClick={() => void unqueue(index, true)}>
+          Edit
+        </Button>
+        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label="Remove waiting message" title="Remove" disabled={busy} onClick={() => void unqueue(index, false)}>
+          <IconX />
+        </Button>
       </div>
     ))}
   </>;

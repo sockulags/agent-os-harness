@@ -71,8 +71,8 @@ export const CHECKS: Record<CheckId, Words> = {
   gateRefusedWrite: {
     title: "Harness can stop it from changing files",
     about: "A change that Harness refuses is not made.",
-    problem: (name) => `${name} may change files without asking you`,
-    means: (name) => `Harness may be unable to stop ${name} from writing to your files. Until this test passes, Harness does not start work with ${name}.`,
+    problem: (name) => `${name} is not used, because it could change files without asking you`,
+    means: (name) => `The test could not show that Harness can stop ${name} from writing to your files. Threads with it start again when the test passes.`,
     next: (name) => `Check that ${name}'s own settings do not approve changes automatically, and update it. Then ${AGAIN}.`,
   },
   mcpTool: {

@@ -1,10 +1,9 @@
-import { IconChevronRight, IconFiles, IconInbox, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
-import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { read } from "../pages/localDraft";
 import { Row, type ThreadActions } from "./thread-row";
@@ -17,8 +16,8 @@ interface Props {
   git?: ReactNode;
   /** The projects over the thread list. */
   projects?: ReactNode;
-  /** Projects whose threads show there and not in the thread list, or null until they are known. */
-  grouped?: ReadonlySet<string> | null;
+  /** Projects by id, with their names, or null until they are known. Their threads show there; the thread list has only those that need the user. */
+  grouped?: ReadonlyMap<string, string> | null;
   rows: ThreadRow[];
   /** The open thread, raised as a glass card. */
   current: string | null;
@@ -30,7 +29,6 @@ interface Props {
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
-  onShortcuts(): void;
   onThink?(): void;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
@@ -49,12 +47,15 @@ export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Done", statuses: ["done"] },
 ];
 
+/** These show in the thread list even when their project lists them too. */
+const NEEDS: ThreadStatus[] = ["waiting", "blocked", "stuck"];
+
 /** The threads from top to bottom, for moving between them with the keyboard. */
 export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
   return SECTIONS.flatMap(({ statuses }) => rows.filter((row) => statuses.includes(row.status) && !row.older));
 }
 
-export function Section({ label, rows, current, actions }: { label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
+export function Section({ label, rows, current, actions, action, projects, quiet }: { quiet?: boolean; action?: ReactNode; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
     if (!row.older || row.meta.id === current) return false;
@@ -65,14 +66,15 @@ export function Section({ label, rows, current, actions }: { label: string; rows
   const recent = rows.filter(row => !hidden.has(row));
   if (rows.length === 0) return null;
   return (
-    <section className="pb-3" aria-label={label}>
+    <section className="pb-2" aria-label={label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
       <h2 className="sticky top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
         {label}
+        {action}
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
-          <Row key={row.meta.id} row={row} current={row.meta.id === current} actions={actions} />
+          <Row key={row.meta.id} row={row} quiet={quiet} home={row.meta.member && projects?.get(row.meta.member.project)} current={row.meta.id === current} actions={actions} />
         ))}
       </ul>
       {older.length > 0 && (
@@ -108,10 +110,10 @@ function FootButton({ label, title, current, onClick, children, className }: { l
   );
 }
 
-const NO_PROJECTS: ReadonlySet<string> = new Set();
+const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onThink, actions, search, update = null, onRestart }: Props) {
+export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
@@ -119,7 +121,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
     [meta.title, origin, meta.project ?? "No folder", meta.provider, meta.model, meta.confirmedModelName,
       ...(activeWorkers ?? []).flatMap(worker => [worker.id, worker.title, worker.provider, worker.model])]
       .some(value => value?.toLowerCase().includes(term)),
-  ).map(row => row.older ? { ...row, older: false } : row) : rows.filter(({ meta }) => !meta.member || !grouped?.has(meta.member.project));
+  ).map(row => row.older ? { ...row, older: false } : row) : rows.filter(({ meta, status }) => !meta.member || !grouped?.has(meta.member.project) || NEEDS.includes(status));
   const content = useThreadSearch(term, search);
   const matched = new Set(matches.map(row => row.meta.id));
   const said = content.hits.flatMap(({ id, excerpt }) => {
@@ -157,12 +159,6 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
         )}
         {git}
-        {hasDecisions && (
-          <button type="button" onClick={() => onTool("inbox")} aria-label="Open questions for you" title="Open questions for you"
-            className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground pointer-coarse:size-10">
-            <IconInbox className="size-4" />
-          </button>
-        )}
       </div>
       <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {!term && projects}
@@ -170,6 +166,11 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <Section
             key={section.label}
             label={section.label}
+            projects={grouped}
+            action={hasDecisions && section.statuses.includes("waiting") && (
+              <button type="button" onClick={() => onTool("inbox")} title="All open questions in one window"
+                className="-my-1 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:py-2">Answer all</button>
+            )}
             rows={matches.filter((row) => section.statuses.includes(row.status))}
             current={current}
             actions={actions}
@@ -187,19 +188,16 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         {term && !matches.length && !said.length && (
           <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}</p>
         )}
-        {!term && grouped && rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Select New to start one.</p>}
+        {!term && grouped && rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet</p>}
       </div>
       <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
         {/* Spec 64: Providers, Resources and Settings live in one dialog. */}
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings /> Settings
         </FootButton>
-        {!touch() && <FootButton label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" current={false} onClick={onShortcuts}>
-          <IconKeyboard />
-        </FootButton>}
         {onThink && (
           <FootButton label="Think aloud" title="Think aloud (Ctrl+J)" current={false} onClick={onThink}>
-            <IconMicrophone />
+            <IconMicrophone /> {!update && "Think aloud"}
           </FootButton>
         )}
         {update && (

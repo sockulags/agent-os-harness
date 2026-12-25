@@ -2,28 +2,9 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, type Ref
 import { IconArrowRight } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
-import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
+import { waitingCards, type Waiting } from "./waiting";
 import { reveal } from "./ThreadNavigation";
-
-type Card = Extract<ThreadItem, { type: "card" }>;
-/** An open question: the row of the history it is under, or the worker that asks. */
-export type Waiting = { card: Card; index: number; worker?: string };
-
-function open(item: ThreadItem): Card[] {
-  if (item.type === "card") return item.answer === null ? [item] : [];
-  if (item.type === "turn") return item.items.flatMap(open);
-  if (item.type === "activity") return item.steps.flatMap(open);
-  return [];
-}
-
-export function waitingCards(view: Pick<ThreadView, "items" | "workers">): Waiting[] {
-  return [
-    ...view.items.flatMap((item, index) => open(item).map((card) => ({ card, index }))),
-    ...view.workers.flatMap((worker) => (worker.previousAttempt ? [] : worker.items.flatMap(open)
-      .map((card) => ({ card, index: -1, worker: worker.id })))),
-  ];
-}
 
 /** Only an ordinary question: a plan or a permission should be read, not answered in passing. */
 function choices({ card }: Waiting): string[] {
@@ -50,11 +31,19 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
   const waiting = useMemo(() => waitingCards(view), [view]);
   const [next, setNext] = useState(0);
   // Null until the browser has said which questions are in sight; before that the bar would only flash.
+  // In sight at all, even if not enough of it to answer.
+  const [glimpsed, setGlimpsed] = useState<ReadonlySet<string>>(new Set());
   const [seen, setSeen] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? new Set() : null);
   const ids = waiting.map(({ card }) => card.id).join("\n");
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined" || !ids) return;
-    const observer = new IntersectionObserver((entries) => setSeen((old) => {
+    const observer = new IntersectionObserver((entries) => {
+      setGlimpsed((old) => {
+        const now = new Set(old);
+        for (const { target, isIntersecting } of entries) now[isIntersecting ? "add" : "delete"]((target as HTMLElement).dataset.card ?? "");
+        return now;
+      });
+      setSeen((old) => {
       const now = new Set(old);
       for (const { target, intersectionRatio, intersectionRect, rootBounds } of entries) {
         const id = (target as HTMLElement).dataset.card ?? "";
@@ -64,7 +53,8 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
         else now.delete(id);
       }
       return now;
-    }), { root: viewport.current, threshold: [0, 0.35, 0.7, 1] });
+      });
+    }, { root: viewport.current, threshold: [0, 0.35, 0.7, 1] });
     const drawn = new Set<string>();
     for (const id of ids.split("\n")) {
       const card = find(id);
@@ -109,13 +99,13 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const hidden = seen ? waiting.filter(({ card }) => !seen.has(card.id)) : [];
+  const hidden = seen ? waiting.filter(({ card }) => !seen.has(card.id) && !glimpsed.has(card.id)) : [];
   const target = hidden[next % Math.max(1, hidden.length)];
   if (!target) return null;
   return (
     <div role="status" aria-label="Waiting for you" className="pointer-events-auto flex items-center gap-2 rounded-xl border border-amber-500/50 bg-popover py-1 pr-1 pl-3 text-sm shadow-sm">
       {waiting.length > 1 && <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">{waiting.length} waiting</span>}
-      <span className="min-w-0 flex-1 truncate" title={target.card.question}>
+      <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere" title={target.card.question}>
         {target.worker && `${target.worker}: `}{target.card.question}
       </span>
       <Button size="xs" variant="outline" className="shrink-0" onClick={() => {

@@ -2,6 +2,7 @@ import { IconChevronRight, IconFolderPlus, IconGitBranch, IconPencil, IconPlus }
 import { type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
+import { cn } from "@/lib/utils";
 import { ErrorText } from "@/components/page";
 import { Section, SECTIONS } from "@/components/sidebar";
 import type { ThreadActions } from "@/components/thread-row";
@@ -34,7 +35,7 @@ export function About({ api, project }: { api: Source; project: Project }) {
         <h2 className="truncate font-heading text-sm font-semibold">{project.name}</h2>
         {project.about && <p className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">{project.about}</p>}
       </div>
-      <button type="button" className={iconButton} aria-label="Edit project" title="Edit project" onClick={() => setDraft({ name: project.name, about: project.about })}><IconPencil /></button>
+      <button type="button" className={cn(iconButton, "pointer-coarse:hidden pointer-coarse:[[data-edit]_&]:grid")} aria-label="Edit project" title="Edit project" onClick={() => setDraft({ name: project.name, about: project.about })}><IconPencil /></button>
     </div>
   );
   return (
@@ -168,7 +169,7 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
       <div>
         {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">The agent starts one for each piece of work.</p></Part>}
         {SECTIONS.map(({ label, statuses }) => (
-          <Section key={label} label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
+          <Section key={label} quiet label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
         ))}
       </div>
       {files.files && schedules.rows && <>

@@ -14,7 +14,19 @@ What changed for the person using Harness, newest first. The app shows this file
   open the page where all of it can be changed.
 - **While you were away** no longer repeats what waits for you. The question itself stands under it.
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
-- **Decide later** on a question is a small **–** beside its close button.
+- The start page shows what waits for you, what stopped and what is new since you looked. Answer a
+  short question right there. The sidebar lists waiting threads from projects too, and **Answer all**
+  opens every question in one window.
+- A permission's button says what happens, such as **Allow force push**, and is red when it cannot be
+  undone. A plan has **Approve and start** and **Reject**.
+- The arrow in a question's corner puts it off for later. **Skip question** closes it.
+- While a question is open, the thread says **Waiting for you** and not **Working**.
+- Messages that wait for their turn are short rows above the composer, and Stop stands beside Send.
+- The smallest text is larger and easier to read, and times use the 24-hour clock.
+- A provider that Harness does not start for safety is marked in red under **Settings → Providers**.
+- The first start gives examples of what to ask for and says which providers are connected.
+- The list of keyboard shortcuts opens from **Settings → General**, or with Ctrl+/.
+- The ring for the agent's context shows when it is half full.
 - On the phone, the time and buttons under a message show when you tap it.
 - Under **Settings → Providers**, tokens, tests and the adapter are under **Details**.
 - Under **Settings → System**, the backup and what can be freed come before what runs now.

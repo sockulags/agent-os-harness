@@ -7,7 +7,7 @@ import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
 import { Reasoning } from "./Reasoning";
-import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
+import { IconArrowUp, IconChevronDown, IconShieldHalf } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AttachButton, DropZone, PendingFiles, type Pending } from "../components/media";
@@ -17,6 +17,7 @@ import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
+import { FirstRun } from "./FirstRun";
 import { AgentPicker } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
@@ -35,6 +36,10 @@ import { RAISED } from "@/lib/glass";
 import { cn, message as plainMessage, providerName } from "@/lib/utils";
 
 interface Props {
+  /** No thread has been started yet. */
+  first?: boolean;
+  /** Something stands over the page already, so it needs no room of its own. */
+  under?: boolean;
   /** Where to read how much is left of each provider's limits. */
   usage?: UsageSource;
   skills?: SkillCommand[];
@@ -66,7 +71,7 @@ const chip = "font-normal data-popup-open:bg-muted";
 const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, first = false, under = false, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -159,11 +164,11 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[8vh] pb-4 sm:px-8 sm:pb-10 sm:pt-[25vh]">
-      <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
+    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", under ? "pt-8" : first ? "pt-[6vh] sm:pt-[16vh]" : "pt-[8vh] sm:pt-[25vh]")}>
+      <h1 className={cn("font-heading leading-tight font-semibold tracking-tight text-balance", under ? "text-lg" : "text-[clamp(1.6rem,3vw,2.1rem)]")}>What should we work on?</h1>
 
       <FolderPicker
-        value={project}
+        value={project} first={first}
         composer={composer}
         recent={recentFolders}
         chooseProject={chooseProject}
@@ -174,6 +179,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
           composer.current?.focus();
         }}
       />
+
+      {first && !path && <p className="-mt-2 text-sm text-muted-foreground">The agent works in this folder, and asks you before risky steps such as a push or a deletion.</p>}
 
       <form
         className="flex flex-col gap-2"
@@ -218,13 +225,13 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             }} />
             {choice?.available && <Reasoning choice={choice} level={reasoning} onPick={(picked) => setLevels(rememberLevel(choice.provider, picked))} />}
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
-                {trustLabel?.label}
+              <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Permissions" title={trustLabel?.note} />}>
+                <IconShieldHalf data-icon="inline-start" />{trustLabel?.label}
                 <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-auto min-w-72">
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Trust</DropdownMenuLabel>
+                  <DropdownMenuLabel>Permissions</DropdownMenuLabel>
                   <DropdownMenuRadioGroup value={level} onValueChange={(picked: Trust) => setTrust(picked)}>
                     {TRUST.map((option) => (
                       <DropdownMenuRadioItem key={option.value} value={option.value} className="items-start">
@@ -289,6 +296,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </form>
+      {first && choicesLoaded && !message && <FirstRun agents={offered} onProviders={onOpenProviders} onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
     </div>
   );
 }

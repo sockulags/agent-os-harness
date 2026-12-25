@@ -9,7 +9,9 @@ import { SAMPLE_MATRIX } from "./sample-matrix";
 afterEach(cleanup);
 
 const idle = { running: false, provider: null, error: null, lines: [] };
-const loaded = { state: "ready" as const, matrix: SAMPLE_MATRIX };
+// Every provider Harness may use, so that each shows its usage.
+const MATRIX = { ...SAMPLE_MATRIX, providers: SAMPLE_MATRIX.providers.map((p) => ({ ...p, gateMode: p.gateMode ?? "default" })) };
+const loaded = { state: "ready" as const, matrix: MATRIX };
 const ready = SAMPLE_MATRIX.providers.filter((p) => p.status === "ready").map((p) => p.provider);
 
 it("shows the last reading at once and reads only stale providers again", async () => {
@@ -49,7 +51,7 @@ it("keeps the last figures when a read fails and says why", async () => {
 });
 
 it("says plainly when a provider reports no usage", async () => {
-  const providers = SAMPLE_MATRIX.providers.map((p) => (p.provider === "gemini" ? { ...p, status: "ready" as const } : p));
+  const providers = MATRIX.providers.map((p) => (p.provider === "gemini" ? { ...p, status: "ready" as const } : p));
   render(<MatrixPage loaded={{ state: "ready", matrix: { ...SAMPLE_MATRIX, providers } }} probe={idle} onRunProbe={vi.fn()}
     usage={{ providerUsage: async () => [sampleUsage("gemini")], refreshProviderUsage: async (p) => sampleUsage(p) }} />);
   const gemini = await screen.findByRole("region", { name: "Gemini" });

@@ -309,7 +309,7 @@ export function PendingFiles({ pending, onRemove }: { pending: Pending[]; onRemo
             {file.kind === "video" ? <IconMovie className="size-4 shrink-0 text-muted-foreground" /> : <IconFileText className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0">
               <span className="block truncate text-xs">{fileName(file.path)}</span>
-              <span className="block text-[0.7rem] text-muted-foreground">{size(file.bytes)}</span>
+              <span className="block text-xs text-muted-foreground">{size(file.bytes)}</span>
             </span>
             <RemoveButton name={fileName(file.path)} onClick={() => onRemove(file.path)} />
           </div>

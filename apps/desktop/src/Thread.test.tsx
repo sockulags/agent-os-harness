@@ -12,7 +12,7 @@ describe("thread view", () => {
     const pauseThread = vi.fn(async () => {});
     const calls = api(SAMPLE_THREAD, { pauseThread });
     render(<App api={calls} initial={thread} />);
-    const details = await screen.findByRole("button", { name: "Details" });
+    const details = await screen.findByRole("button", { name: "Work details" });
     expect(details.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(details);
     expect(details.getAttribute("aria-expanded")).toBe("true");
@@ -77,7 +77,7 @@ describe("thread view", () => {
     // The task list sits folded at the foot of the work card.
     const tasks = screen.getByRole("group", { name: "Task list" });
     // The playbook is a label, the steps are rows with a dot each.
-    fireEvent.click(within(tasks).getByRole("button", { name: "Task list · 1 of 3 steps done" }));
+    fireEvent.click(within(tasks).getByRole("button", { name: /^Task list/ }));
     expect(tasks.querySelectorAll("li")).toHaveLength(3);
     expect(tasks.querySelector('[data-status="inProgress"]')?.textContent).toContain("Find where it is dropped");
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
@@ -101,7 +101,7 @@ describe("thread view", () => {
     // Harness calls read as their values, not as JSON.
     expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
-    expect(screen.getByRole("button", { name: "Trust" }).getAttribute("title")).toContain("uses the command rules in Settings → Permissions");
+    expect(screen.getByRole("button", { name: "Permissions" }).getAttribute("title")).toContain("uses the command rules in Settings → Permissions");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\my-store · 18.2k in \/ 940 out · /);
     // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });
@@ -121,13 +121,19 @@ describe("thread view", () => {
 
 describe("spec 68: media in the thread", () => {
   it("spec 69: shows the words on their way and what the turn is doing", async () => {
-    render(<App api={api({ ...SAMPLE_THREAD, live: { thought: false, text: "The postcode is dropped in **serialize**" } })} initial={thread} />);
+    render(<App api={api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), live: { thought: false, text: "The postcode is dropped in **serialize**" } })} initial={thread} />);
     expect(await screen.findByText("serialize")).toBeTruthy();
     const working = screen.getByLabelText("Working");
     expect(working.textContent).toContain("Working");
     cleanup();
 
     render(<App api={api()} initial={thread} />);
+    // An open question comes before what runs.
+    expect(await screen.findByText("Waiting for you")).toBeTruthy();
+    expect(screen.queryByLabelText("Working")).toBeNull();
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card") })} initial={thread} />);
     expect((await screen.findByLabelText("Working")).textContent).toContain("pnpm vitest run src/forms");
   });
 

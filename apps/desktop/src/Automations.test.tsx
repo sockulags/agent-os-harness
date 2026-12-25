@@ -50,7 +50,7 @@ it("shows what waits and what went wrong, and asks before deleting", async () =>
   open({ schedules: [row], watches: [] }, { deleteSchedule, enableSchedule });
   expect(await screen.findByText(/Due now. All thread slots are busy./)).toBeTruthy();
   expect(screen.getByText(/Gemini is unavailable/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Turn on Check the build" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Turn on Check the build" }));
   await waitFor(() => expect(enableSchedule).toHaveBeenCalledWith("s1", false));
   const remove = screen.getByRole("button", { name: "Delete Check the build" });
   await waitFor(() => expect(remove.hasAttribute("disabled")).toBe(false));

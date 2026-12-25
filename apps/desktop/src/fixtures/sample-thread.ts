@@ -207,7 +207,7 @@ export const SAMPLE_THREAD: ThreadView = {
   turnRunning: true,
   live: null,
   now: "pnpm vitest run src/forms",
-  turnStartedAt: "2026-12-10T14:01:00.000Z",
+  turnStartedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
   thumbnails: 4,
   renderMaxHeight: 1200,
   historyPageSize: 12,

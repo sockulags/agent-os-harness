@@ -20,6 +20,7 @@ import type { useProviders } from "./useProviders";
 import { useResources } from "./useResources";
 
 interface Props {
+  onShortcuts(): void;
   api: Api;
   section: SettingsSection | null;
   providers: ReturnType<typeof useProviders>;
@@ -38,7 +39,7 @@ interface Props {
 }
 
 /** Everything behind the settings dialog. Each section loads when it opens. */
-export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
+export function AppSettings({ onShortcuts, api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
@@ -102,7 +103,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
-          <SettingsPage permissions={section === "permissions"}
+          <SettingsPage onShortcuts={onShortcuts} permissions={section === "permissions"}
             preferences={<PreferencesPage loaded={preferences} save={api.savePreferences} />}
             page={section === "permissions" || preferences ? settings : null}
             fields={fields}

@@ -29,6 +29,8 @@ const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
 let previewRows = sampleRows();
+// Two threads finished since the user last looked.
+for (const id of ["t9", "p1-api"]) localStorage.setItem(`harness.thread.${id}.result`, "earlier");
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
 
 const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
@@ -57,6 +59,10 @@ export const previewApi: Api = {
   listThreads: async () => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("empty")) return [];
+    // The sample thread asks something, and its row says so.
+    const question = query.has("media") || query.has("stream") ? null : query.has("plan") ? "Move the postcode check after the country step and cover it with a test." : query.has("live") ? "The postcode check runs before the country is set. Which fix should the builder take?" : "Allow the agent to run git push --force origin main?";
+    if (question && query.get("thread") === SAMPLE_META.id) return previewRows.map(row => row.meta.id !== SAMPLE_META.id ? row
+      : { ...row, status: "waiting", questions: 1, decisions: [{ id: "open", question, options: [], recommended: null, reviewInThread: true }] });
     if (!query.has("visual")) return previewRows;
     const { meta } = visualThread(query.get("thread") ?? "lookup");
     return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "idle" } : row);

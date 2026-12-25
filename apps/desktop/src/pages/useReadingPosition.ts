@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { read, write } from "./localDraft";
 
+/** The end of the thread. An open question that would be cut off at the top shows from its first line. */
+function showEnd(items: HTMLElement) {
+  items.scrollTop = items.scrollHeight;
+  const card = [...items.querySelectorAll<HTMLElement>("[data-card]")].at(-1)?.getBoundingClientRect();
+  if (!card) return;
+  const box = items.getBoundingClientRect();
+  const over = box.top + 12 - card.top;
+  if (over > 0 && card.bottom > box.top) items.scrollTop -= over;
+}
+
 export function useReadingPosition(thread: string, count: number, draft: string) {
   const key = "harness.thread." + thread;
   const itemsRef = useRef<HTMLDivElement>(null);
@@ -60,7 +70,7 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     const content = contentRef.current;
     if (!items || !content || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (atBottom.current) items.scrollTop = items.scrollHeight;
+      if (atBottom.current) showEnd(items);
     });
     observer.observe(content);
     observer.observe(items);

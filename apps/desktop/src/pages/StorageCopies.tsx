@@ -11,9 +11,9 @@ import { message } from "@/lib/utils";
 
 const STATES: Record<CopyState, string> = {
   inUse: "In use",
-  removable: "Archived, and Git has everything in it",
+  removable: "Archived. Everything in it is saved in Git",
   changed: "Has changes that exist only here",
-  unowned: "No thread here uses it, and Git has everything in it",
+  unowned: "No thread here uses it. Everything in it is saved in Git",
   unknown: "Git cannot tell whether it holds unsaved work",
   leftover: "Removal did not finish",
 };
@@ -46,7 +46,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
   const [changes, setChanges] = useState<CopyChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
   const folder = copy.path.split(/[\\/]/).at(-1) ?? copy.path;
-  const name = copy.title ?? folder;
+  const name = copy.title ?? "Leftover copy";
   const { thread } = copy;
   const showChanges = () => {
     setError(null);
@@ -57,7 +57,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
       <div className="min-w-0 flex-1 basis-32">
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
-        <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}</p>
+        <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}{!copy.title && ` · ${folder}`}</p>
       </div>
       {copy.state === "inUse" && thread && (
         <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
@@ -71,8 +71,8 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
           <Button variant="ghost" size="xs" onClick={() => setConfirming(false)}>Cancel</Button>
         </>
       ) : (
-        <Button variant="ghost" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
-          onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>Remove</Button>
+        <Button variant={ASKS.includes(copy.state) ? "destructive" : "outline"} size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
+          onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>{copy.state === "changed" ? "Discard changes…" : ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
       ))}
       {error && <div className="basis-full"><ErrorText>{error}</ErrorText></div>}
       {changes && (

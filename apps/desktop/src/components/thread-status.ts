@@ -28,12 +28,14 @@ const plain = (now: string) => now === "wait_workers" ? "Waits for workers" : (/
 export function statusDetail(row: ThreadRow, now: number): string | null {
   switch (row.status) {
     case "running": {
-      const doing = row.steps ? `${row.steps.done} of ${row.steps.total} steps` : row.now ? plain(row.now) : null;
-      // The time goes first when the step is a long command, so it is not the part cut off.
+      // What it runs right now changes every few seconds, so that is in the row's tooltip.
       const time = duration(row.turnStartedAt, now);
-      return (row.steps ? [doing, time] : [time, doing]).filter(Boolean).join(" · ") || null;
+      return [row.steps && `${row.steps.done} of ${row.steps.total} steps`, time].filter(Boolean).join(" · ") || (row.now ? plain(row.now) : null);
     }
-    case "waiting": return row.decisions?.[0]?.question ?? null;
+    case "waiting": {
+      const question = row.decisions?.[0]?.question ?? null;
+      return question && row.questions > 1 ? `${row.questions} questions · ${question}` : question;
+    }
     case "blocked": return "Verification blocked";
     case "stuck": return row.problem ? plainError(row.problem) : null;
     case "queued": return "Waits to be sent";

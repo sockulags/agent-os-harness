@@ -78,10 +78,15 @@ describe("spec 68: media in the thread", () => {
   });
 
   it("spec 71: the context ring opens its numbers and Compact once no turn runs", async () => {
-    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] });
+    const roomy = render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] })} initial={thread} />);
+    await screen.findByRole("heading", { name: SAMPLE_META.title });
+    expect(screen.queryByRole("button", { name: /^Context/ })).toBeNull();
+    roomy.unmount();
+
+    const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [], context: { used: 124000, size: 200000 } });
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Context 42% full" }));
-    expect(await screen.findByText(/84k of 200k tokens/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Context 62% full" }));
+    expect(await screen.findByText(/124k of 200k tokens/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Compact" }));
     expect(calls.compactThread).toHaveBeenCalledWith(SAMPLE_META.id);
   });

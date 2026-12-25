@@ -143,13 +143,13 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    expect((await screen.findByRole("button", { name: "Trust" })).textContent).toBe("Full");
+    expect((await screen.findByRole("button", { name: "Permissions" })).textContent).toBe("Full");
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect((await screen.findByRole("menuitemradio", { name: "Opus 5.5" })).getAttribute("aria-checked")).toBe("true");
     // Only the models kept on the Providers page are offered.
     expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
-    fireEvent.click(screen.getByRole("button", { name: "Trust" }));
+    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "Fix the postcode" } });

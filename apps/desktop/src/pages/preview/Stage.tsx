@@ -148,7 +148,7 @@ export function Stage({ hidden, target, thread, title, send }: {hidden: boolean;
       }} />}
       {inspect && <Shield key={version} size={size} pins={stale ? [] : selection?.pins ?? []} add={add}/>}
     </Frame>
-    <div className="flex items-center justify-between gap-2 text-[0.7rem] text-muted-foreground">
+    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
       <span className="min-w-0 truncate">{marking ? "Select this Harness window" : image ? "Snapshot · Drag to attach a crop" :
         inspect ? "Click or drag to comment" : target.kind === "web" ? target.url : target.title}</span>
       <span className="shrink-0">{image ? "Frozen" : "Live"} · {dimensions(size)}</span>

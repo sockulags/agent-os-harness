@@ -16,9 +16,9 @@ const groups = [
 ] as const;
 
 const choices = [
-  { value: "allow", title: "Allow", active: "bg-teal-700 text-white dark:bg-teal-300 dark:text-teal-950" },
-  { value: "ask", title: "Ask", active: "bg-background text-foreground ring-1 ring-border" },
-  { value: "deny", title: "Refuse", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
+  { value: "allow", title: "Allow", active: "bg-background text-teal-800 dark:bg-white/10 dark:text-teal-300" },
+  { value: "ask", title: "Ask", active: "bg-background text-foreground dark:bg-white/10" },
+  { value: "deny", title: "Refuse", active: "bg-background text-red-700 dark:bg-white/10 dark:text-red-300" },
 ] as const;
 
 type Props = {

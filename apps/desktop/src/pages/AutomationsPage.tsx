@@ -1,17 +1,16 @@
+import { Switch } from "@/components/ui/switch";
 import { plain } from "@/lib/plain";
-import { IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { iconButton } from "./projects/parts";
 import type { Automations } from "@/contracts/Automations";
 import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { ScheduledThread } from "@/contracts/ScheduledThread";
 import { message, providerName } from "@/lib/utils";
 import { ScheduleForm } from "./ScheduleForm";
-import { dayNames, folderName, moment } from "./scheduleWords";
+import { dayNames, folderName, moment, spokenDates } from "./scheduleWords";
 import { TRUST_LABEL } from "./trust";
 
 interface Props {
@@ -49,7 +48,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
   };
 
   return (
-    <Page title="Automation" description="Runs while the computer is awake, also with the window closed.">
+    <Page title="Automation" description="Runs while the computer is awake and Harness is running. Its window may be closed.">
       {error && <ErrorText>{error}</ErrorText>}
       {all && (
         <>
@@ -75,16 +74,15 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                 const last = row.lastRun;
                 return (
                   <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                    <input type="checkbox" checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
-                      className="size-3.5 pointer-coarse:size-5 accent-teal-600 dark:accent-teal-400"
-                      onChange={(event) => void run(api.enableSchedule?.(row.id, event.target.checked))} />
+                    <Switch checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
+                      onChange={(on) => void run(api.enableSchedule?.(row.id, on))} />
                     <div className="min-w-0 flex-1 basis-40">
                       <button type="button" disabled={busy} aria-label={`Edit ${title}`} title={row.message} onClick={() => setEditing(row)}
                         className="line-clamp-2 text-left font-medium wrap-anywhere underline-offset-2 hover:underline">{title}</button>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={row.project ?? undefined}>
-                        <span title={row.nextAt ? `Next ${moment(row.nextAt)}` : undefined}>{dayNames(row.days)} {row.time}</span>
+                        {dayNames(row.days)} {row.time}
                         {" · "}{row.inProject ? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
-                        {row.waiting ? ` · Due now. ${row.waiting}` : !row.nextAt && " · Off"}
+                        {row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? ` · Next ${moment(row.nextAt)}` : " · Off"}
                         {last?.thread && <>
                           {" · "}
                           <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
@@ -92,7 +90,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                           </button>
                         </>}
                       </p>
-                      {last?.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300" title={moment(last.at)}>{plain(last.problem)}</p>}
+                      {last?.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300" title={moment(last.at)}>{spokenDates(plain(last.problem))}</p>}
                     </div>
                     {confirming === row.id ? (
                       <>
@@ -100,9 +98,9 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         <Button variant="ghost" size="xs" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
                       </>
                     ) : (
-                      <div className="flex">
-                        <button type="button" disabled={busy} className={iconButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => void run(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
-                        <button type="button" disabled={busy} className={iconButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
+                      <div className="flex max-sm:-mt-1 max-sm:basis-full max-sm:pl-9">
+                        <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={busy} aria-label={`Run ${title} now`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
+                        <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={busy} aria-label={`Delete ${title}`} onClick={() => setConfirming(row.id)}>Delete</Button>
                       </div>
                     )}
                   </li>

@@ -126,7 +126,7 @@ it("delivers edited notes only to the open thread without attachments", async ()
   const calls = api(SAMPLE_THREAD);
   const id = SAMPLE_THREAD.meta.id;
   render(<App api={calls} initial={{ kind: "thread", id }} />);
-  await pickInThreadMenu("Preview");
+  await pickInThreadMenu("Preview the app");
   open("http://localhost:3000/");
   fireEvent.click(screen.getByText("Inspect"));
   pin("Discard");

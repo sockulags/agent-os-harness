@@ -107,7 +107,7 @@ function reviewRows(data: ThreadReview, asked: boolean): Row[] {
   const links: Row[] = [];
   if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
   if (failed || (asked && (rows.length || status))) {
-    links.push({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
+    links.unshift({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
       note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
   }
   return links;
@@ -126,7 +126,7 @@ export function ReviewLinks({ review }: { review: ReviewControls }) {
   const links = data ? reviewRows(data, asked) : [];
   if (!links.length) return null;
   return (
-    <div className="mt-1 flex flex-col border-t pt-1">
+    <div className="mb-1 flex flex-col border-b pb-1">
       {links.map(({ name, section, Icon, note, warn }) => (
         <button key={name} type="button" className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:min-h-11 text-left text-[0.8125rem] transition-colors hover:bg-foreground/5" onClick={() => review.show(section)}>
           <Icon className="size-3.5 text-muted-foreground" />

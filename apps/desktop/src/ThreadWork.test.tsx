@@ -109,7 +109,7 @@ describe("thread view", () => {
     // Spec 72: the setting reads as words, with the key on hover.
     expect(line.textContent).toContain("Check commands · forms");
     expect(within(line).getByTitle("The forms tests are the check for this kind of bug.")).toBeTruthy();
-    expect(line.textContent).toContain("is now pnpm test forms");
+    expect(line.textContent).toContain("is set to pnpm test forms");
     fireEvent.click(within(line).getByRole("button", { name: "Undo" }));
     expect(calls.undoSetting).toHaveBeenCalledWith(SAMPLE_META.id, 4);
   });

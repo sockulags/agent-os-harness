@@ -36,7 +36,7 @@ const DOT: Record<Tone, string> = {
 
 function Status({ label, tone }: { label: string; tone: Tone }) {
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <span className={cn("flex items-center gap-1.5 text-xs", tone === "bad" ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground")}>
       <span className={cn("size-1.5 rounded-full", DOT[tone])} aria-hidden />
       {label}
     </span>
@@ -73,7 +73,9 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   const [open, setOpen] = useState(false);
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
-  const tone: Tone = report.status === "error" || limited ? (limited ? "warn" : "bad") : report.status === "ready" ? "good" : "warn";
+  // Harness starts nothing with a provider it cannot hold back.
+  const refused = report.status === "ready" && (!report.gateMode || choice?.available === false);
+  const tone: Tone = report.status === "error" || refused ? "bad" : report.status === "ready" && !limited ? "good" : "warn";
   const mine = probe.running && probe.provider === report.provider;
   const name = providerName(report.provider);
   const plan = planName(usage.usage.get(report.provider)?.account?.plan);
@@ -85,9 +87,9 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
     <section aria-label={name}>
       <Panel className="@container gap-3">
         <header className="flex items-center gap-x-3">
-          <h3 className="font-heading text-base font-semibold">{name}</h3>
-          <Status label={limited ? "Limited" : PROVIDER_LABEL[report.status]} tone={tone} />
-          {plan && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
+          <h3 className="shrink-0 font-heading text-base font-semibold">{name}</h3>
+          <Status label={refused ? "Blocked for safety" : limited ? "Works, with limits" : PROVIDER_LABEL[report.status]} tone={tone} />
+          {plan && !refused && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
           <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`Test ${name}`}>
             <IconPlayerPlay data-icon="inline-start" />
             {mine ? "Testing…" : <>Test<span className="hidden @min-[28rem]:inline">connection</span></>}
@@ -104,10 +106,10 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
           <Problems report={report} />
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
-        {ready && <UsageBlock provider={report.provider} state={usage} />}
+        {ready && !refused && <UsageBlock provider={report.provider} state={usage} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
         {/* The models show whenever the probe saw some, even if the provider cannot lead a thread. */}
-        {choice && <ProviderModels choice={choice} onSave={onSave} />}
+        {choice && !refused && <ProviderModels choice={choice} onSave={onSave} />}
         {(details || ready) && (
           <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
             <Fold summary="Details" open={open} onToggle={() => setOpen(!open)} />
@@ -117,6 +119,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
         )}
         {open && (
           <div className="flex flex-col gap-3">
+            {choice && refused && <ProviderModels choice={choice} onSave={onSave} />}
             {ready && <TokenBlock provider={report.provider} use={tokens} />}
             {!urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
             {report.checks.length > 0 && <AllChecks report={report} />}

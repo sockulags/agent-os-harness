@@ -12,7 +12,7 @@ import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { api } from "./fixtures/threadApi";
 import { turnFacts } from "./pages/TurnResult";
-import { waitingCards } from "./pages/WaitingBar";
+import { waitingCards } from "./pages/waiting";
 
 afterEach(() => {
   cleanup();
@@ -42,7 +42,7 @@ describe("thread list", () => {
     expect(statusText(running, now)).toBe("Working");
     expect(statusText({ ...running, now: "wait_workers" }, now)).toBe("Waits for workers");
     expect(statusText({ ...running, now: "read_skill" }, now)).toBe("read skill");
-    expect(statusText({ ...running, now: "pnpm test", turnStartedAt: "2026-12-10T11:55:30Z" }, now)).toBe("4 min · pnpm test");
+    expect(statusText({ ...running, now: "pnpm test", turnStartedAt: "2026-12-10T11:55:30Z" }, now)).toBe("4 min");
     expect(statusText({ ...running, now: "pnpm test", steps: { done: 2, total: 5 }, turnStartedAt: "2026-12-10T10:45:00Z" }, now)).toBe("2 of 5 steps · 1 h 15 min");
     expect(statusText({ ...running, status: "waiting" }, now)).toBe("Waits for your answer");
     expect(statusText({ ...running, status: "idle" }, now)).toBeNull();
@@ -200,8 +200,8 @@ describe("general settings", () => {
   it("turns notifications off and shows why a change was refused", async () => {
     const changeSetting = vi.fn(async () => { throw new Error("The file is read-only"); });
     render(<App api={api(SAMPLE_THREAD, { settingsPage: async () => SAMPLE_SETTINGS, changeSetting })} initial={{ kind: "settings" }} />);
-    const notify = await screen.findByRole("radiogroup", { name: "Notifications" });
-    await act(async () => { fireEvent.click(within(notify).getByRole("radio", { name: "Off" })); });
+    const notify = await screen.findByRole("switch", { name: "Notifications" });
+    await act(async () => { fireEvent.click(notify); });
     expect(changeSetting).toHaveBeenCalledWith("threads.notify", "false", "Changed in settings");
     expect(await screen.findByText("The file is read-only.")).toBeTruthy();
   });

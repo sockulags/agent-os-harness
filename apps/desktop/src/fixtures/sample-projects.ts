@@ -37,6 +37,15 @@ export const SAMPLE_PROJECT_ROWS: ThreadRow[] = [
 const BRIEFED: ThreadView["items"] = SAMPLE_THREAD.items.slice(0, 2).map((item) => item.type === "user"
   ? { ...item, text: `${CHAT_OPENING}\n\nAdd a field for a discount code at checkout. Follow codes.md in the project's folder.` } : item);
 
+/** What a thread that waits has said and asks. */
+const asks = ({ decisions = [] }: ThreadRow): ThreadView["items"] => decisions.length ? [
+  { type: "agent", at, media: [], diffs: [], text: "The field is in place under the order lines, and the total follows the code. The API says whether a code is wrong or has expired, but not which of them the customer should see." },
+  ...decisions.map((card) => ({
+    type: "card" as const, id: card.id, question: card.question, options: card.options, recommended: card.recommended,
+    answer: null, dismissed: false, auto: false, at, steps: [],
+  })),
+] : [];
+
 const CHAT: ThreadView["items"] = [
   { type: "user", at: "2026-12-25T09:01:00.000Z", text: "I want discount codes in the shop. The API is in studio/shop-api.", attachments: [], steered: false },
   { type: "agent", at: "2026-12-25T09:02:00.000Z", media: [], diffs: [], text: "I added **shop-api** to the project and started two threads:\n\n- **Accept discount codes in the API** checks a code and works out the new total.\n- **Add a discount field at checkout** follows the same contract in shop-web.\n\nI will tell you when there is something to look at." },
@@ -52,7 +61,7 @@ export function projectThread(id: string): ThreadView | null {
   if (!projectsShown() || !known) return null;
   const chat = known.meta.member?.chat;
   return {
-    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : BRIEFED,
+    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : [...BRIEFED, ...asks(known)],
     run: { ...SAMPLE_THREAD.run, run: null, journey: null, stage: null, stages: [] },
     plan: [], workers: [], subagents: [], queued: [], queueRevision: 0, now: null, turnRunning: false, turnStartedAt: null, lastActivityAt: at,
   };

@@ -85,7 +85,7 @@ describe("thread view", () => {
   it("changes the model and the trust level from the composer, for the next reply", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Trust" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Permissions" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     expect(calls.changeChoice).toHaveBeenCalledWith(SAMPLE_META.id, expect.objectContaining({ trust: "ask" }));
   });

@@ -55,9 +55,9 @@ try {
   await phone.goto(work.address);
 
   // One look says what goes on, and one tap opens what waits.
-  const now = phone.getByRole("region", { name: "Going on now" });
+  const now = phone.getByRole("region", { name: "Waiting for you" });
   await now.getByRole("button", { name: /say Need you.*Allow/s }).waitFor();
-  await now.getByRole("button", { name: /say Long job/ }).waitFor();
+  await phone.getByRole("region", { name: "In progress" }).getByRole("button", { name: /say Long job/ }).waitFor();
   await look("start");
   await now.getByRole("button", { name: /say Need you/ }).tap();
   await phone.getByText("Allow the agent to run this?").waitFor();

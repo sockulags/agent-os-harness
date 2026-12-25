@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { ApprovalDetails } from "@/pages/ApprovalDetails";
+import { ApprovalDetails, permissionAnswer } from "@/pages/ApprovalDetails";
 import { projectPath } from "@/lib/project";
 import { Button } from "./ui/button";
 
@@ -37,19 +37,20 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer }: Omit<Pro
     <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
       {card.approval
         ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
-        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
+        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-sm font-medium">{card.question}</p>}
       {elsewhere ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
         <>
           <div className={cn("flex gap-2", card.approval ? "flex-wrap" : "flex-col")}>
-            {card.options.map((option, index) => (
-              <Button key={option} variant="outline" className={cn("h-auto whitespace-normal wrap-anywhere", card.approval ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => void send(option)}>
+            {card.options.map((option, index) => {
+              const answer = card.approval && permissionAnswer(option, card.approval);
+              return <Button key={option} variant={answer?.variant ?? "outline"} className={cn("h-auto whitespace-normal wrap-anywhere", answer?.className, card.approval ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => void send(option)}>
                 {!card.approval && <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>{index + 1}</span>}
-                <span className={cn("min-w-0", !card.approval && "flex-1")}>{option}</span>
+                <span className={cn("min-w-0", !card.approval && "flex-1")}>{answer?.label ?? option}</span>
                 {option === card.recommended && <span className="shrink-0 text-xs text-muted-foreground">Recommended</span>}
-              </Button>
-            ))}
+              </Button>;
+            })}
           </div>
           {card.recommended && !card.options.includes(card.recommended) && (
             <p className="break-words text-xs text-muted-foreground">Recommended · {card.recommended}</p>

@@ -6,8 +6,8 @@ import { message } from "@/lib/utils";
 
 export const iconButton = "grid size-6 pointer-coarse:size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
 
-/** With a mouse, what changes a row comes when the pointer or the keyboard is on it. */
-export const rowButton = `${iconButton} pointer-fine:opacity-0 [li:focus-within_&]:opacity-100 [li:hover_&]:opacity-100`;
+/** With a mouse, what changes a row comes when the pointer or the keyboard is on it; on a phone, after Edit. */
+export const rowButton = `${iconButton} pointer-coarse:hidden pointer-coarse:[[data-edit]_&]:grid pointer-fine:opacity-0 [li:focus-within_&]:opacity-100 [li:hover_&]:opacity-100`;
 
 /** Runs one change at a time and keeps its error beside what was changed. */
 export function useChange() {
@@ -41,7 +41,7 @@ export function Part({ title, action, children }: { title: string; action?: Reac
   return (
     <section aria-label={title} className="flex flex-col gap-1">
       <div className="flex min-h-7 items-center justify-between px-2.5">
-        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+        <h3 className="text-sm font-medium">{title}</h3>
         {action}
       </div>
       {children}

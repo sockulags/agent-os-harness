@@ -8,7 +8,7 @@ import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
 import type { ThreadView } from "../contracts/ThreadView";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown, IconShieldHalf } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn, providerName } from "@/lib/utils";
@@ -83,14 +83,14 @@ export const ChoiceMenus = memo(function ChoiceMenus({
         }} />
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
+          render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Permissions" title={TRUST[meta.trust]} />}
         >
-          {TRUST_LABEL[meta.trust]}
+          <IconShieldHalf data-icon="inline-start" />{TRUST_LABEL[meta.trust]}
           <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-72">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Trust, from the next reply</DropdownMenuLabel>
+            <DropdownMenuLabel>Permissions, from the next reply</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={meta.trust} onValueChange={(value: Trust) => onChoice({ ...current, trust: value })}>
               {TRUST_ORDER.map((level) => (
                 <DropdownMenuRadioItem key={level} value={level} className="items-start">

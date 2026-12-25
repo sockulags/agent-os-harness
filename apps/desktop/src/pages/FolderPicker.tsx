@@ -27,6 +27,8 @@ function savedProjects(): string[] {
 }
 
 interface Props {
+  /** Before the first thread, the button says what it is for. */
+  first?: boolean;
   /** The chosen folder; none runs the thread in a scratch folder. */
   value: FolderEntry | null;
   composer: React.RefObject<HTMLTextAreaElement | null>;
@@ -48,7 +50,7 @@ function GitBadge({ folder }: { folder: FolderEntry }) {
 }
 
 /** Spec 13, rev 6: pick the project from recent ones or by browsing, without typing a path. */
-export function FolderPicker({ value, composer, onChange, recent, listFolders, chooseProject }: Props) {
+export function FolderPicker({ first, value, composer, onChange, recent, listFolders, chooseProject }: Props) {
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState<FolderListing | null>(null);
 
@@ -149,7 +151,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
           className="flex max-w-full shrink-0 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
         >
           <IconFolder className="size-4 shrink-0" />
-          <span className="truncate">{value?.name ?? "No folder"}</span>
+          <span className="truncate">{value?.name ?? (first ? "Choose a folder" : "No folder")}</span>
           {value && <GitBadge folder={value} />}
           <IconChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>

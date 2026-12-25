@@ -7,7 +7,7 @@ import type { PairingCode } from "@/contracts/PairingCode";
 import type { RemoteStatus } from "@/contracts/RemoteStatus";
 import { message } from "@/lib/utils";
 
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /** Turns phone access on, pairs a phone with a QR code and removes phones. */
 export function PhonePage({ phone }: { phone: PhoneAccess }) {

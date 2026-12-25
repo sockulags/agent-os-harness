@@ -24,12 +24,12 @@ it.each(["settings", "reopen", "edit"])("clears only the submitted draft after %
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   } else {
     fireEvent.click(existing);
-    await screen.findByRole("button", { name: "Details" });
+    await screen.findByRole("button", { name: "Work details" });
     fireEvent.click(screen.getByRole("button", { name: "New thread" }));
   }
   if (route === "edit") fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Next job" } });
   await act(async () => finish("just-started"));
-  if (route === "settings" && screen.queryByRole("button", { name: "Details" })) {
+  if (route === "settings" && screen.queryByRole("button", { name: "Work details" })) {
     fireEvent.click(screen.getByRole("button", { name: "New thread" }));
   }
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe(route === "edit" ? "Next job" : "");

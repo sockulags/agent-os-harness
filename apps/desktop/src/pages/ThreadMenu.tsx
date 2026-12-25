@@ -2,6 +2,7 @@ import { IconAppWindow, IconBrandGithub, IconClipboardCheck, IconDots, IconFolde
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { Item } from "@/components/thread-row";
 import { touch } from "@/lib/touch";
 
 interface Props {
@@ -13,10 +14,12 @@ interface Props {
   onReport?(): void;
   onRerun?(): void;
   onMove?(): void;
+  /** Rename, pin and archive, as in the thread list. */
+  own?: Item[];
 }
 
 /** All that a thread can show or do besides its text, by name. */
-export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onMove }: Props) {
+export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun, onMove, own = [] }: Props) {
   const label = folder?.waiting ? "More · MCP servers wait for approval" : "More";
   return (
     <DropdownMenu>
@@ -28,12 +31,14 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />Pull requests and issues</DropdownMenuItem>}
         {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Folder · ${folder.name}` : "Worker routing"}
           {folder.waiting && <span className="ml-auto text-xs text-amber-800 dark:text-amber-300">Needs approval</span>}</DropdownMenuItem>}
-        <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview</DropdownMenuItem>
+        <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
-        {(onReport || onRerun || onMove) && <DropdownMenuSeparator />}
-        {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Open report</DropdownMenuItem>}
+        {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Work report</DropdownMenuItem>}
+        {(own.length > 0 || onRerun || onMove) && <DropdownMenuSeparator />}
+        {own.filter(({ label }) => label !== "Archive").map(({ label, icon, run }) => <DropdownMenuItem key={label} onClick={run}>{icon}{label}</DropdownMenuItem>)}
         {onRerun && <DropdownMenuItem title="A new thread with the same folder and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}
         {onMove && <DropdownMenuItem onClick={onMove}><IconFolderSymlink />Move to project…</DropdownMenuItem>}
+        {own.filter(({ label }) => label === "Archive").map(({ label, icon, run }) => <DropdownMenuItem key={label} onClick={run}>{icon}{label}</DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

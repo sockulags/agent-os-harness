@@ -15,6 +15,7 @@ import { GROUPS, place, type GroupId } from "./settingGroups";
 import { settingLabel, shown } from "./settingText";
 
 interface Props {
+  onShortcuts?(): void;
   permissions?: boolean;
   preferences?: ReactNode;
   version: string | null;
@@ -58,7 +59,7 @@ function who(line: LoggedChange): string {
 }
 
 /** Spec 53 and 67: settings in groups by section, edited in place, and the history folded away. */
-export function SettingsPage({ permissions, preferences, version, update, updateNotes, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
+export function SettingsPage({ onShortcuts, permissions, preferences, version, update, updateNotes, updateCheck, updateError, onCheck, onRestart, page, fields, error, onChange, onUndo }: Props) {
   if (!page) {
     return error ? (
       <Page>
@@ -99,7 +100,7 @@ export function SettingsPage({ permissions, preferences, version, update, update
     own={group("rules", "The ready-made ones decide what the choices above start as. If you remove one, Harness may stop asking.")} />;
   return (
     <Page title="General">
-      <Appearance notify={notify} onChange={change} />
+      <Appearance onShortcuts={onShortcuts} notify={notify} onChange={change} />
       {preferences}
       <section aria-label="Harness updates">
         <Panel className="gap-2">

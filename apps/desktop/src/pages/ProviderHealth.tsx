@@ -116,7 +116,7 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
             <TableCell className="whitespace-normal">
               {CHECKS[check.id].title}
               <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>
-              <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground wrap-anywhere">{check.detail}</span>
+              <span className="mt-0.5 block font-mono text-xs text-muted-foreground wrap-anywhere">{check.detail}</span>
             </TableCell>
             <TableCell className="align-top">
               <Badge className={STATUS_CLASS[check.status]}>{STATUS_LABEL[check.status]}</Badge>

@@ -50,7 +50,7 @@ describe("thread view", () => {
     expect(screen.getByText("Starting thread…")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Follow-up draft"), { target: { value: "Also check the tests" } });
     await act(async () => finish(SAMPLE_META.id));
-    await screen.findByRole("button", { name: "Details" });
+    await screen.findByRole("button", { name: "Work details" });
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
     expect(box.value).toBe("Also check the tests");
     expect(document.activeElement).toBe(box);

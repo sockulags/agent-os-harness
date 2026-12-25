@@ -48,6 +48,12 @@ function Meter({ active }: { active: boolean }) {
   );
 }
 
+/** It finished since the user last had it open. */
+export function unread({ status, meta, lastActivity }: ThreadRow): boolean {
+  const seen = status === "idle" ? read(`harness.thread.${meta.id}.result`) : "";
+  return seen !== "" && seen !== lastActivity;
+}
+
 export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   const key = `harness.thread.${row.meta.id}.result`;
   const seen = read(key);
@@ -66,27 +72,28 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   </>;
   if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or until the project folder and a thread place are free" />;
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
-  if (row.status === "idle") return !current && seen && seen !== row.lastActivity
+  if (row.status === "idle") return !current && unread(row)
     ? <span className="size-2 rounded-full bg-teal-600 dark:bg-teal-300" role="img" aria-label="Unread result" title="Unread result" /> : null;
+  if (row.status === "waiting") return <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={`${row.questions} ${row.questions === 1 ? "question" : "questions"}`} />;
   const stuck = row.status === "stuck";
   return (
     <span
       role="img"
-      aria-label={row.status === "blocked" ? "verification blocked" : stuck ? "stuck" : `${row.questions} ${row.questions === 1 ? "question" : "questions"}`}
+      aria-label={stuck ? "stuck" : "verification blocked"}
       className={cn(
-        "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.625rem] font-semibold",
+        "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold",
         stuck ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
       )}
     >
-      {stuck || row.status === "blocked" ? "!" : row.questions}
+      !
     </span>
   );
 }
 
-type Item = { label: string; icon: ReactNode; run(): void };
+export type Item = { label: string; icon: ReactNode; run(): void };
 
 /** One menu for ⋯ and right-click, so a thread offers the same things either way. */
-function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => void): Item[] {
+export function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => void): Item[] {
   const id = row.meta.id;
   const items: Item[] = [
     row.meta.pinned
@@ -105,7 +112,7 @@ function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => vo
   return items;
 }
 
-function RenameField({ title, onDone }: { title: string; onDone(title: string | null): void }) {
+export function RenameField({ title, onDone }: { title: string; onDone(title: string | null): void }) {
   const [value, setValue] = useState(title);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.select(), []);
@@ -129,13 +136,14 @@ function RenameField({ title, onDone }: { title: string; onDone(title: string | 
 }
 
 /** One thread: its title, and where it stands under it. An idle thread keeps to its title, and the tooltip has the folder. */
-export const Row = memo(function Row({ row, current, actions, excerpt }: { row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
+export const Row = memo(function Row({ row, home, quiet: untold = false, current, actions, excerpt }: { /** The project it belongs to, where the list does not say. */ home?: string; /** The question stands beside the list already. */ quiet?: boolean; row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
   const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
-  const text = statusDetail(row, useMinute(row.status === "running"));
+  const detail = statusDetail(row, useMinute(row.status === "running"));
+  const text = untold && row.status === "waiting" ? null : detail;
   const second = excerpt ?? text;
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const path = projectPath(row);
@@ -208,7 +216,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("block truncate text-sm leading-5", (attention || current) && "font-medium")} title={row.meta.title}>
+                <span className={cn("text-sm leading-5", attention || current ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
                   {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
                   {row.meta.title}
                 </span>
@@ -217,7 +225,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
                     {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
                       {/* A question or a problem says more than the folder, which the row's tooltip has. */}
                       {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
-                      <span className="min-w-0 truncate" data-thread-status>{text}</span>
+                      <span className={cn("min-w-0", attention ? "line-clamp-2 wrap-anywhere" : "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
                     </>}
                   </span>
                 )}

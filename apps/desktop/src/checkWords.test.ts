@@ -26,7 +26,7 @@ it("explains a saved report by its ids, whatever titles it was saved with", () =
   old.checks.forEach((check) => { check.title = "Gate-refused write never reaches disk"; });
   const problems = problemsIn(old);
   // The one that can touch files comes first.
-  expect(problems.map((problem) => problem.title)).toEqual(["Claude may change files without asking you", "Claude did not stop when asked"]);
+  expect(problems.map((problem) => problem.title)).toEqual(["Claude is not used, because it could change files without asking you", "Claude did not stop when asked"]);
   expect(problems[0]).toMatchObject({ unsafe: true, detail: "raw words" });
 });
 

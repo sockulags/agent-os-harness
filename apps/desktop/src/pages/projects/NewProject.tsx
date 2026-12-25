@@ -68,8 +68,8 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
             <div className={fieldClass}>Agent
               <span className="flex *:h-8 *:rounded-2xl *:px-3"><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
             </div>
-            <label className={fieldClass}>Trust
-              <select className={cn(selectClass, "text-xs! font-normal")} value={trust} title={TRUST[trust]}
+            <label className={fieldClass}>Permissions
+              <select className={cn(selectClass, "h-8! rounded-2xl! text-xs! font-normal")} value={trust} title={TRUST[trust]}
                 onChange={(event) => setTrust(TRUST_ORDER.find((value) => value === event.target.value) ?? trust)}>
                 {TRUST_ORDER.map((value) => <option key={value} value={value}>{TRUST_LABEL[value]}</option>)}
               </select>
