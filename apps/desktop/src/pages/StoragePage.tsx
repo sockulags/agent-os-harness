@@ -5,6 +5,7 @@ import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { StorageUse } from "@/contracts/StorageUse";
 import { size } from "@/lib/bytes";
+import { day } from "@/lib/day";
 import { message } from "@/lib/utils";
 import { StorageCopies } from "./StorageCopies";
 
@@ -23,12 +24,12 @@ interface Props {
   load: NonNullable<Api["storage"]>;
   onThreads(): void;
   onOpenThread(id: string): void;
-  /** What stands under it. Measuring takes a while, so this waits rather than be pushed down. */
-  after?: ReactNode;
+  /** Stands under the storage, once that is measured and has its height. */
+  children?: ReactNode;
 }
 
 /** What can be freed, the working copies, and the archived threads with a way back or out. */
-export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props) {
+export function StoragePage({ api, load, onThreads, onOpenThread, children }: Props) {
   const [use, setUse] = useState<StorageUse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,8 +59,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
   };
   const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
 
-  return (
-    <>
+  return (<>
     <Page title="Storage">
       {error && <ErrorText>{error}</ErrorText>}
       {!use && !error && <p role="status" className="text-sm text-muted-foreground">Measuring…</p>}
@@ -77,16 +77,15 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
             </div>
           </Panel>
           <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
-          <Panel className="@container gap-2">
-            <h3 className="font-heading text-base font-semibold">Archived threads</h3>
-            {use.archived.length === 0 && <p className="text-sm text-muted-foreground">No archived threads.</p>}
-            <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
+          {use.archived.length > 0 && <details className="@container text-sm">
+            <summary className="cursor-pointer text-muted-foreground pointer-coarse:py-2">Archived threads · {use.archived.length}</summary>
+            <ul className="pt-1 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
               {use.archived.map((thread) => (
                 <li key={thread.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
                   <div className="min-w-0 flex-1 basis-32">
                     <p className="line-clamp-2 font-medium wrap-anywhere" title={thread.title}>{thread.title}</p>
                     <p className="text-xs text-muted-foreground wrap-anywhere">
-                      {[thread.createdAt.slice(0, 10), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
+                      {[day(thread.createdAt), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
                     </p>
                     {thread.folderMissing && <p className="text-xs text-amber-800 dark:text-amber-300">Its folder is gone. You can still read it.</p>}
                   </div>
@@ -99,13 +98,13 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
                   ) : (
                     <>
                       <Button variant="outline" size="xs" disabled={busy} aria-label={`Restore ${thread.title}`} onClick={() => void run(api.restoreThread?.(thread.id))}>Restore</Button>
-                      <Button variant="ghost" size="xs" disabled={busy} aria-label={`Delete ${thread.title}`} onClick={() => setConfirming(thread.id)}>Delete</Button>
+                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Delete ${thread.title}`} onClick={() => setConfirming(thread.id)}>Delete…</Button>
                     </>
                   )}
                 </li>
               ))}
             </ul>
-          </Panel>
+          </details>}
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">Other storage · {size(use.areas.reduce((sum, area) => sum + area.bytes, 0))}</summary>
             <p className="pt-2 font-mono text-xs text-muted-foreground wrap-anywhere">{use.folder}</p>
@@ -121,7 +120,6 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
         </>
       )}
     </Page>
-    {(use || error) && after}
-    </>
-  );
+    {(use || error) && children}
+  </>);
 }

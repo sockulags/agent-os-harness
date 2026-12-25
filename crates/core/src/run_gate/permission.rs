@@ -69,6 +69,7 @@ impl HubInner {
             effects: Vec::new(),
             why: ApprovalReason::AskMe,
             purpose: None,
+            overwrites: None,
         };
         self.confirm(subject, approval).await
     }

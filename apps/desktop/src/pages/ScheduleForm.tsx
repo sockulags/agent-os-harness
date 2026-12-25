@@ -22,11 +22,13 @@ interface Props {
   recentFolders?: string[];
   onSave(draft: ScheduleDraft): Promise<void>;
   onCancel(): void;
+  onDelete?(): Promise<void>;
 }
 
 const NONE: MainAgentChoice[] = [];
 
-export function ScheduleForm({ schedule, inProject = null, choices = NONE, projectChoices, recentFolders = [], onSave, onCancel }: Props) {
+export function ScheduleForm({ schedule, inProject = null, choices = NONE, projectChoices, recentFolders = [], onSave, onCancel, onDelete }: Props) {
+  const [deleting, setDeleting] = useState(false);
   const [text, setText] = useState(schedule?.message ?? "");
   const [project, setProject] = useState(schedule?.project ?? "");
   const [picked, setPicked] = useState(schedule?.provider ?? "");
@@ -129,7 +131,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
           </select>
         </label>
         <label className={fieldClass}>
-          Trust
+          Permissions
           <select className={selectClass} value={trust} onChange={(event) => setTrust(event.target.value as Trust)}>
             {TRUST_ORDER.map((level) => <option key={level} value={level}>{TRUST_LABEL[level]}</option>)}
           </select>
@@ -140,6 +142,11 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={saving || !text.trim() || !(provider || inProject) || !time || days.length === 0}>Save schedule</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        {onDelete && <Button type="button" size="sm" variant={deleting ? "destructive" : "ghost"} className="ml-auto" disabled={saving} onClick={() => {
+          if (!deleting) return setDeleting(true);
+          setSaving(true);
+          onDelete().catch((failure: unknown) => { setError(message(failure)); setSaving(false); });
+        }}>{deleting ? "Confirm delete" : "Delete schedule"}</Button>}
       </div>
     </form>
   );

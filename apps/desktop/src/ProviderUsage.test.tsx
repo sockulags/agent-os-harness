@@ -22,13 +22,13 @@ it("shows the last reading at once and reads only stale providers again", async 
     usage={{ providerUsage: async () => [fresh, old], refreshProviderUsage }} />);
 
   const claude = await screen.findByRole("group", { name: "Usage for Claude" });
-  expect(within(claude).getByRole("meter", { name: "5-hour used" }).getAttribute("aria-valuenow")).toBe("78");
-  expect(within(claude).getByText("78 % used")).toBeTruthy();
-  expect(within(claude).getByText("Extra usage USD 12.40")).toBeTruthy();
+  expect(within(claude).getByRole("meter", { name: "5-hour left" }).getAttribute("aria-valuenow")).toBe("22");
+  expect(within(claude).getByText("22 % left")).toBeTruthy();
+  expect(within(claude).getByText("USD 12.40 of extra usage spent")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "Claude" })).getByText("Max plan")).toBeTruthy();
   // Per-model limits wait behind a link so the card keeps to the account's own limits.
   expect(within(claude).queryByRole("listitem", { name: "Opus weekly limit" })).toBeNull();
-  fireEvent.click(within(claude).getByRole("button", { name: "2 more limits" }));
+  fireEvent.click(within(claude).getByRole("button", { name: "Show 2 more limits" }));
   expect(within(claude).getByRole("listitem", { name: "Opus weekly limit" })).toBeTruthy();
 
   await screen.findByText("Credits left 4.50");
@@ -47,7 +47,7 @@ it("keeps the last figures when a read fails and says why", async () => {
   fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
   fireEvent.click(screen.getByRole("button", { name: "Read usage for Claude" }));
   expect(await within(claude).findByText(/Last reading failed\. Claude did not answer/)).toBeTruthy();
-  expect(within(claude).getByText("78 % used")).toBeTruthy();
+  expect(within(claude).getByText("22 % left")).toBeTruthy();
 });
 
 it("says plainly when a provider reports no usage", async () => {

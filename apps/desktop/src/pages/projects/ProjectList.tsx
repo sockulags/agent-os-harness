@@ -41,7 +41,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
             <li key={project.id}>
               <button type="button" title={project.about || project.name} aria-current={shown} onClick={() => onOpen(project.chat)}
                 className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 text-left text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                  shown ? cn(SELECTED, "font-medium") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
+                  shown ? current === project.chat ? cn(SELECTED, "font-medium") : "font-medium" : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
                 <span className="truncate">{project.name}</span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0

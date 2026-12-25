@@ -44,9 +44,15 @@ const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
 let previewPermissions = SAMPLE_SETTINGS.commandPermissions;
 
+/** Codex works here, as in the sample threads that use it, but stops late. */
+const previewMatrix = { ...SAMPLE_MATRIX, providers: SAMPLE_MATRIX.providers.map((report) => report.provider !== "codex" ? report : {
+  ...report, gateMode: "default",
+  checks: report.checks.map((check) => check.id === "cancel" ? { ...check, status: "fail" as const, detail: "still running 12 s after stop" } : check.status === "fail" ? { ...check, status: "pass" as const, detail: "" } : check),
+}) };
+
 export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
-  probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
+  probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : previewMatrix),
   themeOverride: async () => null,
   providerUsage: async () => [],
   tokenUse: async () => sampleTokens,
@@ -362,7 +368,7 @@ export const previewApi: Api = {
   undoSettingChange: async () => undefined,
   resources: async () => SAMPLE_RESOURCES,
   stopProcess: async () => undefined,
-  runProbe: async () => SAMPLE_MATRIX,
+  runProbe: async () => previewMatrix,
   onProbeProgress: () => () => undefined,
   onThreadChanged: (refresh) => {
     holdUpdates.add(refresh);

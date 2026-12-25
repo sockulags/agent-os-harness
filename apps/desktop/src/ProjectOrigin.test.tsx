@@ -36,15 +36,15 @@ it("leaves a copy saved by an earlier version out of the picker", () => {
   expect(screen.getAllByRole("option").map((option) => option.title)).toEqual([PROJECT]);
 });
 
-it("lists a copy's thread under its project in Git folders", () => {
+it("lists a copy's thread under its project", () => {
   const backend = api(SAMPLE_THREAD, { gitProject: vi.fn() });
   render(<ProjectGit api={backend} rows={[row("copy", COPY, PROJECT), row("main", PROJECT)]} restore={false} onPrepare={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText("Git folders"));
+  fireEvent.click(screen.getByRole("button", { name: "Pull requests and issues" }));
   expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([PROJECT]);
 });
 
 it("names the project in the thread menu", async () => {
   render(<FolderInMenu api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  expect(await screen.findByRole("menuitem", { name: "Folder · forms" })).toBeTruthy();
+  expect(await screen.findByRole("menuitem", { name: "Open folder forms" })).toBeTruthy();
 });

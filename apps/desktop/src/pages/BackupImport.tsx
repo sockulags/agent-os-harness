@@ -110,7 +110,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
     <Panel className="gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-40">
-          <h3 ref={heading} tabIndex={-1} className={preview ? "font-heading text-base font-semibold outline-none" : "text-sm font-normal outline-none"}>{preview ? "What to import" : "Bring back what is missing here from such a file"}</h3>
+          <h3 ref={heading} tabIndex={-1} className={preview ? "font-heading text-base font-semibold outline-none" : "text-sm font-normal outline-none"}>{preview ? "What to import" : "Restore from a backup file"}</h3>
           {preview && <p className="text-xs text-muted-foreground wrap-anywhere">{`${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Harness ${preview.harnessVersion}`}</p>}
         </div>
         {!preview && <Button size="sm" variant="outline" disabled={disabled || busy !== null} onClick={() => void open()}>{busy === "opening" ? "Checking the backup…" : "Import…"}</Button>}

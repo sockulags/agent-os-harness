@@ -50,16 +50,19 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
     return () => { active = false; release(); };
   }, [selected, api, restore]);
 
-  if (!api.gitProject || (!projects.size && !selected)) return null;
+  if (!api.gitProject) return null;
+  // The threads come a moment later. Their row has its place, so that nothing under it moves.
+  if (!projects.size && !selected) return <div className="h-8 pointer-coarse:h-10" aria-hidden />;
   const close = () => select(null);
   return <>
-    <Button size="icon-sm" variant="ghost" aria-label="Git folders" title="Git folders" onClick={() => select("")}>
-      <IconBrandGithub />
-    </Button>
+    <button type="button" title="By folder" onClick={() => select("")}
+      className="flex h-8 pointer-coarse:h-10 w-full items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
+      <IconBrandGithub className="size-4 shrink-0" />Pull requests and issues
+    </button>
     {selected !== null && !view && <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="max-h-[80vh] w-[min(28rem,94vw)] overflow-auto rounded-2xl border bg-popover p-4 shadow-xl">
         <header className="mb-2 flex items-center justify-between">
-          <DialogTitle className="font-semibold">Git folders</DialogTitle>
+          <DialogTitle className="font-semibold">Pull requests and issues</DialogTitle>
           <DialogClose aria-label="Close folders" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </header>
         {selected && !error && <p role="status">Opening folder…</p>}

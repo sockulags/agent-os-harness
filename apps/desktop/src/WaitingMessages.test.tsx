@@ -12,7 +12,7 @@ function setup(fail = false) {
   const takeBack = vi.fn();
   const restore = vi.fn();
   const steer = vi.fn();
-  render(<WaitingMessages view={{ ...SAMPLE_THREAD, queued: ["Then run tests"], uncertain: items }}
+  render(<WaitingMessages view={{ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Then run tests"], uncertain: items }}
     held={false} pausing={false} onUnqueue={async () => null} onSteer={steer}
     dismiss={dismiss} takeBack={takeBack} restore={restore} />);
   return { items, dismiss, restore, steer, takeBack };

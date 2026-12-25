@@ -15,7 +15,8 @@ export function useMinute(active: boolean): number {
   return now;
 }
 
-function duration(since: string | undefined, now: number): string | null {
+/** Whole minutes and hours, once there is one. */
+export function duration(since: string | undefined, now: number): string | null {
   const minutes = since ? Math.floor((now - new Date(since).getTime()) / 60_000) : NaN;
   if (!(minutes >= 1)) return null;
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
@@ -34,9 +35,9 @@ export function statusDetail(row: ThreadRow, now: number): string | null {
     }
     case "waiting": {
       const question = row.decisions?.[0]?.question ?? null;
-      return question && row.questions > 1 ? `${row.questions} questions · ${question}` : question;
+      return question && row.questions > 1 ? `Question 1 of ${row.questions} · ${question}` : question;
     }
-    case "blocked": return "Verification blocked";
+    case "blocked": return "Checks not finished";
     case "stuck": return row.problem ? plainError(row.problem) : null;
     case "queued": return "Waits to be sent";
     default: return null;

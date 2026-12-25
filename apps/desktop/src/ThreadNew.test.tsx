@@ -143,7 +143,7 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    expect((await screen.findByRole("button", { name: "Permissions" })).textContent).toBe("Full");
+    expect((await screen.findByRole("button", { name: "Permissions" })).textContent).toContain("Full");
     fireEvent.click(screen.getByRole("button", { name: "Model" }));
     expect((await screen.findByRole("menuitemradio", { name: "Opus 5.5" })).getAttribute("aria-checked")).toBe("true");
     // Only the models kept on the Providers page are offered.

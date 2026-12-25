@@ -1,4 +1,5 @@
-import { message } from "@/lib/utils";
+import { waitingCards } from "./waiting";
+import { cn, message } from "@/lib/utils";
 import type { WaitingMessage } from "../contracts/WaitingMessage";
 import { useState } from "react";
 import { IconX } from "@tabler/icons-react";
@@ -24,9 +25,11 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const [busy, setBusy] = useState(false);
   const items = view.uncertain;
   const wait = view.waitsFor;
+  // While a question is open the answer comes first, so what waits after it takes one line.
+  const asked = view.turnRunning && !wait && waitingCards(view).some(({ worker }) => !worker);
   const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
     : wait ? "Waiting · Sends when the project folder and a thread place are free"
-      : view.turnRunning ? "Sends when this turn ends" : "Waiting";
+      : view.turnRunning ? asked ? "Sends after your answer" : "Sends when the agent is done" : "Waiting";
   async function unqueue(index: number, edit: boolean) {
     if (busy) return;
     setBusy(true);
@@ -77,15 +80,15 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
     </section>}
     {error && <p role="alert">{error}</p>}
     {view.queued.map((text, index) => (
-      <div key={index} className="flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/5 py-1 pr-1 pl-3 text-sm" aria-label="Waiting message">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate" title={text}>{text}</span>
-          <span className="block text-xs text-muted-foreground">{held ? "Included when you resume" : waiting}</span>
+      <div key={index} className={cn("flex items-center gap-1 rounded-xl border border-primary/25 bg-primary/5 py-1 pr-1 pl-3 text-sm", !asked && "max-sm:flex-wrap")} aria-label="Waiting message">
+        <span className={asked ? "flex min-w-0 flex-1 items-baseline gap-x-2 max-sm:flex-col" : "min-w-0 flex-1 max-sm:contents"}>
+          <span className={cn("block truncate", asked ? "max-sm:line-clamp-2 max-sm:whitespace-normal" : "max-sm:line-clamp-3 max-sm:basis-full max-sm:pt-1.5 max-sm:pr-2 max-sm:whitespace-normal")} title={text}>{text}</span>
+          <span className={cn("block shrink-0 text-xs text-muted-foreground", !asked && "max-sm:flex-1")}>{held ? "Included when you resume" : waiting}</span>
         </span>
         {/* Spec 69: steer: stop the turn so this goes now. */}
-        <Button variant="ghost" size="xs" onClick={onSteer} disabled={held || pausing || wait?.type === "checkout" || Boolean(items)}>
+        {!asked && <Button variant="ghost" size="xs" onClick={onSteer} disabled={held || pausing || wait?.type === "checkout" || Boolean(items)}>
           Send now
-        </Button>
+        </Button>}
         <Button variant="ghost" size="xs" disabled={busy} onClick={() => void unqueue(index, true)}>
           Edit
         </Button>

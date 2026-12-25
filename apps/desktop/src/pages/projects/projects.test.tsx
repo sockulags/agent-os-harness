@@ -33,7 +33,7 @@ function shown(overrides: Partial<Api> = {}, project = SAMPLE_PROJECT) {
   return calls;
 }
 
-const openProject = async () => fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
+const openProject = async () => fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
 
 /** Everything the project has, opened from the side at one part. */
 async function openOverview(part: "Repositories" | "Memory") {
@@ -112,6 +112,23 @@ it("creates a project and opens its chat", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
   expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
   expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ name: "Web shop", about: "" }));
+});
+
+it("adds the repository of a new project, and offers to go on when that fails", async () => {
+  const calls = shown();
+  calls.addProjectRepository.mockRejectedValueOnce(new Error("Not a Git repository"));
+  fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Web shop" } });
+  fireEvent.change(within(dialog).getByLabelText("Repository (optional)"), { target: { value: "studio/shop" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("not a Git repository");
+  expect(within(dialog).getByRole("button", { name: "Open without it" })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
+  // The project itself is made once.
+  expect(calls.createProject).toHaveBeenCalledTimes(1);
+  expect(calls.addProjectRepository).toHaveBeenLastCalledWith("p1", { github: "studio/shop" });
 });
 
 it("says when the chat waits for the user", async () => {

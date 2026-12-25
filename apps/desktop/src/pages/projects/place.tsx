@@ -16,6 +16,8 @@ import { ProjectPanel } from "./ProjectPanel";
 export interface ProjectPlace {
   /** The way back to the project, before the title. */
   back?: ReactNode;
+  /** The project's name, over the title where the way back has no room for it. */
+  home?: string;
   /** The project's threads, repositories and memory, beside the chat. */
   side?: ReactNode;
   /** What happened since the last visit and the threads' open questions, after the chat's last message.
@@ -31,6 +33,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   const project = list?.projects.find(({ id }) => id === member.project);
   if (!list || !project) return undefined;
   if (!member.chat) return {
+    home: project.name,
     back: (
       <Button size="xs" variant="ghost" className="h-7 max-w-40 min-w-0 shrink-0 rounded-lg px-1.5 text-muted-foreground pointer-coarse:h-10" title={`Back to ${project.name}`} aria-label={`Back to ${project.name}`} onClick={() => actions.open(project.chat)}>
         <IconArrowLeft className="size-4" /><span className="truncate @max-[34rem]:hidden">{project.name}</span>
@@ -38,7 +41,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
     ),
   };
   const members = rows.filter((row) => row.meta.member?.project === project.id && row.meta.id !== project.chat);
-  const questions = <ProjectQuestions rows={members} onOpen={actions.open} onAnswer={answer} />;
+  const questions = <ProjectQuestions rows={members} onOpen={actions.open} onAnswer={answer} onSkip={api.dismissCard} />;
   const last = view.items.at(-1);
   const toldAt = last?.type === "agent" ? last.at ?? undefined : undefined;
   return {
@@ -61,7 +64,7 @@ export function ProjectSheet({ name, children, className }: { name: string; chil
   const mounted = useDialogMount(open);
   return (
     <>
-      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground pointer-coarse:size-10 ${className ?? ""}`} aria-label="Project threads and files" title="Project" onClick={() => setOpen(true)}>
+      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground [&_svg]:size-4 pointer-coarse:size-10 ${className ?? ""}`} aria-label="Project threads and files" title="Project" onClick={() => setOpen(true)}>
         <IconLayoutSidebarRight className="size-4" />
       </Button>
       {mounted && (

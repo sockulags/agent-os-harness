@@ -3,6 +3,8 @@ use super::*;
 use harness_contracts::{Approval, ApprovalAction, ApprovalReason};
 
 const ALLOW: &str = "Allow";
+/// Not a no: the user wants the checks and the review to be done first.
+const LATER: &str = "Not until the checks are done";
 /// An agent's explanation is a sentence. A longer one would push the command out of sight.
 const PURPOSE: usize = 300;
 
@@ -76,6 +78,7 @@ impl HubInner {
             effects: Vec::new(),
             why,
             purpose: None,
+            overwrites: None,
         };
         let own_file = self.lock().own_file(paths);
         if let Some(path) = own_file {
@@ -120,7 +123,12 @@ impl HubInner {
             ));
             GateDecision::Allow
         } else {
-            let reason = "The user did not allow this. Do not do it another way; say what you wanted to do and why.".to_owned();
+            let reason = if answer == LATER {
+                "Not yet. The user wants the checks and the review finished first. Wait for them, do not do it another way, then ask again and say how they went."
+            } else {
+                "The user did not allow this. Do not do it another way; say what you wanted to do and why."
+            }
+            .to_owned();
             (self.record)(gate_event("confirm", &subject, Decision::Refused, &reason));
             GateDecision::Refuse { reason }
         }

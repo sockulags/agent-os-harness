@@ -12,9 +12,9 @@ describe("thread view", () => {
     render(<App api={api()} initial={thread} />);
 
     const workers = await screen.findByRole("region", { name: "Workers" });
-    expect(workers.textContent).toContain("1 of 2 workers done");
+    expect(workers.textContent).toContain("1 of 2 steps done");
     expect(within(workers).getByRole("list", { name: "Helpers" }).textContent).toContain("Map the address form");
-    const rows = within(workers).getAllByRole("listitem").filter((row) => row.dataset.kind !== "subagent");
+    const rows = within(workers).getAllByRole("listitem").filter((row) => row.dataset.kind !== "subagent" && !row.closest('[aria-label="Helpers"]'));
     expect(rows).toHaveLength(2);
     // The main agent's own helper shows beside the workers.
     expect(workers.querySelector('[data-kind="subagent"]')?.textContent).toContain("Map the address form");
@@ -65,7 +65,7 @@ describe("thread view", () => {
     render(<App api={api({ ...SAMPLE_THREAD, workers })} initial={thread} />);
 
     const card = await screen.findByRole("region", { name: "Workers" });
-    expect(card.textContent).toContain("1 of 2 parts done");
+    expect(card.textContent).toContain("1 of 2 steps done");
     const issue = within(card).getByRole("button", { name: /#12 Save the draft/ });
     expect(within(issue).getByRole("img", { name: "done" })).toBeTruthy();
     // A finished issue starts folded; its steps open under it.
@@ -83,7 +83,7 @@ describe("thread view", () => {
 
     await screen.findAllByRole("region", { name: "Workers" });
     expect(screen.getAllByRole("region", { name: "Workers" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Work overview, 1 of 2 workers done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Work overview, 1 of 2 steps done" }));
     const dropped = await screen.findByRole("dialog");
     expect(within(dropped).getByRole("region", { name: "Workers" })).toBeTruthy();
     expect(within(dropped).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
@@ -96,7 +96,7 @@ describe("thread view", () => {
     workers.push({ ...builder, id: "final", state: "failed" });
     render(<App api={api({ ...SAMPLE_THREAD, workers })} initial={thread} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Work overview, 5 of 6 workers done, worker failed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Work overview, 5 of 6 steps done, worker failed" }));
     const dropped = await screen.findByRole("dialog");
     expect(within(dropped).getByRole("button", { name: "Show builder final on codex" })).toBeTruthy();
   });
@@ -107,9 +107,8 @@ describe("thread view", () => {
 
     const line = await screen.findByRole("note", { name: "Setting checks.commands.forms changed" });
     // Spec 72: the setting reads as words, with the key on hover.
-    expect(line.textContent).toContain("Check commands · forms");
+    expect(line.textContent).toContain("The agent now checks forms with pnpm test forms");
     expect(within(line).getByTitle("The forms tests are the check for this kind of bug.")).toBeTruthy();
-    expect(line.textContent).toContain("is set to pnpm test forms");
     fireEvent.click(within(line).getByRole("button", { name: "Undo" }));
     expect(calls.undoSetting).toHaveBeenCalledWith(SAMPLE_META.id, 4);
   });
@@ -144,7 +143,7 @@ describe("thread view", () => {
     render(<App api={api({ ...SAMPLE_THREAD, workers: [], subagents: [] })} initial={thread} />);
 
     const card = await screen.findByRole("region", { name: "Workers" });
-    expect(within(card).getByRole("group", { name: "Task list" }).querySelectorAll("li")).toHaveLength(3);
+    expect(within(card).getByRole("group", { name: "Plan" }).querySelectorAll("li")).toHaveLength(3);
     expect(card.textContent).toContain("1 of 3 steps done");
   });
 });

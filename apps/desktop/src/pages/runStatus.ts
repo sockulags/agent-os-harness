@@ -40,8 +40,9 @@ function background(view: ThreadView) {
 /** The workers that go on while the agent waits for an answer. */
 export function running({ workers }: ThreadView): string | undefined {
   const active = workers.filter((worker) => worker.state === "running");
-  if (active.length > 1) return `${active.length} workers still running`;
-  return active[0] && `${active[0].title} is still running`;
+  if (active.length > 1) return `${active.length} workers are still running`;
+  if (active[0]?.role === "reviewer") return "The review is still running";
+  return active[0] && `“${active[0].title}” is still running`;
 }
 
 /** What goes on between turns, in words: a lone command by its own name. */

@@ -297,6 +297,7 @@ export function SkillsPage({ library }: { library: Library }) {
             </Button>
             <Button
               size="sm"
+              variant="outline"
               disabled={busy}
               onClick={() => {
                 cancel();
@@ -317,7 +318,7 @@ export function SkillsPage({ library }: { library: Library }) {
               <section key={group} aria-label={group}>
                 <div className="my-2 flex items-center justify-between text-xs text-muted-foreground">
                   <h3 className="font-medium">
-                    {group} · {rows.length}
+                    {group === "Shared" ? "For every agent" : group} · {rows.length}
                   </h3>
                 </div>
                 <Panel className="gap-0 divide-y py-0">

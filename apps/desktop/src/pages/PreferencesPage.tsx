@@ -40,8 +40,8 @@ export function PreferencesPage({ loaded, save }: Props) {
     <section aria-label="Instructions">
       <Panel className="gap-3">
       <header>
-        <h3 className="font-heading text-base font-semibold">Preferences</h3>
-        <p className="text-xs text-muted-foreground">What the agents should follow in every thread.</p>
+        <h3 className="font-heading text-base font-semibold">Instructions for the agents</h3>
+        <p className="text-xs text-muted-foreground">They follow these in every thread.</p>
       </header>
       <Textarea
         aria-label="Preferences"

@@ -1,8 +1,8 @@
-import { backgroundCount } from "./runStatus";
+import { backgroundCount, running } from "./runStatus";
 import { hasOpenQuestion } from "./work-status";
 import { ReviewChanges, type ChangesApi } from "./ReviewChanges";
 import { verificationLabel, VerificationNotice, verificationRows } from "./Verification";
-import { IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronRight, IconFiles, IconListCheck, IconRefresh, IconX } from "@tabler/icons-react";
 import { memo, useMemo, useEffect, useRef, useState } from "react";
 
 import { Markdown } from "@/components/markdown";
@@ -11,6 +11,7 @@ import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from 
 import type { ArtifactPreview } from "@/contracts/ArtifactPreview";
 import type { ReviewArtifact } from "@/contracts/ReviewArtifact";
 import type { ThreadReview } from "@/contracts/ThreadReview";
+import type { VerificationStatus } from "@/contracts/VerificationStatus";
 import type { ThreadView } from "@/contracts/ThreadView";
 import { asksForProof } from "@/lib/skills";
 import { cn, message } from "@/lib/utils";
@@ -107,10 +108,44 @@ function reviewRows(data: ThreadReview, asked: boolean): Row[] {
   const links: Row[] = [];
   if (data.files.length) links.push({ name: "Changes", section: "Changes", Icon: IconFiles, note: `${data.files.length} ${data.files.length === 1 ? "file" : "files"}` });
   if (failed || (asked && (rows.length || status))) {
-    links.unshift({ name: "Evidence", section: "Verification", Icon: IconListCheck, warn: open,
-      note: status && status !== "current" ? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
+    links.unshift({ name: "Checks", section: "Verification", Icon: IconListCheck, warn: open,
+      note: status && status !== "current" ? SHORT[status] ?? verificationLabel[status] : `${confirmed}/${rows.length} confirmed` });
   }
   return links;
+}
+
+/** Beside the word Checks. */
+const SHORT: Partial<Record<VerificationStatus, string>> = { blocked: "Not finished", failed: "Failed", stale: "Out of date", unconfirmed: "Uncertain", closed: "Not finished" };
+
+const UNDONE: Partial<Record<VerificationStatus, string>> = {
+  blocked: "The checks are not finished",
+  failed: "A check failed",
+  stale: "Something changed after the checks",
+  unconfirmed: "The checks may be out of date",
+  interrupted: "The checks were interrupted",
+  closed: "Closed before everything was checked",
+};
+
+interface Open { view: ThreadView; review: ReviewControls | null }
+
+/** What is not done before the user allows something: a check that says no, and who still works. */
+export function unfinished(view: ThreadView, review: ReviewControls | null): string | null {
+  const status = review?.data?.verification?.status;
+  const open = [status && UNDONE[status], running(view)].filter(Boolean);
+  return open.length ? `${open.join(". ")}.` : null;
+}
+
+export function Unfinished({ view, review }: Open) {
+  const status = review?.data?.verification?.status;
+  const files = review?.data?.files.length ?? 0;
+  return (
+    <div className="flex flex-wrap content-start items-start gap-x-2 gap-y-1 text-sm max-sm:min-h-17 max-sm:pointer-coarse:min-h-18">
+      <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />
+      <span className="min-w-0 flex-1 basis-40 wrap-anywhere  max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
+      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:py-1.5"
+        onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</button>}
+    </div>
+  );
 }
 
 /** The changes, and the evidence when the user asked for it or a check says no. The whole report is in the thread's menu. */

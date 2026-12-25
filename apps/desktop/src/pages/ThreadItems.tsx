@@ -4,11 +4,12 @@ import { plain } from "@/lib/plain";
 import { ApprovalDetails, permissionAnswer } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
 import { PlanSteps } from "./PlanSteps";
+import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
 import { elapsed } from "./Working";
 import { short, argumentsLine } from "./threadLabels";
-import { type ComponentProps, createContext, type ReactNode, memo, useContext, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useMemo, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
 import { IconChevronRight, IconChevronUp, IconPlayerPlay } from "@tabler/icons-react";
@@ -41,18 +42,35 @@ interface ItemProps {
 type CardItem = Extract<ThreadItem, { type: "card" }>;
 type Reply = { text: string; deferred: boolean };
 
-const Replies = createContext<{
+interface RepliesValue {
   drafts: Map<string, Reply>;
   update(id: string, reply: Reply): void;
-} | null>(null);
-
-export function ThreadReplies({ children }: { children: ReactNode }) {
-  const [drafts, setDrafts] = useState(() => new Map<string, Reply>());
-  const update = (id: string, reply: Reply) => {
-    setDrafts(previous => new Map(previous).set(id, reply));
-  };
-  return <Replies.Provider value={{ drafts, update }}>{children}</Replies.Provider>;
+  /** The open question that the message field answers, so that its card needs no field of its own. */
+  inComposer?: string;
+  /** What is not done yet, for the user who is asked to allow something. */
+  unfinished?: ReactNode;
+  /** Where a plan can see which of its providers have little left. */
+  usage?: UsageSource;
 }
+const Replies = createContext<RepliesValue | null>(null);
+
+/** What the user has begun to answer, and which questions wait for later. */
+export function useReplies(): RepliesValue {
+  const [drafts, setDrafts] = useState(() => new Map<string, Reply>());
+  const update = useCallback((id: string, reply: Reply) => {
+    setDrafts(previous => new Map(previous).set(id, reply));
+  }, []);
+  return useMemo(() => ({ drafts, update }), [drafts, update]);
+}
+
+export const ThreadReplies = Replies.Provider;
+
+/** The words sent for a typed answer. On a plan they always ask for a change, also when they read like one of its buttons. */
+export const typedAnswer = (card: Pick<CardItem, "steps">, text: string) =>
+  card.steps.length > 0 && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text;
+
+export const isPermission = ({ steps, options }: Pick<CardItem, "steps" | "options">) =>
+  steps.length === 0 && options.length === 2 && options[0] === "Allow" && options[1] === "Refuse";
 
 /**
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
@@ -64,7 +82,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   if (!replies) throw new Error("Missing thread replies");
   const { text, deferred } = replies.drafts.get(item.id) ?? { text: "", deferred: false };
   const setDeferred = (next: boolean) => replies.update(item.id, { text, deferred: next });
-  const permission = !plan && item.options.length === 2 && item.options[0] === "Allow" && item.options[1] === "Refuse";
+  const permission = isPermission(item);
+  // What cannot be taken back stands last.
+  const lasting = permission && permissionAnswer("Allow", item.approval).variant !== "default";
   if (item.answer !== null) {
     const approved = plan && item.answer === "Run it";
     return (
@@ -130,25 +150,34 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         <div className="relative">
           <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
             {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
-              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Approve this plan?</p>
-              <p className="pr-8 font-medium wrap-anywhere">{item.question}</p>
+              <p className="pr-8 font-medium">Approve this plan?</p>
+              <p className="wrap-anywhere">{item.question}</p>
             </> : <p className="pr-8 font-medium wrap-anywhere pointer-coarse:pr-10">{item.question}</p>}
           </div>
           {/* Over the corner, so only the first line gives them room. */}
           <div className="absolute top-0 right-0 flex gap-1">
-            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
+            <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-muted-foreground pointer-coarse:-mt-2.5" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
                 <IconChevronUp />
               </Button>
           </div>
         </div>
-        {plan && <PlanSteps steps={item.steps} />}
-        <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center" : "flex-col")}>
-          {item.options.map((option, index) => {
+        {plan && <PlanSteps steps={item.steps} source={replies.usage} />}
+        {plan && (
+          <details>
+            <summary className={foldSummary}><Chevron />Change who does each step</summary>
+            <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
+          </details>
+        )}
+        {permission && replies.unfinished}
+        <div className={cn("flex gap-2", plan || permission ? "items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
+          {/* What is not done yet makes waiting the sound answer. */}
+          {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>Ask me again after the checks</Button>}
+          {(lasting ? [...item.options].reverse() : item.options).map((option, index) => {
             const answer = permission ? permissionAnswer(option, item.approval) : null;
             return <Button
               key={option}
               variant={answer?.variant ?? (plan ? "default" : "outline")}
-              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "min-h-8 w-fit py-1" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full", answer?.className)}
+              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "justify-center rounded-lg py-1.5 font-medium" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full", answer?.className)}
               onClick={() => onAnswer(item.id, option)}
             >
               {plan ? (
@@ -158,35 +187,32 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
                   {index + 1}
                 </span>
               )}
-              <span className="min-w-0 flex-1">{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
-              {!plan && option === item.recommended && <span className="shrink-0 text-xs text-muted-foreground">Recommended</span>}
+              <span className="min-w-0">{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
+              {!plan && option === item.recommended && <span className="shrink-0 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}
             </Button>;
           })}
-          {plan && <Button variant="ghost" className="h-auto min-h-8 py-1 font-normal" onClick={() => onAnswer(item.id, "Reject plan")}>Reject</Button>}
+          {plan && <Button variant="secondary" className="h-auto rounded-lg py-1.5" onClick={() => onAnswer(item.id, "Reject plan")}>Reject and stop</Button>}
         </div>
-        {!permission && (
+        {!permission && replies.inComposer !== item.id && (
           <FreeAnswer
             text={text}
             setText={next => replies.update(item.id, { text: next, deferred: false })}
             placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
             button={plan ? "Change" : "Answer"}
-            onAnswer={(text) => onAnswer(item.id, plan && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text)}
+            onAnswer={(text) => onAnswer(item.id, typedAnswer(item, text))}
           />
         )}
         {/* A permission is refused instead. */}
         {!plan && !permission && onDismiss && (
           <Button variant="ghost" size="xs" className="-mt-1 -ml-1 w-fit text-muted-foreground" onClick={() => onDismiss(item.id)}>Skip question</Button>
         )}
-        {plan && (
-          <details>
-            <summary className={foldSummary}><Chevron />Change who does each step</summary>
-            <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
-          </details>
-        )}
       </CardContent>
     </Card>
   );
 }
+
+/** The core tells the agent to wait and ask again; anything but Allow keeps it from going on. */
+const LATER = "Not until the checks are done";
 
 // A fold reads as one quiet line with a chevron that turns when it opens.
 const foldSummary =
@@ -225,6 +251,13 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
   );
 }
 
+/** What was not allowed may be missing from the result, so it stands out. */
+function Summary({ text }: { text: string }) {
+  return text.split(" · ").map((part, index) => (
+    <span key={index} className={cn(part.endsWith("not allowed") && "text-amber-800 dark:text-amber-300")}>{index > 0 && " · "}{part}</span>
+  ));
+}
+
 /** On a touch screen the time and buttons under a message come with a tap, so they do not stand under each one. */
 function Tappable({ children, ...rest }: ComponentProps<"div">) {
   const [tapped, setTapped] = useState(false);
@@ -243,7 +276,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
     case "aside":
       return (
         <div className="flex flex-col gap-3 text-[0.9375rem]" data-thread-entry="result" data-thread-at={item.at}>
-          <div className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-primary px-4 py-2.5 whitespace-pre-wrap wrap-anywhere text-primary-foreground">{item.question}</div>
+          <div className="max-w-[80%] self-end rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 whitespace-pre-wrap wrap-anywhere">{item.question}</div>
           {item.answer === null ? <span role="status" className="text-sm text-muted-foreground">Reading…</span>
             : <Markdown text={item.answer || "No answer returned."} />}
         </div>
@@ -253,7 +286,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       const asked = fromChat(item.text);
       if (asked !== null) return <ChatMessage text={asked} at={item.at} />;
       const bubble = item.text && (
-        <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground"><SkillText text={item.text} /></div>
+        <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere"><SkillText text={item.text} /></div>
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
@@ -320,7 +353,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate first-letter:uppercase" title={item.summary}>{item.summary}</span>
+            <span className="truncate first-letter:uppercase" title={item.summary}><Summary text={item.summary} /></span>
             {/* Spec 70: how long the turn ran. What it spent is in the tooltip. */}
             {item.seconds !== null && (
               <span className="ml-auto shrink-0 pl-1 text-muted-foreground tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
@@ -384,12 +417,16 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "setting": {
       const { change, undoneBy } = item;
+      // A command by its name says more as a sentence than as a setting.
+      const checked = change.after !== null && /^checks\.commands\.(.+)$/.exec(change.key)?.[1];
       return (
         <div className="flex items-baseline gap-2 px-1.5 text-xs text-muted-foreground" role="note" data-thread-entry="decision" aria-label={`Setting ${change.key} changed`}>
           <span className="min-w-0 flex-1 wrap-anywhere">
-              {change.undoes === null ? (
+              {change.undoes === null && checked ? (
+                <>The agent now checks {checked} with <code className="font-mono text-foreground" title={change.reason ?? undefined}>{settingValue(change.after)}</code></>
+              ) : change.undoes === null ? (
                 <>
-                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> is set to{" "}
+                  The agent set <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> to{" "}
                   <span className="text-foreground" title={[change.before !== null && `Before: ${settingValue(change.before)}`, change.reason].filter(Boolean).join("\n")}>{settingValue(change.after)}</span>
                 </>
               ) : (

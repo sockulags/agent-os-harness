@@ -5,6 +5,9 @@ use harness_contracts::{StepCount, StepStatus};
 /// Long shell commands end up in tool titles; the sidebar shows one short line.
 const LONGEST: usize = 120;
 
+/// The words before a question are read, not glanced at.
+const REASON: usize = 240;
+
 /// The turn's start, unless the lead's turn has ended.
 pub(super) fn turn_started(entries: &[LedgerEntry]) -> Option<String> {
     entries
@@ -40,6 +43,44 @@ pub(super) fn problem(entries: &[LedgerEntry], status: ThreadStatus) -> Option<S
         .map(str::trim)
         .find(|line| !line.is_empty())?;
     Some(line.chars().take(LONGEST).collect())
+}
+
+/// What a finished thread came to, by how the lead's last reply begins. In a thread that waits, what
+/// the lead said right before it asked: how that reply ends.
+pub(super) fn result(entries: &[LedgerEntry], status: ThreadStatus) -> Option<String> {
+    let waits = status == ThreadStatus::Waiting;
+    if !waits && status != ThreadStatus::Idle {
+        return None;
+    }
+    let reply = entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.worker.is_none())
+        // What was said before the user's last message is no reason for a question after it.
+        .take_while(|entry| !waits || !matches!(entry.event, ThreadEvent::UserMessage { .. }))
+        .find_map(|entry| match &entry.event {
+            ThreadEvent::AgentMessage { text } if !text.trim().is_empty() => Some(text),
+            _ => None,
+        })?;
+    let mut lines = reply
+        .lines()
+        .map(|line| line.trim().replace(['*', '`'], ""))
+        .filter(|line| line.starts_with(char::is_alphanumeric));
+    let line = if waits {
+        lines.next_back()
+    } else {
+        lines.next()
+    }?;
+    let sentence = if waits {
+        line.rfind(". ")
+            .map_or(line.as_str(), |end| &line[end + 2..])
+    } else {
+        line.find(". ")
+            .map_or(line.as_str(), |end| &line[..end])
+            .trim_end_matches('.')
+    };
+    let longest = if waits { REASON } else { LONGEST };
+    Some(sentence.chars().take(longest).collect())
 }
 
 /// The lead's latest step in this turn. Nothing once it has started to answer.
@@ -105,6 +146,32 @@ mod tests {
                 event,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_finished_thread_says_how_its_last_reply_begins() {
+        let said = |text: &str| entries(vec![ThreadEvent::AgentMessage { text: text.into() }]);
+        let of = |text: &str| result(&said(text), ThreadStatus::Idle);
+        assert_eq!(
+            of("## Done\n\n**The receipts** follow `theme`. All 12 tests pass."),
+            Some("The receipts follow theme".into())
+        );
+        assert_eq!(of("Version 1.2 is out."), Some("Version 1.2 is out".into()));
+        assert_eq!(of("```\n```"), None);
+        assert_eq!(result(&said("Still at it"), ThreadStatus::Running), None);
+    }
+
+    #[test]
+    fn a_waiting_thread_says_what_came_right_before_the_question() {
+        let said = ThreadEvent::AgentMessage {
+            text: "The field is in place.\n\nThe total follows. The API does not say `why`.".into(),
+        };
+        let of = |events| result(&entries(events), ThreadStatus::Waiting);
+        assert_eq!(
+            of(vec![asked(), said.clone()]).as_deref(),
+            Some("The API does not say why.")
+        );
+        assert_eq!(of(vec![said, asked()]), None);
     }
 
     fn tool(title: &str) -> ThreadEvent {

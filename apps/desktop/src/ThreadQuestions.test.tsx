@@ -43,10 +43,15 @@ describe("thread view", () => {
     render(<App api={calls} initial={thread} />);
 
     const group = await screen.findByRole("group", { name: "Question for you" });
-    fireEvent.change(within(group).getByLabelText("Your answer"), { target: { value: "#14" } });
-    fireEvent.click(within(group).getByRole("button", { name: "Decide later" }));
+    // A single question is answered in the message field; with two, each has its own.
+    expect(within(group).queryByLabelText("Your answer")).toBeNull();
+    calls.threadView = async () => ({ ...view, items: [{ ...card, id: "another-card", question: "Which test?" }, card] });
+    await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
+    const second = screen.getAllByRole("group", { name: "Question for you" })[1]!;
+    fireEvent.change(within(second).getByLabelText("Your answer"), { target: { value: "#14" } });
+    fireEvent.click(within(second).getByRole("button", { name: "Decide later" }));
     expect(calls.answerCard).not.toHaveBeenCalled();
-    calls.threadView = async () => ({ ...view, turnRunning: false, items: [card, reply, { type: "turnEnded", stopReason: "end_turn" }] });
+    calls.threadView = async () => ({ ...view, turnRunning: false, items: [{ ...card, id: "another-card", question: "Which test?" }, card, reply, { type: "turnEnded", stopReason: "end_turn" }] });
     await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
     fireEvent.click(screen.getByRole("button", { name: /Deferred · Which issue/ }));
     const restored = screen.getByDisplayValue("#14");
@@ -79,9 +84,12 @@ describe("spec 68: media in the thread", () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Question for you" });
-    fireEvent.change(within(card).getByLabelText("Your answer"), { target: { value: "Both" } });
-    fireEvent.click(within(card).getByRole("button", { name: "Answer" }));
+    const field = screen.getByLabelText("Message");
+    fireEvent.change(field, { target: { value: "Both" } });
+    expect(screen.getByText("Goes as your answer to the question")).toBeTruthy();
+    fireEvent.keyDown(field, { key: "Enter" });
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Both");
+    expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
     fireEvent.click(within(card).getByRole("button", { name: "Skip question" }));
@@ -115,12 +123,13 @@ describe("spec 68: media in the thread", () => {
     expect(calls.dismissCard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Deferred/ }));
     const reopened = screen.getByRole("group", { name: "Plan for you" });
-    fireEvent.click(within(reopened).getByRole("button", { name: "Reject" }));
+    fireEvent.click(within(reopened).getByRole("button", { name: "Reject and stop" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Reject plan");
     fireEvent.click(within(reopened).getByRole("button", { name: "Approve and start" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Run it");
-    fireEvent.change(within(reopened).getByLabelText("Your answer"), { target: { value: "Skip the reviewer" } });
-    fireEvent.click(within(reopened).getByRole("button", { name: "Change" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Skip the reviewer" } });
+    expect(screen.getByText("Goes as a change to the plan")).toBeTruthy();
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Skip the reviewer");
     cleanup();
 
@@ -135,12 +144,22 @@ describe("spec 68: media in the thread", () => {
     expect(within(question).queryByLabelText("Answers itself")).toBeNull();
   });
 
+  it("sends what is in the field to the agent instead when the user says so", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-2", question: "Which form?", options: ["Address"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
+    render(<App api={calls} initial={thread} />);
+    await screen.findByRole("group", { name: "Question for you" });
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Look at the tests too" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send as a message instead" }));
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, "Look at the tests too", []);
+    expect(calls.answerCard).not.toHaveBeenCalled();
+  });
+
   it("number shortcuts leave written text alone, Escape defers without answering", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: [{ type: "card", id: "card-3", question: "Which form?", options: ["Address", "Contact"], answer: null, dismissed: false, at: "2026-12-10T14:02:00.000Z", recommended: null, steps: [], auto: false }] });
     render(<App api={calls} initial={thread} />);
     const card = await screen.findByRole("group", { name: "Question for you" });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "1" });
-    fireEvent.keyDown(within(card).getByLabelText("Your answer"), { key: "1" });
     expect(calls.answerCard).not.toHaveBeenCalled();
     const option = within(card).getByRole("button", { name: "Address" });
     fireEvent.keyDown(option, { key: "2" });

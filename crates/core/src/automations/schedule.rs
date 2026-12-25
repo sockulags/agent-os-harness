@@ -140,7 +140,7 @@ pub fn missed(schedule: &mut ScheduledThread, now: DateTime, at: &str) -> bool {
         at: at.to_owned(),
         thread: None,
         problem: Some(format!(
-            "The run on {} did not start. Harness was closed, or had no room for it that day.",
+            "The run on {} did not start. Harness was closed or busy with other threads.",
             day.strftime(DATE)
         )),
     });

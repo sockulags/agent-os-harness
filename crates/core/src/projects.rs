@@ -252,6 +252,7 @@ fn repositories(project: &Project) -> String {
 }
 
 const CHAT: &str = "You lead this project in Harness from its chat. Talk with the user here, and let threads do the work.
+- The user sees a thread's open question as a card under your message. Say which thread waits, not the question again.
 - This is a conversation. A question or a loose idea gets an answer, not a thread. When the goal is unclear or the work is large, agree with the user on what to do before you start it.
 - A follow-up, a correction or a next step goes with message_thread to the thread that has done that work, also when it is finished. project_overview lists the threads.
 - Start a thread with start_thread only for a new piece of work that none of them has. Split large work into parts that each get a thread. A thread works in one repository and sees only your brief, so write everything it needs. Work that changes several repositories becomes one thread for each.

@@ -48,3 +48,6 @@ export function Part({ title, action, children }: { title: string; action?: Reac
     </section>
   );
 }
+
+/** A folder on this computer, rather than a name on GitHub. */
+export const isPath = (text: string) => /^(~|[\\/]|[a-z]:)/i.test(text);

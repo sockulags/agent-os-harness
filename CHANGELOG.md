@@ -9,18 +9,24 @@ What changed for the person using Harness, newest first. The app shows this file
   the settings pages are shorter.
 - A thread that waits shows its question in the lists, and one that stopped shows why.
 - Everything at the top of a thread is in one menu, **⋯**: pull requests, the folder, the preview,
-  search, the report and running it again.
+  search, the summary and running it again.
 - Beside a project's chat are its threads and files. **Repositories**, **Schedules** and **Memory**
   open the page where all of it can be changed.
 - **While you were away** no longer repeats what waits for you. The question itself stands under it.
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
 - The start page shows what waits for you, what stopped and what is new since you looked. Answer a
-  short question right there. The sidebar lists waiting threads from projects too, and **Answer all**
+  short question right there, with **Undo** for five seconds. **Home** in the sidebar leads back to it
+  and says how many wait. The sidebar lists waiting threads from projects too, and **Go through all**
   opens every question in one window.
 - A permission's button says what happens, such as **Allow force push**, and is red when it cannot be
-  undone. A plan has **Approve and start** and **Reject**.
+  undone. A plan has **Approve and start** and **Reject and stop**, and
+  says when a provider it needs has almost nothing left.
+- Before a force push, the question says how many commits disappear.
+- A question of leave says when checks or other agents are not done, and **Ask me again after the
+  checks** makes the agent wait for them.
+- With one open question, the message field answers it. You can send the text to the agent instead.
 - The arrow in a question's corner puts it off for later. **Skip question** closes it.
-- While a question is open, the thread says **Waiting for you** and not **Working**.
+- While a question is open, the thread no longer says **Working**.
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send.
 - The smallest text is larger and easier to read, and times use the 24-hour clock.
 - A provider that Harness does not start for safety is marked in red under **Settings → Providers**.
@@ -29,12 +35,14 @@ What changed for the person using Harness, newest first. The app shows this file
 - The ring for the agent's context shows when it is half full.
 - On the phone, the time and buttons under a message show when you tap it.
 - Under **Settings → Providers**, tokens, tests and the adapter are under **Details**.
-- Under **Settings → System**, the backup and what can be freed come before what runs now.
+- **Settings → Activity** shows what runs now. **Settings → Storage** has the backup and what can be freed.
+- Usage limits say how much is left, not how much is used.
+- A new project can start with a repository.
 - The question about a command no longer says which setting made Harness ask, and a finished turn says
   how long it took. The tokens are in its tooltip.
 - In a project's thread, what the chat asked for no longer looks like something you wrote.
 - Thread titles have the whole row in the sidebar. The folder is in the tooltip.
-- Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
+- Under **Settings → Automation**, choose **Edit** to change or delete a schedule, or select a pull request to open its thread.
 - An agent in a project changes a line in memory by its words, so it never hits another line by
   mistake. It cannot change or remove lines you wrote.
 - When a project's chat cannot hear from its threads, each thread notifies you itself.

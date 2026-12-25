@@ -2,6 +2,7 @@
 import type { ApprovalAction } from "./ApprovalAction";
 import type { ApprovalReason } from "./ApprovalReason";
 import type { CommandCategory } from "./CommandCategory";
+import type { Overwrites } from "./Overwrites";
 
 /**
  * What the user is asked to allow, so that the question can explain itself. Only Harness fills it
@@ -19,4 +20,8 @@ effects: Array<CommandCategory>, why: ApprovalReason,
 /**
  * The agent's own words for what the command is for.
  */
-purpose?: string, };
+purpose?: string, 
+/**
+ * What a force push takes from the remote branch, when the command says plainly which one.
+ */
+overwrites?: Overwrites, };

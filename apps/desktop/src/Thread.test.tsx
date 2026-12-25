@@ -75,9 +75,9 @@ describe("thread view", () => {
     const refusal = screen.getByRole("note", { name: "Gate refused" });
     expect(within(refusal).getByText(/This run has not begun/)).toBeTruthy();
     // The task list sits folded at the foot of the work card.
-    const tasks = screen.getByRole("group", { name: "Task list" });
+    const tasks = screen.getByRole("group", { name: "Plan" });
     // The playbook is a label, the steps are rows with a dot each.
-    fireEvent.click(within(tasks).getByRole("button", { name: /^Task list/ }));
+    fireEvent.click(within(tasks).getByRole("button", { name: /^Plan/ }));
     expect(tasks.querySelectorAll("li")).toHaveLength(3);
     expect(tasks.querySelector('[data-status="inProgress"]')?.textContent).toContain("Find where it is dropped");
     expect(screen.getByText(/The postcode is dropped in serialize/)).toBeTruthy();
@@ -86,7 +86,7 @@ describe("thread view", () => {
   it("folds a finished turn under one line, and its steps into activity lines that open", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const turn = (await screen.findByText(/^read 1 file · 1 search · 1 refused/)).closest("details");
+    const turn = (await screen.findByTitle(/^read 1 file · 1 search · 1 step not allowed/)).closest("details");
     expect(turn?.dataset.kind).toBe("turn");
     expect(turn?.open).toBe(false);
     // The turn's last message stays outside the fold.
@@ -129,7 +129,7 @@ describe("spec 68: media in the thread", () => {
 
     render(<App api={api()} initial={thread} />);
     // An open question comes before what runs.
-    expect(await screen.findByText("Waiting for you")).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Question for you" })).toBeTruthy();
     expect(screen.queryByLabelText("Working")).toBeNull();
     cleanup();
 

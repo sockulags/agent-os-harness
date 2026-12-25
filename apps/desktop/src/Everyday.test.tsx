@@ -162,20 +162,20 @@ describe("result line", () => {
 });
 
 describe("start page", () => {
-  it("starts in a recent project with one press", async () => {
+  it("offers the recent folders in the field", async () => {
     render(<App api={api(SAMPLE_THREAD, { listThreads: async () => SAMPLE_ROWS })} />);
-    const recent = await screen.findByRole("group", { name: "Recent folders" });
-    expect(within(recent).getAllByRole("button").map((button) => button.textContent)).toEqual(["e-shop", "billing", "my-store"]);
-    fireEvent.click(within(recent).getByRole("button", { name: "my-store" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Folder: / }));
+    const recent = await screen.findByRole("listbox", { name: "Folders" });
+    expect(within(recent).getAllByRole("option").map((option) => option.title.split(/[\\/]/).at(-1))).toEqual(["e-shop", "billing", "my-store"]);
+    fireEvent.click(within(recent).getByRole("option", { name: /my-store/ }));
     expect(await screen.findByRole("button", { name: "Folder: my-store" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Recent folders" })).toBeNull();
   });
 
   it("warns when the provider is nearly out and offers one that is not", async () => {
     const levels: Record<string, number> = { claude: 94, codex: 20 };
     render(<App api={api(SAMPLE_THREAD, { providerUsage: async () => [usage("claude", 94)], refreshProviderUsage: async (provider) => usage(provider, levels[provider] ?? 95) })} />);
     const notice = await screen.findByRole("status", { name: "Usage limit" });
-    expect(notice.textContent).toContain("Claude has 6 % left (5-hour)");
+    expect(notice.textContent).toContain("Claude has 6 % left until");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());

@@ -52,11 +52,12 @@ it("shows what waits and what went wrong, and asks before deleting", async () =>
   expect(screen.getByText(/Gemini is unavailable/)).toBeTruthy();
   fireEvent.click(screen.getByRole("switch", { name: "Turn on Check the build" }));
   await waitFor(() => expect(enableSchedule).toHaveBeenCalledWith("s1", false));
-  const remove = screen.getByRole("button", { name: "Delete Check the build" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit Check the build" }));
+  const remove = await screen.findByRole("button", { name: "Delete schedule" });
   await waitFor(() => expect(remove.hasAttribute("disabled")).toBe(false));
   fireEvent.click(remove);
   expect(deleteSchedule).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm deleting Check the build" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
   await waitFor(() => expect(deleteSchedule).toHaveBeenCalledWith("s1"));
 });
 

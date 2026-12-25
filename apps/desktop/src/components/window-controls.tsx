@@ -35,7 +35,7 @@ export function WindowControls({ className }: { className?: string }) {
     };
   }, []);
   const button =
-    "flex h-9 w-12 items-center justify-center text-foreground/80 transition-colors duration-100 hover:bg-foreground/[0.07] [&.is-hovered]:bg-foreground/[0.07] [&_svg]:size-3.5 [&_svg]:stroke-[1.5]";
+    "flex h-12 w-12 items-center justify-center text-foreground/80 transition-colors duration-100 hover:bg-foreground/[0.07] [&.is-hovered]:bg-foreground/[0.07] [&_svg]:size-3.5 [&_svg]:stroke-[1.5]";
   return (
     <div className={cn("flex", className)} role="group" aria-label="Window">
       <button type="button" className={button} aria-label="Minimize" onClick={() => void win?.minimize()}>

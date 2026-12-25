@@ -250,7 +250,7 @@ assignments. Choose an override there to change the next worker in this session.
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
 
-The start page has a button for each of your latest folders. The list beside them holds the rest.
+On the start page, the folder button in the message field opens your latest folders and the rest.
 
 That dialog also offers a local map of the folder's features and tests. Nothing waits
 for your answer there.
@@ -293,13 +293,19 @@ and after session load. Probes run real turns and can consume provider usage.
   **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
   of an ordinary question, and so does the digit alone when you are not writing. The first
   press shows a question that is out of sight. Plans and permissions always need a click.
-- On a plan, **Approve and start**, **Reject** and **Change** are at hand. **Change who does each
+- On a plan, **Approve and start** and **Reject and stop** are at hand, and what you write in the message field goes
+  as a change to it. **Change who does each
   step** holds the assignments for new workers.
-- The start page lists what waits for you, what stopped and what is new since you looked. A question
-  with up to three short options can be answered there. Plans and permissions open in their thread.
+- **Home** lists what waits for you, what stopped and what is new since you looked. A question
+  with up to three short options can be answered there, also in your own words on a computer. **Undo**
+  takes the answer back for five seconds. Plans and permissions open in their thread.
+- With one open question in a thread, the message field answers it. A line over the field says where
+  the text goes, and lets you send it to the agent as a message instead.
+- When an agent asks for leave while checks or other agents are not done, the card says so.
+  **Ask me again after the checks** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Select **Answer all** beside **Waiting for you** in the sidebar to see every open question. Answer one there
+- Select **Go through all** beside **Waiting for you** in the sidebar to see every open question. Answer one there
   or choose Review in thread to inspect a plan or permission request in context.
 - Choose the arrow in a question's corner to decide later. **Skip question** closes it without an answer. It keeps an unfinished reply while the thread stays open.
   Select Review to continue typing. Switching threads or restarting clears the reply.
@@ -397,18 +403,18 @@ messages or the thread creation time if no message was recorded.
 
 ## Changes, evidence and background work
 
-**Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
+**Details** shows the workers, the plan and the changed files. A **Checks** row appears when
 you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
 blocked. The button is there only when one of them has something to show. The three dots in the
 thread's header hold the rest: its pull requests and issues, its folder, the preview, search in the
-thread, running it again, and the report when the thread has recorded one.
+thread, running it again, and the summary when the thread has recorded one.
 
 Between turns, the line under the last reply names what still runs. A command the agent left running,
 such as a dev server, is shown by its own name and is not counted as an agent.
 
 ## Archived threads and disk use
 
-**Settings → System** shows running agents, then storage. Storage starts with how
+**Settings → Storage** starts with how
 much disk space can be freed. **Free up space** removes what
 can be made again: the working copies of archived threads when Git has everything in them, ignored
 `target` and `node_modules` folders in archived copies that have changes, and provider versions that
@@ -429,7 +435,7 @@ own files stay, and so do attachments in `~/.harness/media` and parallel copies 
 
 ## Backup
 
-**Settings → System → Backup** saves your Harness data as one zip file, and imports it on another
+**Settings → Storage → Backup** saves your Harness data as one zip file, and imports it on another
 computer or after a disk failure. Both work only on the computer, not on a phone.
 
 **The file is not encrypted.** It holds your conversations, and `settings.json` may hold passwords and
@@ -657,4 +663,4 @@ snapshot for a precise reference. Opening another target clears the current note
 
 ## Agent memory on Windows
 
-**Settings → System** sums private bytes for each running agent and its live child processes. The total also includes the Harness executable. A worker has its own row, and a nested process counts only at its nearest tracked agent. Children that exit, or start between two samples, can make a total incomplete.
+**Settings → Activity** sums private bytes for each running agent and its live child processes. The total also includes the Harness executable. A worker has its own row, and a nested process counts only at its nearest tracked agent. Children that exit, or start between two samples, can make a total incomplete.

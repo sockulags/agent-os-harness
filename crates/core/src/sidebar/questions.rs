@@ -40,6 +40,7 @@ pub(super) fn open_questions(
                     recommended: recommended.clone(),
                     review_in_thread,
                     approval: approval.clone(),
+                    asked_at: Some(entry.at.clone()),
                 });
             }
             ThreadEvent::CardAnswer { id, .. } => {

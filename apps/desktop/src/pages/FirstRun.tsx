@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { providerName } from "@/lib/utils";
 
 const EXAMPLES = [
-  "Explain how this project is built and where to start reading",
+  "Explain how this code is built and where to start reading",
   "Find a bug that users would notice, and fix it",
   "Add tests where they are missing most",
 ];

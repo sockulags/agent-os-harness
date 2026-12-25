@@ -11,7 +11,7 @@ import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
-import { statusDetail, useMinute } from "./thread-status";
+import { duration, statusDetail, useMinute } from "./thread-status";
 
 export interface ThreadActions {
   open(id: string): void;
@@ -68,12 +68,12 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   if (row.status === "done") return <IconCheck className="size-4 text-muted-foreground" aria-label="Marked done" />;
   if (row.status === "running") return <>
     {!!row.activeWorkers?.length && <span className="mr-1 tabular-nums text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
-    <Meter active={current} />
+    {current && <Meter active />}
   </>;
   if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or until the project folder and a thread place are free" />;
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
   if (row.status === "idle") return !current && unread(row)
-    ? <span className="size-2 rounded-full bg-teal-600 dark:bg-teal-300" role="img" aria-label="Unread result" title="Unread result" /> : null;
+    ? <IconCheck className="size-4 text-teal-700 dark:text-teal-300" stroke={2.5} role="img" aria-label="Unread result" title="Finished since you last looked" /> : null;
   if (row.status === "waiting") return <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={`${row.questions} ${row.questions === 1 ? "question" : "questions"}`} />;
   const stuck = row.status === "stuck";
   return (
@@ -136,14 +136,17 @@ export function RenameField({ title, onDone }: { title: string; onDone(title: st
 }
 
 /** One thread: its title, and where it stands under it. An idle thread keeps to its title, and the tooltip has the folder. */
-export const Row = memo(function Row({ row, home, quiet: untold = false, current, actions, excerpt }: { /** The project it belongs to, where the list does not say. */ home?: string; /** The question stands beside the list already. */ quiet?: boolean; row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
+export const Row = memo(function Row({ row, home, quiet: untold = false, current, actions, excerpt }: { /** The project it belongs to, where the list does not say. */ home?: string; /** What is asked stands beside the list already. */ quiet?: boolean; row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
   const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
   const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
-  const detail = statusDetail(row, useMinute(row.status === "running"));
-  const text = untold && row.status === "waiting" ? null : detail;
+  const minute = useMinute(row.status === "running");
+  const detail = statusDetail(row, minute);
+  // Work in progress keeps to one line, with its time at the end; the steps and the folder are in the tooltip.
+  const working = row.status === "running" && !current && !excerpt;
+  const text = (untold || current && !excerpt) && attention || working ? null : detail;
   const second = excerpt ?? text;
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const path = projectPath(row);
@@ -188,7 +191,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
         <ContextMenu.Trigger
           className={cn(
             "group/row relative flex rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 transition-colors duration-150",
-            current ? cn(SELECTED, "before:absolute before:inset-y-3 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
+            current ? cn(SELECTED, "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
             menuOpen && !current && "bg-black/[0.035] dark:bg-white/[0.05]",
           )}
         >
@@ -198,12 +201,12 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               type="button"
               className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={row.meta.title}
-              title={[row.meta.title, path ?? project, row.now].filter(Boolean).join(" · ")}
+              title={[row.meta.title, path ?? project, detail, row.now].filter(Boolean).join(" · ")}
               aria-current={current}
               onClick={() => actions.open(row.meta.id)}
             />
           )}
-          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && !second && "text-muted-foreground")}>
+          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && !second && !unread(row) && "text-muted-foreground")}>
             {renaming ? (
               <span className="pointer-events-auto">
                 <RenameField
@@ -216,7 +219,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("text-sm leading-5", attention || current ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
+                <span className={cn("text-sm leading-5", current || attention ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
                   {row.meta.pinned && <IconPin className="mr-1 inline size-3 -translate-y-px text-muted-foreground" aria-label="pinned" />}
                   {row.meta.title}
                 </span>
@@ -225,7 +228,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
                     {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
                       {/* A question or a problem says more than the folder, which the row's tooltip has. */}
                       {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
-                      <span className={cn("min-w-0", attention ? "line-clamp-2 wrap-anywhere" : "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
+                      <span className={cn("min-w-0", "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
                     </>}
                   </span>
                 )}
@@ -233,6 +236,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
             )}
             <span className="flex h-4 shrink-0 items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
               <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "hidden" : hideForActions)}>
+                {working && row.turnStartedAt && <span className="mr-1.5 tabular-nums">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
                 <Mark row={row} current={current} />
               </span>
               <span

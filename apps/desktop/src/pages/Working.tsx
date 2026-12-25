@@ -35,19 +35,13 @@ export function Working({ startedAt, now, label = "Working" }: { startedAt: stri
 }
 
 /** In place of the running line while the agent waits for an answer. */
-export function WaitsForYou({ beside }: { beside?: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-300" aria-live="polite">
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-500" />
-      <span className="shrink-0">Waiting for you</span>
-      {beside && <span className="min-w-0 truncate font-normal text-muted-foreground">{beside}</span>}
-    </div>
-  );
+export function GoesOn({ beside }: { beside: string }) {
+  return <p className="truncate text-xs text-muted-foreground max-sm:hidden" aria-live="polite">{beside}</p>;
 }
 
 export function BackgroundWork({ view }: { view: ThreadView }) {
   const work = backgroundWork(view);
   // The agents go on with what the question does not stop.
-  if (work && waitingCards(view).some(({ worker }) => !worker)) return <WaitsForYou beside={`${work.now} still running`} />;
+  if (work && waitingCards(view).some(({ worker }) => !worker)) return <GoesOn beside={`${work.now} still running`} />;
   return work && <Working startedAt={null} label={work.label} now={work.now} />;
 }

@@ -44,7 +44,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
   const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const { resources, sampleResources } = useResources(api, section === "system", setError);
+  const { resources, sampleResources } = useResources(api, section === "activity", setError);
   const onSettings = section === "settings" || section === "permissions";
   // Without the allowed values the page still works, with every setting as text.
   const preferences = usePreferences(api.preferences, section === "settings");
@@ -56,7 +56,6 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
 
-  // What runs now comes last: it moves all the time, and the rest is what one comes here to do.
   const running = <>
     <ResourcesPage resources={resources} error={error} />
     <RunningAgents
@@ -71,6 +70,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
       }}
     />
   </>;
+  const backup = api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />;
   return (
     <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)} notifications={Boolean(api.push)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
@@ -79,7 +79,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
             loaded={providers.matrix} known={providers.loaded}
             probe={providers.probe}
             versions={providers.versions}
-            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread}
+            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread} onRunning={() => onSection("activity")}
             onVersion={providers.syncVersions}
             onRunProbe={providers.runProbe}
             choices={providers.choices}
@@ -95,10 +95,8 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
         {section === "automations" && api.automations && (
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
-        {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
-        {section === "system" && (api.storage
-          ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} after={running} />
-          : running)}
+        {section === "activity" && running}
+        {section === "system" && (api.storage ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread}>{backup}</StoragePage> : backup)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}

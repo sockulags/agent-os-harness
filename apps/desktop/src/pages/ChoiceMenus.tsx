@@ -1,5 +1,5 @@
 import { liveModels } from "../threadSelection";
-import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
+import { TRUST, TRUST_LABEL, TRUST_ORDER, TRUST_SHORT } from "./trust";
 import { rememberLevel } from "./lastLevels";
 import { ModelName } from "./ModelName";
 import { Reasoning } from "./Reasoning";
@@ -85,7 +85,7 @@ export const ChoiceMenus = memo(function ChoiceMenus({
         <DropdownMenuTrigger
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Permissions" title={TRUST[meta.trust]} />}
         >
-          <IconShieldHalf data-icon="inline-start" />{TRUST_LABEL[meta.trust]}
+          <IconShieldHalf data-icon="inline-start" />{TRUST_LABEL[meta.trust]}<span className="opacity-75 @max-[36rem]/composer:hidden">· {TRUST_SHORT[meta.trust]}</span>
           <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-72">

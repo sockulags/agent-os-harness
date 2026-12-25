@@ -293,7 +293,9 @@ export function Subagent({ helper }: { helper: SubagentRow }) {
     <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">{/^(task|turn):/.test(helper.id) ? "Background" : "Helper"}{dot !== "done" && ` · ${dot === "stuck" ? helper.status : DOT_LABEL[dot]}`}</span>
+      <span className="shrink-0 leading-5 text-muted-foreground first-letter:uppercase">
+        {[dot === "stuck" ? helper.status : dot !== "done" && DOT_LABEL[dot]].filter(Boolean).join(" · ")}
+      </span>
     </li>
   );
 }

@@ -111,11 +111,11 @@ export function TaskList({ plan, open: alone }: { plan: PlanStep[]; open: boolea
   const done = steps.filter((step) => step.status === "completed").length;
   const fold = done > DONE_SHOWN && done < steps.length;
   return (
-    <div aria-label="Task list" role="group" className={cn(alone || "mt-1 border-t pt-1")}>
+    <div aria-label="Plan" role="group" className={cn(alone || "mt-1 border-t pt-1")}>
       {!alone && (
         <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
           <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-          Task list
+          Plan
         </button>
       )}
       {(alone || open) && (

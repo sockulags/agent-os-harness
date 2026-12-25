@@ -88,8 +88,7 @@ export function overview(view: ThreadView) {
   const tasks = view.graph?.map((node) => taskDot(node.status));
   const steps = visibleSteps(view.plan).map((step) => STEP_DOT[step.status]);
   const dots = tasks ?? (groups.length ? groups : steps.length ? steps : helpers);
-  const noun = tasks ? "task" : groups.length ? (rows.some((row) => row.name !== null) ? "part" : "worker")
-    : steps.length ? "step" : "helper";
+  const noun = "step";
   const done = dots.filter((dot) => dot === "done").length;
   const progress = `${done} of ${dots.length} ${noun}${dots.length === 1 ? "" : "s"} done`;
   const failure = groups.includes("stuck") ? "worker" : helpers.includes("stuck") ? "helper"

@@ -34,6 +34,10 @@ now?: string,
  */
 problem?: string, 
 /**
+ * How the last reply of a finished thread begins, or what a waiting thread said before it asked, in one short line.
+ */
+result?: string, 
+/**
  * When the running turn began.
  */
 turnStartedAt?: string, 

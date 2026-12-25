@@ -16,15 +16,14 @@ import type { ProviderReport } from "../contracts/ProviderReport";
 
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { problemsIn } from "./checkWords";
+import { day } from "@/lib/day";
 import { cn, providerName } from "@/lib/utils";
 
 export type Loaded =
   | { state: "loading" }
   | { state: "ready"; matrix: CapabilityMatrix | null }
   | { state: "error"; message: string };
-
-/** "2026-12-07" as "7 Dec". */
-const day = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(date));
 
 type Tone = "good" | "warn" | "bad";
 
@@ -36,7 +35,7 @@ const DOT: Record<Tone, string> = {
 
 function Status({ label, tone }: { label: string; tone: Tone }) {
   return (
-    <span className={cn("flex items-center gap-1.5 text-xs", tone === "bad" ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground")}>
+    <span className={cn("flex shrink-0 items-center gap-1.5 text-xs", tone === "bad" ? "font-medium text-red-700 dark:text-red-300" : "text-muted-foreground")}>
       <span className={cn("size-1.5 rounded-full", DOT[tone])} aria-hidden />
       {label}
     </span>
@@ -66,10 +65,11 @@ interface ProviderProps {
   onSave(key: string, value: string): void;
   onVersion?(provider: string | null, action: VersionAction): void;
   onGeminiAccount?: GeminiLogin;
+  onRunning?(): void;
 }
 
 /** Spec 65: one provider in one group. Status, problems, limits and models show; checks and the adapter fold away. */
-function Provider({ report, choice, version, usage, tokens, probe, versionBusy, onProbe, onSave, onVersion, onGeminiAccount }: ProviderProps) {
+function Provider({ report, choice, version, usage, tokens, probe, versionBusy, onProbe, onSave, onVersion, onGeminiAccount, onRunning }: ProviderProps) {
   const [open, setOpen] = useState(false);
   const limited = report.status === "ready" && (!report.gateMode || choice?.available === false ||
     report.checks.some((check) => check.status === "fail" || check.status === "error"));
@@ -83,17 +83,22 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   const urgent = versionNeedsUser(version);
   const details = report.checks.length > 0 || Boolean(version);
   const ready = report.status === "ready";
+  const troubled = problemsIn(report).length > 0;
+  const test = (
+    <Button variant="outline" size="sm" className={cn("w-fit shrink-0", tone !== "good" && !troubled && "@min-[28rem]:ml-auto")} disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`Test ${name}`}>
+      <IconPlayerPlay data-icon="inline-start" />
+      {mine ? "Testing…" : troubled ? "Test again" : "Test connection"}
+    </Button>
+  );
   return (
     <section aria-label={name}>
       <Panel className="@container gap-3">
-        <header className="flex items-center gap-x-3">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="shrink-0 font-heading text-base font-semibold">{name}</h3>
-          <Status label={refused ? "Blocked for safety" : limited ? "Works, with limits" : PROVIDER_LABEL[report.status]} tone={tone} />
+          <Status label={refused ? "Blocked for safety" : limited ? "Works, with a problem" : PROVIDER_LABEL[report.status]} tone={tone} />
           {plan && !refused && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
-          <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`Test ${name}`}>
-            <IconPlayerPlay data-icon="inline-start" />
-            {mine ? "Testing…" : <>Test<span className="hidden @min-[28rem]:inline">connection</span></>}
-          </Button>
+          {/* A provider that works needs no test in sight. */}
+          {(tone !== "good" && !troubled || mine) && test}
         </header>
         {report.provider === "gemini" && onGeminiAccount && (
           <GeminiAccount run={onGeminiAccount} disabled={probe.running} agent={report.agent} />
@@ -103,7 +108,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
             {progressWords(probe.lines)}
           </p>
         ) : (
-          <Problems report={report} />
+          <Problems report={report} onRunning={onRunning} test={tone !== "good" && test} />
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
         {ready && !refused && <UsageBlock provider={report.provider} state={usage} />}
@@ -123,6 +128,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
             {ready && <TokenBlock provider={report.provider} use={tokens} />}
             {!urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
             {report.checks.length > 0 && <AllChecks report={report} />}
+            {tone === "good" && !mine && test}
           </div>
         )}
       </Panel>
@@ -153,6 +159,8 @@ interface Props {
   /** Where the account limits and token counts come from. Without it the page shows none. */
   usage?: UsageSource & TokenSource;
   onOpenThread?(id: string): void;
+  /** Opens the page with the agents that run now. */
+  onRunning?(): void;
   /** The picker choices and adapter versions have arrived. */
   known?: boolean;
 }
@@ -191,7 +199,7 @@ function Frame({ children, ...actions }: Actioned & { children: ReactNode }) {
   );
 }
 
-export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage, onOpenThread, known = true }: Props) {
+export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker = () => undefined, versions = [], onVersion, onGeminiAccount, usage, onOpenThread, onRunning, known = true }: Props) {
   const matrix = loaded.state === "ready" ? loaded.matrix : null;
   const ready = useMemo(() => (matrix?.providers ?? []).filter((p) => p.status === "ready").map((p) => p.provider), [matrix]);
   const state = useProviderUsage(usage, ready);
@@ -242,12 +250,15 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
     );
   }
   const versionOf = (report: ProviderReport) => versions.find((v) => v.provider === report.provider);
+  // What does not work comes first.
+  const trouble = (report: ProviderReport) => report.status !== "ready" || !report.gateMode || choices.find((choice) => choice.provider === report.provider)?.available === false;
+  const ordered = [...matrix.providers].sort((a, b) => Number(trouble(b)) - Number(trouble(a)));
   const missing = matrix.providers.filter((report) => isMissing(report, versionOf(report)));
   return (
     <Frame {...actions} tested={matrix.date}>
       {setup}
-      {matrix.providers.filter((report) => !missing.includes(report)).map((report) => (
-        <Provider
+      {ordered.filter((report) => !missing.includes(report)).map((report) => (
+        <Provider onRunning={onRunning}
           key={report.provider}
           onGeminiAccount={onGeminiAccount}
           report={report}
@@ -262,11 +273,11 @@ export function MatrixPage({ loaded, probe, onRunProbe, choices = [], onPicker =
           onVersion={onVersion}
         />
       ))}
-      {loose}
-      {tokenPanel}
       {missing.map((report) => (
         <MissingProvider key={report.provider} report={report} probe={probe} onProbe={() => onRunProbe(report.provider)} />
       ))}
+      {loose}
+      {tokenPanel}
     </Frame>
   );
 }

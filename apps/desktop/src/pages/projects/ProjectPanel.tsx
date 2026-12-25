@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
-import { iconButton, Part, Remove, useChange } from "./parts";
+import { iconButton, isPath, Part, Remove, useChange } from "./parts";
 import { type FilesApi, ProjectFiles, useProjectFiles } from "./ProjectFiles";
 import { type OverviewPart, ProjectOverview } from "./ProjectOverview";
 import { type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
@@ -54,9 +54,6 @@ export function About({ api, project }: { api: Source; project: Project }) {
   );
 }
 
-/** A folder on this computer, rather than a name on GitHub. */
-const isPath = (text: string) => /^(~|[\\/]|[a-z]:)/i.test(text);
-
 export function Repositories({ api, project }: { api: Source; project: Project }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
@@ -79,8 +76,8 @@ export function Repositories({ api, project }: { api: Source; project: Project }
           <li key={repository.path} className="flex items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
             <IconGitBranch className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1" title={repository.path}>
-              <span className="block truncate text-sm">{repository.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{repository.github ?? repository.path}</span>
+              <span className="block truncate text-sm">{repository.github ?? repository.name}</span>
+              {!repository.github && <span className="block truncate text-xs text-muted-foreground">{repository.path}</span>}
             </span>
             <Remove name={repository.name} busy={busy} onRemove={() => void run(api.removeProjectRepository?.(project.id, repository.path))} />
           </li>

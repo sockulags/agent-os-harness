@@ -37,7 +37,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
-import { waitingCards } from "./waiting";
+import { useAnswering, useCardContext } from "./useAnswering";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
@@ -161,14 +161,14 @@ export function ThreadPage({
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
-  const asks = waitingCards(view).some(({ worker }) => !worker);
+  const answering = useAnswering(view, draft);
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue);
   // Without tasks only the changes can fill the details, so look once the turn is over.
-  const review = useThreadReview(view, onReview, onArtifact, details || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
+  const review = useThreadReview(view, onReview, onArtifact, details || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   const hasWork = hasTasks || Boolean(review?.hasRows);
   // One thing at a time beside the text.
   const showSide = Boolean(place?.side) && !previewOpen && !pinned && !(details && hasWork);
@@ -176,6 +176,12 @@ export function ThreadPage({
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
+    // Files and commands cannot be an answer, so they go to the agent as a message.
+    if (answering.card && pending.length === 0 && at === undefined && editing === null && !typed.startsWith("/")) {
+      onAnswer(answering.card.id, answering.answer(typed)!);
+      setDraft("");
+      return toBottom();
+    }
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
@@ -231,9 +237,13 @@ export function ThreadPage({
     own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
     onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
+  // While a question waits, a phone needs the room for it more than for the buttons.
+  const [opened, setOpened] = useState(false);
+  const small = answering.waits && !opened && !draft && pending.length === 0;
+  const cards = useCardContext(answering, view, review, projectApi);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
-    <ThreadReplies>
+    <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
@@ -255,6 +265,7 @@ export function ThreadPage({
             .filter(Boolean)
             .join(" · ")}
         >
+          {place?.home && <span className="hidden truncate text-xs leading-4 font-normal text-muted-foreground @max-[34rem]:block">{place.home}</span>}
           {view.meta.title}
         </h2>}
         {view.isolatedWorktree && (
@@ -348,6 +359,7 @@ export function ThreadPage({
                   onUndoBuilder={onUndoBuilder}
                 />
               )}
+              {editing === null && !held && answering.note}
               {editing !== null && (
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
@@ -376,11 +388,11 @@ export function ThreadPage({
                 <SkillField
                   picker={skills} field={composerRef}
                   autoFocus={focusComposer}
-                  onSelect={event => rememberSelection(event.currentTarget)}
-                  className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
-                  aria-label="Message" title={sendHint(view)}
+                  onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
+                  className={cn("max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
+                  aria-label="Message" title={answering.card ? "Enter answers the question" : sendHint(view)}
                   value={draft}
-                  placeholder={asks ? "Answer above, or write here" : !view.turnRunning ? "Write a message" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
+                  placeholder={answering.hint}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -413,15 +425,15 @@ export function ThreadPage({
                     }
                   }}
                 />
-                <div className="flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2">
+                <div className={cn("flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2", small && "max-sm:absolute max-sm:right-0 max-sm:inset-y-0 max-sm:!pb-0 max-sm:[&>:not(:last-child)]:hidden max-sm:[&_[aria-label=Send]]:hidden")}>
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
                   {/* Beside both Stop and Send a phone has no room for it, and it is back when the agent is done. */}
                   <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
-                  <span className="sr-only">{sendHint(view)}</span>
+                  <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {(view.turnRunning || (activeWork && onPause)) && !held && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-destructive/10 text-destructive" aria-label="Stop"
+                      <Button variant="ghost" size={answering.waits ? "sm" : "icon-sm"} className={cn("rounded-full", answering.waits ? "text-muted-foreground" : "bg-destructive/10 text-destructive")} aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
                         onClick={event => {
                           if (!onPause) return void onStop().then(takeBack);
@@ -429,7 +441,7 @@ export function ThreadPage({
                           button.disabled = true;
                           void pause().finally(() => { button.disabled = false; });
                         }}>
-                        <IconPlayerStopFilled />
+                        <IconPlayerStopFilled />{answering.waits && <span className="max-sm:hidden">Stop</span>}
                       </Button>
                     )}
                     <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>

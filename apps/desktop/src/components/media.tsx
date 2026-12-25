@@ -84,7 +84,7 @@ function room({ shape }: MediaFile, wide: number, high: number): CSSProperties |
 
 /** One image on its own: larger, never above its own size. */
 function Single({ file, compact, onOpen }: { file: MediaFile; compact?: boolean; onOpen(): void }) {
-  const known = compact ? room(file, 100, 10) : room(file, 28, 20);
+  const known = compact ? room(file, 100, 10) : room(file, 40, 26);
   return (
     <button type="button" title={file.path} onClick={onOpen} style={known} className={cn(frame, "relative block w-fit max-w-full cursor-zoom-in transition hover:ring-primary/50")}>
       <Still file={file} className={cn("block", known ? "size-full" : ["h-auto w-auto max-w-full", compact ? "max-h-40" : "max-h-80 max-w-md"])} />

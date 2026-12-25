@@ -56,6 +56,20 @@ pub struct Approval {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub purpose: Option<String>,
+    /// What a force push takes from the remote branch, when the command says plainly which one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub overwrites: Option<Overwrites>,
+}
+
+/// Commits that are only on a remote branch, counted as of the last time it was fetched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct Overwrites {
+    /// With its remote, such as `origin/main`.
+    pub branch: String,
+    pub commits: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

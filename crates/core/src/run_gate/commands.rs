@@ -215,9 +215,14 @@ impl HubInner {
             (Trust::Standard, Some(why)) => why,
             (Trust::Ask, _) => ApprovalReason::AskMe,
         };
+        let effects = effects(&subject);
+        let project = effects
+            .contains(&CommandCategory::ForcePush)
+            .then(|| self.lock().project.clone());
         let approval = Approval {
             action: ApprovalAction::Command,
-            effects: effects(&subject),
+            overwrites: project.and_then(|project| overwrites::overwrites(&project, &subject)),
+            effects,
             subject: subject.clone(),
             why,
             purpose,

@@ -29,7 +29,6 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
   const [busy, setBusy] = useState(false);
   /** The schedule in the form: an existing one, or "new". */
   const [editing, setEditing] = useState<ScheduledThread | "new" | null>(null);
-  const [confirming, setConfirming] = useState<string | null>(null);
   const refresh = useCallback(() => load().then(setAll, (failure: unknown) => setError(message(failure))), [load]);
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => api.onAutomationsChanged?.(() => void refresh()), [api, refresh]);
@@ -42,7 +41,6 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
     } catch (failure) {
       setError(message(failure));
     }
-    setConfirming(null);
     await refresh();
     setBusy(false);
   };
@@ -61,6 +59,11 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
               <ScheduleForm key={editing === "new" ? "new" : editing.id} schedule={editing === "new" ? null : editing} inProject={editing === "new" ? null : editing.inProject}
                 choices={choices} projectChoices={api.mainAgents} recentFolders={recentFolders}
                 onCancel={() => setEditing(null)}
+                onDelete={editing === "new" ? undefined : async () => {
+                  await api.deleteSchedule?.(editing.id);
+                  setEditing(null);
+                  await refresh();
+                }}
                 onSave={async (draft) => {
                   await api.saveSchedule?.(draft);
                   setEditing(null);
@@ -74,15 +77,14 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                 const last = row.lastRun;
                 return (
                   <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                    <Switch checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
-                      onChange={(on) => void run(api.enableSchedule?.(row.id, on))} />
                     <div className="min-w-0 flex-1 basis-40">
-                      <button type="button" disabled={busy} aria-label={`Edit ${title}`} title={row.message} onClick={() => setEditing(row)}
+                      <button type="button" disabled={busy} title={row.message} onClick={() => setEditing(row)}
                         className="line-clamp-2 text-left font-medium wrap-anywhere underline-offset-2 hover:underline">{title}</button>
-                      <p className="text-xs text-muted-foreground wrap-anywhere" title={row.project ?? undefined}>
+                      <p className="text-xs text-muted-foreground wrap-anywhere" title={[row.project, row.nextAt && `Next ${moment(row.nextAt)}`].filter(Boolean).join(" · ")}>
                         {dayNames(row.days)} {row.time}
                         {" · "}{row.inProject ? "Project chat" : <span title={`${providerName(row.provider)} · ${TRUST_LABEL[row.choice.trust]}`}>{row.project ? folderName(row.project) : "No folder"}</span>}
-                        {row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? ` · Next ${moment(row.nextAt)}` : " · Off"}
+                        {!row.enabled && !row.waiting && " · Off"}
+                        {row.waiting && ` · Due now. ${row.waiting}`}
                         {last?.thread && <>
                           {" · "}
                           <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
@@ -90,19 +92,14 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                           </button>
                         </>}
                       </p>
-                      {last?.problem && <p className="text-xs text-amber-800 wrap-anywhere dark:text-amber-300" title={moment(last.at)}>{spokenDates(plain(last.problem))}</p>}
+                      {last?.problem && <p className="text-amber-800 wrap-anywhere dark:text-amber-300" title={moment(last.at)}>{spokenDates(plain(last.problem))}</p>}
                     </div>
-                    {confirming === row.id ? (
-                      <>
-                        <Button variant="destructive" size="xs" disabled={busy} aria-label={`Confirm deleting ${title}`} onClick={() => void run(api.deleteSchedule?.(row.id))}>Delete schedule</Button>
-                        <Button variant="ghost" size="xs" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
-                      </>
-                    ) : (
-                      <div className="flex max-sm:-mt-1 max-sm:basis-full max-sm:pl-9">
-                        <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={busy} aria-label={`Run ${title} now`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
-                        <Button variant="ghost" size="xs" className="text-muted-foreground" disabled={busy} aria-label={`Delete ${title}`} onClick={() => setConfirming(row.id)}>Delete</Button>
-                      </div>
-                    )}
+                    <div className="flex gap-2 max-sm:basis-full items-center">
+                      <Button variant={last?.problem ? "default" : "outline"} size="xs" disabled={busy} aria-label={`Run ${title} now`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
+                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Edit ${title}`} onClick={() => setEditing(row)}>Edit</Button>
+                      <Switch checked={row.enabled} disabled={busy} className="max-sm:ml-auto" aria-label={`Turn on ${title}`}
+                        onChange={(on) => void run(api.enableSchedule?.(row.id, on))} />
+                    </div>
                   </li>
                 );
               })}

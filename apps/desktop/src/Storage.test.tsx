@@ -77,7 +77,9 @@ it("shows what a copy holds and asks before unsaved work goes", async () => {
 
 it("opens the thread of a copy in use and removes a leftover at once", async () => {
   const { calls, onOpenThread } = show({ copies: [copy("live", "inUse"), copy("rest", "leftover", 5)] });
-  fireEvent.click(await screen.findByRole("button", { name: "Open live" }));
+  // Neither holds unsaved work, so they come on request.
+  fireEvent.click(await screen.findByRole("button", { name: "Show 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open live" }));
   expect(onOpenThread).toHaveBeenCalledWith("live");
   expect(screen.queryByRole("button", { name: "Remove the copy of live" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Remove the copy of rest" }));

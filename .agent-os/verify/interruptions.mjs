@@ -22,7 +22,8 @@ const start = (message, trust = "standard") => call(app.page, "start_thread", {
   provider: "claude", project: folder, message, attachments: [], choice: { trust, model: null, thoughtLevel: null },
 });
 const view = async id => (await call(app.page, "thread_view", { id, previous: null })).view;
-const open = name => button(name).first().click();
+// A thread that stopped or asks is a card on the start page, and a row in the sidebar elsewhere.
+const open = name => button(name).or(app.page.getByTitle("Open the thread").filter({ hasText: name })).first().click();
 
 async function until(what, check) {
   for (let tries = 0; tries < 200; tries++) {

@@ -57,9 +57,9 @@ export const CHECKS: Record<CheckId, Words> = {
   cancel: {
     title: "Stops when you ask",
     about: "It stops in the middle of a reply.",
-    problem: (name) => `${name} did not stop when asked`,
-    means: () => "Stop may take a while or have no effect on a running reply.",
-    next: (name) => `If a thread will not stop, end ${name} under Settings → System. Then ${AGAIN}.`,
+    problem: (name) => `${name} did not stop in the last test`,
+    means: () => "When you press Stop, a reply may go on for a while.",
+    next: (name) => `End ${name} yourself if a thread will not stop. Then ${AGAIN}.`,
   },
   resume: {
     title: "Continues after a restart",

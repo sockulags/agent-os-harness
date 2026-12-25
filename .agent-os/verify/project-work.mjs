@@ -65,7 +65,7 @@ try {
   await button("Back to Web shop").click();
   await button("say Hello from a single thread", side()).waitFor();
   // Its repository came along.
-  await (await more("Repositories")).getByText("shop", { exact: true }).waitFor();
+  await (await more("Repositories")).getByText("example/shop", { exact: true }).waitFor();
   await closeOverview();
   const rows = await call(page, "list_threads");
   assert.deepEqual(rows.find(({ meta }) => meta.id === single).meta.member, { project: id, chat: false });

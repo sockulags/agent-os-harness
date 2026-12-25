@@ -2,11 +2,11 @@ import { Button } from "@/components/ui/button";
 import { cn, providerName } from "@/lib/utils";
 import type { ProviderUsage } from "../contracts/ProviderUsage";
 import type { UsageWindow } from "../contracts/UsageWindow";
-import { moment, resets, span, useProviderUsage, type UsageSource } from "./ProviderUsage";
+import { moment, span, useProviderUsage, type UsageSource } from "./ProviderUsage";
 
 /** The composer only needs a rough reading; asking starts the provider's own program. */
-const FRESH_SECONDS = 15 * 60;
-const NOTE = 70;
+export const FRESH_SECONDS = 15 * 60;
+export const NOTE = 80;
 const WARN = 90;
 
 /** The fullest limit that counts for every model, unless its period has already started over. */
@@ -25,6 +25,11 @@ export function roomAgain(usage: ProviderUsage | undefined, now: number): number
     && (window.usedPercent ?? 0) >= WARN && (window.resetsAt === null || window.resetsAt > now));
   const times = full.flatMap((window) => window.resetsAt ?? []);
   return times.length && times.length === full.length ? Math.max(...times) + 60 : null;
+}
+
+export function limitWords(provider: string, { usedPercent, resetsAt }: UsageWindow & { usedPercent: number }, now: number): string {
+  const left = Math.max(0, 100 - Math.round(usedPercent));
+  return `${providerName(provider)} has ${left ? `${left} % left` : "reached its limit"}${resetsAt === null ? "" : ` until ${moment(resetsAt, now)}`}`;
 }
 
 interface Props {
@@ -51,13 +56,10 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
     return known !== undefined && (tightest(known, now)?.usedPercent ?? 0) < WARN;
   }) : undefined;
   const again = low && later ? roomAgain(usage.get(provider), now) : null;
-  const reset = resets(limit.resetsAt, now);
-  const left = Math.max(0, 100 - Math.round(limit.usedPercent));
   return (
     <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-amber-800 dark:text-amber-300")}>
-      <span className="line-clamp-2 min-w-0 flex-1">
-        {left === 0 ? `${providerName(provider)} has reached its limit` : `${providerName(provider)} has ${left} % left`}
-        {` (${span(limit.minutes).toLowerCase()})`}{reset && `. ${reset}`}
+      <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
+        {limitWords(provider, limit, now)}
       </span>
       {again !== null && later && <Button type="button" size="xs" variant="outline" disabled={!later.ready}
         title="The message waits in the thread. Harness has to stay open until then."

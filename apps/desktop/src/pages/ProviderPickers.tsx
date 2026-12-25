@@ -16,7 +16,7 @@ export function ProviderModels({ choice, onSave }: { choice: MainAgentChoice; on
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs text-muted-foreground">Shown in the composer</span>
+      <span className="text-xs text-muted-foreground">Models to choose from</span>
       <div role="group" aria-label={`Models for ${providerName(choice.provider)}`} className="flex flex-wrap gap-1.5">
         {choice.allModels.map((model) => {
           const on = kept.has(model.id);

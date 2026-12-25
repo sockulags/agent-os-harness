@@ -1,7 +1,6 @@
-import { IconArrowBackUp, IconArrowBackUpDouble } from "@tabler/icons-react";
-
 import { cn } from "@/lib/utils";
 import type { Approval } from "../contracts/Approval";
+import type { Overwrites } from "../contracts/Overwrites";
 import { effects } from "./commandCategories";
 
 const TITLE = {
@@ -34,9 +33,16 @@ export function permissionAnswer(option: string, approval?: Approval | null): { 
   };
 }
 
+/** What this force push takes, instead of what force pushes can take. */
+function Overwritten({ branch, commits }: Overwrites) {
+  return <span title="Counted when the repository was last fetched">{commits
+    ? `${commits} ${commits === 1 ? "commit disappears" : "commits disappear"} from ${branch}.`
+    : `Replaces ${branch}. No commit known here disappears.`}</span>;
+}
+
 /** What the user is asked to allow: the whole of it, what it does, whether it can be undone and why Harness asks. */
 export function ApprovalDetails({ approval }: { approval: Approval }) {
-  const { action, subject, why, purpose } = approval;
+  const { action, subject, why, purpose, overwrites } = approval;
   const asked = reason(approval);
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
@@ -47,17 +53,12 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
       {why.type === "ownFile" && <p className="text-sm">A change here can loosen what agents are allowed to do. Allow it only if you asked for it.</p>}
       {known.length > 0 && (
         <ul className="flex flex-col gap-2 text-sm" aria-label="What it does">
-          {known.map(({ category, does, final, back }) => {
-            const Icon = final ? IconArrowBackUpDouble : IconArrowBackUp;
-            return (
-              <li key={category}>
-                <p>{does}</p>
-                <p className={cn("flex items-start gap-1.5", final ? "text-red-700 dark:text-red-300" : "text-muted-foreground")}>
-                  <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />{back}
-                </p>
-              </li>
-            );
-          })}
+          {known.map(({ category, does, final, back }) => (
+            <li key={category}>
+              <p className={cn(final && "font-medium")}>{category === "forcePush" && overwrites ? <Overwritten {...overwrites} /> : does}</p>
+              <p className={final ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{back}</p>
+            </li>
+          ))}
         </ul>
       )}
       {action === "command" && known.length === 0 && <p className="text-sm">Harness does not know what this command does. Read it before you allow it.</p>}

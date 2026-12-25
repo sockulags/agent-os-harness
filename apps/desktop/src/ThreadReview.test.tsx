@@ -80,7 +80,7 @@ describe("Thread review", () => {
       return { kind: "text" as const, content: path.startsWith("before") ? "150" : "0150" };
     });
     render(<Panel load={load} artifact={artifact} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Evidence/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Checks/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(artifact).not.toHaveBeenCalled();
     fireEvent.click(await dialog.findByRole("button", { name: /Before.*before.txt/ }));
@@ -117,19 +117,20 @@ describe("Thread review", () => {
 
 it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async mode => {
   localStorage.clear();
-  const view = { ...ASKED, turnRunning: false };
+  // A question of leave reads the review at once, to say what is not done.
+  const view = { ...ASKED, turnRunning: false, items: ASKED.items.filter((item) => item.type !== "card") };
   const load = vi.fn(async () => snapshot);
   const calls = api(view, { threadReview: load });
   render(<App api={calls} initial={{ kind: "thread", id: view.meta.id }} />);
   const button = await screen.findByRole("button", {
-    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 workers done",
+    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 steps done",
   });
   expect(load).not.toHaveBeenCalled();
   fireEvent.click(button);
   const container = mode === "wide" ? screen.getByRole("region", { name: "Workers" }) : await screen.findByRole("dialog");
   expect(await within(container).findByText("1/2 confirmed")).toBeTruthy();
   expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id);
-  fireEvent.click(within(container).getByText("Evidence"));
+  fireEvent.click(within(container).getByText("Checks"));
   const review = await screen.findByRole("dialog", { name: /^Review ·/ });
   expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();
 });
@@ -141,7 +142,7 @@ it("keeps stale evidence inspectable without counting it as a current pass", asy
       criteria: ["Keeps postal codes", "Exports CSV"], retired: ["Saves locally"] },
   }));
   render(<Panel load={load} />);
-  fireEvent.click(await screen.findByText("Evidence out of date"));
+  fireEvent.click(await screen.findByText("Out of date"));
   const dialog = within(await screen.findByRole("dialog"));
   expect(await dialog.findByText("Exports CSV")).toBeTruthy();
   expect(dialog.getByText("Missing")).toBeTruthy();

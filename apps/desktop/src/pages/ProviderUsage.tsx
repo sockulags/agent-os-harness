@@ -125,11 +125,11 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
   return (
     <li className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs tabular-nums @min-[32rem]:grid-cols-[6rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
       <span className="truncate" title={label}>{label}</span>
-      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} used`}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined}>
-        {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.min(100, Math.max(used, 1))}%` }} />}
+      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} left`}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={used === null ? undefined : Math.max(0, 100 - used)}>
+        {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.max(1, 100 - used)}%` }} />}
       </div>
-      <span className="text-right">{used === null ? "Unknown" : `${Math.round(used)} % used`}</span>
+      <span className="text-right">{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
       {reset && <span className="col-start-2 col-end-4 text-muted-foreground @min-[32rem]:col-auto">{reset}</span>}
     </li>
   );
@@ -151,8 +151,8 @@ function extras(usage: ProviderUsage): string[] {
   if (!account) return [];
   const lines: string[] = [];
   if (account.creditBalance !== null) lines.push(`Credits left ${account.creditBalance}`);
-  if (account.creditsUsed !== null) lines.push(`Extra usage ${account.creditsUsed} credits`);
-  if (account.extraSpend) lines.push(`Extra usage ${account.extraSpend.currency} ${account.extraSpend.amount}`);
+  if (account.creditsUsed !== null) lines.push(`${account.creditsUsed} credits of extra usage spent`);
+  if (account.extraSpend) lines.push(`${account.extraSpend.currency} ${account.extraSpend.amount} of extra usage spent`);
   if (account.billed) lines.push(`Billed ${account.billed.currency} ${account.billed.amount}`);
   return lines;
 }
@@ -191,8 +191,8 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
         {lines.map((line) => <span key={line}>{line}</span>)}
         {hidden > 0 && (
-          <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAll(true)}>
-            {`${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
+          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setAll(true)}>
+            {`Show ${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
           </button>
         )}
         {usage?.problem && <span>{usage.account ? `Last reading failed. ${plain(usage.problem)}` : plain(usage.problem)}</span>}

@@ -1,7 +1,7 @@
 import { IconX } from "@tabler/icons-react";
 import { useState } from "react";
 
-import { ErrorText, fieldClass, selectClass } from "@/components/page";
+import { ErrorText, fieldClass } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,23 +10,33 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Project } from "@/contracts/Project";
 import type { ProjectDraft } from "@/contracts/ProjectDraft";
 import type { Trust } from "@/contracts/Trust";
-import { cn, message } from "@/lib/utils";
+import { message } from "@/lib/utils";
+import { isPath } from "./parts";
 import { AgentPicker } from "../AgentPicker";
 import { lastLevels, offeredLevel } from "../lastLevels";
-import { TRUST, TRUST_LABEL, TRUST_ORDER } from "../trust";
+import { TrustPicker } from "../TrustPicker";
+
+/** The menus look like the fields beside them. */
+const CONTROL = "flex *:h-8 *:rounded-[10px] *:bg-input/50 *:px-3 *:text-sm *:text-foreground";
 
 interface Props {
   choices: MainAgentChoice[];
   defaultTrust: Trust;
   create(draft: ProjectDraft): Promise<Project>;
+  addRepository?(project: string, from: { path?: string; github?: string }): Promise<void>;
+  /** Folders of earlier threads, to pick from. */
+  folders?: string[];
   onCreated(project: Project): void;
   onClose(): void;
 }
 
 /** Asks for as little as possible. The chat can add the repositories itself. */
-export function NewProject({ choices, defaultTrust, create, onCreated, onClose }: Props) {
+export function NewProject({ choices, defaultTrust, create, addRepository, folders = [], onCreated, onClose }: Props) {
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
+  const [repository, setRepository] = useState("");
+  /** Made, but its repository could not be added. */
+  const [made, setMade] = useState<Project | null>(null);
   const [picked, setPicked] = useState<{ provider: string; model: string } | null>(null);
   const [trust, setTrust] = useState(defaultTrust);
   const [busy, setBusy] = useState(false);
@@ -40,10 +50,14 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
     setBusy(true);
     setError(null);
     try {
-      onCreated(await create({
+      const project = made ?? await create({
         name: name.trim(), about: about.trim(), provider: agent.provider,
         choice: { model: model || null, thoughtLevel: offeredLevel(agent, lastLevels()), trust },
-      }));
+      });
+      setMade(project);
+      const typed = repository.trim();
+      if (typed) await addRepository?.(project.id, isPath(typed) ? { path: typed } : { github: typed });
+      onCreated(project);
     } catch (failure) {
       setError(message(failure));
       setBusy(false);
@@ -59,26 +73,28 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
         <p className="mb-4 text-sm text-muted-foreground">You talk with one agent. It starts the threads and tells you what matters.</p>
         <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
           <label className={fieldClass}>Name
-            <Input autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+            <Input autoFocus className="font-normal" value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
           </label>
-          <label className={fieldClass}>What it is about
-            <Textarea className="min-h-20 text-sm font-normal" value={about} placeholder="Optional. For example: the shop, its API and the app" onChange={(event) => setAbout(event.target.value)} />
+          <label className={fieldClass}>What it is about (optional)
+            <Textarea className="min-h-20 font-normal" value={about} placeholder="For example: the shop, its API and the app" onChange={(event) => setAbout(event.target.value)} />
           </label>
+          {addRepository && <label className={fieldClass}>Repository (optional)
+            <Input className="font-normal [&::-webkit-calendar-picker-indicator]:opacity-50" list="project-folders" value={repository} placeholder="owner/name or a folder" onChange={(event) => setRepository(event.target.value)} />
+            <datalist id="project-folders">{folders.map((path) => <option key={path} value={path} />)}</datalist>
+          </label>}
           <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
             <div className={fieldClass}>Agent
-              <span className="flex *:h-8 *:rounded-2xl *:px-3"><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
+              <span className={CONTROL}><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
             </div>
-            <label className={fieldClass}>Permissions
-              <select className={cn(selectClass, "h-8! rounded-2xl! text-xs! font-normal")} value={trust} title={TRUST[trust]}
-                onChange={(event) => setTrust(TRUST_ORDER.find((value) => value === event.target.value) ?? trust)}>
-                {TRUST_ORDER.map((value) => <option key={value} value={value}>{TRUST_LABEL[value]}</option>)}
-              </select>
-            </label>
+            <div className={fieldClass}>Permissions
+              <span className={CONTROL}><TrustPicker level={trust} onPick={setTrust} /></span>
+            </div>
           </div>
           {!agent?.available && <p className="text-sm text-muted-foreground">{agent ? `This agent is not ready: ${agent.reason}` : "No agent is ready yet. Check Providers in Settings."}</p>}
           {error && <ErrorText>{error}</ErrorText>}
-          <div className="flex justify-end">
-            <Button type="submit" disabled={busy || !name.trim() || !agent?.available}>{busy ? "Creating…" : "Create project"}</Button>
+          <div className="flex justify-end gap-2">
+            {made && <Button type="button" variant="ghost" disabled={busy} onClick={() => onCreated(made)}>Open without it</Button>}
+            <Button type="submit" disabled={busy || !name.trim() || !agent?.available}>{busy ? "Creating…" : made ? "Try again" : "Create project"}</Button>
           </div>
         </form>
       </DialogContent>

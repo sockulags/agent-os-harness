@@ -61,6 +61,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
       )}
       {subagents.length > 0 && (
         <ul aria-label="Helpers" className="mt-1 flex flex-col gap-0.5 border-t pt-1">
+          {(rows.length > 0 || graph) && <li className="px-2.5 pt-1 text-muted-foreground">In the background</li>}
           {subagents.map((helper) => (
             <Subagent key={helper.id} helper={helper} />
           ))}
@@ -110,7 +111,7 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
           />
         }
       >
-        <IconLayoutSidebarRight aria-hidden />
+        <IconLayoutSidebarRight className="size-4" aria-hidden />
         <span className="flex items-center gap-1 empty:hidden" aria-hidden>
           {attention && <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />}
         </span>

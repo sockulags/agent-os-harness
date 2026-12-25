@@ -19,7 +19,7 @@ export function CodeBlock({ language, file, code, plain = false }: { language: s
   }, [code, language, diff, plain]);
   const tokens = result?.code === code && result.language === language ? result.tokens : undefined;
   return (
-    <div className="not-prose my-1 min-w-0 overflow-hidden rounded-xl border bg-white text-zinc-900 dark:bg-[#24292e] dark:text-zinc-100" data-kind="code">
+    <div className="not-prose my-1 min-w-0 overflow-hidden rounded-xl border bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100" data-kind="code">
       <div className="flex items-center gap-2 bg-muted px-3 py-1.5 text-xs text-muted-foreground">
         {file && <span className="truncate rounded-md bg-background px-2 py-0.5 text-foreground">{file}</span>}
         {language && <span>{language}</span>}

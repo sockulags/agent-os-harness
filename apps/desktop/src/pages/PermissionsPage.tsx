@@ -17,7 +17,7 @@ const groups = [
 
 const choices = [
   { value: "allow", title: "Allow", active: "bg-background text-teal-800 dark:bg-white/10 dark:text-teal-300" },
-  { value: "ask", title: "Ask", active: "bg-background text-foreground dark:bg-white/10" },
+  { value: "ask", title: "Ask", active: "bg-background font-semibold text-foreground dark:bg-white/20" },
   { value: "deny", title: "Refuse", active: "bg-background text-red-700 dark:bg-white/10 dark:text-red-300" },
 ] as const;
 
@@ -52,7 +52,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
   }
 
   return (
-    <Page title="Permissions" description="What agents may do in threads on Auto. Refuse applies to every thread.">
+    <Page title="Permissions" description="These rules are for threads set to Auto. What you refuse here is refused in every thread.">
       {error && <ErrorText>{error}</ErrorText>}
       <span className="sr-only" role="status">{saving ? "Saving…" : notice}</span>
       {groups.map(({ title, icon: Icon, keys }) => (

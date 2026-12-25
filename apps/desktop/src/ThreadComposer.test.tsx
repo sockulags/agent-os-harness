@@ -78,8 +78,14 @@ describe("thread view", () => {
     cleanup();
 
     render(<App api={api({ ...SAMPLE_THREAD, queued: ["Also check the tests"] })} initial={thread} />);
-    const waiting = await screen.findByLabelText("Waiting message");
-    expect(waiting.textContent).toContain("Sends when this turn ends");
+    // The question comes first, so there is no way past it.
+    const after = await screen.findByLabelText("Waiting message");
+    expect(after.textContent).toContain("Sends after your answer");
+    expect(within(after).queryByRole("button", { name: "Send now" })).toBeNull();
+    cleanup();
+
+    render(<App api={api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Also check the tests"] })} initial={thread} />);
+    expect((await screen.findByLabelText("Waiting message")).textContent).toContain("Sends when the agent is done");
   });
 
   it("changes the model and the trust level from the composer, for the next reply", async () => {
@@ -93,7 +99,7 @@ describe("thread view", () => {
 
 describe("spec 68: media in the thread", () => {
   it("spec 69: a waiting message can go now, be taken back, and Up brings back the last message", async () => {
-    const calls = api({ ...SAMPLE_THREAD, queued: ["Also check the tests"], queueRevision: 17 });
+    const calls = api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Also check the tests"], queueRevision: 17 });
     render(<App api={calls} initial={thread} />);
     const waiting = await screen.findByLabelText("Waiting message");
     fireEvent.click(within(waiting).getByRole("button", { name: "Send now" }));

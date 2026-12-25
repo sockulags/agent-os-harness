@@ -209,7 +209,8 @@ describe("providers (spec 65)", () => {
     const codex = screen.getByRole("region", { name: "Codex" });
     expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
     // One probe at a time.
-    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
+    fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
+        expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
     progress("codex: gate-refused write");
     progress("codex: pid 12, 180.0 MB, CPU 900 ms");
     expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
@@ -222,7 +223,8 @@ describe("providers (spec 65)", () => {
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Test Claude" }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test Claude" }));
     const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("No probe in this test.");
   });
