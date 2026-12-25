@@ -10,8 +10,18 @@ export function useDialogMount(open: boolean) {
   return open || opened
 }
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+/** A file opened from a dialog floats over it. Escape and clicks are for that window until it closes. */
+const covered = () => document.querySelector("[role=dialog][popover]") !== null
+
+function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+  return <DialogPrimitive.Root data-slot="dialog" {...props} onOpenChange={(open, details) => {
+    if (!open && ["escape-key", "outside-press", "focus-out"].includes(details.reason) && covered()) {
+      details.cancel()
+      details.allowPropagation()
+      return
+    }
+    onOpenChange?.(open, details)
+  }} />
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {

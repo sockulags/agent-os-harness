@@ -62,21 +62,28 @@ fn repositories_get_names_of_their_own_and_are_added_once() {
 fn memory_is_added_changed_and_removed_by_line() {
     let home = tempfile::tempdir().unwrap();
     let mut project = create(home.path(), "One", "", "t1").unwrap();
-    write_memory(&mut project, None, Some("Use\n pnpm")).unwrap();
-    write_memory(&mut project, None, Some("Ship on Fridays")).unwrap();
-    write_memory(&mut project, Some(2), Some("Ship on Mondays")).unwrap();
+    write_memory(&mut project, None, Some("Use\n pnpm"), false).unwrap();
+    write_memory(&mut project, None, Some("Ship on Fridays"), false).unwrap();
+    write_memory(&mut project, Some(2), Some("Ship on Mondays"), false).unwrap();
     assert_eq!(project.memory, ["Use pnpm", "Ship on Mondays"]);
-    write_memory(&mut project, Some(1), None).unwrap();
+    write_memory(&mut project, Some(1), None, false).unwrap();
     assert_eq!(project.memory, ["Ship on Mondays"]);
+    // Who saved a line follows it, and the same words are kept once.
+    write_memory(&mut project, None, Some("Ship on Mondays"), true).unwrap();
+    assert!(project.saved_by_agent.is_empty() && project.memory.len() == 1);
+    write_memory(&mut project, Some(1), Some("Ship on Tuesdays"), true).unwrap();
+    assert!(project.saved_by_agent.contains_key("Ship on Tuesdays"));
+    write_memory(&mut project, Some(1), Some("Ship on Mondays"), false).unwrap();
+    assert!(project.saved_by_agent.is_empty());
     for (line, text) in [
         (Some(0), Some("x")),
         (Some(2), Some("x")),
         (None, None),
         (None, Some(" ")),
     ] {
-        assert!(write_memory(&mut project, line, text).is_err());
+        assert!(write_memory(&mut project, line, text, false).is_err());
     }
-    assert!(write_memory(&mut project, None, Some(&"x".repeat(1_001))).is_err());
+    assert!(write_memory(&mut project, None, Some(&"x".repeat(1_001)), false).is_err());
 }
 
 #[test]
@@ -85,7 +92,7 @@ fn the_chat_leads_and_a_thread_knows_the_other_repositories() {
     let project = create(home.path(), "Shop", "A web shop", "t1").unwrap();
     change(home.path(), &project.id, |project| {
         add_repository(project, repository("/a/api", "api"));
-        write_memory(project, None, Some("Prices are in kronor"))
+        write_memory(project, None, Some("Prices are in kronor"), false)
     })
     .unwrap();
     let told = |chat| {

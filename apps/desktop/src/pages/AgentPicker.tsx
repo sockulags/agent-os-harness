@@ -5,6 +5,7 @@ import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { providerName } from "@/lib/utils";
+import { ModelName } from "./ModelName";
 
 /** The kept models. The default gets its own row when it is not one of them. */
 function rowsOf(agent: MainAgentChoice) {
@@ -25,9 +26,9 @@ export function AgentPicker({ agents, chosen, model, onPick }: {
   const name = chosen?.allModels.find((option) => option.id === wanted)?.name ?? wanted;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="font-normal data-popup-open:bg-muted" aria-label="Model" />}>
-        {chosen ? [providerName(chosen.provider), name].filter(Boolean).join(" · ") : "Choose a model"}
-        <IconChevronDown data-icon="inline-end" />
+      <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="min-w-0 shrink font-normal data-popup-open:bg-muted" aria-label="Model" />}>
+        {chosen ? <ModelName provider={chosen.provider} model={name} /> : "Choose a model"}
+        <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto max-w-80 min-w-56">
         {agents.map((agent, index) => {

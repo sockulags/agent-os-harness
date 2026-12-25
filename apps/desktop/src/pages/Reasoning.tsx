@@ -27,11 +27,11 @@ export function Reasoning({ choice, level, fallback, label = "Reasoning", onPick
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="xs" className="font-normal text-muted-foreground data-popup-open:bg-muted" aria-label="Reasoning"
+        render={<Button variant="ghost" size="xs" className="min-w-0 shrink font-normal text-muted-foreground data-popup-open:bg-muted" aria-label="Reasoning"
           title={fallback ? `This model does not offer ${name}.` : "How much the agent reasons"} />}
       >
-        {shown}
-        <IconChevronDown data-icon="inline-end" />
+        <span className="truncate">{shown}</span>
+        <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto min-w-40">
         <DropdownMenuGroup>

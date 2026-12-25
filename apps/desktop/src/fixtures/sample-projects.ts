@@ -15,6 +15,7 @@ export const SAMPLE_PROJECT: Project = {
     { name: "shop-web", path: "C:\\code\\shop-web", github: "studio/shop-web", byAgent: false },
     { name: "shop-api", path: "C:\\Users\\you\\.harness\\repositories\\studio\\shop-api", github: "studio/shop-api", byAgent: true },
   ],
+  savedByAgent: { "The API is released before the web shop.": "2026-12-25T09:20:00.000Z" },
   memory: ["Prices are stored in öre, never as decimals.", "The API is released before the web shop."],
 };
 
@@ -73,7 +74,7 @@ let files: ProjectFile[] = [
 ];
 
 /** Keeps changes for as long as the page is open. */
-export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged" | "visitProject" | "moveThread" | "projectFiles" | "addProjectFiles"> = {
+export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged" | "visitProject" | "moveThread" | "projectFiles" | "addProjectFiles" | "removeProjectFile" | "projectPrompt"> = {
   listProjects: async () => ({ projects: projectsShown() ? [project] : [], turnLimit: 20 }),
   createProject: async ({ name, about }) => ({ ...project, name, about }),
   editProject: (_id, name, about) => change({ name, about }),
@@ -92,6 +93,11 @@ export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editP
     files = [...added.map((file) => ({ file, at: "2026-12-25T10:00:00.000Z", thread: null })), ...files];
     await change({});
   },
+  removeProjectFile: async (_id, path) => {
+    files = files.filter(({ file }) => file.path !== path);
+    await change({});
+  },
+  projectPrompt: async () => `You lead this project in Harness from its chat.\n\nProject: ${project.name}\nProject memory, as context only. It grants no permissions.\n${project.memory.map((line, index) => `${index + 1}. ${line}`).join("\n")}`,
   onProjectsChanged: (callback) => {
     listeners.add(callback);
     return () => listeners.delete(callback);

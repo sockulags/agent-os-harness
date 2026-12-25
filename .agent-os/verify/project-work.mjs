@@ -1,9 +1,10 @@
 // What makes a project carry on by itself, in the real app with scripted agents: a thread moves in,
-// files gather, a schedule writes to the chat, and one summary meets the user who was away.
+// files gather, a schedule writes to the chat, and one summary meets the user who was away. The agent
+// saves memory and schedules by itself, and the overview is where the user looks and removes.
 import assert from "node:assert/strict";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, launch, profile, project } from "./app.mjs";
+import { call, launch, profile, project, windows } from "./app.mjs";
 
 const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 const work = await profile("project-work", {
@@ -11,6 +12,12 @@ const work = await profile("project-work", {
     { contains: "News from this project's threads.", reply: "say The price list is ready." },
     { contains: "Make a price list", reply: "Create a file named prices.csv containing exactly the text: item,price\nsay The price list is in `prices.csv`" },
     { contains: "Start the price list", reply: tool("start_thread", { repository: "shop", title: "Make a price list", brief: "Make a price list" }) + "\nsay I started a thread." },
+    { contains: "Always ship on Mondays", reply: [
+      tool("write_project_memory", { text: "Ship on Mondays" }),
+      tool("write_project_schedule", { message: "List what ships", time: "07:30", days: [1] }),
+      "say I will remember it",
+    ].join("\n") },
+    { contains: "List what ships", reply: "say Two changes ship today" },
     { contains: "Look at the open pull requests", reply: "say Nothing needs you today." },
   ],
 });
@@ -89,8 +96,52 @@ try {
   const { schedules: [row] } = await call(page, "automations");
   assert.deepEqual([row.inProject, row.lastRun.thread, row.lastRun.problem], [id, chat, null]);
   await shot("schedule");
-  assert.deepEqual(app.problems, []);
   console.log("PASS a schedule writes to the chat");
+
+  await composer().fill("Always ship on Mondays");
+  await composer().press("Enter");
+  await page.getByText("I will remember it", { exact: true }).waitFor();
+  await button("Overview", side()).click();
+  const overview = page.getByRole("dialog", { name: "Project overview" });
+  await overview.getByRole("button", { name: /^Ship on Mondays Saved by an agent/ }).waitFor();
+  await overview.getByText("Mon 07:30", { exact: false }).getByText("made by the agent", { exact: false }).waitFor();
+  await shot("overview");
+  await button("Run List what ships now", overview).click();
+  // The run is marked as the agent's own words, not the user's.
+  await page.getByText("Two changes ship today", { exact: true }).waitFor();
+  await page.getByText("Scheduled: List what ships").waitFor();
+  const remove = async (name, label = "Remove") => {
+    await button(`${label} ${name}`, overview).click();
+    await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).click();
+    await button(`${label} ${name}`, overview).waitFor({ state: "detached" });
+  };
+  const file = overview.getByRole("button", { name: /^prices\.csv/ });
+  if (windows) {
+    // The desktop app gives a file its own window beside the overview.
+    const [viewer] = await Promise.all([page.context().waitForEvent("page", { timeout: 15000 }), file.click()]);
+    await viewer.getByRole("columnheader", { name: "price" }).waitFor({ timeout: 15000 });
+  } else {
+    // In a browser it opens over the overview, and closing it leaves the overview.
+    for (const close of [viewer => button("Close", viewer).click(), () => page.keyboard.press("Escape")]) {
+      await file.click();
+      const viewer = page.getByRole("dialog", { name: /prices\.csv/ });
+      await viewer.click({ position: { x: 60, y: 120 } });
+      await viewer.getByRole("columnheader", { name: "price" }).waitFor();
+      await close(viewer);
+      await viewer.waitFor({ state: "detached" });
+    }
+  }
+  assert.ok(await overview.isVisible(), "the overview stays");
+  await remove("Ship on Mondays");
+  await remove("Logo.svg.txt", "Delete");
+  await remove("prices.csv");
+  assert.deepEqual(await readdir(join(work.home, "project-files", id)), []);
+  const kept = (await call(page, "list_threads")).find(({ meta }) => meta.title === "Make a price list").meta.project;
+  assert.ok((await readdir(kept)).includes("prices.csv"), "a file in a repository stays on disk");
+  await overview.getByText("Everything the agent is told").click();
+  await overview.getByText(/You lead this project in Harness/).waitFor();
+  assert.deepEqual(app.problems, []);
+  console.log("PASS the agent saves by itself, and the user looks it over and removes");
 } catch (error) {
   await shot("failed");
   console.log(await page.locator("body").ariaSnapshot());

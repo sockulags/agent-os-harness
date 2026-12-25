@@ -1,6 +1,7 @@
 //! Starts threads on their schedules and wakes threads when their pull requests need them.
 //! Everything runs in the open app, so nothing happens while Harness is closed.
 
+pub(crate) mod agent;
 mod timers;
 
 use std::path::PathBuf;
@@ -161,6 +162,14 @@ pub fn automations(
     shown(&desk, &threads)
 }
 
+fn free_id(all: &Automations) -> String {
+    let mut id = clock::now_millis();
+    while all.schedules.iter().any(|row| row.id == id.to_string()) {
+        id += 1;
+    }
+    id.to_string()
+}
+
 #[tauri::command(async)]
 pub fn save_schedule(desk: Shared<'_>, draft: ScheduleDraft) -> Result<(), String> {
     if let Some(project) = draft
@@ -175,12 +184,8 @@ pub fn save_schedule(desk: Shared<'_>, draft: ScheduleDraft) -> Result<(), Strin
     match draft.id.clone() {
         Some(id) => desk.schedule(&id, |row| store::update(row, draft, now)),
         None => desk.change(|all| {
-            let mut id = clock::now_millis();
-            while all.schedules.iter().any(|row| row.id == id.to_string()) {
-                id += 1;
-            }
-            all.schedules
-                .push(store::new_schedule(id.to_string(), draft, now)?);
+            let id = free_id(all);
+            all.schedules.push(store::new_schedule(id, draft, now)?);
             Ok(())
         }),
     }

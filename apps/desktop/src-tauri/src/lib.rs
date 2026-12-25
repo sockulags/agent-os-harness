@@ -298,6 +298,8 @@ pub fn run() {
             projects::visit::move_thread,
             projects::visit::project_files,
             projects::visit::add_project_files,
+            projects::visit::remove_project_file,
+            projects::visit::project_prompt,
             open_web_link,
             window_shell,
             project::list_folders,
@@ -471,14 +473,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("latest.json");
         assert_eq!(read_matrix(&path), Ok(None));
-
         std::fs::write(&path, "{\"date\": 1}").unwrap();
         assert!(
             read_matrix(&path)
                 .unwrap_err()
                 .contains("not a probe matrix")
         );
-
         std::fs::write(
             &path,
             r#"{"date":"2026-12-07","os":"windows","harnessVersion":"0.0.1","providers":[]}"#,

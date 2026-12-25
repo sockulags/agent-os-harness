@@ -14,6 +14,10 @@ about: string,
  */
 chat: string, createdAt: string, archived: boolean, repositories: Array<ProjectRepository>, memory: Array<string>, 
 /**
+ * Lines an agent saved, with when. The others are the user's own.
+ */
+savedByAgent: { [key in string]: string }, 
+/**
  * Turns Harness started in the chat since the user last wrote there.
  */
 ownTurns: number, 

@@ -2,6 +2,7 @@ import { IconBell, IconBooks, IconClockPlay, IconShieldCheck, IconCpu, IconDevic
 import { type ReactNode, useRef } from "react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { WINDOW } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 
 export type SettingsSection = "settings" | "providers" | "skills" | "permissions" | "automations" | "phone" | "notifications" | "system";
@@ -46,10 +47,7 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
         initialFocus={body}
         className={cn(
           "grid h-[min(46rem,calc(100vh-4rem))] w-[min(72rem,calc(100vw-4rem))] grid-cols-[11rem_minmax(0,1fr)] max-md:size-[calc(100%-1rem)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl text-foreground",
-          // Exactly the window's tone and soft light, with no lift of its own; only the edge
-          // and the shadow set it apart.
-          "bg-stone-50/78 bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.045),transparent_70%)] shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.08),0_24px_60px_-20px_rgb(0_0_0/0.35)] backdrop-blur-2xl backdrop-saturate-150",
-          "dark:bg-stone-950/80 dark:bg-[radial-gradient(60rem_40rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%),radial-gradient(40rem_36rem_at_100%_45%,rgb(245_158_11/0.035),transparent_70%)] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_rgb(255_255_255/0.07),0_24px_60px_-20px_rgb(0_0_0/0.8)]",
+          WINDOW,
         )}
       >
         <nav aria-label="Settings sections" className="flex flex-col gap-1 border-r border-black/[0.06] p-2.5 md:pt-4 max-md:grid max-md:pr-11 max-md:grid-cols-3 max-md:border-r-0 max-md:border-b max-sm:grid-cols-2 dark:border-white/[0.06]">

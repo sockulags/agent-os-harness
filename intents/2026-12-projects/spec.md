@@ -47,6 +47,8 @@ P8. The chat's agent gets these tools, besides those every thread has:
     | `read_project_thread` | The latest messages of one of the project's threads |
     | `message_thread` | Sends a message to one of the project's threads |
     | `write_project_memory` | Adds, changes or removes a line in the project's memory |
+    | `remove_repository` | Takes a repository off the project. Its folder stays |
+    | `write_project_schedule`, `remove_project_schedule` | P30 |
 
     Each works only within its own project. The app refuses a thread or repository from elsewhere,
     whatever id the agent gives.
@@ -108,14 +110,23 @@ P28. When the user is back after `threads.awayMinutes`, the chat shows one summa
     what waits, what stopped, what is done and what works. Harness builds it from what is saved, so
     it costs no turn. While other threads work, the chat's turns about news send no notification.
     Questions and problems always do.
+P29. The project's agents save rules, preferences, decisions and lasting facts to memory by themselves.
+    Each line knows whether an agent saved it, and when.
+P30. The chat's agent can make, change and remove schedules for its own project, at most 20. A
+    message from such a schedule is marked as the agent's. It grants nothing, does not count as a word
+    from the user (P13), and never starts a project that came with a backup (P26). A change by the
+    user makes the schedule the user's.
+P31. **Overview** gathers the project's description, memory, files, repositories and schedules, and the
+    words its agent is told. Everything there can be changed or removed. A file in the project's own
+    folder is deleted. Any other file only leaves the list, until a thread shows it again.
 
 ## Decided by us, easy to change
 
 - The summary is made by Harness and not by the agent (P28), so it is there at once and is free.
 - The user is away after 30 minutes without a tap or a key in the project's chat (P28).
 - A moved thread keeps its own trust level (P25).
-- Only the user makes schedules. The agent cannot (P23).
-- Files cannot be removed from the project's list yet. They are ordinary files in the folder (P22).
+- Overview and settings are one page, so there is one place to look (P31).
+- Removing something asks once more on the same button, and has no undo (P31).
 - One repository per thread at first (P14). Review, merge and working copies already build on it.
 - Clones go under `~/.harness/repositories` (P4), so nothing lands among the user's own folders.
 - The chat inherits nothing from single threads. It starts empty with the project's description.

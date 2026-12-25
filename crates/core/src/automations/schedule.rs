@@ -56,6 +56,7 @@ pub fn new_schedule(
         time: String::new(),
         days: Vec::new(),
         in_project: None,
+        by_agent: false,
         handled: String::new(),
         last_run: None,
         next_at: None,
@@ -92,6 +93,7 @@ pub fn update(
     schedule.time = time.strftime("%H:%M").to_string();
     schedule.days = days;
     schedule.in_project = draft.in_project;
+    schedule.by_agent = false;
     start_from(schedule, now);
     Ok(())
 }

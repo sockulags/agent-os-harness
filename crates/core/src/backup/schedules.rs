@@ -32,6 +32,7 @@ pub(super) fn read(bytes: &[u8]) -> Result<Vec<ScheduledThread>, String> {
             let mut row = new_schedule(old.id.clone(), draft(&old), local_now())?;
             row.enabled = false;
             row.last_run = old.last_run;
+            row.by_agent = old.by_agent;
             row.project = row.project.and_then(local);
             Ok(row)
         })

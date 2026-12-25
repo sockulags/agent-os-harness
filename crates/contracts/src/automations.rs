@@ -46,6 +46,9 @@ pub struct ScheduledThread {
     /// The project whose chat gets the message. Its chat decides folder, agent and trust.
     #[serde(default)]
     pub in_project: Option<String>,
+    /// Whether the project's agent made it. A change by the user makes it the user's own.
+    #[serde(default)]
+    pub by_agent: bool,
     /// The local date, `YYYY-MM-DD`, up to which every run was started or given up.
     pub handled: String,
     pub last_run: Option<ScheduleRun>,

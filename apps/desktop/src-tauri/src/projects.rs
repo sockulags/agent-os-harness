@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use harness_contracts::{Project, ProjectDraft, ProjectList, ThreadStatus};
+use harness_contracts::{Project, ProjectDraft, ProjectList, ScheduledThread, ThreadStatus};
 use harness_core::projects::{
     self as store, news,
     tools::{self, Answer, Start},
@@ -84,6 +84,18 @@ impl tools::Host for Agents {
 
     fn status(&self, threads: &[String]) -> Vec<(String, ThreadStatus)> {
         self.threads.status_of(threads)
+    }
+
+    fn schedules(&self, project: &str) -> Vec<ScheduledThread> {
+        crate::automations::agent::of(&self.app, project)
+    }
+
+    fn schedule(
+        &self,
+        project: &str,
+        change: store::schedules::Change,
+    ) -> Result<ScheduledThread, String> {
+        crate::automations::agent::change(&self.app, project, change)
     }
 
     fn changed(&self) {
@@ -291,7 +303,7 @@ pub fn edit_project_memory(
             ),
             None => None,
         };
-        store::write_memory(project, line, text.as_deref())
+        store::write_memory(project, line, text.as_deref(), false)
     })?;
     let _ = app.emit(CHANGED, ());
     Ok(())

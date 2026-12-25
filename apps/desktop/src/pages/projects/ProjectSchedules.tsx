@@ -1,4 +1,4 @@
-import { IconPlayerPlay, IconPlus, IconX } from "@tabler/icons-react";
+import { IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
@@ -72,14 +72,14 @@ export function ProjectSchedules({ api, project, known }: Props) {
                 onChange={(event) => change(api.enableSchedule?.(row.id, event.target.checked))} />
               <button type="button" className="min-h-8 min-w-0 flex-1 text-left" title="Edit schedule" onClick={() => setEditing(row)}>
                 <span className="block truncate text-sm">{title}</span>
-                <span className="block text-xs text-muted-foreground">{dayNames(row.days)} {row.time}{row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? ` · Next ${moment(row.nextAt)}` : " · Off"}</span>
+                <span className="block text-xs text-muted-foreground">{dayNames(row.days)} {row.time}{row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? ` · Next ${moment(row.nextAt)}` : " · Off"}{row.byAgent && " · made by the agent"}</span>
                 {row.lastRun?.problem && <span className="block text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.lastRun.problem)}</span>}
               </button>
               {confirming === row.id
                 ? <Button variant="destructive" size="xs" disabled={busy} aria-label={`Confirm deleting ${title}`} onClick={() => change(api.deleteSchedule?.(row.id))}>Delete</Button>
                 : <>
                   <button type="button" disabled={busy} className={iconButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
-                  <button type="button" disabled={busy} className={iconButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconX /></button>
+                  <button type="button" disabled={busy} className={iconButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
                 </>}
             </li>
           );
