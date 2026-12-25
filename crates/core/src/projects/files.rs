@@ -10,6 +10,9 @@ use crate::media;
 
 /// The page shows the newest of these.
 const MOST: usize = 500;
+/// A prompt names this many, and the overview an agent asks for this many.
+const IN_PROMPT: usize = 30;
+const IN_OVERVIEW: usize = 60;
 const DEEPEST: usize = 6;
 /// Files a reply may name that are results in themselves, unlike source code.
 const RESULTS: [&str; 8] = ["md", "pdf", "docx", "xlsx", "pptx", "csv", "html", "zip"];
@@ -121,6 +124,45 @@ pub fn list(
     all.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.file.path.cmp(&b.file.path)));
     all.truncate(MOST);
     all
+}
+
+fn lines(names: Vec<String>, left: usize) -> String {
+    let mut text: String = names
+        .iter()
+        .map(|name| format!("\n- {}", name.replace(char::is_control, " ")))
+        .collect();
+    if left > 0 {
+        text.push_str(&format!("\n- and {left} older"));
+    }
+    text
+}
+
+/// The newest files in the project's own folder, by name. Without times, so that a prompt only
+/// changes when a file comes or goes.
+pub(super) fn for_prompt(home: &Path, project: &str) -> String {
+    let folder = folder(home, project);
+    let mut found = Vec::new();
+    walk(&folder, 0, &mut found);
+    found.sort_by_cached_key(|path| std::cmp::Reverse(changed(path)));
+    let left = found.len().saturating_sub(IN_PROMPT);
+    found.truncate(IN_PROMPT);
+    let mut names: Vec<_> = found
+        .iter()
+        .filter_map(|path| path.strip_prefix(&folder).ok())
+        .map(|path| path.display().to_string())
+        .collect();
+    names.sort();
+    lines(names, left)
+}
+
+/// The same files the user sees, with where each is, also those in a thread's own folder.
+pub(super) fn for_overview(files: &[ProjectFile]) -> String {
+    let named = files.iter().take(IN_OVERVIEW).map(|known| {
+        let from = known.thread.as_ref();
+        let from = from.map_or(String::new(), |id| format!(" (thread {id})"));
+        format!("{}{from}", known.file.path)
+    });
+    lines(named.collect(), files.len().saturating_sub(IN_OVERVIEW))
 }
 
 /// Deletes a file in the project's own folder. One from elsewhere, such as a repository, stays on

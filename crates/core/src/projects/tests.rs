@@ -112,3 +112,29 @@ fn the_chat_leads_and_a_thread_knows_the_other_repositories() {
     assert!(told(true).contains("start_thread"));
     assert!(!told(false).contains("start_thread"));
 }
+
+#[test]
+fn every_agent_is_told_which_files_the_project_has() {
+    let home = tempfile::tempdir().unwrap();
+    let id = create(home.path(), "Shop", "", "t1").unwrap().id;
+    let told = |chat| {
+        let project = id.clone();
+        for_prompt(home.path(), &ProjectMember { project, chat }).unwrap()
+    };
+    assert!(!told(false).contains("Files there now"));
+    let folder = files::make(home.path(), &id).unwrap();
+    std::fs::create_dir(folder.join("notes")).unwrap();
+    std::fs::write(folder.join("plan.md"), "First the prices").unwrap();
+    std::fs::write(folder.join("notes").join("prices.md"), "x").unwrap();
+    let nested = Path::new("notes").join("prices.md");
+    let listed = format!("Files there now:\n- {}\n- plan.md\n", nested.display());
+    let before = told(false);
+    assert!(told(true).contains(&listed) && before.contains(&listed));
+    // New words in a file are no reason to tell every agent everything again.
+    std::fs::write(folder.join("plan.md"), "First the images").unwrap();
+    assert_eq!(told(false), before);
+    for number in 0..40 {
+        std::fs::write(folder.join(format!("{number}.txt")), "x").unwrap();
+    }
+    assert!(told(false).contains("- and 12 older"));
+}

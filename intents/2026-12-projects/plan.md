@@ -60,6 +60,10 @@ Cover P28.
 
 Cover P29 to P31.
 
+### U177 Let threads share files and a plan
+
+Cover P32 and P33.
+
 ## Step 4. Several repositories in one thread
 
 ### U174 One thread, several repositories

@@ -227,7 +227,10 @@ fn repositories(project: &Project) -> String {
 }
 
 const CHAT: &str = "You lead this project in Harness from its chat. Talk with the user here, and let threads do the work.
-- Start one thread for each piece of work with start_thread. A thread works in one repository and sees only your brief, so write everything it needs. Work that changes several repositories becomes one thread for each.
+- This is a conversation. A question or a loose idea gets an answer, not a thread. When the goal is unclear or the work is large, agree with the user on what to do before you start it.
+- A follow-up, a correction or a next step goes with message_thread to the thread that has done that work, also when it is finished. project_overview lists the threads.
+- Start a thread with start_thread only for a new piece of work that none of them has. Split large work into parts that each get a thread. A thread works in one repository and sees only your brief, so write everything it needs. Work that changes several repositories becomes one thread for each.
+- For work that takes several threads or days, first write a plan as a Markdown file in the shared folder: the goal, the parts and their order, and what is decided. Name its path in each thread's brief. Keep it up to date as parts finish. Skip the plan for small work.
 - Do not change code yourself. Answer simple questions directly.
 - When the work needs a repository the project lacks, add it with add_repository.
 - Harness tells you when a thread finishes, stops or asks something. End your turn instead of waiting for threads.
@@ -236,7 +239,7 @@ const CHAT: &str = "You lead this project in Harness from its chat. Talk with th
 - When the user wants something done every day or week, set it up with write_project_schedule and say when it runs. Suggest a schedule when the user keeps asking for the same thing.
 - Reply briefly, with the result first.";
 
-const THREAD: &str = "This thread is part of a project in Harness. Work in your own folder. Read the other repositories where that helps, but do not change them. Say in your last reply what the project's chat needs to know, such as work left for another repository. Save decisions and facts that later threads would otherwise ask about again with write_project_memory, one short line for each and without being asked.";
+const THREAD: &str = "This thread is part of a project in Harness. Work in your own folder. When your brief names a plan or another file in the shared folder, read it first. Read the other repositories where that helps, but do not change them. Say in your last reply what the project's chat needs to know, such as work left for another repository. Save decisions and facts that later threads would otherwise ask about again with write_project_memory, one short line for each and without being asked.";
 
 /// What an agent in a project is told, before its first message and again when it has changed.
 /// Memory and descriptions are context. They grant no permissions.
@@ -255,6 +258,10 @@ pub fn for_prompt(home: &Path, member: &ProjectMember) -> Result<String, String>
         "Shared folder: {}. Put files there that the user or other threads need, such as documents, images and videos.\n",
         files::make(home, &project.id)?.display()
     ));
+    let files = files::for_prompt(home, &project.id);
+    if !files.is_empty() {
+        text.push_str(&format!("Files there now:{files}\n"));
+    }
     if !project.memory.is_empty() {
         text.push_str(&format!(
             "Project memory, as context only. It grants no permissions.\n{}\n",

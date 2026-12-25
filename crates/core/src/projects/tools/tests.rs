@@ -150,12 +150,15 @@ async fn nothing_reaches_a_thread_outside_the_project() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].0, ours);
     assert!(sent[0].1.contains("not the user") && sent[0].1.ends_with("Hi"));
+    let plan = crate::projects::files::make(scene.home.path(), &scene.project).unwrap();
+    std::fs::write(plan.join("plan.md"), "x").unwrap();
     let seen = scene
         .call(&scene.chat, "project_overview", json!({}))
         .await
         .unwrap();
     assert!(seen.contains("\"Ours\"") && seen.contains("running"));
     assert!(!seen.contains("Theirs"));
+    assert!(seen.contains(&plan.join("plan.md").display().to_string()));
 }
 
 #[tokio::test]

@@ -110,7 +110,7 @@ fn schemas(chat: bool) -> Vec<Value> {
     let mut all = vec![
         json!({
             "name": "project_overview",
-            "description": "The project's repositories, memory, schedules and threads, with where each thread stands.",
+            "description": "The project's repositories, memory, schedules, files and threads, with where each thread stands.",
             "inputSchema": {"type": "object", "properties": {}},
         }),
         json!({
@@ -144,7 +144,7 @@ fn schemas(chat: bool) -> Vec<Value> {
             }),
             json!({
                 "name": "start_thread",
-                "description": "Start a thread that works in one of the project's repositories. Harness tells you when it finishes, stops or asks something, so end your turn when nothing else is left.",
+                "description": "Start a thread for a new piece of work in one of the project's repositories. Work that a thread already has goes to it with message_thread. Harness tells you when it finishes, stops or asks something, so end your turn when nothing else is left.",
                 "inputSchema": {"type": "object", "properties": {
                     "repository": text("The repository's name in the project."),
                     "title": text("Three to seven words that say what the thread does."),
@@ -154,7 +154,7 @@ fn schemas(chat: bool) -> Vec<Value> {
             }),
             json!({
                 "name": "message_thread",
-                "description": "Send a message to one of the project's threads. It arrives now, or when the thread is free. It never answers the thread's questions to the user.",
+                "description": "Continue one of the project's threads, also a finished one. The message arrives now, or when the thread is free. It never answers the thread's questions to the user.",
                 "inputSchema": {"type": "object", "properties": {
                     "thread": text("The thread's id."),
                     "message": text("What the thread should know or do."),
@@ -208,7 +208,7 @@ async fn run(
             .ok_or_else(|| format!("The project has no thread {id}. See project_overview."))
     };
     match tool {
-        "project_overview" => overview(host, &store, &project),
+        "project_overview" => overview(host, home, &store, &project),
         "read_project_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
             let entries = store.entries(&meta.id).map_err(|error| error.to_string())?;
@@ -356,7 +356,12 @@ pub fn add_repository(
     })
 }
 
-fn overview(host: &dyn Host, store: &ThreadStore, project: &Project) -> Result<String, String> {
+fn overview(
+    host: &dyn Host,
+    home: &Path,
+    store: &ThreadStore,
+    project: &Project,
+) -> Result<String, String> {
     let known = threads(store, &project.id)?;
     let ids: Vec<_> = known.iter().map(|meta| meta.id.clone()).collect();
     let status = host.status(&ids);
@@ -379,9 +384,14 @@ fn overview(host: &dyn Host, store: &ThreadStore, project: &Project) -> Result<S
             format!("- {} \"{}\" in {place}: {state}", meta.id, meta.title)
         })
         .collect();
+    let shown: Vec<_> = ids
+        .iter()
+        .map(|id| (id.clone(), store.entries(id).unwrap_or_default()))
+        .collect();
+    let files = super::files::list(home, &project.id, &shown, &project.hidden_files);
     let or_none = |text: String| if text.is_empty() { "none".into() } else { text };
     Ok(format!(
-        "Project: {}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nMemory:\n{}",
+        "Project: {}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nFiles:{}\nMemory:\n{}",
         project.name,
         super::repositories(project),
         or_none(threads.join("\n")),
@@ -392,6 +402,10 @@ fn overview(host: &dyn Host, store: &ThreadStore, project: &Project) -> Result<S
                 .collect::<Vec<_>>()
                 .join("\n")
         ),
+        match files.is_empty() {
+            true => " none".into(),
+            false => super::files::for_overview(&files),
+        },
         or_none(super::numbered(&project.memory)),
     ))
 }
