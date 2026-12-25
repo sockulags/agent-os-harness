@@ -141,8 +141,8 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
           )}
           {preview.missingFolders.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-sm text-amber-800 dark:text-amber-300">These project folders are not on this computer. You can read their threads. To continue one, put the project at the same path.</p>
-              <ul aria-label="Missing project folders" className="max-h-32 overflow-y-auto font-mono text-xs">{preview.missingFolders.map((path) => <li key={path} className="wrap-anywhere">{path}</li>)}</ul>
+              <p className="text-sm text-amber-800 dark:text-amber-300">These folders are not on this computer. You can read their threads. To continue one, put the folder at the same path.</p>
+              <ul aria-label="Missing folders" className="max-h-32 overflow-y-auto font-mono text-xs">{preview.missingFolders.map((path) => <li key={path} className="wrap-anywhere">{path}</li>)}</ul>
             </div>
           )}
           {preview.guarded.length > 0 && (
@@ -167,7 +167,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
               </label>
             </fieldset>
           )}
-          {preview.approvedProjects > 0 && <p className="text-xs text-muted-foreground">Approvals of projects’ MCP servers are not imported. Harness asks again.</p>}
+          {preview.approvedProjects > 0 && <p className="text-xs text-muted-foreground">Approvals of folders’ MCP servers are not imported. Harness asks again.</p>}
           <p className="text-xs text-muted-foreground">Files that are replaced are kept in a folder that you see afterwards.</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy !== null} onClick={() => void bring()}>{busy === "importing" ? "Importing…" : "Import"}</Button>

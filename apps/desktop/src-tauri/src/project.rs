@@ -85,7 +85,7 @@ pub async fn project_map(
         let project = meta
             .project
             .as_deref()
-            .ok_or("This thread has no project.")?;
+            .ok_or("This thread has no folder.")?;
         harness_core::memory::map_status(&deps.home, Path::new(project), choice)
     })
     .await
@@ -186,7 +186,7 @@ pub async fn approve_project_servers(
     let deps = threads.deps();
     tauri::async_runtime::spawn_blocking(move || {
         let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
-        let project = meta.project.ok_or("This thread has no project.")?;
+        let project = meta.project.ok_or("This thread has no folder.")?;
         settings::approve_servers(&deps.home, Path::new(&project), servers)
     })
     .await

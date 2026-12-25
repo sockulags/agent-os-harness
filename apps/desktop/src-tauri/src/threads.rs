@@ -216,7 +216,7 @@ pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String>
         .store()
         .meta(&id)
         .map_err(|error| error.to_string())?;
-    let folder = meta.project.ok_or("this thread has no project folder")?;
+    let folder = meta.project.ok_or("this thread has no folder")?;
     crate::open_folder(std::path::Path::new(&folder))
 }
 

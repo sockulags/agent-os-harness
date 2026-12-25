@@ -48,7 +48,7 @@ export function ThreadHold({ view, id, reserve, stopping, undoBuilder, files, on
   return (
     <section aria-label="Paused thread" className="flex flex-col gap-2 rounded-2xl border border-teal-600/25 bg-teal-500/5 px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Paused. You can edit the project.</h3>
+        <h3 className="font-semibold">Paused. You can edit the files.</h3>
         {undoBuilder && onUndoBuilder && !confirm && (
           <Button size="sm" variant="ghost" className="h-auto max-w-full py-1 whitespace-normal wrap-anywhere" onClick={() => setConfirm(true)} disabled={busy}>
             <IconRestore /> Undo {undoBuilder}’s edit

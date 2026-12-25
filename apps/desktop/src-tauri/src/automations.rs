@@ -220,7 +220,7 @@ async fn find_pull(threads: &Threads, id: &str, number: u32) -> Result<(String, 
         .store()
         .meta(id)
         .map_err(|error| error.to_string())?;
-    let project = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
+    let project = PathBuf::from(meta.project.ok_or("This thread has no folder.")?);
     tauri::async_runtime::spawn_blocking(move || {
         crate::project_git::watching::find(&project, number)
     })

@@ -1,0 +1,67 @@
+import { IconArrowLeft, IconLayoutSidebarRight, IconX } from "@tabler/icons-react";
+import { type ReactNode, useState } from "react";
+
+import type { Api } from "@/api";
+import type { ThreadActions } from "@/components/thread-row";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from "@/components/ui/dialog";
+import type { ProjectList } from "@/contracts/ProjectList";
+import type { ThreadRow } from "@/contracts/ThreadRow";
+import type { ThreadView } from "@/contracts/ThreadView";
+import { ProjectPanel } from "./ProjectPanel";
+
+/** What a project adds to the page of one of its threads. */
+export interface ProjectPlace {
+  /** The way back to the project, before the title. */
+  back?: ReactNode;
+  /** The project's threads, repositories and memory, beside the chat. */
+  side?: ReactNode;
+  /** Said over the composer. */
+  notice?: ReactNode;
+}
+
+export function projectPlace(api: Api, list: ProjectList | null, view: ThreadView | null, rows: ThreadRow[], actions: ThreadActions): ProjectPlace | undefined {
+  const member = view?.meta.member;
+  if (!member) return undefined;
+  const project = list?.projects.find(({ id }) => id === member.project);
+  if (!list || !project) return undefined;
+  if (!member.chat) return {
+    back: (
+      <Button size="xs" variant="ghost" className="h-7 max-w-40 min-w-0 shrink-0 rounded-lg px-1.5 text-muted-foreground @max-[34rem]:ml-9" title={`Back to ${project.name}`} aria-label={`Back to ${project.name}`} onClick={() => actions.open(project.chat)}>
+        <IconArrowLeft className="size-4" /><span className="truncate">{project.name}</span>
+      </Button>
+    ),
+  };
+  const members = rows.filter((row) => row.meta.member?.project === project.id && row.meta.id !== project.chat);
+  return {
+    // The chat's own row comes with the others, so before that nobody knows which threads there are.
+    side: rows.some((row) => row.meta.id === project.chat) ? <ProjectPanel api={api} project={project} rows={members} actions={actions} /> : <div />,
+    notice: project.ownTurns >= list.turnLimit && (
+      <p role="status" className="px-3 text-xs text-muted-foreground">The agent has taken {project.ownTurns} turns by itself since you last wrote. Write something and it goes on with news from the threads.</p>
+    ),
+  };
+}
+
+/** The same side as a sheet, where there is no room for it beside the chat. */
+export function ProjectSheet({ children, className }: { children: ReactNode; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const mounted = useDialogMount(open);
+  return (
+    <>
+      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground pointer-coarse:h-10 ${className ?? ""}`} aria-label="Project threads and repositories" onClick={() => setOpen(true)}>
+        <IconLayoutSidebarRight className="size-4" />Project
+      </Button>
+      {mounted && (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent className="top-0 right-0 left-auto flex h-full w-[min(22rem,100vw)] translate-x-0 translate-y-0 flex-col border-l bg-popover text-popover-foreground shadow-xl">
+            <div className="flex h-12 shrink-0 items-center justify-between px-4">
+              <DialogTitle className="text-sm">Project</DialogTitle>
+              <DialogClose aria-label="Close project" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
+            </div>
+            <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5">{children}</div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
+  );
+}

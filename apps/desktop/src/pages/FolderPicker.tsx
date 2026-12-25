@@ -14,7 +14,7 @@ import { isThreadCopy } from "@/lib/project";
 import { cn, message } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
-/** Recent projects that get a button of their own; the rest are in the list. */
+/** Recent folders that get a button of their own; the rest are in the list. */
 const QUICK = 4;
 
 function savedProjects(): string[] {
@@ -144,12 +144,12 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
       <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
-          aria-label={`Project: ${value?.name ?? "No project"}`}
+          aria-label={`Folder: ${value?.name ?? "No folder"}`}
           title={value?.path}
           className="flex max-w-full shrink-0 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
         >
           <IconFolder className="size-4 shrink-0" />
-          <span className="truncate">{value?.name ?? "No project"}</span>
+          <span className="truncate">{value?.name ?? "No folder"}</span>
           {value && <GitBadge folder={value} />}
           <IconChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
@@ -158,7 +158,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
           sideOffset={8}
           initialFocus={search}
           finalFocus={() => picked.current ? composer.current : true}
-          aria-label="Projects"
+          aria-label="Folders"
           className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl"
         >
           {!browsing ? (
@@ -168,7 +168,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                 <input
                   ref={search}
                   role="combobox"
-                  aria-label="Search projects"
+                  aria-label="Search folders"
                   aria-expanded="true"
                   aria-controls="project-options"
                   aria-activedescendant={active >= 0 ? `project-${active}` : undefined}
@@ -190,9 +190,9 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                 <button type="button" className="shrink-0 whitespace-nowrap rounded-md border px-1.5 text-xs text-muted-foreground" onClick={() => changeOpen(false)}>Esc</button>
               </div>
               <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
-                {term ? (matches.length ? "Results" : "No matching projects") : paths.length ? "Recently used" : "Choose a folder to save your first project"}
+                {term ? (matches.length ? "Results" : "No matching folders") : paths.length ? "Recently used" : "Choose a folder to save your first folder"}
               </div>
-              <div ref={options} id="project-options" role="listbox" aria-label="Projects" className="max-h-56 min-h-0 overflow-y-auto">
+              <div ref={options} id="project-options" role="listbox" aria-label="Folders" className="max-h-56 min-h-0 overflow-y-auto">
                 {matches.map((path, index) => (
                   <button
                     key={path}
@@ -215,7 +215,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                 <Button variant="ghost" className="text-teal-700 dark:text-teal-300" onClick={() => void select()}>
                   <IconFolderSearch /> Choose folder
                 </Button>
-                <Button variant="ghost" onClick={() => choose(null)}>No project</Button>
+                <Button variant="ghost" onClick={() => choose(null)}>No folder</Button>
               </div>
               {value && saved.includes(value.path) && (
                 <button type="button" className="p-2 text-left text-xs text-muted-foreground hover:underline"
@@ -223,7 +223,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                     remember(saved.filter((path) => path !== value.path));
                     choose(null);
                   }}>
-                  {recent.includes(value.path) ? "Keep only in recent projects" : "Forget project"}
+                  {recent.includes(value.path) ? "Keep only in recent folders" : "Forget folder"}
                 </button>
               )}
             </>
@@ -288,7 +288,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
         </PopoverContent>
       </Popover>
       {quick.length > 0 && (
-        <div role="group" aria-label="Recent projects" className="contents">
+        <div role="group" aria-label="Recent folders" className="contents">
           {quick.map((path) => (
             <Button key={path} variant="outline" className="max-w-48 shrink-0 rounded-xl" title={path} onClick={() => void select(path)}>
               <IconFolder data-icon="inline-start" className="text-muted-foreground" />
@@ -299,7 +299,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
       )}
       </div>
       {error && !open && <ErrorText>{error}</ErrorText>}
-      {storageError && <ErrorText>Could not save your project list on this device.</ErrorText>}
+      {storageError && <ErrorText>Could not save your folder list on this device.</ErrorText>}
     </div>
   );
 }

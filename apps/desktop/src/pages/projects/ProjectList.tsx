@@ -1,0 +1,58 @@
+import { IconPlus } from "@tabler/icons-react";
+
+import { waitingCount } from "@/components/attention";
+import { Mark } from "@/components/thread-row";
+import type { Project } from "@/contracts/Project";
+import type { ThreadRow } from "@/contracts/ThreadRow";
+import { SELECTED } from "@/lib/glass";
+import { cn } from "@/lib/utils";
+
+interface Props {
+  projects: Project[];
+  rows: ThreadRow[];
+  /** The open thread. Its project is marked, also when it is not the chat. */
+  current: string | null;
+  onOpen(chat: string): void;
+  onNew?(): void;
+}
+
+/** The projects by name. Their threads show inside each project. */
+export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
+  if (!projects.length && !onNew) return null;
+  const open = rows.find((row) => row.meta.id === current)?.meta.member?.project;
+  return (
+    <section className="pb-3" aria-label="Projects">
+      <h2 className="flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+        Projects
+        {onNew && (
+          <button type="button" aria-label="New project" title="New project" onClick={onNew}
+            className="ml-auto grid size-5 pointer-coarse:size-10 place-items-center rounded-md transition-colors hover:bg-foreground/10 hover:text-foreground">
+            <IconPlus className="size-3.5" />
+          </button>
+        )}
+      </h2>
+      <ul className="flex flex-col gap-px">
+        {projects.map((project) => {
+          const members = rows.filter((row) => row.meta.member?.project === project.id);
+          const waiting = waitingCount(members);
+          const chat = members.find((row) => row.meta.id === project.chat);
+          const shown = open === project.id;
+          return (
+            <li key={project.id}>
+              <button type="button" title={project.about || project.name} aria-current={shown} onClick={() => onOpen(project.chat)}
+                className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 text-left text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  shown ? cn(SELECTED, "font-medium") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
+                <span className="truncate">{project.name}</span>
+                <span className="flex h-4 shrink-0 items-center empty:hidden">
+                  {waiting > 0
+                    ? <span role="img" aria-label={`${waiting} waiting for you`} className="grid h-4 min-w-4 place-items-center rounded-full bg-amber-500/15 px-1 text-[0.625rem] font-semibold text-amber-700 tabular-nums dark:text-amber-400">{waiting}</span>
+                    : chat && <Mark row={chat} current={chat.meta.id === current} />}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

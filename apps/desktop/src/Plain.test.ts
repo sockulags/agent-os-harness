@@ -20,7 +20,7 @@ it.each([
   ["could not start `claude-code-acp`: program not found", /^claude-code-acp is not installed.*Settings → Providers/],
   ["git -C x rev-parse --show-toplevel failed: fatal: not a git repository (or any of the parent directories): .git", /^This folder is not a Git repository\. Choose/],
   ["git worktree add --detach ../e2 HEAD failed: fatal: invalid reference: HEAD", /^This repository has no commits yet\. Make the first commit\./],
-  ["git add f failed: fatal: Unable to create 'C:/code/app/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository", /^Another Git program is working in this project.*delete C:\/code\/app\/\.git\/index\.lock\.$/],
+  ["git add f failed: fatal: Unable to create 'C:/code/app/.git/index.lock': File exists.\n\nAnother git process seems to be running in this repository", /^Another Git program is working in this folder.*delete C:\/code\/app\/\.git\/index\.lock\.$/],
   ["fatal: detected dubious ownership in repository at 'D:/code/app'", /safe\.directory "D:\/code\/app"/],
   ["git ls-remote failed: fatal: unable to access 'https://github.com/a/b.git/': Could not resolve host: github.com", /^Could not reach github\.com\. Check the internet connection\. Then try again\.$/],
   ["fatal: could not read Username for 'https://github.com': terminal prompts disabled", /^Git is not signed in to github\.com\. Sign in with gh auth login/],
@@ -52,7 +52,7 @@ it("shows only git's reason when no rule knows it", () => {
 
 it("leaves Harness's own sentences and unknown codes alone", () => {
   for (const text of ["Wait for this turn to finish.", "Something odd (os error 9999).", "GitHub says no: try later.", "disk"]) expect(plain(text)).toBe(text);
-  expect(plain("this thread has no project folder")).toBe("This thread has no project folder.");
+  expect(plain("this thread has no folder")).toBe("This thread has no folder.");
 });
 
 it("reads any kind of failure", () => {

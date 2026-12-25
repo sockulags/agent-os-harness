@@ -80,7 +80,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                     <div className="min-w-0 flex-1 basis-56">
                       <p className="truncate font-medium" title={row.message}>{title}</p>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={row.project ?? undefined}>
-                        {[`${dayNames(row.days)} ${row.time}`, row.project ? folderName(row.project) : "No project", providerName(row.provider), TRUST_LABEL[row.choice.trust]].join(" · ")}
+                        {[`${dayNames(row.days)} ${row.time}`, row.project ? folderName(row.project) : "No folder", providerName(row.provider), TRUST_LABEL[row.choice.trust]].join(" · ")}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {row.waiting ? `Due now. ${row.waiting}` : row.nextAt ? `Next ${moment(row.nextAt)}` : "Off"}

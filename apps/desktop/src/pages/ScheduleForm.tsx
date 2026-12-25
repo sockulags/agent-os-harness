@@ -98,7 +98,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
         <label className={fieldClass}>
           Project
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>
-            <option value="">No project</option>
+            <option value="">No folder</option>
             {folders.map((path) => <option key={path} value={path}>{path}</option>)}
           </select>
         </label>

@@ -1,4 +1,5 @@
 import { reviewPreview } from "./fixtures/sample-changes";
+import { projectThread, sampleProjects, sampleRows } from "./fixtures/sample-projects";
 import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
@@ -27,7 +28,7 @@ const sampleUndone = new Set<string>();
 const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
-let previewRows = SAMPLE_ROWS;
+let previewRows = sampleRows();
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
 
 const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
@@ -73,6 +74,7 @@ export const previewApi: Api = {
   ...sampleStorage,
   ...sampleBackup,
   ...sampleAutomations,
+  ...sampleProjects,
   ...sampleThink,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
@@ -104,17 +106,17 @@ export const previewApi: Api = {
   }] : [],
   projectMap: async (id, choice) => {
     const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
-    if (!folder) throw new Error("No project");
+    if (!folder) throw new Error("No folder");
     if (choice === "Enable") previewMaps.set(folder, "Enabled");
     if (choice === "Decline" && !previewMaps.has(folder)) previewMaps.set(folder, "Declined");
     return previewMaps.get(folder) ?? "Ask";
   },
   projectMemory: async (id, change) => {
     const folder = previewRows.find(row => row.meta.id === id)?.meta.project;
-    if (!folder) throw new Error("No project");
+    if (!folder) throw new Error("No folder");
     const memory = previewMemory.get(folder) ?? { revision: 0, entries: [] };
     if (!change) return memory;
-    if (change.revision !== memory.revision) throw new Error("Project memory changed.");
+    if (change.revision !== memory.revision) throw new Error("Folder memory changed.");
     const entries = [...memory.entries];
     const index = change.index ?? entries.length;
     if (change.text === null) entries.splice(index, 1);
@@ -189,6 +191,8 @@ export const previewApi: Api = {
   }),
   threadView: async (id) => {
     previewThread = id;
+    const inProject = projectThread(id);
+    if (inProject) return inProject;
     if (id === CHECKOUT_THREAD) {
       const row = previewRows.find(item => item.meta.id === id);
       if (!row) throw new Error("Checkout preview is unavailable");

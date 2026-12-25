@@ -47,9 +47,10 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   const path = Object.keys(process.env).find(key => key.toUpperCase() === "PATH") ?? "PATH";
   const env = { ...process.env, HARNESS_HOME: home, FAKE_GH: answers, [path]: programs + delimiter + process.env[path] };
   const providers = join(home, "providers.json");
-  await writeFile(providers, JSON.stringify(agents.map(id => ({
-    id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(scripts), ...own[id] },
+  const script = rules => writeFile(providers, JSON.stringify(agents.map(id => ({
+    id, command: bin("harness-fake-agent"), env: { FAKE_ACP_STATE: join(dir, id), FAKE_ACP_SCRIPTS: JSON.stringify(rules), ...own[id] },
   }))));
+  await script(scripts);
   for (const id of agents) await mkdir(join(dir, id));
   await writeFile(join(home, "settings.json"), JSON.stringify({ updates: { endpoint: "" } }));
   const port = await freePort();
@@ -62,6 +63,8 @@ export async function profile(name, { agents = ["claude", "codex"], scripts = []
   assert.equal(probed.status, 0, probed.error?.message ?? probed.stderr);
   return {
     dir, home, env, providers: JSON.parse(await readFile(join(home, "probe/latest.json"), "utf8")).providers, port, address: "http://localhost:" + port,
+    /** Replaces what the agents do. It takes effect when the app starts. */
+    script,
     github: rules => writeFile(answers, JSON.stringify(rules)),
     asked: async () => (await readFile(answers + ".log", "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line)),
   };

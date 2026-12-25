@@ -26,7 +26,7 @@ it("says what the file holds and lacks before it is saved, and what was skipped 
   expect(await screen.findByText("The file is not encrypted.")).toBeTruthy();
   expect(screen.getByText(/token use/)).toBeTruthy();
   expect(screen.getByRole("list", { name: "Working copies with changes" }).textContent).toContain("Fix the address form");
-  expect(screen.getByRole("list", { name: "Folders of threads without a project" }).textContent).toContain("Plan the holiday");
+  expect(screen.getByRole("list", { name: "Folders of threads without a folder" }).textContent).toContain("Plan the holiday");
   expect(backup.save).not.toHaveBeenCalled();
   // Closing the file dialog leaves the page as it was.
   backup.save.mockResolvedValueOnce(null);

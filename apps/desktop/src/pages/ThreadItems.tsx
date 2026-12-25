@@ -1,3 +1,5 @@
+import { isNews } from "./projects/news";
+import { NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
 import { ApprovalDetails } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
@@ -233,6 +235,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         </div>
       );
     case "user": {
+      if (isNews(item.text)) return <NewsItem text={item.text} at={item.at} />;
       const bubble = item.text && (
         <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground"><SkillText text={item.text} /></div>
       );

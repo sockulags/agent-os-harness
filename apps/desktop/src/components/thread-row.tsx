@@ -21,7 +21,7 @@ export interface ThreadActions {
   archive(id: string): void;
   stop(id: string): void;
   openFolder(id: string): void;
-  /** Spec 70: a new thread with the same project and first message. */
+  /** Spec 70: a new thread with the same folder and first message. */
   rerun(id: string): void;
 }
 
@@ -46,7 +46,7 @@ function Meter({ active }: { active: boolean }) {
   );
 }
 
-function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
+export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   const key = `harness.thread.${row.meta.id}.result`;
   const seen = read(key);
   useEffect(() => {
@@ -135,7 +135,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
   const second = excerpt ?? text;
   const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
   const path = projectPath(row);
-  const project = path ? folderName(path) : "No project";
+  const project = path ? folderName(path) : "No folder";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   const menu = useMemo(() => (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>

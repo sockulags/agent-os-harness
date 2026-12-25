@@ -1,7 +1,7 @@
 //! Reads one thread for the window, from its open session or its ledger.
 use super::*;
 
-/// A rename from the sidebar reaches the open session's view without reopening it.
+/// A rename from the sidebar, or joining a project, reaches the open session's view without reopening it.
 pub(super) fn with_current_title(threads: &Threads, mut view: ThreadView) -> ThreadView {
     let deps = threads.deps();
     let current = deps.store().meta(&view.meta.id).ok();
@@ -9,6 +9,7 @@ pub(super) fn with_current_title(threads: &Threads, mut view: ThreadView) -> Thr
         view.meta.title = current.title;
         view.meta.pinned = current.pinned;
         view.meta.archived = current.archived;
+        view.meta.member = current.member;
     }
     view
 }

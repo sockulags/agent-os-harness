@@ -124,7 +124,7 @@ function ThreadGit(props: GitViewProps) {
         size="xs"
         variant="ghost"
         className="h-7 rounded-lg px-1.5 text-muted-foreground"
-        aria-label="Project Git"
+        aria-label="Folder Git"
         title="Git: pull requests, issues and changes on GitHub"
         onClick={() => setOpen(true)}
       >
@@ -138,7 +138,7 @@ function ThreadGit(props: GitViewProps) {
         <DialogContent className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
           <header className="flex items-center gap-2 border-b px-5 py-3">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
-              {data?.repository ?? "Project Git"}
+              {data?.repository ?? "Folder Git"}
               {props.standalone && <span className="block truncate text-xs font-normal text-muted-foreground" title={view.meta.title}>{view.meta.title}</span>}
             </DialogTitle>
             <form

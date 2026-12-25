@@ -57,6 +57,9 @@ import type { Role } from "./contracts/Role";
 import type { ThreadReview } from "./contracts/ThreadReview";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
+import type { Project } from "./contracts/Project";
+import type { ProjectDraft } from "./contracts/ProjectDraft";
+import type { ProjectList } from "./contracts/ProjectList";
 import type { WindowShell } from "./contracts/WindowShell";
 import type { PushAccess } from "./remote/push";
 
@@ -105,6 +108,15 @@ export interface Api {
   copyChanges?(path: string): Promise<CopyChanges>;
   /** Scheduled threads and watched pull requests. */
   automations?(): Promise<Automations>;
+  listProjects?(): Promise<ProjectList>;
+  createProject?(draft: ProjectDraft): Promise<Project>;
+  editProject?(id: string, name: string, about: string): Promise<void>;
+  /** A folder on this computer, or `owner/name` on GitHub, which is cloned when it is not here. */
+  addProjectRepository?(id: string, from: { path?: string; github?: string }): Promise<void>;
+  removeProjectRepository?(id: string, path: string): Promise<void>;
+  /** Without `before` a new line, without `text` that line goes. */
+  editProjectMemory?(id: string, before: string | null, text: string | null): Promise<void>;
+  onProjectsChanged?(callback: () => void): () => void;
   saveSchedule?(draft: ScheduleDraft): Promise<void>;
   enableSchedule?(id: string, enabled: boolean): Promise<void>;
   deleteSchedule?(id: string): Promise<void>;
@@ -289,6 +301,13 @@ export const createApi = (
   thinkAloud: (text, context) => call<ThinkReply>("think_aloud", { text, context }),
   forgetThoughts: () => call<void>("forget_thoughts"),
   automations: () => call<Automations>("automations"),
+  listProjects: () => call<ProjectList>("list_projects"),
+  createProject: (draft) => call<Project>("create_project", { draft }),
+  editProject: (id, name, about) => call<void>("edit_project", { id, name, about }),
+  addProjectRepository: (id, { path, github }) => call<void>("add_project_repository", { id, path, github }),
+  removeProjectRepository: (id, path) => call<void>("remove_project_repository", { id, path }),
+  editProjectMemory: (id, before, text) => call<void>("edit_project_memory", { id, before, text }),
+  onProjectsChanged: (callback) => listenTo("projects-changed", callback),
   saveSchedule: (draft) => call<void>("save_schedule", { draft }),
   enableSchedule: (id, enabled) => call<void>("enable_schedule", { id, enabled }),
   deleteSchedule: (id) => call<void>("delete_schedule", { id }),

@@ -18,15 +18,15 @@ describe("new thread", () => {
     render(<App api={api()} />);
     const message = await screen.findByLabelText("Message");
     fireEvent.change(message, { target: { value: "Keep me" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
-    const search = await screen.findByRole("combobox", { name: "Search projects" });
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    const search = await screen.findByRole("combobox", { name: "Search folders" });
     fireEvent.change(search, { target: { value: "CODE/" } });
     expect(screen.getAllByRole("option")).toHaveLength(2);
     fireEvent.keyDown(search, { key: "ArrowDown" });
     fireEvent.keyDown(search, { key: "Enter" });
-    const trigger = await screen.findByRole("button", { name: "Project: my-store" });
+    const trigger = await screen.findByRole("button", { name: "Folder: my-store" });
     fireEvent.click(trigger);
-    const again = await screen.findByRole("combobox", { name: "Search projects" });
+    const again = await screen.findByRole("combobox", { name: "Search folders" });
     fireEvent.change(again, { target: { value: "agent" } });
     expect(screen.getAllByRole("option")).toHaveLength(1);
     fireEvent.keyDown(again, { key: "Escape" });
@@ -37,9 +37,9 @@ describe("new thread", () => {
   it("keeps the selected project when the system folder dialog is cancelled", async () => {
     const chooseProject = vi.fn().mockResolvedValueOnce((await sampleListFolders("C:\\code")).folder).mockResolvedValueOnce(null);
     render(<App api={api(SAMPLE_THREAD, { chooseProject })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
-    const trigger = await screen.findByRole("button", { name: "Project: code" });
+    const trigger = await screen.findByRole("button", { name: "Folder: code" });
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
     expect(chooseProject).toHaveBeenCalledTimes(2);
@@ -49,16 +49,16 @@ describe("new thread", () => {
   it("reuses a chosen non-repository after remount without any thread history", async () => {
     const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
     const first = render(<App api={calls} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use you" }));
     first.unmount();
 
     for (const prompt of ["First", "Second"]) {
       const page = render(<App api={calls} />);
-      fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
       fireEvent.click(await screen.findByRole("option", { name: /you/ }));
-      await screen.findByRole("button", { name: "Project: you" });
+      await screen.findByRole("button", { name: "Folder: you" });
       fireEvent.change(screen.getByLabelText("Message"), { target: { value: prompt } });
       const start = screen.getByRole("button", { name: "Start thread" });
       await waitFor(() => expect(start.hasAttribute("disabled")).toBe(false));
@@ -91,11 +91,11 @@ describe("new thread", () => {
     const calls = api();
     render(<App api={calls} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     const recent = await screen.findByRole("option", { name: /my-store/ });
     recent.focus();
     fireEvent.click(recent);
-    const selected = await screen.findByRole("button", { name: "Project: my-store" });
+    const selected = await screen.findByRole("button", { name: "Folder: my-store" });
     expect(within(selected).getByText("git · main")).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByLabelText("Message"));
     expect(selected.getAttribute("aria-expanded")).toBe("false");
@@ -127,9 +127,9 @@ describe("new thread", () => {
     render(<App api={calls} />);
     fireEvent.click(await screen.findByRole("button", { name: "Model" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
-    await screen.findByRole("button", { name: "Project: my-store" });
+    await screen.findByRole("button", { name: "Folder: my-store" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
     expect(await screen.findByText(/Codex cannot lead a thread yet: Project policy excludes codex/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
@@ -165,8 +165,8 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
     render(<App api={calls} />);
 
-    expect(await screen.findByText("No project")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Project: No project" }));
+    expect(await screen.findByText("No folder")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });
     expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));

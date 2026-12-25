@@ -60,14 +60,14 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-56">
             <h3 className="font-heading text-base font-semibold">Export</h3>
-            <p className="text-xs text-muted-foreground">Conversations, attachments, settings, preferences, skills, schedules and project decisions. Threads can keep running.</p>
+            <p className="text-xs text-muted-foreground">Conversations, attachments, settings, preferences, skills, schedules and folder decisions. Threads can keep running.</p>
           </div>
           {!check && <Button size="sm" disabled={busy !== null || importing} onClick={() => void prepare()}>{busy === "checking" ? "Checking…" : "Export…"}</Button>}
         </div>
         {check && (
           <div role="group" aria-label="Before you export" className="flex flex-col gap-3">
             <p className="text-sm"><strong>The file is not encrypted.</strong> It holds your conversations and settings, and may hold passwords and keys from your MCP servers. Keep it where only you can read it.</p>
-            <p className="text-xs text-muted-foreground">Not included: project folders, working copies, provider sign-ins, paired phones, watched pull requests, token use, logs and provider versions.</p>
+            <p className="text-xs text-muted-foreground">Not included: projects’ names, repositories and memory, threads’ folders, working copies, provider sign-ins, paired phones, watched pull requests, token use, logs and provider versions.</p>
             {check.unsaved.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <p className="text-sm text-amber-800 dark:text-amber-300">{plural(check.unsaved.length, "working copy has", "working copies have")} changes that exist only there. Commit and push them first if you want to keep them.</p>
@@ -76,8 +76,8 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
             )}
             {check.loose.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <p className="text-sm text-amber-800 dark:text-amber-300">Files made in threads without a project are not included. Copy the ones you want to keep.</p>
-                <Folders label="Folders of threads without a project" folders={check.loose} />
+                <p className="text-sm text-amber-800 dark:text-amber-300">Files made in threads without a folder are not included. Copy the ones you want to keep.</p>
+                <Folders label="Folders of threads without a folder" folders={check.loose} />
               </div>
             )}
             <div className="flex flex-wrap gap-2">

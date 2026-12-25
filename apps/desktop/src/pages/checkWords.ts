@@ -44,7 +44,7 @@ export const CHECKS: Record<CheckId, Words> = {
     title: "Can change files",
     about: "It can write a file when Harness allows it.",
     problem: (name) => `${name} could not change a file`,
-    means: (name) => `${name} may not be able to do work that edits your project.`,
+    means: (name) => `${name} may not be able to do work that edits your files.`,
     next: (name) => `Check that ${name}'s own settings let it edit files, then ${AGAIN}.`,
   },
   readOnly: {

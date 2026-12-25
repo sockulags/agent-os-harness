@@ -67,6 +67,10 @@ jobs:
       - name: A day's work
         timeout-minutes: 5
         run: node .agent-os/verify/daily-work.mjs target/evidence
+      - name: A project with two repositories
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node .agent-os/verify/projects.mjs target/evidence
       - name: Interruptions
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 5

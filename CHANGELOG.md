@@ -5,6 +5,12 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Projects. Talk with one agent about work that takes many threads or several repositories. It starts
+  a thread for each piece of work, adds the repositories it needs, and tells you when something is
+  done or waits for you. The threads, repositories and shared memory show beside the chat. Threads
+  outside a project work as before.
+- What a thread works in is now called its folder, since a project is something more.
+
 ## 0.17.0 · 2026-12-24
 
 - If Harness closes, the computer restarts, the agent stops or the network goes away in the middle

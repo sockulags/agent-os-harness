@@ -18,6 +18,7 @@ const VIEWS = [
   ["start", ""], ["start without data", "empty"], ["start with a problem and an update", "broken&update"],
   ["thread", "thread=t20261208091500-a1b2c3d4"], ["thread with failures", "failures&thread=t20261208091500-a1b2c3d4"], ["thread with a plan", "plan&stuck&thread=t20261208091500-a1b2c3d4"],
   ["thread with a figure seen before", "visual&thread=lookup", again], ["thread in a missing folder", "elsewhere&thread=t20261208091500-a1b2c3d4"], ["thread with media", "media&thread=t20261208091500-a1b2c3d4"], ["thread at a question", "live&thread=t20261208091500-a1b2c3d4"],
+  ["project", "projects&thread=p1-chat"], ["thread in a project", "projects&thread=p1-codes"], ["project from the list", "projects", thread("Web shop"), ["wide"]],
   ["thread from the list", "", thread("Let customers save addresses at checkout"), ["wide"]],
   ...["settings", "providers", "skills", "permissions", "automations", "system"].map(page => ["page " + page, "page=" + page]),
 ];
