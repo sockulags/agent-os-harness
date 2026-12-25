@@ -51,6 +51,16 @@ it("leaves plans, permissions and long lists of options to the thread", () => {
   expect(screen.queryByRole("group")).toBeNull();
 });
 
+it("keeps a new question out of the list while the user writes", () => {
+  const list = (rows: ThreadRow[], hold: boolean) => <Attention statuses={URGENT} rows={rows} hold={hold} onOpen={() => {}} />;
+  const { rerender } = render(list([row("Asks", "waiting")], false));
+  rerender(list([row("Asks", "waiting")], true));
+  rerender(list([row("Asks", "waiting"), row("New", "waiting")], true));
+  expect(screen.queryByText("New")).toBeNull();
+  rerender(list([row("Asks", "waiting"), row("New", "waiting")], false));
+  expect(screen.getByText("New")).toBeTruthy();
+});
+
 it("shows nothing when nothing needs the user", () => {
   const { container } = render(<Attention statuses={URGENT} rows={[row("Finished", "idle"), row("Works", "running")]} onOpen={() => {}} />);
   expect(container.innerHTML).toBe("");

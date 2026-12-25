@@ -59,6 +59,7 @@ interface Props {
   saveAttachment(file: File): Promise<MediaFile>;
   error: string | null;
   onOpenProviders(): void;
+  onWriting?(writing: boolean): void;
   /** Project folders of earlier threads, newest first. */
   recentFolders: string[];
   chooseProject?(): Promise<FolderEntry | null>;
@@ -71,7 +72,7 @@ const chip = "font-normal data-popup-open:bg-muted";
 const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, first = false, under = false, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, onWriting, first = false, under = false, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
@@ -100,6 +101,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
   const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
+  const writing = message !== "";
+  useEffect(() => onWriting?.(writing), [writing, onWriting]);
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
   useEffect(()=>onScope?.(path || null, chosen ?? ""),[path,chosen,onScope]);
   const picker = useSkillPicker(skills, message, setMessage, composer);

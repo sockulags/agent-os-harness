@@ -136,7 +136,7 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
 }
 
 /** The height of two limits and the line under them, with the reset times beside or below the bars. */
-const ROOM = "min-h-26 @min-[32rem]:min-h-16";
+const ROOM = "min-h-26 @min-[32rem]:min-h-17";
 
 function WaitingLimits({ name }: { name: string }) {
   return (

@@ -53,6 +53,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
   const [threads, setThreads] = useState<ThreadRow[]>([]);
   const [rowsRead, setRowsRead] = useState(false);
+  // The start page waits for the first answer, so that its field does not move when the threads arrive.
+  const [rowsAsked, setRowsAsked] = useState(false);
+  const [writing, setWriting] = useState(false);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [shellKnown, setShellKnown] = useState(false);
   const providers = useProviders(api);
@@ -79,7 +82,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         full = true;
         throw error;
       });
-    }, rows => { setRowsRead(true); setThreads(known => reuseRows(known, rows)); }, failure => { full = true; setError(message(failure)); });
+    }, rows => { setRowsAsked(true); setRowsRead(true); setThreads(known => reuseRows(known, rows)); }, failure => { full = true; setRowsAsked(true); setError(message(failure)); });
     return Object.assign(() => { full = true; refresh(); }, {
       changed: (id: string) => { changed.add(id); refresh(); },
       cancel: refresh.cancel,
@@ -395,13 +398,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       >
         {page.kind === "thread" && skills.items.some(s => s.draft) &&
           <button className="absolute top-13 right-3 z-10 rounded-full border bg-popover px-3 py-1 text-xs text-primary shadow-lg hover:underline" onClick={() => setDialog("skills")}>Review pending skill proposals</button>}
-        {page.kind === "new" && (
+        {page.kind === "new" && rowsAsked && (
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <Attention statuses={["waiting", "stuck"]} onAnswer={answerThread} rows={threads} projects={grouped} onOpen={actions.open} className="pt-2 sm:px-8 sm:pt-[7vh]" />
+            <Attention statuses={["waiting", "stuck"]} hold={writing} onAnswer={answerThread} rows={threads} projects={grouped} onOpen={actions.open} className="pt-2 sm:px-8 sm:pt-[7vh]" />
             <NewThreadPage key={composed} first={rowsRead && threads.length === 0} under={threads.some(needsLook)} usage={api} skills={playbooks} onScope={skills.scope}
-              restore={restore}
+              restore={restore} onWriting={setWriting}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError} choicesLoaded={providers.choicesLoaded}
               projectChoices={api.mainAgents} prepareCheckout={api.prepareCheckout}

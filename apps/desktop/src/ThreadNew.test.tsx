@@ -165,7 +165,7 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
     render(<App api={calls} />);
 
-    expect(await screen.findByText("No folder")).toBeTruthy();
+    expect(await screen.findByText("Choose a folder")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });

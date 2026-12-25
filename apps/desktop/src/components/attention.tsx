@@ -64,7 +64,17 @@ function Card({ row, now, projects, onOpen, onAnswer }: Shared & { row: ThreadRo
 }
 
 /** The threads that need a look, in the sidebar's order. */
-export function Attention({ statuses, rows, className, ...shared }: Shared & { statuses: ThreadStatus[]; rows: ThreadRow[]; className?: string }) {
+export function Attention({ statuses, rows: all, hold = false, className, ...shared }: Shared & {
+  statuses: ThreadStatus[];
+  rows: ThreadRow[];
+  /** While the user writes, a new thread waits outside the list, so that the field under it stays where it is. */
+  hold?: boolean;
+  className?: string;
+}) {
+  const [held, setHeld] = useState<ReadonlySet<string> | null>(null);
+  if (hold && !held) setHeld(new Set(all.filter(needsLook).map(({ meta }) => meta.id)));
+  if (!hold && held) setHeld(null);
+  const rows = held ? all.filter(({ meta }) => held.has(meta.id)) : all;
   const sections = [
     ...SECTIONS.filter((section) => section.statuses.some((status) => status !== "idle" && statuses.includes(status)))
       .map(({ label, statuses }) => ({ label, rows: rows.filter(({ status }) => statuses.includes(status)) })),
