@@ -1,7 +1,8 @@
 // A project in the real app with scripted agents: its chat adds two repositories, starts a thread in
 // each, hears when one asks and when both are done, and is archived and brought back.
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call, launch, profile, project } from "./app.mjs";
 
@@ -12,11 +13,12 @@ const work = await profile("projects");
 const shop = await project(work.dir, "shop");
 const api = await project(work.dir, "api");
 api.git("remote", "set-url", "origin", "https://github.com/example/api.git");
-await mkdir(join(work.dir, "plain"));
+// The evidence may lie in a Git repository of its own.
+const plain = await mkdtemp(join(tmpdir(), "harness-plain-"));
 
 const chat = [
   tool("add_repository", { path: shop.folder }), tool("add_repository", { path: api.folder }),
-  tool("add_repository", { path: join(work.dir, "plain") }),
+  tool("add_repository", { path: plain }),
   tool("start_thread", { repository: "api", title: "Check discount codes", brief: create("codes.txt", "SUMMER 20") + "\nsay The API checks codes" }),
   tool("start_thread", { repository: "shop", title: "Add a discount field", brief: "Ask what an expired code should say" }),
   tool("write_project_memory", { text: "Prices are in SEK" }),
