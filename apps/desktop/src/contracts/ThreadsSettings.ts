@@ -74,4 +74,8 @@ freshAtPercent: number,
 /**
  * Turns Harness may start in a project's chat before the user writes there again.
  */
-projectTurns: number, };
+projectTurns: number, 
+/**
+ * Minutes away from a project's chat before it sums up what happened.
+ */
+awayMinutes: number, };

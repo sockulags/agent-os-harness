@@ -27,12 +27,12 @@ async fn wakes_only_an_idle_thread_the_user_has_not_paused_or_archived() {
     assert!(!threads.wake(&id, "news".into(), never).await.unwrap());
     assert!(
         threads
-            .schedule_waits(Some(&id))
+            .start_waits(Some(&id))
             .unwrap()
             .contains("previous run")
     );
     controls.scheduled.store(false, Ordering::SeqCst);
-    assert_eq!(threads.schedule_waits(Some(&id)), None);
+    assert_eq!(threads.start_waits(Some(&id)), None);
 
     (controls.pause)().unwrap();
     assert!(!threads.wake(&id, "news".into(), never).await.unwrap());
@@ -60,7 +60,7 @@ async fn news_waits_in_the_thread_when_every_slot_is_busy() {
     for _ in 0..2 {
         threads.preparing.lock().unwrap().push(Arc::new(None));
     }
-    assert!(threads.schedule_waits(None).unwrap().contains("slots"));
+    assert!(threads.start_waits(None).unwrap().contains("slots"));
     assert!(threads.wake(&id, "news".into(), || Ok(true)).await.unwrap());
     assert_eq!(threads.queued.texts(&id).unwrap(), ["news"]);
     assert!(!threads.can_wake(&id));

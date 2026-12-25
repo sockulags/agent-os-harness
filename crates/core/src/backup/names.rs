@@ -9,6 +9,7 @@ pub(super) enum Kind<'a> {
     Theme,
     Preferences,
     Schedules,
+    Projects,
     SkillLibrary,
     Meta(&'a str),
     Ledger(&'a str),
@@ -17,6 +18,7 @@ pub(super) enum Kind<'a> {
     Skill,
     Package,
     Media,
+    ProjectFile,
 }
 
 const MAX_PATH: usize = 1024;
@@ -78,6 +80,7 @@ pub(super) fn classify(path: &str) -> Option<Kind<'_>> {
         ["theme.json"] => Kind::Theme,
         ["preferences.md"] => Kind::Preferences,
         ["automations.json"] => Kind::Schedules,
+        ["projects.json"] => Kind::Projects,
         ["skill-library.json"] => Kind::SkillLibrary,
         ["threads", id, "meta.json"] if plain_id(id) => Kind::Meta(id),
         ["threads", id, "ledger.jsonl"] if plain_id(id) => Kind::Ledger(id),
@@ -88,6 +91,7 @@ pub(super) fn classify(path: &str) -> Option<Kind<'_>> {
         ["skills", _, _, ..] => Kind::Skill,
         ["packages", package, _, ..] if package.starts_with("package-") => Kind::Package,
         ["media", _, _, ..] => Kind::Media,
+        ["project-files", id, _, ..] if plain_id(id) => Kind::ProjectFile,
         _ => return None,
     })
 }

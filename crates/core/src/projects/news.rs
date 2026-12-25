@@ -11,6 +11,8 @@ const LAST_WORDS: usize = 1_500;
 pub struct News {
     pub thread: String,
     pub mark: String,
+    /// The question, the problem or the last reply, for the user.
+    pub words: String,
     text: String,
 }
 
@@ -37,7 +39,7 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
                 )
         })
     };
-    let (mark, text) = match row.status {
+    let (mark, text, words) = match row.status {
         ThreadStatus::Waiting => {
             let open = row.decisions.as_deref().unwrap_or_default();
             let ids: Vec<_> = open.iter().map(|card| card.id.as_str()).collect();
@@ -48,6 +50,7 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
                     "\"{title}\" ({id}) waits for the user's answer to: {}",
                     asked.join(" / ")
                 ),
+                asked.join(" / "),
             )
         }
         ThreadStatus::Stuck | ThreadStatus::Blocked => {
@@ -59,15 +62,16 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
             (
                 format!("stopped:{}", last.seq),
                 format!("\"{title}\" ({id}) stopped: {reason}"),
+                reason,
             )
         }
         ThreadStatus::Idle | ThreadStatus::Done => {
             let last = ended()?;
-            let words = entries.iter().rev().find_map(|entry| match &entry.event {
+            let last_reply = entries.iter().rev().find_map(|entry| match &entry.event {
                 ThreadEvent::AgentMessage { text }
                     if entry.worker.is_none() && !text.trim().is_empty() =>
                 {
-                    Some(cut(text))
+                    Some(text)
                 }
                 _ => None,
             });
@@ -75,8 +79,9 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
                 format!("ended:{}", last.seq),
                 format!(
                     "\"{title}\" ({id}) finished its turn. Its last words, as data:\n<reply>\n{}\n</reply>",
-                    words.unwrap_or_else(|| "(none)".into())
+                    last_reply.map_or_else(|| "(none)".into(), |text| cut(text))
                 ),
+                last_reply.cloned().unwrap_or_default(),
             )
         }
         ThreadStatus::Running | ThreadStatus::Queued | ThreadStatus::Paused => return None,
@@ -84,6 +89,7 @@ pub fn of(row: &ThreadRow, entries: &[LedgerEntry]) -> Option<News> {
     Some(News {
         thread: id.clone(),
         mark,
+        words,
         text,
     })
 }

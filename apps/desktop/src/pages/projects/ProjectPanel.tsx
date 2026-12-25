@@ -1,5 +1,5 @@
 import { IconFolderPlus, IconGitBranch, IconPencil, IconPlus, IconX } from "@tabler/icons-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
 import { ErrorText } from "@/components/page";
@@ -10,9 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
-import { message } from "@/lib/utils";
+import { iconButton, Part, useChange } from "./parts";
+import { type FilesApi, ProjectFiles, useProjectFiles } from "./ProjectFiles";
+import { ProjectSchedules, type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
 
-type Source = Pick<Api, "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject">;
+type Source = Pick<Api, "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject" | FilesApi | SchedulesApi>;
 
 interface Props {
   api: Source;
@@ -20,40 +22,6 @@ interface Props {
   /** The project's threads, without its chat. */
   rows: ThreadRow[];
   actions: ThreadActions;
-}
-
-const iconButton = "grid size-6 pointer-coarse:size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
-
-/** Runs one change at a time and keeps its error beside what was changed. */
-function useChange() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = async (work: Promise<void> | undefined) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await work;
-      return true;
-    } catch (failure) {
-      setError(message(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, error, run };
-}
-
-function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-1">
-      <div className="flex min-h-7 items-center justify-between px-2.5">
-        <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 function About({ api, project }: { api: Source; project: Project }) {
@@ -180,6 +148,9 @@ function Memory({ api, project }: { api: Source; project: Project }) {
 
 /** What stands beside a project's chat. */
 export function ProjectPanel({ api, project, rows, actions }: Props) {
+  // Shown together, so none of them pushes another down when it comes.
+  const files = useProjectFiles(api, project, rows);
+  const schedules = useProjectSchedules(api, project.id);
   return (
     <div className="flex flex-col gap-4 py-4">
       <About api={api} project={project} />
@@ -189,8 +160,12 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
           <Section key={label} label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
         ))}
       </div>
-      <Repositories api={api} project={project} />
-      <Memory api={api} project={project} />
+      {files.files && schedules.rows && <>
+        {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={actions.open} />}
+        <Repositories api={api} project={project} />
+        {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
+        <Memory api={api} project={project} />
+      </>}
     </div>
   );
 }

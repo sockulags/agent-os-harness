@@ -50,12 +50,12 @@ async fn a_chat_wakes_when_every_slot_is_busy_and_takes_none() {
     let made = project(&deps, "Shop");
     let controls = threads.activate(&made.chat).await.unwrap();
     controls.scheduled.store(true, Ordering::SeqCst);
-    assert_eq!(threads.schedule_waits(None), None);
+    assert_eq!(threads.start_waits(None), None);
     for _ in 0..2 {
-        assert_eq!(threads.schedule_waits(None), None);
+        assert_eq!(threads.start_waits(None), None);
         threads.preparing.lock().unwrap().push(Arc::new(None));
     }
-    assert!(threads.schedule_waits(None).unwrap().contains("slots"));
+    assert!(threads.start_waits(None).unwrap().contains("slots"));
     assert_eq!(
         threads.occupied(Some(&made.chat), &deps).map(|_| ()),
         Ok(())
@@ -127,4 +127,98 @@ async fn archiving_a_chat_takes_its_threads_along_and_restoring_brings_back_only
     threads.restore_project(&made.chat).unwrap();
     assert!(!archived(&made.chat) && !archived(&open) && archived(&before));
     assert!(!store::get(home.path(), &made.id).unwrap().archived);
+}
+
+#[tokio::test]
+async fn a_thread_moves_in_with_its_repository_and_out_again_without_waking_the_chat() {
+    let (home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let folder = home.path().join("code");
+    std::fs::create_dir(&folder).unwrap();
+    assert!(
+        std::process::Command::new("git")
+            .current_dir(&folder)
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let place = folder.to_string_lossy().into_owned();
+    let id = {
+        let mut single = deps.store().create("Alone", "fake", Some(&place)).unwrap();
+        let ended = ThreadEvent::TurnEnded {
+            stop_reason: "end_turn".into(),
+        };
+        single.append(ended).unwrap();
+        single.meta().id.clone()
+    };
+    let place = |id: &str| deps.store().meta(id).unwrap().member;
+
+    let controls = threads.activate(&id).await.unwrap();
+    controls.scheduled.store(true, Ordering::SeqCst);
+    let busy = threads.move_thread(&id, Some(made.id.clone())).await;
+    assert!(busy.unwrap_err().contains("Wait") && place(&id).is_none());
+    controls.scheduled.store(false, Ordering::SeqCst);
+
+    threads
+        .move_thread(&id, Some(made.id.clone()))
+        .await
+        .unwrap();
+    assert!(place(&id).is_some_and(|member| member.project == made.id && !member.chat));
+    let known = store::get(home.path(), &made.id).unwrap();
+    assert_eq!(known.repositories.len(), 1);
+    let news = threads
+        .news(std::slice::from_ref(&id))
+        .remove(&made.id)
+        .unwrap();
+    assert!(store::news::unheard(&known, news).is_empty());
+
+    assert!(threads.move_thread(&made.chat, None).await.is_err());
+    assert!(threads.move_thread(&id, Some("gone".into())).await.is_err());
+    threads.move_thread(&id, None).await.unwrap();
+    assert!(place(&id).is_none());
+    assert!(store::get(home.path(), &made.id).unwrap().told.is_empty());
+}
+
+#[tokio::test]
+async fn the_user_hears_once_when_the_last_thread_of_a_project_is_done() {
+    let (home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let (first, second) = (
+        member(&deps, &made.id, "First"),
+        member(&deps, &made.id, "Second"),
+    );
+    std::fs::write(home.path().join("settings.json"), "{}").unwrap();
+    let place = |id: &str| deps.store().meta(id).unwrap().member.unwrap();
+    let wrote = |text: String| {
+        let mut chat = deps.store().open(&made.chat).unwrap();
+        let attachments = Vec::new();
+        chat.append(ThreadEvent::UserMessage { text, attachments })
+            .unwrap();
+        deps.store().entries(&made.chat).unwrap()
+    };
+    assert!(threads.finishes_quietly(&first, &place(&first), &[]));
+
+    let controls = threads.activate(&second).await.unwrap();
+    controls.scheduled.store(true, Ordering::SeqCst);
+    let chat = place(&made.chat);
+    let news = wrote(format!("{} First is done", store::news::OPENING));
+    assert!(threads.finishes_quietly(&made.chat, &chat, &news));
+    controls.scheduled.store(false, Ordering::SeqCst);
+    assert!(!threads.finishes_quietly(&made.chat, &chat, &news));
+    controls.scheduled.store(true, Ordering::SeqCst);
+    let asked = wrote("How far are you?".into());
+    assert!(!threads.finishes_quietly(&made.chat, &chat, &asked));
+}
+
+#[tokio::test]
+async fn a_scheduled_message_waits_for_a_busy_chat() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    assert_eq!(threads.chat_waits(&made.id), None);
+    let controls = threads.activate(&made.chat).await.unwrap();
+    controls.scheduled.store(true, Ordering::SeqCst);
+    assert!(threads.chat_waits(&made.id).unwrap().contains("busy"));
+    let sent = threads.send_scheduled(&made.id, "Look at the pull requests".into());
+    assert!(sent.await.unwrap_err().contains("busy"));
 }

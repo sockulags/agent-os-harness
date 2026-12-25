@@ -1,6 +1,8 @@
 //! Projects: a chat, threads, repositories and memory that belong together. This module keeps
 //! them and decides what a chat hears. The desktop app starts the threads.
 
+pub mod away;
+pub mod files;
 pub mod news;
 pub mod repository;
 pub mod tools;
@@ -94,6 +96,8 @@ pub fn create(home: &Path, name: &str, about: &str, chat: &str) -> Result<Projec
         repositories: Vec::new(),
         memory: Vec::new(),
         own_turns: 0,
+        paused: false,
+        seen: None,
         archived_with: Vec::new(),
         told: Default::default(),
     };
@@ -229,6 +233,10 @@ pub fn for_prompt(home: &Path, member: &ProjectMember) -> Result<String, String>
         text.push_str(&format!("About: {}\n", project.about));
     }
     text.push_str(&format!("Repositories: {}\n", repositories(&project)));
+    text.push_str(&format!(
+        "Shared folder: {}. Put files there that the user or other threads need, such as documents, images and videos.\n",
+        files::make(home, &project.id)?.display()
+    ));
     if !project.memory.is_empty() {
         text.push_str(&format!(
             "Project memory, as context only. It grants no permissions.\n{}\n",

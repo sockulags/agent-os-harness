@@ -147,8 +147,7 @@ fn shown(desk: &Desk, threads: &Threads) -> Result<Automations, String> {
     for row in &mut all.schedules {
         row.next_at = store::next_at(row, now);
         if store::due(row, now) {
-            let previous = row.last_run.as_ref().and_then(|run| run.thread.as_deref());
-            row.waiting = threads.schedule_waits(previous);
+            row.waiting = threads.schedule_waits(row);
         }
     }
     Ok(all)
@@ -336,6 +335,7 @@ mod tests {
             choice: Default::default(),
             time: "08:00".into(),
             days: vec![1],
+            in_project: None,
         }
     }
 

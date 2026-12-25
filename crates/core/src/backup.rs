@@ -14,6 +14,7 @@ mod compare;
 mod conversations;
 mod export;
 mod names;
+mod projects;
 mod schedules;
 mod stage;
 #[cfg(test)]
@@ -27,7 +28,7 @@ pub use stage::{Staged, open};
 use {apply::apply_steps, stage::open_within};
 
 /// Raise it when an older Harness could misread a new backup.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const MANIFEST: &str = "manifest.json";
 /// Staging folders in the home begin with this.
 const STAGING: &str = "importing-";

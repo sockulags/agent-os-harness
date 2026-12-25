@@ -11,6 +11,7 @@ export const GROUPS = {
       "threads.freshAtPercent": ["Start fresh when memory is this full (%)", "When the conversation fills this much of the agent's memory, your next message continues in a fresh session. 0 turns it off."],
       "threads.stallMinutes": ["Call a thread stuck after (minutes)", "Minutes without progress before a thread is shown as stuck. 0 turns it off."],
       "threads.foldDoneAfterHours": ["Move to Earlier after (hours)", "Hours before a quiet thread moves to Earlier in the thread list."],
+      "threads.awayMinutes": ["Minutes away before a project sums up", "How long you must be away from a project's chat before it shows one summary of what happened in its threads."],
       "threads.projectTurns": ["Turns a project chat takes on its own", "How many times news from threads may wake a project's chat before it waits for you to write."],
       "threads.prepareCheckout": ["Prepare a working copy early", "Prepare a working copy as soon as you choose a busy folder, so the thread starts faster. Git may then run the project's own scripts (post-checkout hooks) before you send."],
     },

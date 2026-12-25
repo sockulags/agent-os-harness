@@ -110,7 +110,7 @@ pub(super) fn apply_steps(
             fill(&path, &here)?;
         }
     }
-    for part in ["media", "project-memory"] {
+    for part in ["media", "project-files", "project-memory"] {
         step(part)?;
         fill_each(&stage.join(part), &home.join(part))?;
     }
@@ -122,6 +122,9 @@ pub(super) fn apply_steps(
             done.conversations += 1;
         }
     }
+
+    step("projects.json")?;
+    super::projects::merge(home, &staged.projects)?;
 
     step("skills")?;
     staged

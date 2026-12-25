@@ -1,7 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import {
-  IconArchive, IconCheck, IconClock, IconDots, IconFolderOpen, IconPencil, IconPin, IconPinnedOff,
+  IconArchive, IconCheck, IconClock, IconDots, IconFolderOpen, IconFolderSymlink, IconPencil, IconPin, IconPinnedOff,
   IconPlayerPause, IconPlayerStop, IconRepeat, IconRestore,
 } from "@tabler/icons-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +21,8 @@ export interface ThreadActions {
   archive(id: string): void;
   stop(id: string): void;
   openFolder(id: string): void;
+  /** Asks which project the thread belongs in. */
+  move?(row: ThreadRow): void;
   /** Spec 70: a new thread with the same folder and first message. */
   rerun(id: string): void;
 }
@@ -96,6 +98,8 @@ function menuItems(row: ThreadRow, actions: ThreadActions, startRename: () => vo
   if (["idle", "blocked", "stuck"].includes(row.status)) items.push({ label: "Mark as done", icon: <IconCheck />, run: () => actions.mark(row, true) });
   if (row.status === "running") items.push({ label: "Stop", icon: <IconPlayerStop />, run: () => actions.stop(id) });
   items.push({ label: "Run again", icon: <IconRepeat />, run: () => actions.rerun(id) });
+  const { move } = actions;
+  if (move && !row.meta.member?.chat) items.push({ label: "Move to project…", icon: <IconFolderSymlink />, run: () => move(row) });
   if (row.meta.project) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
   if (row.status !== "running" && row.status !== "queued") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
   return items;

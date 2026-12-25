@@ -43,12 +43,14 @@ For desktop recovery run
     node .agent-os/verify/phone.mjs
     node .agent-os/verify/daily-work.mjs
     node .agent-os/verify/projects.mjs
+    node .agent-os/verify/project-work.mjs
     node .agent-os/verify/interruptions.mjs
     node .agent-os/verify/phone-work.mjs
 
 `daily-work.mjs` answers questions, reviews twice and merges. `projects.mjs` lets a project's chat run
-two repositories. `interruptions.mjs` kills the app and
-the agents and checks what each thread says. `phone-work.mjs` answers, reviews and starts a thread
+two repositories. `project-work.mjs` moves a thread in, gathers files, runs a schedule and reads the
+summary after a time away. `interruptions.mjs` kills the app and
+the agents and checks what each thread says. `phone-work.mjs` answers, reviews, starts a thread and runs a project
 on an emulated iPhone. The App workflow runs them all on Windows for every change. All but `phone.mjs` also run on Linux with Xvfb, where
 a browser stands in for the window. Set `PLAYWRIGHT_ROOT` to a folder with Playwright in it.
 

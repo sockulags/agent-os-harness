@@ -13,13 +13,15 @@ interface Props {
   onAnswer(thread: string, card: string, answer: string): Promise<void>;
 }
 
-function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta: ThreadRow["meta"]; card: PendingDecision }) {
+/** `permissions` also takes the answer to a permission here, since all of it is shown. A plan is read in its thread. */
+export function Decision({ meta, card, permissions, onOpen, onAnswer }: Omit<Props, "rows"> & { meta: ThreadRow["meta"]; card: PendingDecision; permissions?: boolean }) {
+  const elsewhere = card.reviewInThread && !(permissions && card.approval);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
   async function send(answer: string) {
-    if (sending || !answer || card.reviewInThread) return;
+    if (sending || !answer || elsewhere) return;
     setSending(true);
     setError("");
     try {
@@ -36,7 +38,7 @@ function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta
       {card.approval
         ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
         : <p className="mb-4 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
-      {card.reviewInThread ? (
+      {elsewhere ? (
         <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
         <>
@@ -51,10 +53,10 @@ function Decision({ meta, card, onOpen, onAnswer }: Omit<Props, "rows"> & { meta
           {card.recommended && !card.options.includes(card.recommended) && (
             <p className="break-words text-xs text-muted-foreground">Recommended · {card.recommended}</p>
           )}
-          <form className="mt-4 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
+          {!card.approval && <form className="mt-4 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
             <input aria-label="Your answer" placeholder="Your answer" value={draft} onChange={event => setDraft(event.target.value)} className="min-w-0 flex-1 rounded-lg border bg-transparent px-3 py-2" />
             <Button type="submit" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
-          </form>
+          </form>}
           {error && <p role="alert" className="mt-2 break-words text-destructive">{error}</p>}
         </>
       )}

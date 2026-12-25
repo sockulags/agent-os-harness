@@ -1,14 +1,20 @@
 // The most common things a person does from the phone, on an emulated iPhone: see what goes on,
-// answer, review a change, and start a thread. Everything there must be large enough for a finger.
+// answer, review a change, start a thread and run a project. Everything there must be large enough for a finger.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { call, chromium, devices, launch, profile, project } from "./app.mjs";
 
+const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 const work = await profile("phone-work", {
   // The phone is paired from the start. phone.mjs does the pairing itself.
   remote: (port, device) => ({ enabled: true, port, address: "http://localhost:" + port, devices: [device] }),
   scripts: [
     { contains: "Why 12?", reply: "say It includes the fee" },
+    { contains: "I want discount codes", reply: [
+      tool("start_thread", { repository: "shop", title: "Add a discount field", brief: "Ask about old codes" }),
+      "say I started a thread",
+    ].join("\n") },
+    { contains: "Ask about old codes", reply: tool("ask_user", { question: "Keep the old codes?", options: ["Yes", "No"], recommended: "Yes" }) + "\nsay They stay" },
     { contains: "Fix the price", reply: "Create a file named price.txt containing exactly the text: price: 12\nsay Fixed" },
   ],
 });
@@ -92,8 +98,42 @@ try {
   await phone.getByText(/Second line/).first().waitFor();
   await button("Send").waitFor();
   await look("thread");
-  assert.deepEqual([...problems, ...app.problems], []);
+
   console.log("PASS start a thread");
+
+  // A project from start to answer, without leaving its chat.
+  await button(/^Show threads/).tap();
+  await button("New thread").tap();
+  const projects = phone.getByRole("region", { name: "Projects" });
+  await button("New project", projects).tap();
+  await phone.getByRole("textbox", { name: "Name" }).fill("Web shop");
+  await look("new-project");
+  await button("Create project").tap();
+  await button("Project threads and repositories").waitFor();
+  const { projects: [{ id }] } = await call(app.page, "list_projects");
+  await call(app.page, "add_project_repository", { id, path: folder, github: null });
+  await message.fill("I want discount codes");
+  await button("Send").tap();
+  await phone.getByText("I started a thread", { exact: true }).waitFor();
+  const question = phone.getByRole("region", { name: "Question from Add a discount field" });
+  await question.getByText("Keep the old codes?").waitFor();
+  await question.scrollIntoViewIfNeeded();
+  await look("project-chat");
+  await button(/^Yes/, question).tap();
+  await question.waitFor({ state: "detached" });
+  await button("Project threads and repositories").tap();
+  await button("Add a discount field").waitFor();
+  await look("project-side");
+  await button("Add a discount field").tap();
+  await phone.getByText("They stay", { exact: true }).waitFor();
+  await look("project-thread");
+  await button("Back to Web shop").tap();
+  await button(/^Show threads/).tap();
+  await button("New thread").tap();
+  await button(/^Web shop/, projects).waitFor();
+  await look("start-projects");
+  assert.deepEqual([...problems, ...app.problems], []);
+  console.log("PASS run a project");
 } catch (error) {
   await phone.screenshot({ path: join(work.dir, "failed.png") }).catch(() => {});
   console.log("On the phone:\n" + await phone.locator("body").innerText().catch(String));

@@ -209,7 +209,19 @@ A project is for work that takes many threads or several repositories. Select **
   write to. Removing one from the list leaves its folder and threads as they are.
 - When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
   tells you what matters. It never answers a question, a plan or a permission for you. Those wait in
-  the thread, under **Questions for you** and as a number by the project's name.
+  the thread, in the project's chat, under **Questions for you** and as a number by the project's name.
+- Answer in the chat or in the thread, whichever you are in. An answer in one place counts in both.
+  A permission shows all it allows and can be answered in the chat. A plan opens in its thread.
+- When you have been away from the chat for 30 minutes, **While you were away** sums up every thread:
+  what waits for you, what stopped, what is done and what still runs. It stays until you close it.
+  `threads.awayMinutes` changes the time. While threads still work, you get one notification when
+  the last one is done, and at once for a question or a problem.
+- **Files** gathers images, videos and documents from every thread. Files you add there, and files the
+  agents save for each other, lie in `~/.harness/project-files`.
+- **Schedules** writes to the chat for you at set times, such as a look at the open pull requests every
+  morning. If the chat is busy then, the message goes when it is free the same day.
+- **Move to project…** in a thread's menu puts a thread in a project with its history and folder, and
+  its repository joins the project. The same menu takes it out again. The thread must not be working.
 - Threads never get more trust than the chat has. Merging works as in any other thread.
 - **Memory** holds what every thread in the project should know. You and the agents write to it.
 - After 20 turns without a word from you, the chat stops starting turns by itself and says so. Write
@@ -414,9 +426,8 @@ keys in the variables and headers of MCP servers. Keep it where only you can rea
 | Attachments and rendered results | Working copies, and the files of threads without a folder |
 | `settings.json`, `theme.json` and preferences | Provider sign-ins and `providers.json` |
 | Skills and the packages they came in | Paired phones (`remote.json`) |
-| Schedules | Watched pull requests, and drafts you have not sent |
+| Schedules, and projects with their repositories, files and memory | Watched pull requests, and drafts you have not sent |
 | Folder decisions | Token use (`token-use`), logs, check output, the settings log and undo |
-| | Projects: their names, repositories and memory. Their threads are included |
 | | Provider versions, the Agent OS copy, locks and anything else in the folder |
 
 Before you save, Harness lists working copies with changes that exist only there, and folders of
@@ -431,7 +442,7 @@ would bring. Nothing changes until you choose **Import**, and no thread may be w
 - What is missing here is added. A conversation that is here already always stays as it is.
 - Where settings, preferences, schedules or skills differ, this computer's stay unless you choose the
   backup's. Replaced files are copied to `~/.harness/before-import` first.
-- Schedules arrive switched off.
+- Schedules arrive switched off. A project's agent waits until you write in its chat.
 - Command permissions, MCP servers, the default trust and other settings that decide what agents may do
   or what starts are listed with both values. They change only if you tick that you have read them.
 - Approvals of a folder's MCP servers are never imported.

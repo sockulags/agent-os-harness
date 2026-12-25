@@ -1,6 +1,8 @@
 //! Projects in the open app: what the window asks for, what a chat's agent asks for, and the
 //! news a chat hears from its threads.
 
+pub mod visit;
+
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,6 +57,7 @@ pub(crate) fn user_wrote(threads: &Threads, id: &str) {
     if member.chat {
         let reset = store::change(&deps.home, &member.project, |project| {
             project.own_turns = 0;
+            project.paused = false;
             Ok(())
         });
         if let Err(problem) = reset {
@@ -133,6 +136,14 @@ async fn tell(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
     }
 }
 
+/// Whether the project's chat hears of a finished thread, so the user hears it from there only.
+pub(crate) fn chat_tells(home: &std::path::Path, project: &str) -> bool {
+    let limit = harness_core::settings::load_from(&home.join("settings.json"))
+        .map_or(0, |settings| settings.threads.project_turns);
+    store::get(home, project)
+        .is_ok_and(|known| !known.archived && !known.paused && known.own_turns < limit)
+}
+
 /// True when the chat has heard everything.
 async fn tell_chat(
     threads: &Threads,
@@ -146,7 +157,7 @@ async fn tell_chat(
     if known.archived || items.is_empty() {
         return Ok(true);
     }
-    if known.own_turns >= limit {
+    if known.paused || known.own_turns >= limit {
         return Ok(false);
     }
     // Saved before the turn starts, so a crash in between cannot tell it twice.

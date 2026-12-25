@@ -144,7 +144,7 @@ export function FileRow({ file }: { file: MediaFile }) {
 }
 
 /** Spec 68: one group of media under a message, and the viewer it opens. */
-function Group({ group, compact }: { group: MediaGroup; compact?: boolean }) {
+function Group({ group, compact, tiles }: { group: MediaGroup; compact?: boolean; tiles?: boolean }) {
   const { thumbnails } = useMedia();
   const [open, setOpen] = useState<number | null>(null);
   const pictures = group.files.filter(visual);
@@ -163,8 +163,8 @@ function Group({ group, compact }: { group: MediaGroup; compact?: boolean }) {
           <span className="shrink-0 text-muted-foreground/70">· {total} images</span>
         </div>
       )}
-      {pictures.length === 1 && total === 1 && <Single file={pictures[0]!} compact={compact} onOpen={() => openPicture(0)} />}
-      {(pictures.length > 1 || total > pictures.length) && pictures.length > 0 && (
+      {!tiles && pictures.length === 1 && total === 1 && <Single file={pictures[0]!} compact={compact} onOpen={() => openPicture(0)} />}
+      {(tiles || pictures.length > 1 || total > pictures.length) && pictures.length > 0 && (
         <Strip files={pictures} total={total} shown={thumbnails} compact={compact} onOpen={openPicture} />
       )}
       {files.length > 0 && (
@@ -179,12 +179,13 @@ function Group({ group, compact }: { group: MediaGroup; compact?: boolean }) {
   );
 }
 
-export function MediaGroups({ groups, compact }: { groups: MediaGroup[]; compact?: boolean }) {
+/** `tiles` gives a lone picture the same fixed place as several. */
+export function MediaGroups({ groups, compact, tiles }: { groups: MediaGroup[]; compact?: boolean; tiles?: boolean }) {
   if (groups.length === 0) return null;
   return (
     <div className={cn("flex flex-col gap-3", compact && "items-end")}>
       {groups.map((group, index) => (
-        <Group key={group.folder ?? index} group={group} compact={compact} />
+        <Group key={group.folder ?? index} group={group} compact={compact} tiles={tiles} />
       ))}
     </div>
   );
@@ -323,14 +324,14 @@ function RemoveButton({ name, onClick }: { name: string; onClick(): void }) {
 }
 
 /** The paperclip: picks files to attach. */
-export function AttachButton({ onFiles, disabled }: { onFiles(files: File[]): void; disabled?: boolean }) {
+export function AttachButton({ onFiles, disabled, label = "Attach files" }: { onFiles(files: File[]): void; disabled?: boolean; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
       <button
         type="button"
-        aria-label="Attach files"
-        title="Attach files (or paste, or drop them here)"
+        aria-label={label}
+        title={label === "Attach files" ? "Attach files (or paste, or drop them here)" : label}
         disabled={disabled}
         onClick={() => input.current?.click()}
         className="grid size-7 pointer-coarse:size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"

@@ -16,4 +16,8 @@ chat: string, createdAt: string, archived: boolean, repositories: Array<ProjectR
 /**
  * Turns Harness started in the chat since the user last wrote there.
  */
-ownTurns: number, };
+ownTurns: number, 
+/**
+ * Came with a backup, so its chat starts no turn until the user writes there.
+ */
+paused: boolean, };

@@ -31,6 +31,9 @@ for long, also while the app is closed.
    browser tab cannot do it.
 2. Open **Settings → Notifications**, tap **Turn on notifications** and allow them.
 
+In a project, the agent's own message about a finished thread is the one you get. Questions and
+problems come from the thread itself, and its question also shows in the project's chat.
+
 Each phone has its own switch. If you said no to the phone's question, allow Harness in the phone's
 own settings first. Tap a notification to open its thread.
 

@@ -50,7 +50,11 @@ Cover P23.
 
 ### U173 Projects on the phone and in backups
 
-Cover P26.
+Cover P26 and P27.
+
+### U175 One summary after time away
+
+Cover P28.
 
 ## Step 4. Several repositories in one thread
 

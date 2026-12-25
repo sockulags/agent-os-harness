@@ -1,6 +1,6 @@
 //! Threads that belong to a project, and the project's chat.
 use super::*;
-use harness_contracts::{Project, ProjectDraft, ProjectMember};
+use harness_contracts::{LedgerEntry, Project, ProjectDraft, ProjectMember, ThreadEvent};
 use harness_core::projects::{self as store, news, tools::Start};
 
 impl Threads {
@@ -117,6 +117,150 @@ impl Threads {
             }
         }
         found
+    }
+
+    /// The threads of one project with their history, without its chat.
+    pub(crate) fn project_threads(
+        &self,
+        project: &str,
+    ) -> Result<Vec<(ThreadRow, Vec<LedgerEntry>)>, String> {
+        let store = self.deps().store();
+        let ids: Vec<_> = store::tools::threads(&store, project)?
+            .into_iter()
+            .map(|meta| meta.id)
+            .collect();
+        let rows = rows::changed_rows(self, &ids)?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| ids.contains(&row.meta.id))
+            .map(|row| {
+                let entries = store.entries(&row.meta.id).unwrap_or_default();
+                (row, entries)
+            })
+            .collect())
+    }
+
+    /// The open threads of one project, with its chat.
+    pub(crate) fn in_project(&self, project: &str) -> Vec<String> {
+        let all = self.deps().store().list().unwrap_or_default();
+        all.into_iter()
+            .filter(|meta| {
+                !meta.archived
+                    && meta
+                        .member
+                        .as_ref()
+                        .is_some_and(|member| member.project == project)
+            })
+            .map(|meta| meta.id)
+            .collect()
+    }
+
+    /// Whether the end of this turn is no news to the user by itself. The chat tells about its
+    /// threads, and it speaks once for all of them: news it passes on while others still work
+    /// waits for the last one. An answer to the user's own words is always told.
+    pub(super) fn finishes_quietly(
+        &self,
+        id: &str,
+        member: &ProjectMember,
+        entries: &[LedgerEntry],
+    ) -> bool {
+        if !member.chat {
+            return crate::projects::chat_tells(&self.deps().home, &member.project);
+        }
+        let asked = entries.iter().rev().find_map(|entry| match &entry.event {
+            ThreadEvent::UserMessage { text, .. } if entry.worker.is_none() => Some(text),
+            _ => None,
+        });
+        asked.is_some_and(|text| text.starts_with(news::OPENING))
+            && self
+                .in_project(&member.project)
+                .iter()
+                .any(|other| other != id && self.running(other))
+    }
+
+    /// Puts an idle thread in `to`, or lets it stand alone. Its history and folder stay, and its
+    /// repository joins the project. The chat hears of it only when something new happens there.
+    pub(crate) async fn move_thread(&self, id: &str, to: Option<String>) -> Result<(), String> {
+        let _admission = self.admission.lock().await;
+        let deps = self.deps();
+        let meta = deps.store().meta(id).map_err(|error| error.to_string())?;
+        let from = meta.member.as_ref();
+        if from.is_some_and(|member| member.chat) {
+            return Err("A project's chat stays in its project.".into());
+        }
+        if from.map(|member| &member.project) == to.as_ref() {
+            return Ok(());
+        }
+        if self.running(id) {
+            return Err("Wait until the thread is done, or stop it, before you move it.".into());
+        }
+        if let Some(project) = &to
+            && store::get(&deps.home, project)?.archived
+        {
+            return Err("This project is archived.".into());
+        }
+        // The next message opens the session again, with the tools of where the thread is then.
+        self.retire_idle_session(id).await?;
+        if let Some(project) = &to {
+            let repository = meta
+                .project
+                .as_deref()
+                .and_then(|folder| store::repository::at(std::path::Path::new(folder), false).ok());
+            let heard = rows::changed_rows(self, &[id.to_owned()])?
+                .iter()
+                .find(|row| row.meta.id == id)
+                .and_then(|row| {
+                    let entries = deps.store().entries(id).unwrap_or_default();
+                    news::of(row, &entries)
+                });
+            store::change(&deps.home, project, |project| {
+                if let Some(repository) = repository {
+                    store::add_repository(project, repository);
+                }
+                if let Some(heard) = heard {
+                    project.told.insert(heard.thread, heard.mark);
+                }
+                Ok(())
+            })?;
+        }
+        let gone = meta.member.map(|member| member.project);
+        lifecycle::change_meta(self, id, |meta| {
+            meta.member = to.map(|project| ProjectMember {
+                project,
+                chat: false,
+            });
+        })?;
+        if let Some(project) = gone {
+            store::change(&deps.home, &project, |project| {
+                project.told.remove(id);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Why a scheduled message cannot go to the project's chat now.
+    pub(crate) fn chat_waits(&self, project: &str) -> Option<String> {
+        let chat = store::get(&self.deps().home, project).ok()?.chat;
+        (!self.can_wake(&chat)).then(|| "The project's chat is busy.".into())
+    }
+
+    /// Sends the user's scheduled words to the project's chat and gives the chat's id. They are
+    /// the user's own, so the chat may take turns by itself again.
+    pub(super) async fn send_scheduled(
+        &self,
+        project: &str,
+        text: String,
+    ) -> Result<String, String> {
+        let known = store::get(&self.deps().home, project)?;
+        if known.archived {
+            return Err("The project is archived.".into());
+        }
+        if !self.wake(&known.chat, text, || Ok(true)).await? {
+            return Err("The project's chat was busy.".into());
+        }
+        crate::projects::user_wrote(self, &known.chat);
+        Ok(known.chat)
     }
 
     /// Every thread that is in a project, for the first look after a start.

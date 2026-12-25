@@ -71,6 +71,10 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 5
         run: node .agent-os/verify/projects.mjs target/evidence
+      - name: A project that carries on by itself
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 5
+        run: node .agent-os/verify/project-work.mjs target/evidence
       - name: Interruptions
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 5

@@ -173,6 +173,25 @@ fn full() -> (Desk, String) {
         "project-memory/abc/decisions.json",
         r#"{"revision":1,"entries":[]}"#,
     );
+    let mut project = crate::projects::create(&desk.home(), "Shop", "The shop", &id).unwrap();
+    let repository = |name: &str, path: &str| harness_contracts::ProjectRepository {
+        name: name.into(),
+        path: path.into(),
+        github: None,
+        by_agent: true,
+    };
+    project.repositories = vec![
+        repository("shop", "/code/shop"),
+        repository("far", r"\\evil\share"),
+    ];
+    desk.write(&format!("project-files/{}/plan.txt", project.id), "plan");
+    project.memory = vec!["Prices are in SEK".into()];
+    let mut gone = project.clone();
+    (gone.id, gone.chat) = ("gone".into(), "gone".into());
+    desk.write(
+        "projects.json",
+        serde_json::to_vec(&vec![project, gone]).unwrap(),
+    );
     for (secret, text) in [
         ("remote.json", "PRIVATE"),
         ("providers.json", "PRIVATE"),
@@ -241,6 +260,8 @@ fn a_backup_holds_the_users_own_data_and_nothing_else() {
         "media/1766-0/bild.png".into(),
         "preferences.md".into(),
         "project-memory/abc/decisions.json".into(),
+        "projects.json".into(),
+        format!("project-files/p-{id}/plan.txt"),
         "settings.json".into(),
         "skill-library.json".into(),
         "skills/mine/SKILL.md".into(),
@@ -312,6 +333,13 @@ fn a_fresh_home_gets_everything_and_nothing_starts_by_itself() {
     assert_eq!(schedules[0].choice.trust, ThreadChoice::default().trust);
     assert_eq!(to.read("preferences.md"), "Write short sentences.");
     assert!(to.read("theme.json").contains("#ff0000"));
+    // Only the project whose chat came along, and its agent waits for the user.
+    let projects = crate::projects::load(&to.home()).unwrap();
+    assert_eq!(projects.len(), 1);
+    assert_eq!((&projects[0].chat, projects[0].paused), (&id, true));
+    assert_eq!(projects[0].memory, ["Prices are in SEK"]);
+    assert_eq!(projects[0].repositories.len(), 1);
+    assert_eq!(to.read(&format!("project-files/p-{id}/plan.txt")), "plan");
     let skills = crate::skills::Catalog::new(&to.home(), None, "fake")
         .list()
         .unwrap();
