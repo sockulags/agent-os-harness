@@ -1,5 +1,7 @@
+import { IconTrash } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { message } from "@/lib/utils";
 
 export const iconButton = "grid size-6 pointer-coarse:size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
@@ -22,6 +24,14 @@ export function useChange() {
     }
   };
   return { busy, error, run };
+}
+
+/** Asks once more before something goes. */
+export function Remove({ name, busy, label = "Remove", onRemove }: { name: string; busy: boolean; label?: string; onRemove(): void }) {
+  const [sure, setSure] = useState(false);
+  return sure
+    ? <Button variant="destructive" size="xs" disabled={busy} autoFocus aria-label={`Confirm: ${label.toLowerCase()} ${name}`} onBlur={() => setSure(false)} onClick={onRemove}>{label}</Button>
+    : <button type="button" disabled={busy} className={iconButton} aria-label={`${label} ${name}`} title={label} onClick={() => setSure(true)}><IconTrash /></button>;
 }
 
 export function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

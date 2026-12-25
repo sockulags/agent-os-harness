@@ -119,6 +119,10 @@ export interface Api {
   projectFiles?(id: string): Promise<ProjectFile[]>;
   /** `files` are saved with `saveAttachment` first. */
   addProjectFiles?(id: string, files: MediaFile[]): Promise<void>;
+  /** Takes a file off the list. Only one in the project's own folder is deleted. */
+  removeProjectFile?(id: string, path: string): Promise<void>;
+  /** What the chat's agent is told before the user's words. */
+  projectPrompt?(id: string): Promise<string>;
   editProject?(id: string, name: string, about: string): Promise<void>;
   /** A folder on this computer, or `owner/name` on GitHub, which is cloned when it is not here. */
   addProjectRepository?(id: string, from: { path?: string; github?: string }): Promise<void>;
@@ -316,6 +320,8 @@ export const createApi = (
   moveThread: (id, project) => call<void>("move_thread", { id, project }),
   projectFiles: (id) => call<ProjectFile[]>("project_files", { id }),
   addProjectFiles: (id, files) => call<void>("add_project_files", { id, files }),
+  removeProjectFile: (id, path) => call<void>("remove_project_file", { id, path }),
+  projectPrompt: (id) => call<string>("project_prompt", { id }),
   editProject: (id, name, about) => call<void>("edit_project", { id, name, about }),
   addProjectRepository: (id, { path, github }) => call<void>("add_project_repository", { id, path, github }),
   removeProjectRepository: (id, path) => call<void>("remove_project_repository", { id, path }),

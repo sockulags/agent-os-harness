@@ -217,13 +217,21 @@ A project is for work that takes many threads or several repositories. Select **
   `threads.awayMinutes` changes the time. While threads still work, you get one notification when
   the last one is done, and at once for a question or a problem.
 - **Files** gathers images, videos and documents from every thread. Files you add there, and files the
-  agents save for each other, lie in `~/.harness/project-files`.
+  agents save for each other, lie in `~/.harness/project-files`. **Overview** can remove a file. One in
+  that folder is deleted, and one from elsewhere, such as a repository, only leaves the list.
 - **Schedules** writes to the chat for you at set times, such as a look at the open pull requests every
-  morning. If the chat is busy then, the message goes when it is free the same day.
+  morning. If the chat is busy then, the message goes when it is free the same day. The agent can
+  make, change and remove schedules too. One it made says so in the list, and its messages show as
+  **Scheduled** in the chat. They grant nothing and do not count as a word from you. When you change
+  one, it becomes yours.
 - **Move to project…** in a thread's menu puts a thread in a project with its history and folder, and
   its repository joins the project. The same menu takes it out again. The thread must not be working.
 - Threads never get more trust than the chat has. Merging works as in any other thread.
-- **Memory** holds what every thread in the project should know. You and the agents write to it.
+- **Memory** holds what every thread in the project should know. The agents save rules, decisions and
+  facts there by themselves, and you can add your own.
+- **Overview** shows all of this on one page, also on the phone: each line in memory with who saved
+  it, every file, the repositories, the schedules and the exact words the agent is told. Change or
+  remove anything there.
 - After 20 turns without a word from you, the chat stops starting turns by itself and says so. Write
   to let it go on. `threads.projectTurns` changes the number.
 - Archiving the chat archives the whole project, and **Undo** brings it back.

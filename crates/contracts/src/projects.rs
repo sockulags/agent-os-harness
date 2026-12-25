@@ -19,6 +19,13 @@ pub struct Project {
     pub repositories: Vec<ProjectRepository>,
     #[serde(default)]
     pub memory: Vec<String>,
+    /// Lines an agent saved, with when. The others are the user's own.
+    #[serde(default)]
+    pub saved_by_agent: BTreeMap<String, String>,
+    /// Files the user took off the list, with when. One that a thread shows again comes back.
+    #[serde(default)]
+    #[ts(skip)]
+    pub hidden_files: BTreeMap<String, String>,
     /// Turns Harness started in the chat since the user last wrote there.
     #[serde(default)]
     pub own_turns: u32,

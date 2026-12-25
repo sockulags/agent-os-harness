@@ -8,10 +8,10 @@ use std::pin::Pin;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use harness_contracts::{Project, ProjectMember, ThreadMeta, ThreadStatus};
+use harness_contracts::{Project, ProjectMember, ScheduledThread, ThreadMeta, ThreadStatus};
 use serde_json::{Value, json};
 
-use super::{change, get, repository};
+use super::{change, get, repository, schedules};
 use crate::ledger::ThreadStore;
 use crate::mcp::ToolOutcome;
 
@@ -41,6 +41,11 @@ pub trait Host: Send + Sync {
     fn send(&self, thread: String, message: String) -> Answer<()>;
     /// Where threads stand.
     fn status(&self, threads: &[String]) -> Vec<(String, ThreadStatus)>;
+    /// The schedules that write to a project's chat.
+    fn schedules(&self, project: &str) -> Vec<ScheduledThread>;
+    /// Keeps, changes or removes one of them.
+    fn schedule(&self, project: &str, change: schedules::Change)
+    -> Result<ScheduledThread, String>;
     /// The projects changed, so windows read them again.
     fn changed(&self);
 }
@@ -56,7 +61,14 @@ const EVERYONE: [&str; 3] = [
     "read_project_thread",
     "write_project_memory",
 ];
-const CHAT: [&str; 3] = ["add_repository", "start_thread", "message_thread"];
+const CHAT: [&str; 6] = [
+    "add_repository",
+    "remove_repository",
+    "start_thread",
+    "message_thread",
+    "write_project_schedule",
+    "remove_project_schedule",
+];
 
 pub(crate) fn is_ours(tool: &str) -> bool {
     EVERYONE.contains(&tool) || CHAT.contains(&tool)
@@ -98,7 +110,7 @@ fn schemas(chat: bool) -> Vec<Value> {
     let mut all = vec![
         json!({
             "name": "project_overview",
-            "description": "The project's repositories, memory and threads, with where each thread stands.",
+            "description": "The project's repositories, memory, schedules and threads, with where each thread stands.",
             "inputSchema": {"type": "object", "properties": {}},
         }),
         json!({
@@ -108,7 +120,7 @@ fn schemas(chat: bool) -> Vec<Value> {
         }),
         json!({
             "name": "write_project_memory",
-            "description": "Keep a decision or fact that later threads in the project need. Give text to add a line, line and text to replace one, or only line to remove it. Never save secrets.",
+            "description": "Keep a rule, decision or fact that later threads in the project need. Do it without being asked. Give text to add a line, line and text to replace one, or only line to remove it. Never save secrets.",
             "inputSchema": {"type": "object", "properties": {
                 "text": text("One short line."),
                 "line": {"type": "integer", "minimum": 1, "description": "The line's number in the project's memory."},
@@ -124,6 +136,11 @@ fn schemas(chat: bool) -> Vec<Value> {
                     "path": text("Absolute path of a Git repository on this computer."),
                     "github": text("The repository on GitHub as owner/name."),
                 }},
+            }),
+            json!({
+                "name": "remove_repository",
+                "description": "Take a repository off the project when the user no longer wants it there. Its folder and threads stay.",
+                "inputSchema": {"type": "object", "properties": {"repository": text("The repository's name in the project.")}, "required": ["repository"]},
             }),
             json!({
                 "name": "start_thread",
@@ -144,6 +161,7 @@ fn schemas(chat: bool) -> Vec<Value> {
                 }, "required": ["thread", "message"]},
             }),
         ]);
+        all.extend(schedules::schemas());
     }
     all
 }
@@ -209,13 +227,37 @@ async fn run(
                 ),
             };
             let memory = change(home, &project.id, |project| {
-                super::write_memory(project, line, arguments["text"].as_str())?;
+                super::write_memory(project, line, arguments["text"].as_str(), true)?;
                 Ok(super::numbered(&project.memory))
             })?;
             host.changed();
             Ok(format!("Saved. The project's memory is now:\n{memory}"))
         }
         "add_repository" => add(host, home, &project, arguments).await,
+        "remove_repository" => {
+            let name = wanted(arguments, "repository")?;
+            change(home, &project.id, |project| {
+                let before = project.repositories.len();
+                project
+                    .repositories
+                    .retain(|known| !known.name.eq_ignore_ascii_case(name));
+                if project.repositories.len() == before {
+                    return Err(format!("The project has no repository {name}."));
+                }
+                Ok(())
+            })?;
+            host.changed();
+            Ok(format!("Took {name} off the project. Its folder stays."))
+        }
+        "write_project_schedule" | "remove_project_schedule" => {
+            let change = schedules::asked(tool, arguments)?;
+            let row = host.schedule(&project.id, change)?;
+            Ok(if tool == "remove_project_schedule" {
+                format!("Removed the schedule \"{}\".", row.message)
+            } else {
+                format!("Saved. {}", schedules::line(&row))
+            })
+        }
         "start_thread" => {
             let name = wanted(arguments, "repository")?;
             let found = project
@@ -339,10 +381,17 @@ fn overview(host: &dyn Host, store: &ThreadStore, project: &Project) -> Result<S
         .collect();
     let or_none = |text: String| if text.is_empty() { "none".into() } else { text };
     Ok(format!(
-        "Project: {}\nRepositories: {}\nThreads:\n{}\nMemory:\n{}",
+        "Project: {}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nMemory:\n{}",
         project.name,
         super::repositories(project),
         or_none(threads.join("\n")),
+        or_none(
+            host.schedules(&project.id)
+                .iter()
+                .map(|row| format!("- {}", schedules::line(row)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ),
         or_none(super::numbered(&project.memory)),
     ))
 }

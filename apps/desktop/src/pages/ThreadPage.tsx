@@ -395,12 +395,12 @@ export function ThreadPage({
                     }
                   }}
                 />
-                <div className="flex flex-wrap items-center gap-2 px-2.5 pb-2.5">
+                <div className="flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2">
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
                   <ContextMeter view={view} onCompact={onCompact} />
                   <span className="sr-only">{sendHint(view)}</span>
-                  <div className="ml-auto flex items-center gap-2">
+                  <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {(view.turnRunning || (activeWork && onPause)) && !held && (
                       <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}

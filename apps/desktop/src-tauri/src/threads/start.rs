@@ -277,7 +277,7 @@ impl Threads {
         schedule: &harness_contracts::ScheduledThread,
     ) -> Result<String, String> {
         if let Some(project) = &schedule.in_project {
-            return self.send_scheduled(project, schedule.message.clone()).await;
+            return self.send_scheduled(project, schedule).await;
         }
         let project = schedule.project.as_ref().map(PathBuf::from);
         if let Some(project) = &project

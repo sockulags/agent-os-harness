@@ -5,7 +5,7 @@ import {
   IconFileText,
   IconFolder,
   IconFolderOpen,
-  IconMovie,
+  IconMovie, IconPhoto,
   IconPaperclip,
   IconPlayerPlayFilled,
   IconX,
@@ -121,13 +121,15 @@ export function FileRow({ file }: { file: MediaFile }) {
   const kind = previewKind(file.path);
   const openViewer = useViewer();
   const [viewing, setViewing] = useState(false);
-  const Icon = file.kind === "video" ? IconMovie : IconFileText;
+  const Icon = file.kind === "video" ? IconMovie : file.kind === "image" ? IconPhoto : IconFileText;
   return (
     <>
       <button
         type="button"
         title={file.path}
-        onClick={() => kind
+        onClick={() => visual(file)
+          ? openViewer(fileName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
+          : kind
           ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
           : media.open(file.path)}
         className="flex w-fit max-w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left ring-1 ring-black/[0.07] transition-colors hover:bg-muted dark:ring-white/[0.08]"
@@ -136,6 +138,7 @@ export function FileRow({ file }: { file: MediaFile }) {
         <span className="truncate text-sm">{fileName(file.path)}</span>
         <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>
       </button>
+      {viewing && visual(file) && <Viewer files={[file]} total={1} start={0} onClose={() => setViewing(false)} />}
       {viewing && kind && (
         <FileViewer path={file.path} name={fileName(file.path)} kind={kind} media={media} onClose={() => setViewing(false)} />
       )}

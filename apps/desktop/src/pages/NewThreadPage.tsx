@@ -196,7 +196,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
               attach(files);
             }}
             autoFocus
-            className="max-h-72 min-h-28 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-72 min-h-28 @max-[33rem]/composer:min-h-20 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
             aria-label="Message"
             placeholder="Describe the outcome or ask a question"
             value={message}
@@ -210,7 +210,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             }}
           />
           {/* The buttons show together, once the providers are known, so none of them jumps aside. */}
-          <div className={cn("flex flex-wrap items-center gap-2 px-3 pb-3", !choicesLoaded && "invisible")}>
+          <div className={cn("flex items-center gap-2 px-3 pb-3 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2", !choicesLoaded && "invisible")}>
             <AttachButton onFiles={attach} />
             <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
               setProvider(picked);
@@ -220,7 +220,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
                 {trustLabel?.label}
-                <IconChevronDown data-icon="inline-end" />
+                <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" className="w-auto min-w-72">
                 <DropdownMenuGroup>
@@ -238,8 +238,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            <span className="pointer-coarse:hidden min-w-0 flex-1 text-right text-xs text-balance text-muted-foreground @max-[33rem]/composer:order-last @max-[33rem]/composer:flex-none @max-[33rem]/composer:basis-full @max-[33rem]/composer:text-center">Enter starts · Shift+Enter new line</span>
-            <Button type="submit" size="icon-sm" className="ml-auto size-8 pointer-coarse:size-10 rounded-xl" aria-label="Start thread" disabled={!ready}>
+            <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground pointer-coarse:hidden @max-[33rem]/composer:hidden">Enter starts · Shift+Enter new line</span>
+            <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-full pointer-coarse:size-10" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>
           </div>

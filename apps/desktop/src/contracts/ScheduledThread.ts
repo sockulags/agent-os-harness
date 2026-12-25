@@ -8,6 +8,10 @@ export type ScheduledThread = { id: string, enabled: boolean, provider: string, 
  */
 inProject: string | null, 
 /**
+ * Whether the project's agent made it. A change by the user makes it the user's own.
+ */
+byAgent: boolean, 
+/**
  * The local date, `YYYY-MM-DD`, up to which every run was started or given up.
  */
 handled: string, lastRun: ScheduleRun | null, 

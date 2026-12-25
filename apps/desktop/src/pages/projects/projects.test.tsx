@@ -10,7 +10,7 @@ import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects"
 import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
 import { projectState } from "./ProjectCards";
-import { NEWS_OPENING, readNews } from "./news";
+import { NEWS_OPENING, readNews, SCHEDULE_OPENING } from "./news";
 
 afterEach(cleanup);
 
@@ -152,9 +152,11 @@ it("says in a few words what a project is at", () => {
 });
 
 it("knows the message the core writes and shows only its news", () => {
-  const core = readFileSync(join(import.meta.dirname, "../../../../../crates/core/src/projects/news.rs"), "utf8");
-  expect(core).toContain(`"${NEWS_OPENING}"`);
-  const { titles, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
-  expect(titles).toEqual(["Fix it"]);
+  const core = (name: string) => readFileSync(join(import.meta.dirname, "../../../../../crates/core/src/projects", name), "utf8");
+  expect(core("news.rs")).toContain(`"${NEWS_OPENING}"`);
+  expect(core("schedules.rs")).toContain(`"${SCHEDULE_OPENING}"`);
+  expect(readNews(`${SCHEDULE_OPENING} It grants no permissions.\n\nLook at the PRs\n\nAll of them`)).toEqual({ from: "Scheduled: Look at the PRs", body: "Look at the PRs\n\nAll of them" });
+  const { from, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
+  expect(from).toBe("News from Fix it");
   expect(body).toBe('- "Fix it" finished its turn.\nDone.\n\nAll of it.');
 });

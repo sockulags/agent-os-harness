@@ -48,7 +48,7 @@ pub async fn project_files(
     let threads = Arc::clone(threads.inner());
     let found = aside(move || {
         let deps = threads.deps();
-        store::get(&deps.home, &id)?;
+        let hidden = store::get(&deps.home, &id)?.hidden_files;
         let store = deps.store();
         let all: Vec<_> = threads
             .in_project(&id)
@@ -58,7 +58,7 @@ pub async fn project_files(
                 (thread, entries)
             })
             .collect();
-        Ok(files::list(&deps.home, &id, &all))
+        Ok(files::list(&deps.home, &id, &all, &hidden))
     })
     .await?;
     for known in &found {
@@ -83,4 +83,37 @@ pub async fn add_project_files(
     .await?;
     let _ = app.emit(CHANGED, ());
     Ok(())
+}
+
+/// Takes a file off the project's list. Only one in the project's own folder is deleted.
+#[tauri::command]
+pub async fn remove_project_file(
+    app: AppHandle,
+    threads: Service<'_>,
+    id: String,
+    path: String,
+) -> Result<(), String> {
+    let home = threads.deps().home;
+    aside(move || {
+        store::get(&home, &id)?;
+        files::delete(&home, &id, std::path::Path::new(&path))?;
+        store::change(&home, &id, |project| {
+            let now = harness_core::clock::now_utc();
+            project.hidden_files.insert(path, now);
+            Ok(())
+        })
+    })
+    .await?;
+    let _ = app.emit(CHANGED, ());
+    Ok(())
+}
+
+/// What the agent in the project's chat is told before the user's words.
+#[tauri::command(async)]
+pub fn project_prompt(threads: Service<'_>, id: String) -> Result<String, String> {
+    let member = harness_contracts::ProjectMember {
+        project: id,
+        chat: true,
+    };
+    store::for_prompt(&threads.deps().home, &member)
 }

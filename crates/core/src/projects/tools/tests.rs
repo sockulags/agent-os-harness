@@ -6,6 +6,7 @@ use super::*;
 struct App {
     started: Mutex<Vec<Start>>,
     sent: Mutex<Vec<(String, String)>>,
+    schedules: Mutex<Vec<ScheduledThread>>,
 }
 
 impl Host for App {
@@ -22,6 +23,20 @@ impl Host for App {
             .iter()
             .map(|id| (id.clone(), ThreadStatus::Running))
             .collect()
+    }
+    fn schedules(&self, project: &str) -> Vec<ScheduledThread> {
+        let mut all = self.schedules.lock().unwrap().clone();
+        all.retain(|row| row.in_project.as_deref() == Some(project));
+        all
+    }
+    fn schedule(
+        &self,
+        project: &str,
+        change: schedules::Change,
+    ) -> Result<ScheduledThread, String> {
+        let mut all = self.schedules.lock().unwrap();
+        let now = crate::automations::local_now();
+        schedules::apply(&mut all, project, change, "s1".into(), now)
     }
     fn changed(&self) {}
 }
@@ -156,6 +171,8 @@ async fn a_thread_shares_memory_but_cannot_lead() {
         get(scene.home.path(), &scene.project).unwrap().memory,
         ["Use pnpm"]
     );
+    let known = get(scene.home.path(), &scene.project).unwrap();
+    assert!(known.saved_by_agent.contains_key("Use pnpm"));
     for tool in CHAT {
         let refused = scene.call(&ours, tool, json!({})).await.unwrap_err();
         assert!(refused.contains("Only the project's chat"));
@@ -165,6 +182,32 @@ async fn a_thread_shares_memory_but_cannot_lead() {
     for schema in schemas(true) {
         assert!(is_ours(schema["name"].as_str().unwrap()));
     }
+}
+
+#[tokio::test]
+async fn the_chat_keeps_schedules_and_the_list_of_repositories() {
+    let scene = Scene::new();
+    let folder = scene.home.path().join("api");
+    git_folder(&folder);
+    let call = |tool, arguments| scene.call(&scene.chat, tool, arguments);
+    call("add_repository", json!({"path": folder}))
+        .await
+        .unwrap();
+    let new = json!({"message": "Look at the pull requests", "time": "08:00", "days": [1, 5]});
+    let saved = call("write_project_schedule", new).await.unwrap();
+    assert!(
+        saved.contains("at 08:00 on Mon Fri, on, made by you"),
+        "{saved}"
+    );
+    let seen = call("project_overview", json!({})).await.unwrap();
+    assert!(seen.contains("s1 \"Look at the pull requests\""));
+    let gone = json!({"schedule": "s1"});
+    call("remove_project_schedule", gone.clone()).await.unwrap();
+    assert!(call("remove_project_schedule", gone).await.is_err());
+    let name = json!({"repository": "API"});
+    call("remove_repository", name.clone()).await.unwrap();
+    assert!(call("remove_repository", name).await.is_err());
+    assert!(folder.is_dir());
 }
 
 #[test]

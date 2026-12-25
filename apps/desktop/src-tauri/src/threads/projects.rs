@@ -245,21 +245,27 @@ impl Threads {
         (!self.can_wake(&chat)).then(|| "The project's chat is busy.".into())
     }
 
-    /// Sends the user's scheduled words to the project's chat and gives the chat's id. They are
-    /// the user's own, so the chat may take turns by itself again.
+    /// Sends a schedule's words to the project's chat and gives the chat's id. The user's own
+    /// words let the chat take turns by itself again. The agent's do not.
     pub(super) async fn send_scheduled(
         &self,
         project: &str,
-        text: String,
+        schedule: &harness_contracts::ScheduledThread,
     ) -> Result<String, String> {
         let known = store::get(&self.deps().home, project)?;
         if known.archived {
             return Err("The project is archived.".into());
         }
+        if schedule.by_agent && known.paused {
+            return Err("The project waits until you write in its chat.".into());
+        }
+        let text = store::schedules::words(schedule);
         if !self.wake(&known.chat, text, || Ok(true)).await? {
             return Err("The project's chat was busy.".into());
         }
-        crate::projects::user_wrote(self, &known.chat);
+        if !schedule.by_agent {
+            crate::projects::user_wrote(self, &known.chat);
+        }
         Ok(known.chat)
     }
 

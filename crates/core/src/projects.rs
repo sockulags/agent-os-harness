@@ -5,6 +5,7 @@ pub mod away;
 pub mod files;
 pub mod news;
 pub mod repository;
+pub mod schedules;
 pub mod tools;
 
 use std::path::{Path, PathBuf};
@@ -95,6 +96,8 @@ pub fn create(home: &Path, name: &str, about: &str, chat: &str) -> Result<Projec
         archived: false,
         repositories: Vec::new(),
         memory: Vec::new(),
+        saved_by_agent: Default::default(),
+        hidden_files: Default::default(),
         own_turns: 0,
         paused: false,
         seen: None,
@@ -143,11 +146,12 @@ pub fn add_repository(
     (found, true)
 }
 
-/// Adds a line, or replaces or removes the numbered one.
+/// Adds a line, or replaces or removes the numbered one. A line that is there already stays once.
 pub fn write_memory(
     project: &mut Project,
     line: Option<usize>,
     text: Option<&str>,
+    by_agent: bool,
 ) -> Result<(), String> {
     let text = text.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
     let text = text.filter(|text| !text.is_empty());
@@ -163,6 +167,16 @@ pub fn write_memory(
         }
         line => line.map(|line| line - 1),
     };
+    if let Some(text) = &text
+        && project.memory.contains(text)
+        && index.is_none_or(|index| project.memory[index] == *text)
+    {
+        return Ok(());
+    }
+    if let Some(index) = index {
+        project.saved_by_agent.remove(&project.memory[index]);
+    }
+    let saved = text.clone().filter(|_| by_agent);
     match (index, text) {
         (Some(index), Some(text)) => project.memory[index] = text,
         (Some(index), None) => {
@@ -177,6 +191,9 @@ pub fn write_memory(
             project.memory.push(text);
         }
         (None, None) => return Err("Write the text to remember.".into()),
+    }
+    if let Some(text) = saved {
+        project.saved_by_agent.insert(text, crate::clock::now_utc());
     }
     Ok(())
 }
@@ -215,10 +232,11 @@ const CHAT: &str = "You lead this project in Harness from its chat. Talk with th
 - When the work needs a repository the project lacks, add it with add_repository.
 - Harness tells you when a thread finishes, stops or asks something. End your turn instead of waiting for threads.
 - Questions, plans and permissions in a thread are the user's to answer. Never answer them for the user.
-- Keep decisions and facts that later threads need with write_project_memory.
+- Save to the project's memory with write_project_memory without being asked, in the turn you learn it: rules and preferences the user states, decisions, and facts a later thread would otherwise ask about again. One short line for each. Replace a line that is no longer true instead of adding another. Leave out what the code already shows and what matters only today. Never save secrets.
+- When the user wants something done every day or week, set it up with write_project_schedule and say when it runs. Suggest a schedule when the user keeps asking for the same thing.
 - Reply briefly, with the result first.";
 
-const THREAD: &str = "This thread is part of a project in Harness. Work in your own folder. Read the other repositories where that helps, but do not change them. Say in your last reply what the project's chat needs to know, such as work left for another repository.";
+const THREAD: &str = "This thread is part of a project in Harness. Work in your own folder. Read the other repositories where that helps, but do not change them. Say in your last reply what the project's chat needs to know, such as work left for another repository. Save decisions and facts that later threads would otherwise ask about again with write_project_memory, one short line for each and without being asked.";
 
 /// What an agent in a project is told, before its first message and again when it has changed.
 /// Memory and descriptions are context. They grant no permissions.

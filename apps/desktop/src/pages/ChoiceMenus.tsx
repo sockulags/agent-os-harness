@@ -1,6 +1,7 @@
 import { liveModels } from "../threadSelection";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { rememberLevel } from "./lastLevels";
+import { ModelName } from "./ModelName";
 import { Reasoning } from "./Reasoning";
 import { Fragment, memo } from "react";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -36,9 +37,9 @@ export const ChoiceMenus = memo(function ChoiceMenus({
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={chip} aria-label="Model" />}>
-          {providerName(meta.provider)} · {modelName}
-          <IconChevronDown data-icon="inline-end" />
+        <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className={cn(chip, "min-w-0 shrink")} aria-label="Model" />}>
+          <ModelName provider={meta.provider} model={modelName} />
+          <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-56">
           <DropdownMenuGroup>
@@ -85,7 +86,7 @@ export const ChoiceMenus = memo(function ChoiceMenus({
           render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={TRUST[meta.trust]} />}
         >
           {TRUST_LABEL[meta.trust]}
-          <IconChevronDown data-icon="inline-end" />
+          <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" className="w-auto min-w-72">
           <DropdownMenuGroup>

@@ -1,6 +1,6 @@
 //! A project's files: its own folder, which every thread can use, and what the threads showed.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use harness_contracts::{LedgerEntry, MediaFile, ProjectFile, ThreadEvent};
@@ -91,10 +91,14 @@ pub fn list(
     home: &Path,
     project: &str,
     threads: &[(String, Vec<LedgerEntry>)],
+    hidden: &BTreeMap<String, String>,
 ) -> Vec<ProjectFile> {
     let mut known: HashMap<PathBuf, ProjectFile> = HashMap::new();
     for (id, entries) in threads {
         for (at, file) in shown(entries) {
+            if hidden.get(&file.path).is_some_and(|since| *since >= at) {
+                continue;
+            }
             let path = PathBuf::from(&file.path);
             if known.get(&path).is_some_and(|old| old.at >= at) || !path.is_file() {
                 continue;
@@ -117,6 +121,20 @@ pub fn list(
     all.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.file.path.cmp(&b.file.path)));
     all.truncate(MOST);
     all
+}
+
+/// Deletes a file in the project's own folder. One from elsewhere, such as a repository, stays on
+/// disk, and the answer is false.
+pub fn delete(home: &Path, project: &str, path: &Path) -> Result<bool, String> {
+    let (Ok(folder), Ok(real)) = (folder(home, project).canonicalize(), path.canonicalize()) else {
+        return Ok(false);
+    };
+    if !real.starts_with(&folder) || !real.is_file() {
+        return Ok(false);
+    }
+    std::fs::remove_file(&real)
+        .map(|()| true)
+        .map_err(|error| format!("Could not delete {}: {error}", path.display()))
 }
 
 /// Copies files the user attached into the project's folder. An older file with the same name
@@ -205,7 +223,13 @@ mod tests {
             entry("2020-01-03T10:00:00.000Z", named(&[&picture])),
             entry("2020-01-04T10:00:00.000Z", given),
         ];
-        let all = list(home.path(), "p1", &[("t1".into(), entries)]);
+        let threads = [("t1".into(), entries)];
+        let hidden = |at: &str| BTreeMap::from([(picture.display().to_string(), at.to_owned())]);
+        let count = |hidden| list(home.path(), "p1", &threads, &hidden).len();
+        assert_eq!(count(hidden("2020-01-05T10:00:00.000Z")), 3);
+        // The thread showed it again after that.
+        assert_eq!(count(hidden("2020-01-02T10:00:00.000Z")), 4);
+        let all = list(home.path(), "p1", &threads, &BTreeMap::new());
         let names: Vec<_> = all
             .iter()
             .map(|found| {
@@ -225,6 +249,19 @@ mod tests {
         );
         assert_eq!(all[2].at, "2020-01-03T10:00:00.000Z");
         assert_eq!(Path::new(&all[2].file.path), picture);
+        // Only what lies in the project's own folder is deleted.
+        assert_eq!(delete(home.path(), "p1", &picture), Ok(false));
+        assert!(picture.is_file());
+        let own = PathBuf::from(&all[0].file.path);
+        assert_eq!(delete(home.path(), "p1", &own), Ok(true));
+        assert!(!own.exists());
+        let around = folder(home.path(), "p1").join("../../media");
+        std::fs::create_dir_all(&around).unwrap();
+        std::fs::write(around.join("keep.txt"), "x").unwrap();
+        assert_eq!(
+            delete(home.path(), "p1", &around.join("keep.txt")),
+            Ok(false)
+        );
     }
 
     #[test]

@@ -219,6 +219,29 @@ async fn a_scheduled_message_waits_for_a_busy_chat() {
     let controls = threads.activate(&made.chat).await.unwrap();
     controls.scheduled.store(true, Ordering::SeqCst);
     assert!(threads.chat_waits(&made.id).unwrap().contains("busy"));
-    let sent = threads.send_scheduled(&made.id, "Look at the pull requests".into());
-    assert!(sent.await.unwrap_err().contains("busy"));
+    let sent = threads.send_scheduled(&made.id, &schedule(false)).await;
+    assert!(sent.unwrap_err().contains("busy"));
+}
+
+fn schedule(by_agent: bool) -> harness_contracts::ScheduledThread {
+    let row = serde_json::json!({
+        "id": "s1", "enabled": true, "provider": "", "project": null, "time": "08:00", "days": [1],
+        "message": "Look at the pull requests", "byAgent": by_agent, "handled": "", "lastRun": null,
+        "choice": harness_contracts::ThreadChoice::default(),
+    });
+    serde_json::from_value(row).unwrap()
+}
+
+#[tokio::test]
+async fn an_agents_schedule_never_starts_a_chat_that_waits_for_the_user() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    store::change(&deps.home, &made.id, |project| {
+        project.paused = true;
+        Ok(())
+    })
+    .unwrap();
+    let sent = threads.send_scheduled(&made.id, &schedule(true)).await;
+    assert!(sent.unwrap_err().contains("until you write"));
+    assert!(store::get(&deps.home, &made.id).unwrap().paused);
 }

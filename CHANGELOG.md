@@ -5,6 +5,17 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- **Overview** in a project shows all it has on one page: what is in memory and who saved it, every
+  file, the repositories, the schedules and the exact words its agent is told. Read, change or remove
+  them there.
+- A project's agent saves rules, decisions and facts to memory by itself, without being asked.
+- A project's agent can make, change and remove schedules. One that it made is marked, both in the
+  list and in the chat when it runs.
+- Files can be removed from a project. One in the project's own folder is deleted. One in a
+  repository only leaves the list.
+- On the phone, everything under the text you write keeps to one row, with the send button last. The
+  field is lower, so more of the thread shows.
+
 ## 0.19.0 · 2026-12-25
 
 - Projects on the phone. New thread shows each project and what it is at. A question from any of the

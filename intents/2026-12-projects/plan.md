@@ -56,6 +56,10 @@ Cover P26 and P27.
 
 Cover P28.
 
+### U176 Let the agent keep memory and schedules, and the user look them over
+
+Cover P29 to P31.
+
 ## Step 4. Several repositories in one thread
 
 ### U174 One thread, several repositories
