@@ -5,9 +5,11 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.19.0 · 2026-12-25
+
 - Projects on the phone. New thread shows each project and what it is at. A question from any of the
   project's threads shows in the chat, and you answer it there. You get one notification when the
-  agent has told you about a finished thread, not one for the thread too.
+  last thread is done, not one for each. Questions and problems notify at once.
 - A question from a thread in a project can be answered in the thread or in the project's chat, and
   so can a permission.
 - One summary meets you in a project's chat when you have been away: what waits for you, what is done
