@@ -55,8 +55,7 @@ async fn run_due(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
         .map(|all| store::due_now(&all.schedules, now))
         .unwrap_or_default();
     for row in due {
-        let previous = row.last_run.as_ref().and_then(|run| run.thread.as_deref());
-        if threads.schedule_waits(previous).is_some() {
+        if threads.schedule_waits(&row).is_some() {
             continue;
         }
         let started = desk

@@ -1,4 +1,6 @@
 import type { Api } from "../api";
+import type { ProjectAway } from "../contracts/ProjectAway";
+import type { ProjectFile } from "../contracts/ProjectFile";
 import type { Project } from "../contracts/Project";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import type { ThreadView } from "../contracts/ThreadView";
@@ -8,7 +10,7 @@ import { SAMPLE_META, SAMPLE_THREAD } from "./sample-thread";
 
 export const SAMPLE_PROJECT: Project = {
   id: "p1", name: "Web shop", about: "The shop, its API and the app that drivers use.", chat: "p1-chat",
-  createdAt: "2026-12-25T08:00:00.000Z", archived: false, ownTurns: 2,
+  createdAt: "2026-12-25T08:00:00.000Z", archived: false, ownTurns: 2, paused: false,
   repositories: [
     { name: "shop-web", path: "C:\\code\\shop-web", github: "studio/shop-web", byAgent: false },
     { name: "shop-api", path: "C:\\Users\\you\\.harness\\repositories\\studio\\shop-api", github: "studio/shop-api", byAgent: true },
@@ -59,8 +61,19 @@ const change = async (next: Partial<Project>) => {
   listeners.forEach((tell) => tell());
 };
 
+const [, first, second] = SAMPLE_PROJECT_ROWS;
+export const SAMPLE_AWAY: ProjectAway = {
+  since: "2026-12-25T08:30:00.000Z",
+  items: [first, second].flatMap((row) => row ? [{ thread: row.meta.id, title: row.meta.title, status: row.status, words: "The API accepts codes and says when one has expired." }] : []),
+};
+let files: ProjectFile[] = [
+  { file: { path: "C:\\code\\shop-web\\discount-field.png", kind: "image", bytes: 48_213 }, at: "2026-12-25T09:20:00.000Z", thread: first?.meta.id ?? null },
+  { file: { path: "C:\\Users\\you\\.harness\\project-files\\p1\\Price list 2027.xlsx", kind: "file", bytes: 18_220 }, at: "2026-12-25T09:00:00.000Z", thread: null },
+  { file: { path: "C:\\code\\shop-api\\codes.md", kind: "file", bytes: 2_048 }, at: "2026-12-25T08:50:00.000Z", thread: first?.meta.id ?? null },
+];
+
 /** Keeps changes for as long as the page is open. */
-export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged"> = {
+export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged" | "visitProject" | "moveThread" | "projectFiles" | "addProjectFiles"> = {
   listProjects: async () => ({ projects: projectsShown() ? [project] : [], turnLimit: 20 }),
   createProject: async ({ name, about }) => ({ ...project, name, about }),
   editProject: (_id, name, about) => change({ name, about }),
@@ -72,6 +85,13 @@ export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editP
   editProjectMemory: (_id, before, text) => change({
     memory: before === null ? [...project.memory, text ?? ""] : project.memory.flatMap((line) => line !== before ? [line] : text === null ? [] : [text]),
   }),
+  visitProject: async () => SAMPLE_AWAY,
+  moveThread: async () => undefined,
+  projectFiles: async () => files,
+  addProjectFiles: async (_id, added) => {
+    files = [...added.map((file) => ({ file, at: "2026-12-25T10:00:00.000Z", thread: null })), ...files];
+    await change({});
+  },
   onProjectsChanged: (callback) => {
     listeners.add(callback);
     return () => listeners.delete(callback);

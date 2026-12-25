@@ -33,7 +33,9 @@ import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
+import { MoveThread } from "./pages/projects/MoveThread";
 import { NewProject } from "./pages/projects/NewProject";
+import { ProjectCards } from "./pages/projects/ProjectCards";
 import { ProjectList } from "./pages/projects/ProjectList";
 import { projectPlace } from "./pages/projects/place";
 import { useProjects } from "./pages/projects/useProjects";
@@ -61,6 +63,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const { list: projects, refresh: refreshProjects } = useProjects(api, setError);
   const [newProject, setNewProject] = useState(false);
+  const [moving, setMoving] = useState<ThreadRow | null>(null);
   const [update, setUpdate] = useState<string | null>(null);
   const media = useThreadMedia(api, setError);
   useEffect(() => api.onViewerAnnotation?.(receiveAnnotation), [api]);
@@ -139,6 +142,12 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       if (reload.current?.id === page.id) reload.current.load();
     }, (failure: unknown) => setError(message(failure)));
   }, [api, page, reload, refreshList, picks]);
+
+  /** An answer to another thread than the open one. */
+  const answerThread = useCallback(async (thread: string, card: string, answer: string) => {
+    await api.answerCard(thread, card, answer);
+    refreshList();
+  }, [api, refreshList]);
 
   const recentFolders = recentProjects(threads);
   const origin = threads.find((row) => row.meta.id === openId)?.origin;
@@ -228,6 +237,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       () => refreshList(),
       (failure: unknown) => setError(message(failure)),
     ), [refreshList]);
+  const hasProjects = Boolean(projects?.projects.length);
   const actions = useMemo<ThreadActions>(() => ({
     open: (id) => openRef.current({ kind: "thread", id }),
     rename: (id, title) => {
@@ -253,8 +263,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         started => openRef.current({ kind: "thread", id: started }), setError,
       );
     },
+    move: hasProjects && api.moveThread ? setMoving : undefined,
     openFolder: (id) => void act(api.openThreadFolder(id)),
-  }), [act, api, refreshList, reload, rerun]);
+  }), [act, api, refreshList, reload, rerun, hasProjects]);
 
   const waiting = waitingCount(threads);
   const grouped = useMemo(() => projects && new Set(projects.projects.map(({ id }) => id)), [projects]);
@@ -277,7 +288,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   ), [api, threads, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
-  const thread = useMemo(() => ready && (projects || !view?.meta.member) && page.kind === "thread" && view?.meta.id === page.id && (
+  const openRow = threads.find((row) => row.meta.id === openId);
+  const canMove = Boolean(actions.move && openRow && !openRow.meta.member?.chat);
+  const moveOpen = useMemo(() => canMove ? () => setMoving(rowsRef.current.find((row) => row.meta.id === openId) ?? null) : undefined, [canMove, openId]);
+  const thread = useMemo(() => ready && ((projects && threads.length > 0) || !view?.meta.member) && page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
     <ThreadPage
@@ -288,7 +302,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
         projectApi={api} origin={origin}
-        place={projectPlace(api, projects, view, threads, actions)}
+        place={projectPlace(api, projects, view, threads, actions, answerThread)}
         key={page.id}
         view={view}
         headerInset={shell.customFrame}
@@ -312,6 +326,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         agents={choices}
         playbooks={playbooks}
         onRerun={() => actions.rerun(page.id)}
+        onMove={moveOpen}
         onSwitchAgent={(provider, model) => select(page.id, () =>
           model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider))}
         onDismiss={dismissCard}
@@ -335,7 +350,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
   return (
     <div
       className={cn(
@@ -425,6 +440,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
+        {page.kind === "new" && compact && projects && threads.length > 0 && <ProjectCards projects={projects.projects} rows={threads} onOpen={actions.open} onNew={api.createProject && (() => setNewProject(true))} />}
         {page.kind === "new" && compact && <Attention rows={threads} onOpen={actions.open} />}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
       </main>
@@ -437,13 +453,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           tool={tool}
           scan={api.conflicts}
           rows={threads}
-          onAnswer={async (thread, card, answer) => {
-            await api.answerCard(thread, card, answer);
-            refreshList();
-          }}
+          onAnswer={answerThread}
           onClose={() => setTool(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />
+      )}
+      {moving && api.moveThread && (
+        <MoveThread row={moving} projects={projects?.projects ?? []} move={(project) => api.moveThread?.(moving.meta.id, project).then(refreshList) ?? Promise.resolve()} onClose={() => setMoving(null)} />
       )}
       {newProject && api.createProject && (
         <NewProject choices={choices} defaultTrust={defaultTrust} create={api.createProject} onClose={() => setNewProject(false)}

@@ -70,6 +70,13 @@ pub(super) fn notice(app: &AppHandle, id: &str) {
     };
     let mut row = sidebar::row(meta, entries, key.plan_revision, key.running, "");
     key.apply(&mut row);
+    let quiet = matches!(push_kind(row.status), PushKind::Finished)
+        && row
+            .meta
+            .member
+            .as_ref()
+            .is_some_and(|member| threads.finishes_quietly(id, member, entries));
+    let (computer, phones) = (computer && !quiet, phones && !quiet);
     let baseline = baseline();
     let (told, phoned) = {
         let mut notices = threads

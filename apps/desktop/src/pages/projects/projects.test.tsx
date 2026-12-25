@@ -5,9 +5,11 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { App } from "@/App";
 import type { Api } from "@/api";
+import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
 import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
+import { projectState } from "./ProjectCards";
 import { NEWS_OPENING, readNews } from "./news";
 
 afterEach(cleanup);
@@ -109,6 +111,44 @@ it("says when the chat waits for the user", async () => {
   shown({}, { ...SAMPLE_PROJECT, ownTurns: 20 });
   await openProject();
   expect(await screen.findByText(/20 turns by itself/)).toBeTruthy();
+});
+
+it("says that a project from a backup waits for the user", async () => {
+  shown({}, { ...SAMPLE_PROJECT, paused: true });
+  await openProject();
+  expect(await screen.findByText(/came with a backup/)).toBeTruthy();
+});
+
+it("answers a thread's question from the chat", async () => {
+  const answerCard = vi.fn(async () => undefined);
+  const card = { id: "c1", question: "Keep the old codes?", options: ["Yes", "No"], recommended: "Yes", reviewInThread: false };
+  const [chat, first] = SAMPLE_PROJECT_ROWS as [ThreadRow, ThreadRow];
+  shown({ answerCard, listThreads: async () => [chat, { ...first, status: "waiting", questions: 1, decisions: [card] }] });
+  await openProject();
+  const asked = await screen.findByRole("region", { name: `Question from ${first.meta.title}` });
+  fireEvent.click(within(asked).getByRole("button", { name: /^Yes/ }));
+  await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Yes"));
+});
+
+it("takes the answer to a permission in the chat, and leads to the thread for a plan", async () => {
+  const answerCard = vi.fn(async () => undefined);
+  const [chat, first] = SAMPLE_PROJECT_ROWS as [ThreadRow, ThreadRow];
+  const approval = { action: "command" as const, subject: "git push origin main", effects: [], why: { type: "askMe" as const } };
+  const ask = { options: ["Allow", "Refuse"], recommended: null, reviewInThread: true };
+  shown({ answerCard, listThreads: async () => [chat, { ...first, status: "waiting", questions: 2, decisions: [
+    { ...ask, id: "c1", question: "Allow it?", approval }, { ...ask, id: "c2", question: "Follow this plan?" },
+  ] }] });
+  await openProject();
+  const asked = await screen.findByRole("region", { name: `Question from ${first.meta.title}` });
+  expect(within(asked).getByText("git push origin main")).toBeTruthy();
+  expect(within(asked).getByRole("button", { name: "Review in thread" })).toBeTruthy();
+  fireEvent.click(within(asked).getByRole("button", { name: "Allow" }));
+  await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Allow"));
+});
+
+it("says in a few words what a project is at", () => {
+  expect(projectState([])).toBe("Nothing going on");
+  expect(projectState(SAMPLE_PROJECT_ROWS)).toContain("1 waiting for you");
 });
 
 it("knows the message the core writes and shows only its news", () => {

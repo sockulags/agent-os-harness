@@ -3,9 +3,10 @@
 use super::*;
 
 /// Folders in the Harness home where agents do ordinary work.
-const WORK: [&str; 5] = [
+const WORK: [&str; 6] = [
     "checks",
     "media",
+    "project-files",
     "scratch",
     "thread-worktrees",
     "worktrees",

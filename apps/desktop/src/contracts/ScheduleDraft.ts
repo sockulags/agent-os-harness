@@ -12,4 +12,8 @@ time: string,
 /**
  * Weekdays from Monday, 1, to Sunday, 7.
  */
-days: Array<number>, };
+days: Array<number>, 
+/**
+ * The project whose chat gets the message, instead of a new thread.
+ */
+inProject: string | null, };

@@ -15,6 +15,7 @@ fn draft(row: &ScheduledThread) -> ScheduleDraft {
         choice: row.choice.clone(),
         time: row.time.clone(),
         days: row.days.clone(),
+        in_project: row.in_project.clone(),
     }
 }
 

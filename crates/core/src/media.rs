@@ -59,7 +59,7 @@ pub fn mime_of(path: &Path) -> &'static str {
     }
 }
 
-fn file(path: PathBuf) -> Option<MediaFile> {
+pub(crate) fn file(path: PathBuf) -> Option<MediaFile> {
     let bytes = std::fs::metadata(&path).ok()?.len();
     Some(MediaFile {
         kind: kind_of(&path),

@@ -4,6 +4,10 @@ import type { ThreadChoice } from "./ThreadChoice";
 
 export type ScheduledThread = { id: string, enabled: boolean, provider: string, project: string | null, message: string, choice: ThreadChoice, time: string, days: Array<number>, 
 /**
+ * The project whose chat gets the message. Its chat decides folder, agent and trust.
+ */
+inProject: string | null, 
+/**
  * The local date, `YYYY-MM-DD`, up to which every run was started or given up.
  */
 handled: string, lastRun: ScheduleRun | null, 

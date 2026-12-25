@@ -5,6 +5,19 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Projects on the phone. New thread shows each project and what it is at. A question from any of the
+  project's threads shows in the chat, and you answer it there. You get one notification when the
+  agent has told you about a finished thread, not one for the thread too.
+- A question from a thread in a project can be answered in the thread or in the project's chat, and
+  so can a permission.
+- One summary meets you in a project's chat when you have been away: what waits for you, what is done
+  and what still works.
+- Move a thread into a project, or out of it, from the thread's menu.
+- A project gathers the images, videos and documents of all its threads, and files you add yourself.
+- A project can have schedules that write to its chat, such as a look at the open pull requests every
+  morning.
+- A backup includes projects, with their repositories, files and memory.
+
 ## 0.18.0 · 2026-12-25
 
 - Projects. Talk with one agent about work that takes many threads or several repositories. It starts

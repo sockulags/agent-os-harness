@@ -15,14 +15,18 @@ import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 
 interface Props {
   schedule: ScheduledThread | null;
-  choices: MainAgentChoice[];
-  projectChoices(project: string): Promise<MainAgentChoice[]>;
-  recentFolders: string[];
+  /** The project whose chat gets the message. The chat then decides the folder and the agent. */
+  inProject?: string | null;
+  choices?: MainAgentChoice[];
+  projectChoices?(project: string): Promise<MainAgentChoice[]>;
+  recentFolders?: string[];
   onSave(draft: ScheduleDraft): Promise<void>;
   onCancel(): void;
 }
 
-export function ScheduleForm({ schedule, choices, projectChoices, recentFolders, onSave, onCancel }: Props) {
+const NONE: MainAgentChoice[] = [];
+
+export function ScheduleForm({ schedule, inProject = null, choices = NONE, projectChoices, recentFolders = [], onSave, onCancel }: Props) {
   const [text, setText] = useState(schedule?.message ?? "");
   const [project, setProject] = useState(schedule?.project ?? "");
   const [picked, setPicked] = useState(schedule?.provider ?? "");
@@ -37,7 +41,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
   // A project may allow fewer providers.
   const [scoped, setScoped] = useState<{ project: string; providers: MainAgentChoice[] } | null>(null);
   useEffect(() => {
-    if (!project) return;
+    if (!project || !projectChoices) return;
     let current = true;
     projectChoices(project).then(
       (providers) => { if (current) setScoped({ project, providers }); },
@@ -60,7 +64,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
     setError(null);
     try {
       await onSave({
-        id: schedule?.id ?? null, provider, project: project || null, message: text, time, days,
+        id: schedule?.id ?? null, provider, project: project || null, message: text, time, days, inProject,
         choice: { model: model || null, thoughtLevel: level || null, trust },
       });
     } catch (failure) {
@@ -73,9 +77,9 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
     <form className="flex flex-col gap-3 border-y border-black/[0.05] py-3 dark:border-white/[0.05]" aria-label={schedule ? "Edit schedule" : "New schedule"}
       onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <label className={fieldClass}>
-        What the thread should do
+        {inProject ? "What to write in the chat" : "What the thread should do"}
         <Textarea autoFocus className="max-h-60 min-h-20" value={text} onChange={(event) => setText(event.target.value)}
-          placeholder="Go through last night’s failed tests and suggest fixes" />
+          placeholder={inProject ? "Go through the open pull requests in every repository and tell me what needs me" : "Go through last night’s failed tests and suggest fixes"} />
       </label>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <label className={fieldClass}>
@@ -94,7 +98,7 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
           })}
         </div>
       </div>
-      <div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
+      {!inProject && <><div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
         <label className={fieldClass}>
           Project
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>
@@ -131,10 +135,10 @@ export function ScheduleForm({ schedule, choices, projectChoices, recentFolders,
           </select>
         </label>
       </div>
-      <p className="text-xs text-muted-foreground">{TRUST_LABEL[trust]} {TRUST[trust]}.</p>
+      <p className="text-xs text-muted-foreground">{TRUST_LABEL[trust]} {TRUST[trust]}.</p></>}
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={saving || !text.trim() || !provider || !time || days.length === 0}>Save schedule</Button>
+        <Button type="submit" size="sm" disabled={saving || !text.trim() || !(provider || inProject) || !time || days.length === 0}>Save schedule</Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </form>

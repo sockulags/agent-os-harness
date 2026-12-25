@@ -22,6 +22,13 @@ pub struct Project {
     /// Turns Harness started in the chat since the user last wrote there.
     #[serde(default)]
     pub own_turns: u32,
+    /// Came with a backup, so its chat starts no turn until the user writes there.
+    #[serde(default)]
+    pub paused: bool,
+    /// When the user was last in the chat.
+    #[serde(default)]
+    #[ts(skip)]
+    pub seen: Option<String>,
     /// Threads that were archived with the project, so undoing brings back only those.
     #[serde(default)]
     #[ts(skip)]
@@ -68,6 +75,39 @@ pub struct ProjectList {
     /// How many turns Harness may start in a chat before the user writes again.
     #[serde(default)]
     pub turn_limit: u32,
+}
+
+/// How one of the project's threads stands when the user is back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct AwayItem {
+    pub thread: String,
+    pub title: String,
+    pub status: ThreadStatus,
+    /// The question, the problem or the start of the last reply.
+    pub words: Option<String>,
+}
+
+/// What happened since the user was last in the project's chat.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectAway {
+    pub since: String,
+    pub items: Vec<AwayItem>,
+}
+
+/// A file in the project's own folder, or one that a thread was given or showed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFile {
+    pub file: MediaFile,
+    /// When it changed, or when the thread showed it.
+    pub at: String,
+    /// The thread it comes from.
+    pub thread: Option<String>,
 }
 
 /// What a new project starts with.

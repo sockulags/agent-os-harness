@@ -252,7 +252,18 @@ impl Threads {
     }
 
     /// Why a schedule has to wait. Two runs of one schedule never overlap.
-    pub(crate) fn schedule_waits(&self, previous: Option<&str>) -> Option<String> {
+    pub(crate) fn schedule_waits(
+        &self,
+        schedule: &harness_contracts::ScheduledThread,
+    ) -> Option<String> {
+        if let Some(project) = &schedule.in_project {
+            return self.chat_waits(project);
+        }
+        let run = schedule.last_run.as_ref();
+        self.start_waits(run.and_then(|run| run.thread.as_deref()))
+    }
+
+    pub(super) fn start_waits(&self, previous: Option<&str>) -> Option<String> {
         if previous.is_some_and(|id| self.running(id)) {
             return Some("The previous run is still working or waits for your answer.".into());
         }
@@ -265,6 +276,9 @@ impl Threads {
         self: &Arc<Self>,
         schedule: &harness_contracts::ScheduledThread,
     ) -> Result<String, String> {
+        if let Some(project) = &schedule.in_project {
+            return self.send_scheduled(project, schedule.message.clone()).await;
+        }
         let project = schedule.project.as_ref().map(PathBuf::from);
         if let Some(project) = &project
             && !project.is_dir()

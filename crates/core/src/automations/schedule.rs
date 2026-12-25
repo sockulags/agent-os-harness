@@ -55,6 +55,7 @@ pub fn new_schedule(
         choice: Default::default(),
         time: String::new(),
         days: Vec::new(),
+        in_project: None,
         handled: String::new(),
         last_run: None,
         next_at: None,
@@ -81,7 +82,7 @@ pub fn update(
     if message.is_empty() {
         return Err("Say what the thread should do.".into());
     }
-    if draft.provider.trim().is_empty() {
+    if draft.in_project.is_none() && draft.provider.trim().is_empty() {
         return Err("Choose a provider.".into());
     }
     schedule.provider = draft.provider;
@@ -90,6 +91,7 @@ pub fn update(
     schedule.choice = draft.choice;
     schedule.time = time.strftime("%H:%M").to_string();
     schedule.days = days;
+    schedule.in_project = draft.in_project;
     start_from(schedule, now);
     Ok(())
 }
@@ -171,6 +173,7 @@ mod tests {
             choice: Default::default(),
             time: time.into(),
             days: days.to_vec(),
+            in_project: None,
         }
     }
 

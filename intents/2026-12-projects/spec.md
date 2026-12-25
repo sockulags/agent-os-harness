@@ -1,7 +1,7 @@
 ---
 id: 2026-12-projects
 status: draft
-rev: 1
+rev: 2
 ---
 
 # Projects
@@ -87,19 +87,35 @@ P20. **New project** asks for a name and what it is about. Repositories are opti
 P21. Archiving the chat archives the project and its threads and can be undone. Nothing on disk is removed
     beyond what archiving a thread already does.
 
-## Later steps
+## More than the first step
 
-P22. Files. A project has a folder that its chat and threads can read and write, with uploads
-    from the user.
-P23. Schedules and pull requests. A schedule can belong to a project and post to its chat, and a
-    watched pull request wakes the thread and tells the chat.
+P22. Files. A project has a folder, `~/.harness/project-files/<id>`, that its chat and threads can
+    read and write, with uploads from the user. The project's side lists it together with images,
+    videos and documents that the threads showed or were given. Source code is left out.
+P23. Schedules and pull requests. A schedule can belong to a project and write to its chat as the
+    user's own words. It waits while the chat is busy. A watched pull request wakes its thread, and
+    the chat hears when that turn ends (P11).
 P24. One thread can change several repositories, with a working copy, a review and a pull
     request for each.
 P25. An existing thread can move into a project and out again, with its history.
+    The thread must be idle. Its repository joins the project, and the chat is not woken by it.
 P26. The phone can create projects and gets notifications about them. Backup covers projects.
+    An imported project starts no turn before the user has written in its chat.
+P27. Questions from the project's threads show in the chat as well as in the thread. An answer in
+    either place counts in both. Permissions can be answered in the chat, since all of what they
+    allow shows there. Plans open in their thread.
+P28. When the user is back after `threads.awayMinutes`, the chat shows one summary of its threads:
+    what waits, what stopped, what is done and what works. Harness builds it from what is saved, so
+    it costs no turn. While other threads work, the chat's turns about news send no notification.
+    Questions and problems always do.
 
 ## Decided by us, easy to change
 
+- The summary is made by Harness and not by the agent (P28), so it is there at once and is free.
+- The user is away after 30 minutes without a tap or a key in the project's chat (P28).
+- A moved thread keeps its own trust level (P25).
+- Only the user makes schedules. The agent cannot (P23).
+- Files cannot be removed from the project's list yet. They are ordinary files in the folder (P22).
 - One repository per thread at first (P14). Review, merge and working copies already build on it.
 - Clones go under `~/.harness/repositories` (P4), so nothing lands among the user's own folders.
 - The chat inherits nothing from single threads. It starts empty with the project's description.

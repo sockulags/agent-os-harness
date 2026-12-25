@@ -58,7 +58,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
             </div>
             <p className="text-xs text-muted-foreground">Each run is a new thread. Questions and permissions still wait for you. A run missed earlier the same day starts when Harness is back.</p>
             {editing !== null && (
-              <ScheduleForm key={editing === "new" ? "new" : editing.id} schedule={editing === "new" ? null : editing}
+              <ScheduleForm key={editing === "new" ? "new" : editing.id} schedule={editing === "new" ? null : editing} inProject={editing === "new" ? null : editing.inProject}
                 choices={choices} projectChoices={api.mainAgents} recentFolders={recentFolders}
                 onCancel={() => setEditing(null)}
                 onSave={async (draft) => {
@@ -80,7 +80,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                     <div className="min-w-0 flex-1 basis-56">
                       <p className="truncate font-medium" title={row.message}>{title}</p>
                       <p className="text-xs text-muted-foreground wrap-anywhere" title={row.project ?? undefined}>
-                        {[`${dayNames(row.days)} ${row.time}`, row.project ? folderName(row.project) : "No folder", providerName(row.provider), TRUST_LABEL[row.choice.trust]].join(" · ")}
+                        {[`${dayNames(row.days)} ${row.time}`, ...(row.inProject ? ["Writes in a project’s chat"] : [row.project ? folderName(row.project) : "No folder", providerName(row.provider), TRUST_LABEL[row.choice.trust]])].join(" · ")}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {row.waiting ? `Due now. ${row.waiting}` : row.nextAt ? `Next ${moment(row.nextAt)}` : "Off"}

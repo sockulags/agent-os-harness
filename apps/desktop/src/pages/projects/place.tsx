@@ -8,6 +8,8 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, useDialogMount } from 
 import type { ProjectList } from "@/contracts/ProjectList";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { ProjectAway } from "./ProjectAway";
+import { ProjectQuestions, type Answer } from "./ProjectQuestions";
 import { ProjectPanel } from "./ProjectPanel";
 
 /** What a project adds to the page of one of its threads. */
@@ -16,11 +18,13 @@ export interface ProjectPlace {
   back?: ReactNode;
   /** The project's threads, repositories and memory, beside the chat. */
   side?: ReactNode;
+  /** What happened since the last visit and the threads' open questions, after the chat's last message. */
+  questions?: ReactNode;
   /** Said over the composer. */
   notice?: ReactNode;
 }
 
-export function projectPlace(api: Api, list: ProjectList | null, view: ThreadView | null, rows: ThreadRow[], actions: ThreadActions): ProjectPlace | undefined {
+export function projectPlace(api: Api, list: ProjectList | null, view: ThreadView | null, rows: ThreadRow[], actions: ThreadActions, answer: Answer): ProjectPlace | undefined {
   const member = view?.meta.member;
   if (!member) return undefined;
   const project = list?.projects.find(({ id }) => id === member.project);
@@ -33,10 +37,16 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
     ),
   };
   const members = rows.filter((row) => row.meta.member?.project === project.id && row.meta.id !== project.chat);
+  const questions = <ProjectQuestions rows={members} onOpen={actions.open} onAnswer={answer} />;
   return {
     // The chat's own row comes with the others, so before that nobody knows which threads there are.
     side: rows.some((row) => row.meta.id === project.chat) ? <ProjectPanel api={api} project={project} rows={members} actions={actions} /> : <div />,
-    notice: project.ownTurns >= list.turnLimit && (
+    questions: api.visitProject
+      ? <ProjectAway key={project.id} visit={api.visitProject} project={project.id} rows={members} onOpen={actions.open}>{questions}</ProjectAway>
+      : questions,
+    notice: project.paused ? (
+      <p role="status" className="px-3 text-xs text-muted-foreground">This project came with a backup. Write something and its agent goes on.</p>
+    ) : project.ownTurns >= list.turnLimit && (
       <p role="status" className="px-3 text-xs text-muted-foreground">The agent has taken {project.ownTurns} turns by itself since you last wrote. Write something and it goes on with news from the threads.</p>
     ),
   };

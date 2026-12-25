@@ -7,7 +7,8 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use harness_contracts::{
-    ImportNames, ImportPreview, ImportState, MapStatus, ProjectMemory, ScheduledThread, ThreadMeta,
+    ImportNames, ImportPreview, ImportState, MapStatus, Project, ProjectMemory, ScheduledThread,
+    ThreadMeta,
 };
 use zip::{CompressionMethod, ZipArchive};
 
@@ -23,6 +24,7 @@ pub struct Staged {
     _lock: Lock,
     pub(super) conversations: Vec<ThreadMeta>,
     pub(super) schedules: Vec<ScheduledThread>,
+    pub(super) projects: Vec<Project>,
     pub(super) skills: transfer::Incoming,
     pub(super) theme: bool,
 }
@@ -247,6 +249,7 @@ pub(super) fn open_within(
     };
     let mut threads: BTreeMap<String, u8> = BTreeMap::new();
     let mut rows = Vec::new();
+    let mut projects = Vec::new();
     for name in &names {
         let path = stage.join(name);
         let mut check = || -> Result<(), String> {
@@ -255,6 +258,7 @@ pub(super) fn open_within(
                 Kind::Ledger(id) => *threads.entry(id.into()).or_default() |= 2,
                 Kind::Waiting(id) => *threads.entry(id.into()).or_default() |= 0,
                 Kind::Schedules => rows = schedules::read(&document(&path, limits)?)?,
+                Kind::Projects => projects = super::projects::read(&document(&path, limits)?)?,
                 Kind::Preferences => {
                     String::from_utf8(document(&path, limits)?).map_err(|e| e.to_string())?;
                 }
@@ -271,7 +275,7 @@ pub(super) fn open_within(
                 Kind::SkillLibrary | Kind::Theme => {
                     document(&path, limits)?;
                 }
-                Kind::Manifest | Kind::Skill | Kind::Package | Kind::Media => {}
+                Kind::Manifest | Kind::Skill | Kind::Package | Kind::Media | Kind::ProjectFile => {}
             }
             Ok(())
         };
@@ -360,6 +364,7 @@ pub(super) fn open_within(
             _lock: lock,
             conversations,
             schedules: rows,
+            projects,
             skills,
             theme,
         },

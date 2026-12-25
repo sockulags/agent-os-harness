@@ -26,6 +26,9 @@ pub struct ScheduleDraft {
     pub time: String,
     /// Weekdays from Monday, 1, to Sunday, 7.
     pub days: Vec<u8>,
+    /// The project whose chat gets the message, instead of a new thread.
+    #[serde(default)]
+    pub in_project: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -40,6 +43,9 @@ pub struct ScheduledThread {
     pub choice: ThreadChoice,
     pub time: String,
     pub days: Vec<u8>,
+    /// The project whose chat gets the message. Its chat decides folder, agent and trust.
+    #[serde(default)]
+    pub in_project: Option<String>,
     /// The local date, `YYYY-MM-DD`, up to which every run was started or given up.
     pub handled: String,
     pub last_run: Option<ScheduleRun>,

@@ -173,7 +173,7 @@ fn damaged_and_foreign_files_are_refused() {
 #[test]
 fn a_newer_format_asks_for_an_update_and_missing_files_are_noticed() {
     let desk = Desk::new();
-    let newer = br#"{"format": 2, "harnessVersion": "9.0.0", "other": true}"#;
+    let newer = br#"{"format": 99, "harnessVersion": "9.0.0", "other": true}"#;
     let error = refusal(&desk, &raw(&desk, &[(MANIFEST, newer)]));
     assert!(
         error.contains("9.0.0") && error.contains("Update Harness"),

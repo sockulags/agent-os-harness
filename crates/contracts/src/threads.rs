@@ -65,6 +65,9 @@ pub struct ThreadsSettings {
     /// Turns Harness may start in a project's chat before the user writes there again.
     #[serde(default = "default_project_turns")]
     pub project_turns: u32,
+    /// Minutes away from a project's chat before it sums up what happened.
+    #[serde(default = "default_away_minutes")]
+    pub away_minutes: u32,
 }
 
 /// Spec 73: a message the user sends while a turn runs.
@@ -81,6 +84,10 @@ pub enum FollowUp {
 
 impl FollowUp {
     pub const ALL: [FollowUp; 2] = [FollowUp::Steer, FollowUp::Queue];
+}
+
+fn default_away_minutes() -> u32 {
+    30
 }
 
 fn default_project_turns() -> u32 {
@@ -151,6 +158,7 @@ impl Default for ThreadsSettings {
             follow_up: FollowUp::default(),
             fresh_at_percent: default_fresh_at_percent(),
             project_turns: default_project_turns(),
+            away_minutes: default_away_minutes(),
         }
     }
 }

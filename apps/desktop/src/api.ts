@@ -58,6 +58,8 @@ import type { ThreadReview } from "./contracts/ThreadReview";
 import type { ThreadChoice } from "./contracts/ThreadChoice";
 import type { Trust } from "./contracts/Trust";
 import type { Project } from "./contracts/Project";
+import type { ProjectAway } from "./contracts/ProjectAway";
+import type { ProjectFile } from "./contracts/ProjectFile";
 import type { ProjectDraft } from "./contracts/ProjectDraft";
 import type { ProjectList } from "./contracts/ProjectList";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -110,6 +112,13 @@ export interface Api {
   automations?(): Promise<Automations>;
   listProjects?(): Promise<ProjectList>;
   createProject?(draft: ProjectDraft): Promise<Project>;
+  /** The user is in the project's chat. Answers with a summary when they were away for long. */
+  visitProject?(id: string): Promise<ProjectAway | null>;
+  /** Into a project, or out of its project without one. */
+  moveThread?(id: string, project: string | null): Promise<void>;
+  projectFiles?(id: string): Promise<ProjectFile[]>;
+  /** `files` are saved with `saveAttachment` first. */
+  addProjectFiles?(id: string, files: MediaFile[]): Promise<void>;
   editProject?(id: string, name: string, about: string): Promise<void>;
   /** A folder on this computer, or `owner/name` on GitHub, which is cloned when it is not here. */
   addProjectRepository?(id: string, from: { path?: string; github?: string }): Promise<void>;
@@ -303,6 +312,10 @@ export const createApi = (
   automations: () => call<Automations>("automations"),
   listProjects: () => call<ProjectList>("list_projects"),
   createProject: (draft) => call<Project>("create_project", { draft }),
+  visitProject: (id) => call<ProjectAway | null>("visit_project", { id }),
+  moveThread: (id, project) => call<void>("move_thread", { id, project }),
+  projectFiles: (id) => call<ProjectFile[]>("project_files", { id }),
+  addProjectFiles: (id, files) => call<void>("add_project_files", { id, files }),
   editProject: (id, name, about) => call<void>("edit_project", { id, name, about }),
   addProjectRepository: (id, { path, github }) => call<void>("add_project_repository", { id, path, github }),
   removeProjectRepository: (id, path) => call<void>("remove_project_repository", { id, path }),

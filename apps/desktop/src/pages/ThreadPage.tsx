@@ -93,6 +93,7 @@ interface Props {
   /** The project a separate worktree came from. */
   origin?: string;
   onRerun?(): void;
+  onMove?(): void;
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
@@ -129,6 +130,7 @@ export function ThreadPage({
   playbooks = NO_SKILLS,
   origin,
   onRerun,
+  onMove,
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
@@ -205,7 +207,7 @@ export function ThreadPage({
     {projectApi?.projectContext && <ProjectButton api={projectApi} meta={view.meta} origin={origin} />}
   </>, [view, threadId, projectApi, origin, media.src, onSend]);
   const menu = useMemo(() => <ThreadMenu onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} />, [review, view, block, hasTurn, onRerun]);
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
@@ -269,6 +271,7 @@ export function ThreadPage({
                   <SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
+              {place?.questions}
               {failed && !held && !view.uncertain && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}>

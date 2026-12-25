@@ -284,6 +284,11 @@ fn write<W: Write + Seek>(home: &Path, to: W) -> Result<(W, u64, u32, Vec<String
             .map(Some)
             .map_err(|error| error.to_string())
     })?;
+    pack.checked(
+        home,
+        "projects.json",
+        json::<Vec<harness_contracts::Project>>,
+    )?;
     let mut packages = Default::default();
     pack.checked(home, "skill-library.json", |bytes| {
         packages = crate::skills::transfer::packages(bytes)?;
@@ -312,6 +317,7 @@ fn write<W: Write + Seek>(home: &Path, to: W) -> Result<(W, u64, u32, Vec<String
     // Conversations before attachments: an attachment is saved before a message names it.
     let (count, origins) = conversations(&mut pack, home)?;
     pack.folder(&home.join("media"), "media")?;
+    pack.folder(&home.join("project-files"), "project-files")?;
     let manifest = Manifest {
         format: FORMAT,
         harness_version: harness_contracts::VERSION.into(),
