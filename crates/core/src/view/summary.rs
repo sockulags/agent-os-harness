@@ -75,10 +75,6 @@ pub(super) fn summary(steps: &[ThreadItem]) -> String {
         )
         .count();
     let harness = harness_tools(steps);
-    let thoughts = steps
-        .iter()
-        .filter(|step| matches!(step, ThreadItem::Thought { .. }))
-        .count();
     let parts: Vec<String> = [
         count(tools(&["read"]), "read 1 file", "read # files"),
         count(tools(&["edit", "delete", "move"]), "1 edit", "# edits"),
@@ -87,12 +83,18 @@ pub(super) fn summary(steps: &[ThreadItem]) -> String {
         count(tools(&["fetch"]), "1 fetch", "# fetches"),
         count(other, "1 other step", "# other steps"),
         harness,
-        count(thoughts, "thought", "thought # times"),
     ]
     .into_iter()
     .flatten()
     .collect();
-    if parts.is_empty() {
+    // A thought says nothing beside what was done.
+    if !steps.is_empty()
+        && steps
+            .iter()
+            .all(|step| matches!(step, ThreadItem::Thought { .. }))
+    {
+        "thought".to_owned()
+    } else if parts.is_empty() {
         count(steps.len(), "1 step", "# steps").unwrap_or_default()
     } else {
         parts.join(" · ")

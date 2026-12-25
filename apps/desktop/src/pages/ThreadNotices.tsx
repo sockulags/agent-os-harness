@@ -96,11 +96,11 @@ export function TroubleNotices({ view, held, onSend, onSteer, onStopWorker, stop
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm" role="status" aria-label="Seems stuck">
           <span className="flex-auto basis-44">
             <strong className="font-medium">{`Nothing new for ${minutesSince(view.lastActivityAt) ?? "a few"} min`}</strong>
-            <span className="block text-xs text-muted-foreground">The agent may be stuck. Nudge it for an update.</span>
           </span>
           <Button
             size="sm"
             variant="outline"
+            title="Asks the agent for an update"
             onClick={() => {
               void onSend(NUDGE_MESSAGE, []);
               // A message sent during a turn waits; the nudge should go now.

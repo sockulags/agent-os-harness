@@ -142,6 +142,27 @@
   ::selection {
     @apply bg-primary/20;
   }
+  /* Every fold has the same chevron, not the browser's own triangle. */
+  summary:not(.list-none) {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(.list-none)::before {
+    content: "";
+    display: inline-block;
+    width: 0.35em;
+    height: 0.35em;
+    margin: 0 0.6em 0.15em 0.15em;
+    border: solid currentColor;
+    border-width: 1.5px 1.5px 0 0;
+    opacity: 0.6;
+    transform: rotate(45deg);
+  }
+  details[open] > summary:not(.list-none)::before {
+    transform: rotate(135deg);
+  }
 }
 
 /* Spec 62: on glass, the page behind the app is see-through so the desktop shows. */

@@ -73,7 +73,7 @@ fn folds_a_finished_turn_under_one_line_above_its_last_message() {
         shape,
         [
             "user go",
-            "turn read 1 file · started 2 workers · thought · 1 refused (4)",
+            "turn read 1 file · started 2 workers · 1 refused (4)",
             "error",
             "agent done",
             "TurnEnded { stop_reason: \"end_turn\" }",

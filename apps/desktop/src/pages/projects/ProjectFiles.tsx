@@ -66,7 +66,7 @@ export function ProjectFiles({ api, project, known: { files, failed }, rows, onO
             <li key={file.path} className="flex min-w-0 items-center gap-2 rounded-lg py-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 <FileRow file={file} plain />
-                {row && <button type="button" className="max-w-full truncate pl-6 text-left text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-8" onClick={() => onOpen(row.meta.id)}>{row.meta.title}</button>}
+                {managed && row && <button type="button" className="max-w-full truncate pl-6 text-left text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-8" onClick={() => onOpen(row.meta.id)}>{row.meta.title}</button>}
               </div>
               {managed && api.removeProjectFile && <Remove name={file.path.split(/[\\/]/).at(-1) ?? file.path} label={own(file.path) ? "Delete" : "Remove"} busy={busy} onRemove={() => void run(api.removeProjectFile?.(project, file.path))} />}
             </li>

@@ -140,8 +140,8 @@ const ROOM = "min-h-26 @min-[32rem]:min-h-16";
 
 function WaitingLimits({ name }: { name: string }) {
   return (
-    <div className={cn("flex flex-col gap-2 pt-1", ROOM)} role="group" aria-label={`Usage for ${name}`}>
-      {[0, 1].map((row) => <div key={row} className="h-1.5 rounded-full bg-foreground/5 not-last:mb-2.5" aria-hidden />)}
+    <div className={cn("flex flex-col justify-around", ROOM)} role="group" aria-label={`Usage for ${name}`}>
+      {[0, 1].map((row) => <div key={row} className="h-1.5 rounded-full bg-foreground/5" aria-hidden />)}
     </div>
   );
 }
@@ -209,7 +209,7 @@ export function UsageAge({ provider, state }: { provider: string; state: UsageSt
   if (usage && !usage.supported) return null;
   const age = usage?.account && `Limits updated ${ago(usage.account.checkedAt, Math.floor(Date.now() / 1000))}`;
   return (
-    <span className="ml-auto flex w-48 items-center justify-end gap-1 tabular-nums" aria-live="polite">
+    <span className="flex items-center gap-1 tabular-nums" aria-live="polite">
       <span key={String(reading)}>{reading ? "Reading usage…" : age}</span>
       <Button variant="ghost" size="icon-xs" aria-label={`Read usage for ${providerName(provider)}`} disabled={reading} onClick={() => state.refresh(provider)}>
         <IconRefresh className={cn(reading && "animate-spin")} />

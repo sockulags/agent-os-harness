@@ -42,6 +42,7 @@ it("keeps the last figures when a read fails and says why", async () => {
   render(<MatrixPage loaded={loaded} probe={idle} onRunProbe={vi.fn()}
     usage={{ providerUsage: async () => [before], refreshProviderUsage }} />);
   const claude = await screen.findByRole("group", { name: "Usage for Claude" });
+  fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
   fireEvent.click(screen.getByRole("button", { name: "Read usage for Claude" }));
   expect(await within(claude).findByText(/Last reading failed\. Claude did not answer/)).toBeTruthy();
   expect(within(claude).getByText("78 % used")).toBeTruthy();

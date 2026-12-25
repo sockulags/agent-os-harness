@@ -55,7 +55,9 @@ export function AppSettings({ api, section, providers, skills, version, update, 
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
 
-  const agents = (
+  // What runs now comes last: it moves all the time, and the rest is what one comes here to do.
+  const running = <>
+    <ResourcesPage resources={resources} error={error} />
     <RunningAgents
       resources={resources}
       onStop={(row) => {
@@ -67,7 +69,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         );
       }}
     />
-  );
+  </>;
   return (
     <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)} notifications={Boolean(api.push)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
@@ -92,11 +94,10 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         {section === "automations" && api.automations && (
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
-        {section === "system" && <ResourcesPage resources={resources} error={error} />}
         {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
         {section === "system" && (api.storage
-          ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} after={agents} />
-          : agents)}
+          ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} after={running} />
+          : running)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}

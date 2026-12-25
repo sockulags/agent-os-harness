@@ -1,5 +1,5 @@
-import { isNews } from "./projects/news";
-import { NewsItem } from "./projects/NewsItem";
+import { fromChat, isNews } from "./projects/news";
+import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
 import { ApprovalDetails } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
@@ -7,7 +7,7 @@ import { PlanSteps } from "./PlanSteps";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
 import { elapsed } from "./Working";
-import { short, compact, argumentsLine } from "./threadLabels";
+import { short, argumentsLine } from "./threadLabels";
 import { type ComponentProps, createContext, type ReactNode, memo, useContext, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
@@ -129,7 +129,6 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
       <CardContent className="flex flex-col gap-3">
         <div className="relative">
           <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
-            {plan && <span className="text-[0.7rem] font-medium tracking-wide text-primary uppercase">Plan</span>}
             {item.approval ? <ApprovalDetails approval={item.approval} /> : <p className="pr-14 font-medium wrap-anywhere pointer-coarse:pr-20">{item.question}</p>}
           </div>
           {/* Over the corner, so only the first line gives them room. */}
@@ -202,7 +201,7 @@ function Chevron() {
   return <IconChevronRight className="size-3 shrink-0 transition-transform [[open]>summary>&]:rotate-90" aria-hidden />;
 }
 
-const kindClass = "shrink-0 font-mono text-[0.7rem] tracking-wide text-muted-foreground uppercase";
+const kindClass = "shrink-0 text-muted-foreground first-letter:uppercase";
 
 function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
   text: string;
@@ -255,6 +254,8 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
     case "user": {
       if (isNews(item.text)) return <NewsItem text={item.text} at={item.at} />;
+      const asked = fromChat(item.text);
+      if (asked !== null) return <ChatMessage text={asked} at={item.at} />;
       const bubble = item.text && (
         <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere text-primary-foreground"><SkillText text={item.text} /></div>
       );
@@ -309,7 +310,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group" data-kind="activity" open={hasOpenQuestion(item.steps) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate" title={item.summary}>{item.summary}</span>
+            <span className="truncate first-letter:uppercase" title={item.summary}>{item.summary}</span>
           </summary>
           <div className={foldBody}>
             {item.steps.map((step, index) => (
@@ -323,12 +324,11 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate" title={item.summary}>{item.summary}</span>
-            {/* Spec 70: how long the turn ran and what it spent. */}
+            <span className="truncate first-letter:uppercase" title={item.summary}>{item.summary}</span>
+            {/* Spec 70: how long the turn ran. What it spent is in the tooltip. */}
             {item.seconds !== null && (
               <span className="ml-auto shrink-0 pl-1 text-muted-foreground tabular-nums" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
                 · {elapsed(item.seconds)}
-                {item.inputTokens + item.outputTokens > 0 && <span className="max-sm:hidden">{` · ${compact(item.inputTokens)} in / ${compact(item.outputTokens)} out`}</span>}
               </span>
             )}
           </summary>
@@ -361,7 +361,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       return null;
     case "agentChanged":
       return (
-        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
+        <div className="self-center text-center text-xs text-muted-foreground">
           {providerName(item.to)} takes over from {providerName(item.from)}
         </div>
       );
@@ -371,13 +371,13 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       return <Question item={item} onAnswer={onAnswer} onDismiss={onDismiss} />;
     case "compacted":
       return (
-        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">
+        <div className="self-center text-center text-xs text-muted-foreground">
           {item.auto ? "Context was full" : "Compacted"} · {providerName(item.provider)} goes on in a fresh session
         </div>
       );
     case "turnEnded":
       return item.stopReason === "end_turn" ? null : (
-        <div className="self-center text-[0.7rem] tracking-wide text-muted-foreground uppercase">Turn {item.stopReason}</div>
+        <div className="self-center text-center text-xs text-muted-foreground">Turn {item.stopReason}</div>
       );
     case "error":
       return (
@@ -393,8 +393,8 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           <span className="min-w-0 flex-1 wrap-anywhere">
               {change.undoes === null ? (
                 <>
-                  Changed <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> {settingValue(change.before)} → {settingValue(change.after)}
-                  {change.reason && <> · <span>{change.reason}</span></>}
+                  <span className="text-foreground" title={change.key}>{settingLabel(change.key)}</span> is now{" "}
+                  <span className="text-foreground" title={[change.before !== null && `Before: ${settingValue(change.before)}`, change.reason].filter(Boolean).join("\n")}>{settingValue(change.after)}</span>
                 </>
               ) : (
                 <>

@@ -6,6 +6,9 @@ import { message } from "@/lib/utils";
 
 export const iconButton = "grid size-6 pointer-coarse:size-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
 
+/** With a mouse, what changes a row comes when the pointer or the keyboard is on it. */
+export const rowButton = `${iconButton} pointer-fine:opacity-0 [li:focus-within_&]:opacity-100 [li:hover_&]:opacity-100`;
+
 /** Runs one change at a time and keeps its error beside what was changed. */
 export function useChange() {
   const [busy, setBusy] = useState(false);
@@ -31,7 +34,7 @@ export function Remove({ name, busy, label = "Remove", onRemove }: { name: strin
   const [sure, setSure] = useState(false);
   return sure
     ? <Button variant="destructive" size="xs" disabled={busy} autoFocus aria-label={`Confirm: ${label.toLowerCase()} ${name}`} onBlur={() => setSure(false)} onClick={onRemove}>{label}</Button>
-    : <button type="button" disabled={busy} className={iconButton} aria-label={`${label} ${name}`} title={label} onClick={() => setSure(true)}><IconTrash /></button>;
+    : <button type="button" disabled={busy} className={rowButton} aria-label={`${label} ${name}`} title={label} onClick={() => setSure(true)}><IconTrash /></button>;
 }
 
 export function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

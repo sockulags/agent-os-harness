@@ -24,7 +24,7 @@ export const SAMPLE_THREAD: ThreadView = {
     { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [], steered: false },
     {
       type: "turn", seconds: 134, inputTokens: 42100, outputTokens: 1830,
-      summary: "read 1 file · 1 search · thought · 1 refused",
+      summary: "read 1 file · 1 search · 1 refused",
       items: [
       {
         type: "activity",
@@ -60,7 +60,7 @@ export const SAMPLE_THREAD: ThreadView = {
       { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
       {
         type: "activity",
-        summary: "read 1 file · 1 search · thought",
+        summary: "read 1 file · 1 search",
         steps: [
           { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed", diffs: [] },
           { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed", diffs: [] },

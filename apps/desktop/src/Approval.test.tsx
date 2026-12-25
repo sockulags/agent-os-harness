@@ -8,7 +8,7 @@ afterEach(cleanup);
 const command = (rest: Partial<Approval>): Approval => ({ action: "command", subject: "git push", effects: [], why: { type: "askMe" }, ...rest });
 const text = () => document.body.textContent ?? "";
 
-it("shows the whole command, what cannot be undone first, and which rule asks", () => {
+it("shows the whole command, and what cannot be undone first", () => {
   const subject = "git push\nrm -rf dist";
   render(<ApprovalDetails approval={command({ subject, effects: ["gitPush", "delete"], why: { type: "category", category: "gitPush" }, purpose: "Clean up" })} />);
   expect(screen.getByLabelText("Command").textContent).toBe(subject);
@@ -16,14 +16,20 @@ it("shows the whole command, what cannot be undone first, and which rule asks", 
   expect(first).toMatch(/^Deletes files.*Cannot be undone/);
   expect(second).toMatch(/^Sends commits/);
   expect(text()).toContain("The agent says: Clean up");
-  expect(text()).toContain("Push is set to Ask under Settings → Permissions.");
 });
 
 it("does not pretend to know a command", () => {
   render(<ApprovalDetails approval={command({ subject: "make world" })} />);
   expect(screen.queryByRole("list")).toBeNull();
   expect(text()).toContain("Harness does not know what this command does.");
-  expect(text()).toContain("asks before every command.");
+});
+
+it("says why it asks only when that is not in sight", () => {
+  render(<ApprovalDetails approval={command({ effects: ["gitPush"], why: { type: "category", category: "gitPush" } })} />);
+  expect(text()).not.toContain("Settings");
+  cleanup();
+  render(<ApprovalDetails approval={command({ why: { type: "pattern", pattern: "git push" } })} />);
+  expect(text()).toContain("One of your own rules under Settings → Permissions matches: git push");
 });
 
 it("warns before one of Harness's own files changes", () => {

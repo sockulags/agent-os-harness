@@ -23,6 +23,9 @@ export type Loaded =
   | { state: "ready"; matrix: CapabilityMatrix | null }
   | { state: "error"; message: string };
 
+/** "2026-12-07" as "7 Dec". */
+const day = (date: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(date));
+
 type Tone = "good" | "warn" | "bad";
 
 const DOT: Record<Tone, string> = {
@@ -74,11 +77,9 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   const mine = probe.running && probe.provider === report.provider;
   const name = providerName(report.provider);
   const plan = planName(usage.usage.get(report.provider)?.account?.plan);
+  const failed = Boolean(usage.usage.get(report.provider)?.problem);
   const urgent = versionNeedsUser(version);
-  const details = [
-    report.checks.length > 0 && `${report.checks.length} checks`,
-    version && (version.active ? `adapter ${version.active}` : "adapter"),
-  ].filter(Boolean).join(" · ");
+  const details = report.checks.length > 0 || Boolean(version);
   const ready = report.status === "ready";
   return (
     <section aria-label={name}>
@@ -104,18 +105,19 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
         )}
         {!mine && probe.error && probe.provider === report.provider && <ErrorText>{probe.error}</ErrorText>}
         {ready && <UsageBlock provider={report.provider} state={usage} />}
-        {ready && <TokenBlock provider={report.provider} use={tokens} />}
         {urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
         {/* The models show whenever the probe saw some, even if the provider cannot lead a thread. */}
         {choice && <ProviderModels choice={choice} onSave={onSave} />}
         {(details || ready) && (
           <div className="-mb-1 flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
-            {details && <Fold summary={details} open={open} onToggle={() => setOpen(!open)} />}
-            {ready && <UsageAge provider={report.provider} state={usage} />}
+            <Fold summary="Details" open={open} onToggle={() => setOpen(!open)} />
+            {/* A reading that failed can be tried again without opening anything. */}
+            {ready && (open || failed) && <UsageAge provider={report.provider} state={usage} />}
           </div>
         )}
         {open && (
           <div className="flex flex-col gap-3">
+            {ready && <TokenBlock provider={report.provider} use={tokens} />}
             {!urgent && version && onVersion && <VersionRow version={version} busy={versionBusy} onChange={onVersion} />}
             {report.checks.length > 0 && <AllChecks report={report} />}
           </div>
@@ -170,7 +172,7 @@ function Actions({ probe, onRunProbe, versions, onVersion, tested }: Actioned) {
           </Button>
         )}
         {/* Beside the buttons, so a check that starts by itself does not push the page down. */}
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">{all ? progressWords(probe.lines) : tested && `Last tested ${tested}`}</p>
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" aria-live="polite">{all ? progressWords(probe.lines) : tested && `Tested ${day(tested)}`}</p>
       </div>
       {probe.error && probe.provider === null && <ErrorText>{probe.error}</ErrorText>}
     </div>

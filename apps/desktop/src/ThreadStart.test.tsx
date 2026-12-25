@@ -38,7 +38,7 @@ describe("thread starts", () => {
     }
     expect(launch).toHaveBeenCalledTimes(1);
     fireEvent.click(existing);
-    await screen.findByPlaceholderText("Message the main agent");
+    await screen.findByPlaceholderText("Write a message");
     await act(async () => started.resolve("new-thread"));
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "Continue here" } });

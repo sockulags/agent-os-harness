@@ -127,7 +127,7 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
     <>
       <button
         type="button"
-        title={file.path}
+        title={plain ? `${file.path} · ${size(file.bytes)}` : file.path}
         onClick={() => visual(file)
           ? openViewer(fileName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
           : kind
@@ -137,7 +137,7 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-sm">{fileName(file.path)}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>
+        {!plain && <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>}
       </button>
       {viewing && visual(file) && <Viewer files={[file]} total={1} start={0} onClose={() => setViewing(false)} />}
       {viewing && kind && (

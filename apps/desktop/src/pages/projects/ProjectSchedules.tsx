@@ -9,7 +9,7 @@ import { plain } from "@/lib/plain";
 import { message } from "@/lib/utils";
 import { ScheduleForm } from "../ScheduleForm";
 import { dayNames, moment } from "../scheduleWords";
-import { iconButton, Part, useChange } from "./parts";
+import { iconButton, rowButton, Part, useChange } from "./parts";
 
 export type SchedulesApi = "automations" | "saveSchedule" | "enableSchedule" | "deleteSchedule" | "runSchedule" | "onAutomationsChanged";
 
@@ -78,8 +78,8 @@ export function ProjectSchedules({ api, project, known }: Props) {
               {confirming === row.id
                 ? <Button variant="destructive" size="xs" disabled={busy} aria-label={`Confirm deleting ${title}`} onClick={() => change(api.deleteSchedule?.(row.id))}>Delete</Button>
                 : <>
-                  <button type="button" disabled={busy} className={iconButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
-                  <button type="button" disabled={busy} className={iconButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
+                  <button type="button" disabled={busy} className={rowButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
+                  <button type="button" disabled={busy} className={rowButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
                 </>}
             </li>
           );

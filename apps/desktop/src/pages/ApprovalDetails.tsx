@@ -2,7 +2,7 @@ import { IconArrowBackUp, IconArrowBackUpDouble } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import type { Approval } from "../contracts/Approval";
-import { categories, effects } from "./commandCategories";
+import { effects } from "./commandCategories";
 
 const TITLE = {
   command: "Allow the agent to run this?",
@@ -10,11 +10,12 @@ const TITLE = {
   tool: "Allow the agent to use this tool?",
 };
 
-/** Why Harness asks, and where to change it. */
-function reason({ why, action }: Approval): string {
+/** Why Harness asks, when the card does not already show it. */
+function reason({ why }: Approval): string | null {
   switch (why.type) {
-    case "askMe": return `This thread is set to Ask me, so Harness asks before every ${action === "command" ? "command" : action === "files" ? "change" : "tool that may change something"}.`;
-    case "category": return `${categories[why.category][0]} is set to Ask under Settings → Permissions.`;
+    // The composer shows Ask me, and what the command does says which kind it is.
+    case "askMe":
+    case "category": return null;
     case "pattern": return `One of your own rules under Settings → Permissions matches: ${why.pattern}`;
     case "ownFile": return "This is one of Harness's own files.";
     case "projectChat": return "A project's chat leaves changes to its threads.";
@@ -24,6 +25,7 @@ function reason({ why, action }: Approval): string {
 /** What the user is asked to allow: the whole of it, what it does, whether it can be undone and why Harness asks. */
 export function ApprovalDetails({ approval }: { approval: Approval }) {
   const { action, subject, why, purpose } = approval;
+  const asked = reason(approval);
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -47,7 +49,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
         </ul>
       )}
       {action === "command" && known.length === 0 && <p className="text-sm">Harness does not know what this command does. Read it before you allow it.</p>}
-      <p className="text-xs text-muted-foreground wrap-anywhere">{reason(approval)}</p>
+      {asked && <p className="text-xs text-muted-foreground wrap-anywhere">{asked}</p>}
     </div>
   );
 }

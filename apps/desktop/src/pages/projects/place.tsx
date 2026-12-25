@@ -54,7 +54,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
 }
 
 /** The same side as a sheet, where there is no room for it beside the chat. */
-export function ProjectSheet({ children, className }: { children: ReactNode; className?: string }) {
+export function ProjectSheet({ name, children, className }: { name: string; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const mounted = useDialogMount(open);
   return (
@@ -66,7 +66,7 @@ export function ProjectSheet({ children, className }: { children: ReactNode; cla
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="top-0 right-0 left-auto flex h-full w-[min(22rem,100vw)] translate-x-0 translate-y-0 flex-col border-l bg-popover text-popover-foreground shadow-xl">
             <div className="flex h-12 shrink-0 items-center justify-between px-4">
-              <DialogTitle className="text-sm">Project</DialogTitle>
+              <DialogTitle className="truncate text-sm">{name}</DialogTitle>
               <DialogClose aria-label="Close project" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
             </div>
             <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5">{children}</div>

@@ -4,7 +4,7 @@ import type { ProjectFile } from "../contracts/ProjectFile";
 import type { Project } from "../contracts/Project";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import type { ThreadView } from "../contracts/ThreadView";
-import { NEWS_OPENING } from "../pages/projects/news";
+import { CHAT_OPENING, NEWS_OPENING } from "../pages/projects/news";
 import { SAMPLE_ROWS } from "./sample-sidebar";
 import { SAMPLE_META, SAMPLE_THREAD } from "./sample-thread";
 
@@ -34,6 +34,9 @@ export const SAMPLE_PROJECT_ROWS: ThreadRow[] = [
   row("p1-mail", "Show the discount in the receipt mail", "shop-api", "running", { now: "pnpm test receipts" }),
 ];
 
+const BRIEFED: ThreadView["items"] = SAMPLE_THREAD.items.slice(0, 2).map((item) => item.type === "user"
+  ? { ...item, text: `${CHAT_OPENING}\n\nAdd a field for a discount code at checkout. Follow codes.md in the project's folder.` } : item);
+
 const CHAT: ThreadView["items"] = [
   { type: "user", at: "2026-12-25T09:01:00.000Z", text: "I want discount codes in the shop. The API is in studio/shop-api.", attachments: [], steered: false },
   { type: "agent", at: "2026-12-25T09:02:00.000Z", media: [], diffs: [], text: "I added **shop-api** to the project and started two threads:\n\n- **Accept discount codes in the API** checks a code and works out the new total.\n- **Add a discount field at checkout** follows the same contract in shop-web.\n\nI will tell you when there is something to look at." },
@@ -49,7 +52,7 @@ export function projectThread(id: string): ThreadView | null {
   if (!projectsShown() || !known) return null;
   const chat = known.meta.member?.chat;
   return {
-    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : SAMPLE_THREAD.items.slice(0, 2),
+    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : BRIEFED,
     run: { ...SAMPLE_THREAD.run, run: null, journey: null, stage: null, stages: [] },
     plan: [], workers: [], subagents: [], queued: [], queueRevision: 0, now: null, turnRunning: false, turnStartedAt: null, lastActivityAt: at,
   };

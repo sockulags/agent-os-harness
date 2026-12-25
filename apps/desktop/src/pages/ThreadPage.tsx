@@ -8,7 +8,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace } from "./projects/place";
-import { isNews } from "./projects/news";
+import { fromChat, isNews } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
@@ -253,7 +253,7 @@ export function ThreadPage({
         {hasWork && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="@min-[56rem]:hidden" />
         )}
-        {place?.side && <ProjectSheet className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
+        {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
         {menu}
         {hasWork && !view.turnRunning && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
@@ -371,7 +371,7 @@ export function ThreadPage({
                   className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
                   aria-label="Message" title={sendHint(view)}
                   value={draft}
-                  placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
+                  placeholder={!view.turnRunning ? "Write a message" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -390,7 +390,7 @@ export function ThreadPage({
                   }}
                   onKeyDown={(event) => {
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
-                    if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text)) {
+                    if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text) && fromChat(lastSent.text) === null) {
                       event.preventDefault();
                       setDraft(lastSent.text);
                       return;
@@ -407,7 +407,8 @@ export function ThreadPage({
                 <div className="flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2">
                   <AttachButton onFiles={attach} />
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
-                  <ContextMeter view={view} onCompact={onCompact} />
+                  {/* Beside both Stop and Send a phone has no room for it, and it is back when the agent is done. */}
+                  <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
                   <span className="sr-only">{sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {(view.turnRunning || (activeWork && onPause)) && !held && (

@@ -59,8 +59,7 @@ export function BackupPage({ backup, onThreads }: { backup: BackupApi; onThreads
       <Panel className="gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1 basis-40">
-            <h3 className="font-heading text-base font-semibold">Export</h3>
-            <p className="text-xs text-muted-foreground">Your conversations, settings and skills in one file.</p>
+            <p className="text-sm">Your conversations, settings and skills in one file</p>
           </div>
           {!check && <Button size="sm" variant="outline" disabled={busy !== null || importing} onClick={() => void prepare()}>{busy === "checking" ? "Checking…" : "Export…"}</Button>}
         </div>

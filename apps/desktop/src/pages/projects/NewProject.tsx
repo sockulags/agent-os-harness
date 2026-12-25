@@ -64,12 +64,12 @@ export function NewProject({ choices, defaultTrust, create, onCreated, onClose }
           <label className={fieldClass}>What it is about
             <Textarea className="min-h-20 text-sm font-normal" value={about} placeholder="Optional. For example: the shop, its API and the app" onChange={(event) => setAbout(event.target.value)} />
           </label>
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
             <div className={fieldClass}>Agent
-              <span className="flex h-8 items-center"><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
+              <span className="flex *:h-8 *:rounded-2xl *:px-3"><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
             </div>
             <label className={fieldClass}>Trust
-              <select className={cn(selectClass, "text-xs!")} value={trust} title={TRUST[trust]}
+              <select className={cn(selectClass, "text-xs! font-normal")} value={trust} title={TRUST[trust]}
                 onChange={(event) => setTrust(TRUST_ORDER.find((value) => value === event.target.value) ?? trust)}>
                 {TRUST_ORDER.map((value) => <option key={value} value={value}>{TRUST_LABEL[value]}</option>)}
               </select>

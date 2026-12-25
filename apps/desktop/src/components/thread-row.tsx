@@ -128,7 +128,7 @@ function RenameField({ title, onDone }: { title: string; onDone(title: string | 
   );
 }
 
-/** One thread: its title, and where it stands under it. An idle thread keeps to one line. */
+/** One thread: its title, and where it stands under it. An idle thread keeps to its title, and the tooltip has the folder. */
 export const Row = memo(function Row({ row, current, actions, excerpt }: { row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -223,8 +223,7 @@ export const Row = memo(function Row({ row, current, actions, excerpt }: { row: 
                 )}
               </span>
             )}
-            <span className={cn("flex h-4 items-center gap-1.5 text-xs text-muted-foreground", !second && "max-w-[42%] shrink-0")}>
-              {!second && <span className={cn("truncate", menuOpen ? "hidden" : hideForActions)}>{project}</span>}
+            <span className="flex h-4 shrink-0 items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
               <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "hidden" : hideForActions)}>
                 <Mark row={row} current={current} />
               </span>

@@ -20,6 +20,9 @@ function show(tokenUse: (today: number, week: number) => Promise<TokenSummary>, 
   return onOpenThread;
 }
 
+/** The counts wait behind each provider's details. */
+const openDetails = async () => (await screen.findAllByRole("button", { name: "Details" })).forEach((button) => fireEvent.click(button));
+
 const cells = (table: HTMLElement) => within(table).getAllByRole("row").slice(1)
   .map((row) => [...row.children].map((cell) => (cell.textContent ?? "").replaceAll(" /", "")));
 
@@ -28,6 +31,7 @@ it("shows today and 7 days per model, with a total for several models", async ()
   show(tokenUse);
   const { today, week } = localDays(new Date());
   expect(tokenUse).toHaveBeenCalledWith(today, week);
+  await openDetails();
   expect(cells(await screen.findByRole("table", { name: "Tokens Harness used with Claude" }))).toEqual([
     ["Opus 5.5", "48k in91k out", "412k in638k out"],
     ["Sonnet 5.5", "None", "39k in72k out"],
@@ -39,15 +43,17 @@ it("shows today and 7 days per model, with a total for several models", async ()
 
 it("says that Gemini reports nothing and never shows a zero for it", async () => {
   show(async () => sampleTokens);
+  await openDetails();
   const gemini = await screen.findByRole("region", { name: "Gemini" });
   expect(await within(gemini).findByText(/Gemini does not tell Harness how many tokens a turn uses/)).toBeTruthy();
-  expect(within(gemini).queryByRole("table")).toBeNull();
+  expect(within(gemini).queryByRole("table", { name: /^Tokens/ })).toBeNull();
 });
 
 it("says when an adapter's numbers may not be for one turn", async () => {
   const unclear = { ...none, turns: 3, unclear: 3 };
   show(async () => ({ providers: [{ provider: "codex", models: [{ model: null, today: none, week: unclear }] }], threads: [], skipped: 1 }));
-  expect(cells(await screen.findByRole("table"))).toEqual([["Model not reported", "None", "Not counted"]]);
+  await openDetails();
+  expect(cells(await screen.findByRole("table", { name: "Tokens Harness used with Codex" }))).toEqual([["Model not reported", "None", "Not counted"]]);
   expect(screen.getByTitle(/3 turns left out/)).toBeTruthy();
   expect(screen.getByText("1 damaged line could not be read.")).toBeTruthy();
 });

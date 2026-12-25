@@ -68,7 +68,7 @@ export function Section({ label, rows, current, actions }: { label: string; rows
     <section className="pb-3" aria-label={label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
       <h2 className="sticky top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
-        {label} <span className="text-xs font-normal tabular-nums">{rows.length}</span>
+        {label}
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
@@ -159,7 +159,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         {git}
         {hasDecisions && (
           <button type="button" onClick={() => onTool("inbox")} aria-label="Open questions for you" title="Open questions for you"
-            className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 pointer-coarse:min-h-10 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
+            className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground pointer-coarse:size-10">
             <IconInbox className="size-4" />
           </button>
         )}
@@ -177,7 +177,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         ))}
         {said.length > 0 && (
           <section className="pb-3" aria-label="Found in messages">
-            <h2 className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">Found in messages <span className="font-normal tabular-nums">{said.length}</span></h2>
+            <h2 className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">Found in messages</h2>
             <ul className="flex flex-col gap-px">
               {said.map(({ row, excerpt }) => <Row key={row.meta.id} row={row} excerpt={excerpt} current={row.meta.id === current} actions={actions} />)}
             </ul>

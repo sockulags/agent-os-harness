@@ -86,13 +86,13 @@ describe("thread view", () => {
   it("folds a finished turn under one line, and its steps into activity lines that open", async () => {
     render(<App api={api()} initial={thread} />);
 
-    const turn = (await screen.findByText(/^read 1 file · 1 search · thought · 1 refused/)).closest("details");
+    const turn = (await screen.findByText(/^read 1 file · 1 search · 1 refused/)).closest("details");
     expect(turn?.dataset.kind).toBe("turn");
     expect(turn?.open).toBe(false);
     // The turn's last message stays outside the fold.
     expect(turn?.textContent).not.toContain("The postcode is dropped");
 
-    const lines = await screen.findAllByText("read 1 file · 1 search · thought");
+    const lines = await screen.findAllByText("read 1 file · 1 search");
     const activity = lines[0]?.closest("details");
     expect(activity?.open).toBe(false);
     fireEvent.click(lines[0] as HTMLElement);
@@ -106,7 +106,7 @@ describe("thread view", () => {
     // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });
     expect(within(section).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
-    expect(within(section).getByText("my-store")).toBeTruthy();
+    expect(within(section).getByRole("button", { name: SAMPLE_META.title }).getAttribute("title")).toContain("my-store");
   });
 
   it("shows an agent reply as Markdown with a code block named by its file", async () => {
@@ -134,7 +134,7 @@ describe("spec 68: media in the thread", () => {
   it("spec 70: an earlier message can be changed and sent again, and a turn shows its time", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false });
     render(<App api={calls} initial={thread} />);
-    expect((await screen.findAllByText(/· 42.1k in \/ 1.8k out/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByTitle(/^42\d* tokens in, 18\d* out$/)).length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Edit and send again" })[0] as HTMLElement);
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
     expect(box.value).toBe("Why does the address form lose the postcode?");

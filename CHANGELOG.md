@@ -16,7 +16,12 @@ What changed for the person using Harness, newest first. The app shows this file
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
 - **Decide later** on a question is a small **–** beside its close button.
 - On the phone, the time and buttons under a message show when you tap it.
-- Under **Settings → Providers**, tokens are one line that opens to each model.
+- Under **Settings → Providers**, tokens, tests and the adapter are under **Details**.
+- Under **Settings → System**, the backup and what can be freed come before what runs now.
+- The question about a command no longer says which setting made Harness ask, and a finished turn says
+  how long it took. The tokens are in its tooltip.
+- In a project's thread, what the chat asked for no longer looks like something you wrote.
+- Thread titles have the whole row in the sidebar. The folder is in the tooltip.
 - Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
 - An agent in a project changes a line in memory by its words, so it never hits another line by
   mistake. It cannot change or remove lines you wrote.

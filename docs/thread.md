@@ -562,7 +562,7 @@ it yourself. An update also waits until the message has gone.
 ## See what your threads used
 
 **Settings → Providers** shows the tokens Harness used today and in the last 7 days, today
-included, for each provider and model. Below are the threads that used the most. Choose one to
+included, for each provider and model, under the provider's **Details**. Below are the threads that used the most. Choose one to
 open it. Days start at midnight where you are.
 
 Each time a provider answers a prompt, Harness writes one line with the provider, model, role,

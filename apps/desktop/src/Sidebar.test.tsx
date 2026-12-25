@@ -288,8 +288,7 @@ describe("sidebar (spec 61)", () => {
     expect(within(section("In progress")).getAllByRole("img", { name: "working" })).toHaveLength(5);
     expect(within(section("In progress")).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
 
-    // Idle shows its count with the folded ones, and the fold opens on a click.
-    expect(within(section("Recent")).getByRole("heading").textContent).toBe("Recent 7");
+    // Only the folded ones are counted, and the fold opens on a click.
     expect(titles("Recent")).toHaveLength(4);
     fireEvent.click(within(section("Recent")).getByRole("button", { name: "Earlier · 3" }));
     expect(titles("Recent")).toHaveLength(7);

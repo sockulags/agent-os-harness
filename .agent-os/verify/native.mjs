@@ -38,7 +38,7 @@ await launch("write", async page => {
   await page.keyboard.press("Escape");
   await start.click();
   await page.getByText(reply, { exact: true }).waitFor();
-  await page.getByPlaceholder("Message the main agent").waitFor();
+  await page.getByPlaceholder("Write a message").waitFor();
   await capture(page, "reply");
 });
 const threads = join(home, "threads");
@@ -59,7 +59,7 @@ assert.ok(!rows.some(({ event }) => event.type === "error"));
 console.log("Ledger", meta.id, rows.length, "entries");
 await launch("replay", async page => {
   await reopen(page);
-  await page.getByPlaceholder("Message the main agent").waitFor();
+  await page.getByPlaceholder("Write a message").waitFor();
   await capture(page, "restored");
 });
 assert.ok((await readFile(ledger, "utf8")).startsWith(raw));
