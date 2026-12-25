@@ -163,9 +163,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         </div>
         {plan && <PlanSteps steps={item.steps} />}
         {plan && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:justify-between">
-            <details className="max-w-full open:basis-full">
-              <summary className={cn(foldSummary, "min-h-6 max-sm:min-h-10 whitespace-nowrap pointer-coarse:min-h-10")}><Chevron /><PlanLimit steps={item.steps} source={replies.usage} /></summary>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:justify-between max-sm:gap-x-1 max-sm:not-has-[details[open]]:flex-nowrap">
+            <details className="max-w-full min-w-0 open:basis-full">
+              <summary className={cn(foldSummary, "min-h-6 max-sm:min-h-10 max-sm:max-w-none whitespace-nowrap pointer-coarse:min-h-10")}><Chevron /><PlanLimit steps={item.steps} source={replies.usage} /></summary>
               <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
             </details>
             <SwapProvider steps={item.steps} source={replies.usage} onChange={(text) => onAnswer(item.id, typedAnswer(item, text))} />

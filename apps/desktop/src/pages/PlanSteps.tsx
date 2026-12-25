@@ -58,7 +58,7 @@ export function SwapProvider({ steps, source, onChange }: { steps: string[]; sou
   const numbers = steps.flatMap((step, index) => providerIn(step) === low ? String(index + 1) : []);
   const which = `${numbers.length === 1 ? "step" : "steps"} ${new Intl.ListFormat("en").format(numbers)}`;
   return (
-    <Button size="xs" variant="outline" title="Asks for the plan again with this change"
-      onClick={() => onChange(`Use ${providerName(free)} for ${which}.`)}>Use {providerName(free)} for {which}</Button>
+    <Button size="xs" variant="outline" className="shrink-0" title="Asks for the plan again with this change"
+      onClick={() => onChange(`Use ${providerName(free)} for ${which}.`)}>Use {providerName(free)} {numbers.length > 2 ? "instead" : `for ${which}`}</Button>
   );
 }
