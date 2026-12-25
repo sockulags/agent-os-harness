@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.0 · 2026-12-25
+
 - For larger work, a project's agent first writes a plan in the project's folder and points each thread
   to it. Every thread is told which files the folder has.
 - A project's agent sends a follow-up to the thread that did the work, also a finished one, and starts a
