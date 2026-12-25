@@ -257,7 +257,7 @@ impl Threads {
         schedule: &harness_contracts::ScheduledThread,
     ) -> Option<String> {
         if let Some(project) = &schedule.in_project {
-            return self.chat_waits(project);
+            return self.chat_waits(project, schedule.by_agent);
         }
         let run = schedule.last_run.as_ref();
         self.start_waits(run.and_then(|run| run.thread.as_deref()))

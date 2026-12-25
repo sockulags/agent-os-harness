@@ -12,7 +12,9 @@ pub struct ThreadChoice {
 }
 
 /// How much the main agent may do before the user says yes (spec 47).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS,
+)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub enum Trust {

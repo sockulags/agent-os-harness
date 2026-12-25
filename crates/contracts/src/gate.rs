@@ -80,6 +80,8 @@ pub enum ApprovalReason {
     Pattern { pattern: String },
     /// The change may loosen what agents are allowed to do.
     OwnFile,
+    /// A project's chat leads threads and leaves the files to them.
+    ProjectChat,
 }
 
 /// The `gate` settings section.

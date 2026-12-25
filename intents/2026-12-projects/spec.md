@@ -53,10 +53,12 @@ P8. The chat's agent gets these tools, besides those every thread has:
     Each works only within its own project. The app refuses a thread or repository from elsewhere,
     whatever id the agent gives.
 P9. The chat's agent does not change code itself. It starts a thread for work and answers simple
-    questions directly.
+    questions directly. In Auto, a file change outside its own folder and the project's folder waits
+    for the user. Shell commands follow the ordinary rules.
 P10. A thread started from the chat has the chat's trust level, never a higher one, and the chat's
     provider unless the agent names another allowed one. Parallel limits, queues and working copies
-    follow the rules for single threads. When all slots are busy the agent is told so.
+    follow the rules for single threads. When all slots are busy the agent is told so. The chat cannot
+    write to a thread that has more trust than itself, such as one that was moved in.
 P11. When a thread in the project finishes a turn, stops on an error or asks a question, the chat's
     agent gets one message about it when it is idle. News from several threads that arrive together
     become one message. The message is marked as coming from Harness and grants nothing.
@@ -111,10 +113,11 @@ P28. When the user is back after `threads.awayMinutes`, the chat shows one summa
     it costs no turn. While other threads work, the chat's turns about news send no notification.
     Questions and problems always do.
 P29. The project's agents save rules, preferences, decisions and lasting facts to memory by themselves.
-    Each line knows whether an agent saved it, and when.
+    Each line knows whether an agent saved it, and when. An agent names the line it changes by its
+    words, and cannot change the user's own.
 P30. The chat's agent can make, change and remove schedules for its own project, at most 20. A
-    message from such a schedule is marked as the agent's. It grants nothing, does not count as a word
-    from the user (P13), and never starts a project that came with a backup (P26). A change by the
+    message from such a schedule is marked as the agent's. It grants nothing, counts as an automatic
+    turn of the chat (P13), and never starts a project that came with a backup (P26). A change by the
     user makes the schedule the user's.
 P31. **Overview** gathers the project's description, memory, files, repositories and schedules, and the
     words its agent is told. Everything there can be changed or removed. A file in the project's own

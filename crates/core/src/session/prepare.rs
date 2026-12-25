@@ -183,6 +183,10 @@ impl ThreadSession {
         let Some(member) = self.deps.store().meta(&id)?.member else {
             return Ok(None);
         };
+        if member.chat {
+            let files = crate::projects::files::folder(&self.deps.home, &member.project);
+            self.hub.lead_project(files);
+        }
         crate::projects::for_prompt(&self.deps.home, &member)
             .map(Some)
             .map_err(SessionError::Settings)

@@ -17,6 +17,7 @@ function reason({ why, action }: Approval): string {
     case "category": return `${categories[why.category][0]} is set to Ask under Settings → Permissions.`;
     case "pattern": return `One of your own rules under Settings → Permissions matches: ${why.pattern}`;
     case "ownFile": return "This is one of Harness's own files.";
+    case "projectChat": return "A project's chat leaves changes to its threads.";
   }
 }
 

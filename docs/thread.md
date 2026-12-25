@@ -225,13 +225,14 @@ A project is for work that takes many threads or several repositories. Select **
 - **Schedules** writes to the chat for you at set times, such as a look at the open pull requests every
   morning. If the chat is busy then, the message goes when it is free the same day. The agent can
   make, change and remove schedules too. One it made says so in the list, and its messages show as
-  **Scheduled** in the chat. They grant nothing and do not count as a word from you. When you change
+  **Scheduled** in the chat. They grant nothing and count among its 20 turns without you. When you change
   one, it becomes yours.
 - **Move to project…** in a thread's menu puts a thread in a project with its history and folder, and
   its repository joins the project. The same menu takes it out again. The thread must not be working.
-- Threads never get more trust than the chat has. Merging works as in any other thread.
+- Threads the chat starts get the trust the chat has, and it cannot write to a thread that has more.
+  In Auto it asks you before it changes files outside the project's own folder. Merging works as in any other thread.
 - **Memory** holds what every thread in the project should know. The agents save rules, decisions and
-  facts there by themselves, and you can add your own.
+  facts there by themselves, and you can add your own. They cannot change the lines you wrote.
 - **Overview** shows all of this on one page, also on the phone: each line in memory with who saved
   it, every file, the repositories, the schedules and the exact words the agent is told. Change or
   remove anything there.

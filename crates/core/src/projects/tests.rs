@@ -59,31 +59,64 @@ fn repositories_get_names_of_their_own_and_are_added_once() {
 }
 
 #[test]
-fn memory_is_added_changed_and_removed_by_line() {
+fn memory_is_added_changed_and_removed_by_its_words() {
     let home = tempfile::tempdir().unwrap();
     let mut project = create(home.path(), "One", "", "t1").unwrap();
-    write_memory(&mut project, None, Some("Use\n pnpm"), false).unwrap();
-    write_memory(&mut project, None, Some("Ship on Fridays"), false).unwrap();
-    write_memory(&mut project, Some(2), Some("Ship on Mondays"), false).unwrap();
-    assert_eq!(project.memory, ["Use pnpm", "Ship on Mondays"]);
-    write_memory(&mut project, Some(1), None, false).unwrap();
-    assert_eq!(project.memory, ["Ship on Mondays"]);
-    // Who saved a line follows it, and the same words are kept once.
-    write_memory(&mut project, None, Some("Ship on Mondays"), true).unwrap();
-    assert!(project.saved_by_agent.is_empty() && project.memory.len() == 1);
-    write_memory(&mut project, Some(1), Some("Ship on Tuesdays"), true).unwrap();
-    assert!(project.saved_by_agent.contains_key("Ship on Tuesdays"));
-    write_memory(&mut project, Some(1), Some("Ship on Mondays"), false).unwrap();
-    assert!(project.saved_by_agent.is_empty());
-    for (line, text) in [
-        (Some(0), Some("x")),
-        (Some(2), Some("x")),
+    let mut write =
+        |before, text, by_agent| write_memory(&mut project, before, text, by_agent).map(drop);
+    write(None, Some("Use\n pnpm"), false).unwrap();
+    write(None, Some("Ship on Fridays"), false).unwrap();
+    write(Some("Ship on Fridays"), Some("Ship on Mondays"), false).unwrap();
+    write(Some("Use pnpm"), None, false).unwrap();
+    // The same words are kept once, and stay the user's.
+    write(None, Some("Ship on Mondays"), true).unwrap();
+    for (before, text) in [
+        (Some("Use pnpm"), Some("x")),
         (None, None),
         (None, Some(" ")),
+        (None, Some("x".repeat(1_001).as_str())),
     ] {
-        assert!(write_memory(&mut project, line, text, false).is_err());
+        assert!(write(before, text, false).is_err());
     }
-    assert!(write_memory(&mut project, None, Some(&"x".repeat(1_001)), false).is_err());
+    assert_eq!(project.memory, ["Ship on Mondays"]);
+    assert!(project.saved_by_agent.is_empty());
+}
+
+#[test]
+fn an_agent_changes_only_what_agents_saved() {
+    let home = tempfile::tempdir().unwrap();
+    let mut project = create(home.path(), "One", "", "t1").unwrap();
+    write_memory(&mut project, None, Some("Ask before deploying"), false).unwrap();
+    write_memory(&mut project, None, Some("Port is 3000"), true).unwrap();
+    for text in [None, Some("Deploy at will")] {
+        let refused = write_memory(&mut project, Some("Ask before deploying"), text, true);
+        assert!(refused.unwrap_err().contains("The user wrote"));
+    }
+    write_memory(
+        &mut project,
+        Some("Port is 3000"),
+        Some("Port is 4000"),
+        true,
+    )
+    .unwrap();
+    assert_eq!(project.memory, ["Ask before deploying", "Port is 4000"]);
+    assert!(project.saved_by_agent.keys().eq(["Port is 4000"]));
+    assert_eq!(
+        memory_lines(&project),
+        "Written by the user, who alone changes them:\n- Ask before deploying\nSaved by agents:\n- Port is 4000"
+    );
+    // Words that are there already are not doubled, and a line the user changes becomes theirs.
+    write_memory(
+        &mut project,
+        Some("Port is 4000"),
+        Some("Ask before deploying"),
+        true,
+    )
+    .unwrap();
+    assert_eq!(project.memory, ["Ask before deploying"]);
+    write_memory(&mut project, None, Some("Use npm"), true).unwrap();
+    write_memory(&mut project, Some("Use npm"), Some("Use pnpm"), false).unwrap();
+    assert!(project.saved_by_agent.is_empty());
 }
 
 #[test]
@@ -104,7 +137,7 @@ fn the_chat_leads_and_a_thread_knows_the_other_repositories() {
             "Shop",
             "A web shop",
             "api: /a/api",
-            "1. Prices are in kronor",
+            "- Prices are in kronor",
         ] {
             assert!(text.contains(part), "{part} in {text}");
         }
