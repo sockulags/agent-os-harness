@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.18.0 · 2026-12-25
+
 - Projects. Talk with one agent about work that takes many threads or several repositories. It starts
   a thread for each piece of work, adds the repositories it needs, and tells you when something is
   done or waits for you. The threads, repositories and shared memory show beside the chat. Threads
