@@ -119,14 +119,14 @@ try {
   if (windows) {
     // The desktop app gives a file its own window beside the overview.
     const [viewer] = await Promise.all([page.context().waitForEvent("page", { timeout: 15000 }), file.click()]);
-    await viewer.getByText("price", { exact: true }).waitFor({ timeout: 15000 });
+    await viewer.getByRole("columnheader", { name: "price" }).waitFor({ timeout: 15000 });
   } else {
     // In a browser it opens over the overview, and closing it leaves the overview.
     for (const close of [viewer => button("Close", viewer).click(), () => page.keyboard.press("Escape")]) {
       await file.click();
       const viewer = page.getByRole("dialog", { name: /prices\.csv/ });
       await viewer.click({ position: { x: 60, y: 120 } });
-      await viewer.getByText("price", { exact: true }).waitFor();
+      await viewer.getByRole("columnheader", { name: "price" }).waitFor();
       await close(viewer);
       await viewer.waitFor({ state: "detached" });
     }
