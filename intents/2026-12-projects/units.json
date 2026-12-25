@@ -1,0 +1,11 @@
+[
+  ["U166", "Store projects and their repositories"],
+  ["U167", "Let a project's chat start threads and add repositories"],
+  ["U168", "Tell a project's chat what its threads do"],
+  ["U169", "Show projects"],
+  ["U170", "Move a thread into a project and out again"],
+  ["U171", "Project files"],
+  ["U172", "Schedules and pull requests in a project"],
+  ["U173", "Projects on the phone and in backups"],
+  ["U174", "One thread, several repositories"]
+]
