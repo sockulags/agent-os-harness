@@ -271,7 +271,7 @@ export function ThreadPage({
                   <SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
-              {place?.questions}
+              {place?.questions?.(readHistory)}
               {failed && !held && !view.uncertain && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}>

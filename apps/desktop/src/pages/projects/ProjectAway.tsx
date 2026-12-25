@@ -1,5 +1,5 @@
 import { IconX } from "@tabler/icons-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { Api } from "@/api";
 import type { ProjectAway as Away } from "@/contracts/ProjectAway";
@@ -29,11 +29,13 @@ const saved = (key: string): Away | null => {
 };
 
 /** One summary when the user is back, instead of one message for each thread to read through. */
-export function ProjectAway({ visit, project, rows, onOpen, children }: { visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; children: ReactNode }) {
+export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children }: { visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; onNavigate(): void; children: ReactNode }) {
   const key = `harness.project.${project}.away`;
   const [away, setAway] = useState(() => saved(key));
   // What stands below waits for the first answer, so the summary never pushes it.
   const [known, setKnown] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const fresh = useRef(false);
   useEffect(() => {
     let last = 0;
     let current = true;
@@ -44,7 +46,9 @@ export function ProjectAway({ visit, project, rows, onOpen, children }: { visit:
         if (!found) return;
         // Kept until it is closed, so opening a thread and coming back does not lose it.
         write(key, JSON.stringify(found));
-        if (current) setAway(found);
+        if (!current) return;
+        fresh.current = true;
+        setAway(found);
       }, () => { last = 0; }).finally(() => { if (current) setKnown(true); });
     };
     here();
@@ -58,6 +62,13 @@ export function ProjectAway({ visit, project, rows, onOpen, children }: { visit:
       document.removeEventListener("visibilitychange", here);
     };
   }, [visit, project, key]);
+  // The chat opens at its end, which would hide the start of a long summary.
+  useEffect(() => {
+    if (!known || !fresh.current || !section.current) return;
+    fresh.current = false;
+    onNavigate();
+    section.current.scrollIntoView?.({ block: "start" });
+  });
   if (!known) return null;
   if (!away) return children;
   // A question that was answered meanwhile has moved on, so the rows say where each stands now.
@@ -67,7 +78,7 @@ export function ProjectAway({ visit, project, rows, onOpen, children }: { visit:
   });
   if (!items.length) return children;
   return <>
-    <section aria-label="While you were away" className={cn("max-w-3xl rounded-2xl px-4 pt-3 pb-4", RAISED)}>
+    <section ref={section} aria-label="While you were away" className={cn("scroll-mt-4 max-w-3xl rounded-2xl px-4 pt-3 pb-4", RAISED)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-heading text-sm font-semibold">While you were away <span className="font-sans text-xs font-normal text-muted-foreground">since {moment(away.since)}</span></h3>
         <button type="button" aria-label="Close the summary" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/10 pointer-coarse:size-10"

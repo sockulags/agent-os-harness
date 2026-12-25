@@ -63,14 +63,20 @@ try {
   await shot("files");
   console.log("PASS files from the user and from a thread gather in one place");
 
-  // Another page and back is a new visit.
+  // Another page and back is a new visit. In a low window the summary is longer than what fits.
+  await page.setViewportSize({ width: 1300, height: 520 });
   await button("New thread").click();
   await button(/^Web shop/, list()).click();
   const summary = page.getByRole("region", { name: "While you were away" });
   await summary.getByText("Done", { exact: true }).waitFor();
   await summary.getByText(/The price list is in/).waitFor();
   await shot("away");
+  assert.ok(await summary.getByText("While you were away").evaluate(title => {
+    const { x, y } = title.getBoundingClientRect();
+    return title.contains(document.elementFromPoint(x + 2, y + 2));
+  }), "the summary starts in view");
   await button("Close the summary", summary).click();
+  await page.setViewportSize({ width: 1300, height: 900 });
   await summary.waitFor({ state: "detached" });
   console.log("PASS one summary says what happened meanwhile");
 
