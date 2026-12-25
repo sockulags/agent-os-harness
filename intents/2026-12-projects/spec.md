@@ -119,6 +119,13 @@ P30. The chat's agent can make, change and remove schedules for its own project,
 P31. **Overview** gathers the project's description, memory, files, repositories and schedules, and the
     words its agent is told. Everything there can be changed or removed. A file in the project's own
     folder is deleted. Any other file only leaves the list, until a thread shows it again.
+P32. Every agent in a project is told the names of the newest files in the project's own folder, at most
+    30. `project_overview` also names the files other threads showed, with where they are. For work
+    that takes several threads or days, the chat's agent first writes a plan there and names it in each
+    brief.
+P33. The chat is a conversation. Its agent answers questions and ideas, and agrees with the user before
+    unclear or large work. A follow-up goes to the thread that did the work, also a finished one. A
+    thread is only started for new work. Large work is split over several threads that follow one plan (P32).
 
 ## Decided by us, easy to change
 

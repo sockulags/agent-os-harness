@@ -79,7 +79,13 @@ try {
   await shot("done");
   console.log("PASS news reaches the chat, and the user answers in the thread");
 
+  const { meta: { id: codes } } = (await call(app.page, "list_threads")).find(({ meta }) => meta.title === "Check discount codes");
   await app.kill();
+  await work.script([
+    { contains: "Winter codes too", reply: create("winter.txt", "WINTER 10") + "\nsay Winter codes work" },
+    { contains: "News from", reply: "say Winter is done." },
+    { contains: "Add winter codes", reply: tool("message_thread", { thread: codes, message: "Winter codes too" }) + "\nsay The same thread goes on." },
+  ]);
   app = await open("second");
   await list().getByRole("button", { name: /^Web shop/ }).click();
   await side().getByText("Prices are in SEK").waitFor();
@@ -93,6 +99,11 @@ try {
   await list().getByRole("button", { name: /^Web shop/ }).click();
   await side().getByText("Check discount codes").waitFor();
   assert.equal(await app.page.locator('[data-kind="news"]').count(), told, "a restart tells nothing twice");
+  await send("Add winter codes");
+  await app.page.getByText("Winter is done.").waitFor();
+  assert.equal((await readFile(join(api.folder, "winter.txt"), "utf8")).trim(), "WINTER 10");
+  assert.equal((await call(app.page, "list_threads")).length, 3);
+  console.log("PASS a follow-up goes on in the finished thread");
   assert.deepEqual(app.problems, []);
   console.log("PASS a restart keeps the project, and archiving takes and returns all of it");
 } catch (error) {

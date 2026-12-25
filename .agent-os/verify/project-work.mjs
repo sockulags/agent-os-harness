@@ -132,6 +132,7 @@ try {
     }
   }
   assert.ok(await overview.isVisible(), "the overview stays");
+  assert.match(await call(page, "project_prompt", { id }), /Files there now:\n- Logo\.svg\.txt\n/);
   await remove("Ship on Mondays");
   await remove("Logo.svg.txt", "Delete");
   await remove("prices.csv");

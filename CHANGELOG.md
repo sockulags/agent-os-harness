@@ -5,6 +5,11 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- For larger work, a project's agent first writes a plan in the project's folder and points each thread
+  to it. Every thread is told which files the folder has.
+- A project's agent sends a follow-up to the thread that did the work, also a finished one, and starts a
+  thread only for new work. It talks unclear or large work through with you first.
+
 ## 0.20.0 · 2026-12-25
 
 - **Overview** in a project shows all it has on one page: what is in memory and who saved it, every

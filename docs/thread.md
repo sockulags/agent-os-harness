@@ -200,8 +200,9 @@ closed, the thread waits under **Problems** instead, with **Continue**.
 A project is for work that takes many threads or several repositories. Select **+** beside
 **Projects** in the sidebar, give it a name and write in its chat as you would to a colleague.
 
-- The chat's agent starts a thread for each piece of work, in the repository it belongs to, and
-  gives it what it needs to know. The threads show beside the chat. Open one to read or steer it,
+- The chat's agent answers questions and talks larger work through with you first. It starts a thread
+  for each new piece of work, in the repository it belongs to, and gives it what it needs to know. A
+  follow-up goes to the thread that did the work, also a finished one. The threads show beside the chat. Open one to read or steer it,
   and go back with the project's name at the top.
 - Name a repository in the chat and the agent adds it, from this computer or from GitHub. You can
   also add one yourself with **+** beside **Repositories**. A repository from GitHub that is not here
@@ -219,6 +220,8 @@ A project is for work that takes many threads or several repositories. Select **
 - **Files** gathers images, videos and documents from every thread. Files you add there, and files the
   agents save for each other, lie in `~/.harness/project-files`. **Overview** can remove a file. One in
   that folder is deleted, and one from elsewhere, such as a repository, only leaves the list.
+  Every thread is told which files the folder has. For larger work the agent first writes a plan
+  there, and the threads work from it.
 - **Schedules** writes to the chat for you at set times, such as a look at the open pull requests every
   morning. If the chat is busy then, the message goes when it is free the same day. The agent can
   make, change and remove schedules too. One it made says so in the list, and its messages show as
