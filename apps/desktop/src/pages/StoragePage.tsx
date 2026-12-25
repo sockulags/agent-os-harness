@@ -67,7 +67,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
         <>
           <Panel className="@container gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1 basis-56">
+              <div className="min-w-0 flex-1 basis-32">
                 <h3 className="font-heading text-base font-semibold">{freeable > 0 ? `${size(freeable)} can be freed` : "Nothing to free"}</h3>
                 <p className="text-xs text-muted-foreground">{freeable > 0
                   ? "Old working copies, build files and provider versions. Conversations and unsaved work stay."
@@ -82,9 +82,9 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
             {use.archived.length === 0 && <p className="text-sm text-muted-foreground">No archived threads.</p>}
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
               {use.archived.map((thread) => (
-                <li key={thread.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                  <div className="min-w-0 flex-1 basis-56">
-                    <p className="truncate font-medium" title={thread.title}>{thread.title}</p>
+                <li key={thread.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
+                  <div className="min-w-0 flex-1 basis-32">
+                    <p className="line-clamp-2 font-medium wrap-anywhere" title={thread.title}>{thread.title}</p>
                     <p className="text-xs text-muted-foreground wrap-anywhere">
                       {[thread.createdAt.slice(0, 10), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
                     </p>

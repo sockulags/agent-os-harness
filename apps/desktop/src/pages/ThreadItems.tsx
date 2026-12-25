@@ -8,7 +8,7 @@ import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
 import { elapsed } from "./Working";
 import { short, compact, argumentsLine } from "./threadLabels";
-import { createContext, type ReactNode, memo, useContext, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, memo, useContext, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
 import { IconChevronRight, IconMinus, IconPlayerPlay, IconX } from "@tabler/icons-react";
@@ -230,12 +230,14 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
   );
 }
 
-/** On a touch screen the time and buttons under an own message come with a tap, so they do not stand under each one. */
-function OwnMessage({ children }: { children: ReactNode }) {
+/** On a touch screen the time and buttons under a message come with a tap, so they do not stand under each one. */
+function Tappable({ children, ...rest }: ComponentProps<"div">) {
   const [tapped, setTapped] = useState(false);
   return (
-    <div className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user" data-tapped={tapped || undefined}
-      onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button")) setTapped(!tapped); }}>
+    <div {...rest} data-tapped={tapped || undefined} onClick={(event) => {
+      // A tap that opens or picks something is not for the message, and neither is marking text.
+      if (!(event.target as HTMLElement).closest("a,button,summary,input,pre,[role=button]") && !window.getSelection()?.toString()) setTapped(!tapped);
+    }}>
       {children}
     </div>
   );
@@ -258,26 +260,26 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
-        <OwnMessage>
+        <Tappable className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
           {bubble}
           {item.steered && <span className="text-[0.7rem] text-muted-foreground">Added during the turn</span>}
-          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1 pointer-coarse:hidden pointer-coarse:has-[[data-bookmarked]]:flex pointer-coarse:group-data-tapped/message:flex" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
-        </OwnMessage>
+          <MessageTools author="user" text={item.text} at={item.at} className="-mt-1" onEdit={onEdit && item.text ? () => onEdit(item.text) : undefined} />
+        </Tappable>
       );
     }
     case "render":
       return <div className="min-w-0 max-w-3xl" data-thread-entry="result" data-thread-at={item.at}><RenderFrame key={item.id} id={item.id} title={item.title} height={item.height} /></div>;
     case "agent":
       return (
-        <div className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
+        <Tappable className="group/message flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="agent" data-thread-entry="result" data-thread-at={item.at}>
           {item.text && <Markdown text={item.text} />}
           <MediaGroups groups={item.media} />
           <DiffRows diffs={item.diffs} />
           {item.text && <MessageTools author="agent" text={item.text} at={item.at} className="-mt-2 -ml-1.5" />}
-        </div>
+        </Tappable>
       );
     case "thought":
       return <div data-thread-entry="thought" className="text-xs text-muted-foreground italic">{item.text}</div>;

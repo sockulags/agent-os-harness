@@ -50,7 +50,7 @@ export const GROUPS = {
   rules: {
     title: "Your own rules",
     keys: {
-      "gate.confirmPatterns": ["Ask me before", "Auto asks you before it runs a command that matches one of these regular expressions. One per line."],
+      "gate.confirmPatterns": ["Ask me before", "Commands that match one of these regular expressions, one per line."],
       "gate.workerRefusePatterns": ["Workers never run", "Workers may never run a command that matches one of these regular expressions. One per line."],
       "settings.agentLockedKeys": ["Settings agents cannot change", "Settings only you can change, never an agent. One key per line."],
     },

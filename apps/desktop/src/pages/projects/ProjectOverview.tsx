@@ -32,7 +32,7 @@ function Told({ read, project }: { read: NonNullable<Source["projectPrompt"]>; p
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
-    <details className="group px-2.5 text-xs text-muted-foreground" onToggle={(event) => {
+    <details className="group px-2.5 md:col-span-2 text-xs text-muted-foreground" onToggle={(event) => {
       if (event.currentTarget.open) read(project).then((found) => { setText(found); setError(null); }, (failure: unknown) => setError(message(failure)));
     }}>
       <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1 hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
@@ -74,12 +74,12 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
           <div className="flex min-w-0 flex-col gap-6">
             <Memory api={api} project={project} />
             {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
-            {api.projectPrompt && <Told read={api.projectPrompt} project={project.id} />}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />}
             <Repositories api={api} project={project} />
           </div>
+          {api.projectPrompt && <Told read={api.projectPrompt} project={project.id} />}
         </div>
       </DialogContent>
     </Dialog>

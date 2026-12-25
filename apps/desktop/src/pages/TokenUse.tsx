@@ -1,3 +1,4 @@
+import { IconChevronRight } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
 import type { ModelTokens } from "../contracts/ModelTokens";
@@ -108,7 +109,7 @@ function TokenTable({ name, models }: { name: string; models: ModelTokens[] }) {
         <caption className="sr-only">{`Tokens Harness used with ${name}`}</caption>
         <thead className="text-muted-foreground">
           <tr>
-            <th scope="col" className="py-1 pr-3 text-left font-normal">Tokens in Harness</th>
+            <th scope="col" className="py-1 pr-3 text-left font-normal">Model</th>
             <th scope="col" className="w-20 py-1 pl-2 text-right font-normal @min-[32rem]:w-36">Today</th>
             <th scope="col" className="w-20 py-1 pl-2 text-right font-normal @min-[32rem]:w-36">7 days</th>
           </tr>
@@ -135,7 +136,16 @@ export function TokenBlock({ provider, use }: { provider: string; use: TokenUse 
     return <p className="text-xs text-muted-foreground">{`${name} does not tell Harness how many tokens a turn uses, so there is nothing to count here.`}</p>;
   }
   if (models.length === 0) return <p className="text-xs text-muted-foreground">No finished turns in Harness in the last 7 days.</p>;
-  return <div className="flex flex-col gap-1"><TokenTable name={name} models={models} /></div>;
+  return (
+    <details className="group">
+      <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
+        <IconChevronRight aria-hidden className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
+        Tokens in the last 7 days
+        <span className="ml-auto whitespace-nowrap text-foreground tabular-nums">{counted(week) === 0 ? "Not counted" : `${tokens(week.input)} in / ${tokens(week.output)} out`}</span>
+      </summary>
+      <div className="flex flex-col gap-1 pt-1"><TokenTable name={name} models={models} /></div>
+    </details>
+  );
 }
 
 interface PanelProps {
@@ -149,14 +159,14 @@ interface PanelProps {
 export function TokenPanel({ use, carded, onOpenThread }: PanelProps) {
   const { summary, error } = use;
   if (!summary && !error) return null;
-  const loose = summary?.providers.filter((row) => !carded.includes(row.provider)) ?? [];
+  const loose = summary?.providers.filter((row) => !carded.includes(row.provider) && !(SILENT.has(row.provider) && counted(sum(row.models.map((model) => model.week))) === 0)) ?? [];
   return (
     <section aria-label="Token use">
       <Panel className="@container gap-3">
         <header className="flex flex-col gap-1">
           <h3 className="font-heading text-base font-semibold">Threads that used the most</h3>
           <p className="text-xs text-muted-foreground">
-            Last 7 days, with today. Counts finished turns in Harness, also the workers’. Leaves out cached input and helpers that an agent starts itself.
+            Finished turns in the last 7 days, workers included. Cached input is not counted.
           </p>
         </header>
         {error && <ErrorText>{`Could not read token use. ${error}`}</ErrorText>}

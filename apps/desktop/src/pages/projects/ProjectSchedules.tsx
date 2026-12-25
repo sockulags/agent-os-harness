@@ -71,7 +71,7 @@ export function ProjectSchedules({ api, project, known }: Props) {
               <input type="checkbox" checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`} className="mt-1 size-3.5 pointer-coarse:size-5 accent-teal-600 dark:accent-teal-400"
                 onChange={(event) => change(api.enableSchedule?.(row.id, event.target.checked))} />
               <button type="button" className="min-h-8 min-w-0 flex-1 text-left" title="Edit schedule" onClick={() => setEditing(row)}>
-                <span className="block truncate text-sm">{title}</span>
+                <span className="line-clamp-2 text-sm wrap-anywhere">{title}</span>
                 <span className="block text-xs text-muted-foreground" title={row.nextAt ? `Next ${moment(row.nextAt)}` : undefined}>{dayNames(row.days)} {row.time}{row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? "" : " · Off"}{row.byAgent && " · Made by the agent"}</span>
                 {row.lastRun?.problem && <span className="block text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.lastRun.problem)}</span>}
               </button>

@@ -68,40 +68,36 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
               const selected = row.selected ?? row.inherited;
               const busy = saving === category;
               return (
-                <div key={category} className="py-3" aria-busy={busy}>
-                  <div className="flex flex-col gap-2 @min-[34rem]:flex-row @min-[34rem]:items-center @min-[34rem]:gap-4">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {label}
-                        {row.locked && <IconLock aria-label="Locked" className="size-3.5 text-muted-foreground" />}
-                        {busy && <span className="text-xs text-muted-foreground">Saving…</span>}
-                      </div>
-                      {(detail || !selected) && <p id={`detail-${category}`} className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        {[detail, !selected && "Your own rules decide by command."].filter(Boolean).join(" ")}
-                      </p>}
+                <div key={category} className="py-2.5" aria-busy={busy}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+                    <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-sm font-medium">
+                      {label}
+                      {row.locked && <IconLock aria-label="Locked" className="size-3.5 text-muted-foreground" />}
+                      {row.selected && !row.locked && (
+                        <Button variant="ghost" size="icon-xs" className="text-muted-foreground" title="Restore default" aria-label={`Restore default for ${label}`}
+                          disabled={!!saving} onClick={() => void save(category, null)}><IconRestore /></Button>
+                      )}
+                      {busy && <span className="text-xs text-muted-foreground">Saving…</span>}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="@min-[34rem]:row-span-2">
                       <div role="radiogroup" aria-label={label} aria-describedby={detail || !selected ? `detail-${category}` : undefined}
-                        className="grid grow grid-cols-3 rounded-xl bg-foreground/5 p-1 @min-[34rem]:w-52">
+                        className="grid w-44 grid-cols-3 rounded-xl bg-foreground/5 p-1 @min-[34rem]:w-52">
                         {choices.map(({ value, title, active }) => (
                           <label key={value} className="relative">
                             <input type="radio" name={category} checked={selected === value} value={value}
                               disabled={row.locked} aria-disabled={!!saving || row.locked}
                               className="peer sr-only" onChange={() => void save(category, value)} />
-                            <span className={cn("block cursor-pointer rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default peer-disabled:opacity-60",
+                            <span className={cn("block cursor-pointer rounded-lg px-1 py-1.5 text-center text-xs font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default peer-disabled:opacity-60",
                               selected === value ? [active, "shadow-sm"] : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground")}>
                               {title}
                             </span>
                           </label>
                         ))}
                       </div>
-                      <div className="w-7">
-                        {row.selected && !row.locked && (
-                          <Button variant="ghost" size="icon-sm" title="Restore default" aria-label={`Restore default for ${label}`}
-                            disabled={!!saving} onClick={() => void save(category, null)}><IconRestore /></Button>
-                        )}
-                      </div>
                     </div>
+                    {(detail || !selected) && <p id={`detail-${category}`} className="text-xs leading-relaxed text-muted-foreground @max-[34rem]:col-span-2">
+                      {[detail, !selected && "Your own rules decide by command."].filter(Boolean).join(" ")}
+                    </p>}
                   </div>
                   {failure?.category === category && <ErrorText className="mt-2">{failure.message}</ErrorText>}
                 </div>

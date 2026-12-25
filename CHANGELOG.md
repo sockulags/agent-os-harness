@@ -15,7 +15,9 @@ What changed for the person using Harness, newest first. The app shows this file
 - **While you were away** no longer repeats what waits for you. The question itself stands under it.
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
 - **Decide later** on a question is a small **–** beside its close button.
-- On the phone, the time and buttons under your own messages show when you tap the message.
+- On the phone, the time and buttons under a message show when you tap it.
+- Under **Settings → Providers**, tokens are one line that opens to each model.
+- Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
 
 ## 0.21.0 · 2026-12-25
 
