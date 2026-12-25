@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, launch, profile, project } from "./app.mjs";
+import { call, launch, profile, project, windows } from "./app.mjs";
 
 const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 const work = await profile("project-work", {
@@ -115,15 +115,23 @@ try {
     await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).click();
     await button(`${label} ${name}`, overview).waitFor({ state: "detached" });
   };
-  // A file opens over the overview, and closing it leaves the overview.
-  for (const close of [viewer => button("Close", viewer).click(), () => page.keyboard.press("Escape")]) {
-    await overview.getByRole("button", { name: /^prices\.csv/ }).click();
-    const viewer = page.getByRole("dialog", { name: /prices\.csv/ });
-    await viewer.click({ position: { x: 60, y: 120 } });
-    await close(viewer);
-    await viewer.waitFor({ state: "detached" });
-    assert.ok(await overview.isVisible(), "the overview stays");
+  const file = overview.getByRole("button", { name: /^prices\.csv/ });
+  if (windows) {
+    // The desktop app gives a file its own window beside the overview.
+    const [viewer] = await Promise.all([page.context().waitForEvent("page", { timeout: 15000 }), file.click()]);
+    await viewer.getByText("price", { exact: true }).waitFor({ timeout: 15000 });
+  } else {
+    // In a browser it opens over the overview, and closing it leaves the overview.
+    for (const close of [viewer => button("Close", viewer).click(), () => page.keyboard.press("Escape")]) {
+      await file.click();
+      const viewer = page.getByRole("dialog", { name: /prices\.csv/ });
+      await viewer.click({ position: { x: 60, y: 120 } });
+      await viewer.getByText("price", { exact: true }).waitFor();
+      await close(viewer);
+      await viewer.waitFor({ state: "detached" });
+    }
   }
+  assert.ok(await overview.isVisible(), "the overview stays");
   await remove("Ship on Mondays");
   await remove("Logo.svg.txt", "Delete");
   await remove("prices.csv");
