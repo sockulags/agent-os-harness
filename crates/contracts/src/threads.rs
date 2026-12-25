@@ -62,6 +62,9 @@ pub struct ThreadsSettings {
     /// it first goes on in a fresh session. 0 turns it off.
     #[serde(default = "default_fresh_at_percent")]
     pub fresh_at_percent: u32,
+    /// Turns Harness may start in a project's chat before the user writes there again.
+    #[serde(default = "default_project_turns")]
+    pub project_turns: u32,
 }
 
 /// Spec 73: a message the user sends while a turn runs.
@@ -78,6 +81,10 @@ pub enum FollowUp {
 
 impl FollowUp {
     pub const ALL: [FollowUp; 2] = [FollowUp::Steer, FollowUp::Queue];
+}
+
+fn default_project_turns() -> u32 {
+    20
 }
 
 fn default_handover_chars() -> u64 {
@@ -143,6 +150,7 @@ impl Default for ThreadsSettings {
             handover_chars: default_handover_chars(),
             follow_up: FollowUp::default(),
             fresh_at_percent: default_fresh_at_percent(),
+            project_turns: default_project_turns(),
         }
     }
 }

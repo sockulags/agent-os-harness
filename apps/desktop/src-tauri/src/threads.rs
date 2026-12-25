@@ -39,6 +39,8 @@ struct Controls {
     pause: Box<dyn Fn() -> Result<(), session::SessionError> + Send + Sync>,
     scheduled: AtomicBool,
     stopped: AtomicBool,
+    /// A project's chat. It leads threads, so it takes none of their slots.
+    chat: bool,
     id: String,
     canceller: Canceller,
     cards: CardAnswerer,
@@ -147,6 +149,7 @@ impl Threads {
             pause: Box::new(session.pause_handle()),
             scheduled: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
+            chat: self.is_chat(&session.id()),
             id: session.id(),
             canceller: session.canceller(),
             cards: session.card_answerer(),
@@ -213,7 +216,7 @@ pub fn open_thread_folder(threads: Shared<'_>, id: String) -> Result<(), String>
         .store()
         .meta(&id)
         .map_err(|error| error.to_string())?;
-    let folder = meta.project.ok_or("this thread has no project folder")?;
+    let folder = meta.project.ok_or("this thread has no folder")?;
     crate::open_folder(std::path::Path::new(&folder))
 }
 
@@ -241,6 +244,7 @@ mod handover;
 pub use handover::*;
 
 mod processes;
+mod projects;
 pub use processes::*;
 
 mod cards;

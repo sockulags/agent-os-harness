@@ -7,6 +7,8 @@ import { useHistoryWindow } from "./useHistoryWindow";
 import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
+import { ProjectSheet, type ProjectPlace } from "./projects/place";
+import { isNews } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
@@ -43,6 +45,8 @@ import { ChoiceMenus } from "./ChoiceMenus";
 import { HistoryItem, Item, ThreadReplies } from "./ThreadItems";
 
 interface Props {
+  /** What the project around the thread adds to the page. */
+  place?: ProjectPlace;
   focusComposer?: boolean;
   projectApi?: ProjectApi & Partial<Pick<import("../api").Api, "onThreadLive" | "sendLater" | "providerUsage" | "refreshProviderUsage" | "folderTrouble">>;
   view: ThreadView;
@@ -85,7 +89,7 @@ interface Props {
   agents?: MainAgentChoice[];
   onSwitchAgent?(provider: string, model?: string | null): void;
   playbooks?: SkillCommand[];
-  /** Spec 70: a new thread with the same project and first message. */
+  /** Spec 70: a new thread with the same folder and first message. */
   /** The project a separate worktree came from. */
   origin?: string;
   onRerun?(): void;
@@ -95,6 +99,7 @@ interface Props {
 const ContextMeter = memo(Meter);
 const NO_SKILLS: SkillCommand[] = [];
 export function ThreadPage({
+  place,
   focusComposer,
   projectApi,
   view,
@@ -154,6 +159,8 @@ export function ThreadPage({
   // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   const hasWork = hasTasks || Boolean(review?.hasRows);
+  // One thing at a time beside the text.
+  const showSide = Boolean(place?.side) && !previewOpen && !pinned && !(details && hasWork);
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
@@ -208,11 +215,12 @@ export function ThreadPage({
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-y-1 @max-[34rem]:py-1.5 @max-[34rem]:pl-2", headerInset && "pr-36")} data-tauri-drag-region>
+        {place?.back}
         <h2
           data-tauri-drag-region
           className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:shrink-0 @max-[34rem]:basis-[calc(100cqw-1rem)] @max-[34rem]:pr-24 @max-[34rem]:pl-10 @max-[34rem]:leading-9"
           title={[
-            view.meta.project ?? "no project",
+            view.meta.project ?? "no folder",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
             view.run.run ? `${status(view.run)} (run ${view.run.run}, ${view.run.journey ?? "no journey"}, ${view.run.stage ?? "no stage"})` : null,
             view.meta.title,
@@ -224,11 +232,12 @@ export function ThreadPage({
         </h2>
         {view.isolatedWorktree && (
           <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:order-last @max-[34rem]:mr-1 @max-[34rem]:ml-auto"
-            title={`This thread works in its own copy of the project. Its changes stay there until you merge them.\n${view.meta.project}`}>
+            title={`This thread works in its own copy of the folder. Its changes stay there until you merge them.\n${view.meta.project}`}>
             Own working copy
           </span>
         )}
         {projectControls}
+        {place?.side && <ProjectSheet className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
         <Button size="xs" variant="ghost" className="h-7 rounded-lg px-1.5 text-muted-foreground" aria-label="Preview" title="Preview" aria-expanded={previewOpen} onClick={() => { if (!previewOpen) { pin(null); setDetails(false); } showPreview(!previewOpen); }}><IconAppWindow className="size-4" /><span className="hidden @min-[72rem]:inline">Preview</span></Button>
         {navigation.button}
         {menu}
@@ -302,6 +311,7 @@ export function ThreadPage({
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
               {recovery}
+              {place?.notice}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
               {pausing && !held && <p role="status" className="px-3 text-sm">Pausing. Wait for the agent, workers and checks to stop before editing.</p>}
               {pauseError && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{pauseError}</ErrorText>}
@@ -368,7 +378,7 @@ export function ThreadPage({
                   }}
                   onKeyDown={(event) => {
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
-                    if (event.key === "ArrowUp" && !draft && lastSent?.text) {
+                    if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text)) {
                       event.preventDefault();
                       setDraft(lastSent.text);
                       return;
@@ -427,6 +437,7 @@ export function ThreadPage({
             <div ref={setPanel} className="pinned-content h-[var(--visual-height,28dvh)] max-h-[28dvh] min-h-0 @min-[56rem]:h-auto @min-[56rem]:max-h-none @min-[56rem]:flex-1" />
           </aside>
         )}
+        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{place?.side}</aside>}
         {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
         <aside
           className={cn(

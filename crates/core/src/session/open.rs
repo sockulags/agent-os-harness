@@ -190,6 +190,7 @@ impl ThreadSession {
             settings_stamp,
             preferences_sent: None,
             memory_sent: None,
+            project_sent: None,
             choice: ChoiceSlot::default(),
             images: false,
             model_change: None,

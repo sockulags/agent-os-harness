@@ -13,7 +13,7 @@ const AREAS: Record<string, string> = {
   media: "Attachments and rendered results",
   worktrees: "Working copies for workers",
   adapters: "Provider adapters",
-  scratch: "Threads without a project",
+  scratch: "Threads without a folder",
   checks: "Check output",
   logs: "Logs",
 };
@@ -79,7 +79,7 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
           <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
           <Panel className="@container gap-2">
             <h3 className="font-heading text-base font-semibold">Archived threads</h3>
-            <p className="text-xs text-muted-foreground">Deleting removes the conversation, its results and its working copies, and the files of a thread without a project. Project files, attachments and working copies with changes stay.</p>
+            <p className="text-xs text-muted-foreground">Deleting removes the conversation, its results and its working copies, and the files of a thread without a folder. Project files, attachments and working copies with changes stay.</p>
             {use.archived.length === 0 && <p className="text-sm text-muted-foreground">No archived threads.</p>}
             <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
               {use.archived.map((thread) => (

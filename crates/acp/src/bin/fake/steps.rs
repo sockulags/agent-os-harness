@@ -16,7 +16,7 @@ impl Agent {
             return;
         }
         if let Some(said) = text.strip_prefix("say ") {
-            self.update(&session, "agent_message_chunk", said);
+            self.update(&session, "agent_message_chunk", &said.replace("\\n", "\n"));
             return;
         }
         if let Some(path) = text.strip_prefix("diff ") {
@@ -121,7 +121,12 @@ impl Agent {
             self.update(&session, "agent_message_chunk", &answer);
             return;
         }
-        if let Some(rest) = text.strip_prefix("Call the tool ") {
+        // An agent rarely repeats what a tool answered.
+        let (quiet, asked) = match text.strip_prefix("Quietly: ") {
+            Some(asked) => (true, asked),
+            None => (false, text),
+        };
+        if let Some(rest) = asked.strip_prefix("Call the tool ") {
             let tool = rest
                 .split_whitespace()
                 .next()
@@ -145,7 +150,9 @@ impl Agent {
                     .unwrap_or_else(|error| format!("tool call failed: {error}")),
                 None => format!("I have no MCP server named {name}"),
             };
-            self.update(&session, "agent_message_chunk", &reply);
+            if !quiet {
+                self.update(&session, "agent_message_chunk", &reply);
+            }
             return;
         }
         if text == "which servers" {

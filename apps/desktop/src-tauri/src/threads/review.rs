@@ -33,7 +33,7 @@ pub async fn checkpoints(
     let deps = threads.deps();
     tauri::async_runtime::spawn_blocking(move || {
         let meta = deps.store().meta(&id).map_err(|e| e.to_string())?;
-        let root = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
+        let root = PathBuf::from(meta.project.ok_or("This thread has no folder.")?);
         harness_core::checkpoints::handle(&deps.home, &root, &id, &active, action)
     })
     .await
@@ -79,7 +79,7 @@ pub async fn project_memory(
     let deps = threads.deps();
     tauri::async_runtime::spawn_blocking(move || {
         let meta = deps.store().meta(&id).map_err(|error| error.to_string())?;
-        let project = PathBuf::from(meta.project.ok_or("This thread has no project.")?);
+        let project = PathBuf::from(meta.project.ok_or("This thread has no folder.")?);
         match change {
             Some(change) => harness_core::memory::change(&deps.home, &project, &id, change),
             None => harness_core::memory::read(&deps.home, &project),

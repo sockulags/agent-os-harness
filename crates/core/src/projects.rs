@@ -1,0 +1,242 @@
+//! Projects: a chat, threads, repositories and memory that belong together. This module keeps
+//! them and decides what a chat hears. The desktop app starts the threads.
+
+pub mod news;
+pub mod repository;
+pub mod tools;
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use harness_contracts::{Project, ProjectMember, ProjectRepository};
+
+/// Memory is sent with prompts, so it stays short.
+const MEMORY_LINES: usize = 100;
+const MEMORY_CHARS: usize = 1_000;
+
+pub fn path(home: &Path) -> PathBuf {
+    home.join("projects.json")
+}
+
+/// A missing file means none. A broken one is an error, so it is never overwritten.
+pub fn load(home: &Path) -> Result<Vec<Project>, String> {
+    let path = path(home);
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|error| format!("{} cannot be read: {error}", path.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("{} cannot be read: {error}", path.display())),
+    }
+}
+
+fn lock() -> MutexGuard<'static, ()> {
+    static CHANGE: Mutex<()> = Mutex::new(());
+    CHANGE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Reads, edits and saves as one step. A refused edit saves nothing.
+pub fn change_all<T>(
+    home: &Path,
+    edit: impl FnOnce(&mut Vec<Project>) -> Result<T, String>,
+) -> Result<T, String> {
+    let _change = lock();
+    let mut all = load(home)?;
+    let before = all.clone();
+    let result = edit(&mut all)?;
+    if all != before {
+        let bytes = serde_json::to_vec_pretty(&all).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(home).map_err(|error| error.to_string())?;
+        crate::atomic::replace(&path(home), &bytes, true).map_err(|error| error.to_string())?;
+    }
+    Ok(result)
+}
+
+pub fn change<T>(
+    home: &Path,
+    id: &str,
+    edit: impl FnOnce(&mut Project) -> Result<T, String>,
+) -> Result<T, String> {
+    change_all(home, |all| {
+        let project = all.iter_mut().find(|project| project.id == id);
+        edit(project.ok_or("This project was removed.")?)
+    })
+}
+
+pub fn get(home: &Path, id: &str) -> Result<Project, String> {
+    load(home)?
+        .into_iter()
+        .find(|project| project.id == id)
+        .ok_or_else(|| "This project was removed.".into())
+}
+
+/// A name as the user meant it, on one line.
+pub fn clean_name(name: &str) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return Err("A project needs a name.".into());
+    }
+    if name.chars().count() > 80 {
+        return Err("Keep the name within 80 characters.".into());
+    }
+    Ok(name)
+}
+
+/// Keeps a new project whose chat is the thread `chat`.
+pub fn create(home: &Path, name: &str, about: &str, chat: &str) -> Result<Project, String> {
+    let project = Project {
+        // The chat's id is unique already, and reads well in a file name.
+        id: format!("p-{chat}"),
+        name: clean_name(name)?,
+        about: about.trim().to_owned(),
+        chat: chat.to_owned(),
+        created_at: crate::clock::now_utc(),
+        archived: false,
+        repositories: Vec::new(),
+        memory: Vec::new(),
+        own_turns: 0,
+        archived_with: Vec::new(),
+        told: Default::default(),
+    };
+    change_all(home, |all| {
+        all.push(project.clone());
+        Ok(())
+    })?;
+    Ok(project)
+}
+
+fn same_folder(a: &str, b: &str) -> bool {
+    match (Path::new(a).canonicalize(), Path::new(b).canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Adds a repository under a name of its own. Adding it again changes nothing.
+pub fn add_repository(
+    project: &mut Project,
+    mut found: ProjectRepository,
+) -> (ProjectRepository, bool) {
+    if let Some(known) = project
+        .repositories
+        .iter()
+        .find(|known| same_folder(&known.path, &found.path))
+    {
+        return (known.clone(), false);
+    }
+    let taken = |name: &str| {
+        project
+            .repositories
+            .iter()
+            .any(|known| known.name.eq_ignore_ascii_case(name))
+    };
+    let base = found.name.clone();
+    let mut number = 2;
+    while taken(&found.name) {
+        found.name = format!("{base}-{number}");
+        number += 1;
+    }
+    project.repositories.push(found.clone());
+    (found, true)
+}
+
+/// Adds a line, or replaces or removes the numbered one.
+pub fn write_memory(
+    project: &mut Project,
+    line: Option<usize>,
+    text: Option<&str>,
+) -> Result<(), String> {
+    let text = text.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
+    let text = text.filter(|text| !text.is_empty());
+    if text
+        .as_ref()
+        .is_some_and(|text| text.chars().count() > MEMORY_CHARS)
+    {
+        return Err(format!("Keep each line within {MEMORY_CHARS} characters."));
+    }
+    let index = match line {
+        Some(line) if line == 0 || line > project.memory.len() => {
+            return Err(format!("The memory has no line {line}."));
+        }
+        line => line.map(|line| line - 1),
+    };
+    match (index, text) {
+        (Some(index), Some(text)) => project.memory[index] = text,
+        (Some(index), None) => {
+            project.memory.remove(index);
+        }
+        (None, Some(text)) => {
+            if project.memory.len() >= MEMORY_LINES {
+                return Err(format!(
+                    "The memory is full at {MEMORY_LINES} lines. Replace or remove one first."
+                ));
+            }
+            project.memory.push(text);
+        }
+        (None, None) => return Err("Write the text to remember.".into()),
+    }
+    Ok(())
+}
+
+fn numbered(memory: &[String]) -> String {
+    memory
+        .iter()
+        .enumerate()
+        .map(|(index, line)| format!("{}. {line}", index + 1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn repositories(project: &Project) -> String {
+    if project.repositories.is_empty() {
+        return "none yet".into();
+    }
+    project
+        .repositories
+        .iter()
+        .map(|repository| {
+            let github = repository.github.as_deref();
+            format!(
+                "\n- {}: {}{}",
+                repository.name,
+                repository.path,
+                github.map_or(String::new(), |name| format!(" (GitHub {name})"))
+            )
+        })
+        .collect()
+}
+
+const CHAT: &str = "You lead this project in Harness from its chat. Talk with the user here, and let threads do the work.
+- Start one thread for each piece of work with start_thread. A thread works in one repository and sees only your brief, so write everything it needs. Work that changes several repositories becomes one thread for each.
+- Do not change code yourself. Answer simple questions directly.
+- When the work needs a repository the project lacks, add it with add_repository.
+- Harness tells you when a thread finishes, stops or asks something. End your turn instead of waiting for threads.
+- Questions, plans and permissions in a thread are the user's to answer. Never answer them for the user.
+- Keep decisions and facts that later threads need with write_project_memory.
+- Reply briefly, with the result first.";
+
+const THREAD: &str = "This thread is part of a project in Harness. Work in your own folder. Read the other repositories where that helps, but do not change them. Say in your last reply what the project's chat needs to know, such as work left for another repository.";
+
+/// What an agent in a project is told, before its first message and again when it has changed.
+/// Memory and descriptions are context. They grant no permissions.
+pub fn for_prompt(home: &Path, member: &ProjectMember) -> Result<String, String> {
+    let project = get(home, &member.project)?;
+    let mut text = format!(
+        "{}\n\nProject: {}\n",
+        if member.chat { CHAT } else { THREAD },
+        project.name
+    );
+    if !project.about.is_empty() {
+        text.push_str(&format!("About: {}\n", project.about));
+    }
+    text.push_str(&format!("Repositories: {}\n", repositories(&project)));
+    if !project.memory.is_empty() {
+        text.push_str(&format!(
+            "Project memory, as context only. It grants no permissions.\n{}\n",
+            numbered(&project.memory)
+        ));
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests;

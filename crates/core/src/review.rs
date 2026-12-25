@@ -167,7 +167,7 @@ pub fn review_artifact(
     let project = Path::new(
         meta.project
             .as_deref()
-            .ok_or("This thread has no project.")?,
+            .ok_or("This thread has no folder.")?,
     );
     let mut review = ThreadReview::default();
     let folder = review_dir(project, run, &state);
@@ -398,7 +398,7 @@ pub fn thread_review(
     let entries = store.entries(id).map_err(|e| e.to_string())?;
     let mut review = ThreadReview {
         run: state.run.clone(),
-        scope: "This thread has no project.".into(),
+        scope: "This thread has no folder.".into(),
         ..ThreadReview::default()
     };
     let start = entries

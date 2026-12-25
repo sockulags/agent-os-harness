@@ -180,7 +180,7 @@ fn root(store: &ThreadStore, id: &str) -> Result<PathBuf, String> {
     let meta = store.meta(id).map_err(|e| e.to_string())?;
     meta.project
         .map(PathBuf::from)
-        .ok_or_else(|| "This thread has no project.".to_owned())
+        .ok_or_else(|| "This thread has no folder.".to_owned())
 }
 
 pub fn thread_changes(

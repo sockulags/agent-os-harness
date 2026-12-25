@@ -1,0 +1,105 @@
+---
+id: 2026-12-projects
+status: draft
+rev: 1
+---
+
+# Projects
+
+Numbers are P1 and up, so they do not collide with the specs in `2026-12-harness`.
+
+## Words
+
+P1. A **project** is the new thing: a chat, threads, repositories and memory. What a thread works in,
+    today called a project in the interface, becomes its **folder**. The rename covers the
+    interface, the user guide and the tool descriptions. Stored fields keep their names, so older
+    threads, schedules and backups still open.
+
+## The project
+
+P2. Projects are stored in `~/.harness/projects.json`: id, name, repositories, the chat's thread id
+    and when it was created. A broken file is reported and never overwritten, like
+    `automations.json`.
+P3. A repository in a project is a folder on this computer with Git in it. It has a short name,
+    unique in the project. The same repository can be in several projects.
+P4. The user adds a repository with the folder picker or by its GitHub name (`owner/name`). The
+    chat's agent can do both with a tool, without asking. A GitHub repository that is already on
+    the computer in this or another project is used where it is. Otherwise it is cloned with the
+    user's own Git sign-in to `~/.harness/repositories/<owner>/<name>`. The agent may only clone
+    repositories the user can write to, so text it reads cannot make it bring in a stranger's code.
+P5. The project's side lists its repositories and says which ones the agent added. Removing one only
+    takes it off the list. Its folder, threads and clone stay.
+P6. A thread belongs to at most one project, stored in the thread's metadata. A thread without a
+    project behaves exactly as before.
+
+## The chat
+
+P7. The chat is an ordinary thread without a folder, owned by the project. It keeps its history,
+    cards, attachments, model choice and trust level. The user picks its agent among the same
+    providers as elsewhere.
+P8. The chat's agent gets these tools, besides those every thread has:
+
+    | Tool | What it does |
+    |---|---|
+    | `project_overview` | Name, repositories, threads with their state, and memory |
+    | `add_repository` | P4, by path or by GitHub name |
+    | `start_thread` | Starts a thread in one repository with a title and a full brief |
+    | `read_project_thread` | The latest messages of one of the project's threads |
+    | `message_thread` | Sends a message to one of the project's threads |
+    | `write_project_memory` | Adds, changes or removes a line in the project's memory |
+
+    Each works only within its own project. The app refuses a thread or repository from elsewhere,
+    whatever id the agent gives.
+P9. The chat's agent does not change code itself. It starts a thread for work and answers simple
+    questions directly.
+P10. A thread started from the chat has the chat's trust level, never a higher one, and the chat's
+    provider unless the agent names another allowed one. Parallel limits, queues and working copies
+    follow the rules for single threads. When all slots are busy the agent is told so.
+P11. When a thread in the project finishes a turn, stops on an error or asks a question, the chat's
+    agent gets one message about it when it is idle. News from several threads that arrive together
+    become one message. The message is marked as coming from Harness and grants nothing.
+P12. The chat's agent never answers a permission request or a plan for the user. Questions from
+    threads show in the project view and are answered there or in the thread.
+P13. Messages between the chat and its threads stop after 20 automatic turns of the chat
+    without a word from the user. The chat then says that it waits. The limit is the setting
+    `threads.projectTurns`.
+
+## Threads in a project
+
+P14. A thread works in one repository. The first prompt names the project's other repositories and
+    where they are, so the agent can read them. A task that changes several repositories becomes one
+    thread for each. The chat keeps them together. P24 lifts this later.
+P15. Threads get the project's memory with their first prompt and again when it has changed. They
+    can add to it with `write_project_memory`.
+P16. Project memory is separate from the decisions a repository already has. A thread gets both.
+    Memory is context and grants no permissions.
+
+## The view
+
+P17. The sidebar has a **Projects** list over the threads, with only names and a mark when
+    something waits for the user. The project's threads are not in the ordinary thread list. Questions
+    for you, search and the keyboard shortcuts still cover them.
+P18. A project opens in its own view: the chat in the middle, and beside it the threads by state, the
+    repositories and the memory. In a narrow window and on the phone the side is a sheet.
+P19. Opening a thread from the project shows it as today, with a way back to the project.
+P20. **New project** asks for a name and what it is about. Repositories are optional. The first message
+    goes to the chat.
+P21. Archiving the chat archives the project and its threads and can be undone. Nothing on disk is removed
+    beyond what archiving a thread already does.
+
+## Later steps
+
+P22. Files. A project has a folder that its chat and threads can read and write, with uploads
+    from the user.
+P23. Schedules and pull requests. A schedule can belong to a project and post to its chat, and a
+    watched pull request wakes the thread and tells the chat.
+P24. One thread can change several repositories, with a working copy, a review and a pull
+    request for each.
+P25. An existing thread can move into a project and out again, with its history.
+P26. The phone can create projects and gets notifications about them. Backup covers projects.
+
+## Decided by us, easy to change
+
+- One repository per thread at first (P14). Review, merge and working copies already build on it.
+- Clones go under `~/.harness/repositories` (P4), so nothing lands among the user's own folders.
+- The chat inherits nothing from single threads. It starts empty with the project's description.

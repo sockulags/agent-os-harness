@@ -1,0 +1,120 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { App } from "@/App";
+import type { Api } from "@/api";
+import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
+import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
+import { api } from "@/fixtures/threadApi";
+import { NEWS_OPENING, readNews } from "./news";
+
+afterEach(cleanup);
+
+const ALONE = { meta: { ...SAMPLE_META, id: "alone", title: "On its own" }, status: "idle" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false };
+
+function shown(overrides: Partial<Api> = {}, project = SAMPLE_PROJECT) {
+  const rows = [...SAMPLE_PROJECT_ROWS, ALONE];
+  const calls = {
+    addProjectRepository: vi.fn(async () => undefined),
+    removeProjectRepository: vi.fn(async () => undefined),
+    editProjectMemory: vi.fn(async () => undefined),
+    createProject: vi.fn(async () => project),
+  };
+  render(<App api={api(SAMPLE_THREAD, {
+    listThreads: async () => rows,
+    listProjects: async () => ({ projects: [project], turnLimit: 20 }),
+    threadView: async (id) => ({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [], turnRunning: false, meta: rows.find(({ meta }) => meta.id === id)?.meta ?? SAMPLE_META }),
+    ...calls, ...overrides,
+  })} />);
+  return calls;
+}
+
+const openProject = async () => fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
+
+it("lists the project by name with what waits, and keeps its threads out of the thread list", async () => {
+  shown();
+  const list = await screen.findByRole("region", { name: "Projects" });
+  await within(list).findByText("Web shop");
+  expect(within(list).getByLabelText("1 waiting for you")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "On its own" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Accept discount codes in the API" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Search threads"), { target: { value: "discount codes" } });
+  expect(await screen.findByRole("button", { name: "Accept discount codes in the API" })).toBeTruthy();
+});
+
+it("shows every thread in the ordinary list when the projects cannot be read", async () => {
+  shown({ listProjects: async () => { throw new Error("projects.json is damaged"); } });
+  expect(await screen.findByRole("button", { name: "Accept discount codes in the API" })).toBeTruthy();
+});
+
+it("opens the chat with threads, repositories and memory beside it, and leads back from a thread", async () => {
+  shown();
+  await openProject();
+  const side = await screen.findByRole("complementary", { name: "Project" });
+  expect(within(side).getByText(/studio\/shop-api · added by the agent/)).toBeTruthy();
+  fireEvent.click(within(side).getByRole("button", { name: "Accept discount codes in the API" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Back to Web shop" }));
+  expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
+});
+
+it("adds a repository by its GitHub name or its folder, and keeps the text when that fails", async () => {
+  const calls = shown();
+  await openProject();
+  const side = await screen.findByRole("complementary", { name: "Project" });
+  const add = async (text: string) => {
+    fireEvent.click(within(side).getByRole("button", { name: "Add a repository" }));
+    fireEvent.change(within(side).getByLabelText("Repository"), { target: { value: text } });
+    fireEvent.click(within(side).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(within(side).queryByLabelText("Repository")).toBeNull());
+  };
+  await add("studio/driver-app");
+  await add("D:\\code\\driver-app");
+  expect(calls.addProjectRepository.mock.calls).toEqual([["p1", { github: "studio/driver-app" }], ["p1", { path: "D:\\code\\driver-app" }]]);
+
+  calls.addProjectRepository.mockRejectedValueOnce(new Error("Not a Git repository"));
+  fireEvent.click(within(side).getByRole("button", { name: "Add a repository" }));
+  fireEvent.change(within(side).getByLabelText("Repository"), { target: { value: "/tmp" } });
+  fireEvent.click(within(side).getByRole("button", { name: "Add" }));
+  expect(await within(side).findByRole("alert")).toBeTruthy();
+  expect(within(side).getByLabelText<HTMLInputElement>("Repository").value).toBe("/tmp");
+});
+
+it("changes, adds and removes a line of memory", async () => {
+  const { editProjectMemory } = shown();
+  await openProject();
+  const side = await screen.findByRole("complementary", { name: "Project" });
+  const line = SAMPLE_PROJECT.memory[0]!;
+  fireEvent.click(within(side).getByText(line));
+  fireEvent.click(within(side).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(within(side).queryByLabelText("Memory line")).toBeNull());
+  fireEvent.click(within(side).getByRole("button", { name: "Add to memory" }));
+  fireEvent.change(within(side).getByLabelText("Memory line"), { target: { value: "Release on Mondays" } });
+  fireEvent.click(within(side).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(editProjectMemory.mock.calls).toEqual([["p1", line, null], ["p1", null, "Release on Mondays"]]));
+});
+
+it("creates a project and opens its chat", async () => {
+  const { createProject } = shown();
+  fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: " Web shop " } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+  expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
+  expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ name: "Web shop", about: "" }));
+});
+
+it("says when the chat waits for the user", async () => {
+  shown({}, { ...SAMPLE_PROJECT, ownTurns: 20 });
+  await openProject();
+  expect(await screen.findByText(/20 turns by itself/)).toBeTruthy();
+});
+
+it("knows the message the core writes and shows only its news", () => {
+  const core = readFileSync(join(import.meta.dirname, "../../../../../crates/core/src/projects/news.rs"), "utf8");
+  expect(core).toContain(`"${NEWS_OPENING}"`);
+  const { titles, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
+  expect(titles).toEqual(["Fix it"]);
+  expect(body).toBe('- "Fix it" finished its turn.\nDone.\n\nAll of it.');
+});

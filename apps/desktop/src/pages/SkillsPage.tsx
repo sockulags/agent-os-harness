@@ -320,10 +320,10 @@ export function SkillsPage({ library }: { library: Library }) {
               {`Showing skills for ${provider ? providerName(provider) : "the selected provider"}${project ? " in " + project : ""}.`}
             </p>
           </div>
-          {(["Drafts", "Shared", "Project & provider"] as const).map((group) => {
+          {(["Drafts", "Shared", "Folder & provider"] as const).map((group) => {
             const isGlobal = (s: SkillInfo) => s.versions > 0 || s.source === "Local";
             const rows = filtered.filter((s) =>
-              s.draft ? group === "Drafts" : isGlobal(s) ? group === "Shared" : group === "Project & provider",
+              s.draft ? group === "Drafts" : isGlobal(s) ? group === "Shared" : group === "Folder & provider",
             );
             if (!rows.length) return null;
             return (

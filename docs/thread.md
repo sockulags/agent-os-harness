@@ -2,10 +2,10 @@
 
 ## Start a conversation
 
-Choose a provider and type your request. A project is optional. Trust controls
+Choose a provider and type your request. A folder is optional. Trust controls
 permissions. The same chat handles questions, file changes and delegation.
 Harness sends your message without selecting a workflow or requiring a report.
-Existing project guidance, provider configuration and saved preferences still apply.
+The folder's own guidance, provider configuration and saved preferences still apply.
 
 Upgrading from 0.8 keeps conversations and leaves old Agent OS checkouts and settings
 on disk. Harness ignores the old selection. A former Explore thread starts a fresh
@@ -33,9 +33,9 @@ Open **Settings → Skills** to search, inspect, enable or disable skills.
 Harness finds `<name>/SKILL.md` in the following places.
 
 - Shared skills come from the Harness library and `~/.harness/skills`.
-- Project skills come from `.harness/skills` and `.agents/skills` in the active checkout.
+- Folder skills come from `.harness/skills` and `.agents/skills` in the active checkout.
 - For Claude, Codex and Gemini, Harness also looks in the corresponding
-  `.claude/skills`, `.codex/skills` or `.gemini/skills` under the project and user
+  `.claude/skills`, `.codex/skills` or `.gemini/skills` under the folder and user
   home, plus `~/.agents/skills`. Each provider keeps its own native features.
   Disabling a listing here only affects access through Harness. A provider may
   still load a skill independently. Native commands unknown to Harness pass through.
@@ -98,7 +98,7 @@ block an edit and a terminal command. The probe can separately check a provider�
 read-only mode. Each attempt must reach Harness and leave
 the target file absent. If the agent declines to try or a Google rule decides
 before Harness can, inspect [Antigravity permissions](https://antigravity.google/docs/permissions/).
-A probe samples behavior in one folder. Project rules and hooks can differ.
+A probe samples behavior in one folder. A folder's own rules and hooks can differ.
 
 When the running-turn check passes, Harness uses Google's
 [ACP steering](https://antigravity.google/docs/ide/extensions/acp/) for new
@@ -151,7 +151,7 @@ cutoff, edit and send it again when you want to proceed.
 ## Start threads on a schedule
 
 Open **Settings → Automation** and choose **New schedule**. Say what the thread should do, then
-pick time, days, project, provider and trust. Each run is a new thread that follows the same
+pick time, days, folder, provider and trust. Each run is a new thread that follows the same
 permissions as one you start yourself, so with **Ask me** or **Auto** it can stop and wait for
 your answer.
 
@@ -164,7 +164,7 @@ your answer.
 
 ## Let a pull request wake a thread
 
-Open **Git** in a project thread, unfold a pull request and choose **Watch for this thread**.
+Open **Git** in a thread with a folder, unfold a pull request and choose **Watch for this thread**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
 message in three cases.
 
@@ -195,39 +195,63 @@ If the agent's process ends first, Harness tells the thread what was lost and th
 from there. It does this once until you or another message reach the thread. If Harness itself was
 closed, the thread waits under **Problems** instead, with **Continue**.
 
-## Working in a project
+## Let one agent run a project
 
-Choose a project and describe the result. The project name opens its guidance, checks and role
+A project is for work that takes many threads or several repositories. Select **+** beside
+**Projects** in the sidebar, give it a name and write in its chat as you would to a colleague.
+
+- The chat's agent starts a thread for each piece of work, in the repository it belongs to, and
+  gives it what it needs to know. The threads show beside the chat. Open one to read or steer it,
+  and go back with the project's name at the top.
+- Name a repository in the chat and the agent adds it, from this computer or from GitHub. You can
+  also add one yourself with **+** beside **Repositories**. A repository from GitHub that is not here
+  yet is cloned to `~/.harness/repositories`. The agent can only clone repositories your account can
+  write to. Removing one from the list leaves its folder and threads as they are.
+- When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
+  tells you what matters. It never answers a question, a plan or a permission for you. Those wait in
+  the thread, under **Questions for you** and as a number by the project's name.
+- Threads never get more trust than the chat has. Merging works as in any other thread.
+- **Memory** holds what every thread in the project should know. You and the agents write to it.
+- After 20 turns without a word from you, the chat stops starting turns by itself and says so. Write
+  to let it go on. `threads.projectTurns` changes the number.
+- Archiving the chat archives the whole project, and **Undo** brings it back.
+
+Work that needs changes in several repositories becomes one thread in each. Projects need GitHub CLI
+only to add repositories from GitHub.
+
+## Working in a folder
+
+Choose a folder and describe the result. The folder name opens its guidance, checks and role
 assignments. Choose an override there to change the next worker in this session. Running workers
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
 
-The start page has a button for each of your latest projects. The list beside them holds the rest.
+The start page has a button for each of your latest folders. The list beside them holds the rest.
 
-The project dialog also offers a local map of the project's features and tests. Nothing waits
+That dialog also offers a local map of the folder's features and tests. Nothing waits
 for your answer there.
 
-## Limit a project's providers
+## Limit a folder's providers
 
-For a project that may only use Codex, put the following in its `.harness/settings.json`.
+For a folder that may only use Codex, put the following in its `.harness/settings.json`.
 
 ```json
 { "roles": { "allowedProviders": ["codex"] } }
 ```
 
-A global list in `~/.harness/settings.json` limits every project. When both lists exist,
+A global list in `~/.harness/settings.json` limits every folder. When both lists exist,
 providers must appear in both. An empty list disables all providers. Omitting both lists keeps
 the existing provider selection. An ordered list allows fallback only within that list for
-unpinned work. Requiring a different provider for review can leave a one-provider project
-blocked. Change policy deliberately if that requirement does not suit the project.
+unpinned work. Requiring a different provider for review can leave a one-provider folder
+blocked. Change policy deliberately if that requirement does not suit the work.
 
-## What a project's settings can do
+## What a folder's settings can do
 
 A repository's `.harness/settings.json` can come from anyone, so it can only make the command
-gate stricter. It can add confirmation patterns and lower limits. Harness ignores a project's
+gate stricter. It can add confirmation patterns and lower limits. Harness ignores a folder's
 attempt to loosen the gate, raise the default trust or change updates.
 
-MCP servers named there stay off until you approve them. Open the project button in the thread to
+MCP servers named there stay off until you approve them. Open the folder button in the thread to
 see each command, address and variable, then choose **Approve these servers**. Harness stores the
 approval in your own settings for that folder. A changed server asks again.
 
@@ -239,7 +263,7 @@ and after session load. Probes run real turns and can consume provider usage.
 
 - Press Ctrl+/ for every keyboard shortcut. Alt+↑ and Alt+↓ move between threads, Ctrl+K
   searches them, Ctrl+B toggles the list and Ctrl+F searches the current conversation.
-- Each row in the thread list names its project. A running thread also says how far its task
+- Each row in the thread list names its folder. A running thread also says how far its task
   list has come, or what it is doing, and for how long.
 - When a question is out of sight, a bar over the composer says how many decisions wait.
   **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
@@ -265,7 +289,7 @@ and after session load. Probes run real turns and can consume provider usage.
   for completion. Open **Previous attempts** to inspect reports, files and transcripts.
 - Without task IDs, Harness tracks explicit retries. It treats workers that happen
   to share a title or a group as independent steps.
-- Search the sidebar for a thread, project, model or worker. From three letters it also looks
+- Search the sidebar for a thread, folder, model or worker. From three letters it also looks
   through the messages of threads that are not archived. While workers run,
   **Compare active files** lists potential overlaps and links to the affected threads.
 - Bookmark a message to return to it. Text drafts and bookmarks stay in the local webview.
@@ -283,9 +307,9 @@ and after session load. Probes run real turns and can consume provider usage.
 - A thread that waits for you, or that you paused, keeps its folder. A new thread in the
   same Git repository then gets its own copy under `~/.harness/thread-worktrees`. The
   copy of an archived thread goes the next time Harness starts, when it has no uncommitted
-  files and its commit is on a branch. Project decisions and `.harness/settings.json` come from the original folder.
+  files and its commit is on a branch. Folder decisions and `.harness/settings.json` come from the original folder.
 - Pause before editing files yourself. When resuming, describe what changed. The agent gets
-  pending instructions with the request to recheck the project.
+  pending instructions with the request to recheck the files.
 - Undo is limited to the last accepted builder patch on existing files in the open session.
   It checks the current branch, commit, index and file contents before reversing the patch.
 
@@ -373,8 +397,8 @@ Harness gives a copy a name that ends in `.removing` before it deletes it. If th
 interrupted, the next start finishes it. Reasons why a copy could not be removed then are in the log.
 
 Restore an archived thread, or delete it for good. Deleting removes the conversation, its rendered
-results and its working copies. A thread without a project also loses the folder it worked in. Your
-project files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
+results and its working copies. A thread without a folder of yours also loses the folder it worked in. Your
+own files stay, and so do attachments in `~/.harness/media` and parallel copies with changes.
 
 ## Backup
 
@@ -386,16 +410,17 @@ keys in the variables and headers of MCP servers. Keep it where only you can rea
 
 | In the backup | Not in the backup |
 | --- | --- |
-| Conversations, with messages that wait | Project folders |
-| Attachments and rendered results | Working copies, and the files of threads without a project |
+| Conversations, with messages that wait | The folders threads work in |
+| Attachments and rendered results | Working copies, and the files of threads without a folder |
 | `settings.json`, `theme.json` and preferences | Provider sign-ins and `providers.json` |
 | Skills and the packages they came in | Paired phones (`remote.json`) |
 | Schedules | Watched pull requests, and drafts you have not sent |
-| Project decisions | Token use (`token-use`), logs, check output, the settings log and undo |
+| Folder decisions | Token use (`token-use`), logs, check output, the settings log and undo |
+| | Projects: their names, repositories and memory. Their threads are included |
 | | Provider versions, the Agent OS copy, locks and anything else in the folder |
 
 Before you save, Harness lists working copies with changes that exist only there, and folders of
-threads without a project. Threads can keep running during an export. Each conversation is saved up to
+threads without a folder. Threads can keep running during an export. Each conversation is saved up to
 its last whole line. The file gets its name only when it is complete. What cannot be read is
 left out and listed.
 
@@ -409,14 +434,14 @@ would bring. Nothing changes until you choose **Import**, and no thread may be w
 - Schedules arrive switched off.
 - Command permissions, MCP servers, the default trust and other settings that decide what agents may do
   or what starts are listed with both values. They change only if you tick that you have read them.
-- Approvals of a project's MCP servers are never imported.
+- Approvals of a folder's MCP servers are never imported.
 - An imported thread never does more without asking than a new thread here.
 
 If an import is interrupted, your old data is still there. Import the same backup again to finish.
 
-A thread whose project folder is not on the new computer opens for reading and says so. Put the project
+A thread whose folder is not on the new computer opens for reading and says so. Put the folder
 at the same path to continue it. The agent then starts a new session that reads the conversation.
-Project decisions belong to the project's path, so they too need the project at the same path.
+Folder decisions belong to the folder's path, so they too need the folder at the same path.
 
 Import only backups you made yourself. Conversations, skills and preferences guide your agents.
 
@@ -440,9 +465,9 @@ issues without stopping for approval. Leave **Merge**, **Force push** and
 **Destructive deletes** on **Ask** to keep those decisions separate. Deleting
 a GitHub issue belongs to Destructive deletes. Deleting a GitHub release does too.
 
-Choices save immediately across projects and apply from the next turn. Use
+Choices save immediately in all folders and apply from the next turn. Use
 the arrow beside a changed row to restore its earlier default. The Settings
-history also lets you undo a change. Only you can set these choices. A project
+history also lets you undo a change. Only you can set these choices. A folder
 file or an agent's settings tool cannot override them.
 
 - **Allow** lets the matching command through in Auto.
@@ -537,7 +562,7 @@ you delete a thread. The page then shows it as a deleted thread, without its tit
 In **Settings → General → Advanced**, set **Threads at the same time** (default 3) for active threads or
 **Workers at the same time** (default 4) for Harness workers shared across threads.
 Saving or undoing a limit wakes the corresponding local queue. A lower limit lets
-current work finish. A project's worker limit or an occupied checkout can still
+current work finish. A folder's worker limit or an occupied checkout can still
 make a message wait. Provider-internal tasks use their provider's limits.
 
 On Windows, closing the main window during work normally hides it in the tray.

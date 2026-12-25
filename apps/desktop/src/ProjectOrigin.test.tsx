@@ -32,18 +32,18 @@ it("counts a copy as the project it came from and never as its own", () => {
 it("leaves a copy saved by an earlier version out of the picker", () => {
   localStorage.setItem("harness.projectFolders", JSON.stringify([COPY, PROJECT]));
   render(<FolderPicker value={null} composer={createRef()} recent={[]} onChange={vi.fn()} listFolders={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText("Project: No project"));
+  fireEvent.click(screen.getByLabelText("Folder: No folder"));
   expect(screen.getAllByRole("option").map((option) => option.title)).toEqual([PROJECT]);
 });
 
-it("lists a copy's thread under its project in Git projects", () => {
+it("lists a copy's thread under its project in Git folders", () => {
   const backend = api(SAMPLE_THREAD, { gitProject: vi.fn() });
   render(<ProjectGit api={backend} rows={[row("copy", COPY, PROJECT), row("main", PROJECT)]} restore={false} onPrepare={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText("Git projects"));
+  fireEvent.click(screen.getByLabelText("Git folders"));
   expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([PROJECT]);
 });
 
 it("names the project in the thread header", () => {
   render(<ProjectButton api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
-  expect(screen.getByLabelText("Project · forms")).toBeTruthy();
+  expect(screen.getByLabelText("Folder · forms")).toBeTruthy();
 });

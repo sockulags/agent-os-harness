@@ -45,6 +45,7 @@ async fn test_threads() -> (tempfile::TempDir, SessionDeps, Threads) {
 mod admission_cost;
 mod later;
 mod performance;
+mod projects;
 mod recency;
 mod waking;
 

@@ -83,7 +83,7 @@ function RouteDetails({
           ? "No provider list. Workers use the configured role or the main provider."
           : allowed.length
             ? <>Allowed in order: <span className="text-foreground">{allowed.map(providerName).join(", ")}.</span></>
-            : "No providers are allowed in this project."}{" "}
+            : "No providers are allowed in this folder."}{" "}
         {data.canOverride
           ? "Changes affect only new workers in this thread."
           : "Open the thread to choose providers."}
@@ -126,7 +126,7 @@ function ProjectNotes({ data }: { data: ProjectContext }) {
   const checks = Object.entries(data.checks);
   const files = Object.entries(data.guidance);
   return (
-    <section aria-label="Project guidance" className="space-y-2">
+    <section aria-label="Folder guidance" className="space-y-2">
       <h3 className="font-heading text-sm font-semibold">Checks &amp; guidance</h3>
       {checks.map(([name, command]) => (
         <div key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-xs wrap-anywhere">
@@ -141,7 +141,7 @@ function ProjectNotes({ data }: { data: ProjectContext }) {
         </details>
       ))}
       {!checks.length && !files.length && (
-        <p className="text-xs text-muted-foreground">No checks or project instructions found.</p>
+        <p className="text-xs text-muted-foreground">No checks or instructions found.</p>
       )}
     </section>
   );
@@ -181,8 +181,8 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
   }
 
   return (
-    <section aria-label="Project memory" className="space-y-2 border-t pt-4 text-sm">
-      <h3 className="font-semibold">Project memory</h3>
+    <section aria-label="Folder memory" className="space-y-2 border-t pt-4 text-sm">
+      <h3 className="font-semibold">Folder memory</h3>
       <p className="text-xs leading-relaxed text-muted-foreground">The main agent receives approved decisions on its next turn in this folder, even if you switch providers.</p>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       {data && (
@@ -207,7 +207,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
               </div>
             </div>
           ))}
-          <textarea aria-label="Project decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border p-3 text-sm" placeholder="What should future agents remember?" value={draft} onChange={event => setDraft(event.target.value)} />
+          <textarea aria-label="Folder decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border p-3 text-sm" placeholder="What should future agents remember?" value={draft} onChange={event => setDraft(event.target.value)} />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={!draft.trim()} onClick={() => void save(editing, draft.trim())}>Approve and save</Button>
             {editing !== null && <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setDraft(""); }}>Cancel edit</Button>}
@@ -222,7 +222,7 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
 export function PendingServers({ servers, saving, onApprove }: { servers: ExtraMcpServer[]; saving: boolean; onApprove?: () => void }) {
   return (
     <section aria-label="MCP servers to approve" className="col-span-full space-y-2 rounded-xl border border-amber-600/30 bg-amber-500/5 p-3 text-sm">
-      <h3 className="font-heading font-semibold">This project wants to add MCP servers</h3>
+      <h3 className="font-heading font-semibold">This folder wants to add MCP servers</h3>
       <p className="text-xs text-muted-foreground">They come from .harness/settings.json in the repository and stay off until you approve them. A command runs on this computer. Any later change asks again.</p>
       <ul className="space-y-1.5">
         {servers.map((server, index) => (
@@ -263,7 +263,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
   }, [projectServersWait, meta.id, meta.project]);
   const project = origin ?? meta.project;
   const name = project?.split(/[\\/]/).filter(Boolean).at(-1) || project;
-  const title = name ? `Project · ${name}` : "Worker routing";
+  const title = name ? `Folder · ${name}` : "Worker routing";
 
   async function load() {
     if (!api.projectContext) return;
@@ -331,12 +331,12 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
               <span className="font-medium wrap-anywhere">{providerName(meta.provider)}{meta.model && meta.model !== "default" && " · " + meta.model}</span>
             </p>
             {meta.project && (
-              <Button variant="ghost" size="icon-sm" aria-label="Open project folder" title="Open project folder"
+              <Button variant="ghost" size="icon-sm" aria-label="Open folder" title="Open folder"
                 onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(message(reason)))}>
                 <IconFolderOpen />
               </Button>
             )}
-            <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close project context" />}><IconX /></DialogClose>
+            <DialogClose render={<Button variant="ghost" size="icon-sm" aria-label="Close folder context" />}><IconX /></DialogClose>
           </div>
           <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5">
             {error && (
@@ -345,7 +345,7 @@ export function ProjectButton({ api, meta, origin }: { api: ProjectApi; meta: Th
                 <Button variant="outline" size="xs" disabled={saving} onClick={() => void load()}>Refresh</Button>
               </div>
             )}
-            {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading project context…</p>}
+            {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading folder context…</p>}
             {data && (
               <div className={cn("grid gap-5", meta.project && "min-[56rem]:grid-cols-[1.1fr_1fr]")}>
                 {data.pendingServers.length > 0 && (

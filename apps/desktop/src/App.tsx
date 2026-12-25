@@ -33,10 +33,15 @@ import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
+import { NewProject } from "./pages/projects/NewProject";
+import { ProjectList } from "./pages/projects/ProjectList";
+import { projectPlace } from "./pages/projects/place";
+import { useProjects } from "./pages/projects/useProjects";
 import { ThreadPage } from "./pages/ThreadPage";
 
 /** What opens first: the start page, a thread, or a section of the settings dialog over the start page. */
 type Page = Main | { kind: SettingsSection };
+const NO_ROWS: ThreadRow[] = [];
 const isSection = (page: Page): page is { kind: SettingsSection } => page.kind !== "new" && page.kind !== "thread";
 
 export function App({ api, initial = { kind: "new" }, restore = false }: { api: Api; initial?: Page; restore?: boolean }) {
@@ -54,6 +59,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [error, setError] = useState<string | null>(null);
   const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
+  const { list: projects, refresh: refreshProjects } = useProjects(api, setError);
+  const [newProject, setNewProject] = useState(false);
   const [update, setUpdate] = useState<string | null>(null);
   const media = useThreadMedia(api, setError);
   useEffect(() => api.onViewerAnnotation?.(receiveAnnotation), [api]);
@@ -250,10 +257,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   }), [act, api, refreshList, reload, rerun]);
 
   const waiting = waitingCount(threads);
+  const grouped = useMemo(() => projects && new Set(projects.projects.map(({ id }) => id)), [projects]);
   const sidebar = useMemo(() => (
     <Sidebar
       git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
-      rows={threads} current={openId} page={page.kind === "new" ? "new" : null}
+      rows={projects ? threads : NO_ROWS} current={openId} page={page.kind === "new" ? "new" : null}
+      grouped={grouped}
+      projects={<ProjectList projects={projects?.projects ?? []} rows={threads} current={openId} onOpen={actions.open} onNew={api.createProject ? () => { setDrawer(false); setNewProject(true); } : undefined} />}
       settingsOpen={dialog !== null} version={version}
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
@@ -264,10 +274,10 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
+  ), [api, threads, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
-  const thread = useMemo(() => ready && page.kind === "thread" && view?.meta.id === page.id && (
+  const thread = useMemo(() => ready && (projects || !view?.meta.member) && page.kind === "thread" && view?.meta.id === page.id && (
     <MarkdownCache size={view.historyPageSize}>
     <ThreadResults api={api} view={view} onError={setError}>
     <ThreadPage
@@ -278,6 +288,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
         projectApi={api} origin={origin}
+        place={projectPlace(api, projects, view, threads, actions)}
         key={page.id}
         view={view}
         headerInset={shell.customFrame}
@@ -324,7 +335,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [ready, page, view, origin, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
+  ), [ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting]);
   return (
     <div
       className={cn(
@@ -433,6 +444,16 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           onClose={() => setTool(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />
+      )}
+      {newProject && api.createProject && (
+        <NewProject choices={choices} defaultTrust={defaultTrust} create={api.createProject} onClose={() => setNewProject(false)}
+          onCreated={({ chat }) => {
+            setNewProject(false);
+            refreshProjects();
+            refreshList();
+            open({ kind: "thread", id: chat });
+            setFocusThread(chat);
+          }} />
       )}
       <ArchivedNotice thread={archived} onClose={() => setArchived(null)} onUndo={(id) => {
         setArchived(null);

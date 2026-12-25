@@ -160,13 +160,32 @@ impl ThreadSession {
         {
             prompt = format!("{context}\n\n{prompt}");
         }
+        let about = self.project_context()?;
+        if let Some(text) = &about
+            && (fresh || self.project_sent.as_ref() != Some(text))
+        {
+            prompt = format!("{text}\n\n{prompt}");
+        }
         let context = self.hub.decision_context();
         if !context.is_empty() {
             prompt = format!("{context}\n\n{prompt}");
         }
         let outcome = self.turn(message, prompt, attachments, delivered).await?;
         self.memory_sent = memory.map(|m| m.revision);
+        self.project_sent = about;
         Ok(outcome)
+    }
+
+    /// What the thread's project tells its agents. The file is read again, since the thread may
+    /// have been put in a project after it was opened.
+    fn project_context(&self) -> Result<Option<String>, SessionError> {
+        let id = lock(&self.thread).meta().id.clone();
+        let Some(member) = self.deps.store().meta(&id)?.member else {
+            return Ok(None);
+        };
+        crate::projects::for_prompt(&self.deps.home, &member)
+            .map(Some)
+            .map_err(SessionError::Settings)
     }
 
     /// Spec 52: after any logged change, the gate, workers and checks take the settings from

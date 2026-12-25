@@ -103,7 +103,7 @@ fn selected(path: &Path) -> Result<String> {
     }
     match names.lines().collect::<Vec<_>>().as_slice() {
         [one] => Ok((*one).into()),
-        [] => Err("This project has no Git remote.".into()),
+        [] => Err("This folder has no Git remote.".into()),
         _ => Err("Choose a tracking remote for the current branch.".into()),
     }
 }

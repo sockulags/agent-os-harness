@@ -19,6 +19,7 @@ const EVENTS: &[&str] = &[
     crate::threads::LIVE,
     "provider-versions-changed",
     "automations-changed",
+    crate::projects::CHANGED,
     crate::threads::PROBE_PROGRESS,
 ];
 

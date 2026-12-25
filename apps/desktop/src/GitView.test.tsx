@@ -61,7 +61,7 @@ async function open(row: ProjectPull = pull) {
     />,
   );
   expect(gitProject).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Project Git"));
+  fireEvent.click(screen.getByLabelText("Folder Git"));
   fireEvent.click(await screen.findByText(pull.title));
   return { gitSearchIssues, gitIssue, gitMerge, gitProject, send, prepare, data, meta };
 }

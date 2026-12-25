@@ -49,9 +49,9 @@ const START: Rule[] = [
 ];
 
 const GIT: Rule[] = [
-  [/Unable to create '(.+?index\.lock)': File exists/, ([, lock]) => `Another Git program is working in this project. Wait until it is done. ${AGAIN} If none is running, delete ${lock}.`],
+  [/Unable to create '(.+?index\.lock)': File exists/, ([, lock]) => `Another Git program is working in this folder. Wait until it is done. ${AGAIN} If none is running, delete ${lock}.`],
   [/detected dubious ownership in repository at '(.+?)'/, ([, folder]) => `Git does not trust this folder, because another account owns it. If you trust it, run git config --global --add safe.directory "${folder}" in a terminal. ${AGAIN}`],
-  [/not a git repository/i, "This folder is not a Git repository. Choose the project's own folder, or run git init in it."],
+  [/not a git repository/i, "This folder is not a Git repository. Choose the repository's own folder, or run git init in it."],
   [/cannot change to '(.+?)'/, ([, folder]) => `Harness cannot open ${folder}. Check that the folder is there and that your account has access.`],
   [/invalid reference: HEAD|ambiguous argument 'HEAD'|bad revision 'HEAD'|not a valid object name:? '?HEAD|does not have any commits yet/i, `This repository has no commits yet. Make the first commit. ${AGAIN}`],
   [/Please tell me who you are|unable to auto-detect email/i, `Git does not know your name. Run git config --global user.name and user.email in a terminal. ${AGAIN}`],
@@ -63,7 +63,7 @@ const GIT: Rule[] = [
   [/Authentication failed|could not read (?:Username|Password)|terminal prompts disabled|Permission denied \(publickey|Invalid username or (?:password|token)/i,
     (_, text) => `Git is not signed in to ${hostOf(text) ?? "the server"}. Sign in with gh auth login in a terminal. ${AGAIN}`],
   [/Could not resolve host|Failed to connect to|Couldn't connect|Connection (?:timed out|refused|reset)|Could not read from remote repository|CONNECT tunnel failed|unable to access 'https?:/i, (_, text) => offline(text)],
-  [/No configured push destination|does not appear to be a git repository/i, "This project has no Git remote. Add one with git remote add origin and its address."],
+  [/No configured push destination|does not appear to be a git repository/i, "This folder has no Git remote. Add one with git remote add origin and its address."],
 ];
 
 const GITHUB: Rule[] = [

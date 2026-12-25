@@ -13,7 +13,7 @@ export function ThreadMenu({ onReport, onRerun }: { onReport?(): void; onRerun?(
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-auto min-w-56">
         {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Open report</DropdownMenuItem>}
-        {onRerun && <DropdownMenuItem title="A new thread with the same project and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}
+        {onRerun && <DropdownMenuItem title="A new thread with the same folder and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

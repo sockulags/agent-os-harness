@@ -10,6 +10,7 @@ mod health;
 mod media;
 mod project;
 mod project_git;
+mod projects;
 mod remote;
 mod render;
 mod settings_page;
@@ -287,6 +288,12 @@ pub fn run() {
             automations::run_schedule,
             automations::watch_pull,
             automations::unwatch_pull,
+            projects::list_projects,
+            projects::create_project,
+            projects::edit_project,
+            projects::add_project_repository,
+            projects::remove_project_repository,
+            projects::edit_project_memory,
             open_web_link,
             window_shell,
             project::list_folders,
@@ -392,6 +399,7 @@ pub fn run() {
                 Mode::Window => {
                     threads::install(app, settings.clone());
                     automations::install(app);
+                    projects::install(app);
                     backup::install(app);
                     main_window(app, shell, material)?;
                     remote::install(app);

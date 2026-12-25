@@ -217,7 +217,8 @@ impl Threads {
             .preparing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if active.len() + preparing.len() >= limit as usize {
+        let working = active.iter().filter(|c| !c.chat).count();
+        if working + preparing.len() >= limit as usize && !id.is_some_and(|id| self.is_chat(id)) {
             return Err(limit);
         }
         let directories = active

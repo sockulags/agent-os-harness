@@ -241,6 +241,8 @@ pub struct ThreadSession {
     /// The preferences text the agent last got, so a change goes out once.
     preferences_sent: Option<String>,
     memory_sent: Option<u32>,
+    /// What the agent last got about its project, so a change goes out once.
+    project_sent: Option<String>,
     choice: ChoiceSlot,
     /// The agent takes image blocks in a prompt (ACP prompt capabilities).
     images: bool,

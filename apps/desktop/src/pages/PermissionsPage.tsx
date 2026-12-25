@@ -52,7 +52,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
   }
 
   return (
-    <Page title="Permissions" description="Choose how Auto handles shell commands across projects. Changes save immediately and apply from the next turn.">
+    <Page title="Permissions" description="Choose how Auto handles shell commands in all folders. Changes save immediately and apply from the next turn.">
       <p className="text-sm text-muted-foreground">
         <strong className="font-medium text-foreground">Refuse</strong> always blocks a matching command.
         {" "}<strong className="font-medium text-foreground">Ask me</strong> asks before every command, change and outside tool.

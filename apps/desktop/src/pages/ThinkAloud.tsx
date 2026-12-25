@@ -152,7 +152,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
             <h3 className="mb-1.5 text-xs text-muted-foreground">{(state.drafts.length > 1 || draft.number > 1) && `${draft.number} · `}Draft · {title(draft.thread)}</h3>
             <Textarea aria-label={`Draft text ${draft.number}`} className="min-h-16 bg-background/60" value={draft.text} onChange={event => store.edit(draft.id, event.target.value)} />
             <div className="mt-2 flex gap-2">
-              <Button size="sm" disabled={!draft.text.trim()} onClick={() => void store.send(draft)}>{draft.thread ? "Send" : "Choose project"}</Button>
+              <Button size="sm" disabled={!draft.text.trim()} onClick={() => void store.send(draft)}>{draft.thread ? "Send" : "Choose folder"}</Button>
               <Button size="sm" variant="ghost" onClick={() => store.discard(draft.id)}>Discard</Button>
             </div>
           </section>

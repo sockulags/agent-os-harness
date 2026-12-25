@@ -12,7 +12,7 @@ it("does not start mapping on mount, remembers decline and allows later opt-in",
   expect(request.mock.calls).toEqual([["one", null], ["one", "Decline"]]);
   prompt.unmount();
   render(<ProjectMap id="two" request={request}><MapControl /></ProjectMap>);
-  fireEvent.click(await screen.findByText("Enable project map"));
-  expect(await screen.findByText("Project map enabled")).toBeTruthy();
+  fireEvent.click(await screen.findByText("Enable folder map"));
+  expect(await screen.findByText("Folder map enabled")).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith("two", "Enable");
 });

@@ -44,7 +44,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
     load.then(next => {
       if (!active) { release(); return; }
       if (next.meta.archived || next.meta.id !== selected || !next.meta.project) {
-        setError("This project is no longer available.");
+        setError("This folder is no longer available.");
       } else setView(next);
     }, e => { if (active) setError(message(e)); });
     return () => { active = false; release(); };
@@ -53,16 +53,16 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   if (!api.gitProject || (!projects.size && !selected)) return null;
   const close = () => select(null);
   return <>
-    <Button size="icon-sm" variant="ghost" aria-label="Git projects" title="Git projects" onClick={() => select("")}>
+    <Button size="icon-sm" variant="ghost" aria-label="Git folders" title="Git folders" onClick={() => select("")}>
       <IconBrandGithub />
     </Button>
     {selected !== null && !view && <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="max-h-[80vh] w-[min(28rem,94vw)] overflow-auto rounded-2xl border bg-popover p-4 shadow-xl">
         <header className="mb-2 flex items-center justify-between">
-          <DialogTitle className="font-semibold">Git projects</DialogTitle>
-          <DialogClose aria-label="Close projects" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
+          <DialogTitle className="font-semibold">Git folders</DialogTitle>
+          <DialogClose aria-label="Close folders" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </header>
-        {selected && !error && <p role="status">Opening project…</p>}
+        {selected && !error && <p role="status">Opening folder…</p>}
         {error && <p role="alert">{error}</p>}
         {(!selected || error) && Array.from(projects, ([path, entries]) => (
           <section key={path} className="border-t py-2">

@@ -23,7 +23,7 @@ it("reviews a project without switching threads and prepares an issue only on re
   const rows = await backend.listThreads();
   render(<ProjectGit api={backend} rows={rows} restore={false} onPrepare={onPrepare} />);
   expect(gitProject).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Git projects"));
+  fireEvent.click(screen.getByLabelText("Git folders"));
   fireEvent.click(await screen.findByText(SAMPLE_META.title));
   await screen.findByText("No open pull requests.");
   expect(gitProject).toHaveBeenCalledWith(SAMPLE_META.id);

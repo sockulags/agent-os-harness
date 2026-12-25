@@ -176,6 +176,17 @@ impl SettingsAccess {
     }
 }
 
+impl ThreadTools {
+    /// Every tool this thread has, with those the app carries out.
+    fn offered(&self) -> Value {
+        crate::projects::tools::offer(
+            crate::automations::request::offer(crate::mcp::thread_tools()),
+            &self.settings.home,
+            &self.settings.thread,
+        )
+    }
+}
+
 impl ToolHandler for ThreadTools {
     fn call(&self, tool: &str, arguments: Value) -> ToolFuture {
         let skills = self.skills.clone();
@@ -222,6 +233,21 @@ impl ToolHandler for ThreadTools {
             }
             if tool == crate::automations::request::TOOL {
                 let outcome = crate::automations::request::call(&settings.thread, &arguments).await;
+                hub.record(ThreadEvent::ToolUse {
+                    tool,
+                    arguments: arguments.to_string(),
+                    result: outcome.text.clone(),
+                });
+                return outcome;
+            }
+            if crate::projects::tools::is_ours(&tool) {
+                let outcome = crate::projects::tools::call(
+                    &settings.home,
+                    &settings.thread,
+                    &tool,
+                    &arguments,
+                )
+                .await;
                 hub.record(ThreadEvent::ToolUse {
                     tool,
                     arguments: arguments.to_string(),
@@ -405,12 +431,12 @@ impl ToolHandler for ThreadTools {
     fn allows(&self, name: &str) -> bool {
         self.skills.allows(
             name,
-            crate::automations::request::offer(crate::mcp::thread_tools()),
+            self.offered(),
             self.hub.work_skill().as_os_str().is_empty(),
         )
     }
     fn tools(&self) -> Value {
-        let tools = crate::automations::request::offer(crate::mcp::thread_tools());
+        let tools = self.offered();
         if self.hub.work_skill().as_os_str().is_empty() {
             self.skills.describe(tools)
         } else {

@@ -11,7 +11,8 @@ export const GROUPS = {
       "threads.freshAtPercent": ["Start fresh when memory is this full (%)", "When the conversation fills this much of the agent's memory, your next message continues in a fresh session. 0 turns it off."],
       "threads.stallMinutes": ["Call a thread stuck after (minutes)", "Minutes without progress before a thread is shown as stuck. 0 turns it off."],
       "threads.foldDoneAfterHours": ["Move to Earlier after (hours)", "Hours before a quiet thread moves to Earlier in the thread list."],
-      "threads.prepareCheckout": ["Prepare a working copy early", "Prepare a working copy as soon as you choose a busy project, so the thread starts faster. Git may then run the project's own scripts (post-checkout hooks) before you send."],
+      "threads.projectTurns": ["Turns a project chat takes on its own", "How many times news from threads may wake a project's chat before it waits for you to write."],
+      "threads.prepareCheckout": ["Prepare a working copy early", "Prepare a working copy as soon as you choose a busy folder, so the thread starts faster. Git may then run the project's own scripts (post-checkout hooks) before you send."],
     },
   },
   work: {
@@ -30,9 +31,9 @@ export const GROUPS = {
   tools: {
     title: "Checks and tools",
     keys: {
-      "checks.commands": ["Check commands", "Commands agents can run to check a project, by name. For example {\"test\": \"pnpm test\"}."],
+      "checks.commands": ["Check commands", "Commands agents can run to check a folder’s work, by name. For example {\"test\": \"pnpm test\"}."],
       "mcpServers": ["MCP servers", "Programs that give agents more tools, as JSON. Each needs a name, a command or url, and who gets it in \"to\"."],
-      "projectServers": ["Approved MCP servers in projects", "MCP servers from project files that you have approved."],
+      "projectServers": ["Approved MCP servers in folders", "MCP servers from project files that you have approved."],
     },
   },
   window: {
