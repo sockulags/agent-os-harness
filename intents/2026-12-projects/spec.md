@@ -25,9 +25,10 @@ P3. A repository in a project is a folder on this computer with Git in it. It ha
 P4. The user adds a repository with the folder picker or by its GitHub name (`owner/name`). The
     chat's agent can do both with a tool, without asking. A GitHub repository that is already on
     the computer in this or another project is used where it is. Otherwise it is cloned with the
-    user's own Git sign-in to `~/.harness/repositories/<owner>/<name>`.
-P5. Every added repository shows as a line in the chat, saying who added it. Removing one only takes
-    it off the list. Its folder, threads and clone stay.
+    user's own Git sign-in to `~/.harness/repositories/<owner>/<name>`. The agent may only clone
+    repositories the user can write to, so text it reads cannot make it bring in a stranger's code.
+P5. The project's side lists its repositories and says which ones the agent added. Removing one only
+    takes it off the list. Its folder, threads and clone stay.
 P6. A thread belongs to at most one project, stored in the thread's metadata. A thread without a
     project behaves exactly as before.
 
@@ -60,7 +61,8 @@ P11. When a thread in the project finishes a turn, stops on an error or asks a q
 P12. The chat's agent never answers a permission request or a plan for the user. Questions from
     threads show in the project view and are answered there or in the thread.
 P13. Messages between the chat and its threads stop after 20 automatic turns of the chat
-    without a word from the user. The chat then says that it waits. The limit is a setting.
+    without a word from the user. The chat then says that it waits. The limit is the setting
+    `threads.projectTurns`.
 
 ## Threads in a project
 
@@ -82,7 +84,7 @@ P18. A project opens in its own view: the chat in the middle, and beside it the 
 P19. Opening a thread from the project shows it as today, with a way back to the project.
 P20. **New project** asks for a name and what it is about. Repositories are optional. The first message
     goes to the chat.
-P21. Archiving a project archives its chat and threads and can be undone. Nothing on disk is removed
+P21. Archiving the chat archives the project and its threads and can be undone. Nothing on disk is removed
     beyond what archiving a thread already does.
 
 ## Later steps

@@ -378,69 +378,85 @@ pub async fn send_message(
     attachments: Option<Vec<MediaFile>>,
     other: Option<bool>,
 ) -> Result<(), String> {
-    let admission = threads.admission.lock().await;
-    threads.check_hold(&id)?;
-    let attachments = attachments.unwrap_or_default();
-    if threads.defer_if_busy(&id, &message, &attachments)? {
-        return Ok(());
-    }
-    let controls = threads.activate(&id).await?;
-    if !controls.busy() {
-        threads.queued.check_idle(&id)?;
-    }
-    let changing = controls.choice.peek().is_some();
-    if attachments.is_empty() && !changing {
-        controls.workers.set_aside(&message);
-        if controls.active()
-            && !other.unwrap_or(false)
-            && controls
-                .workers
-                .answer_aside(&message, &controls.hub.state())?
-                .is_some()
-        {
-            // The question has already been accepted. Do not retry it on a metadata error.
-            if let Err(error) = controls.inbox.change(&id, |q| {
-                q.last_submitted_at = Some(harness_core::clock::now_utc());
-            }) {
-                harness_core::log::note(format!("Could not save side question time: {error}"));
+    crate::projects::user_wrote(&threads, &id);
+    threads
+        .send_now(id, message, attachments.unwrap_or_default(), other)
+        .await
+}
+
+impl Threads {
+    /// Sends now, into the running turn or in the queue, as the thread stands.
+    pub(super) async fn send_now(
+        &self,
+        id: String,
+        message: String,
+        attachments: Vec<MediaFile>,
+        other: Option<bool>,
+    ) -> Result<(), String> {
+        let threads = self;
+        let admission = threads.admission.lock().await;
+        threads.check_hold(&id)?;
+        if threads.defer_if_busy(&id, &message, &attachments)? {
+            return Ok(());
+        }
+        let controls = threads.activate(&id).await?;
+        if !controls.busy() {
+            threads.queued.check_idle(&id)?;
+        }
+        let changing = controls.choice.peek().is_some();
+        if attachments.is_empty() && !changing {
+            controls.workers.set_aside(&message);
+            if controls.active()
+                && !other.unwrap_or(false)
+                && controls
+                    .workers
+                    .answer_aside(&message, &controls.hub.state())?
+                    .is_some()
+            {
+                // The question has already been accepted. Do not retry it on a metadata error.
+                if let Err(error) = controls.inbox.change(&id, |q| {
+                    q.last_submitted_at = Some(harness_core::clock::now_utc());
+                }) {
+                    harness_core::log::note(format!("Could not save side question time: {error}"));
+                }
+                if let Some(notify) = &threads.deps().notify {
+                    notify(&id);
+                }
+                return Ok(());
             }
+        }
+        if controls.busy() {
+            let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
+                != other.unwrap_or(false);
+            let row = Queued {
+                legacy_limits: None,
+                text: message,
+                attachments,
+            };
+            let batch = if steer && !changing {
+                threads.queued.start_steering(&id, Some(row.clone()))?
+            } else {
+                Vec::new()
+            };
+            if batch.is_empty() {
+                threads.queued.push(&id, row)?;
+                drop(admission);
+            } else {
+                drop(admission);
+                let injected = controls
+                    .steerer
+                    .steer_batch(vec![row.text], row.attachments)
+                    .await?;
+                threads.queued.finish_steering(&id, &batch, injected)?;
+            }
+            let _admission = threads.admission.lock().await;
+            threads.admit_existing(&id)?;
+            threads.send_waiting(threads.activate(&id).await?)?;
             if let Some(notify) = &threads.deps().notify {
                 notify(&id);
             }
             return Ok(());
         }
+        threads.run_turn_with(controls, message, attachments)
     }
-    if controls.busy() {
-        let steer = (threads.deps().settings.threads.follow_up == FollowUp::Steer)
-            != other.unwrap_or(false);
-        let row = Queued {
-            legacy_limits: None,
-            text: message,
-            attachments,
-        };
-        let batch = if steer && !changing {
-            threads.queued.start_steering(&id, Some(row.clone()))?
-        } else {
-            Vec::new()
-        };
-        if batch.is_empty() {
-            threads.queued.push(&id, row)?;
-            drop(admission);
-        } else {
-            drop(admission);
-            let injected = controls
-                .steerer
-                .steer_batch(vec![row.text], row.attachments)
-                .await?;
-            threads.queued.finish_steering(&id, &batch, injected)?;
-        }
-        let _admission = threads.admission.lock().await;
-        threads.admit_existing(&id)?;
-        threads.send_waiting(threads.activate(&id).await?)?;
-        if let Some(notify) = &threads.deps().notify {
-            notify(&id);
-        }
-        return Ok(());
-    }
-    threads.run_turn_with(controls, message, attachments)
 }

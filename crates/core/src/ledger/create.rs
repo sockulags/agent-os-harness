@@ -34,6 +34,7 @@ impl ThreadStore {
             done_through: None,
             pinned: false,
             archived: false,
+            member: None,
         };
         // Publish the metadata only after the new, empty ledger exists.
         let path = dir.join(LEDGER);

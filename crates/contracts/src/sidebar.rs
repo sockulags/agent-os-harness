@@ -49,6 +49,10 @@ pub struct ThreadMeta {
     /// Spec 61: an archived thread leaves the sidebar; its folder stays.
     #[serde(default)]
     pub archived: bool,
+    /// The project the thread belongs to, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub member: Option<ProjectMember>,
 }
 
 impl ThreadMeta {

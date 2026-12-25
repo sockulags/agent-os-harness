@@ -21,6 +21,7 @@ pub mod memory;
 pub mod paths;
 pub mod preferences;
 pub mod probe;
+pub mod projects;
 pub mod proof;
 pub mod providers;
 pub mod release;

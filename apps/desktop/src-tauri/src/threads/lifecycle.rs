@@ -36,6 +36,9 @@ pub fn pin_thread(threads: Shared<'_>, id: String, pinned: bool) -> Result<(), S
 /// copy stays until the next start, so the archive can be undone.
 #[tauri::command(async)]
 pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
+    if threads.is_chat(&id) {
+        return threads.archive_project(&id);
+    }
     if threads.running(&id) {
         return Err("stop the thread before you archive it".into());
     }
@@ -46,6 +49,9 @@ pub fn archive_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
 /// Puts an archived thread back in the sidebar.
 #[tauri::command(async)]
 pub fn restore_thread(threads: Shared<'_>, id: String) -> Result<(), String> {
+    if threads.is_chat(&id) {
+        return threads.restore_project(&id);
+    }
     change_meta(&threads, &id, |meta| meta.archived = false)
 }
 

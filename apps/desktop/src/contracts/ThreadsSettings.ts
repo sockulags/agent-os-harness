@@ -70,4 +70,8 @@ followUp: FollowUp,
  * Spec 73: when the user sends and the main agent's context is at least this full, in percent,
  * it first goes on in a fresh session. 0 turns it off.
  */
-freshAtPercent: number, };
+freshAtPercent: number, 
+/**
+ * Turns Harness may start in a project's chat before the user writes there again.
+ */
+projectTurns: number, };

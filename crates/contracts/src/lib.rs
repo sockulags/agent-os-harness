@@ -20,6 +20,7 @@ mod probe;
 mod project_context;
 mod project_git;
 mod project_memory;
+mod projects;
 mod provider;
 /// What the probe found for one provider.
 mod provider_report;
@@ -56,9 +57,10 @@ pub use window::{WindowMaterial, WindowSettings, WindowShell};
 pub use {
     agent_os::*, automations::*, backup::*, checkpoints::*, composer::*, folders::*, gate::*,
     history::*, media::*, pickers::*, probe::*, project_context::*, project_git::*,
-    project_memory::*, provider::*, remote::*, resources::*, review::*, run_decision::*,
-    run_record::*, settings::*, settings_change::*, sidebar::*, skills::*, storage::*, tasks::*,
-    think::*, thread_item::*, thread_view::*, token_use::*, versions::*, viewer::*, workers::*,
+    project_memory::*, projects::*, provider::*, remote::*, resources::*, review::*,
+    run_decision::*, run_record::*, settings::*, settings_change::*, sidebar::*, skills::*,
+    storage::*, tasks::*, think::*, thread_item::*, thread_view::*, token_use::*, versions::*,
+    viewer::*, workers::*,
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

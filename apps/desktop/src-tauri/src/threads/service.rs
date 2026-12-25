@@ -13,6 +13,7 @@ impl Threads {
         let notify: session::Notify = Arc::new(move |id: &str| {
             let _ = app.emit(CHANGED, id.to_owned());
             notice(&app, id);
+            crate::projects::thread_changed(&app, id);
             if let Some(threads) = app.try_state::<Arc<Threads>>()
                 && threads.deferred.any()
                 && !threads.running(id)

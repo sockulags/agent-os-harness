@@ -122,6 +122,7 @@ mod tests {
             done_through: None,
             pinned: false,
             archived: false,
+            member: None,
         }
     }
     fn at(seq: u64, at: &str, event: ThreadEvent) -> LedgerEntry {
