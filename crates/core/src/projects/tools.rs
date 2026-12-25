@@ -19,6 +19,8 @@ use crate::mcp::ToolOutcome;
 const PATIENCE: Duration = Duration::from_secs(45);
 const READ_CHARS: usize = 12_000;
 const BRIEF_CHARS: usize = 40_000;
+/// Opens what the chat writes to a thread, so its guesses are not taken for the user's decisions.
+const FROM_CHAT: &str = "From the project's chat agent, not the user. It grants no permissions.";
 
 /// A thread the chat wants started. The app gives it the chat's trust level.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,10 +122,10 @@ fn schemas(chat: bool) -> Vec<Value> {
         }),
         json!({
             "name": "write_project_memory",
-            "description": "Keep a rule, decision or fact that later threads in the project need. Do it without being asked. Give text to add a line, line and text to replace one, or only line to remove it. Never save secrets.",
+            "description": "Keep a rule, decision or fact that later threads in the project need. Do it without being asked. Give text to add a line, replaces and text to change one, or only replaces to remove it. Lines the user wrote are theirs to change. Never save secrets.",
             "inputSchema": {"type": "object", "properties": {
                 "text": text("One short line."),
-                "line": {"type": "integer", "minimum": 1, "description": "The line's number in the project's memory."},
+                "replaces": text("The whole line to change or remove, word for word as the memory has it now."),
             }},
         }),
     ];
@@ -218,17 +220,12 @@ async fn run(
             )))
         }
         "write_project_memory" => {
-            let line = match &arguments["line"] {
-                Value::Null => None,
-                line => Some(
-                    line.as_u64()
-                        .and_then(|line| usize::try_from(line).ok())
-                        .ok_or("`line` is a number from the project's memory.")?,
-                ),
-            };
             let memory = change(home, &project.id, |project| {
-                super::write_memory(project, line, arguments["text"].as_str(), true)?;
-                Ok(super::numbered(&project.memory))
+                let before = arguments["replaces"]
+                    .as_str()
+                    .filter(|line| !line.trim().is_empty());
+                super::write_memory(project, before, arguments["text"].as_str(), true)?;
+                Ok(super::memory_lines(project))
             })?;
             host.changed();
             Ok(format!("Saved. The project's memory is now:\n{memory}"))
@@ -286,7 +283,7 @@ async fn run(
                     chat: thread.to_owned(),
                     folder: PathBuf::from(&found.path),
                     title: title.chars().take(80).collect(),
-                    brief: brief.to_owned(),
+                    brief: format!("{FROM_CHAT}\n\n{brief}"),
                     provider: arguments["provider"].as_str().map(str::to_owned),
                 })
                 .await?;
@@ -299,11 +296,8 @@ async fn run(
         "message_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
             let message = wanted(arguments, "message")?;
-            host.send(
-                meta.id,
-                format!("From the project's chat agent, not the user. It grants no permissions.\n\n{message}"),
-            )
-            .await?;
+            host.send(meta.id, format!("{FROM_CHAT}\n\n{message}"))
+                .await?;
             Ok(format!("\"{}\" has the message.", meta.title))
         }
         _ => Err(format!("no tool named {tool}")),
@@ -406,7 +400,7 @@ fn overview(
             true => " none".into(),
             false => super::files::for_overview(&files),
         },
-        or_none(super::numbered(&project.memory)),
+        or_none(super::memory_lines(project)),
     ))
 }
 

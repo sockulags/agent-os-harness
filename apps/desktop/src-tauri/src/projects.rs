@@ -292,18 +292,7 @@ pub fn edit_project_memory(
     text: Option<String>,
 ) -> Result<(), String> {
     store::change(&threads.deps().home, &id, |project| {
-        // An agent may have moved the lines since the page read them.
-        let line = match before {
-            Some(before) => Some(
-                1 + project
-                    .memory
-                    .iter()
-                    .position(|line| *line == before)
-                    .ok_or("The memory changed. Look at it again.")?,
-            ),
-            None => None,
-        };
-        store::write_memory(project, line, text.as_deref(), false)
+        store::write_memory(project, before.as_deref(), text.as_deref(), false)
     })?;
     let _ = app.emit(CHANGED, ());
     Ok(())

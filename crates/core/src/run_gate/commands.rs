@@ -146,7 +146,7 @@ impl RunGate {
         self.confirmation(command).map(|why| match why {
             ApprovalReason::Category { category } => category_key(category),
             ApprovalReason::Pattern { pattern } => pattern,
-            ApprovalReason::AskMe | ApprovalReason::OwnFile => {
+            ApprovalReason::AskMe | ApprovalReason::OwnFile | ApprovalReason::ProjectChat => {
                 unreachable!("only a rule for commands asks here")
             }
         })

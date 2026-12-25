@@ -94,6 +94,8 @@ pub struct RunGate {
     delivery: delivery::Delivery,
     /// Writes the user has already said yes to.
     granted: Vec<granted::Granted>,
+    /// In a project's chat, the project's own folder.
+    chat_files: Option<PathBuf>,
 }
 
 mod commands;
@@ -252,6 +254,7 @@ impl RunGate {
             progress: Default::default(),
             delivery: Default::default(),
             granted: Vec::new(),
+            chat_files: None,
         })
     }
 

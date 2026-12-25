@@ -110,6 +110,11 @@ impl RunHub {
         self.0.lock().set_trust(trust);
     }
 
+    /// The thread is a project's chat, whose files lie in `files`.
+    pub(crate) fn lead_project(&self, files: PathBuf) {
+        self.0.lock().chat_files = Some(files);
+    }
+
     /// Spec 72: whether the beta's run rules hold in this thread now.
     pub fn run_rules(&self) -> bool {
         self.0.lock().run_rules()
