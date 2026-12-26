@@ -10,14 +10,14 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Project } from "@/contracts/Project";
 import type { ProjectDraft } from "@/contracts/ProjectDraft";
 import type { Trust } from "@/contracts/Trust";
-import { cn, message } from "@/lib/utils";
+import { message } from "@/lib/utils";
 import { isPath } from "./parts";
-import { AgentPicker } from "../AgentPicker";
-import { lastLevels, offeredLevel } from "../lastLevels";
-import { TrustPicker } from "../TrustPicker";
+import { ModelChoices, modelName } from "../AgentPicker";
+import { lastLevels, offeredLevel, rememberLevel } from "../lastLevels";
+import { SetupMenu } from "../SetupMenu";
 
-/** The menus look like the fields beside them. */
-const CONTROL = "flex max-sm:w-full *:h-8! *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground max-sm:*:flex-1 max-sm:*:justify-start max-sm:[&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
+/** The button looks like the fields above it. */
+const CONTROL = "flex w-full *:h-8! *:flex-1 *:justify-start *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground [&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
 
 interface Props {
   choices: MainAgentChoice[];
@@ -39,11 +39,13 @@ export function NewProject({ choices, defaultTrust, create, addRepository, folde
   const [made, setMade] = useState<Project | null>(null);
   const [picked, setPicked] = useState<{ provider: string; model: string } | null>(null);
   const [trust, setTrust] = useState(defaultTrust);
+  const [levels, setLevels] = useState(lastLevels);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offered = choices.filter((choice) => choice.installed);
   const agent = offered.find((choice) => choice.provider === picked?.provider) ?? offered.find((choice) => choice.available) ?? null;
   const model = picked?.model ?? "";
+  const level = offeredLevel(agent, levels);
 
   const save = async () => {
     if (!agent) return;
@@ -52,7 +54,7 @@ export function NewProject({ choices, defaultTrust, create, addRepository, folde
     try {
       const project = made ?? await create({
         name: name.trim(), about: about.trim(), provider: agent.provider,
-        choice: { model: model || null, thoughtLevel: offeredLevel(agent, lastLevels()), trust },
+        choice: { model: model || null, thoughtLevel: level, trust },
       });
       setMade(project);
       const typed = repository.trim();
@@ -82,13 +84,13 @@ export function NewProject({ choices, defaultTrust, create, addRepository, folde
             <Input className="font-normal [&::-webkit-calendar-picker-indicator]:hidden!" list="project-folders" value={repository} placeholder="owner/name or a folder" onChange={(event) => setRepository(event.target.value)} />
             <datalist id="project-folders">{folders.map((path) => <option key={path} value={path} />)}</datalist>
           </label>}
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-            <div className={cn(fieldClass, "max-sm:basis-full")}>Agent
-              <span className={CONTROL}><AgentPicker agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} /></span>
-            </div>
-            <div className={cn(fieldClass, "max-sm:basis-full")}>Permissions
-              <span className={CONTROL}><TrustPicker level={trust} onPick={setTrust} /></span>
-            </div>
+          <div className={fieldClass}>Agent
+            <span className={CONTROL}>
+              <SetupMenu provider={agent?.provider ?? null} model={modelName(agent, model)} choice={agent?.available ? agent : null} level={level} trust={trust} onTrust={setTrust}
+                onLevel={(picked) => { if (agent) setLevels(rememberLevel(agent.provider, picked)); }}>
+                <ModelChoices agents={offered} chosen={agent} model={model} onPick={(provider, model) => setPicked({ provider, model })} />
+              </SetupMenu>
+            </span>
           </div>
           {!agent?.available && <p className="text-sm text-muted-foreground">{agent ? `This agent is not ready: ${agent.reason}` : "No agent is ready yet. Check Providers in Settings."}</p>}
           {error && <ErrorText>{error}</ErrorText>}

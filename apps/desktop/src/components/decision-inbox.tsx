@@ -43,7 +43,11 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: 
   }
 
   return (
-    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
+    <fieldset disabled={sending} aria-label={meta.title} tabIndex={-1} className="min-w-0 border-t py-4 text-sm outline-none last:pb-0" onKeyDown={(event) => {
+      // The numbers before the options pick them, but never give leave.
+      const option = !card.approval && !(event.target instanceof HTMLInputElement) && !event.ctrlKey && !event.metaKey && !event.altKey && card.options[Number(event.key) - 1];
+      if (option) void send(option);
+    }}>
       {card.approval
         ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
         : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-[0.9375rem] font-medium">{card.question}</p>}

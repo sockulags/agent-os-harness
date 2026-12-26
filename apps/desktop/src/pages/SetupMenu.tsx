@@ -1,0 +1,87 @@
+import { IconChevronDown } from "@tabler/icons-react";
+import type { ReactNode } from "react";
+
+import type { LevelFallback } from "@/contracts/LevelFallback";
+import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
+import type { Trust } from "@/contracts/Trust";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ModelName } from "./ModelName";
+import { TRUST, TRUST_LABEL, TRUST_ORDER, TRUST_SHORT } from "./trust";
+
+/** The level an agent runs at: the picked one, else the provider's starting level. */
+export function levelOf(choice: MainAgentChoice | null | undefined, picked: string | null | undefined): string | null {
+  return picked ?? choice?.reasoning ?? choice?.defaultThoughtLevel ?? null;
+}
+
+interface Props {
+  /** Null until one can be chosen. */
+  provider: string | null;
+  model?: string | null;
+  choice: MainAgentChoice | null | undefined;
+  level: string | null;
+  /** Set when the live session's model did not offer the level. */
+  fallback?: LevelFallback | null;
+  trust: Trust;
+  /** Said where a change waits for the next reply. */
+  when?: string;
+  onLevel(level: string): void;
+  onTrust(trust: Trust): void;
+  /** The models, which a new thread and a running one offer differently. */
+  children: ReactNode;
+}
+
+/** Who does the work and how: model, effort and permissions behind one button that says all three. It stays open, so several can be changed. */
+export function SetupMenu({ provider, model, choice, level, fallback, trust, when, onLevel, onTrust, children }: Props) {
+  const levels = choice?.thoughtLevels ?? [];
+  const selected = levelOf(choice, level);
+  const name = levels.find((option) => option.id === selected)?.name ?? selected;
+  const effort = levels.length === 0 || !name ? null : !fallback ? name : fallback.runsOn ? `${fallback.runsOn} instead of ${name}` : `${name} not available`;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="min-w-0 shrink font-normal data-popup-open:bg-muted" aria-label="Model, effort and permissions"
+        title={[fallback && `This model does not offer ${name}.`, TRUST[trust]].filter(Boolean).join(" ")} />}>
+        {provider ? <ModelName provider={provider} model={model} /> : "Choose a model"}
+        <span className="flex shrink-0 gap-1 text-muted-foreground">
+          {effort && <span>· {effort}{!fallback && <span className="@max-[33rem]/composer:hidden"> effort</span>}</span>}
+          <span>· {TRUST_LABEL[trust]}<span className="@max-[36rem]/composer:hidden">, {TRUST_SHORT[trust]}</span></span>
+        </span>
+        <IconChevronDown data-icon="inline-end" className="opacity-60" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" className="w-auto max-w-96 min-w-80">
+        {when && <p className="px-2 pt-1.5 text-xs text-muted-foreground">{when}</p>}
+        {children}
+        {levels.length > 0 && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Effort</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={selected ?? ""} onValueChange={(picked: string) => onLevel(picked)} className="flex flex-wrap gap-1 px-1 pb-1">
+              {levels.map((option) => <DropdownMenuRadioItem key={option.id} value={option.id} closeOnClick={false} className="pr-3 pl-3 data-checked:bg-primary/15 data-checked:font-medium [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden">{option.name}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </>}
+        <DropdownMenuSeparator />
+        <TrustChoices level={trust} onPick={onTrust} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** How much the agent may do without asking, with what each level means. */
+export function TrustChoices({ level, onPick }: { level: Trust; onPick(level: Trust): void }) {
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Permissions</DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={level} onValueChange={(picked: Trust) => onPick(picked)}>
+        {TRUST_ORDER.map((value) => (
+          <DropdownMenuRadioItem key={value} value={value} closeOnClick={false} className="items-start">
+            <span className="flex flex-col">
+              <span>{TRUST_LABEL[value]}</span>
+              <span className="text-xs text-muted-foreground">{TRUST[value]}</span>
+            </span>
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuGroup>
+  );
+}

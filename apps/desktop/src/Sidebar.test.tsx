@@ -89,11 +89,19 @@ describe("sidebar (spec 61)", () => {
     fireEvent.change(message, { target: { value: "Keep this draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Go through all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
-    expect(panel.getAllByRole("button", { name: /^Let customers save addresses at checkout/ })).toHaveLength(1);
+    expect(panel.getByRole("status").textContent).toBe("1 more after this");
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
+    expect(panel.queryByRole("button", { name: "Review in thread" })).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
     expect(panel.getByRole("button", { name: "Review in thread" })).toBeTruthy();
+    expect(panel.queryByText("Where should saved addresses appear?")).toBeNull();
+    fireEvent.click(panel.getByRole("button", { name: "Back" }));
+    expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
+    fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
+    fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
+    expect(panel.getByText("2 questions wait until you come back to them.")).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();
-    fireEvent.click(panel.getByRole("button", { name: "Close" }));
+    fireEvent.click(panel.getAllByRole("button", { name: "Close" })[0]!);
     expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
   });
 
@@ -163,6 +171,7 @@ describe("sidebar (spec 61)", () => {
     render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
+    fireEvent.click(await panel.findByRole("button", { name: "Decide later" }));
     fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
     const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
     expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
@@ -179,12 +188,14 @@ describe("sidebar (spec 61)", () => {
     render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
+    fireEvent.click(await panel.findByRole("button", { name: "Decide later" }));
     const billing = within(await panel.findByRole("group", { name: "billing" }));
     expect(billing.getByText("Recommended")).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();
     fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
     expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
     await waitFor(() => expect(panel.queryByRole("group", { name: "billing" })).toBeNull());
+    fireEvent.click(panel.getByRole("button", { name: "Go through it now" }));
     expect(panel.getByRole("group", { name: "orders" })).toBeTruthy();
   });
 
@@ -206,6 +217,7 @@ describe("sidebar (spec 61)", () => {
     expect((await panel.findByRole("alert")).textContent).toBe("Thread paused.");
     expect(input).toHaveProperty("value", "  ledger.rs  ");
     expect(answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "c1", "ledger.rs");
+    fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
     fireEvent.click(panel.getByRole("button", { name: "Review in thread" }));
     expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
     expect(answerCard).toHaveBeenCalledTimes(1);
@@ -289,9 +301,18 @@ describe("sidebar (spec 61)", () => {
     expect(within(section("In progress")).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
 
     // Only the folded ones are counted, and the fold opens on a click.
-    expect(titles("Recent")).toHaveLength(4);
+    expect(titles("Recent")).toHaveLength(3);
     fireEvent.click(within(section("Recent")).getByRole("button", { name: "Earlier · 3" }));
-    expect(titles("Recent")).toHaveLength(7);
+    expect(titles("Recent")).toHaveLength(6);
+  });
+
+  it("puts what finished while you were away by itself, and keeps it there while it is read", async () => {
+    render(<App api={api()} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    await screen.findByRole("region", { name: "Finished since last time" });
+    const [title] = titles("Finished since last time");
+    expect(titles("Recent")).not.toContain(title);
+    fireEvent.click(within(section("Finished since last time")).getByRole("button", { name: title! }));
+    await waitFor(() => expect(within(section("Finished since last time")).getByRole("button", { name: title! }).getAttribute("aria-current")).toBe("true"));
   });
 
   it("offers archive on threads that are not running and stop only on running ones", async () => {

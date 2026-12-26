@@ -11,12 +11,21 @@ function showEnd(items: HTMLElement) {
   if (over > 0 && card.bottom > box.top) items.scrollTop -= over;
 }
 
+/** Where they stand beside the thread without taking room from it, the details are open until the user closes them. */
+const openDetails = (chosen: string) => chosen ? chosen === "1" : window.innerWidth >= 1400;
+
 export function useReadingPosition(thread: string, count: number, draft: string) {
   const key = "harness.thread." + thread;
   const itemsRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const [details, setDetails] = useState(() => read(key + ".details") === "1");
+  const [details, showDetails] = useState(() => openDetails(read(key + ".details") || read("harness.details")));
+  // Opened or closed by hand it stays so, here and in the threads to come.
+  const setDetails = useCallback((open: boolean) => {
+    showDetails(open);
+    write(key + ".details", open ? "1" : "0");
+    write("harness.details", open ? "1" : "0");
+  }, [key]);
   const [showJump, setShowJump] = useState(false);
   const atBottom = useRef(true);
   const lastTop = useRef(0);
@@ -31,7 +40,6 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     setShowJump(false);
     write(key + ".top", "");
   }, [key]);
-  useEffect(() => write(key + ".details", details ? "1" : ""), [key, details]);
   useLayoutEffect(() => {
     const items = itemsRef.current;
     const saved = read(key + ".top");

@@ -306,8 +306,9 @@ and after session load. Probes run real turns and can consume provider usage.
   **Ask me again after the checks** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Select **Go through all** beside **Waiting for you** in the sidebar to see every open question. Answer one there
-  or choose Review in thread to inspect a plan or permission request in context.
+- Select **Go through all** beside **Waiting for you** in the sidebar to answer the open questions one at a time,
+  permission requests included. The next one comes when you answer, and **Decide later** puts one off.
+  A plan is read in its thread, with **Review in thread**.
 - Choose the arrow in a question's corner to decide later. **Close without answering** closes it: the agent
   is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
   while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
@@ -392,20 +393,29 @@ messages or the thread creation time if no message was recorded.
 
 - **Waiting for you** takes priority for open questions and decisions.
 - **Problems** flags a failed, interrupted or blocked turn.
+- **Finished since last time** has the replies you have not read. A thread you open there stays
+  until you open another.
 - **In progress** includes queued messages and active agents. A thread stays
   here while workers or provider helpers are running, even if the lead replied.
   You can message the lead while it is idle.
 - **Paused** keeps suspended work visible until you resume it.
-- **Recent** keeps answered conversations open. A dot marks an unread reply.
+- **Recent** keeps answered conversations open.
   After a day without a message or new activity, read threads fold into
   **Earlier**. Pinned threads and the current conversation stay visible.
 - **Done** is yours to choose. Open the thread menu and select **Mark as done**.
   Select **Reopen** or send a new message to continue. **Archive** removes the
   thread from the sidebar. Choose **Undo** in the notice to bring it back.
 
+## Model, effort and permissions
+
+One button under the message field says all three and opens them in one menu, which stays open while you
+change several. A new thread starts with what you picked last. **Full** counts for one thread only: the
+next one starts with your default again. So does a new default under **Settings → Permissions**.
+
 ## Changes, evidence and background work
 
-**Details** shows the workers, the plan and the changed files. A **Checks** row appears when
+In a wide window **Details** is open from the start. Close it and it stays closed, in this thread and the
+next. It shows the workers, the plan and the changed files. A **Checks** row appears when
 you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
 blocked. The button is there only when one of them has something to show. The three dots in the
 thread's header hold the rest: its pull requests and issues, its folder, the preview, search in the

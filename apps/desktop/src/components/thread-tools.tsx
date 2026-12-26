@@ -4,7 +4,7 @@ import type { PathConflict } from "../contracts/PathConflict";
 import { useEffect, useState } from "react";
 
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { ProjectQuestions } from "@/pages/projects/ProjectQuestions";
+import { OneByOne } from "./one-by-one";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 
 interface Props {
@@ -59,7 +59,6 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
 
 export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer }: Props) {
   const inbox = tool === "inbox";
-  const asking = rows.some((row) => row.decisions?.length);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl">
@@ -69,7 +68,7 @@ export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer }: Pro
         </header>
         <div className="thin-scrollbar overflow-auto">
           {inbox ? <div className="flex flex-col gap-4 px-5 pt-3 pb-5 max-sm:px-3">
-              {asking ? <ProjectQuestions rows={rows} permissions={false} onOpen={onOpen} onAnswer={onAnswer} /> : <p className="py-6 text-sm text-muted-foreground">No questions for you right now</p>}
+              <OneByOne rows={rows} onOpen={onOpen} onAnswer={onAnswer} onClose={onClose} />
             </div> :
             scan && <div className="p-5"><ConflictList rows={rows} scan={scan} onOpen={onOpen} /></div>}
         </div>

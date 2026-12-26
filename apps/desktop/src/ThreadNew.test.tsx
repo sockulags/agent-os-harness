@@ -101,12 +101,12 @@ describe("new thread", () => {
     expect(selected.getAttribute("aria-expanded")).toBe("false");
 
     // Spec 63: one menu picks provider and model; a provider that is not installed is left out.
-    const picker = screen.getByRole("button", { name: "Model" });
-    expect(picker.textContent).toBe("Claude · Opus 5.5");
+    const picker = screen.getByRole("button", { name: "Model, effort and permissions" });
+    expect(picker.textContent).toContain("Claude · Opus 5.5");
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
     expect(screen.queryByRole("group", { name: "Gemini" })).toBeNull();
-    expect(picker.textContent).toBe("Codex · gpt-5.5");
+    expect(picker.textContent).toContain("Codex · gpt-5.5");
 
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Why is the form slow?" } });
     await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false));
@@ -125,7 +125,7 @@ describe("new thread", () => {
         : SAMPLE_CHOICES,
     });
     render(<App api={calls} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Model" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Model, effort and permissions" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
     fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
     fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
@@ -134,7 +134,6 @@ describe("new thread", () => {
     expect(await screen.findByText(/Codex cannot lead a thread yet: Project policy excludes codex/)).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(calls.startThread).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Model" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "Opus 5.5" }));
     expect(screen.getByRole("button", { name: "Start thread" }).hasAttribute("disabled")).toBe(false);
   });
@@ -143,13 +142,12 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    expect((await screen.findByRole("button", { name: "Permissions" })).textContent).toContain("Full");
-    fireEvent.click(screen.getByRole("button", { name: "Model" }));
+    expect((await screen.findByRole("button", { name: "Model, effort and permissions" })).textContent).toContain("Full");
+    fireEvent.click(screen.getByRole("button", { name: "Model, effort and permissions" }));
     expect((await screen.findByRole("menuitemradio", { name: "Opus 5.5" })).getAttribute("aria-checked")).toBe("true");
     // Only the models kept on the Providers page are offered.
     expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Sonnet 5.5" }));
-    fireEvent.click(screen.getByRole("button", { name: "Permissions" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "Fix the postcode" } });

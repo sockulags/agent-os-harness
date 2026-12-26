@@ -17,6 +17,11 @@ type PullProps = Props & {
   merged(): void;
 };
 
+const disclosureKey = (thread: string, repository: string, number: number) => `harness:review:${repository}:${number}:expanded:${thread}`;
+
+/** Lets the next view of the thread's pull requests open on this one. */
+export const expandPull = (thread: string, repository: string, number: number) => save(disclosureKey(thread, repository, number), "1");
+
 export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send }: PullProps) {
   const { repository } = data;
   const { id } = view.meta;
@@ -24,7 +29,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const reviewed = { number, base, head, repository };
   const key = "harness:review:" + repository + ":" + number;
   const version = head + ":" + base;
-  const disclosure = key + ":expanded:" + id;
+  const disclosure = disclosureKey(id, repository, number);
   const [expanded, setExpanded] = useState(() => read(disclosure) === "1");
   const [original, setOriginal] = useState(() => read(key + ":origin"));
   const staleDraft = Boolean(original && original !== version);

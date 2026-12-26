@@ -32,6 +32,32 @@ pub struct ProjectGit {
     pub pulls: Vec<ProjectPull>,
 }
 
+/// A project's repository and its open pull requests.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryPulls {
+    /// Its name in the project.
+    pub name: String,
+    pub path: String,
+    /// `owner/name`, with the host before it when that is not github.com.
+    pub repository: String,
+    pub pulls: Vec<OpenPull>,
+    /// Why GitHub gave no answer.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPull {
+    pub number: u32,
+    pub title: String,
+    /// What stands between it and a merge.
+    pub blocked: Option<String>,
+    pub url: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]

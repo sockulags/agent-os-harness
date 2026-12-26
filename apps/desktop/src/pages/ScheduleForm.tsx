@@ -9,7 +9,7 @@ import type { ScheduleDraft } from "@/contracts/ScheduleDraft";
 import type { ScheduledThread } from "@/contracts/ScheduledThread";
 import type { Trust } from "@/contracts/Trust";
 import { message, providerName } from "@/lib/utils";
-import { levelOf } from "./Reasoning";
+import { levelOf } from "./SetupMenu";
 import { DAYS } from "./scheduleWords";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 

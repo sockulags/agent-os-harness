@@ -32,7 +32,7 @@ await launch("write", async page => {
   await page.getByRole("textbox", { name: "Message", exact: true }).fill(prompt);
   const start = page.getByRole("button", { name: "Start thread" });
   await start.click({ trial: true });
-  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.getByRole("button", { name: "Model, effort and permissions", exact: true }).click();
   await page.getByRole("group", { name: "Gemini" }).getByText("Not available").waitFor();
   await capture(page, "start");
   await page.keyboard.press("Escape");

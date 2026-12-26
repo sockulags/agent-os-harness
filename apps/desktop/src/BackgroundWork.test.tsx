@@ -26,7 +26,7 @@ it("shows work between main turns and keeps composing available until helpers fi
   render(<App api={api(view, { pauseThread })} initial={thread} />);
   expect((await screen.findByLabelText("Working")).textContent).toContain("2 background agents");
   expect(screen.getByPlaceholderText("Write a message")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Model" }));
+  fireEvent.click(screen.getByRole("button", { name: "Model, effort and permissions" }));
   const codex = await screen.findByRole("group", { name: "Codex" });
   expect(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
 });

@@ -1,4 +1,5 @@
 mod assignments;
+pub(crate) mod open;
 mod remote;
 pub(crate) mod watching;
 use crate::threads::Threads;

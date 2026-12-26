@@ -18,7 +18,7 @@ it("waits for the Opus selection when the user immediately sends from Astra", as
     changeChoice: vi.fn(() => changed),
   });
   render(<App api={calls} initial={{kind:"thread", id:view.meta.id}} />);
-  const button = await screen.findByRole("button", {name:"Model"});
+  const button = await screen.findByRole("button", {name: "Model, effort and permissions" });
   await waitFor(() => expect(button.textContent).toContain("Astra"));
   fireEvent.click(button);
   fireEvent.click(await screen.findByRole("menuitemradio", {name:"Opus"}));
@@ -49,7 +49,7 @@ it("shows the live model name in the button and the checked row after resuming",
   const view = { ...SAMPLE_THREAD, meta:{ ...SAMPLE_META, model:"strong", confirmedModelName:"Opus" } };
   const calls = api(view, { mainAgents: async () => [{...claude, models, allModels:models}] });
   render(<App api={calls} initial={{kind:"thread", id:view.meta.id}} />);
-  const button = await screen.findByRole("button", {name:"Model"});
+  const button = await screen.findByRole("button", {name: "Model, effort and permissions" });
   expect(button.textContent).toContain("Opus");
   fireEvent.click(button);
   const selected = await screen.findByRole("menuitemradio", {name:"Opus"});

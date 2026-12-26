@@ -86,7 +86,7 @@ let files: ProjectFile[] = [
 ];
 
 /** Keeps changes for as long as the page is open. */
-export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged" | "visitProject" | "moveThread" | "projectFiles" | "addProjectFiles" | "removeProjectFile" | "projectPrompt"> = {
+export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "onProjectsChanged" | "visitProject" | "moveThread" | "projectFiles" | "projectPulls" | "addProjectFiles" | "removeProjectFile" | "projectPrompt"> = {
   listProjects: async () => ({ projects: projectsShown() ? [project] : [], turnLimit: 20 }),
   createProject: async ({ name, about }) => ({ ...project, name, about }),
   editProject: (_id, name, about) => change({ name, about }),
@@ -101,6 +101,12 @@ export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editP
   visitProject: async () => SAMPLE_AWAY,
   moveThread: async () => undefined,
   projectFiles: async () => files,
+  projectPulls: async () => [
+    { name: "shop-api", path: "C:\\Users\\you\\.harness\\repositories\\studio\\shop-api", repository: "studio/shop-api", problem: null,
+      pulls: [{ number: 42, title: "Accept discount codes", blocked: null, url: "https://github.com/studio/shop-api/pull/42" }] },
+    { name: "shop-web", path: "C:\\code\\shop-web", repository: "studio/shop-web", problem: null,
+      pulls: [{ number: 17, title: "Show what a code took off the total", blocked: "Checks pending or failing", url: "https://github.com/studio/shop-web/pull/17" }] },
+  ],
   addProjectFiles: async (_id, added) => {
     files = [...added.map((file) => ({ file, at: "2026-12-25T10:00:00.000Z", thread: null })), ...files];
     await change({});

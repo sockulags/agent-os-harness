@@ -30,17 +30,20 @@ interface Props {
 export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAnswer }: Props) {
   const waiting = useMemo(() => waitingCards(view), [view]);
   const [next, setNext] = useState(0);
-  // Null until the browser has said which questions are in sight; before that the bar would only flash.
-  // In sight at all, even if not enough of it to answer.
-  const [glimpsed, setGlimpsed] = useState<ReadonlySet<string>>(new Set());
-  const [seen, setSeen] = useState<ReadonlySet<string> | null>(() => typeof IntersectionObserver === "undefined" ? new Set() : null);
+  // In sight at all, even if not enough of it to answer. Missing until the browser has said; before that the bar would only flash.
+  const [glimpsed, setGlimpsed] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const ids = waiting.map(({ card }) => card.id).join("\n");
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined" || !ids) return;
+    if (!ids) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setGlimpsed(new Map(ids.split("\n").map((id) => [id, false])));
+      return;
+    }
     const observer = new IntersectionObserver((entries) => {
       setGlimpsed((old) => {
-        const now = new Set(old);
-        for (const { target, isIntersecting } of entries) now[isIntersecting ? "add" : "delete"]((target as HTMLElement).dataset.card ?? "");
+        const now = new Map(old);
+        for (const { target, isIntersecting } of entries) now.set((target as HTMLElement).dataset.card ?? "", isIntersecting);
         return now;
       });
       setSeen((old) => {
@@ -62,7 +65,9 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
       drawn.add(id);
       observer.observe(card);
     }
-    setSeen((old) => old || !drawn.size ? new Set([...old ?? []].filter((id) => drawn.has(id))) : null);
+    const absent = ids.split("\n").filter((id) => !drawn.has(id));
+    setGlimpsed((old) => new Map([...old, ...absent.map((id) => [id, false] as const)]));
+    setSeen((old) => new Set([...old].filter((id) => drawn.has(id))));
     return () => observer.disconnect();
   }, [ids, viewport]);
 
@@ -88,7 +93,7 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     if (!target || choice === undefined) return;
     event.preventDefault();
     // An answer to a question out of sight would be a guess, so the first press shows it.
-    const visible = typeof IntersectionObserver === "undefined" || seen?.has(target.card.id);
+    const visible = typeof IntersectionObserver === "undefined" || seen.has(target.card.id);
     if (visible && find(target.card.id)) onAnswer(target.card.id, choice);
     else show(target);
   });
@@ -99,7 +104,7 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
-  const hidden = seen ? waiting.filter(({ card }) => !seen.has(card.id) && !glimpsed.has(card.id)) : [];
+  const hidden = waiting.filter(({ card }) => glimpsed.get(card.id) === false && !seen.has(card.id));
   const target = hidden[next % Math.max(1, hidden.length)];
   if (!target) return null;
   return (

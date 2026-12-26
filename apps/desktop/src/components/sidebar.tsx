@@ -6,7 +6,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
 import { cn } from "@/lib/utils";
 import { read } from "../pages/localDraft";
-import { Row, type ThreadActions } from "./thread-row";
+import { Row, type ThreadActions, unread } from "./thread-row";
 import { useThreadSearch } from "./useThreadSearch";
 import logo from "@/assets/agent-os.svg";
 
@@ -47,9 +47,18 @@ export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Done", statuses: ["done"] },
 ];
 
+const FINISHED = "Finished since last time";
+
+/** What finished while the user was elsewhere comes before what still goes on. */
+function sections(rows: ThreadRow[], fresh: (row: ThreadRow) => boolean): { label: string; statuses: ThreadStatus[]; rows: ThreadRow[] }[] {
+  const found = SECTIONS.map((section) => ({ ...section, rows: rows.filter((row) => section.statuses.includes(row.status) && !fresh(row)) }));
+  found.splice(2, 0, { label: FINISHED, statuses: [], rows: rows.filter(fresh) });
+  return found;
+}
+
 /** The threads from top to bottom, for moving between them with the keyboard. */
 export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
-  return SECTIONS.flatMap(({ statuses }) => rows.filter((row) => statuses.includes(row.status) && !row.older));
+  return sections(rows, (row) => unread(row)).flatMap(({ rows }) => rows.filter((row) => !row.older));
 }
 
 export function Section({ label, rows, current, actions, action, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; action?: ReactNode; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
@@ -113,6 +122,9 @@ const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
   const hasDecisions = rows.some(row => row.decisions?.length);
   const [query, setQuery] = useState("");
+  // One opened from there keeps its place while it is read.
+  const [kept, keep] = useState<string | null>(null);
+  const fresh = (row: ThreadRow) => row.status === "idle" && (row.meta.id === current ? row.meta.id === kept : unread(row));
   const term = query.trim().toLowerCase();
   const matches = term ? rows.filter(({ meta, origin, activeWorkers }) =>
     [meta.title, origin, meta.project ?? "No folder", meta.provider, meta.model, meta.confirmedModelName,
@@ -161,7 +173,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
       </div>
       {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {!term && projects}
-        {SECTIONS.map((section) => (
+        {(term ? sections(matches, () => false) : sections(matches, fresh)).map((section) => (
           <Section
             key={section.label}
             label={section.label}
@@ -170,10 +182,10 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
               <button type="button" onClick={() => onTool("inbox")} title="All open questions in one window"
                 className="-my-1 -mr-1.5 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:-my-2 pointer-coarse:min-h-10">Go through all</button>
             )}
-            rows={matches.filter((row) => section.statuses.includes(row.status))}
+            rows={section.rows}
             mark={term || undefined}
             current={current}
-            actions={actions}
+            actions={section.label === FINISHED ? { ...actions, open: (id) => { keep(id); actions.open(id); } } : actions}
           />
         ))}
         {said.length > 0 && (

@@ -13,13 +13,14 @@ import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { iconButton, isPath, Part, Remove, useChange } from "./parts";
 import { type FilesApi, ProjectFiles, useProjectFiles } from "./ProjectFiles";
+import { ProjectPulls } from "./ProjectPulls";
 import { type OverviewPart, ProjectOverview } from "./ProjectOverview";
 import { type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
 
 export type Source = Pick<Api, "projectPrompt" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject" | FilesApi | SchedulesApi>;
 
 interface Props {
-  api: Source;
+  api: Api;
   project: Project;
   /** The project's threads, without its chat. */
   rows: ThreadRow[];
@@ -182,6 +183,7 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
             </li>
           ))}
         </ul>
+        <ProjectPulls api={api} project={project.id} rows={rows} onOpen={actions.open} />
       </>}
     </div>
   );

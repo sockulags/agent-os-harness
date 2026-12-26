@@ -1,6 +1,7 @@
 //! The desktop shell: a window over the Rust core. The UI asks for state through commands and
 //! never works it out on its own.
 
+mod account;
 mod automations;
 #[cfg(windows)]
 mod background;
@@ -24,25 +25,6 @@ use std::path::{Path, PathBuf};
 use harness_contracts::{CapabilityMatrix, WindowMaterial, WindowShell};
 use harness_core::{paths, settings};
 use tauri::{RunEvent, WebviewUrl, WebviewWindowBuilder};
-
-#[tauri::command]
-async fn gemini_account(
-    threads: tauri::State<'_, std::sync::Arc<threads::Threads>>,
-    sign_in: bool,
-) -> Result<String, String> {
-    static ACCOUNT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-    let _guard = ACCOUNT
-        .try_lock()
-        .map_err(|_| "A Gemini account check is already running.".to_owned())?;
-    let deps = threads.deps();
-    settings::check_provider(&deps.settings, "gemini")?;
-    let provider = deps
-        .providers
-        .iter()
-        .find(|def| def.id == "gemini")
-        .ok_or("Gemini is unavailable.")?;
-    harness_core::antigravity::account(provider, sign_in).await
-}
 
 #[tauri::command]
 fn app_version(app: tauri::AppHandle) -> String {
@@ -276,6 +258,7 @@ pub fn run() {
             think::listen_audio,
             think::listen_stop,
             project_git::git_project,
+            project_git::open::project_pulls,
             project_git::git_issue,
             project_git::git_search_issues,
             project_git::git_diff,
@@ -312,7 +295,7 @@ pub fn run() {
             backup::import_backup,
             backup::cancel_import,
             threads::probe_matrix,
-            gemini_account,
+            account::gemini_account,
             threads::provider_versions,
             threads::catalog::provider_usage,
             threads::catalog::refresh_provider_usage,

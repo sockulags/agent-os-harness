@@ -16,7 +16,12 @@ What changed for the person using Harness, newest first. The app shows this file
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
 - The start page is only for starting something new. A question stands in its own thread, or in its
   project when the thread belongs to one. The sidebar shows which threads and projects wait and what
-  they ask, and **Go through all** opens every question in one window.
+  they ask, and **Go through all** asks one question at a time, permissions included.
+- **Finished since last time** in the sidebar has the replies you have not read yet.
+- Model, effort and permissions are one button and one menu. A new thread starts with what you picked
+  last, except **Full**, which counts for one thread only.
+- A project shows the open pull requests in all its repositories, and what holds each of them.
+- In a wide window a thread's **Details** are open from the start, until you close them.
 - A permission's button says what happens, such as **Allow force push**, and is red when it cannot be
   undone. A plan has **Approve and start** and **Reject and stop**, and
   says when a provider it needs has almost nothing left. A button beside it, such as
