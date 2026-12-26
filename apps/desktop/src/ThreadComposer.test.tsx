@@ -35,13 +35,13 @@ describe("thread view", () => {
     fireEvent.click(await screen.findByRole("button", { name: second.title }));
     expect(await screen.findByText("Own working copy")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(second.id);
     fireEvent.click(screen.getByRole("button", { name: SAMPLE_META.title }));
     await screen.findByRole("heading", { name: SAMPLE_META.title });
     expect(screen.queryByText("Own working copy")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenLastCalledWith(SAMPLE_META.id);
   });
 

@@ -42,9 +42,8 @@ export function OneByOne({ rows, onOpen, onAnswer, onSkip, onClose }: Props) {
   if (!current) return (
     <div className="flex flex-col items-start gap-4 pt-1 text-sm">
       <p role="status">{said && `${said} `}{back.length === 0 ? "Nothing more waits for you." : back.length === 1 ? "The one you put off still waits." : `The ${back.length} you put off still wait.`}</p>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={onClose}>Close</Button>
-        {back.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setSaid(""); again(back); setLater([]); }}>{back.length === 1 ? "Answer it now" : "Answer them now"}</Button>}
+      <div className="flex gap-2 empty:hidden">
+        {back.length > 0 && <Button size="sm" variant="outline" onClick={() => { setSaid(""); again(back); setLater([]); }}>{back.length === 1 ? "Answer it now" : "Answer them now"}</Button>}
       </div>
     </div>
   );

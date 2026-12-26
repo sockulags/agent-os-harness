@@ -36,7 +36,7 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
         {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Review</DropdownMenuItem>}
-        {onStop && <><DropdownMenuSeparator /><DropdownMenuItem onClick={onStop}><IconPlayerStop />Stop the work</DropdownMenuItem></>}
+        {onStop && <><DropdownMenuSeparator /><DropdownMenuItem onClick={onStop}><IconPlayerStop />Stop</DropdownMenuItem></>}
         {(own.length > 0 || onRerun || onMove) && <DropdownMenuSeparator />}
         {own.filter(({ label }) => label !== "Archive").map(({ label, icon, run }) => <DropdownMenuItem key={label} onClick={run}>{icon}{label}</DropdownMenuItem>)}
         {onRerun && <DropdownMenuItem title="A new thread with the same folder and first message" onClick={onRerun}><IconRepeat />Run again in a new thread</DropdownMenuItem>}

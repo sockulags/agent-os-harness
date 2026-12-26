@@ -10,20 +10,23 @@ interface Props {
   begun: boolean;
   /** The files the thread has changed so far. */
   files: number;
+  onFiles(): void;
   onRetry(): void;
   /** Another provider that can take over, and how. */
   other?: { provider: string; take(): void };
 }
 
 /** A turn that failed: why, what is left of it, and the ways on. */
-export function FailedTurn({ why, begun, files, onRetry, other }: Props) {
-  const kept = files > 0 && `${files} changed ${files === 1 ? "file is" : "files are"} kept.`;
+export function FailedTurn({ why, begun, files, onFiles, onRetry, other }: Props) {
   return (
     <section aria-label="Why it stopped" className="flex gap-2.5 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm">
       <IconAlertCircle className="mt-px size-4.5 shrink-0 text-red-700 dark:text-red-300" aria-hidden />
       <div className="min-w-0 flex-1">
         <p role="alert" className="font-medium whitespace-pre-wrap wrap-anywhere">{plain(why)}</p>
-        <p className="mt-0.5 text-muted-foreground">{[kept, begun ? "Try again goes on from where it stopped." : "Try again sends your message once more."].filter(Boolean).join(" ")}</p>
+        <p className="mt-0.5 text-muted-foreground">
+          {files > 0 && <><button type="button" className="tap text-foreground underline underline-offset-2" onClick={onFiles}>{files} changed {files === 1 ? "file" : "files"}</button> {files === 1 ? "is" : "are"} kept. </>}
+          {begun ? "Try again goes on from where it stopped." : "Try again sends your message once more."}
+        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={onRetry}>Try again</Button>
           {other && <Button size="sm" variant="outline" title={`${providerName(other.provider)} takes over the thread. Then choose Try again.`} onClick={other.take}>Switch to {providerName(other.provider)}</Button>}

@@ -38,10 +38,10 @@ describe("new thread", () => {
     const chooseProject = vi.fn().mockResolvedValueOnce((await sampleListFolders("C:\\code")).folder).mockResolvedValueOnce(null);
     render(<App api={api(SAMPLE_THREAD, { chooseProject })} />);
     fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     const trigger = await screen.findByRole("button", { name: "Folder: code" });
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     expect(chooseProject).toHaveBeenCalledTimes(2);
     expect(trigger.title).toBe("C:\\code");
   });
@@ -50,7 +50,7 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
     const first = render(<App api={calls} />);
     fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use you" }));
     first.unmount();
 
@@ -166,7 +166,7 @@ describe("new thread", () => {
 
     expect(await screen.findByText("Choose a folder")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Choose folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });
     expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));
     fireEvent.click(await within(browser).findByRole("button", { name: "C:\\" }));

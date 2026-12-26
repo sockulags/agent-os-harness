@@ -6,7 +6,8 @@ import type { RepositoryPulls } from "@/contracts/RepositoryPulls";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { cn } from "@/lib/utils";
 import { projectPath } from "@/lib/project";
-import { GitWindow, latest, needsWork } from "../ProjectGit";
+import { needsWork } from "../checks";
+import { GitWindow, latest } from "../ProjectGit";
 import { expandPull } from "../PullReview";
 
 /** What GitHub said last, so coming back to the project does not start from nothing. */
@@ -37,7 +38,7 @@ export function ProjectPulls({ api, project, rows, onOpen }: { api: Api; project
       <button type="button" aria-expanded={open} disabled={!pulls.length && !silent.length} className="flex min-h-8 w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-sm enabled:hover:bg-foreground/[0.035] pointer-coarse:min-h-10" onClick={() => setOpen(!open)}>
         <span className="flex-1">Pull requests</span>
         {failed > 0 && <span className="text-xs font-medium text-red-700 dark:text-red-300">{failed} {failed === 1 ? "needs work" : "need work"}</span>}
-        {found && <span className="text-xs text-muted-foreground">{!pulls.length ? silent.length ? "No answer" : "None open" : failed > 0 ? pulls.length : `${pulls.length} open`}</span>}
+        {found && <span className="text-xs text-muted-foreground">{!pulls.length ? silent.length ? "No answer" : "None open" : failed > 0 ? `· ${pulls.length} open` : `${pulls.length} open`}</span>}
         <IconChevronRight className={cn("-mr-1 size-3.5 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
       </button>
       {open && <><ul className="flex flex-col">

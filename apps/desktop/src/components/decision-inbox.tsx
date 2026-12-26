@@ -11,7 +11,7 @@ import { Button } from "./ui/button";
 
 /** Says what it does before it is pressed: the agent gets no answer and leaves what depends on it. */
 export function CloseQuestion({ onClick }: { onClick(): void }) {
-  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent is told that you did not answer, and leaves the work that depends on it" onClick={onClick}>Don’t answer</Button>;
+  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent is told that you did not answer, and leaves the work that depends on it" onClick={onClick}>Go on without</Button>;
 }
 
 interface Props {

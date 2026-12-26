@@ -9,7 +9,8 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "reac
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
-import { isLater } from "@/lib/later";
+import { isLater, openDecisions } from "@/lib/later";
+import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
 import { duration, statusDetail, useMinute } from "./thread-status";
@@ -55,6 +56,13 @@ export function unread({ status, meta, lastActivity }: ThreadRow): boolean {
   return seen !== "" && seen !== lastActivity;
 }
 
+/** Something waits for an answer: a dot, or how many when it is more than one. */
+export function Asks({ count, label = `${count} ${count === 1 ? "question" : "questions"}` }: { count: number; label?: string }) {
+  return count > 1
+    ? <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-xs leading-none font-semibold text-black tabular-nums" role="img" aria-label={label}>{count}</span>
+    : <span className="mr-1 size-2 rounded-full bg-amber-500" role="img" aria-label={label} />;
+}
+
 export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   const key = `harness.thread.${row.meta.id}.result`;
   const seen = read(key);
@@ -75,8 +83,8 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
   if (row.status === "idle") return !current && unread(row)
     ? <IconCheck className="size-4 text-teal-700 dark:text-teal-300" stroke={2.5} role="img" aria-label="Unread result" title="Finished since you last looked" /> : null;
-  if (isLater(row)) return <span className="size-2 rounded-full ring-1 ring-muted-foreground ring-inset" role="img" aria-label="Put off for later" />;
-  if (row.status === "waiting") return <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={`${row.questions} ${row.questions === 1 ? "question" : "questions"}`} />;
+  if (isLater(row)) return <span className="mr-1 size-2 rounded-full ring-1 ring-muted-foreground ring-inset" role="img" aria-label="Put off for later" />;
+  if (row.status === "waiting") return <Asks count={openDecisions(row).length || 1} />;
   const stuck = row.status === "stuck";
   return (
     <span
@@ -106,7 +114,7 @@ export function menuItems(row: ThreadRow, actions: ThreadActions, startRename: (
   items.push({ label: "Run again", icon: <IconRepeat />, run: () => actions.rerun(id) });
   const { move } = actions;
   if (move && !row.meta.member?.chat) items.push({ label: "Move to project…", icon: <IconFolderSymlink />, run: () => move(row) });
-  if (row.meta.project) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
+  if (row.meta.project && !touch()) items.push({ label: "Open folder", icon: <IconFolderOpen />, run: () => actions.openFolder(id) });
   if (row.status !== "running" && row.status !== "queued") items.push({ label: "Archive", icon: <IconArchive />, run: () => actions.archive(id) });
   return items;
 }
@@ -227,7 +235,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("text-sm leading-5", current || attention || working ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention && !later || current) && "font-medium")} title={row.meta.title}>
+                <span className={cn("text-sm leading-5", (attention || working) && !(second && attention) || current ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention && !later || current) && "font-medium")} title={row.meta.title}>
                   <Marked text={row.meta.title} mark={mark} />
                 </span>
                 {second && (

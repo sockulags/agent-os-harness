@@ -86,7 +86,7 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
           >
             <IconX className="size-4" />
           </DialogClose>
-          <div ref={body} tabIndex={-1} className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto pt-4 outline-none max-md:pt-2", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base max-md:[&>:first-child_[data-page]]:hidden" : "max-md:[&_[data-page]>h2]:hidden max-md:[&_[data-page]:not(:has(p))]:hidden")}>{children}</div>
+          <div ref={body} tabIndex={-1} className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto pt-4 outline-none max-md:pt-2 md:[&>:first-child_[data-page]]:sticky md:[&>:first-child_[data-page]]:-top-4 md:[&>:first-child_[data-page]]:z-20 md:[&>:first-child_[data-page]]:-mt-4 md:[&>:first-child_[data-page]]:pt-4 md:[&>:first-child_[data-page]]:pb-2 md:[&>:first-child_[data-page]]:bg-stone-50/92 md:[&>:first-child_[data-page]]:backdrop-blur-xl md:dark:[&>:first-child_[data-page]]:bg-[#0b1413]/92", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base max-md:[&>:first-child_[data-page]]:hidden" : "max-md:[&_[data-page]>h2]:hidden max-md:[&_[data-page]:not(:has(p))]:hidden")}>{children}</div>
         </div>
       </DialogContent>
     </Dialog>

@@ -2,7 +2,7 @@ import { IconPlus } from "@tabler/icons-react";
 
 import { isLater } from "@/lib/later";
 import { needsLook, questionCount } from "@/lib/needs";
-import { Mark } from "@/components/thread-row";
+import { Asks, Mark } from "@/components/thread-row";
 import { statusText } from "@/components/thread-status";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
@@ -41,6 +41,9 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
           const members = rows.filter((row) => row.meta.member?.project === project.id);
           const waiting = questionCount(members);
           const asks = members.find((row) => row.status === "waiting" && !isLater(row)) ?? members.find(needsLook);
+          // One put off is still here, so the project still says what it is.
+          const later = asks ? undefined : members.find(isLater);
+          const said = asks ?? later;
           const chat = members.find((row) => row.meta.id === project.chat);
           const shown = open === project.id;
           return (
@@ -51,12 +54,12 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate", asks && "font-medium")}>{project.name}</span>
                   {/* Its questions are answered in the project, so the project says what they are. */}
-                  {asks && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : statusText(asks, 0)}</span>}
+                  {said && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{statusText(said, 0)}</span>}
                 </span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0
-                    ? <span role="img" aria-label={`${waiting} waiting for you`} className="size-2 rounded-full bg-amber-500" />
-                    : asks ? <Mark row={asks} current={false} />
+                    ? <Asks count={waiting} label={`${waiting} waiting for you`} />
+                    : said ? <Mark row={said} current={false} />
                     : chat && <Mark row={chat} current={chat.meta.id === current} />}
                 </span>
               </button>

@@ -9,6 +9,7 @@ import type { ProjectContext } from "@/contracts/ProjectContext";
 import type { ExtraMcpServer } from "@/contracts/ExtraMcpServer";
 import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
+import { touch } from "@/lib/touch";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { providerName, message } from "@/lib/utils";
@@ -323,7 +324,7 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
               <DialogTitle className="truncate">{title}</DialogTitle>
               {meta.project && <p className="truncate text-xs text-muted-foreground" title={meta.project}>{meta.project}</p>}
             </div>
-            {meta.project && (
+            {meta.project && !touch() && (
               <Button variant="ghost" size="icon-sm" aria-label="Open folder" title="Open folder"
                 onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(message(reason)))}>
                 <IconFolderOpen />

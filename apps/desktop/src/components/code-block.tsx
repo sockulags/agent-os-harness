@@ -28,7 +28,7 @@ export function CodeBlock({ language, file, code, plain = false }: { language: s
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="overflow-x-auto px-4 py-3 font-mono text-[0.87em] leading-6">
+      <pre className="overflow-x-auto pointer-coarse:whitespace-pre-wrap pointer-coarse:wrap-anywhere px-4 py-3 font-mono text-[0.87em] leading-6">
         {tokens ? tokens.map((line, i) => (
           <div key={i}>{line.length ? line.map(({ content, variants }, j) => (
             <span key={j} className="text-(color:--light) dark:text-(color:--dark)" style={{ "--light": variants.light?.color, "--dark": variants.dark?.color } as CSSProperties}>{content}</span>

@@ -37,7 +37,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
     <section className={cn("w-72 shrink-0 self-start rounded-2xl p-1.5 text-xs", PANEL, className)} aria-label={working || previous.length || plan.length || graph ? "Workers" : "Work overview"}>
       <div className="mb-1 flex flex-col gap-2 px-2.5 pt-2 pb-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-          <span className="text-sm font-semibold wrap-anywhere first-letter:uppercase">{dots.length ? progress : stage ?? "Work"}</span>
+          <span className="text-sm font-semibold wrap-anywhere first-letter:uppercase">{dots.length ? progress : stage}</span>
           {state && <span className="text-muted-foreground first-letter:uppercase">{state}</span>}
         </div>
         {dots.length > 1 && (
@@ -87,7 +87,7 @@ export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, cla
  * In a narrow window the card folds into a chip in the thread's header: one dot per row, and the
  * card drops down over the chat, so the chat keeps its width.
  */
-export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...props }: CardProps & { className?: string; onOpen?(): void }) {
+export const WorkChip = memo(function WorkChip({ view, className, onOpen, bare = false, ...props }: CardProps & { className?: string; /** The header has two lines of names already. */ bare?: boolean; onOpen?(): void }) {
   const { dots, attention, progress, failed } = overview(view);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -120,7 +120,7 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
         }
       >
         <IconLayoutSidebarRight className="size-4" aria-hidden />
-        <span className="@max-[22rem]:hidden" aria-hidden>Details</span>
+        <span className={bare ? "@max-[34rem]:hidden" : "@max-[22rem]:hidden"} aria-hidden>Details</span>
         <span className="flex items-center gap-1 empty:hidden" aria-hidden>
           {attention && <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />}
         </span>

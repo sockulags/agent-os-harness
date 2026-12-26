@@ -8,7 +8,7 @@ import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
 import { short, argumentsLine } from "./threadLabels";
-import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useMemo, useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
 import { IconChevronRight, IconPlayerPlay } from "@tabler/icons-react";
@@ -85,6 +85,9 @@ export const isPermission = ({ steps, options }: Pick<CardItem, "steps" | "optio
  * Spec 69: a question from the agent, its options one per row, a typed answer, and a close button.
  * Spec 71: a plan is a question too: its steps, Run it, or the change the user wants.
  */
+/** When an answered card last folded, which moves the cards under it. */
+let moved = -Infinity;
+
 function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (card: string, answer: string) => void; onDismiss?: (card: string) => void }) {
   const plan = item.steps.length > 0;
   const replies = useContext(Replies);
@@ -95,6 +98,14 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   const permission = isPermission(item);
   // The options come first, so the field waits until it is asked for.
   const [writing, setWriting] = useState(!plan && item.options.length === 0);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const open = item.answer === null;
+  const was = useRef(open);
+  useLayoutEffect(() => {
+    if (was.current && !open) moved = performance.now();
+    was.current = open;
+  }, [open]);
+  const pick = (option: string) => { setChosen(option); onAnswer(item.id, option); };
   // What cannot be taken back stands last.
   const lasting = permission && permissionAnswer("Allow", item.approval).variant !== "default";
   if (item.answer !== null) {
@@ -143,6 +154,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   }
   return (
     <Card data-card={item.id} tabIndex={-1} data-thread-entry="question" data-thread-at={item.at} size="sm" className={cn("outline-none focus-visible:ring-2", "rounded-2xl ring-amber-600/80 dark:ring-amber-400/65", RAISED)} role="group" aria-label={plan ? "Plan for you" : "Question for you"}
+      // A second tap on the card above must not answer the one that takes its place.
+      onClickCapture={(event) => { if (event.detail > 0 && performance.now() - moved < SETTLE) event.stopPropagation(); }}
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         if ((event.target as HTMLElement).closest("input,textarea,[contenteditable=true]")) return;
@@ -153,7 +166,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           const choice = item.options[Number(event.key) - 1];
           if (choice !== undefined) {
             event.preventDefault();
-            onAnswer(item.id, choice);
+            pick(choice);
           }
         }
       }}
@@ -184,8 +197,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
             return <Button
               key={option}
               variant={answer?.variant ?? (plan ? "default" : "outline")}
-              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "justify-center gap-1.5 rounded-lg py-1.5 font-medium" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full", answer?.className)}
-              onClick={() => onAnswer(item.id, option)}
+              className={cn("h-auto justify-start gap-3 py-2 text-left font-normal whitespace-normal", plan ? "justify-center gap-1.5 rounded-lg py-1.5 font-medium" : permission ? "min-w-20 justify-center rounded-lg py-1.5 text-center font-medium" : "w-full aria-pressed:bg-primary/15", answer?.className)}
+              aria-pressed={chosen === option || undefined}
+              onClick={() => pick(option)}
             >
               {plan ? (
                 <IconPlayerPlay data-icon="inline-start" />
@@ -222,6 +236,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   );
 }
 
+const SETTLE = 600;
+
 /** The core tells the agent to wait and ask again; anything but Allow keeps it from going on. */
 const LATER = "Not until the checks are done";
 
@@ -247,6 +263,13 @@ function FreeAnswer({ focus, text, setText, onAnswer, placeholder, button }: {
   const send = () => {
     if (text.trim()) onAnswer(text.trim());
   };
+  const field = useRef<HTMLInputElement>(null);
+  // Under the finger the field could open behind the composer, so it comes to the middle.
+  useLayoutEffect(() => {
+    if (!focus) return;
+    field.current?.focus({ preventScroll: true });
+    field.current?.scrollIntoView?.({ block: "center" });
+  }, [focus]);
   return (
     <form
       className="flex gap-2"
@@ -255,7 +278,7 @@ function FreeAnswer({ focus, text, setText, onAnswer, placeholder, button }: {
         send();
       }}
     >
-      <Input autoFocus={focus} className="pointer-coarse:h-10" aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
+      <Input ref={field} className="pointer-coarse:h-10" aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
       <Button type="submit" size="sm" variant={text.trim() ? "default" : "outline"} disabled={!text.trim()}>
         {button}
       </Button>

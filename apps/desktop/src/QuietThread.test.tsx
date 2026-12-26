@@ -71,9 +71,10 @@ describe("the thread's menu", () => {
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Review" }));
     const dialog = within(await screen.findByRole("dialog", { name: /^Review/ }));
+    fireEvent.click(await dialog.findByRole("button", { name: "Checks" }));
     expect(await dialog.findByText("Keeps postal codes")).toBeTruthy();
     expect(within(dialog.getByRole("group", { name: "Review sections" })).getAllByRole("button").map((tab) => tab.textContent))
-      .toEqual(["Changes", "Checks", "Decisions"]);
+      .toEqual(["Changes", "Checks"]);
   });
 
   it("does not offer another run while a turn runs", async () => {

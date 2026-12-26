@@ -142,7 +142,7 @@ function ThreadGit(props: GitViewProps) {
             >
               <input
                 className="h-8 w-44 rounded-lg border bg-transparent px-2.5 text-sm pointer-coarse:h-10 max-sm:w-full"
-                placeholder={api.gitSearchIssues ? "Search issues, or #number" : "Issue number"}
+                placeholder={api.gitSearchIssues ? "Search or #number" : "Issue number"}
                 aria-label="Find issue"
                 value={lookup}
                 onChange={(e) => {

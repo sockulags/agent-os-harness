@@ -206,7 +206,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
   const likely = answerCommand(hearing, card, null);
   return (
     <section aria-label="Question" className="mb-4 rounded-xl border border-amber-600/80 p-3 dark:border-amber-400/65">
-      <h3 className="mb-1 text-xs text-muted-foreground">{title}{more > 0 && ` · ${more} more`}</h3>
+      <h3 className="mb-1 text-xs text-muted-foreground">{title}</h3>
       <p className="mb-2 font-medium whitespace-pre-wrap wrap-anywhere">{card.question}</p>
       <ol className="space-y-1">
         {card.options.map((option, index) => (
@@ -224,7 +224,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
       )}
       {picked === null ? (
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="mr-auto">{card.options.length ? "Say a number, or “answer” and your words" : "Say “answer” and your words"}</span>
+          <span className="mr-auto">{card.options.length ? "Say a number, or “answer” and your words" : "Say “answer” and your words"}{more > 0 && ` · ${more} more after this`}</span>
           {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next</Button>}
         </div>
       ) : (

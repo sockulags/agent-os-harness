@@ -1,5 +1,5 @@
 import { IconChevronRight, IconX } from "@tabler/icons-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,9 @@ import { ProjectSchedules, type useProjectSchedules } from "./ProjectSchedules";
 
 /** What the side beside the chat leads to. */
 export type OverviewPart = "Repositories" | "Schedules" | "Memory";
+
+type Shown = OverviewPart | "Files";
+const ORDER: Shown[] = ["Memory", "Repositories", "Schedules", "Files"];
 
 interface Props {
   open: boolean;
@@ -45,14 +48,6 @@ function Told({ read, project }: { read: NonNullable<Source["projectPrompt"]>; p
   );
 }
 
-/** Lives inside the dialog, so it runs once the parts are in the page. */
-function StartAt({ part, body }: { part: OverviewPart; body: RefObject<HTMLDivElement | null> }) {
-  useEffect(() => {
-    body.current?.querySelector(`[aria-label="${part}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [part, body]);
-  return null;
-}
-
 /** All that a project has, in one place to look through, change and remove. */
 export function ProjectOverview({ open, start, onOpenChange, api, project, rows, files, schedules, onOpen }: Props) {
   const [editing, setEditing] = useState(false);
@@ -62,6 +57,13 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
   const go = (thread: string) => {
     onOpenChange(false);
     onOpen(thread);
+  };
+  const first = start ?? "Files";
+  const parts: Record<Shown, ReactNode> = {
+    Files: api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />,
+    Repositories: <Repositories api={api} project={project} />,
+    Schedules: api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />,
+    Memory: <Memory api={api} project={project} />,
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -73,14 +75,10 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
           <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground pointer-coarse:-mt-2 pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </div>
         <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pt-5 pb-6 outline-none md:grid-cols-2">
-          {start && <StartAt part={start} body={body} />}
+          {/* What was asked for comes first. */}
+          <div className="min-w-0">{parts[first]}</div>
           <div className="flex min-w-0 flex-col gap-6">
-            {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={go} managed />}
-            <Repositories api={api} project={project} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-6">
-            {api.automations && <ProjectSchedules api={api} project={project.id} known={schedules} />}
-            <Memory api={api} project={project} />
+            {ORDER.filter((part) => part !== first).map((part) => <Fragment key={part}>{parts[part]}</Fragment>)}
           </div>
           {api.projectPrompt && <Told read={api.projectPrompt} project={project.id} />}
         </div>

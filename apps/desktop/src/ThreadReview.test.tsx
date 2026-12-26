@@ -68,7 +68,7 @@ describe("Thread review", () => {
     expect(dialog.getByText("order.txt")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Review" }));
     expect(dialog.getByText(snapshot.reviews[0]!)).toBeTruthy();
-    fireEvent.click(dialog.getByRole("button", { name: "Decisions" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Changes" }));
     expect(dialog.getByText(snapshot.decisions[0]!)).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(2);
   });

@@ -4,7 +4,7 @@ import { IconBrandGithub, IconChevronRight, IconFolder, IconX } from "@tabler/ic
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Api } from "../api";
-import type { OpenPull } from "../contracts/OpenPull";
+import { needsWork } from "./checks";
 import type { RepositoryPulls } from "../contracts/RepositoryPulls";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import { folderName } from "@/components/thread-row";
@@ -25,9 +25,6 @@ const key = "harness.projectGit";
 
 /** The folder's newest thread, which gets what the user writes about its pull requests. */
 export const latest = (rows: ThreadRow[]) => rows.reduce((newest, row) => (row.lastActivity ?? "") > (newest.lastActivity ?? "") ? row : newest).meta.id;
-
-/** Something in it failed, so it cannot go on by itself. */
-export const needsWork = ({ blocked }: Pick<OpenPull, "blocked">) => blocked === "Checks failed" || blocked === "Merge conflicts";
 
 const missing = "This folder is no longer available.";
 

@@ -32,6 +32,15 @@ export function limitWords(provider: string, { usedPercent, resetsAt }: UsageWin
   return `${providerName(provider)} has ${left ? `${left} % left` : "reached its limit"}${resetsAt === null ? "" : left ? `, resets ${moment(resetsAt, now)}` : ` until ${moment(resetsAt, now)}`}`;
 }
 
+const leftWords = ({ usedPercent }: { usedPercent: number }) => usedPercent >= 100 ? "Limit reached" : `${Math.max(1, 100 - Math.round(usedPercent))} % left`;
+
+/** What a provider has left, where it is chosen. Silent while there is plenty. */
+export function ProviderLeft({ source, provider }: { source: UsageSource | undefined; provider: string }) {
+  const { usage } = useProviderUsage(source, [provider], FRESH_SECONDS);
+  const limit = tightest(usage.get(provider), Math.floor(Date.now() / 1000));
+  return limit && limit.usedPercent >= NOTE ? <span className={cn("text-xs text-muted-foreground", limit.usedPercent >= WARN && "font-medium text-foreground")}>{leftWords(limit)}</span> : null;
+}
+
 interface Props {
   source: UsageSource | undefined;
   provider: string | null;
@@ -57,14 +66,16 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   }) : undefined;
   const again = low && later ? roomAgain(usage.get(provider), now) : null;
   return (
-    <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
+    <div role="status" aria-label="Usage limit" className={cn("@container/quota flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
       <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
-        {again !== null && later?.ready ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}
+        <span className="hidden @max-[33rem]/quota:inline">{leftWords(limit)}</span>
+        <span className="@max-[33rem]/quota:hidden">{again !== null && later?.ready ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}</span>
       </span>
+      {/* It comes last, so it stands on the side where it moves no button. */}
+      {free && onSwitch && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
       {again !== null && later?.ready && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!"
         title="The message waits in the thread. Harness has to stay open until then."
-        onClick={() => later.send(again)}>Send when it resets, {moment(again, now)}</Button>}
-      {free && onSwitch && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
+        onClick={() => later.send(again)}aria-label={`Send when it resets, ${moment(again, now)}`}>Send <span className="@max-[33rem]/quota:hidden">when it resets, </span>{moment(again, now)}</Button>}
     </div>
   );
 }

@@ -75,7 +75,7 @@ describe("thread view", () => {
 
     expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop the work" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop" }));
     expect(calls.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
   });
 });
@@ -93,7 +93,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
-    fireEvent.click(within(card).getByRole("button", { name: "Don’t answer" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Go on without" }));
     expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
     cleanup();
 

@@ -216,7 +216,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between border-t pt-1">
                 <Button variant="ghost" className="text-teal-700 dark:text-teal-300" onClick={() => void select()}>
-                  <IconFolderSearch /> Choose folder
+                  <IconFolderSearch /> Browse…
                 </Button>
                 <Button variant="ghost" onClick={() => choose(null)}>No folder</Button>
               </div>

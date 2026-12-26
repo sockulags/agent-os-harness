@@ -40,30 +40,32 @@ interface Props {
   onRestart?(): void;
 }
 
-/** Questions put off come after the work that goes on, and a pinned thread before it. */
+/** Questions put off come after the work that goes on. */
 export const LATER = "For later";
-const PINNED = "Pinned";
 
 export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
-  { label: "Waiting for you", statuses: ["waiting"] },
-  { label: "Problems", statuses: ["blocked", "stuck"] },
+  // Its marks tell a question from a failure.
+  { label: "Waiting for you", statuses: ["waiting", "blocked", "stuck"] },
   { label: "In progress", statuses: ["running", "queued"] },
   { label: "Paused", statuses: ["paused"] },
   { label: "Recent", statuses: ["idle"] },
   { label: "Done", statuses: ["done"] },
 ];
 
-export const inSection = (rows: ThreadRow[], statuses: ThreadStatus[]) => rows.filter((row) => statuses.includes(row.status) && !isLater(row));
+export const inSection = (rows: ThreadRow[], statuses: ThreadStatus[]) => rows.filter((row) => statuses.includes(row.status) && !isLater(row))
+  // The questions come before the failures, and what is pinned before the rest that is quiet.
+  .sort((a, b) => Number(b.status === "waiting") - Number(a.status === "waiting") || Number(quiet(b) && b.meta.pinned) - Number(quiet(a) && a.meta.pinned));
+
+const quiet = (row: ThreadRow) => ["idle", "done", "paused"].includes(row.status);
 
 const FINISHED = "Finished since last time";
 
 /** What finished while the user was elsewhere comes before what still goes on. */
 function sections(rows: ThreadRow[], fresh: (row: ThreadRow) => boolean): { label: string; statuses: ThreadStatus[]; rows: ThreadRow[] }[] {
-  const pinned = (row: ThreadRow) => Boolean(row.meta.pinned) && ["idle", "done", "paused"].includes(row.status);
-  const found = SECTIONS.map((section) => ({ ...section, rows: inSection(rows, section.statuses).filter((row) => !fresh(row) && !pinned(row)) }));
+  const found = SECTIONS.map((section) => ({ ...section, rows: inSection(rows, section.statuses).filter((row) => !fresh(row)) }));
   const extra = (label: string, some: (row: ThreadRow) => boolean) => ({ label, statuses: [], rows: rows.filter(some) });
-  found.splice(2, 0, extra(FINISHED, fresh), extra(PINNED, (row) => pinned(row) && !fresh(row)));
-  found.splice(5, 0, extra(LATER, isLater));
+  found.splice(1, 0, extra(FINISHED, fresh));
+  found.splice(3, 0, extra(LATER, isLater));
   return found;
 }
 
@@ -75,7 +77,7 @@ export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
 export function Section({ label, rows, current, actions, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
-    if (!row.older || row.meta.id === current) return false;
+    if (!row.older || row.meta.pinned || row.meta.id === current) return false;
     const seen = read(`harness.thread.${row.meta.id}.result`);
     return !seen || seen === row.lastActivity;
   });

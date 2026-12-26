@@ -41,7 +41,7 @@ import { useAnswering, useCardContext } from "./useAnswering";
 import { FailedTurn } from "./FailedTurn";
 import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
-import { TurnResult } from "./TurnResult";
+import { TurnResult, turnFacts } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
 import { ComposerLine, FolderTrouble, useFolderTrouble } from "./ComposerLine";
 import { WorkCard, WorkChip } from "./WorkCard";
@@ -166,11 +166,17 @@ export function ThreadPage({
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
+  const { lastSent, hasTurn } = useHistoryActions(view.items);
+  const end = view.items.at(-1);
+  const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
+  // The card under the history says it, with the ways on.
+  const told = Boolean(failed) && !held && !view.uncertain;
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue);
   // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
-  const hasWork = hasTasks || Boolean(review?.hasRows);
+  // What stands under the answer already leads to the changes, so they alone need no panel.
+  const hasWork = hasTasks || Boolean(review?.hasRows && !(review.onlyChanges && (told || turnFacts(view)?.files)));
   // One thing at a time beside the text.
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
   // A project has one panel, so its own work stands in it.
@@ -206,11 +212,6 @@ export function ThreadPage({
     setDraft(text);
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
-  const { lastSent, hasTurn } = useHistoryActions(view.items);
-  const end = view.items.at(-1);
-  const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
-  // The card under the history says it, with the ways on.
-  const told = Boolean(failed) && !held && !view.uncertain;
   const spare = agents?.find(({ available, provider }) => available && provider !== view.meta.provider)?.provider;
   const { first, earlier, sentinel, reach } = useHistoryWindow(view, navigation.open, itemsRef);
   const history = useMemo(() => view.items.slice(first, told ? -1 : undefined).map((item, index) => (
@@ -288,7 +289,7 @@ export function ThreadPage({
         )}
         {projectControls}
         {ownPanel && (
-          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="@min-[56rem]:hidden" />
+          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
         )}
         {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
         {menu}
@@ -319,7 +320,7 @@ export function ThreadPage({
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
               {told && failed && lastSent && (
-                <FailedTurn why={failed} begun={Boolean(begun)} files={review?.data?.files.length ?? 0}
+                <FailedTurn why={failed} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
                   onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
                   other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
@@ -333,7 +334,7 @@ export function ThreadPage({
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
             {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
-            <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
+            <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden has-[[data-asks]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
                 <Button
                   variant="secondary"
@@ -438,7 +439,7 @@ export function ThreadPage({
                 />
                 <div className={cn("flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2", small && "max-sm:absolute max-sm:right-0 max-sm:inset-y-0 max-sm:!pb-0 max-sm:[&>:not(:last-child)]:hidden max-sm:[&_[aria-label=Send]]:hidden")}>
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} usage={projectApi} />
                   {/* Beside both Stop and Send a phone has no room for it, and it is back when the agent is done. */}
                   <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
                   <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>

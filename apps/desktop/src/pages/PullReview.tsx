@@ -1,6 +1,6 @@
 import { cn, message } from "@/lib/utils";
 import { read, write as save } from "./localDraft";
-import { checksSaid, checkWords } from "./checks";
+import { checksSaid, checkWords, needsWork } from "./checks";
 import { IconChevronRight } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { Confirm } from "@/components/confirm";
@@ -40,6 +40,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const [compare, setCompare] = useState<string>();
   const [diff, setDiff] = useState<string>();
   const [pending, setPending] = useState("");
+  const [asked, setAsked] = useState("");
   const [merging, setMerging] = useState(false);
   const [error, setError] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -94,7 +95,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
       >
         <IconChevronRight className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" aria-hidden />
         <span className="min-w-0 flex-1"><strong className="font-medium">{pull.title}</strong> <span className="text-muted-foreground">#{number}</span></span>
-        <span className="shrink-0 text-xs text-muted-foreground">
+        <span className={cn("shrink-0 text-xs text-muted-foreground", needsWork(pull) && "text-red-700 dark:text-red-300")}>
           {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready to merge")}
         </span>
       </summary>
@@ -109,7 +110,6 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
             </Button>
           ))}
         </div>
-        <WatchPull api={api} thread={id} repository={repository} number={number} />
         {changed && (
           <div role="status">
             Updated since {prior.slice(0, 8)} → {prior.slice(41)}. Earlier evidence is outdated.
@@ -132,12 +132,16 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
         <p className="whitespace-pre-wrap">{pull.body}</p>
         {pull.checks.length > 0 && (
           <ul aria-label="Checks" className="flex flex-wrap gap-x-4 gap-y-1">
-            {pull.checks.map((check, i) => {
-              const { name, state, tone } = checkWords(check);
-              return <li key={i} className="flex items-center gap-1.5"><span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone)} />{name}<span className="text-muted-foreground">{state}</span></li>;
+            {pull.checks.map(checkWords).sort((a, b) => Number(b.failed ?? false) - Number(a.failed ?? false)).map(({ name, state, tone, failed }, i) => {
+              return <li key={i} className="flex items-center gap-1.5"><span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone)} />{name}<span className={failed ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{state}</span></li>;
             })}
           </ul>
         )}
+        {needsWork(pull) && (asked === version
+          ? <p role="status">The agent has been asked to fix it.</p>
+          : <Button size="sm" disabled={Boolean(pending || busy)} onClick={() => void act("fix", async () => {
+            if (await send(`${pull.blocked} on ${repository} #${number} at ${head}. Find out why, fix it and push the fix to ${pull.branch}, within existing permissions.`)) setAsked(version);
+          })}>Ask the agent to fix it</Button>)}
         {pull.verification && (
           <details>
             <summary>Local verification · {pull.verification.current ? head.slice(0, 8) : "outdated"}</summary>
@@ -278,6 +282,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
             </div>
           </div>
         )}
+        <WatchPull api={api} thread={id} repository={repository} number={number} />
       </section>
     </details>
   );

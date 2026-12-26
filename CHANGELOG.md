@@ -22,7 +22,7 @@ What changed for the person using Harness, newest first. The app shows this file
   last, except **Full**, which counts for one thread only.
 - A project shows the open pull requests in all its repositories, and what holds each of them.
 - In a wide window a thread's **Details** are open from the start, until you close them.
-- A permission's button says what happens, such as **Allow force push**, and is red when it cannot be
+- A permission's button says what happens, such as **Force push once**, and is red when it cannot be
   undone. A plan has **Approve and start** and **Reject and stop**, and
   a step says when its provider has almost nothing left. A button under them, such as
   **Use Claude for steps 2 and 3**, asks for the same plan with another one.
@@ -31,13 +31,17 @@ What changed for the person using Harness, newest first. The app shows this file
   checks** makes the agent wait for them.
 - With one open question, the message field answers it. You can send the text to the agent instead.
 - **Decide later** puts a question off. It then waits under **For later** in the sidebar and is no longer
-  counted or amber. **Don’t answer** closes it, and says what the agent does then.
+  counted or amber. **Go on without** closes it, and says what the agent does then.
 - While a question is open, the thread no longer says **Working**.
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
-  question is open, the thread's menu has **Stop the work**.
+  question is open, the thread's menu has **Stop**.
 - When a turn fails, the thread says why, what is kept, and offers **Try again** or another provider.
+- A pull request with failed checks has **Ask the agent to fix it**.
+- The list of models says which providers have little left.
+- **Review** is one page with what the agent says, its decisions and the files. **Checks** starts with what
+  you should look at yourself.
 - **Merge…** and what removes files ask once more, and say what is merged or lost.
-- Pinned threads have their own place in the sidebar, and **Archive** is in a thread's menu.
+- Pinned threads come first under **Recent**, and **Archive** is in a thread's menu.
 - A thread that cannot be opened says so in its own place, with **Try again**.
 - Amber now only means that something waits for you.
 - The smallest text is larger and easier to read, and times use the 24-hour clock.

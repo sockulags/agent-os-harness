@@ -94,7 +94,7 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
       <Panel className="@container gap-3">
         <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="shrink-0 font-heading text-base font-semibold">{name}</h3>
-          <Status label={refused ? "Blocked for safety" : limited ? "Works, with limits" : PROVIDER_LABEL[report.status]} tone={tone} />
+          <Status label={refused ? "Blocked for safety" : limited ? "Works, but not everything" : PROVIDER_LABEL[report.status]} tone={tone} />
           {plan && !refused && <span className="min-w-0 truncate text-xs text-muted-foreground">{`${plan} plan`}</span>}
           {/* A provider that works needs no test in sight. */}
           {(tone !== "good" && !troubled || mine) && test}

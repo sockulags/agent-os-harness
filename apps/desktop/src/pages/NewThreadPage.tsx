@@ -212,7 +212,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
                 rememberSetup({ trust, from: defaultTrust });
               }}
               onLevel={(picked) => { if (choice) setLevels(rememberLevel(choice.provider, picked)); }}>
-              <ModelChoices agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
+              <ModelChoices agents={offered} chosen={choice} model={model} usage={usage} onPick={(picked, model) => {
                 setProvider(picked);
                 // The effort on screen goes with the user to a provider that has it.
                 const taken = levelOf(choice, reasoning);

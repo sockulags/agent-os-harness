@@ -138,7 +138,7 @@ export function Memory({ api, project }: { api: Source; project: Project }) {
           <li key={line} className="flex items-start gap-1 pr-2.5">
             {draft?.before === line ? <div className="min-w-0 flex-1">{form}</div> : <>
               <button type="button" title="Change" onClick={() => setDraft({ before: line, text: line })}
-                className="min-h-8 min-w-0 flex-1 rounded-lg px-2.5 py-1 text-left text-sm leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]">
+                className="min-h-8 min-w-0 flex-1 rounded-lg px-2.5 py-1 pointer-coarse:min-h-10 text-left text-sm leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]">
                 {line}
                 {project.savedByAgent[line] && <span className="block text-xs text-muted-foreground">Saved by the agent</span>}
               </button>

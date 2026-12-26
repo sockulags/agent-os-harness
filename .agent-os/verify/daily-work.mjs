@@ -55,7 +55,8 @@ try {
   await button("Allow").click();
   await app.page.locator("main").getByText("Allow the agent to run this?").waitFor();
   assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "first try");
-  await button("Refuse").click();
+  // A click this soon after the last answer is taken for a double click, a key is not.
+  await button("Refuse").press("Enter");
   await app.page.getByText("permission refused").waitFor();
   console.log("PASS allow a change and refuse a command");
 

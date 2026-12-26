@@ -7,7 +7,7 @@ import type { Trust } from "@/contracts/Trust";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelName } from "./ModelName";
-import { TRUST, TRUST_LABEL, TRUST_ORDER, TRUST_SHORT } from "./trust";
+import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 
 /** The level an agent runs at: the picked one, else the provider's starting level. */
 export function levelOf(choice: MainAgentChoice | null | undefined, picked: string | null | undefined): string | null {
@@ -43,8 +43,8 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
         title={[fallback && `This model does not offer ${name}.`, trust === "standard" && "You choose what counts as risky under Settings → Permissions."].filter(Boolean).join(" ")} />}>
         {provider ? <ModelName provider={provider} model={model} /> : "Choose a model"}
         <span className="flex shrink-0 gap-1 text-muted-foreground">
-          {effort && <span>· {effort}{!fallback && <span className="@max-[33rem]/composer:hidden"> effort</span>}</span>}
-          <span>· {TRUST_LABEL[trust]}<span className="@max-[36rem]/composer:hidden">, {TRUST_SHORT[trust]}</span></span>
+          {effort && <span>· {effort}</span>}
+          <span>· {TRUST_LABEL[trust]}</span>
         </span>
         <IconChevronDown data-icon="inline-end" className="opacity-60" />
       </DropdownMenuTrigger>

@@ -4,6 +4,9 @@ import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
+import type { ThreadItem } from "./contracts/ThreadItem";
+import { isPermission } from "./pages/ThreadItems";
+import { waitingCards } from "./pages/waiting";
 import type { Role } from "./contracts/Role";
 import { SAMPLE_CHOICES, SAMPLE_META } from "./fixtures/sample-thread";
 import { projectPull, SAMPLE_THREAD } from "./fixtures/preview-thread";
@@ -69,9 +72,9 @@ export const previewApi: Api = {
     const query = new URLSearchParams(window.location.search);
     if (query.has("empty")) return [];
     // The sample thread asks something, and its row says so.
-    const question = query.has("media") || query.has("stream") ? null : query.has("plan") ? "Move the postcode check after the country step and cover it with a test." : query.has("live") ? "The postcode check runs before the country is set. Which fix should the builder take?" : "Allow the agent to run git push --force origin main?";
-    if (question && query.get("thread") === SAMPLE_META.id) return previewRows.map(row => row.meta.id !== SAMPLE_META.id ? row
-      : { ...row, status: "waiting", questions: 1, decisions: [{ id: "open", question, options: [], recommended: null, reviewInThread: true }] });
+    const asks = query.get("thread") === SAMPLE_META.id ? waitingCards(await previewApi.threadView(SAMPLE_META.id)).filter(({ worker }) => !worker) : [];
+    if (asks.length) return previewRows.map(row => row.meta.id !== SAMPLE_META.id ? row
+      : { ...row, status: "waiting", questions: asks.length, decisions: asks.map(({ card }) => ({ ...card, reviewInThread: isPermission(card) || card.steps.length > 0, steps: card.steps.length ? card.steps : undefined })) });
     if (!query.has("visual")) return previewRows;
     const { meta } = visualThread(query.get("thread") ?? "lookup");
     return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "idle" } : row);
@@ -355,7 +358,7 @@ export const previewApi: Api = {
   stopTurn: async () => [],
   steerTurn: async () => undefined,
   unqueueMessage: async () => null,
-  dismissCard: async () => undefined,
+  dismissCard: (id, card) => previewApi.answerCard(id, card, ""),
   ...previewSkills,
   rerunThread: async () => SAMPLE_META.id,
   switchMainAgent: async () => undefined,
@@ -411,4 +414,13 @@ export const previewApi: Api = {
   },
   onUpdateReady: () => () => undefined,
   onOpenThread: () => () => undefined,
+};
+
+const { threadView } = previewApi;
+/** What was answered in the preview stays answered. */
+const withAnswers = (item: ThreadItem): ThreadItem => item.type !== "card" || !previewAnswers.has(item.id) ? item
+  : { ...item, answer: previewAnswers.get(item.id) ?? null, dismissed: previewAnswers.get(item.id) === "" };
+previewApi.threadView = async (id) => {
+  const view = await threadView(id);
+  return { ...view, items: view.items.map(withAnswers) };
 };

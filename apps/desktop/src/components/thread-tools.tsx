@@ -1,7 +1,7 @@
 import { cn, message } from "@/lib/utils";
 import { IconX } from "@tabler/icons-react";
 import type { PathConflict } from "../contracts/PathConflict";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ThreadRow } from "../contracts/ThreadRow";
 import { OneByOne } from "./one-by-one";
@@ -60,9 +60,11 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
 
 export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer, onSkip }: Props) {
   const inbox = tool === "inbox";
+  // The numbers before the options work at once.
+  const box = useRef<HTMLDivElement>(null);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className={cn("flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl", inbox && "top-[12dvh] max-h-[80dvh] translate-y-0")}>
+      <DialogContent ref={box} initialFocus={() => box.current?.querySelector<HTMLElement>("fieldset") ?? true} className={cn("flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl", inbox && "top-[12dvh] max-h-[80dvh] translate-y-0 max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-h-[88dvh] max-sm:translate-x-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]")}>
         <header className="flex items-center justify-between px-5 pt-4">
           <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Waiting for you" : "Files that several threads change"}</DialogTitle>
           <DialogClose aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-muted pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>

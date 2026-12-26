@@ -19,6 +19,7 @@ import type { FileDiff } from "../contracts/FileDiff";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
+import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
 import { useViewer } from "./viewer-context";
@@ -221,7 +222,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
       title={<><span title={file.path}>{fileName(file.path)}</span> {total > 1 && <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span>}</>}
       actions={<>
         {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
-        <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>
+        {!touch() && <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
         <button type="button" onClick={() => void navigator.clipboard?.writeText(file.path).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
           <IconCopy className="size-4" /> <span className="max-sm:sr-only">{copied ? "Copied" : "Copy path"}</span>
         </button>
@@ -275,8 +276,8 @@ export function DiffRows({ diffs }: { diffs: FileDiff[] }) {
           <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
             <IconChevronRight className="size-3 shrink-0 transition-transform group-open/diff:rotate-90" aria-hidden />
             <span className="truncate font-mono text-foreground/80">{change.path}</span>
-            <span className="shrink-0 text-emerald-600 dark:text-emerald-400">+{change.added}</span>
-            <span className="shrink-0 text-red-600 dark:text-red-400">−{change.removed}</span>
+            {change.added > 0 && <span className="shrink-0 text-emerald-700 dark:text-emerald-400">+{change.added}</span>}
+            {change.removed > 0 && <span className="shrink-0 text-red-700 dark:text-red-400">−{change.removed}</span>}
           </summary>
           <div className="mt-1.5">
             <CodeBlock language="diff" file={change.path} code={change.patch} />

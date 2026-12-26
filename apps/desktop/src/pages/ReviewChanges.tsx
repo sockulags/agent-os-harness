@@ -160,7 +160,7 @@ function Round({ ready, sending, onNoted, onSend }: { ready: number; sending: bo
   return (
     <div className="flex items-end gap-2">
       <textarea aria-label="Comment on the whole change" placeholder="Comment on the whole change" rows={1} value={note} onChange={(event) => write(event.target.value)}
-        className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-3 py-1.5 text-sm" />
+        className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-3 py-1.5 text-sm pointer-coarse:min-h-10 pointer-coarse:py-2" />
       <Button disabled={sending || (!ready && !note.trim())} onClick={() => void onSend(note).then((sent) => { if (sent) write(""); })}>
         <IconSend />{sending ? "Sending…" : ready ? `Send ${ready} ${ready === 1 ? "comment" : "comments"}` : "Send"}
       </Button>
@@ -256,7 +256,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
             if (state === "read") onUnread();
             else void onRead().catch((failure: unknown) => setProblem(message(failure)));
           }}>
-          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCircle className="text-muted-foreground" />}<span><span className={cn(state !== "read" && "max-sm:hidden")}>{state === "read" ? "Read" : "Mark read"}</span>{state !== "read" && <span className="sm:hidden">Read</span>}</span>
+          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCircle className="text-muted-foreground" />}{state === "read" ? "Read" : "Mark read"}
         </Button>
       </div>
       {problem && <p role="alert" className="px-3 py-2 text-xs text-destructive">{problem}</p>}

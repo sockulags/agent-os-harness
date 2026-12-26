@@ -1,3 +1,4 @@
+import { touch } from "@/lib/touch";
 import { plain } from "@/lib/plain";
 import { message } from "@/lib/utils";
 import { IconAlertCircle, IconFolderOpen } from "@tabler/icons-react";
@@ -112,7 +113,7 @@ export function FileViewer(props: Props) {
       label={name}
       onClose={onClose}
       title={<span title={path}>{name}</span>}
-      actions={<button type="button" onClick={() => media.reveal(path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
+      actions={!touch() && <button type="button" onClick={() => media.reveal(path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
       bodyClassName="overflow-auto"
     >
       <Contents key={path} {...props} />

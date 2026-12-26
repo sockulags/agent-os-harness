@@ -36,7 +36,7 @@ export function VerificationNotice({ snapshot, onAnswer }: { snapshot: Verificat
       <strong>{verificationLabel[status]}</strong>
       {revision && <span className="text-xs text-muted-foreground">Report commit <code title={revision}>{revision.slice(0, 10)}</code></span>}
     </div>
-    <p className="mt-1 text-[0.8125rem]">{status === "blocked" && onAnswer ? "The agent waits for your answer before it goes on." : guidance[status]}</p>
+    <p className="mt-1 text-[0.8125rem]">{status === "blocked" && onAnswer ? "They have not run to the end. The agent stopped to ask you something first." : guidance[status]}</p>
     {status === "blocked" && onAnswer && <Button size="xs" variant="outline" className="mt-2" onClick={onAnswer}>Go to the question</Button>}
     {snapshot.outcome && <p className="mt-2 text-[0.8125rem]"><span className="text-muted-foreground">Goal: </span>{snapshot.outcome}</p>}
     {!!snapshot.retired.length && <p className="mt-1 text-xs text-muted-foreground">No longer required · {snapshot.retired.join(" · ")}</p>}
@@ -54,7 +54,9 @@ export function verificationRows(data: ThreadReview) {
   });
   const missing = criteria.filter(c => !claims.some(row => row.required && row.claim === c))
     .map(claim => ({ claim, required: true, verdict: "Missing", check: "", artifacts: [] }));
-  return [...missing, ...claims.filter(c => c.required), ...claims.filter(c => !c.required)];
+  // What the user has to look at comes before what passed.
+  const passed = (row: { verdict: string }) => row.verdict === "VERIFIED" || row.verdict === "Passed, says the agent";
+  return [...missing, ...claims.filter(c => c.required), ...claims.filter(c => !c.required)].sort((a, b) => Number(passed(a)) - Number(passed(b)));
 }
 
 export function RunGoal({ run, snapshot }: { run: RunState; snapshot?: VerificationSnapshot }) {

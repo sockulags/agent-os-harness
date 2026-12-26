@@ -12,17 +12,17 @@ it("starts a thread on the picked level and offers it again next time", async ()
   const calls = api();
   const { unmount } = render(<App api={calls} />);
   const button = await screen.findByRole("button", { name: "Model, effort and permissions" });
-  expect(button.textContent).toContain("Medium effort");
+  expect(button.textContent).toContain("Medium");
   fireEvent.click(button);
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "High" }));
-  expect(button.textContent).toContain("High effort");
+  expect(button.textContent).toContain("High");
   const box = screen.getByLabelText("Message");
   fireEvent.change(box, { target: { value: "Fix the postcode" } });
   fireEvent.keyDown(box, { key: "Enter" });
   expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the postcode", { model: null, thoughtLevel: "high", trust: "standard" });
   unmount();
   render(<App api={api()} />);
-  expect((await screen.findByRole("button", { name: "Model, effort and permissions" })).textContent).toContain("High effort");
+  expect((await screen.findByRole("button", { name: "Model, effort and permissions" })).textContent).toContain("High");
 });
 
 it("changes only the open thread's level and keeps its model and trust", async () => {

@@ -164,7 +164,7 @@ your answer.
 
 ## Let a pull request wake a thread
 
-Open **Git** in a thread with a folder, unfold a pull request and choose **Watch for this thread**.
+Open **Git** in a thread with a folder, unfold a pull request and choose **Tell the agent**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
 message in three cases.
 
@@ -193,7 +193,7 @@ not report background commands, so their agents still stop after the idle time.
 
 If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
 from there. It does this once until you or another message reach the thread. If Harness itself was
-closed, the thread waits under **Problems** instead, with **Continue**.
+closed, the thread waits under **Waiting for you** instead, marked red, with **Continue**.
 
 ## Let one agent run a project
 
@@ -299,7 +299,7 @@ and after session load. Probes run real turns and can consume provider usage.
   with another provider for its steps.
 - The start page is only for starting something new. A question stands in its own thread. In a project
   you can also answer it in the project's chat. The sidebar shows who waits and what they ask.
-- While a question waits, **Stop the work** is in the thread's **⋯** menu.
+- While a question waits, **Stop** is in the thread's **⋯** menu.
 - With one open question in a thread, the message field answers it. A line over the field says where
   the text goes, and lets you send it to the agent as a message instead.
 - When an agent asks for leave while checks or other agents are not done, the card says so.
@@ -310,7 +310,7 @@ and after session load. Probes run real turns and can consume provider usage.
   permission requests included. The next one comes when you answer, and **Decide later** puts one off.
   A plan shows all its steps there.
 - **Decide later** puts a question off. It then waits under **For later** in the
-  sidebar and is no longer counted. **Don’t answer** closes it: the agent
+  sidebar and is no longer counted. **Go on without** closes it: the agent
   is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
   while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
@@ -392,8 +392,8 @@ even when the message waits in a queue. Replies, tool calls and background
 work leave that order alone. Older conversations use their recorded user
 messages or the thread creation time if no message was recorded.
 
-- **Waiting for you** takes priority for open questions and decisions.
-- **Problems** flags a failed, interrupted or blocked turn.
+- **Waiting for you** comes first, with your open questions. A failed, interrupted or blocked turn stands
+  there too, marked in red.
 - **Finished since last time** has the replies you have not read. A thread you open there stays
   until you open another.
 - **In progress** includes queued messages and active agents. A thread stays

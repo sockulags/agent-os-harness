@@ -38,12 +38,12 @@ export function WatchPull({ api, thread, repository, number }: { api: WatchApi; 
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <Button size="sm" variant="outline" aria-pressed={here} disabled={busy || watch === undefined}
         onClick={() => void change(here ? api.unwatchPull!(repository, number) : api.watchPull!(thread, number))}>
-        {here ? "Stop watching" : "Watch for this thread"}
+        {here ? "Stop telling the agent" : "Tell the agent"}
       </Button>
       <span className="min-w-0 flex-1 basis-56">
-        {here ? "Failed checks and new comments wake this thread."
+        {here ? "The agent hears of failed checks and new comments, and goes on."
           : watch ? "Another thread watches this pull request. Watching here moves it."
-          : "Wake this thread when checks fail or someone comments."}
+          : "When checks fail or someone comments, the agent hears of it and goes on."}
       </span>
       {here && watch.whenChecksPass && <p className="basis-full wrap-anywhere">When all checks pass, the thread is told to: {watch.whenChecksPass}</p>}
       {here && watch.problem && <p className="basis-full text-foreground">{plain(watch.problem)}</p>}

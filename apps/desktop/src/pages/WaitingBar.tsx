@@ -106,7 +106,8 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
 
   const hidden = waiting.filter(({ card }) => glimpsed.get(card.id) === false && !seen.has(card.id));
   const target = hidden[next % Math.max(1, hidden.length)];
-  if (!target) return null;
+  // The way down is not needed over a question that is already in sight.
+  if (!target) return waiting.some(({ card }) => glimpsed.get(card.id)) ? <span data-asks hidden /> : null;
   return (
     <div role="status" aria-label="Waiting for you" className="pointer-events-auto flex items-center gap-2 rounded-xl border border-amber-500/50 bg-popover py-1 pr-1 pl-3 text-sm shadow-sm">
       {waiting.length > 1 && <span className="shrink-0 font-medium text-amber-900 dark:text-amber-200">{waiting.length} waiting</span>}

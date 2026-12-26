@@ -301,17 +301,16 @@ describe("sidebar (spec 61)", () => {
     render(<App api={api()} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     await screen.findByRole("region", { name: "Waiting for you" });
 
-    expect(titles("Waiting for you")).toEqual(["Let customers save addresses at checkout"]);
-    expect(titles("Problems")).toEqual(["Nightly import fails on empty rows"]);
-    expect(within(section("Waiting for you")).getByRole("img", { name: "2 questions" })).toBeTruthy();
-    expect(within(section("Problems")).getByRole("img", { name: "stuck" }).textContent).toBe("!");
+    expect(titles("Waiting for you")).toEqual(["Let customers save addresses at checkout", "Nightly import fails on empty rows"]);
+    expect(within(section("Waiting for you")).getByRole("img", { name: "2 questions" }).textContent).toBe("2");
+    expect(within(section("Waiting for you")).getByRole("img", { name: "stuck" }).textContent).toBe("!");
     expect(titles("In progress")).toHaveLength(5);
     expect(within(section("In progress")).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
 
     // Only the folded ones are counted, and the fold opens on a click.
-    expect(titles("Recent")).toHaveLength(2);
+    expect(titles("Recent")).toHaveLength(3);
     fireEvent.click(within(section("Recent")).getByRole("button", { name: "Earlier · 3" }));
-    expect(titles("Recent")).toHaveLength(5);
+    expect(titles("Recent")).toHaveLength(6);
   });
 
   it("puts what finished while you were away by itself, and keeps it there while it is read", async () => {
@@ -346,7 +345,7 @@ describe("sidebar (spec 61)", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Stop" }));
     expect(stopThread).toHaveBeenCalledWith("t5");
 
-    const done = within(section("Pinned")).getByRole("button", { name: "Rename the promo code field" });
+    const done = within(section("Recent")).getByRole("button", { name: "Rename the promo code field" });
     fireEvent.contextMenu(done);
     const context = await screen.findByRole("menu");
     expect(within(context).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Unpin", "Rename", "Mark as done", "Run again", "Open folder", "Archive"]);

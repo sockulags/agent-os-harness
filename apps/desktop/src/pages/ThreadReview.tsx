@@ -32,13 +32,14 @@ interface Snapshot {
 /** The sections that have something in them, the most useful first. */
 function filled(data: ThreadReview): Section[] {
   const has: Record<Section, boolean> = {
-    Report: Boolean(data.summary),
+    // With changes they stand over the files, so there is one page to read.
+    Report: Boolean(data.summary) && !data.files.length,
     Verification: verificationRows(data).length > 0 || Boolean(data.verification),
     Review: data.reviews.length > 0,
-    Decisions: data.decisions.length > 0,
+    Decisions: data.decisions.length > 0 && !data.files.length,
     Changes: data.files.length > 0,
   };
-  return (["Report", "Verification", "Review", "Decisions", "Changes"] as const).filter((name) => has[name]);
+  return (["Changes", "Report", "Verification", "Review", "Decisions"] as const).filter((name) => has[name]);
 }
 
 /** Share one request between the narrow popover and the side panel. Streaming words never trigger a Git read. */
@@ -58,6 +59,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
   // An older answer for the same thread counts until the new one is here, so the panel does not blink.
   const known = snapshot?.id === id ? snapshot.data : undefined;
   const hasRows = Boolean(known && reviewRows(known, asked).length);
+  const onlyChanges = Boolean(known && reviewRows(known, asked).every(({ name }) => name === "Changes"));
   const visible = details || popover || section !== null;
   const needsLoad = visible && !current;
   useEffect(() => {
@@ -77,6 +79,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     visible,
     asked,
     hasRows,
+    onlyChanges,
     id,
     artifact,
     section,
@@ -92,7 +95,7 @@ export function useThreadReview(view: ThreadView, load?: LoadReview, artifact?: 
     },
     close: () => setDialog(null),
     refresh: () => setRevision((value) => value + 1),
-  } : null, [load, id, artifact, section, key, view, current, needsLoad, visible, asked, hasRows]);
+  } : null, [load, id, artifact, section, key, view, current, needsLoad, visible, asked, hasRows, onlyChanges]);
 }
 
 export type ReviewControls = NonNullable<ReturnType<typeof useThreadReview>>;
@@ -224,6 +227,8 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
 const verdictWords: Record<string, string> = { VERIFIED: "Confirmed", INCONCLUSIVE: "Could not be confirmed", FAILED: "Failed", Missing: "Not checked" };
 
 const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
+  // The list of files is drawn beside the words over it.
+  if (section === "Changes") return null;
   if (section === "Report") {
     return data.summary ? <Markdown text={data.summary} /> : <p>This work has no report.</p>;
   }
@@ -235,7 +240,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
         {rows.map((claim, index) => (
           <li key={index} className="space-y-2 py-4 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
-              <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : /^FAIL/i.test(claim.verdict) ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-foreground/8")}>{verdictWords[claim.verdict] ?? claim.verdict}</strong>
+              <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : /^FAIL/i.test(claim.verdict) ? "bg-red-500/10 text-red-700 dark:text-red-300" : claim.verdict === "Passed, says the agent" ? "bg-foreground/8 text-muted-foreground" : "bg-foreground/8")}>{claim.verdict !== "VERIFIED" && claim.verdict !== "Passed, says the agent" && <IconAlertTriangle className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />}{verdictWords[claim.verdict] ?? claim.verdict}</strong>
               <span className="font-medium max-sm:basis-full">{claim.claim}</span>
             </div>
             {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
@@ -267,7 +272,7 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
       <DialogContent
         finalFocus={() => review.chip.current?.offsetWidth ? review.chip.current : true}
-        className="flex h-[min(88vh,52rem)] w-[min(68rem,96vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
+        className="flex h-[min(88vh,52rem)] w-[min(68rem,96vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none max-sm:border-0"
       >
         <div className="flex items-center gap-2 px-5 pt-4">
           <DialogTitle className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={title}>Review<span className="max-sm:hidden"> · {title}</span></DialogTitle>
@@ -282,6 +287,10 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
           ))}
         </div>}
         <div key={section} className="min-h-0 flex-1 overflow-y-auto p-5 text-sm leading-relaxed wrap-anywhere" tabIndex={0}>
+          {section === "Changes" && data && (data.summary || data.decisions.length > 0) && <div className="mb-4 flex flex-col gap-2 text-[0.9375rem]">
+            {data.summary && <Markdown text={data.summary} />}
+            {data.decisions.length > 0 && <details className="text-sm"><summary className="w-fit cursor-pointer text-muted-foreground pointer-coarse:min-h-10">{data.decisions.length === 1 ? "1 decision the agent made" : `${data.decisions.length} decisions the agent made`}</summary><ReviewBody data={data} section="Decisions" id={review.id} /></details>}
+          </div>}
           {section === "Changes" && api?.threadChanges && api.filePatch && send ? (
             <ReviewChanges key={review.id} id={review.id} api={api} busy={review.busy} onAnswer={review.asks ? review.close : undefined} revision={review.revision} send={send} />
           ) : loading ? <p role="status">Loading {section?.toLowerCase()}…</p> : error ? (
