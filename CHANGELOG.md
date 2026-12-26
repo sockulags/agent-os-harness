@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.1 · 2026-12-26
+
 - Less to read everywhere. Dates, counts and explanations that said nothing at the moment are gone, and
   the settings pages are shorter.
 - A thread that waits shows its question in the lists, and one that stopped shows why.
@@ -47,10 +49,9 @@ What changed for the person using Harness, newest first. The app shows this file
 - **Merge…** and what removes files ask once more, and say what is merged or lost.
 - Pinned threads come first under **Recent**, and **Archive** is in a thread's menu.
 - A thread that cannot be opened says so in its own place, with **Try again**.
-- Amber now only means that something waits for you.
 - The smallest text is larger and easier to read, and times use the 24-hour clock.
 - A provider that Harness does not start for safety is marked in red under **Settings → Providers**.
-- The first start gives examples of what to ask for and says which providers are connected.
+- The first start gives examples of what to ask for.
 - The list of keyboard shortcuts opens from **Settings → General**, or with Ctrl+/.
 - The ring for the agent's context shows when it is half full.
 - On the phone, the time and buttons under a message show when you tap it.
@@ -76,7 +77,7 @@ What changed for the person using Harness, newest first. The app shows this file
 - On a phone, menus and a thread's details come up from the bottom of the screen, and small buttons are
   easier to hit.
 - **Pull requests and issues** lists your folders, not your threads, and
-  says how many are open in each and how many need work.
+  says how many are open in each and how many failed.
 - A thread's folder has its checks, instructions and memory first. Who does what and the restore points
   are folded away.
 - Search in the sidebar marks the words you look for.
