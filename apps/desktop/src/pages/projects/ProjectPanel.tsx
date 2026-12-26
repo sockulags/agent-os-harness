@@ -1,5 +1,5 @@
 import { IconChevronRight, IconFolderPlus, IconGitBranch, IconPencil, IconPlus } from "@tabler/icons-react";
-import { type FormEvent, useState } from "react";
+import { type ReactNode, type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
 import { touch } from "@/lib/touch";
@@ -20,6 +20,8 @@ import { type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
 export type Source = Pick<Api, "projectPrompt" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject" | FilesApi | SchedulesApi>;
 
 interface Props {
+  /** What the chat\'s own agent is doing. */
+  work?: ReactNode;
   api: Api;
   project: Project;
   /** The project's threads, without its chat. */
@@ -151,7 +153,7 @@ export function Memory({ api, project }: { api: Source; project: Project }) {
 }
 
 /** What stands beside a project's chat: its threads and what they made. The rest is one tap away. */
-export function ProjectPanel({ api, project, rows, actions }: Props) {
+export function ProjectPanel({ api, project, rows, actions, work }: Props) {
   // Shown together, so none of them pushes another down when it comes.
   const files = useProjectFiles(api, project, rows);
   const schedules = useProjectSchedules(api, project.id);
@@ -183,6 +185,8 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
             </li>
           ))}
         </ul>
+        {/* Before the pull requests, which come late. */}
+        {work}
         <ProjectPulls api={api} project={project.id} rows={rows} onOpen={actions.open} />
       </>}
     </div>

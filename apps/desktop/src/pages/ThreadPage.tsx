@@ -174,7 +174,7 @@ export function ThreadPage({
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
   // A project has one panel, so its own work stands in it.
   const ownPanel = hasWork && !place?.side;
-  const side = place?.side && <>{place.side}{hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />}</>;
+  const side = place?.side?.(hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />);
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;

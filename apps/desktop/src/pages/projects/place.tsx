@@ -21,7 +21,7 @@ export interface ProjectPlace {
   /** The project's name, over the title where the way back has no room for it. */
   home?: string;
   /** The project's threads, repositories and memory, beside the chat. */
-  side?: ReactNode;
+  side?(work: ReactNode): ReactNode;
   /** What happened since the last visit and the threads' open questions, after the chat's last message.
    * `onNavigate` says that the chat shows something else than its end. */
   questions?(onNavigate: () => void): ReactNode;
@@ -51,7 +51,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   return {
     open: actions.open,
     // The chat's own row comes with the others, so before that nobody knows which threads there are.
-    side: rows.some((row) => row.meta.id === project.chat) ? <ProjectPanel api={api} project={project} rows={members} actions={actions} /> : <div />,
+    side: rows.some((row) => row.meta.id === project.chat) ? (work) => <ProjectPanel api={api} project={project} rows={members} actions={actions} work={work} /> : () => <div />,
     questions: (onNavigate) => api.visitProject
       ? <ProjectAway key={project.id} visit={api.visitProject} project={project.id} rows={members} toldAt={toldAt} onOpen={actions.open} onNavigate={onNavigate}>{questions}</ProjectAway>
       : questions,

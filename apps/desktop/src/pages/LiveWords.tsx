@@ -38,7 +38,7 @@ export function RunningTurn({ view, subscribe }: {
     if (id === thread) setStream(previous => ({ ...previous, live }));
   }, thread), [thread, subscribe]);
   // On a phone the last words can come later than the message they became.
-  const last = view.items.findLast(({ type }) => type === "agent" || type === "user");
+  const last = view.items.filter(({ type }) => type === "agent" || type === "user").at(-1);
   const live = stream.live && last?.type === "agent" && last.text.startsWith(stream.live.text) ? null : stream.live;
   // The agent stands still until its own question is answered. A worker's question stops only that worker.
   const open = waitingCards(view).filter(({ worker }) => !worker);
