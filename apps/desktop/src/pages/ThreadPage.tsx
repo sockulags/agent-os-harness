@@ -41,7 +41,7 @@ import { useAnswering, useCardContext } from "./useAnswering";
 import { FailedTurn } from "./FailedTurn";
 import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
-import { TurnResult, turnFacts } from "./TurnResult";
+import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
 import { ComposerLine, FolderTrouble, useFolderTrouble } from "./ComposerLine";
 import { WorkCard, WorkChip } from "./WorkCard";
@@ -176,7 +176,7 @@ export function ThreadPage({
   // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   // What stands under the answer already leads to the changes, so they alone need no panel.
-  const hasWork = hasTasks || Boolean(review?.hasRows && !(review.onlyChanges && (view.turnRunning || told || turnFacts(view)?.files)));
+  const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
   // One thing at a time beside the text.
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
   // A project has one panel, so its own work stands in it.
@@ -246,7 +246,7 @@ export function ThreadPage({
     folder={folder === undefined ? undefined : { name: folder, waiting: serversWait, open: () => openFolder.current?.() }}
     onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
     onFind={() => setFinding(true)}
-    onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
+    onReport={review && (review.hasRows || view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show(review.hasRows && review.onlyChanges ? "Changes" : "Report") : undefined}
     own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
     onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [stop, stoppable, answering.waits, review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);

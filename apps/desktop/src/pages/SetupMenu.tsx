@@ -6,6 +6,7 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { Trust } from "@/contracts/Trust";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { ModelName } from "./ModelName";
 import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 
@@ -47,7 +48,8 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
         {provider ? <ModelName provider={provider} model={model} /> : "Choose a model"}
         <span className="flex shrink-0 gap-1 text-muted-foreground">
           {effort && <span>· {effort}</span>}
-          <span>· {TRUST_LABEL[trust]}</span>
+          {/* The one that never asks is not to be missed. */}
+          <span>· <span className={cn(trust === "full" && "font-medium text-foreground")}>{TRUST_LABEL[trust]}</span></span>
         </span>
         <IconChevronDown data-icon="inline-end" className="opacity-60" />
       </DropdownMenuTrigger>

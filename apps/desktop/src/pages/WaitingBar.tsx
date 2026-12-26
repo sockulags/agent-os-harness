@@ -43,7 +43,8 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     const observer = new IntersectionObserver((entries) => {
       setGlimpsed((old) => {
         const now = new Map(old);
-        for (const { target, isIntersecting } of entries) now.set((target as HTMLElement).dataset.card ?? "", isIntersecting);
+        // The buttons are at the end of a card. Without them it is only half of a question.
+        for (const { target, isIntersecting, boundingClientRect, rootBounds } of entries) now.set((target as HTMLElement).dataset.card ?? "", isIntersecting && boundingClientRect.bottom <= (rootBounds?.bottom ?? Infinity) + 8);
         return now;
       });
       setSeen((old) => {

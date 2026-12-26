@@ -32,6 +32,8 @@ interface Props {
 const MANY = 15;
 /** Files drawn at a time, so a change with thousands of files stays quick to use. */
 const ROWS = 100;
+/** What was written comes before what is gone and what cannot be read here. */
+const WEIGHT = { edited: 0, added: 0, deleted: 1, binary: 2 };
 const KIND = { added: "New", deleted: "Deleted", binary: "Not text", edited: "" };
 
 /** The user reads the change file by file, comments, sends a round to the agent and merges what is right. */
@@ -58,12 +60,12 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
       if (!active) return;
       base.current = next.base;
       setError("");
-      setList(next);
+      setList({ ...next, files: [...next.files].sort((a, b) => WEIGHT[a.kind] - WEIGHT[b.kind]) });
       // The first one to read is open from the start. After that the reader decides.
       if (!begun.current) {
         begun.current = true;
         const known = readDraft(id);
-        setOpen(next.files.find((file) => file.kind !== "binary" && fileState(file, known) !== "read")?.path ?? null);
+        setOpen(next.files.find((file) => WEIGHT[file.kind] === 0 && fileState(file, known) !== "read")?.path ?? null);
       }
     }, (failure: unknown) => { if (active) setError(message(failure)); });
     return () => { active = false; };

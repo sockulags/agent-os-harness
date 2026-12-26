@@ -79,10 +79,11 @@ it("goes on to the next unread file, and does not mark one that has changed mean
   const keepSeen = vi.fn(async (_id: string, _base: string, path: string) => { if (path === PATH) throw new Error("This file changed while you looked at it."); });
   setup({ keepSeen });
   const files = within(await screen.findByRole("list", { name: "Changed files" }));
-  await open("src/forms/legacy.ts");
-  fireEvent.click(files.getByRole("button", { name: "Mark src/forms/legacy.ts as read" }));
+  // The code comes first, and the first of it is open.
+  expect(await files.findByRole("button", { name: /^src\/forms\/serialize\.test\.ts/, expanded: true })).toBeTruthy();
+  fireEvent.click(files.getByRole("button", { name: "Mark src/forms/serialize.test.ts as read" }));
   await screen.findByText("1 of 4 read");
-  expect(files.getByRole("button", { name: /^src\/forms\/serialize\.test\.ts/, expanded: true })).toBeTruthy();
+  expect(files.getByRole("button", { name: /^src\/forms\/serialize\.ts/, expanded: true })).toBeTruthy();
   fireEvent.click(files.getByRole("button", { name: `Mark ${PATH} as read` }));
   expect(await files.findByText("This file changed while you looked at it.")).toBeTruthy();
   expect(screen.getByText("1 of 4 read")).toBeTruthy();

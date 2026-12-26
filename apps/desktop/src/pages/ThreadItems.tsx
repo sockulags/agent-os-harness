@@ -214,6 +214,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
             </Button>;
           })}
           {plan && <Button variant="secondary" className="h-auto rounded-lg py-1.5" onClick={() => onAnswer(item.id, "Reject plan")}>Reject and stop</Button>}
+          {/* It comes late, and last it moves no button. */}
+          {permission && replies.seeWork && <div className="flex justify-end sm:ml-auto max-sm:col-span-2">{replies.seeWork}</div>}
         </div>
         {!permission && replies.inComposer !== item.id && (writing || text) && (
           <FreeAnswer
@@ -231,7 +233,6 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           {!(permission && replies.unfinished) && <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>}
           {/* A permission is refused instead. */}
           {!permission && !plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
-          {permission && replies.seeWork}
         </div>
       </CardContent>
     </Card>

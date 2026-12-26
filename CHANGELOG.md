@@ -38,7 +38,8 @@ What changed for the person using Harness, newest first. The app shows this file
 - When a turn fails, the thread says why, what is kept, and offers **Try again** or another provider.
 - A pull request with failed checks has **Ask the agent to fix it**, and **Watch this pull request** is a switch.
 - What failed has a group of its own in the sidebar, and a thread keeps its height when you open it.
-- A review opens on the first file that you have not read.
+- A review has the written code first and opens on the first file that you have not read.
+- In **Go through 3 questions** a pressed answer can be taken back for five seconds with **Undo**.
 - What you answered stands in the project's chat, in the words of the button you pressed.
 - The list of models says which providers have little left.
 - **Review** is one page with what the agent says, its decisions and the files. **Checks** starts with what

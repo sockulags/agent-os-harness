@@ -19,6 +19,9 @@ type PullProps = Props & {
   merged(): void;
 };
 
+/** On a small screen it opens below the edge. */
+const inView = (box: HTMLElement | null) => box?.scrollIntoView?.({ block: "nearest" });
+
 const disclosureKey = (thread: string, repository: string, number: number) => `harness:review:${repository}:${number}:expanded:${thread}`;
 
 /** Lets the next view of the thread's pull requests open on this one. */
@@ -274,7 +277,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           )}
         </footer>
         {merging && !held && (
-          <div role="group" aria-label="Confirm the merge" className="flex flex-wrap items-center gap-2 rounded-lg bg-foreground/[0.05] px-3 py-2.5">
+          <div ref={inView} role="group" aria-label="Confirm the merge" className="flex flex-wrap items-center gap-2 rounded-lg bg-foreground/[0.05] px-3 py-2.5">
             <p className="min-w-0 flex-1 basis-48"><span className="font-medium">Merge #{number} into {base}?</span><span className="text-muted-foreground">{checksSaid(pull.checks)}</span></p>
             <div className="ml-auto flex gap-2">
               <Confirm size="sm" variant="default" busy={Boolean(pending)} label={pending === "merge" ? "Merging…" : "Merge"} name={`Merge into ${base}`} onNo={() => setMerging(false)}

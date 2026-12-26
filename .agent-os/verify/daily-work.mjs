@@ -22,9 +22,9 @@ async function send(...lines) {
 }
 
 async function openReview() {
-  const changes = button(/^Changes/).first();
-  if (!await changes.isVisible()) await button("Work overview").click();
-  await changes.click();
+  // Changed files alone have no panel, so the menu leads to them.
+  await button("More").click();
+  await app.page.getByRole("menuitem", { name: "Review", exact: true }).click();
   await review().waitFor();
 }
 

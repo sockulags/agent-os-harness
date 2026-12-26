@@ -76,11 +76,11 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
       </div>
       {/* It has its line from the start, so the button under it stays where it is. */}
       {confirming && copy.state !== "unowned" && <p className="basis-full font-medium">{lost?.length ? `${lost.join(" and ")} that exist only here disappear.` : "What exists only here disappears."}</p>}
-      <div className={cn("flex flex-wrap items-center gap-2 max-sm:basis-full", confirming && "basis-full")}>
+      <div className={cn("flex flex-wrap items-center gap-2 max-sm:basis-full", confirming && "basis-full sm:justify-end")}>
         {copy.state === "inUse" && thread && (
           <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
         )}
-        {(copy.state === "changed" || copy.state === "unknown") && (
+        {(copy.state === "changed" || copy.state === "unknown") && !confirming && (
           <Button variant="outline" size="xs" aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
         )}
         {copy.state !== "inUse" && (confirming ? (

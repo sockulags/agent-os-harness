@@ -60,8 +60,13 @@ describe("the details of a thread", () => {
     await screen.findByRole("menuitem", { name: "Run again in a new thread" });
     expect(screen.queryByRole("menuitem", { name: "Review" })).toBeNull();
     first.unmount();
-    render(<App api={api(bare, { threadReview: async () => ({ ...report, claims: [], decisions: [] }) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
-    expect(await screen.findByRole("button", { name: "Work details" })).toBeTruthy();
+    // Changed files alone are no reason for a panel. The menu leads to them.
+    const changed = vi.fn(async () => ({ ...report, claims: [], decisions: [] }));
+    render(<App api={api(bare, { threadReview: changed })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    await waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("button", { name: "Work details" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "More" }));
+    expect(await screen.findByRole("menuitem", { name: "Review" })).toBeTruthy();
   });
 });
 

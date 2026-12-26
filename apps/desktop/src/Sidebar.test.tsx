@@ -200,9 +200,12 @@ describe("sidebar (spec 61)", () => {
     expect(billing.getByText("Recommended")).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();
     fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
+    // A slip can be taken back, and the agent has not heard of it.
+    fireEvent.click(await panel.findByRole("button", { name: "Undo" }));
+    fireEvent.click(within(await panel.findByRole("group", { name: "billing" })).getByRole("button", { name: /Compact/ }));
+    expect(answerCard).not.toHaveBeenCalled();
+    fireEvent.click(await panel.findByRole("button", { name: "Close" }));
     expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
-    // Nothing more to decide now, so the window is gone.
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waiting for you" })).toBeNull());
   });
 
   it("keeps a failed reply editable and routes approval to the original thread", async () => {

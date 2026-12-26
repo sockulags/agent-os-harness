@@ -224,8 +224,8 @@ function Ask({ store, question, voice, more, picked, unsent, hearing }: { store:
       )}
       {picked === null ? (
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="mr-auto">{voice && (card.options.length ? "Say a number, or “answer” and your words. " : "Say “answer” and your words. ")}{more > 0 && `${more} more after this.`}</span>
-          {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next</Button>}
+          <span className="mr-auto">{voice && (card.options.length ? "Say a number, or “answer” and your words. " : "Say “answer” and your words. ")}</span>
+          {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next question</Button>}
         </div>
       ) : (
         <div className="mt-2">

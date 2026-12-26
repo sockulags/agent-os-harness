@@ -75,8 +75,8 @@ try {
   await list.waitFor();
   await look("threads");
   await button("Fix the price", list).tap();
-  await button("Work overview").tap();
-  await button(/^Changes/).first().tap();
+  await button("More").tap();
+  await phone.getByRole("menuitem", { name: "Review", exact: true }).tap();
   const review = phone.getByRole("dialog", { name: /^Review/ });
   // The first file to read is open from the start.
   // The line itself, not its number.
