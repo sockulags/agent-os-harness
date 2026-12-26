@@ -288,11 +288,11 @@ export function ThreadPage({
           </span>
         )}
         {projectControls}
+        {menu}
         {ownPanel && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
         )}
         {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
-        {menu}
         {ownPanel && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
