@@ -79,10 +79,11 @@ it("goes on to the next unread file, and does not mark one that has changed mean
   const keepSeen = vi.fn(async (_id: string, _base: string, path: string) => { if (path === PATH) throw new Error("This file changed while you looked at it."); });
   setup({ keepSeen });
   const files = within(await screen.findByRole("list", { name: "Changed files" }));
-  await open("src/forms/legacy.ts");
-  fireEvent.click(files.getByRole("button", { name: "Mark src/forms/legacy.ts as read" }));
+  // The code comes first, and the first of it is open.
+  expect(await files.findByRole("button", { name: /^src\/forms\/serialize\.test\.ts/, expanded: true })).toBeTruthy();
+  fireEvent.click(files.getByRole("button", { name: "Mark src/forms/serialize.test.ts as read" }));
   await screen.findByText("1 of 4 read");
-  expect(files.getByRole("button", { name: /^src\/forms\/serialize\.test\.ts/, expanded: true })).toBeTruthy();
+  expect(files.getByRole("button", { name: /^src\/forms\/serialize\.ts/, expanded: true })).toBeTruthy();
   fireEvent.click(files.getByRole("button", { name: `Mark ${PATH} as read` }));
   expect(await files.findByText("This file changed while you looked at it.")).toBeTruthy();
   expect(screen.getByText("1 of 4 read")).toBeTruthy();
@@ -111,12 +112,13 @@ it("draws a change with thousands of files in parts, and still reaches the next 
 it("merges exactly the version on the screen, and not over unsent comments", async () => {
   const gitMerge = vi.fn(async () => undefined);
   setup({ gitProject: project({}), gitMerge });
-  const merge = await screen.findByRole("button", { name: "Merge into main" });
-  expect(screen.getByText(/You have not read 4 files/)).toBeTruthy();
+  const merge = await screen.findByRole("button", { name: "Merge…" });
   fireEvent.change(screen.getByLabelText("Comment on the whole change"), { target: { value: "Wait" } });
   expect(merge.hasAttribute("disabled")).toBe(true);
   fireEvent.change(screen.getByLabelText("Comment on the whole change"), { target: { value: "" } });
   fireEvent.click(merge);
+  expect(gitMerge).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Merge into main" }));
   expect(await screen.findByText("#7 is merged into main.")).toBeTruthy();
   expect(gitMerge).toHaveBeenCalledExactlyOnceWith("t1", { repository: "org/app", number: 7, base: "main", head: SAMPLE_CHANGES.head });
 });
@@ -127,7 +129,7 @@ it("sees a push that happened outside the app when the user refreshes", async ()
   await screen.findByRole("button", { name: "Ask the agent to push" });
   gitProject.mockResolvedValue({ repository: "org/app", branch: "fix", pulls: [pull] });
   rerender(ui({ revision: "2" }));
-  expect(await screen.findByRole("button", { name: "Merge into main" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Merge…" })).toBeTruthy();
 });
 
 it("says when the agent waits for an answer behind the review", async () => {
@@ -141,7 +143,7 @@ it("says when the agent waits for an answer behind the review", async () => {
 
 it("does not merge files the list leaves out", async () => {
   setup({ threadChanges: async () => ({ ...SAMPLE_CHANGES, whole: false }), gitProject: project({}), gitMerge: async () => undefined });
-  expect((await screen.findByRole("button", { name: "Merge into main" })).hasAttribute("disabled")).toBe(true);
+  expect((await screen.findByRole("button", { name: "Merge…" })).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText(/Merge on GitHub instead/)).toBeTruthy();
 });
 
@@ -159,9 +161,9 @@ it("asks the agent for what is missing before a merge", async () => {
 it("offers no merge while the agent works", async () => {
   const gitProject = project({});
   const { rerender, ui } = setup({ gitProject, gitMerge: async () => undefined });
-  await screen.findByRole("button", { name: "Merge into main" });
+  await screen.findByRole("button", { name: "Merge…" });
   rerender(ui({ busy: true }));
-  expect(screen.queryByRole("button", { name: "Merge into main" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Merge…" })).toBeNull();
   expect(screen.getByText("The agent is working. The files may still change.")).toBeTruthy();
 });
 

@@ -19,7 +19,8 @@ it("offers to undo an archive and puts the thread back", async () => {
   const restoreThread = vi.fn(async () => undefined);
   const row = SAMPLE_ROWS.find((known) => known.meta.id === "t10")!;
   render(<App api={api(undefined, { listThreads: async () => [row], restoreThread })} initial={{ kind: "new" }} />);
-  fireEvent.click(await screen.findByRole("button", { name: `Archive ${row.meta.title}` }));
+  fireEvent.click(await screen.findByRole("button", { name: `More for ${row.meta.title}` }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
   fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
   expect(restoreThread).toHaveBeenCalledWith("t10");
   await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());

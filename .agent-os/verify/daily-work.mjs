@@ -22,9 +22,9 @@ async function send(...lines) {
 }
 
 async function openReview() {
-  const changes = button(/^Changes/).first();
-  if (!await changes.isVisible()) await button("Work overview").click();
-  await changes.click();
+  // Changed files alone have no panel, so the menu leads to them.
+  await button("More").click();
+  await app.page.getByRole("menuitem", { name: "Review", exact: true }).click();
   await review().waitFor();
 }
 
@@ -49,19 +49,20 @@ try {
 
   // The agent asks before it changes a file and before it runs a command.
   await send(create("notes.txt", "first try"), "run git push origin fix", "say Changed");
-  await app.page.getByText("Allow the agent to change this?").waitFor();
+  await app.page.locator("main").getByText("Allow the agent to change this?").waitFor();
   await assert.rejects(readFile(join(folder, "notes.txt")), "nothing is written before the answer");
   await shot("asks");
   await button("Allow").click();
-  await app.page.getByText("Allow the agent to run this?").waitFor();
+  await app.page.locator("main").getByText("Allow the agent to run this?").waitFor();
   assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "first try");
-  await button("Refuse").click();
+  // A click this soon after the last answer is taken for a double click, a key is not.
+  await button("Refuse").press("Enter");
   await app.page.getByText("permission refused").waitFor();
   console.log("PASS allow a change and refuse a command");
 
   // First round: a comment on a line, and a crash before it is sent.
   await openReview();
-  await file("notes.txt").click();
+  // The first file to read is open from the start.
   await button("Comment on line 1", review()).click();
   await app.page.keyboard.type("Say more here");
   await button("Save comment", review()).click();
@@ -72,7 +73,7 @@ try {
   await button("say Ready").click();
   await openReview();
   await button("Send 1 comment", review()).click();
-  await review().getByText("The agent is waiting for your answer.").waitFor();
+  await button("Go to the question", review()).waitFor();
   await shot("asks-behind");
   await button("Go to the question").click();
   await button("Allow").click();
@@ -81,7 +82,6 @@ try {
 
   // Second round: only what is new, then the merge of exactly that.
   await openReview();
-  await file("notes.txt.*Changed since you read it").click();
   await review().getByText("second try").first().waitFor();
   await shot("second-round");
   await button("Mark notes.txt as read", review()).click();
@@ -94,7 +94,9 @@ try {
   await button("Ask the agent to push", review()).waitFor();
   await github([pull(head)]);
   await button("Refresh review", review()).click();
-  await button("Merge into main", review()).click();
+  await button("Merge…", review()).click();
+  // A click this fast is taken for a double click, a key is not.
+  await button("Merge into main", review()).press("Enter");
   await review().getByText("#7 is merged into main.").waitFor();
   await shot("merged");
   const merges = (await work.asked()).filter(args => args.includes("PUT"));

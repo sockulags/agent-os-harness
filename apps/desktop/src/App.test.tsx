@@ -116,14 +116,16 @@ describe("providers (spec 65)", () => {
     expect(within(claude).queryByRole("list", { name: "Problems for Claude" })).toBeNull();
 
     const codex = screen.getByRole("region", { name: "Codex" });
-    expect(within(codex).getByText("Limited")).toBeTruthy();
+    expect(within(codex).getByText("Blocked for safety")).toBeTruthy();
     const problems = within(codex).getByRole("list", { name: "Problems for Codex" });
     expect(within(problems).getAllByRole("listitem")).toHaveLength(1);
     // The headline says what it means; the recorded words are one click away.
-    expect(within(problems).getByText("Codex may change files without asking you")).toBeTruthy();
-    expect(within(problems).getByText(/Harness may be unable to stop Codex/)).toBeTruthy();
+    expect(within(problems).getByText("Codex is not used, because it could change files without asking you")).toBeTruthy();
+    expect(within(problems).getByText(/could not show that Harness can stop Codex/)).toBeTruthy();
     expect(within(problems).getByText(/choose Test connection again/)).toBeTruthy();
-    expect(within(problems).getByText(/wrote without asking in mode `agent`/).closest("details")?.open).toBe(false);
+    expect(within(codex).queryByText(/wrote without asking in mode `agent`/)).toBeNull();
+    fireEvent.click(within(codex).getByRole("button", { name: "Details" }));
+    expect(within(codex).getByText(/wrote without asking in mode `agent`/)).toBeTruthy();
 
     const gemini = screen.getByRole("region", { name: "Gemini" });
     expect(within(gemini).getByText("Not installed")).toBeTruthy();
@@ -133,7 +135,7 @@ describe("providers (spec 65)", () => {
     fireEvent.click(within(gemini).getByRole("button", { name: "How to install" }));
     expect(within(gemini).getByText(/check that agy runs in a new terminal window/)).toBeTruthy();
     expect(within(gemini).getByText(/was not found on PATH/).closest("details")?.open).toBe(false);
-    expect(screen.getByText("Last tested 2026-12-07")).toBeTruthy();
+    expect(screen.getByText("Tested 7 Dec")).toBeTruthy();
   });
 
   it("hides sign-in and a self-installed adapter for a missing provider, but not a managed adapter that failed", async () => {
@@ -209,7 +211,8 @@ describe("providers (spec 65)", () => {
     const codex = screen.getByRole("region", { name: "Codex" });
     expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
     // One probe at a time.
-    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
+    fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
+        expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
     progress("codex: gate-refused write");
     progress("codex: pid 12, 180.0 MB, CPU 900 ms");
     expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
@@ -222,7 +225,8 @@ describe("providers (spec 65)", () => {
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Test Claude" }));
+    fireEvent.click(within(await screen.findByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test Claude" }));
     const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("No probe in this test.");
   });

@@ -56,7 +56,7 @@ export function ProjectFiles({ api, project, known: { files, failed }, rows, onO
   // The project's own folder ends with its id. A file from elsewhere only leaves the list.
   const own = (path: string) => path.split(/[\\/]/).join("/").includes(`/project-files/${project}/`);
   return (
-    <Part title="Files" action={api.addProjectFiles && <AttachButton label="Add files to the project" onFiles={add} disabled={busy} />}>
+    <Part title="Files" action={api.addProjectFiles && <AttachButton adds label="Add files to the project" onFiles={add} disabled={busy} />}>
       {files?.length === 0 && <p className="px-2.5 text-xs text-muted-foreground">What the threads make gathers here. All of them can use what you add.</p>}
       {pictures.length > 0 && !managed && <div className="px-2.5 pb-1 *:items-start"><MediaGroups compact tiles groups={[{ folder: null, files: pictures, total: pictures.length }]} /></div>}
       <ul className="flex flex-col px-2.5">
@@ -66,7 +66,7 @@ export function ProjectFiles({ api, project, known: { files, failed }, rows, onO
             <li key={file.path} className="flex min-w-0 items-center gap-2 rounded-lg py-1">
               <div className="flex min-w-0 flex-1 flex-col">
                 <FileRow file={file} plain />
-                {row && <button type="button" className="max-w-full truncate pl-6 text-left text-xs text-muted-foreground hover:text-foreground pointer-coarse:min-h-8" onClick={() => onOpen(row.meta.id)}>{row.meta.title}</button>}
+                {managed && row && <button type="button" className="tap -mt-0.5 pointer-coarse:-mt-2.5 max-w-full truncate pl-6 text-left text-xs text-muted-foreground hover:text-foreground " onClick={() => onOpen(row.meta.id)}>From: {row.meta.title}</button>}
               </div>
               {managed && api.removeProjectFile && <Remove name={file.path.split(/[\\/]/).at(-1) ?? file.path} label={own(file.path) ? "Delete" : "Remove"} busy={busy} onRemove={() => void run(api.removeProjectFile?.(project, file.path))} />}
             </li>

@@ -13,13 +13,13 @@ export const SAMPLE_SCHEDULE: ScheduledThread = {
   id: "s1", enabled: true, provider: "claude", project: "C:\\code\\my-store",
   message: "Go through last night’s failed tests and suggest fixes",
   choice: { model: null, thoughtLevel: null, trust: "standard" }, time: "08:00", days: [1, 2, 3, 4, 5], inProject: null, byAgent: false, handled: "2026-12-22",
-  lastRun: { at: "2026-12-22T07:00:04.000Z", thread: SAMPLE_META.id, problem: null }, nextAt: "2026-12-23T08:00", waiting: null,
+  lastRun: { at: "2026-12-22T08:00:04", thread: SAMPLE_META.id, problem: null }, nextAt: "2026-12-23T08:00", waiting: null,
 };
 
 let all: Automations = {
   schedules: [SAMPLE_SCHEDULE, {
     ...SAMPLE_SCHEDULE, id: "s2", provider: "codex", message: "Check for outdated dependencies", time: "16:30", days: [5],
-    lastRun: { at: "2026-12-19T07:12:00.000Z", thread: null, problem: "The run on 2026-12-18 did not start. Harness was closed, or had no room for it that day." },
+    lastRun: { at: "2026-12-19T07:12:00.000Z", thread: null, problem: "The run on 2026-12-18 did not start. Harness was closed before it could." },
     nextAt: "2026-12-25T16:30",
   }, {
     ...SAMPLE_SCHEDULE, id: "s3", project: null, inProject: "p1", byAgent: true, time: "07:30", lastRun: null, nextAt: "2026-12-28T07:30",

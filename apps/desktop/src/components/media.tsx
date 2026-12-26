@@ -7,6 +7,7 @@ import {
   IconFolderOpen,
   IconMovie, IconPhoto,
   IconPaperclip,
+  IconPlus,
   IconPlayerPlayFilled,
   IconX,
 } from "@tabler/icons-react";
@@ -18,6 +19,7 @@ import type { FileDiff } from "../contracts/FileDiff";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
+import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
 import { useViewer } from "./viewer-context";
@@ -84,7 +86,7 @@ function room({ shape }: MediaFile, wide: number, high: number): CSSProperties |
 
 /** One image on its own: larger, never above its own size. */
 function Single({ file, compact, onOpen }: { file: MediaFile; compact?: boolean; onOpen(): void }) {
-  const known = compact ? room(file, 100, 10) : room(file, 28, 20);
+  const known = compact ? room(file, 100, 10) : room(file, 40, 26);
   return (
     <button type="button" title={file.path} onClick={onOpen} style={known} className={cn(frame, "relative block w-fit max-w-full cursor-zoom-in transition hover:ring-primary/50")}>
       <Still file={file} className={cn("block", known ? "size-full" : ["h-auto w-auto max-w-full", compact ? "max-h-40" : "max-h-80 max-w-md"])} />
@@ -101,7 +103,7 @@ function Strip({ files, total, shown, compact, onOpen }: { files: MediaFile[]; t
   return (
     <div className="flex flex-wrap gap-2">
       {first.map((file, index) => (
-        <button key={file.path} type="button" title={file.path} onClick={() => onOpen(index)} className={cn(frame, "group relative shrink-0 cursor-zoom-in transition hover:ring-primary/50", tile)}>
+        <button key={file.path} type="button" title={file.path} onClick={() => onOpen(index)} className={cn(frame, "group relative shrink-0 cursor-zoom-in transition hover:ring-primary/50", compact && "rounded-md", tile)}>
           <Still file={file} className="size-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]" />
           {file.kind === "video" && <PlayMark small />}
         </button>
@@ -127,17 +129,17 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
     <>
       <button
         type="button"
-        title={file.path}
+        title={plain ? `${file.path} · ${size(file.bytes)}` : file.path}
         onClick={() => visual(file)
           ? openViewer(fileName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
           : kind
           ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
           : media.open(file.path)}
-        className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
+        className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 pointer-coarse:min-h-10 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-sm">{fileName(file.path)}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>
+        {!plain && <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>}
       </button>
       {viewing && visual(file) && <Viewer files={[file]} total={1} start={0} onClose={() => setViewing(false)} />}
       {viewing && kind && (
@@ -217,10 +219,10 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
       label="Image viewer"
       onClose={onClose}
       onKey={page}
-      title={<><span className="font-mono text-xs" title={file.path}>{file.path}</span> <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span></>}
+      title={<><span title={file.path}>{fileName(file.path)}</span> {total > 1 && <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span>}</>}
       actions={<>
         {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
-        <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>
+        {!touch() && <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
         <button type="button" onClick={() => void navigator.clipboard?.writeText(file.path).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
           <IconCopy className="size-4" /> <span className="max-sm:sr-only">{copied ? "Copied" : "Copy path"}</span>
         </button>
@@ -274,8 +276,8 @@ export function DiffRows({ diffs }: { diffs: FileDiff[] }) {
           <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
             <IconChevronRight className="size-3 shrink-0 transition-transform group-open/diff:rotate-90" aria-hidden />
             <span className="truncate font-mono text-foreground/80">{change.path}</span>
-            <span className="shrink-0 text-emerald-600 dark:text-emerald-400">+{change.added}</span>
-            <span className="shrink-0 text-red-600 dark:text-red-400">−{change.removed}</span>
+            {change.added > 0 && <span className="shrink-0 text-emerald-700 dark:text-emerald-400">+{change.added}</span>}
+            {change.removed > 0 && <span className="shrink-0 text-red-700 dark:text-red-400">−{change.removed}</span>}
           </summary>
           <div className="mt-1.5">
             <CodeBlock language="diff" file={change.path} code={change.patch} />
@@ -309,7 +311,7 @@ export function PendingFiles({ pending, onRemove }: { pending: Pending[]; onRemo
             {file.kind === "video" ? <IconMovie className="size-4 shrink-0 text-muted-foreground" /> : <IconFileText className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0">
               <span className="block truncate text-xs">{fileName(file.path)}</span>
-              <span className="block text-[0.7rem] text-muted-foreground">{size(file.bytes)}</span>
+              <span className="block text-xs text-muted-foreground">{size(file.bytes)}</span>
             </span>
             <RemoveButton name={fileName(file.path)} onClick={() => onRemove(file.path)} />
           </div>
@@ -328,7 +330,7 @@ function RemoveButton({ name, onClick }: { name: string; onClick(): void }) {
 }
 
 /** The paperclip: picks files to attach. */
-export function AttachButton({ onFiles, disabled, label = "Attach files" }: { onFiles(files: File[]): void; disabled?: boolean; label?: string }) {
+export function AttachButton({ onFiles, disabled, label = "Attach files", adds }: { /** In a list's heading, where every other thing is added with a plus. */ adds?: boolean; onFiles(files: File[]): void; disabled?: boolean; label?: string }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -338,9 +340,9 @@ export function AttachButton({ onFiles, disabled, label = "Attach files" }: { on
         title={label === "Attach files" ? "Attach files (or paste, or drop them here)" : label}
         disabled={disabled}
         onClick={() => input.current?.click()}
-        className="grid size-7 pointer-coarse:size-10 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className={cn(adds ? "size-6 rounded-md" : "size-7 rounded-full", "grid pointer-coarse:size-10 place-items-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40")}
       >
-        <IconPaperclip className="size-4" />
+        {adds ? <IconPlus className="size-3.5" /> : <IconPaperclip className="size-4" />}
       </button>
       <input
         ref={input}

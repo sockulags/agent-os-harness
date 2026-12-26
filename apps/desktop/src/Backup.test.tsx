@@ -93,13 +93,13 @@ it("is not offered on a phone, whatever its platform says", () => {
 
 function Folder({ look }: { look(path: string): Promise<string | null> }) {
   const trouble = useFolderTrouble("C:\\code\\app", look);
-  return trouble && <FolderTrouble text={trouble} />;
+  return trouble && <FolderTrouble text={trouble} project={"C:\\code\\app"} />;
 }
 
 it("says why a thread's folder cannot be used, and stops once it can", async () => {
   const look = vi.fn(async (path: string): Promise<string | null> => `${path} is not on this computer.`);
   render(<Folder look={look} />);
-  expect((await screen.findByRole("status", { name: "Project folder" })).textContent).toBe("C:\\code\\app is not on this computer.");
+  expect((await screen.findByRole("status", { name: "Project folder" })).textContent).toBe("app is not on this computer.");
   look.mockResolvedValue(null);
   fireEvent.focus(window);
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());

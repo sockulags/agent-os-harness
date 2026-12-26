@@ -23,14 +23,14 @@ it("reviews a project without switching threads and prepares an issue only on re
   const rows = await backend.listThreads();
   render(<ProjectGit api={backend} rows={rows} restore={false} onPrepare={onPrepare} />);
   expect(gitProject).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText("Git folders"));
-  fireEvent.click(await screen.findByText(SAMPLE_META.title));
+  fireEvent.click(screen.getByRole("button", { name: "Pull requests and issues" }));
+  // The only folder opens at once.
   await screen.findByText("No open pull requests.");
   expect(gitProject).toHaveBeenCalledWith(SAMPLE_META.id);
   const input = screen.getByLabelText("Find issue");
   fireEvent.change(input, { target: { value: "7" } });
   fireEvent.submit(input.closest("form")!);
-  const prepare = await screen.findByText("Prepare task");
+  const prepare = await screen.findByText("Write a message about it");
   expect(onPrepare).not.toHaveBeenCalled();
   fireEvent.click(prepare);
   await waitFor(() => expect(onPrepare).toHaveBeenCalledWith(SAMPLE_META.id));

@@ -20,6 +20,7 @@ import type { useProviders } from "./useProviders";
 import { useResources } from "./useResources";
 
 interface Props {
+  onShortcuts(): void;
   api: Api;
   section: SettingsSection | null;
   providers: ReturnType<typeof useProviders>;
@@ -38,12 +39,12 @@ interface Props {
 }
 
 /** Everything behind the settings dialog. Each section loads when it opens. */
-export function AppSettings({ api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
+export function AppSettings({ onShortcuts, api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const { resources, sampleResources } = useResources(api, section === "system", setError);
+  const { resources, sampleResources } = useResources(api, section === "activity", setError);
   const onSettings = section === "settings" || section === "permissions";
   // Without the allowed values the page still works, with every setting as text.
   const preferences = usePreferences(api.preferences, section === "settings");
@@ -55,7 +56,8 @@ export function AppSettings({ api, section, providers, skills, version, update, 
     if (onSettings) void loadSettings();
   }, [onSettings, loadSettings]);
 
-  const agents = (
+  const running = <>
+    <ResourcesPage resources={resources} error={error} />
     <RunningAgents
       resources={resources}
       onStop={(row) => {
@@ -67,7 +69,8 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         );
       }}
     />
-  );
+  </>;
+  const backup = api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />;
   return (
     <SettingsDialog section={section} onSection={onSection} onClose={onClose} phone={Boolean(api.phone)} notifications={Boolean(api.push)}>
       <ErrorBoundary key={section} name="This section" report={api.reportUiError}>
@@ -76,7 +79,7 @@ export function AppSettings({ api, section, providers, skills, version, update, 
             loaded={providers.matrix} known={providers.loaded}
             probe={providers.probe}
             versions={providers.versions}
-            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread}
+            onGeminiAccount={api.geminiAccount} usage={api} onOpenThread={onOpenThread} onRunning={() => onSection("activity")}
             onVersion={providers.syncVersions}
             onRunProbe={providers.runProbe}
             choices={providers.choices}
@@ -92,16 +95,13 @@ export function AppSettings({ api, section, providers, skills, version, update, 
         {section === "automations" && api.automations && (
           <AutomationsPage api={api} load={api.automations} choices={providers.choices} recentFolders={recentFolders} onOpenThread={onOpenThread} />
         )}
-        {section === "system" && <ResourcesPage resources={resources} error={error} />}
-        {section === "system" && api.backup && <BackupPage backup={api.backup} onThreads={onThreads} />}
-        {section === "system" && (api.storage
-          ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread} after={agents} />
-          : agents)}
+        {section === "activity" && running}
+        {section === "system" && (api.storage ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread}>{backup}</StoragePage> : backup)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
         {section === "skills" && <SkillsPage library={skills} />}
         {onSettings && (
-          <SettingsPage permissions={section === "permissions"}
+          <SettingsPage onShortcuts={onShortcuts} permissions={section === "permissions"}
             preferences={<PreferencesPage loaded={preferences} save={api.savePreferences} />}
             page={section === "permissions" || preferences ? settings : null}
             fields={fields}

@@ -25,7 +25,7 @@ function shown(overrides: Partial<Api>) {
   })} />);
 }
 const openProject = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
+  fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
   return screen.findByRole("complementary", { name: "Project" });
 };
 

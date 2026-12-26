@@ -2,8 +2,8 @@
 
 ## Start a conversation
 
-Choose a provider and type your request. A folder is optional. Trust controls
-permissions. The same chat handles questions, file changes and delegation.
+Choose a provider and type your request. A folder is optional. The shield
+in the composer sets its permissions. The same chat handles questions, file changes and delegation.
 Harness sends your message without selecting a workflow or requiring a report.
 The folder's own guidance, provider configuration and saved preferences still apply.
 
@@ -164,7 +164,7 @@ your answer.
 
 ## Let a pull request wake a thread
 
-Open **Git** in a thread with a folder, unfold a pull request and choose **Watch for this thread**.
+Open **Git** in a thread with a folder, unfold a pull request and turn on **Watch this pull request**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
 message in three cases.
 
@@ -193,7 +193,7 @@ not report background commands, so their agents still stop after the idle time.
 
 If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
 from there. It does this once until you or another message reach the thread. If Harness itself was
-closed, the thread waits under **Problems** instead, with **Continue**.
+closed, the thread waits under **Failed** instead, with **Continue**.
 
 ## Let one agent run a project
 
@@ -210,7 +210,7 @@ A project is for work that takes many threads or several repositories. Select **
   write to. Removing one from the list leaves its folder and threads as they are.
 - When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
   tells you what matters. It never answers a question, a plan or a permission for you. Those wait in
-  the thread, in the project's chat, under **Questions for you** and as a number by the project's name.
+  the thread, in the project's chat, under **Waiting for you** and as a number by the project's name.
 - Answer in the chat or in the thread, whichever you are in. An answer in one place counts in both.
   A permission shows all it allows and can be answered in the chat. A plan opens in its thread.
 - When you have been away from the chat for 30 minutes, **While you were away** sums up the threads:
@@ -250,7 +250,7 @@ assignments. Choose an override there to change the next worker in this session.
 keep their assignment. A plan records what the agent proposed at the time. Check the current
 routes before starting it.
 
-The start page has a button for each of your latest folders. The list beside them holds the rest.
+On the start page, the folder button over the message field opens your latest folders and the rest.
 
 That dialog also offers a local map of the folder's features and tests. Nothing waits
 for your answer there.
@@ -293,14 +293,26 @@ and after session load. Probes run real turns and can consume provider usage.
   **Show** scrolls to the question or opens the worker that asks. Alt+1–9 picks an option
   of an ordinary question, and so does the digit alone when you are not writing. The first
   press shows a question that is out of sight. Plans and permissions always need a click.
-- On a plan, **Run it** and **Change** are at hand. **More choices** holds Reject plan,
-  Decide later and the assignments for new workers.
+- On a plan, **Approve and start** and **Reject and stop** are at hand, and what you write in the message field goes
+  as a change to it. **Change agents** holds the assignments for new workers. When a provider in the
+  plan has almost nothing left, that line says so, and the button beside it asks for the same plan
+  with another provider for its steps.
+- The start page is only for starting something new. A question stands in its own thread. In a project
+  you can also answer it in the project's chat. The sidebar shows who waits and what they ask.
+- While a question waits, **Stop** is in the thread's **⋯** menu.
+- With one open question in a thread, the message field answers it. A line over the field says where
+  the text goes, and lets you send it to the agent as a message instead.
+- When an agent asks for leave while checks or other agents are not done, the card says so.
+  **Finish the checks first** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Open **Questions for you** in the sidebar when something waits for an answer. Answer a question there
-  or choose Review in thread to inspect a plan or permission request in context.
-- Choose **–** on a question to decide later. It keeps an unfinished reply while the thread stays open.
-  Select Review to continue typing. Switching threads or restarting clears the reply.
+- Select **Go through 3 questions** at the top of the sidebar's lists to answer the open questions one at a time,
+  permission requests included. The next one comes when you answer, and **Decide later** puts one off.
+  A plan shows all its steps there.
+- **Decide later** puts a question off. It then waits under **For later** in the
+  sidebar and is no longer counted. **Go on without** closes it: the agent
+  is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
+  while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
 - In the work card, a task and its workers share one row. Open the row for the workers.
@@ -380,33 +392,42 @@ even when the message waits in a queue. Replies, tool calls and background
 work leave that order alone. Older conversations use their recorded user
 messages or the thread creation time if no message was recorded.
 
-- **Waiting for you** takes priority for open questions and decisions.
-- **Problems** flags a failed, interrupted or blocked turn.
+- **Waiting for you** comes first, with your open questions.
+- **Failed** has the turns that failed, were interrupted or are blocked.
+- **Finished since last time** has the replies you have not read. A thread you open there stays
+  until you open another.
 - **In progress** includes queued messages and active agents. A thread stays
   here while workers or provider helpers are running, even if the lead replied.
   You can message the lead while it is idle.
 - **Paused** keeps suspended work visible until you resume it.
-- **Recent** keeps answered conversations open. A dot marks an unread reply.
+- **Recent** keeps answered conversations open.
   After a day without a message or new activity, read threads fold into
   **Earlier**. Pinned threads and the current conversation stay visible.
 - **Done** is yours to choose. Open the thread menu and select **Mark as done**.
   Select **Reopen** or send a new message to continue. **Archive** removes the
   thread from the sidebar. Choose **Undo** in the notice to bring it back.
 
+## Model, effort and permissions
+
+One button under the message field says all three and opens them in one menu, which stays open while you
+change several. A new thread starts with what you picked last. **Full** counts for one thread only: the
+next one starts with your default again. So does a new default under **Settings → Permissions**.
+
 ## Changes, evidence and background work
 
-**Details** shows the workers, the task list and the changed files. An **Evidence** row appears when
+In a wide window **Details** is open from the start. Close it and it stays closed, in this thread and the
+next. It shows the workers, the plan and the changed files. A **Checks** row appears when
 you have used `/proof` and the run has recorded claims, or when a recorded check has failed or is
 blocked. The button is there only when one of them has something to show. The three dots in the
 thread's header hold the rest: its pull requests and issues, its folder, the preview, search in the
-thread, running it again, and the report when the thread has recorded one.
+thread, running it again, and the summary when the thread has recorded one.
 
 Between turns, the line under the last reply names what still runs. A command the agent left running,
 such as a dev server, is shown by its own name and is not counted as an agent.
 
 ## Archived threads and disk use
 
-**Settings → System** shows running agents, then storage. Storage starts with how
+**Settings → Storage** starts with how
 much disk space can be freed. **Free up space** removes what
 can be made again: the working copies of archived threads when Git has everything in them, ignored
 `target` and `node_modules` folders in archived copies that have changes, and provider versions that
@@ -427,7 +448,7 @@ own files stay, and so do attachments in `~/.harness/media` and parallel copies 
 
 ## Backup
 
-**Settings → System → Backup** saves your Harness data as one zip file, and imports it on another
+**Settings → Storage → Backup** saves your Harness data as one zip file, and imports it on another
 computer or after a disk failure. Both work only on the computer, not on a phone.
 
 **The file is not encrypted.** It holds your conversations, and `settings.json` may hold passwords and
@@ -521,7 +542,7 @@ Choose **Review changes** after a turn, or **Changes** in the work panel:
 2. **Send** gives the agent all comments as one message.
 3. When the agent is done, files it has changed say **Changed since you read it** and show only what
    is new. **Show the whole change** shows the rest.
-4. When the pull request holds exactly the files on the screen, **Merge into** merges it. Otherwise
+4. When the pull request holds exactly the files on the screen, **Merge…** asks once more and then merges it. Otherwise
    you can ask the agent to create the pull request or push what is missing.
 
 Comments and read marks stay on the device you review from until the merge. A thread with its own
@@ -562,7 +583,7 @@ it yourself. An update also waits until the message has gone.
 ## See what your threads used
 
 **Settings → Providers** shows the tokens Harness used today and in the last 7 days, today
-included, for each provider and model. Below are the threads that used the most. Choose one to
+included, for each provider and model, under the provider's **Details**. Below are the threads that used the most. Choose one to
 open it. Days start at midnight where you are.
 
 Each time a provider answers a prompt, Harness writes one line with the provider, model, role,
@@ -655,4 +676,4 @@ snapshot for a precise reference. Opening another target clears the current note
 
 ## Agent memory on Windows
 
-**Settings → System** sums private bytes for each running agent and its live child processes. The total also includes the Harness executable. A worker has its own row, and a nested process counts only at its nearest tracked agent. Children that exit, or start between two samples, can make a total incomplete.
+**Settings → Activity** sums private bytes for each running agent and its live child processes. The total also includes the Harness executable. A worker has its own row, and a nested process counts only at its nearest tracked agent. Children that exit, or start between two samples, can make a total incomplete.

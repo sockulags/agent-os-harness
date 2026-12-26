@@ -30,11 +30,11 @@ it("keeps the draft's message in an idle thread until the limit starts over", as
   const sendLater = vi.fn(async () => undefined);
   const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents: [] }, { ...low, sendLater });
   render(<App api={calls} initial={initial} />);
-  const button = await within(await screen.findByRole("status", { name: "Usage limit" })).findByRole("button", { name: /^Send / });
-  expect(button.hasAttribute("disabled")).toBe(true);
+  const notice = within(await screen.findByRole("status", { name: "Usage limit" }));
+  expect(notice.queryByRole("button", { name: /^Send / })).toBeNull();
   const composer = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
   fireEvent.change(composer, { target: { value: "Go on" } });
-  fireEvent.click(button);
+  fireEvent.click(await notice.findByRole("button", { name: /^Send when it resets/ }));
   expect(composer.value).toBe("");
   await vi.waitFor(() => expect(sendLater).toHaveBeenCalledWith(SAMPLE_META.id, "Go on", [], reset + 60));
   expect(calls.sendMessage).not.toHaveBeenCalled();
@@ -43,9 +43,9 @@ it("keeps the draft's message in an idle thread until the limit starts over", as
 it("gives the draft back when the thread cannot keep it", async () => {
   const sendLater = vi.fn(async () => { throw new Error("Review the waiting messages first."); });
   render(<App api={api({ ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents: [] }, { ...low, sendLater })} initial={initial} />);
-  const button = await screen.findByRole("button", { name: /^Send \d/ });
+  await screen.findByRole("status", { name: "Usage limit" });
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Go on" } });
-  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole("button", { name: /^Send when it resets/ }));
   expect(await screen.findByText("Review the waiting messages first.")).toBeTruthy();
   expect(await screen.findByDisplayValue("Go on")).toBeTruthy();
 });
@@ -59,9 +59,9 @@ it("offers no later time while the agent works", async () => {
 it("starts a new thread whose first message waits", async () => {
   const calls = api(SAMPLE_THREAD, low);
   render(<App api={calls} />);
-  const button = await screen.findByRole("button", { name: /^Send \d/ });
+  await screen.findByRole("status", { name: "Usage limit" });
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Fix the search" } });
-  fireEvent.click(button);
+  fireEvent.click(await screen.findByRole("button", { name: /^Send when it resets/ }));
   expect(calls.startThread).toHaveBeenCalledWith("claude", null, "Fix the search", expect.anything(), [], reset + 60);
 });
 

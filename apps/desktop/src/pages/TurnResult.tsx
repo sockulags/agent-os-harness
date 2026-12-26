@@ -1,4 +1,4 @@
-import { IconAlertTriangle, IconCircleCheck, IconFiles, IconListCheck } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheck, IconListCheck } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import type { MediaFile } from "../contracts/MediaFile";
@@ -36,16 +36,18 @@ export function TurnResult({ view, review, onSend }: {
   const facts = turnFacts(view);
   if (!facts) return null;
   const { files, left, failed, verified, unverified, issue } = facts;
+  const look = files > 0 && review && <Button size="xs" variant="outline" onClick={() => review.show("Changes")}>Review changes</Button>;
+  // The files stand right above, so alone the way to them needs no box.
+  if (look && !verified && !unverified && !failed && !left) return <section aria-label="Result" className="-mt-1">{look}</section>;
   return (
     <section aria-label="Result" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground [&_svg]:size-3.5 [&>span]:flex [&>span]:items-center [&>span]:gap-1.5">
-      {files > 0 && <span><IconFiles />{count(files, "file")} changed</span>}
       {verified && <span className="text-emerald-800 dark:text-emerald-300"><IconCircleCheck />Checks passed</span>}
-      {unverified && <span className="text-amber-800 dark:text-amber-300" title={issue}><IconAlertTriangle />Not verified</span>}
+      {unverified && <span className="text-foreground" title={issue}><IconAlertTriangle />Not verified</span>}
       {failed > 0 && <span className="text-red-800 dark:text-red-300"><IconAlertTriangle />{count(failed, "worker")} failed</span>}
       {left > 0 && <span><IconListCheck />{count(left, "step")} left</span>}
       <div className="ml-auto flex gap-1.5 empty:hidden">
         {left > 0 && <Button size="xs" variant="outline" onClick={() => void onSend(REMAINING_MESSAGE, [])}>Continue</Button>}
-        {files > 0 && review && <Button size="xs" variant="outline" onClick={() => review.show("Changes")}>Review changes</Button>}
+        {look}
       </div>
     </section>
   );

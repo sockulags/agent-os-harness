@@ -49,7 +49,7 @@ export function Compare({thread,send}: {thread:string;send:Submit}) {
         </select>
         <button className={control} aria-label={`Remove snapshot ${name}`} title="Remove from memory" onClick={() => forget(shot.version)}><IconTrash/></button>
       </div>
-      <div className="flex flex-wrap gap-1 font-mono text-[0.7rem] text-muted-foreground">
+      <div className="flex flex-wrap gap-1 font-mono text-xs text-muted-foreground">
         <span className="truncate" title={shot.thread}>{shot.thread === thread ? "This thread" : "Other thread"}</span>
         · <span className="min-w-0 max-w-[42%] truncate">{shot.target.kind === "prototype" ? shot.target.title :
           shot.target.kind === "web" ? shot.target.url : "Window"}</span> · {dimensions(shot.size)} · {shot.version.slice(0,8)}

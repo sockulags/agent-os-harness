@@ -1,7 +1,10 @@
 import { message } from "@/lib/utils";
 import { useState, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
+import { touch } from "@/lib/touch";
 import { ErrorText, Panel } from "@/components/page";
+import { Switch } from "@/components/ui/switch";
 import { Segmented } from "@/components/segmented";
 import type { SettingValue } from "../contracts/SettingValue";
 import { DISPLAY, setDisplay, useDisplay, type DisplayKey } from "../display";
@@ -31,10 +34,10 @@ function Notify({ setting, onChange }: { setting: SettingValue; onChange(key: st
   return (
     <>
       <Line label="Notifications" note="When a thread finishes or needs you">
-        <Segmented label="Notifications" value={setting.value} disabled={saving} options={[["true", "On"], ["false", "Off"]]} onChange={(value) => {
+        <Switch aria-label="Notifications" checked={setting.value === "true"} disabled={saving} onChange={(on) => {
           setSaving(true);
           setProblem("");
-          onChange(setting.key, value).catch((failure: unknown) => setProblem(message(failure)))
+          onChange(setting.key, String(on)).catch((failure: unknown) => setProblem(message(failure)))
             .finally(() => setSaving(false));
         }} />
       </Line>
@@ -44,12 +47,13 @@ function Notify({ setting, onChange }: { setting: SettingValue; onChange(key: st
 }
 
 /** The settings most people look for, before everything the settings file holds. */
-export function Appearance({ notify, onChange }: { notify?: SettingValue; onChange(key: string, value: string): Promise<void> }) {
+export function Appearance({ notify, onChange, onShortcuts }: { onShortcuts?(): void; notify?: SettingValue; onChange(key: string, value: string): Promise<void> }) {
   return (
     <section aria-label="Appearance and notifications">
       <Panel className="gap-2">
         {(Object.keys(DISPLAY) as DisplayKey[]).map((name) => <Look key={name} name={name} />)}
         {notify && <Notify setting={notify} onChange={onChange} />}
+        {onShortcuts && !touch() && <Line label="Keyboard shortcuts"><Button variant="outline" size="xs" onClick={onShortcuts}>Show</Button></Line>}
       </Panel>
     </section>
   );

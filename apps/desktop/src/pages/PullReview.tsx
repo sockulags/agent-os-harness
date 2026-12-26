@@ -1,6 +1,9 @@
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { read, write as save } from "./localDraft";
+import { checksSaid, checkWords, needsWork } from "./checks";
+import { IconChevronRight } from "@tabler/icons-react";
 import { useRef, useState } from "react";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import type { ProjectGit } from "@/contracts/ProjectGit";
 import type { ProjectPull } from "@/contracts/ProjectPull";
@@ -16,6 +19,14 @@ type PullProps = Props & {
   merged(): void;
 };
 
+/** On a small screen it opens below the edge. */
+const inView = (box: HTMLElement | null) => box?.scrollIntoView?.({ block: "nearest" });
+
+const disclosureKey = (thread: string, repository: string, number: number) => `harness:review:${repository}:${number}:expanded:${thread}`;
+
+/** Lets the next view of the thread's pull requests open on this one. */
+export const expandPull = (thread: string, repository: string, number: number) => save(disclosureKey(thread, repository, number), "1");
+
 export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send }: PullProps) {
   const { repository } = data;
   const { id } = view.meta;
@@ -23,7 +34,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const reviewed = { number, base, head, repository };
   const key = "harness:review:" + repository + ":" + number;
   const version = head + ":" + base;
-  const disclosure = key + ":expanded:" + id;
+  const disclosure = disclosureKey(id, repository, number);
   const [expanded, setExpanded] = useState(() => read(disclosure) === "1");
   const [original, setOriginal] = useState(() => read(key + ":origin"));
   const staleDraft = Boolean(original && original !== version);
@@ -32,10 +43,14 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const [compare, setCompare] = useState<string>();
   const [diff, setDiff] = useState<string>();
   const [pending, setPending] = useState("");
+  const [asked, setAsked] = useState("");
+  const [merging, setMerging] = useState(false);
   const [error, setError] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const prior = last || read(key + ":seen");
   const changed = Boolean(prior && prior !== version);
+  /** What stands in the way of a merge. It also takes back a question that is already open. */
+  const held = Boolean(pull.blocked || changed || staleDraft || pull.dependsOn);
   const local = data.branch === pull.branch && !pull.fork;
   const files =
     pull.verification?.files ??
@@ -69,22 +84,22 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
     }
   }
   return (
-    <details className="border-b py-1" open={expanded} onToggle={event => {
+    <details className="not-last:border-b py-1" open={expanded} onToggle={event => {
       if (event.target !== event.currentTarget) return;
       const next = event.currentTarget.open;
       setExpanded(next);
       save(disclosure, next ? "1" : "");
     }}>
       <summary
-        className="cursor-pointer py-3"
+        className="flex cursor-pointer list-none items-baseline gap-2 py-3 [&::-webkit-details-marker]:hidden"
         onClick={() => {
           if (!read(key + ":seen")) save(key + ":seen", version);
         }}
       >
-        <span className="mr-2 text-muted-foreground">#{number}</span>
-        <strong className="font-medium">{pull.title}</strong>
-        <span className="ml-3 text-xs text-muted-foreground">
-          {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready")}
+        <IconChevronRight className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" aria-hidden />
+        <span className="min-w-0 flex-1"><strong className="font-medium">{pull.title}</strong> <span className="text-muted-foreground">#{number}</span></span>
+        <span className={cn("shrink-0 text-xs text-muted-foreground", needsWork(pull) && "text-red-700 dark:text-red-300")}>
+          {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready to merge")}
         </span>
       </summary>
       <section className="space-y-4 pb-4">
@@ -98,7 +113,6 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
             </Button>
           ))}
         </div>
-        <WatchPull api={api} thread={id} repository={repository} number={number} />
         {changed && (
           <div role="status">
             Updated since {prior.slice(0, 8)} → {prior.slice(41)}. Earlier evidence is outdated.
@@ -120,13 +134,17 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
         {pull.blocked && pull.dependsOn && <p>{pull.blocked}</p>}
         <p className="whitespace-pre-wrap">{pull.body}</p>
         {pull.checks.length > 0 && (
-          <details>
-            <summary>Checks ({pull.checks.length})</summary>
-            {pull.checks.map((check, i) => (
-              <p key={i}>{check}</p>
-            ))}
-          </details>
+          <ul aria-label="Checks" className="flex flex-wrap gap-x-4 gap-y-1">
+            {pull.checks.map(checkWords).sort((a, b) => Number(b.failed ?? false) - Number(a.failed ?? false)).map(({ name, state, tone, failed }, i) => {
+              return <li key={i} className="flex items-center gap-1.5"><span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone)} />{name}<span className={failed ? "text-red-700 dark:text-red-300" : "text-muted-foreground"}>{state}</span></li>;
+            })}
+          </ul>
         )}
+        {needsWork(pull) && (asked === version
+          ? <p role="status">The agent has been asked to fix it.</p>
+          : <Button size="sm" disabled={Boolean(pending || busy)} onClick={() => void act("fix", async () => {
+            if (await send(`${pull.blocked} on ${repository} #${number} at ${head}. Find out why, fix it and push the fix to ${pull.branch}, within existing permissions.`)) setAsked(version);
+          })}>Ask the agent to fix it</Button>)}
         {pull.verification && (
           <details>
             <summary>Local verification · {pull.verification.current ? head.slice(0, 8) : "outdated"}</summary>
@@ -180,7 +198,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           </details>
         )}
         {(pull.verification ? !pull.verification.current : files.length > 0) && (
-          <p className="text-xs text-amber-700 dark:text-amber-300">
+          <p className="text-xs text-foreground">
             The evidence here is from an earlier version.
           </p>
         )}
@@ -237,7 +255,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           )}
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={last === version || busy}
             onClick={() => {
               save(key, version);
@@ -247,22 +265,27 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           >
             Mark reviewed
           </Button>
-          {api.gitMerge && (
+          {api.gitMerge && !merging && !held && (
             <Button
               size="sm"
               className="ml-auto"
-              disabled={Boolean(pull.blocked || pending || busy || changed || staleDraft || pull.dependsOn)}
-              onClick={() =>
-                void act("merge", async () => {
-                  await api.gitMerge!(id, reviewed);
-                  merged();
-                })
-              }
+              disabled={Boolean(pending || busy)}
+              onClick={() => setMerging(true)}
             >
-              Merge into {base}
+              Merge…
             </Button>
           )}
         </footer>
+        {merging && !held && (
+          <div ref={inView} role="group" aria-label="Confirm the merge" className="flex flex-wrap items-center gap-2 rounded-lg bg-foreground/[0.05] px-3 py-2.5">
+            <p className="min-w-0 flex-1 basis-48"><span className="font-medium">Merge #{number} into {base}?</span><span className="text-muted-foreground">{checksSaid(pull.checks)}</span></p>
+            <div className="ml-auto flex gap-2">
+              <Confirm size="sm" variant="default" busy={Boolean(pending)} label={pending === "merge" ? "Merging…" : "Merge"} name={`Merge into ${base}`} onNo={() => setMerging(false)}
+                onYes={() => void act("merge", async () => { await api.gitMerge!(id, reviewed); merged(); })} />
+            </div>
+          </div>
+        )}
+        <WatchPull api={api} thread={id} repository={repository} number={number} />
       </section>
     </details>
   );

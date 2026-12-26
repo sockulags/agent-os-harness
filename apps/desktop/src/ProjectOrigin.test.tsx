@@ -36,15 +36,26 @@ it("leaves a copy saved by an earlier version out of the picker", () => {
   expect(screen.getAllByRole("option").map((option) => option.title)).toEqual([PROJECT]);
 });
 
-it("lists a copy's thread under its project in Git folders", () => {
+it("says what is open in each folder, and that something failed", async () => {
+  const pull = (number: number, blocked: string | null) => ({ number, title: "Forms", blocked, url: "" });
+  const folderPulls = vi.fn(async () => ({ main: { name: "", path: PROJECT, repository: "me/forms", problem: null, pulls: [pull(1, "Checks failed"), pull(2, null)] } }));
+  render(<ProjectGit api={api(SAMPLE_THREAD, { folderPulls, gitProject: vi.fn() })} rows={[row("main", PROJECT), row("other", "C:\\code\\other")]} restore={false} onPrepare={vi.fn()} />);
+  expect(folderPulls).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Pull requests and issues" }));
+  expect(await screen.findByText("2 open", { exact: false })).toBeTruthy();
+  expect(screen.getByText(/1 failed/)).toBeTruthy();
+  expect(folderPulls).toHaveBeenCalledWith(["main", "other"]);
+});
+
+it("lists a copy's thread under its project", () => {
   const backend = api(SAMPLE_THREAD, { gitProject: vi.fn() });
-  render(<ProjectGit api={backend} rows={[row("copy", COPY, PROJECT), row("main", PROJECT)]} restore={false} onPrepare={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText("Git folders"));
-  expect(screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual([PROJECT]);
+  render(<ProjectGit api={backend} rows={[row("copy", COPY, PROJECT), row("main", PROJECT), row("other", "C:\\code\\other")]} restore={false} onPrepare={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Pull requests and issues" }));
+  expect(screen.getAllByRole("listitem").map((item) => item.querySelector("button")?.title)).toEqual([PROJECT, "C:\\code\\other"]);
 });
 
 it("names the project in the thread menu", async () => {
   render(<FolderInMenu api={{ openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: COPY }} origin={PROJECT} />);
   fireEvent.click(screen.getByRole("button", { name: "More" }));
-  expect(await screen.findByRole("menuitem", { name: "Folder · forms" })).toBeTruthy();
+  expect(await screen.findByRole("menuitem", { name: "Folder forms" })).toBeTruthy();
 });

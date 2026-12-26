@@ -6,11 +6,12 @@ import { IconArrowUp, IconChevronDown, IconSearch, IconCheck, IconFolder, IconFo
 
 import { ErrorText } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { folderName } from "../components/thread-row";
 import { isThreadCopy } from "@/lib/project";
+import { touch } from "@/lib/touch";
 import { cn, message } from "@/lib/utils";
 
 const PROJECTS = "harness.projectFolders";
@@ -27,6 +28,8 @@ function savedProjects(): string[] {
 }
 
 interface Props {
+  /** Before the first thread, the button says what it is for. */
+  first?: boolean;
   /** The chosen folder; none runs the thread in a scratch folder. */
   value: FolderEntry | null;
   composer: React.RefObject<HTMLTextAreaElement | null>;
@@ -48,7 +51,7 @@ function GitBadge({ folder }: { folder: FolderEntry }) {
 }
 
 /** Spec 13, rev 6: pick the project from recent ones or by browsing, without typing a path. */
-export function FolderPicker({ value, composer, onChange, recent, listFolders, chooseProject }: Props) {
+export function FolderPicker({ first, value, composer, onChange, recent, listFolders, chooseProject }: Props) {
   const [open, setOpen] = useState(false);
   const [listing, setListing] = useState<FolderListing | null>(null);
 
@@ -139,17 +142,17 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
   // The newest work first: most threads start where the last one was.
   const quick = value ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="contents">
       {/* The recent projects come late: they follow the picker, on one row that slides sideways when it is full. */}
-      <div className="-m-1 flex min-w-0 items-center gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
+      <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
           aria-label={`Folder: ${value?.name ?? "No folder"}`}
           title={value?.path}
-          className="flex max-w-full shrink-0 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+          className={cn(buttonVariants({ variant: "outline" }), "max-w-full shrink-0 gap-2 rounded-xl")}
         >
           <IconFolder className="size-4 shrink-0" />
-          <span className="truncate">{value?.name ?? "No folder"}</span>
+          <span className="truncate">{value?.name ?? (first && touch() ? "Choose a folder on your computer" : "Choose a folder")}</span>
           {value && <GitBadge folder={value} />}
           <IconChevronDown className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
@@ -159,7 +162,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
           initialFocus={search}
           finalFocus={() => picked.current ? composer.current : true}
           aria-label="Folders"
-          className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl"
+          className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl ring-foreground/15"
         >
           {!browsing ? (
             <>
@@ -187,7 +190,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                     }
                   }}
                 />
-                <button type="button" className="shrink-0 whitespace-nowrap rounded-md border px-1.5 text-xs text-muted-foreground" onClick={() => changeOpen(false)}>Esc</button>
+                <button type="button" className="shrink-0 whitespace-nowrap rounded-md border px-1.5 text-xs text-muted-foreground pointer-coarse:hidden" onClick={() => changeOpen(false)}>Esc</button>
               </div>
               <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
                 {term ? (matches.length ? "Results" : "No matching folders") : paths.length ? "Recently used" : "Choose a folder to save your first folder"}
@@ -203,7 +206,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
                     type="button"
                     title={path}
                     onClick={() => void select(path)}
-                    className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-muted", active === index && "bg-muted")}
+                    className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-muted pointer-coarse:min-h-11", active === index && "bg-muted")}
                   >
                     <IconCheck className={cn("size-4 shrink-0 text-teal-500", value?.path !== path && "invisible")} />
                     <span className="max-w-[65%] shrink-0 truncate font-medium">{folderName(path)}</span>
@@ -213,7 +216,7 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
               </div>
               <div className="mt-1 flex flex-wrap items-center justify-between border-t pt-1">
                 <Button variant="ghost" className="text-teal-700 dark:text-teal-300" onClick={() => void select()}>
-                  <IconFolderSearch /> Choose folder
+                  <IconFolderSearch /> Browse…
                 </Button>
                 <Button variant="ghost" onClick={() => choose(null)}>No folder</Button>
               </div>
@@ -298,8 +301,9 @@ export function FolderPicker({ value, composer, onChange, recent, listFolders, c
         </div>
       )}
       </div>
-      {error && !open && <ErrorText>{error}</ErrorText>}
-      {storageError && <ErrorText>Could not save your folder list on this device.</ErrorText>}
+      {/* Under the field, so that the field stays where it is. */}
+      {error && !open && <ErrorText className="order-1">{error}</ErrorText>}
+      {storageError && <ErrorText className="order-1">Could not save your folder list on this device.</ErrorText>}
     </div>
   );
 }

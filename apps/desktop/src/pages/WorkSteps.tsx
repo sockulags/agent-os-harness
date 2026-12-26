@@ -24,7 +24,7 @@ export const DOT_CLASS: Record<Dot, string> = {
   stopped: "bg-muted-foreground/60",
   previous: "bg-muted-foreground/40",
   queued: "bg-muted-foreground/40",
-  blocked: "bg-amber-500",
+  blocked: "ring-1 ring-inset ring-muted-foreground/70",
   working: "bg-teal-700 dark:bg-teal-300",
   done: "bg-emerald-500",
   needsYou: "bg-amber-500",
@@ -84,6 +84,8 @@ export interface StepProps extends Steering {
   worker: WorkerRow;
   Item: (props: { item: ThreadItem }) => React.ReactNode;
   onStop(): void;
+  /** The task that the row stands under. A worker with the same name says who does it instead. */
+  named?: string;
 }
 
 /** Spec 71: Run again, on the same model or another the provider offers. */
@@ -148,7 +150,7 @@ function WorkerMessage({ worker, onMessage, onDone }: { worker: WorkerRow; onMes
 }
 
 /** One worker: what it is for and how it goes. The rest is behind the row. */
-export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked }: StepProps) {
+export function Step({ worker, named, Item, onStop, onMessage, onRestart, models, asked }: StepProps) {
   const row = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState(false);
@@ -175,7 +177,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
     )} data-state={worker.state}>
       <button
         type="button"
-        className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/5"
+        className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 pointer-coarse:py-2.5 text-left transition-colors hover:bg-foreground/5"
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Show"} ${label}`}
         onClick={() => {
@@ -186,7 +188,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
         <DotMark dot={dot} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-start gap-1">
-            <span className={cn("flex-1 text-[0.8125rem] leading-5 font-medium", (dot === "waiting" || dot === "done" && !open) && "font-normal text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+            <span className={cn("flex-1 text-[0.8125rem] leading-5 font-medium", (dot === "waiting" || dot === "done" && !open) && "font-normal text-muted-foreground")}>{worker.title && worker.title !== named ? worker.title : ROLE_STEP[worker.role]}</span>
             <IconChevronRight className={cn("mt-1 size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />
           </span>
           <span className={cn("flex flex-wrap items-baseline gap-x-1 leading-4 text-muted-foreground", dot === "done" && !open && "sr-only")}>
@@ -195,12 +197,12 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
               dot === "working" && "text-teal-800 dark:text-teal-300",
               dot === "needsYou" && "font-medium text-amber-800 dark:text-amber-300",
               dot === "stuck" && "font-medium text-red-800 dark:text-red-300",
-            )}>· {dot === "needsYou" ? "Waiting for you" : worker.state}</span>
+            )}>{dot === "working" ? <span className="sr-only">running</span> : `· ${dot === "needsYou" ? "Waiting for you" : worker.state}`}</span>
           </span>
           {/* Spec 70: what a running worker is on now, in one quiet line. */}
           {worker.now && (
             <span className="mt-1 truncate font-mono leading-4 text-muted-foreground" aria-label="Doing now" title={worker.now}>
-              {worker.now}
+              {worker.now.replace(/^(Read|Edit|Write) \S*\/(\S+)$/, "$1 $2")}
             </span>
           )}
         </span>
@@ -211,7 +213,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
           {report && <p className="leading-relaxed text-muted-foreground">{report}</p>}
           {worker.model && <p className="text-muted-foreground" title={worker.model}>{modelLabel(worker, models)}</p>}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <button type="button" className="flex min-h-7 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+            <button type="button" className="flex min-h-7 pointer-coarse:min-h-10 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
               {detail ? "Hide details" : worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
             </button>
@@ -290,10 +292,12 @@ function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
 export function Subagent({ helper }: { helper: SubagentRow }) {
   const dot = STEP_DOT[helper.status];
   return (
-    <li className="flex items-start gap-2.5 px-2.5 py-1.5" data-kind="subagent">
+    <li className="flex items-start gap-2 px-2.5 py-1.5" data-kind="subagent">
       <DotMark dot={dot} />
-      <span className="min-w-0 flex-1 leading-5 wrap-anywhere">{helper.title}</span>
-      <span className="shrink-0 leading-5 text-muted-foreground">{/^(task|turn):/.test(helper.id) ? "Background" : "Helper"}{dot !== "done" && ` · ${dot === "stuck" ? helper.status : DOT_LABEL[dot]}`}</span>
+      <span className={cn("min-w-0 flex-1 text-[0.8125rem] leading-5 wrap-anywhere", dot === "done" && "text-muted-foreground")}>{helper.title}</span>
+      <span className="shrink-0 leading-5 text-muted-foreground first-letter:uppercase">
+        {[dot === "stuck" ? helper.status : dot !== "done" && DOT_LABEL[dot]].filter(Boolean).join(" · ")}
+      </span>
     </li>
   );
 }

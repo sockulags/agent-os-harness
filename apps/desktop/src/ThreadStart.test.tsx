@@ -38,7 +38,7 @@ describe("thread starts", () => {
     }
     expect(launch).toHaveBeenCalledTimes(1);
     fireEvent.click(existing);
-    await screen.findByPlaceholderText("Message the main agent");
+    await screen.findByRole("heading", { name: SAMPLE_META.title });
     await act(async () => started.resolve("new-thread"));
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "Continue here" } });
@@ -76,7 +76,7 @@ describe("thread starts", () => {
   });
 });
 
-it("starts the read on selection and keeps the previous thread live after repeated immediate failures", async () => {
+it("starts the read on selection and keeps the place of a thread that cannot be opened, with a way to try again", async () => {
   let choose!: (id: string) => void;
   let changed!: (id: string) => void;
   const read = vi.fn(async (id: string) => {
@@ -97,7 +97,14 @@ it("starts the read on selection and keeps the previous thread live after repeat
     });
     expect(screen.getByText("Unavailable")).toBeTruthy();
     expect(screen.getByRole("main").hasAttribute("inert")).toBe(false);
+    expect(screen.queryByRole("region", { name: "Workers" })).toBeNull();
   }
+  read.mockClear();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+  expect(read).toHaveBeenCalledExactlyOnceWith("other");
+  await act(async () => choose(SAMPLE_META.id));
+  expect(screen.getByRole("region", { name: "Workers" })).toBeTruthy();
+  expect(screen.queryByText("Unavailable")).toBeNull();
   read.mockClear();
   await act(async () => changed(SAMPLE_META.id));
   expect(read).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id);

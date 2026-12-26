@@ -114,7 +114,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
         </p>
       )}
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {question && <Ask store={store} question={question} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
+        {question && <Ask store={store} question={question} voice={mic.on} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
           unsent={shown ? state.unsent[shown] : undefined} hearing={state.hearing} />}
         {state.said.length > 0 && (
           <div aria-label="What you said" role="log" className="space-y-1 text-muted-foreground">
@@ -199,22 +199,22 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Say the number, hear it back on screen, say yes. The same words always do the same thing. */
-function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkStore; question: Question; more: number; picked: string | null; unsent?: string; hearing: string }) {
+function Ask({ store, question, voice, more, picked, unsent, hearing }: { store: ThinkStore; question: Question; /** The microphone listens. */ voice: boolean; more: number; picked: string | null; unsent?: string; hearing: string }) {
   const { card, title } = question;
   useEffect(() => store.show(question), [store, question]);
   // Lights up while the words are still on their way.
   const likely = answerCommand(hearing, card, null);
   return (
-    <section aria-label="Question" className="mb-4 rounded-xl border border-primary/40 p-3">
-      <h3 className="mb-1 text-xs text-muted-foreground">{title}{more > 0 && ` · ${more} more`}</h3>
+    <section aria-label="Question" className="mb-4 rounded-xl border border-amber-600/80 p-3 dark:border-amber-400/65">
+      <h3 className="mb-1 text-xs text-muted-foreground">{title}</h3>
       <p className="mb-2 font-medium whitespace-pre-wrap wrap-anywhere">{card.question}</p>
       <ol className="space-y-1">
         {card.options.map((option, index) => (
           <li key={option}>
             <button type="button" aria-pressed={picked === option} data-likely={likely?.kind === "pick" && likely.answer === option || undefined} onClick={() => store.pick(question, option)}
-              className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
-              <span className="font-semibold text-primary tabular-nums">{index + 1}</span>
-              <span className="min-w-0 wrap-anywhere">{option}{option === card.recommended && <span className="text-xs text-muted-foreground"> · Recommended</span>}</span>
+              className="flex w-full items-baseline gap-2 rounded-xl border px-2.5 py-1.5 pointer-coarse:py-2.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
+              <span className="text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+              <span className="min-w-0 wrap-anywhere">{option}{option === card.recommended && <span className="ml-3 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}</span>
             </button>
           </li>
         ))}
@@ -224,8 +224,8 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
       )}
       {picked === null ? (
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="mr-auto">{card.options.length ? "Say a number, or “svara” and your answer" : "Say “svara” and your answer"}</span>
-          {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next</Button>}
+          <span className="mr-auto">{voice && (card.options.length ? "Say a number, or “answer” and your words. " : "Say “answer” and your words. ")}</span>
+          {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next question</Button>}
         </div>
       ) : (
         <div className="mt-2">
@@ -233,7 +233,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
           <div className="mt-2 flex items-center gap-2">
             <Button size="sm" onClick={() => void store.answer(question, picked)}>Yes</Button>
             <Button size="sm" variant="ghost" onClick={store.undo}>Undo</Button>
-            <span className="text-xs text-muted-foreground">or say “ja” / “ångra”</span>
+            <span className="text-xs text-muted-foreground">or say “yes” or “undo”</span>
           </div>
         </div>
       )}

@@ -9,8 +9,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
 import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
-import { projectState } from "./ProjectCards";
-import { NEWS_OPENING, readNews, SCHEDULE_OPENING } from "./news";
+import { CHAT_OPENING, fromChat, NEWS_OPENING, newsThreads, readNews, SCHEDULE_OPENING } from "./news";
 
 afterEach(cleanup);
 
@@ -33,7 +32,7 @@ function shown(overrides: Partial<Api> = {}, project = SAMPLE_PROJECT) {
   return calls;
 }
 
-const openProject = async () => fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
+const openProject = async () => fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
 
 /** Everything the project has, opened from the side at one part. */
 async function openOverview(part: "Repositories" | "Memory") {
@@ -114,6 +113,23 @@ it("creates a project and opens its chat", async () => {
   expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ name: "Web shop", about: "" }));
 });
 
+it("adds the repository of a new project, and offers to go on when that fails", async () => {
+  const calls = shown();
+  calls.addProjectRepository.mockRejectedValueOnce(new Error("Not a Git repository"));
+  fireEvent.click(await screen.findByRole("button", { name: "New project" }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Web shop" } });
+  fireEvent.change(within(dialog).getByLabelText("Repository (optional)"), { target: { value: "studio/shop" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+  expect((await within(dialog).findByRole("alert")).textContent).toContain("not a Git repository");
+  expect(within(dialog).getByRole("button", { name: "Open without it" })).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("complementary", { name: "Project" })).toBeTruthy();
+  // The project itself is made once.
+  expect(calls.createProject).toHaveBeenCalledTimes(1);
+  expect(calls.addProjectRepository).toHaveBeenLastCalledWith("p1", { github: "studio/shop" });
+});
+
 it("says when the chat waits for the user", async () => {
   shown({}, { ...SAMPLE_PROJECT, ownTurns: 20 });
   await openProject();
@@ -153,16 +169,30 @@ it("takes the answer to a permission in the chat, and leads to the thread for a 
   await waitFor(() => expect(answerCard).toHaveBeenCalledWith(first.meta.id, "c1", "Allow"));
 });
 
-it("says in a few words what a project is at", () => {
-  expect(projectState([])).toBe("Nothing going on");
-  expect(projectState(SAMPLE_PROJECT_ROWS)).toContain("1 waiting for you");
+it("asks in the project and not on the start page", async () => {
+  shown();
+  const list = within(await screen.findByRole("region", { name: "Projects" }));
+  expect((await list.findByRole("button", { name: /^Web shop/ })).textContent).toContain("Should an expired code say when it expired?");
+  expect(within(screen.getByRole("navigation", { name: "Threads" })).queryByRole("region", { name: "Waiting for you" })).toBeNull();
+  const main = within(screen.getByRole("main"));
+  expect(main.getByRole("heading", { name: "What should we work on?" })).toBeTruthy();
+  expect(main.queryByText("Should an expired code say when it expired?")).toBeNull();
 });
 
 it("knows the message the core writes and shows only its news", () => {
   const core = (name: string) => readFileSync(join(import.meta.dirname, "../../../../../crates/core/src/projects", name), "utf8");
   expect(core("news.rs")).toContain(`"${NEWS_OPENING}"`);
   expect(core("schedules.rs")).toContain(`"${SCHEDULE_OPENING}"`);
+  expect(core("tools.rs")).toContain(`"${CHAT_OPENING}"`);
+  expect(fromChat(`${CHAT_OPENING}\n\nAdd the field`)).toBe("Add the field");
+  expect(fromChat("Add the field")).toBeNull();
   expect(readNews(`${SCHEDULE_OPENING} It grants no permissions.\n\nLook at the PRs\n\nAll of them`)).toEqual({ from: "Scheduled: Look at the PRs", body: "Look at the PRs\n\nAll of them" });
+  const threads = newsThreads(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\n- All of it.\n</reply>\n- "Add it" (t2-b) waits for the user's answer to: Which?\n- "Ship it" (t3-c) stopped: No network\n\nTell the user.`);
+  expect(threads).toEqual([
+    { id: "t1-a", title: "Fix it", state: "finished", words: "Done.\n\n- All of it." },
+    { id: "t2-b", title: "Add it", state: "waits for you", words: "Which?" },
+    { id: "t3-c", title: "Ship it", state: "stopped", words: "No network" },
+  ]);
   const { from, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
   expect(from).toBe("Update from Fix it");
   expect(body).toBe('- "Fix it" finished its turn.\nDone.\n\nAll of it.');

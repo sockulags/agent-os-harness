@@ -72,7 +72,7 @@ try {
   await shot("asks");
   await button("Add a discount field", side()).click();
   await button(/^Yes/).click();
-  await app.page.getByText("The field is there").waitFor();
+  await app.page.getByText("The field is there").last().waitFor();
   await button("Back to Web shop").click();
   // The answer to the question ends the second thread's turn, which is news again.
   await app.page.getByText("A thread is done.").last().waitFor();

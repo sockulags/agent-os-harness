@@ -65,7 +65,7 @@ try {
   await button("Back to Web shop").click();
   await button("say Hello from a single thread", side()).waitFor();
   // Its repository came along.
-  await (await more("Repositories")).getByText("shop", { exact: true }).waitFor();
+  await (await more("Repositories")).getByText("example/shop", { exact: true }).waitFor();
   await closeOverview();
   const rows = await call(page, "list_threads");
   assert.deepEqual(rows.find(({ meta }) => meta.id === single).meta.member, { project: id, chat: false });
@@ -124,7 +124,8 @@ try {
   await page.getByText("Scheduled: List what ships").waitFor();
   const remove = async (name, label = "Remove") => {
     await button(`${label} ${name}`, overview).click();
-    await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).click();
+    // A tap this fast is taken for a double tap, a key is not.
+    await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).press("Enter");
     await button(`${label} ${name}`, overview).waitFor({ state: "detached" });
   };
   const file = overview.getByRole("button", { name: /^prices\.csv/ });

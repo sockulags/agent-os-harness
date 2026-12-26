@@ -1,88 +1,99 @@
 import { cn, message } from "@/lib/utils";
-import { useState } from "react";
+import { type KeyboardEvent, useState } from "react";
 
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { ApprovalDetails } from "@/pages/ApprovalDetails";
-import { projectPath } from "@/lib/project";
+import { ApprovalDetails, permissionAnswer } from "@/pages/ApprovalDetails";
+import { PlanSteps } from "@/pages/PlanSteps";
+import { typedAnswer } from "@/pages/waiting";
+import { IconPlayerPlay } from "@tabler/icons-react";
 import { Button } from "./ui/button";
 
-interface Props {
-  rows: ThreadRow[];
-  onOpen(id: string): void;
-  onAnswer(thread: string, card: string, answer: string): Promise<void>;
+/** Says what it does before it is pressed: the agent gets no answer and leaves what depends on it. */
+export function CloseQuestion({ onClick }: { onClick(): void }) {
+  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent is told that you did not answer, and leaves the work that depends on it" onClick={onClick}>Go on without</Button>;
 }
 
-/** `permissions` also takes the answer to a permission here, since all of it is shown. A plan is read in its thread. */
-export function Decision({ meta, card, permissions, onOpen, onAnswer }: Omit<Props, "rows"> & { meta: ThreadRow["meta"]; card: PendingDecision; permissions?: boolean }) {
-  const elsewhere = card.reviewInThread && !(permissions && card.approval);
+interface Props {
+  meta: ThreadRow["meta"];
+  card: PendingDecision;
+  onOpen(id: string): void;
+  onAnswer(thread: string, card: string, answer: string): Promise<void>;
+  /** Closes the question without an answer. */
+  onSkip?(thread: string, card: string): Promise<void>;
+  /** Puts the question off. It stays open. */
+  onLater(): void;
+}
+
+/** A thread's open question where the thread itself is not: the same card, with all that is asked, so that it can be answered here. */
+export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Props) {
+  const { approval } = card;
+  const steps = card.steps ?? [];
+  const plan = steps.length > 0;
+  const elsewhere = card.reviewInThread && !approval && !plan;
   const [draft, setDraft] = useState("");
+  // The options come first, so the field waits until it is asked for.
+  const [writing, setWriting] = useState(card.options.length === 0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const inline = approval || plan;
 
-  async function send(answer: string) {
-    if (sending || !answer || elsewhere) return;
+  async function act(work: Promise<void>) {
     setSending(true);
     setError("");
     try {
-      await onAnswer(meta.id, card.id, answer);
+      await work;
     } catch (failure) {
       setError(message(failure));
     } finally {
       setSending(false);
     }
   }
+  const send = (answer: string) => { if (!sending && answer && !elsewhere) void act(onAnswer(meta.id, card.id, answer)); };
+  // The numbers before the options pick them, but never give leave.
+  const onKey = (event: KeyboardEvent) => {
+    if (inline || event.repeat || event.target instanceof HTMLInputElement || event.ctrlKey || event.metaKey || event.altKey) return;
+    const option = card.options[Number(event.key) - 1];
+    if (option) send(option);
+  };
 
   return (
-    <fieldset disabled={sending} aria-label={meta.title} className="min-w-0 border-t py-4 text-sm last:pb-0">
-      {card.approval
-        ? <div className="mb-4"><ApprovalDetails approval={card.approval} /></div>
-        : <p className="mb-3 whitespace-pre-wrap wrap-anywhere text-base font-medium">{card.question}</p>}
+    <fieldset disabled={sending} aria-label={meta.title} tabIndex={-1} className="flex min-w-0 flex-col gap-3 border-t py-4 text-sm outline-none last:pb-0" onKeyDown={onKey}>
+      {approval ? <ApprovalDetails approval={approval} />
+        : <div className="flex flex-col gap-1">
+          {plan && <p className="text-[0.9375rem] font-medium">Approve this plan?</p>}
+          <p className={cn("whitespace-pre-wrap wrap-anywhere", plan ? "text-sm" : "text-[0.9375rem] font-medium")}>{card.question}</p>
+        </div>}
+      {plan && <PlanSteps steps={steps} />}
       {elsewhere ? (
-        <Button size="sm" variant="outline" onClick={() => onOpen(meta.id)}>Review in thread</Button>
+        <Button size="sm" variant="outline" className="self-start" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
-        <>
-          <div className={cn("flex gap-2", card.approval ? "flex-wrap" : "flex-col")}>
-            {card.options.map((option, index) => (
-              <Button key={option} variant="outline" className={cn("h-auto whitespace-normal wrap-anywhere", card.approval ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => void send(option)}>
-                {!card.approval && <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums" aria-hidden>{index + 1}</span>}
-                <span className={cn("min-w-0", !card.approval && "flex-1")}>{option}</span>
-                {option === card.recommended && <span className="shrink-0 text-xs text-muted-foreground">Recommended</span>}
-              </Button>
-            ))}
-          </div>
-          {card.recommended && !card.options.includes(card.recommended) && (
-            <p className="break-words text-xs text-muted-foreground">Recommended · {card.recommended}</p>
-          )}
-          {!card.approval && <form className="mt-2 flex items-center gap-2" onSubmit={event => { event.preventDefault(); void send(draft.trim()); }}>
-            <input aria-label="Your answer" placeholder={card.options.length ? "Or write your own answer" : "Your answer"} value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
-            <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
-          </form>}
-          {error && <p role="alert" className="mt-2 break-words text-destructive">{error}</p>}
-        </>
-      )}
-    </fieldset>
-  );
-}
-
-export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
-  const pending = rows.filter(row => row.decisions?.length);
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
-      {!pending.length && <p className="py-6 text-sm text-muted-foreground">No questions for you right now</p>}
-      {pending.map(row => (
-        <div key={row.meta.id} className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
-            <button type="button" className="text-left text-sm font-medium wrap-anywhere text-teal-800 hover:underline dark:text-teal-300" onClick={() => onOpen(row.meta.id)}>
-              {row.meta.title}
-            </button>
-            <span className="break-all">{projectPath(row) ?? "No folder"} · {row.meta.provider}</span>
-          </div>
-          {row.decisions?.map(card => (
-            <Decision key={card.id} meta={row.meta} card={card} onOpen={onOpen} onAnswer={onAnswer} />
-          ))}
+        <div className={cn("flex gap-2", approval ? "flex-wrap items-center max-sm:grid max-sm:grid-cols-2" : plan ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
+          {card.options.map((option, index) => {
+            const answer = approval && permissionAnswer(option, approval);
+            return <Button key={option} variant={answer?.variant ?? (plan ? "default" : "outline")} className={cn("h-auto whitespace-normal wrap-anywhere", answer?.className, inline ? "min-w-20 gap-1.5 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => send(option)}>
+              {plan && <IconPlayerPlay data-icon="inline-start" />}
+              {!inline && <span className="w-3 shrink-0 text-xs text-muted-foreground" aria-hidden>{index + 1}</span>}
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-3"><span>{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
+                {!inline && option === card.recommended && <span className="text-xs font-medium whitespace-nowrap text-teal-700 dark:text-teal-300">Recommended</span>}</span>
+            </Button>;
+          })}
+          {plan && <Button variant="secondary" className="h-auto rounded-lg py-1.5" onClick={() => send("Reject plan")}>Reject and stop</Button>}
         </div>
-      ))}
-    </div>
+      )}
+      {!inline && card.recommended && !card.options.includes(card.recommended) && (
+        <p className="break-words text-xs font-medium text-teal-700 dark:text-teal-300">Recommended · {card.recommended}</p>
+      )}
+      {!approval && !elsewhere && writing && <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); if (draft.trim()) send(typedAnswer({ steps }, draft.trim())); }}>
+        <input autoFocus={card.options.length > 0} aria-label="Your answer" placeholder={plan ? "What to change" : "Your answer"} value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
+        <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : plan ? "Change" : "Answer"}</Button>
+      </form>}
+      <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 pointer-coarse:-mb-3">
+        {!approval && !elsewhere && !writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
+        <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open" onClick={onLater}>Decide later</Button>
+        {!approval && !plan && onSkip && <CloseQuestion onClick={() => void act(onSkip(meta.id, card.id))} />}
+      </div>
+      {error && <p role="alert" className="break-words text-destructive">{error}</p>}
+    </fieldset>
   );
 }

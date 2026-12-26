@@ -105,7 +105,7 @@ fn turn_summary(items: &[ThreadItem]) -> String {
         .count();
     let parts: Vec<String> = [
         (!steps.is_empty()).then(|| summary(&steps)),
-        count(refused, "1 refused", "# refused"),
+        count(refused, "1 step not allowed", "# steps not allowed"),
     ]
     .into_iter()
     .flatten()

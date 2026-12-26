@@ -8,6 +8,14 @@ import { Diagram } from "./diagram";
 import { DataTable } from "./data-table";
 
 export { CodeBlock };
+/** A whole path is mostly folders, so the text names the file and keeps the rest in the tooltip. */
+function InlineCode({ children }: { children?: ReactNode }) {
+  const text = String(children);
+  const file = /^(?:[A-Za-z]:\\|\/)(?:[^\\/\n]+[\\/]){2,}([^\\/\n]+\.\w+)$/.exec(text)?.[1];
+  const shown = file ?? text;
+  return <code className={cn("rounded-md bg-muted px-1 py-0.5", shown.length < 36 && "whitespace-nowrap")} title={file ? text : undefined}>{file ?? children}</code>;
+}
+
 const RichMarkdown = lazy(() => import("./rich-markdown"));
 
 const components: Components = {
@@ -21,7 +29,7 @@ const components: Components = {
       const meta = (node?.data as { meta?: string } | undefined)?.meta ?? null;
       return <CodeBlock language={language ?? ""} file={meta} code={text} />;
     }
-    return <code className="rounded-md bg-muted px-1 py-0.5">{children}</code>;
+    return <InlineCode>{children}</InlineCode>;
   },
   // Spec 75: a link to a local file goes nowhere in the app; the file shows under the message.
   a: ({ children, href }) =>
@@ -53,7 +61,7 @@ const liveComponents: Components = {
     const text = String(children).replace(/\n$/, "");
     const language = /language-(\S+)/.exec(className ?? "")?.[1];
     if (language || String(children).endsWith("\n")) return <CodeBlock language={language ?? ""} code={text} plain />;
-    return <code className="rounded-md bg-muted px-1 py-0.5">{children}</code>;
+    return <InlineCode>{children}</InlineCode>;
   },
 };
 

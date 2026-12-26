@@ -38,18 +38,18 @@ it("restores an archived thread, and deletes one only after a second click", asy
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   expect(calls.restoreThread).toHaveBeenCalledWith("a1");
   expect(onThreads).toHaveBeenCalled();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Delete Old work" })).toHaveProperty("disabled", false));
-  fireEvent.click(screen.getByRole("button", { name: "Delete Old work" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Remove Old work" })).toHaveProperty("disabled", false));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Old work" }));
   expect(calls.deleteThread).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Delete Old work permanently" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Old work permanently" }));
   await waitFor(() => expect(calls.deleteThread).toHaveBeenCalledWith("a1"));
 });
 
 it("says why an archived thread could not be deleted", async () => {
   const { calls } = show();
   calls.deleteThread.mockRejectedValueOnce(new Error("Stop the thread before deleting it."));
-  fireEvent.click(await screen.findByRole("button", { name: "Delete Old work" }));
-  fireEvent.click(screen.getByRole("button", { name: "Delete Old work permanently" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Old work" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove Old work permanently" }));
   expect((await screen.findByRole("alert")).textContent).toContain("Stop the thread");
 });
 
@@ -57,17 +57,19 @@ it("leads with what can be freed and measures again afterwards", async () => {
   const { calls, load } = show({ unusedAdapters: 1_000_000_000, copies: [copy("done", "removable", 5_000_000_000), copy("live", "inUse")] });
   expect(await screen.findByRole("heading", { name: "6.0 GB can be freed" })).toBeTruthy();
   load.mockResolvedValue(USE);
-  fireEvent.click(screen.getByRole("button", { name: "Free up space" }));
+  fireEvent.click(screen.getByRole("button", { name: "Free up space…" }));
+  expect(calls.freeSpace).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove 6.0 GB" }));
   expect(await screen.findByRole("heading", { name: "Nothing to free" })).toBeTruthy();
   expect(calls.freeSpace).toHaveBeenCalledOnce();
-  expect(screen.queryByRole("button", { name: "Free up space" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Free up space…" })).toBeNull();
 });
 
 it("shows what a copy holds and asks before unsaved work goes", async () => {
   const { calls } = show({ copies: [copy("edited", "changed")] });
   fireEvent.click(await screen.findByRole("button", { name: "Show changes in edited" }));
   const changes = await screen.findByRole("region", { name: "Changes in edited" });
-  expect(within(changes).getByText("?? notes.txt")).toBeTruthy();
+  expect(within(changes).getByText("New: notes.txt")).toBeTruthy();
   expect(within(changes).getByText("abc123 Only here")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Remove the copy of edited" }));
   expect(calls.removeCopy).not.toHaveBeenCalled();
@@ -77,7 +79,9 @@ it("shows what a copy holds and asks before unsaved work goes", async () => {
 
 it("opens the thread of a copy in use and removes a leftover at once", async () => {
   const { calls, onOpenThread } = show({ copies: [copy("live", "inUse"), copy("rest", "leftover", 5)] });
-  fireEvent.click(await screen.findByRole("button", { name: "Open live" }));
+  // Neither holds unsaved work, so they come on request.
+  fireEvent.click(await screen.findByRole("button", { name: "Show 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Open live" }));
   expect(onOpenThread).toHaveBeenCalledWith("live");
   expect(screen.queryByRole("button", { name: "Remove the copy of live" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Remove the copy of rest" }));

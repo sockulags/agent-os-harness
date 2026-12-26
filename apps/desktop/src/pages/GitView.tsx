@@ -127,21 +127,22 @@ function ThreadGit(props: GitViewProps) {
         if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);
       }}>
-        <DialogContent className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
-          <header className="flex items-center gap-2 border-b px-5 py-3">
+        <DialogContent className="flex max-h-[84vh] min-h-[min(14rem,84vh)] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl max-md:size-full max-md:max-h-none max-md:rounded-none max-md:border-0">
+          <header className="flex flex-wrap items-center gap-2 border-b px-5 py-3 max-sm:px-4">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
-              {data?.repository ?? "Folder Git"}
-              {props.standalone && <span className="block truncate text-xs font-normal text-muted-foreground" title={view.meta.title}>{view.meta.title}</span>}
+              Pull requests and issues
+              {data && <span className="block truncate text-xs font-normal text-muted-foreground">{data.repository}</span>}
             </DialogTitle>
             <form
+              className="max-sm:order-last max-sm:basis-full"
               onSubmit={(e) => {
                 e.preventDefault();
                 void search();
               }}
             >
               <input
-                className="w-32 rounded-md border bg-transparent px-2 py-1 text-sm"
-                placeholder={api.gitSearchIssues ? "Find issue" : "Issue #"}
+                className="h-8 w-44 rounded-lg border bg-transparent px-2.5 text-sm pointer-coarse:h-10 max-sm:w-full"
+                placeholder={api.gitSearchIssues ? "Search or #number" : "Issue number"}
                 aria-label="Find issue"
                 value={lookup}
                 onChange={(e) => {
@@ -165,7 +166,7 @@ function ThreadGit(props: GitViewProps) {
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 text-sm leading-relaxed wrap-anywhere">
             {error && (
-              <p role="alert" className="py-3 text-red-500">
+              <p role="alert" className="py-3 text-red-700 dark:text-red-300">
                 {error}
               </p>
             )}
@@ -176,10 +177,11 @@ function ThreadGit(props: GitViewProps) {
             )}
             {searching && <p role="status">Finding issues…</p>}
             {hits?.length === 0 && <p role="status">No matching issues</p>}
+            {(hits ? hits.length > 0 : !searching && !issue && !lookup && Boolean(data?.assignedIssues?.length)) && <h3 className="pt-4 pb-1 text-xs font-medium text-muted-foreground">{hits ? "Issues found" : "Your issues"}</h3>}
             {(hits ?? (!searching && !issue && !lookup ? data?.assignedIssues : undefined))?.map((hit) => (
               <button
                 key={hit.number}
-                className="block w-full border-b py-2 text-left hover:underline"
+                className="block w-full border-b py-2 text-left hover:underline pointer-coarse:min-h-10"
                 onClick={() => void loadIssue(hit.number)}
               >
                 #{hit.number} {hit.title}
@@ -211,16 +213,17 @@ function ThreadGit(props: GitViewProps) {
                   }}
                   disabled={!data}
                 >
-                  Prepare task
+                  Write a message about it
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => { if (data) write(positionKey + ".issue." + data.repository, ""); setIssue(undefined); }}>
-                  Dismiss
+                  Close
                 </Button>
               </article>
             )}
             {data && !busy && data.pulls.length === 0 && (
               <p className="py-5 text-muted-foreground">No open pull requests.</p>
             )}
+            {data && data.pulls.length > 0 && <h3 className="pt-4 pb-1 text-xs font-medium text-muted-foreground">Open pull requests</h3>}
             {data?.pulls.map((pull) => (
               <Pull
                 key={JSON.stringify([data.repository, pull.number, pull.head, pull.base])}

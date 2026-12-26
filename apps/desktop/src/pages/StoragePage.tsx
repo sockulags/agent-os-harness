@@ -1,10 +1,12 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
+import { Confirm } from "@/components/confirm";
 import { ErrorText, Page, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { StorageUse } from "@/contracts/StorageUse";
 import { size } from "@/lib/bytes";
+import { day } from "@/lib/day";
 import { message } from "@/lib/utils";
 import { StorageCopies } from "./StorageCopies";
 
@@ -23,16 +25,17 @@ interface Props {
   load: NonNullable<Api["storage"]>;
   onThreads(): void;
   onOpenThread(id: string): void;
-  /** What stands under it. Measuring takes a while, so this waits rather than be pushed down. */
-  after?: ReactNode;
+  /** Stands under the storage, once that is measured and has its height. */
+  children?: ReactNode;
 }
 
 /** What can be freed, the working copies, and the archived threads with a way back or out. */
-export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props) {
+export function StoragePage({ api, load, onThreads, onOpenThread, children }: Props) {
   const [use, setUse] = useState<StorageUse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [freeing, setFreeing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const refresh = useCallback(() => load().then(setUse, (failure: unknown) => setError(message(failure))), [load]);
   useEffect(() => void refresh(), [refresh]);
@@ -55,11 +58,12 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
     setFreeing(true);
     await run(api.freeSpace?.());
     setFreeing(false);
+    setAsking(false);
   };
-  const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
+  const fromCopies = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, 0) : 0;
+  const freeable = fromCopies + (use?.unusedAdapters ?? 0);
 
-  return (
-    <>
+  return (<>
     <Page title="Storage">
       {error && <ErrorText>{error}</ErrorText>}
       {!use && !error && <p role="status" className="text-sm text-muted-foreground">Measuring…</p>}
@@ -67,45 +71,51 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
         <>
           <Panel className="@container gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1 basis-32">
+              <div className="min-w-0 flex-1 basis-32 max-sm:basis-full">
                 <h3 className="font-heading text-base font-semibold">{freeable > 0 ? `${size(freeable)} can be freed` : "Nothing to free"}</h3>
                 <p className="text-xs text-muted-foreground">{freeable > 0
-                  ? "Old working copies, build files and provider versions. Conversations and unsaved work stay."
+                  ? "Conversations and unsaved work stay."
                   : "Everything here is in use or needs your decision."}</p>
               </div>
-              {freeable > 0 && <Button size="sm" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : "Free up space"}</Button>}
+              {freeable > 0 && !asking && <Button size="sm" variant="outline" className="max-sm:flex-1" disabled={busy} onClick={() => setAsking(true)}>Free up space…</Button>}
             </div>
+            {asking && <><ul className="flex flex-col gap-1 border-t pt-2 text-sm" aria-label="What goes">
+              {fromCopies > 0 && <li className="flex justify-between gap-3">Old working copies and build files<span className="text-muted-foreground tabular-nums">{size(fromCopies)}</span></li>}
+              {use.unusedAdapters > 0 && <li className="flex justify-between gap-3">Provider versions that nothing uses<span className="text-muted-foreground tabular-nums">{size(use.unusedAdapters)}</span></li>}
+            </ul>
+              <div className="flex justify-end gap-2 max-sm:*:flex-1">
+                <Confirm size="sm" busy={busy} label={freeing ? "Freeing up space…" : `Remove ${size(freeable)}`} onYes={() => void free()} onNo={() => setAsking(false)} />
+              </div>
+            </>}
           </Panel>
           <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
-          <Panel className="@container gap-2">
-            <h3 className="font-heading text-base font-semibold">Archived threads</h3>
-            {use.archived.length === 0 && <p className="text-sm text-muted-foreground">No archived threads.</p>}
-            <ul className="flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
+          {use.archived.length > 0 && <details className="@container text-sm">
+            <summary className="cursor-pointer text-muted-foreground pointer-coarse:py-2">Archived threads · {use.archived.length}</summary>
+            <ul className="pt-1 flex flex-col divide-y divide-black/[0.05] dark:divide-white/[0.05]" aria-label="Archived threads">
               {use.archived.map((thread) => (
                 <li key={thread.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
                   <div className="min-w-0 flex-1 basis-32">
                     <p className="line-clamp-2 font-medium wrap-anywhere" title={thread.title}>{thread.title}</p>
                     <p className="text-xs text-muted-foreground wrap-anywhere">
-                      {[thread.createdAt.slice(0, 10), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
+                      {[day(thread.createdAt), thread.project, size(thread.bytes)].filter(Boolean).join(" · ")}
                     </p>
-                    {thread.folderMissing && <p className="text-xs text-amber-800 dark:text-amber-300">Its folder is gone. You can still read it.</p>}
+                    {thread.folderMissing && <p className="text-xs text-foreground">Its folder is gone. You can still read it.</p>}
                   </div>
                   {confirming === thread.id ? (
                     <>
                       <p className="basis-full text-xs text-muted-foreground">Removes the conversation, its results and its working copies{thread.project ? "" : ", and the files it made"}. Attachments and working copies with changes stay.</p>
-                      <Button variant="destructive" size="xs" disabled={busy} aria-label={`Delete ${thread.title} permanently`} onClick={() => void run(api.deleteThread?.(thread.id))}>Delete permanently</Button>
-                      <Button variant="ghost" size="xs" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
+                      <Confirm busy={busy} label="Remove permanently" name={`Remove ${thread.title} permanently`} onYes={() => void run(api.deleteThread?.(thread.id))} onNo={() => setConfirming(null)} />
                     </>
                   ) : (
                     <>
                       <Button variant="outline" size="xs" disabled={busy} aria-label={`Restore ${thread.title}`} onClick={() => void run(api.restoreThread?.(thread.id))}>Restore</Button>
-                      <Button variant="ghost" size="xs" disabled={busy} aria-label={`Delete ${thread.title}`} onClick={() => setConfirming(thread.id)}>Delete</Button>
+                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove ${thread.title}`} onClick={() => setConfirming(thread.id)}>Remove…</Button>
                     </>
                   )}
                 </li>
               ))}
             </ul>
-          </Panel>
+          </details>}
           <details className="text-sm">
             <summary className="cursor-pointer text-muted-foreground">Other storage · {size(use.areas.reduce((sum, area) => sum + area.bytes, 0))}</summary>
             <p className="pt-2 font-mono text-xs text-muted-foreground wrap-anywhere">{use.folder}</p>
@@ -121,7 +131,6 @@ export function StoragePage({ api, load, onThreads, onOpenThread, after }: Props
         </>
       )}
     </Page>
-    {(use || error) && after}
-    </>
-  );
+    {(use || error) && children}
+  </>);
 }

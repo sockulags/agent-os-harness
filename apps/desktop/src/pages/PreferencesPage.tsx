@@ -40,8 +40,8 @@ export function PreferencesPage({ loaded, save }: Props) {
     <section aria-label="Instructions">
       <Panel className="gap-3">
       <header>
-        <h3 className="font-heading text-base font-semibold">Preferences</h3>
-        <p className="text-xs text-muted-foreground">What the main agent should follow, such as who does what.</p>
+        <h3 className="font-heading text-base font-semibold">Instructions for the agents</h3>
+        <p className="text-xs text-muted-foreground">They follow these in every thread.</p>
       </header>
       <Textarea
         aria-label="Preferences"
@@ -51,12 +51,10 @@ export function PreferencesPage({ loaded, save }: Props) {
         disabled={text === null}
         onChange={(event) => setText(event.target.value)}
       />
-      <div className="flex items-center gap-3">
-        <Button
+      <div className="flex items-center gap-3 empty:hidden">
+        {text !== null && text !== saved && <Button
           size="sm"
-          disabled={text === null || text === saved}
           onClick={() => {
-            if (text === null) return;
             setError(null);
             save(text).then(
               () => { setSaved(text); setStored(true); },
@@ -65,7 +63,7 @@ export function PreferencesPage({ loaded, save }: Props) {
           }}
         >
           Save
-        </Button>
+        </Button>}
         {stored && text === saved && <span role="status" className="text-sm text-teal-800 dark:text-teal-200">Saved</span>}
       </div>
       {error && <ErrorText>{error}</ErrorText>}

@@ -20,7 +20,7 @@ const VIEWS = [
   ["thread with a figure seen before", "visual&thread=lookup", again], ["thread in a missing folder", "elsewhere&thread=t20261208091500-a1b2c3d4"], ["thread with media", "media&thread=t20261208091500-a1b2c3d4"], ["thread at a question", "live&thread=t20261208091500-a1b2c3d4"],
   ["project", "projects&thread=p1-chat"], ["thread in a project", "projects&thread=p1-codes"], ["project from the list", "projects", thread("Web shop"), ["wide"]],
   ["thread from the list", "", thread("Let customers save addresses at checkout"), ["wide"]],
-  ...["settings", "providers", "skills", "permissions", "automations", "system"].map(page => ["page " + page, "page=" + page]),
+  ...["settings", "providers", "skills", "permissions", "automations", "activity", "system"].map(page => ["page " + page, "page=" + page]),
 ];
 
 const server = await createServer({ root: desktop, configFile: join(desktop, "vite.config.ts"), server: { port: 5399, strictPort: false }, logLevel: "error" });

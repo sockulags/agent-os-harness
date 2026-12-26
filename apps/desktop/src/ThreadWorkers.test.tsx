@@ -14,7 +14,7 @@ describe("spec 68: media in the thread", () => {
     });
     render(<App api={calls} initial={thread} />);
     const graph = within(await screen.findByRole("region", { name: "Tasks" }));
-    expect(graph.queryByRole("button", { name: "Retry build" })).toBeNull();
+    expect(graph.queryByRole("button", { name: "Try build again" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Show builder w1 on codex" }));
     expect(screen.getByRole("button", { name: /Show the change/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Run w1 again" })).toBeNull();
@@ -29,8 +29,8 @@ describe("spec 68: media in the thread", () => {
     render(<App api={calls} initial={thread} />);
     const graph = within(await screen.findByRole("region", { name: "Tasks" }));
     expect(graph.getByText(/Waiting for build/)).toBeTruthy();
-    expect(graph.getAllByRole("button", { name: /Retry/ })).toHaveLength(1);
-    fireEvent.click(graph.getByRole("button", { name: "Retry build" }));
+    expect(graph.getAllByRole("button", { name: /^Try build again/ })).toHaveLength(1);
+    fireEvent.click(graph.getByRole("button", { name: "Try build again" }));
     expect(calls.restartWorker).toHaveBeenCalledExactlyOnceWith(SAMPLE_META.id, "w1", null);
   });
 

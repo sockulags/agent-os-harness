@@ -1,13 +1,14 @@
-import { IconChevronRight, IconFiles, IconInbox, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
-import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
+import { isLater } from "@/lib/later";
+import { questionCount } from "@/lib/needs";
 import { read } from "../pages/localDraft";
-import { Row, type ThreadActions } from "./thread-row";
+import { Row, type ThreadActions, unread } from "./thread-row";
 import { useThreadSearch } from "./useThreadSearch";
 import logo from "@/assets/agent-os.svg";
 
@@ -15,10 +16,10 @@ export type SidebarPage = "new" | null;
 
 interface Props {
   git?: ReactNode;
-  /** The projects over the thread list. */
+  /** The projects over the thread list, or false until the threads are known: the whole list comes at once. */
   projects?: ReactNode;
-  /** Projects whose threads show there and not in the thread list, or null until they are known. */
-  grouped?: ReadonlySet<string> | null;
+  /** Projects by id, with their names, or null until they are known. Their threads show there; the thread list has only those that need the user. */
+  grouped?: ReadonlyMap<string, string> | null;
   rows: ThreadRow[];
   /** The open thread, raised as a glass card. */
   current: string | null;
@@ -30,7 +31,6 @@ interface Props {
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
-  onShortcuts(): void;
   onThink?(): void;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
@@ -40,24 +40,44 @@ interface Props {
   onRestart?(): void;
 }
 
+/** Questions put off come after the work that goes on. */
+export const LATER = "For later";
+
 export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Waiting for you", statuses: ["waiting"] },
-  { label: "Problems", statuses: ["blocked", "stuck"] },
+  { label: "Failed", statuses: ["blocked", "stuck"] },
   { label: "In progress", statuses: ["running", "queued"] },
   { label: "Paused", statuses: ["paused"] },
   { label: "Recent", statuses: ["idle"] },
   { label: "Done", statuses: ["done"] },
 ];
 
-/** The threads from top to bottom, for moving between them with the keyboard. */
-export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
-  return SECTIONS.flatMap(({ statuses }) => rows.filter((row) => statuses.includes(row.status) && !row.older));
+export const inSection = (rows: ThreadRow[], statuses: ThreadStatus[]) => rows.filter((row) => statuses.includes(row.status) && !isLater(row))
+  // What is pinned comes before the rest that is quiet.
+  .sort((a, b) => Number(quiet(b) && b.meta.pinned) - Number(quiet(a) && a.meta.pinned));
+
+const quiet = (row: ThreadRow) => ["idle", "done", "paused"].includes(row.status);
+
+const FINISHED = "Finished since last time";
+
+/** What finished while the user was elsewhere comes before what still goes on. */
+function sections(rows: ThreadRow[], fresh: (row: ThreadRow) => boolean): { label: string; statuses: ThreadStatus[]; rows: ThreadRow[] }[] {
+  const found = SECTIONS.map((section) => ({ ...section, rows: inSection(rows, section.statuses).filter((row) => !fresh(row)) }));
+  const extra = (label: string, some: (row: ThreadRow) => boolean) => ({ label, statuses: [], rows: rows.filter(some) });
+  found.splice(2, 0, extra(FINISHED, fresh));
+  found.splice(4, 0, extra(LATER, isLater));
+  return found;
 }
 
-export function Section({ label, rows, current, actions }: { label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
+/** The threads from top to bottom, for moving between them with the keyboard. */
+export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
+  return sections(rows, (row) => unread(row)).flatMap(({ rows }) => rows.filter((row) => !row.older));
+}
+
+export function Section({ label, rows, current, actions, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
-    if (!row.older || row.meta.id === current) return false;
+    if (!row.older || row.meta.pinned || row.meta.id === current) return false;
     const seen = read(`harness.thread.${row.meta.id}.result`);
     return !seen || seen === row.lastActivity;
   });
@@ -65,20 +85,20 @@ export function Section({ label, rows, current, actions }: { label: string; rows
   const recent = rows.filter(row => !hidden.has(row));
   if (rows.length === 0) return null;
   return (
-    <section className="pb-3" aria-label={label}>
+    <section className="pb-2" aria-label={label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
-      <h2 className="sticky top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
-        {label} <span className="text-xs font-normal tabular-nums">{rows.length}</span>
+      <h2 className="sticky pointer-coarse:static top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
+        {label}
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
-          <Row key={row.meta.id} row={row} current={row.meta.id === current} actions={actions} />
+          <Row key={row.meta.id} row={row} quiet={quiet} mark={mark} home={row.meta.member && projects?.get(row.meta.member.project)} current={row.meta.id === current} actions={actions} />
         ))}
       </ul>
       {older.length > 0 && (
         <button
           type="button"
-          className="flex items-center gap-1 rounded-md px-2.5 pt-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="flex items-center gap-1 rounded-md px-2.5 pt-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:w-full pointer-coarse:pt-0"
           aria-expanded={showOlder}
           onClick={() => setShowOlder(!showOlder)}
         >
@@ -99,7 +119,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
       aria-current={current}
       onClick={onClick}
       className={cn(
-        "flex h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center items-center gap-2 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4.5",
+        "flex h-8 pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground aria-[current=true]:bg-foreground/[0.07] aria-[current=true]:text-foreground [&_svg]:size-4",
         className,
       )}
     >
@@ -108,12 +128,15 @@ function FootButton({ label, title, current, onClick, children, className }: { l
   );
 }
 
-const NO_PROJECTS: ReadonlySet<string> = new Set();
+const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onThink, actions, search, update = null, onRestart }: Props) {
-  const hasDecisions = rows.some(row => row.decisions?.length);
+export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
+  const questions = questionCount(rows.filter((row) => row.decisions?.length));
   const [query, setQuery] = useState("");
+  // One opened from there keeps its place while it is read.
+  const [kept, keep] = useState<string | null>(null);
+  const fresh = (row: ThreadRow) => row.status === "idle" && (row.meta.id === current ? row.meta.id === kept : unread(row));
   const term = query.trim().toLowerCase();
   const matches = term ? rows.filter(({ meta, origin, activeWorkers }) =>
     [meta.title, origin, meta.project ?? "No folder", meta.provider, meta.model, meta.confirmedModelName,
@@ -128,10 +151,10 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
   });
   return (
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
-      <div className="-mt-2 flex h-12 shrink-0 items-center px-2.5" data-tauri-drag-region>
+      <div className="-mt-2 flex h-12 shrink-0 items-center pr-2.5 pl-2" data-tauri-drag-region>
         {/* The logo is the sidebar's first row, so the window needs no title strip. */}
-        <span className="flex items-center gap-2 text-sm" data-tauri-drag-region title={version ? `Harness v${version}` : "Harness"}>
-          <img src={logo} alt="" className="pointer-events-none size-5" />
+        <span className="flex items-center gap-1 text-sm" data-tauri-drag-region title={version ? `Harness v${version}` : "Harness"}>
+          <img src={logo} alt="" className="pointer-events-none size-4.5" />
           <span className="pointer-events-none font-heading font-semibold">Harness</span>
         </span>
         <button
@@ -145,7 +168,8 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <IconPlus className="size-3.5" /> New
         </button>
       </div>
-      <div className="mb-2 flex items-center gap-1 border-b border-foreground/8 pb-2">
+      <div className="mb-2 border-b border-foreground/8 pb-2">
+        <div className="flex items-center gap-1">
         <label className="flex h-8 pointer-coarse:h-10 min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-muted-foreground hover:bg-foreground/5 focus-within:ring-1 focus-within:ring-ring/40">
           <IconSearch className="size-4 shrink-0" />
           <input id="thread-search" type="search" aria-keyshortcuts="Control+k" title="Search titles, folders and messages (Ctrl+K)" aria-label="Search threads" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)}
@@ -156,50 +180,51 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <button type="button" onClick={() => onTool("conflicts")} aria-label="Compare active files" title="Compare active files"
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
         )}
-        {git}
-        {hasDecisions && (
-          <button type="button" onClick={() => onTool("inbox")} aria-label="Open questions for you" title="Open questions for you"
-            className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 pointer-coarse:min-h-10 text-xs font-medium text-amber-900 hover:bg-amber-500/20 dark:text-amber-200">
-            <IconInbox className="size-4" />
+        </div>
+        {!term && git}
+      </div>
+      {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+        {/* Over the projects too, since it goes through their questions as well. */}
+        {!term && questions > 0 && (
+          <button type="button" onClick={() => onTool("inbox")} title="One question at a time, from every thread and project"
+            className="mb-1 flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-foreground/5 pointer-coarse:h-10">
+            <span className="min-w-0 flex-1 truncate">{questions === 1 ? "Answer 1 question" : `Go through ${questions} questions`}</span>
+            <span className="mr-1 size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
           </button>
         )}
-      </div>
-      <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {!term && projects}
-        {SECTIONS.map((section) => (
+        {(term ? sections(matches, () => false) : sections(matches, fresh)).map((section) => (
           <Section
             key={section.label}
             label={section.label}
-            rows={matches.filter((row) => section.statuses.includes(row.status))}
+            projects={grouped}
+            rows={section.rows}
+            mark={term || undefined}
             current={current}
-            actions={actions}
+            actions={section.label === FINISHED ? { ...actions, open: (id) => { keep(id); actions.open(id); } } : actions}
           />
         ))}
         {said.length > 0 && (
           <section className="pb-3" aria-label="Found in messages">
-            <h2 className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">Found in messages <span className="font-normal tabular-nums">{said.length}</span></h2>
+            <h2 className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">Found in messages</h2>
             <ul className="flex flex-col gap-px">
-              {said.map(({ row, excerpt }) => <Row key={row.meta.id} row={row} excerpt={excerpt} current={row.meta.id === current} actions={actions} />)}
+              {said.map(({ row, excerpt }) => <Row key={row.meta.id} row={row} excerpt={excerpt} mark={term} current={row.meta.id === current} actions={actions} />)}
             </ul>
           </section>
         )}
         {content.failed && <p className="px-2.5 py-2 text-xs text-muted-foreground">Could not search the messages.</p>}
         {term && !matches.length && !said.length && (
-          <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}</p>
+          <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}{!content.searching && <button type="button" className="ml-2 text-foreground underline underline-offset-2 pointer-coarse:min-h-10" onClick={() => setQuery("")}>Clear the search</button>}</p>
         )}
-        {!term && grouped && rows.length === 0 && <p className="px-2.5 py-2 text-xs text-muted-foreground">No threads yet. Select New to start one.</p>}
-      </div>
-      <div className="flex items-center gap-1 border-t border-black/5 px-0.5 pt-1.5 dark:border-white/5">
+      </div>}
+      <div className="mt-auto flex items-center gap-1 border-t border-black/5 pt-1.5 dark:border-white/5">
         {/* Spec 64: Providers, Resources and Settings live in one dialog. */}
         <FootButton label="Open settings" title="Settings (Ctrl+,)" current={settingsOpen} onClick={onSettings}>
           <IconSettings /> Settings
         </FootButton>
-        {!touch() && <FootButton label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" current={false} onClick={onShortcuts}>
-          <IconKeyboard />
-        </FootButton>}
         {onThink && (
           <FootButton label="Think aloud" title="Think aloud (Ctrl+J)" current={false} onClick={onThink}>
-            <IconMicrophone />
+            <IconMicrophone /> {!update && "Think aloud"}
           </FootButton>
         )}
         {update && (

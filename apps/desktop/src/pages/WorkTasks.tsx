@@ -49,13 +49,15 @@ function Task({ node, workers, Item, onStop, ...steering }: {
   const note = dot === "needsYou" ? "Waits for you"
     : waiting.length > 0 ? `Waiting for ${waiting.join(", ")}`
     : dot === "done" || dot === "waiting" ? null
+    // Open, the worker under it says who and how it went.
+    : open && who ? null
     : [who ? providerName(who.provider) : "Main agent", DOT_LABEL[dot]].join(" · ");
   const row = (
     <>
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 wrap-anywhere">
         <span className={cn("block text-[0.8125rem] leading-5", TITLE[dot])}>{task.text}</span>
-        {note && <span className={cn("block leading-4 text-muted-foreground", dot === "stuck" && "text-red-800 dark:text-red-300", (dot === "blocked" || dot === "needsYou") && "text-amber-800 dark:text-amber-300")}>{note}</span>}
+        {note && <span className={cn("block leading-4 text-muted-foreground", dot === "stuck" && "text-red-800 dark:text-red-300", dot === "needsYou" && "text-amber-800 dark:text-amber-300")}>{note}</span>}
       </span>
     </>
   );
@@ -68,11 +70,11 @@ function Task({ node, workers, Item, onStop, ...steering }: {
         </button>
       ) : <div className="flex items-start gap-2 px-2.5 py-1.5">{row}</div>}
       {retry && owner && onRestart && (
-        <Button className="mb-1.5 ml-7.5" size="xs" variant="outline" aria-label={`Retry ${task.id}`} onClick={() => onRestart(owner, null)}>Retry</Button>
+        <Button className="mb-1.5 ml-7.5" size="xs" variant="outline" aria-label={`Try ${task.id} again`} onClick={() => onRestart(owner, null)}>Try again</Button>
       )}
       {open && workers.length > 0 && (
         <ul className="flex flex-col pb-1 pl-3">
-          {workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)}
+          {workers.map((worker) => <Step key={worker.id} worker={worker} named={task.text} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)}
         </ul>
       )}
     </li>
@@ -111,11 +113,11 @@ export function TaskList({ plan, open: alone }: { plan: PlanStep[]; open: boolea
   const done = steps.filter((step) => step.status === "completed").length;
   const fold = done > DONE_SHOWN && done < steps.length;
   return (
-    <div aria-label="Task list" role="group" className={cn(alone || "mt-1 border-t pt-1")}>
+    <div aria-label="Plan" role="group" className={cn(alone || "mt-1 border-t pt-1")}>
       {!alone && (
-        <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
           <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
-          {`Task list · ${done} of ${steps.length} steps done`}
+          Plan
         </button>
       )}
       {(alone || open) && (

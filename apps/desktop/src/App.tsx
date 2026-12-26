@@ -6,7 +6,7 @@ import { ThinkAloud, useListening, useThinkStore } from "./pages/ThinkAloud";
 import { useWorkspace } from "./pages/useWorkspace";
 import { useThreadMedia } from "./useThreadMedia";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconLayoutSidebar } from "@tabler/icons-react";
+import { IconLayoutSidebar, IconMenu2 } from "@tabler/icons-react";
 import type { Api } from "./api";
 import { SoftLight } from "./SoftLight";
 import { read, write } from "./pages/localDraft";
@@ -16,13 +16,15 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
-import { Attention, waitingCount } from "./components/attention";
+import { useLater } from "./lib/later";
+import { needsLook, questionCount } from "./lib/needs";
 import { Sidebar } from "./components/sidebar";
 import { ShortcutList, useShortcuts } from "./components/shortcuts";
 import type { ThreadActions } from "./components/thread-row";
 import { WindowControls } from "./components/window-controls";
 import { useSkills } from "./pages/SkillsPage";
 import type { ThreadRow } from "./contracts/ThreadRow";
+import { GLOW } from "./lib/glass";
 import { recentProjects } from "./lib/project";
 import { useThreadSnapshot, useRerun, type Main } from "./useThreadSnapshot";
 import type { Trust } from "./contracts/Trust";
@@ -33,9 +35,9 @@ import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
+import { NotOpened } from "./pages/NotOpened";
 import { MoveThread } from "./pages/projects/MoveThread";
 import { NewProject } from "./pages/projects/NewProject";
-import { ProjectCards } from "./pages/projects/ProjectCards";
 import { ProjectList } from "./pages/projects/ProjectList";
 import { projectPlace } from "./pages/projects/place";
 import { useProjects } from "./pages/projects/useProjects";
@@ -51,7 +53,11 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
   const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
-  const [threads, setThreads] = useState<ThreadRow[]>([]);
+  const [known, setThreads] = useState<ThreadRow[]>([]);
+  const threads = useLater(known);
+  const [rowsRead, setRowsRead] = useState(false);
+  // The start page waits for the first answer, so that its field does not move when the threads arrive.
+  const [rowsAsked, setRowsAsked] = useState(false);
   const [shell, setShell] = useState<WindowShell>({ glass: false, customFrame: false });
   const [shellKnown, setShellKnown] = useState(false);
   const providers = useProviders(api);
@@ -59,7 +65,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [archived, setArchived] = useState<Archived | null>(null);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
-  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
+  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const { list: projects, refresh: refreshProjects } = useProjects(api, setError);
   const [newProject, setNewProject] = useState(false);
@@ -78,7 +84,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         full = true;
         throw error;
       });
-    }, rows => setThreads(known => reuseRows(known, rows)), failure => { full = true; setError(message(failure)); });
+    }, rows => { setRowsAsked(true); setRowsRead(true); setThreads(known => reuseRows(known, rows)); }, failure => { full = true; setRowsAsked(true); setError(message(failure)); });
     return Object.assign(() => { full = true; refresh(); }, {
       changed: (id: string) => { changed.add(id); refresh(); },
       cancel: refresh.cancel,
@@ -196,6 +202,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   };
   const showThinking = (shown: boolean) => {
     setThinking(shown);
+    if (shown) setDrawer(false);
     write("harness.think.open", shown ? "1" : "");
   };
   // From elsewhere the key brings the field into focus; there it closes the panel.
@@ -267,25 +274,26 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload, rerun, hasProjects]);
 
-  const waiting = waitingCount(threads);
-  const grouped = useMemo(() => projects && new Set(projects.projects.map(({ id }) => id)), [projects]);
+  const asked = questionCount(threads);
+  // A question counts first. With none, a problem shows in red.
+  const waiting = asked || threads.filter(needsLook).length;
+  const grouped = useMemo(() => projects && new Map(projects.projects.map(({ id, name }) => [id, name])), [projects]);
   const sidebar = useMemo(() => (
     <Sidebar
-      git={<ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
+      git={!(rowsRead && threads.length === 0) && <ProjectGit api={api} rows={threads} restore={restore} onPrepare={actions.open} />}
       rows={projects ? threads : NO_ROWS} current={openId} page={page.kind === "new" ? "new" : null}
       grouped={grouped}
-      projects={<ProjectList projects={projects?.projects ?? []} rows={threads} current={openId} onOpen={actions.open} onNew={api.createProject ? () => { setDrawer(false); setNewProject(true); } : undefined} />}
+      projects={rowsRead && <ProjectList projects={projects?.projects ?? []} rows={threads} current={openId} onOpen={actions.open} onNew={api.createProject ? () => { setDrawer(false); setNewProject(true); } : undefined} />}
       settingsOpen={dialog !== null} version={version}
       canCompare={Boolean(api.conflicts)}
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
-      onShortcuts={() => setListed(true)}
       onThink={canThink ? () => thinkRef.current() : undefined}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, setListed, canThink]);
+  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
   const openRow = threads.find((row) => row.meta.id === openId);
@@ -327,6 +335,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         playbooks={playbooks}
         onRerun={() => actions.rerun(page.id)}
         onMove={moveOpen}
+        row={openRow?.meta.member?.chat ? undefined : openRow} actions={actions}
         onSwitchAgent={(provider, model) => select(page.id, () =>
           model ? api.switchMainAgent(page.id, provider, model) : api.switchMainAgent(page.id, provider))}
         onDismiss={dismissCard}
@@ -350,7 +359,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
+  ), [openRow, ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
   return (
     <div
       className={cn(
@@ -375,13 +384,13 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         }
       }}>
         {compact && drawer && <button aria-label="Dismiss navigation" tabIndex={-1} className="absolute inset-0 z-30 bg-black/35" onClick={toggleSidebar} />}
-        <div id="thread-sidebar" className={cn("min-h-0 w-64 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? "absolute inset-y-0 left-0 z-40 bg-background shadow-xl" : "bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
+        <div id="thread-sidebar" className={cn("min-h-0 shrink-0 flex-col border-r border-black/[0.06] dark:border-white/[0.06]", sidebarVisible ? "flex" : "hidden", compact ? cn("w-[min(24rem,88vw)] absolute inset-y-0 left-0 z-40 bg-background shadow-xl", GLOW) : "w-72 bg-teal-950/[0.025] dark:bg-white/[0.025]")}>
           <ErrorBoundary name="The thread list" report={api.reportUiError}>{sidebar}</ErrorBoundary>
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
-          <button type="button" className="absolute left-2 top-2 z-20 grid size-8 pointer-coarse:top-1 pointer-coarse:left-1 pointer-coarse:size-10 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : waiting ? `Show threads, ${waiting} waiting for you` : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
-            <IconLayoutSidebar className="size-4.5" />
-            {!sidebarVisible && waiting > 0 && <span aria-hidden className="absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-amber-500 px-1 text-[0.625rem] font-semibold text-black tabular-nums">{waiting}</span>}
+          <button type="button" className="absolute left-2 top-2 z-20 grid size-8 pointer-coarse:top-1 pointer-coarse:left-1 pointer-coarse:size-10 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : waiting ? `Show threads, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
+            {compact ? <IconMenu2 className="size-4.5" /> : <IconLayoutSidebar className="size-4.5" />}
+            {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-xs leading-none font-semibold ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}
@@ -394,11 +403,11 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       >
         {page.kind === "thread" && skills.items.some(s => s.draft) &&
           <button className="absolute top-13 right-3 z-10 rounded-full border bg-popover px-3 py-1 text-xs text-primary shadow-lg hover:underline" onClick={() => setDialog("skills")}>Review pending skill proposals</button>}
-        {page.kind === "new" && (
+        {page.kind === "new" && rowsAsked && (
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage key={composed} usage={api} skills={playbooks} onScope={skills.scope}
+            <NewThreadPage key={composed} first={rowsRead && threads.length === 0} usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError} choicesLoaded={providers.choicesLoaded}
@@ -440,9 +449,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
             />
           </LaunchSurface>
         )}
-        {page.kind === "new" && compact && projects && threads.length > 0 && <ProjectCards projects={projects.projects} rows={threads} onOpen={actions.open} onNew={api.createProject && (() => setNewProject(true))} />}
-        {page.kind === "new" && compact && <Attention rows={threads} grouped={grouped} onOpen={actions.open} />}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
+        {failed && failed.id === openId && <NotOpened title={openRow?.meta.title} why={failed.why} onRetry={() => reload.current?.load()} />}
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
       </div>
@@ -453,7 +461,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           tool={tool}
           scan={api.conflicts}
           rows={threads}
-          onAnswer={answerThread}
+          onAnswer={answerThread} onSkip={api.dismissCard}
           onClose={() => setTool(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />
@@ -462,7 +470,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         <MoveThread row={moving} projects={projects?.projects ?? []} move={(project) => api.moveThread?.(moving.meta.id, project).then(refreshList) ?? Promise.resolve()} onClose={() => setMoving(null)} />
       )}
       {newProject && api.createProject && (
-        <NewProject choices={choices} defaultTrust={defaultTrust} create={api.createProject} onClose={() => setNewProject(false)}
+        <NewProject choices={choices} defaultTrust={defaultTrust} create={api.createProject} addRepository={api.addProjectRepository} folders={recentFolders} onClose={() => setNewProject(false)}
           onCreated={({ chat }) => {
             setNewProject(false);
             refreshProjects();
@@ -476,7 +484,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         if (api.restoreThread) void act(api.restoreThread(id));
       }} />
       <ShortcutList open={listed} onOpenChange={setListed} />
-      <AppSettings api={api} section={dialog} providers={providers} skills={skills} version={version}
+      <AppSettings onShortcuts={() => { setDialog(null); setListed(true); }} api={api} section={dialog} providers={providers} skills={skills} version={version}
         update={update} setUpdate={setUpdate} error={error} setError={setError} onThreads={refreshList}
         recentFolders={recentFolders} onOpenThread={actions.open}
         onSection={(section) => open({ kind: section })} onClose={() => setDialog(null)} />

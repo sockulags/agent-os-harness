@@ -37,9 +37,9 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
   }
 
   return (
-    <fieldset className="min-w-0 space-y-2 border-t pt-3 text-[0.8125rem] leading-5 wrap-anywhere" disabled={busy}>
+    <fieldset className="min-w-0 space-y-2 text-[0.8125rem] leading-5 wrap-anywhere" disabled={busy}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="outline" onClick={() => void act({ kind: "list" })}>Checkpoints</Button>
+        <Button size="sm" variant="outline" onClick={() => void act({ kind: "list" })}>Show checkpoints</Button>
         {data && <Button size="sm" onClick={() => void act({ kind: "save" })}>Save checkpoint</Button>}
       </div>
       {busy && <p role="status">Reading the files…</p>}
@@ -60,7 +60,7 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
             <Button size="xs" variant="outline" onClick={() => void act({ kind: "fork", point: selected, latest })}>Open in its own working copy</Button>
             {data.diff && !confirm && <Button size="xs" variant="outline" onClick={() => setConfirm(true)}>Restore</Button>}
             {confirm && <>
-              <p className="basis-full rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">Restore these files to the checkpoint?</p>
+              <p className="basis-full rounded-lg bg-foreground/[0.05] px-3 py-2">Restore these files to the checkpoint?</p>
               <Button size="xs" variant="destructive" onClick={() => void act({ kind: "restore", point: selected, latest })}>Confirm restore</Button>
               <Button size="xs" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             </>}

@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
 import { MessageBookmark } from "./ThreadNavigation";
 
-const clock = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit" });
-const date = new Intl.DateTimeFormat([], { day: "numeric", month: "short" });
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const messageButton = cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "text-muted-foreground");
 
 /** 18:42 today, or "9 Dec 18:42" on another day; the ledger's time in the user's own zone. */
@@ -21,8 +21,8 @@ export function MessageTools({ text, at, className, onEdit, author }: { text: st
   const [copied, setCopied] = useState(false);
   const time = clockTime(at);
   return (
-    <div className={cn("flex h-6 pointer-coarse:h-9 items-center gap-1 text-[0.7rem] text-muted-foreground opacity-0 transition-opacity pointer-coarse:hidden pointer-coarse:opacity-100 pointer-coarse:has-[[data-bookmarked]]:flex pointer-coarse:group-data-tapped/message:flex group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
-      {time && <span title={new Date(at).toLocaleString()}>{time}</span>}
+    <div className={cn("flex h-6 pointer-coarse:h-9 items-center gap-1 text-xs text-muted-foreground opacity-0 transition-opacity pointer-coarse:hidden pointer-coarse:opacity-100 pointer-coarse:has-[[data-bookmarked]]:flex pointer-coarse:group-data-tapped/message:flex group-hover/message:opacity-100 focus-within:opacity-100 has-[[data-bookmarked]]:opacity-100", className)}>
+      {time && <span title={new Date(at).toLocaleString("en-GB")}>{time}</span>}
       <MessageBookmark author={author} at={at} text={text} />
       {onEdit && (
         <button type="button" className={messageButton} data-slot="button" aria-label="Edit and send again" title="Edit and send again" onClick={onEdit}>

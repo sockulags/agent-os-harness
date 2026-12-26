@@ -16,7 +16,7 @@ export function ProviderModels({ choice, onSave }: { choice: MainAgentChoice; on
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-xs text-muted-foreground">Shown in the composer</span>
+      <span className="text-xs text-muted-foreground">Models to choose from</span>
       <div role="group" aria-label={`Models for ${providerName(choice.provider)}`} className="flex flex-wrap gap-1.5">
         {choice.allModels.map((model) => {
           const on = kept.has(model.id);
@@ -24,7 +24,7 @@ export function ProviderModels({ choice, onSave }: { choice: MainAgentChoice; on
           return (
             <button key={model.id} type="button" aria-pressed={on} aria-disabled={last} onClick={() => toggle(model.id)}
               title={last ? "The composer needs at least one model" : undefined}
-              className="flex items-center gap-1 rounded-[10px] border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-foreground">
+              className="flex items-center gap-1 rounded-[10px] border border-border px-2.5 py-1 pointer-coarse:min-h-10 pointer-coarse:px-3 text-xs text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-foreground">
               {on && <IconCheck className="size-3 text-primary" aria-hidden />}
               {model.name}
             </button>

@@ -112,9 +112,9 @@ export function ago(at: number, now: number): string {
   return `${Math.floor(seconds / 86400)} d ago`;
 }
 
+/** Red only when it is used up, since nothing has failed before that. */
 function fill(percent: number): string {
-  if (percent >= 90) return "bg-destructive";
-  if (percent >= 70) return "bg-amber-500";
+  if (percent >= 100) return "bg-destructive";
   return "bg-teal-600 dark:bg-teal-400";
 }
 
@@ -123,25 +123,25 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
   const used = w.usedPercent;
   const reset = resets(w.resetsAt, now);
   return (
-    <li className="grid min-w-0 grid-cols-[6rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs tabular-nums @min-[32rem]:grid-cols-[6rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
-      <span className="truncate" title={label}>{label}</span>
-      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} used`}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={used ?? undefined}>
-        {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.min(100, Math.max(used, 1))}%` }} />}
+    <li className="grid min-w-0 grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] items-center gap-x-3 text-xs @min-[32rem]:grid-cols-[6.5rem_minmax(0,1fr)_4.5rem_7rem]" aria-label={`${label} limit`}>
+      <span className="truncate" title={label}>{w.minutes ? `${label} limit` : label}</span>
+      <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10" role="meter" aria-label={`${label} left`}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={used === null ? undefined : Math.max(0, 100 - used)}>
+        {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.max(1, 100 - used)}%` }} />}
       </div>
-      <span className="text-right">{used === null ? "Unknown" : `${Math.round(used)} % used`}</span>
+      <span className={cn("text-right", used !== null && used >= 90 && "font-semibold", used !== null && used >= 100 && "text-destructive")}>{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
       {reset && <span className="col-start-2 col-end-4 text-muted-foreground @min-[32rem]:col-auto">{reset}</span>}
     </li>
   );
 }
 
 /** The height of two limits and the line under them, with the reset times beside or below the bars. */
-const ROOM = "min-h-26 @min-[32rem]:min-h-16";
+const ROOM = "min-h-26 @min-[32rem]:min-h-17";
 
 function WaitingLimits({ name }: { name: string }) {
   return (
-    <div className={cn("flex flex-col gap-2 pt-1", ROOM)} role="group" aria-label={`Usage for ${name}`}>
-      {[0, 1].map((row) => <div key={row} className="h-1.5 rounded-full bg-foreground/5 not-last:mb-2.5" aria-hidden />)}
+    <div className={cn("flex flex-col justify-around", ROOM)} role="group" aria-label={`Usage for ${name}`}>
+      {[0, 1].map((row) => <div key={row} className="h-1.5 rounded-full bg-foreground/5" aria-hidden />)}
     </div>
   );
 }
@@ -150,9 +150,9 @@ function extras(usage: ProviderUsage): string[] {
   const account = usage.account;
   if (!account) return [];
   const lines: string[] = [];
-  if (account.creditBalance !== null) lines.push(`Credits left ${account.creditBalance}`);
-  if (account.creditsUsed !== null) lines.push(`Extra usage ${account.creditsUsed} credits`);
-  if (account.extraSpend) lines.push(`Extra usage ${account.extraSpend.currency} ${account.extraSpend.amount}`);
+  if (account.creditBalance !== null) lines.push(`${account.creditBalance} credits left`);
+  if (account.creditsUsed !== null) lines.push(`${account.creditsUsed} credits of extra usage spent`);
+  if (account.extraSpend) lines.push(`${account.extraSpend.currency} ${account.extraSpend.amount} of extra usage spent`);
   if (account.billed) lines.push(`Billed ${account.billed.currency} ${account.billed.amount}`);
   return lines;
 }
@@ -191,8 +191,8 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
         {lines.map((line) => <span key={line}>{line}</span>)}
         {hidden > 0 && (
-          <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setAll(true)}>
-            {`${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
+          <button type="button" className="tap underline underline-offset-2 hover:text-foreground" onClick={() => setAll(true)}>
+            {`Show ${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
           </button>
         )}
         {usage?.problem && <span>{usage.account ? `Last reading failed. ${plain(usage.problem)}` : plain(usage.problem)}</span>}
@@ -209,7 +209,7 @@ export function UsageAge({ provider, state }: { provider: string; state: UsageSt
   if (usage && !usage.supported) return null;
   const age = usage?.account && `Limits updated ${ago(usage.account.checkedAt, Math.floor(Date.now() / 1000))}`;
   return (
-    <span className="ml-auto flex w-48 items-center justify-end gap-1 tabular-nums" aria-live="polite">
+    <span className="flex items-center gap-1 tabular-nums" aria-live="polite">
       <span key={String(reading)}>{reading ? "Reading usage…" : age}</span>
       <Button variant="ghost" size="icon-xs" aria-label={`Read usage for ${providerName(provider)}`} disabled={reading} onClick={() => state.refresh(provider)}>
         <IconRefresh className={cn(reading && "animate-spin")} />

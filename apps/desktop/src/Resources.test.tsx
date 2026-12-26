@@ -23,7 +23,7 @@ function api(overrides: Partial<Api> = {}): Api {
   };
 }
 
-const page = { kind: "system" } as const;
+const page = { kind: "activity" } as const;
 
 afterEach(cleanup);
 

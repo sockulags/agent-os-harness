@@ -83,7 +83,7 @@ describe("spec 68: media in the thread", () => {
     expect(within(viewer).getByText("1 / 32")).toBeTruthy();
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(within(viewer).getByText("2 / 32")).toBeTruthy();
-    expect(within(viewer).getByText(SAMPLE_SHOTS[1]!.path)).toBeTruthy();
+    expect(within(viewer).getByTitle(SAMPLE_SHOTS[1]!.path)).toBeTruthy();
     fireEvent.click(within(viewer).getByRole("button", { name: /Show in folder/ }));
     expect(calls.revealMedia).toHaveBeenCalledWith(SAMPLE_SHOTS[1]!.path);
     fireEvent.keyDown(window, { key: "Escape" });

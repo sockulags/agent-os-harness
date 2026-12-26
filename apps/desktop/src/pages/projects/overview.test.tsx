@@ -17,7 +17,7 @@ async function overview(overrides: Partial<Api>) {
     threadView: async (id) => ({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [], turnRunning: false, meta: SAMPLE_PROJECT_ROWS.find(({ meta }) => meta.id === id)?.meta ?? SAMPLE_META }),
     ...overrides,
   })} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Web shop/ }));
+  fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
   const side = await screen.findByRole("complementary", { name: "Project" });
   fireEvent.click(await within(side).findByRole("button", { name: /^Memory/ }));
   return screen.findByRole("dialog", { name: "Project overview" });

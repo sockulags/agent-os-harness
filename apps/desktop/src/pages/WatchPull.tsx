@@ -2,7 +2,7 @@ import { plain } from "@/lib/plain";
 import { useCallback, useEffect, useState } from "react";
 
 import type { Api } from "@/api";
-import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import type { PullWatch } from "@/contracts/PullWatch";
 import { message } from "@/lib/utils";
 
@@ -36,17 +36,13 @@ export function WatchPull({ api, thread, repository, number }: { api: WatchApi; 
   };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <Button size="sm" variant="outline" aria-pressed={here} disabled={busy || watch === undefined}
-        onClick={() => void change(here ? api.unwatchPull!(repository, number) : api.watchPull!(thread, number))}>
-        {here ? "Stop watching" : "Watch for this thread"}
-      </Button>
-      <span className="min-w-0 flex-1 basis-56">
-        {here ? "Failed checks and new comments wake this thread."
-          : watch ? "Another thread watches this pull request. Watching here moves it."
-          : "Wake this thread when checks fail or someone comments."}
-      </span>
+      <label className="flex min-h-8 items-center gap-2.5 text-sm text-foreground pointer-coarse:min-h-10">
+        <Switch checked={here} disabled={busy || watch === undefined} onChange={() => void change(here ? api.unwatchPull!(repository, number) : api.watchPull!(thread, number))} />
+        Watch this pull request
+      </label>
+      <span>{watch && !here ? "Another thread watches it now." : "The agent acts on failed checks and new comments."}</span>
       {here && watch.whenChecksPass && <p className="basis-full wrap-anywhere">When all checks pass, the thread is told to: {watch.whenChecksPass}</p>}
-      {here && watch.problem && <p className="basis-full text-amber-800 dark:text-amber-300">{plain(watch.problem)}</p>}
+      {here && watch.problem && <p className="basis-full text-foreground">{plain(watch.problem)}</p>}
       {error && <p role="alert" className="basis-full text-destructive">{error}</p>}
     </div>
   );

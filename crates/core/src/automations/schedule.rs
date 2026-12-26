@@ -123,7 +123,13 @@ pub fn due_now(schedules: &[ScheduledThread], now: DateTime) -> Vec<ScheduledThr
 
 /// Gives up runs from earlier days, so a week away starts one thread and not seven. True when
 /// there was one, which the schedule then shows.
-pub fn missed(schedule: &mut ScheduledThread, now: DateTime, at: &str) -> bool {
+/// `waited` is what the run last waited for, when Harness was open that day.
+pub fn missed(
+    schedule: &mut ScheduledThread,
+    now: DateTime,
+    at: &str,
+    waited: Option<&str>,
+) -> bool {
     let Some(handled) = handled(schedule).filter(|_| schedule.enabled) else {
         return false;
     };
@@ -140,8 +146,12 @@ pub fn missed(schedule: &mut ScheduledThread, now: DateTime, at: &str) -> bool {
         at: at.to_owned(),
         thread: None,
         problem: Some(format!(
-            "The run on {} did not start. Harness was closed, or had no room for it that day.",
-            day.strftime(DATE)
+            "The run on {} did not start. {}",
+            day.strftime(DATE),
+            waited.map_or_else(
+                || "Harness was closed before it could.".into(),
+                |reason| format!("The reason then: {reason}")
+            )
         )),
     });
     true
@@ -218,7 +228,7 @@ mod tests {
         )
         .unwrap();
         let back = at("2026-12-22 07:30");
-        assert!(missed(&mut row, back, "now"));
+        assert!(missed(&mut row, back, "now", None));
         assert!(
             row.last_run
                 .as_ref()
@@ -228,7 +238,7 @@ mod tests {
                 .unwrap()
                 .contains("2026-12-21")
         );
-        assert!(!missed(&mut row, back, "now"));
+        assert!(!missed(&mut row, back, "now", None));
         assert!(!due(&row, back));
         assert!(due(&row, at("2026-12-22 08:00")));
     }
@@ -242,7 +252,7 @@ mod tests {
         assert_eq!(next_at(&row, at("2026-12-14 08:00")), None);
         enable(&mut row, true, at("2026-12-22 09:00"));
         assert!(!due(&row, at("2026-12-22 09:00")));
-        assert!(!missed(&mut row, at("2026-12-22 09:00"), "now"));
+        assert!(!missed(&mut row, at("2026-12-22 09:00"), "now", None));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { IconCheck, IconChevronRight, IconCircleCheck, IconSend } from "@tabler/icons-react";
+import { IconChevronRight, IconCircle, IconCircleCheck, IconSend } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ interface Props {
 const MANY = 15;
 /** Files drawn at a time, so a change with thousands of files stays quick to use. */
 const ROWS = 100;
+/** What was written comes before what is gone and what cannot be read here. */
+const WEIGHT = { edited: 0, added: 0, deleted: 1, binary: 2 };
 const KIND = { added: "New", deleted: "Deleted", binary: "Not text", edited: "" };
 
 /** The user reads the change file by file, comments, sends a round to the agent and merges what is right. */
@@ -45,6 +47,7 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
   const [noted, setNoted] = useState(false);
   const [sending, setSending] = useState(false);
   const base = useRef(draft.base);
+  const begun = useRef(false);
   const change = (update: (draft: ReviewDraft) => ReviewDraft) => setDraft((current) => {
     const next = update(current);
     writeDraft(id, next);
@@ -57,7 +60,13 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
       if (!active) return;
       base.current = next.base;
       setError("");
-      setList(next);
+      setList({ ...next, files: [...next.files].sort((a, b) => WEIGHT[a.kind] - WEIGHT[b.kind]) });
+      // The first one to read is open from the start. After that the reader decides.
+      if (!begun.current) {
+        begun.current = true;
+        const known = readDraft(id);
+        setOpen(next.files.find((file) => WEIGHT[file.kind] === 0 && fileState(file, known) !== "read")?.path ?? null);
+      }
     }, (failure: unknown) => { if (active) setError(message(failure)); });
     return () => { active = false; };
   }, [api, id, revision]);
@@ -108,18 +117,13 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
     <div className="flex min-h-full flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="text-sm font-medium text-foreground">{files.length - unread.length} of {files.length} read</span>
-        <span className="tabular-nums"><span className="text-emerald-700 dark:text-emerald-400">+{added}</span> <span className="text-red-700 dark:text-red-400">−{removed}</span></span>
+        <Counts added={added} removed={removed} />
         {draft.round > 0 && <span>{draft.round === 1 ? "1 round sent" : `${draft.round} rounds sent`}</span>}
         {busy && !onAnswer && <span role="status">The agent is working. The files may still change.</span>}
+        {onAnswer && <Button size="xs" variant="ghost" className="-my-1 ml-auto text-foreground" title="The agent is waiting for your answer" onClick={onAnswer}>Go to the question</Button>}
         {files.length > MANY && <Input className="ml-auto h-7 w-52 text-xs" aria-label="Filter files" placeholder="Filter files" value={filter} onChange={(event) => setFilter(event.target.value)} />}
       </div>
-      {onAnswer && (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
-          <span>The agent is waiting for your answer.</span>
-          <Button size="xs" variant="outline" onClick={onAnswer}>Go to the question</Button>
-        </div>
-      )}
-      {!list.whole && <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">More files have changed than this list shows. The rest did not fit, or are outside the project folder.</p>}
+      {!list.whole && <p className="rounded-lg bg-foreground/[0.05] px-3 py-2">More files have changed than this list shows. The rest did not fit, or are outside the project folder.</p>}
       {files.length === 0 && <p>No files have changed.</p>}
       <ul className="flex flex-col gap-1.5" aria-label="Changed files">
         {drawn.map((file) => (
@@ -150,14 +154,22 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
   );
 }
 
+/** A side with nothing in it says nothing. */
+function Counts({ added, removed, className }: { added: number; removed: number; className?: string }) {
+  return <span className={cn("space-x-1 tabular-nums", className)}>
+    {added > 0 && <span className="text-emerald-700 dark:text-emerald-400">+{added}</span>}
+    {removed > 0 && <span className="text-red-700 dark:text-red-400">−{removed}</span>}
+  </span>;
+}
+
 /** Keeps what is typed to itself, so each key does not draw the files again. */
 function Round({ ready, sending, onNoted, onSend }: { ready: number; sending: boolean; onNoted(noted: boolean): void; onSend(note: string): Promise<boolean> }) {
   const [note, setNote] = useState("");
   const write = (text: string) => { setNote(text); onNoted(Boolean(text.trim())); };
   return (
     <div className="flex items-end gap-2">
-      <textarea aria-label="Comment on the whole change" placeholder="Comment on the whole change (optional)" rows={1} value={note} onChange={(event) => write(event.target.value)}
-        className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-3 py-1.5 text-sm" />
+      <textarea aria-label="Comment on the whole change" placeholder="Comment on the whole change" rows={1} value={note} onChange={(event) => write(event.target.value)}
+        className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-3 py-1.5 text-sm pointer-coarse:min-h-10 pointer-coarse:py-2" />
       <Button disabled={sending || (!ready && !note.trim())} onClick={() => void onSend(note).then((sent) => { if (sent) write(""); })}>
         <IconSend />{sending ? "Sending…" : ready ? `Send ${ready} ${ready === 1 ? "comment" : "comments"}` : "Send"}
       </Button>
@@ -227,7 +239,12 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
     );
     return () => { active = false; };
   }, [api, id, base, file.path, since, key, open]);
-  useEffect(() => { if (open) row.current?.scrollIntoView?.({ block: "nearest" }); }, [open]);
+  // One that is open from the start stays under what the agent wrote about the change.
+  const wasShut = useRef(false);
+  useEffect(() => {
+    if (open && wasShut.current) row.current?.scrollIntoView?.({ block: "start" });
+    wasShut.current ||= !open;
+  }, [open]);
 
   const current = patch?.key === key ? patch : undefined;
   const slash = file.path.lastIndexOf("/") + 1;
@@ -235,17 +252,17 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
     file.kind === "binary" ? "" : `${file.added} added, ${file.removed} removed`].filter(Boolean).join(", ");
   const show = (comment: ReviewComment) => <Comment comment={comment} onEdit={(text) => onEdit(comment, text)} onRemove={() => onRemove(comment)} />;
   return (
-    <li ref={row} className="rounded-xl border">
+    <li ref={row} className="scroll-mt-2 rounded-xl border">
       <div className={cn("sticky -top-5 z-10 flex items-center gap-2 rounded-xl bg-popover pr-2", open && "rounded-b-none border-b")}>
         <button type="button" aria-expanded={open} aria-label={about} onClick={() => onOpen(!open)} className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2 pointer-coarse:min-h-11 text-left hover:bg-foreground/5">
           <IconChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} aria-hidden />
-          <span className="flex min-w-0 font-mono text-xs" title={file.path}>
+          <span className="flex min-w-0 font-mono text-xs max-sm:flex-1 max-sm:flex-col-reverse" title={file.path}>
             <span className="min-w-0 truncate text-muted-foreground">{file.path.slice(0, slash)}</span><span className={cn("max-w-full min-w-0 shrink-[0.05] truncate", state !== "read" && "font-semibold")}>{file.path.slice(slash)}</span>
           </span>
           {KIND[file.kind] && <span className="shrink-0 text-xs text-muted-foreground">{KIND[file.kind]}</span>}
-          {state === "changed" && <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 text-xs text-amber-900 dark:text-amber-200">Changed since you read it</span>}
+          {state === "changed" && <span className="shrink-0 rounded-md bg-foreground/[0.08] px-1.5 text-xs">Changed since you read it</span>}
           {comments.length > 0 && <span className="shrink-0 text-xs text-muted-foreground">{comments.length} {comments.length === 1 ? "comment" : "comments"}</span>}
-          {file.kind !== "binary" && <span className="ml-auto shrink-0 text-xs tabular-nums"><span className="text-emerald-700 dark:text-emerald-400">+{file.added}</span> <span className="text-red-700 dark:text-red-400">−{file.removed}</span></span>}
+          {file.kind !== "binary" && <Counts className="ml-auto shrink-0 text-xs" added={file.added} removed={file.removed} />}
         </button>
         <Button size="xs" variant="ghost" aria-pressed={state === "read"} aria-label={state === "read" ? `Mark ${file.path} as not read` : `Mark ${file.path} as read`}
           onClick={() => {
@@ -253,7 +270,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
             if (state === "read") onUnread();
             else void onRead().catch((failure: unknown) => setProblem(message(failure)));
           }}>
-          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCheck />}<span className="max-sm:hidden">{state === "read" ? "Read" : "Mark read"}</span>
+          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCircle className="text-muted-foreground" />}{state === "read" ? "Read" : "Mark read"}
         </Button>
       </div>
       {problem && <p role="alert" className="px-3 py-2 text-xs text-destructive">{problem}</p>}
@@ -269,7 +286,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
                 <PatchLines key={key} patch={current.data.patch} comments={comments} onAdd={(line, text) => onAdd({ path: file.path, line, text })}>{show}</PatchLines>
               ) : null}
               {!current.data.patch && <p className="p-3 text-muted-foreground">{file.kind === "binary" ? "This file is not text, or it is too large to show." : "There are no text changes to show."}</p>}
-              {current.data.cut && <p className="p-3 text-amber-900 dark:text-amber-200">Only the beginning of this large file is shown.</p>}
+              {current.data.cut && <p className="p-3">Only the beginning of this large file is shown.</p>}
             </>
           )}
           <div className="border-t p-2">

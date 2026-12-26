@@ -59,7 +59,9 @@ function useTopmost(active = true) {
 export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: (event: KeyboardEvent) => void) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box>(firstBox);
-  const [maximized, setMaximized] = useState(false);
+  // A phone has room for one window, so there it takes the whole screen.
+  const phone = viewport().width < 640;
+  const [maximized, setMaximized] = useState(phone);
   const drag = useRef<{ x: number; y: number; box: Box; mode: "move" | "size" } | null>(null);
   const topmost = useTopmost(active);
   const close = useEffectEvent(onClose);
@@ -102,7 +104,7 @@ export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: 
       : { ...from.box, width: Math.max(320, from.box.width + dx), height: Math.max(200, from.box.height + dy) });
   };
   const end = () => { drag.current = null; };
-  const shown = maximized ? { x: 12, y: 12, width: viewport().width - 24, height: viewport().height - 24 } : box;
+  const shown = phone ? { x: 0, y: 0, ...viewport() } : maximized ? { x: 12, y: 12, width: viewport().width - 24, height: viewport().height - 24 } : box;
 
   return {
     ref,
@@ -126,7 +128,7 @@ export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: 
 }
 
 export const windowClass = "flex flex-col overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl ring-1 ring-black/5";
-export const titleBarClass = "flex h-11 shrink-0 cursor-grab touch-none select-none items-center gap-1 border-b bg-muted/40 px-2 text-xs active:cursor-grabbing [&_button]:flex [&_button]:h-8 [&_button]:items-center [&_button]:gap-1.5 [&_button]:rounded-md [&_button]:px-2 [&_button:hover]:bg-muted [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring";
+export const titleBarClass = "flex h-11 shrink-0 cursor-grab touch-none select-none items-center gap-1 border-b bg-muted/40 px-2 text-xs active:cursor-grabbing [&_button]:flex [&_button]:h-8 pointer-coarse:[&_button]:h-10 pointer-coarse:[&_button]:min-w-10 pointer-coarse:[&_button]:justify-center [&_button]:items-center [&_button]:gap-1.5 [&_button]:rounded-md [&_button]:px-2 [&_button:hover]:bg-muted [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-ring";
 
 export function WindowButtons({ maximized, onMaximize, onClose }: { maximized: boolean; onMaximize(): void; onClose(): void }) {
   return (

@@ -12,9 +12,9 @@ export function Panel({ className, ...props }: ComponentProps<typeof Card>) {
 /** The column every page sits in, with its title and a muted line under it. */
 export function Page({ title, description, children, className }: { title?: ReactNode; description?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 pb-6 md:pr-11 md:pl-6", className)}>
+    <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 pb-6 md:px-6", className)}>
       {(title || description) && (
-        <header className="flex flex-col gap-1 pb-1">
+        <header data-page className="flex flex-col gap-1 pb-1">
           {title && <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>}
           {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
         </header>

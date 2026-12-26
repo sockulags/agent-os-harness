@@ -344,3 +344,26 @@ async fn a_yes_covers_the_write_it_was_about_once() {
     write("a", one).await;
     assert_eq!(asked(), 1, "a yes does not outlive the turn");
 }
+
+struct Later;
+
+impl Asker for Later {
+    fn ask(&self, _question: String, _options: Vec<String>) -> AskFuture {
+        Box::pin(async { "Not until the checks are done".into() })
+    }
+}
+
+#[tokio::test]
+async fn a_permission_can_wait_for_the_checks_without_being_a_no() {
+    let dir = tempfile::tempdir().unwrap();
+    let hub = RunHub::new(gate(dir.path()), Arc::new(|_| {}), Arc::new(Later));
+    let request = serde_json::from_value(json!({
+        "sessionId":"a", "toolCall":{"toolCallId":"x","kind":"execute","rawInput":{"command":"git push"}},
+        "options":[{"optionId":"allow","name":"Allow","kind":"allow_once"}]
+    }))
+    .unwrap();
+    let decision = hub.check("fake", GateRequest::Permission(request)).await;
+    assert!(
+        matches!(decision, GateDecision::Refuse { reason } if reason.starts_with("Not yet.") && reason.contains("ask again"))
+    );
+}

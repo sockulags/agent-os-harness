@@ -1,24 +1,29 @@
 import { IconChevronRight, IconFolderPlus, IconGitBranch, IconPencil, IconPlus } from "@tabler/icons-react";
-import { type FormEvent, useState } from "react";
+import { type ReactNode, type FormEvent, useState } from "react";
 
 import type { Api } from "@/api";
+import { touch } from "@/lib/touch";
 import { ErrorText } from "@/components/page";
-import { Section, SECTIONS } from "@/components/sidebar";
+import { inSection, LATER, Section, SECTIONS } from "@/components/sidebar";
+import { isLater } from "@/lib/later";
 import type { ThreadActions } from "@/components/thread-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { Project } from "@/contracts/Project";
 import type { ThreadRow } from "@/contracts/ThreadRow";
-import { iconButton, Part, Remove, useChange } from "./parts";
+import { iconButton, isPath, Part, Remove, useChange } from "./parts";
 import { type FilesApi, ProjectFiles, useProjectFiles } from "./ProjectFiles";
+import { ProjectPulls } from "./ProjectPulls";
 import { type OverviewPart, ProjectOverview } from "./ProjectOverview";
 import { type SchedulesApi, useProjectSchedules } from "./ProjectSchedules";
 
 export type Source = Pick<Api, "projectPrompt" | "editProject" | "addProjectRepository" | "removeProjectRepository" | "editProjectMemory" | "chooseProject" | FilesApi | SchedulesApi>;
 
 interface Props {
-  api: Source;
+  /** What the chat\'s own agent is doing. */
+  work?: ReactNode;
+  api: Api;
   project: Project;
   /** The project's threads, without its chat. */
   rows: ThreadRow[];
@@ -34,7 +39,7 @@ export function About({ api, project }: { api: Source; project: Project }) {
         <h2 className="truncate font-heading text-sm font-semibold">{project.name}</h2>
         {project.about && <p className="text-xs leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground">{project.about}</p>}
       </div>
-      <button type="button" className={iconButton} aria-label="Edit project" title="Edit project" onClick={() => setDraft({ name: project.name, about: project.about })}><IconPencil /></button>
+      <Button type="button" size="xs" variant="ghost" className="text-muted-foreground pointer-coarse:hidden pointer-coarse:[[data-edit]_&]:inline-flex" aria-label="Edit project" title="Edit name and description" onClick={() => setDraft({ name: project.name, about: project.about })}>{touch() ? <IconPencil /> : "Edit"}</Button>
     </div>
   );
   return (
@@ -52,9 +57,6 @@ export function About({ api, project }: { api: Source; project: Project }) {
     </form>
   );
 }
-
-/** A folder on this computer, rather than a name on GitHub. */
-const isPath = (text: string) => /^(~|[\\/]|[a-z]:)/i.test(text);
 
 export function Repositories({ api, project }: { api: Source; project: Project }) {
   const [adding, setAdding] = useState(false);
@@ -78,8 +80,8 @@ export function Repositories({ api, project }: { api: Source; project: Project }
           <li key={repository.path} className="flex items-center gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
             <IconGitBranch className="size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1" title={repository.path}>
-              <span className="block truncate text-sm">{repository.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{repository.github ?? repository.path}</span>
+              <span className="block truncate text-sm">{repository.github ?? repository.name}</span>
+              {!repository.github && <span className="block truncate text-xs text-muted-foreground">{repository.path}</span>}
             </span>
             <Remove name={repository.name} busy={busy} onRemove={() => void run(api.removeProjectRepository?.(project.id, repository.path))} />
           </li>
@@ -136,7 +138,7 @@ export function Memory({ api, project }: { api: Source; project: Project }) {
           <li key={line} className="flex items-start gap-1 pr-2.5">
             {draft?.before === line ? <div className="min-w-0 flex-1">{form}</div> : <>
               <button type="button" title="Change" onClick={() => setDraft({ before: line, text: line })}
-                className="min-h-8 min-w-0 flex-1 rounded-lg px-2.5 py-1 text-left text-sm leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]">
+                className="min-h-8 min-w-0 flex-1 rounded-lg px-2.5 py-1 pointer-coarse:min-h-10 text-left text-sm leading-relaxed wrap-anywhere hover:bg-foreground/[0.035]">
                 {line}
                 {project.savedByAgent[line] && <span className="block text-xs text-muted-foreground">Saved by the agent</span>}
               </button>
@@ -152,7 +154,7 @@ export function Memory({ api, project }: { api: Source; project: Project }) {
 }
 
 /** What stands beside a project's chat: its threads and what they made. The rest is one tap away. */
-export function ProjectPanel({ api, project, rows, actions }: Props) {
+export function ProjectPanel({ api, project, rows, actions, work }: Props) {
   // Shown together, so none of them pushes another down when it comes.
   const files = useProjectFiles(api, project, rows);
   const schedules = useProjectSchedules(api, project.id);
@@ -168,22 +170,27 @@ export function ProjectPanel({ api, project, rows, actions }: Props) {
       <div>
         {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">The agent starts one for each piece of work.</p></Part>}
         {SECTIONS.map(({ label, statuses }) => (
-          <Section key={label} label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
+          <Section key={label} quiet label={label} rows={inSection(rows, statuses)} current={null} actions={actions} />
         ))}
+        <Section quiet label={LATER} rows={rows.filter(isLater)} current={null} actions={actions} />
       </div>
       {files.files && schedules.rows && <>
+        {/* The state of the work comes before what it is made of. */}
+        {project.repositories.length > 0 && api.projectPulls && <ProjectPulls api={api} project={project.id} rows={rows} onOpen={actions.open} />}
         {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={actions.open} />}
         <ul aria-label="More about the project" className="flex flex-col border-t border-foreground/8 pt-3">
           {parts.map(([part, count]) => (
             <li key={part}>
               <button type="button" className="flex min-h-8 w-full items-center gap-1.5 rounded-lg px-2.5 text-left text-sm hover:bg-foreground/[0.035] pointer-coarse:min-h-10" onClick={() => setOpen(part)}>
                 <span className="flex-1">{part}</span>
-                {count > 0 && <span className="text-xs text-muted-foreground tabular-nums">{count}</span>}
-                <IconChevronRight className="size-3.5 text-muted-foreground" />
+                {count > 0 && <span className="text-xs text-muted-foreground">{count}</span>}
+                <IconChevronRight className="-mr-1 size-3.5 text-muted-foreground" />
               </button>
             </li>
           ))}
         </ul>
+        {/* Its own changes come late, and last they push nothing down. */}
+        {work}
       </>}
     </div>
   );

@@ -63,7 +63,9 @@ mod tests {
             options: vec!["Allow".into(), "Refuse".into()],
             recommended: None,
             review_in_thread: true,
+            asked_at: None,
             approval: None,
+            steps: None,
         }
     }
 

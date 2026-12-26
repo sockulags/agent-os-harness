@@ -5,19 +5,66 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.1 · 2026-12-26
+
 - Less to read everywhere. Dates, counts and explanations that said nothing at the moment are gone, and
   the settings pages are shorter.
 - A thread that waits shows its question in the lists, and one that stopped shows why.
 - Everything at the top of a thread is in one menu, **⋯**: pull requests, the folder, the preview,
-  search, the report and running it again.
+  search, the summary and running it again.
 - Beside a project's chat are its threads and files. **Repositories**, **Schedules** and **Memory**
   open the page where all of it can be changed.
 - **While you were away** no longer repeats what waits for you. The question itself stands under it.
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
-- **Decide later** on a question is a small **–** beside its close button.
+- The start page is only for starting something new. A question stands in its own thread, or in its
+  project when the thread belongs to one. The sidebar shows which threads and projects wait and what
+  they ask, and **Go through 3 questions** asks them one at a time, whole plans and permissions included.
+- **Finished since last time** in the sidebar has the replies you have not read yet.
+- Model, effort and permissions are one button and one menu. A new thread starts with what you picked
+  last, except **Full**, which counts for one thread only.
+- A project shows the open pull requests in all its repositories, and what holds each of them.
+- In a wide window a thread's **Details** are open from the start, until you close them.
+- A permission's button says what happens, such as **Force push once**, and is red when it cannot be
+  undone. A plan has **Approve and start** and **Reject and stop**, and
+  a step says when its provider has almost nothing left. A button under them, such as
+  **Use Claude for steps 2 and 3**, asks for the same plan with another one.
+- Before a force push, the question names the commits that disappear and who made them.
+- A question of leave says when checks or other agents are not done, and **Finish the
+  checks first** makes the agent wait for them.
+- With one open question, the message field answers it. You can send the text to the agent instead.
+- **Decide later** puts a question off. It then waits under **For later** in the sidebar and is no longer
+  counted or amber. **Go on without** closes it, and says what the agent does then.
+- While a question is open, the thread no longer says **Working**.
+- Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
+  question is open, the thread's menu has **Stop**.
+- When a turn fails, the thread says why, what is kept, and offers **Try again** or another provider.
+- A pull request with failed checks has **Ask the agent to fix it**, and **Watch this pull request** is a switch.
+- What failed has a group of its own in the sidebar, and a thread keeps its height when you open it.
+- A review has the written code first and opens on the first file that you have not read.
+- In **Go through 3 questions** a pressed answer can be taken back for five seconds with **Undo**.
+- What you answered stands in the project's chat, in the words of the button you pressed.
+- The list of models says which providers have little left.
+- **Review** is one page with what the agent says, its decisions and the files. **Checks** starts with what
+  you should look at yourself.
+- **Merge…** and what removes files ask once more, and say what is merged or lost.
+- Pinned threads come first under **Recent**, and **Archive** is in a thread's menu.
+- A thread that cannot be opened says so in its own place, with **Try again**.
+- The smallest text is larger and easier to read, and times use the 24-hour clock.
+- A provider that Harness does not start for safety is marked in red under **Settings → Providers**.
+- The first start gives examples of what to ask for.
+- The list of keyboard shortcuts opens from **Settings → General**, or with Ctrl+/.
+- The ring for the agent's context shows when it is half full.
 - On the phone, the time and buttons under a message show when you tap it.
-- Under **Settings → Providers**, tokens are one line that opens to each model.
-- Under **Settings → Automation**, select a schedule to change it, or a pull request to open its thread.
+- Under **Settings → Providers**, tokens, tests and the adapter are under **Details**.
+- **Settings → Activity** shows what runs now. **Settings → Storage** has the backup and what can be freed,
+  and asks before it removes anything.
+- Usage limits say how much is left, not how much is used.
+- A new project can start with a repository.
+- The question about a command no longer says which setting made Harness ask, and a finished turn says
+  how long it took. The tokens are in its tooltip.
+- In a project's thread, what the chat asked for no longer looks like something you wrote.
+- Thread titles have the whole row in the sidebar. The folder is in the tooltip.
+- Under **Settings → Automation**, choose **Edit** to change or delete a schedule, or select a pull request to open its thread.
 - An agent in a project changes a line in memory by its words, so it never hits another line by
   mistake. It cannot change or remove lines you wrote.
 - When a project's chat cannot hear from its threads, each thread notifies you itself.
@@ -27,6 +74,17 @@ What changed for the person using Harness, newest first. The app shows this file
 - Schedules that a project's agent made count among the 20 turns it takes without you, and wait when
   they are used up.
 - A thread that a project's chat starts is told that the task comes from the chat and not from you.
+- On a phone, menus and a thread's details come up from the bottom of the screen, and small buttons are
+  easier to hit.
+- **Pull requests and issues** lists your folders, not your threads, and
+  says how many are open in each and how many failed.
+- A thread's folder has its checks, instructions and memory first. Who does what and the restore points
+  are folded away.
+- Search in the sidebar marks the words you look for.
+- News from a project's threads is one row for each thread, and a row opens its thread.
+- When another copy of Harness is running, the message says so and what to do.
+- A schedule that did not run says why: Harness was closed, or what it waited for.
+- Yellow means only that something waits for you, and red that something failed or cannot be undone.
 
 ## 0.21.0 · 2026-12-25
 

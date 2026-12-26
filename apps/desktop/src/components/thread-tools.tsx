@@ -1,10 +1,10 @@
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { IconX } from "@tabler/icons-react";
 import type { PathConflict } from "../contracts/PathConflict";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { DecisionInbox } from "./decision-inbox";
+import { OneByOne } from "./one-by-one";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
   onClose(): void;
   onOpen(id: string): void;
   onAnswer(thread: string, card: string, answer: string): Promise<void>;
+  onSkip?(thread: string, card: string): Promise<void>;
 }
 
 function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict[]>; onOpen: Props["onOpen"]; rows: ThreadRow[] }) {
@@ -45,8 +46,8 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
       </div>
       {error && <p role="alert" className="mt-1 break-words text-destructive">{error}</p>}
       {!error && files.map(file => (
-        <div key={JSON.stringify([file.path, file.threads])} className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-          <strong className="text-amber-800 dark:text-amber-300">{file.contract ? "Shared contract" : "Shared file"}</strong>
+        <div key={JSON.stringify([file.path, file.threads])} className="mt-2 rounded-xl border bg-foreground/[0.03] p-3">
+          <strong>{file.contract ? "Shared contract" : "Shared file"}</strong>
           <code className="ml-2 break-all">{file.path}</code>
           <div className="mt-2 flex flex-wrap gap-2">
             {file.threads.map(thread => <button key={JSON.stringify([thread.id, thread.title])} className="text-left underline underline-offset-2" onClick={() => onOpen(thread.id)}>{thread.title}</button>)}
@@ -57,17 +58,21 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
   );
 }
 
-export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer }: Props) {
+export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer, onSkip }: Props) {
   const inbox = tool === "inbox";
+  // The numbers before the options work at once.
+  const box = useRef<HTMLDivElement>(null);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl bg-background shadow-2xl">
+      <DialogContent ref={box} initialFocus={() => box.current?.querySelector<HTMLElement>("fieldset") ?? true} className={cn("flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl", inbox && "top-[12dvh] max-h-[80dvh] translate-y-0 max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-h-[88dvh] max-sm:translate-x-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]")}>
         <header className="flex items-center justify-between px-5 pt-4">
-          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Questions for you" : "Files that several threads change"}</DialogTitle>
-          <DialogClose aria-label="Close" className="rounded-lg p-2 hover:bg-muted"><IconX className="size-4" /></DialogClose>
+          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Waiting for you" : "Files that several threads change"}</DialogTitle>
+          <DialogClose aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-muted pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </header>
         <div className="thin-scrollbar overflow-auto">
-          {inbox ? <DecisionInbox rows={rows} onOpen={onOpen} onAnswer={onAnswer} /> :
+          {inbox ? <div className="flex flex-col gap-4 px-5 pt-3 pb-5 max-sm:px-3">
+              <OneByOne rows={rows} onOpen={onOpen} onAnswer={onAnswer} onSkip={onSkip} onClose={onClose} />
+            </div> :
             scan && <div className="p-5"><ConflictList rows={rows} scan={scan} onOpen={onOpen} /></div>}
         </div>
       </DialogContent>

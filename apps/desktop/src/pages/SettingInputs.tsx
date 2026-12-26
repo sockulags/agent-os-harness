@@ -100,7 +100,7 @@ export function LongText({ named, value, onSave, onProblem, label, lines }: Fiel
   );
 }
 
-const chip = "flex items-center gap-1.5 rounded-[10px] border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-foreground";
+const chip = "flex pointer-coarse:min-h-10 items-center gap-1.5 rounded-[10px] border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-disabled:cursor-not-allowed aria-pressed:border-primary/40 aria-pressed:bg-primary/10 aria-pressed:text-foreground";
 
 /** Providers in the order they were picked, or any of them. */
 export function ProviderList({ value, options, onSave, ...named }: Named & { value: string; options: SettingOption[]; onSave(value: string): void }) {

@@ -1,13 +1,15 @@
 import { type ReactNode, useEffect, useState } from "react";
 
+import { IconFolderOff } from "@tabler/icons-react";
+
 import type { Api } from "@/api";
 
 /**
- * The line under the composer for what arrives late: the provider's limit, or why the folder cannot be used.
+ * The line under the composer for what arrives late: the provider's limit.
  * It always takes the same room, so its words never move the composer or the page.
  */
 export function ComposerLine({ children }: { children?: ReactNode }) {
-  return <div className="flex h-7 items-center gap-2 overflow-hidden px-3 text-xs leading-3.5 text-muted-foreground">{children}</div>;
+  return <div className="flex h-7 pointer-coarse:h-9 items-center gap-2 px-3 text-xs leading-3.5 text-muted-foreground">{children}</div>;
 }
 
 /** Why the thread's folder cannot be opened. Looks again when the user comes back to the window. */
@@ -31,10 +33,14 @@ export function useFolderTrouble(project: string | null, look: Api["folderTroubl
   return found && found.project === project ? found.trouble : null;
 }
 
-export function FolderTrouble({ text }: { text: string }) {
+/** Stands where the message field does, since nothing can be sent. It takes exactly the field's room, so nothing moves when it comes. */
+export function FolderTrouble({ text, project }: { text: string; project: string | null }) {
+  const name = project?.split(/[\\/]/).filter(Boolean).at(-1);
+  const [what, ...rest] = (project && name ? text.replace(project, name) : text).split(/(?<=\.) /);
   return (
-    <span role="status" aria-label="Project folder" title={text} className="line-clamp-2 min-w-0 flex-1 text-amber-800 wrap-anywhere dark:text-amber-300">
-      {text}
-    </span>
+    <div role="status" aria-label="Project folder" title={text} className="absolute inset-0 flex items-center gap-3 px-4 text-sm leading-snug max-sm:text-[0.8125rem] max-sm:leading-4">
+      <IconFolderOff className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <p className="line-clamp-3 min-w-0 wrap-anywhere"><span className="font-medium">{what}</span>{rest.length > 0 && <span className="text-muted-foreground"> {rest.at(-1)}</span>}</p>
+    </div>
   );
 }

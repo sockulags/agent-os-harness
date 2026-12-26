@@ -54,13 +54,17 @@ try {
   await start("say Need you\nrun git push origin main", "ask");
   await phone.goto(work.address);
 
-  // One look says what goes on, and one tap opens what waits.
-  const now = phone.getByRole("region", { name: "Going on now" });
-  await now.getByRole("button", { name: /say Need you.*Allow/s }).waitFor();
-  await now.getByRole("button", { name: /say Long job/ }).waitFor();
+  // The start page is for something new. The list says what goes on, and one tap opens what waits.
+  await phone.getByRole("heading", { name: "What should we work on?" }).waitFor();
   await look("start");
-  await now.getByRole("button", { name: /say Need you/ }).tap();
-  await phone.getByText("Allow the agent to run this?").waitFor();
+  await button(/^Show threads/).tap();
+  const now = phone.getByRole("region", { name: "Waiting for you" });
+  await now.getByRole("button", { name: /say Need you/ }).first().waitFor();
+  await phone.getByRole("region", { name: "In progress" }).getByRole("button", { name: /say Long job/ }).waitFor();
+  await look("waiting");
+  await now.getByRole("button", { name: "say Need you", exact: false }).first().tap();
+  // The list, which has slid away, says the question too.
+  await phone.locator("main").getByText("Allow the agent to run this?").waitFor();
   await look("question");
   await button("Refuse").tap();
   await phone.getByText("permission refused").waitFor();
@@ -71,10 +75,10 @@ try {
   await list.waitFor();
   await look("threads");
   await button("Fix the price", list).tap();
-  await button("Work overview").tap();
-  await button(/^Changes/).first().tap();
+  await button("More").tap();
+  await phone.getByRole("menuitem", { name: "Review", exact: true }).tap();
   const review = phone.getByRole("dialog", { name: /^Review/ });
-  await button(/^price\.txt/, review).tap();
+  // The first file to read is open from the start.
   // The line itself, not its number.
   await review.getByText("price: 12", { exact: true }).tap();
   await phone.keyboard.type("Why 12?");
@@ -103,7 +107,6 @@ try {
 
   // A project from start to answer, without leaving its chat.
   await button(/^Show threads/).tap();
-  await button("New thread").tap();
   const projects = phone.getByRole("region", { name: "Projects" });
   await button("New project", projects).tap();
   await phone.getByRole("textbox", { name: "Name" }).fill("Web shop");
@@ -129,9 +132,8 @@ try {
   await look("project-thread");
   await button("Back to Web shop").tap();
   await button(/^Show threads/).tap();
-  await button("New thread").tap();
   await button(/^Web shop/, projects).waitFor();
-  await look("start-projects");
+  await look("threads-projects");
   assert.deepEqual([...problems, ...app.problems], []);
   console.log("PASS run a project");
 } catch (error) {

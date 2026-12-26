@@ -3,11 +3,11 @@ import { QuotaNotice } from "./QuotaNotice";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillField, SkillList, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
-import { TRUST as TRUST_NOTE, TRUST_LABEL, TRUST_ORDER } from "./trust";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
-import { Reasoning } from "./Reasoning";
-import { IconArrowUp, IconChevronDown } from "@tabler/icons-react";
+import { carriedTrust, lastSetup, rememberSetup } from "./lastSetup";
+import { levelOf, SetupMenu } from "./SetupMenu";
+import { IconArrowUp } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AttachButton, DropZone, PendingFiles, type Pending } from "../components/media";
@@ -17,24 +17,18 @@ import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
-import { AgentPicker } from "./AgentPicker";
+import { FirstRun } from "./FirstRun";
+import { ModelChoices, modelName } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { sends, touch } from "@/lib/touch";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { RAISED } from "@/lib/glass";
 import { cn, message as plainMessage, providerName } from "@/lib/utils";
 
 interface Props {
+  /** No thread has been started yet. */
+  first?: boolean;
   /** Where to read how much is left of each provider's limits. */
   usage?: UsageSource;
   skills?: SkillCommand[];
@@ -60,14 +54,13 @@ interface Props {
   listFolders(path: string | null): Promise<FolderListing>;
 }
 
-const TRUST = TRUST_ORDER.map((value) => ({ value, label: TRUST_LABEL[value], note: TRUST_NOTE[value] }));
 
-const chip = "font-normal data-popup-open:bg-muted";
 const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, first = false, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
+  const [last] = useState(() => restore ? lastSetup() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
   const [scope, setScope] = useState<{ path: string; source: MainAgentChoice[]; providers: MainAgentChoice[]; error?: string } | null>(null);
   const path = project?.path;
@@ -89,8 +82,8 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
   }, [path, canPrepare, prepareCheckout]);
   const offered = (current?.providers ?? choices).filter((choice) => choice.installed);
   const firstAvailable = offered.find((choice) => choice.available)?.provider ?? null;
-  const [provider, setProvider] = useState<string | null>(saved?.provider ?? null);
-  const [models, setModels] = useState<Record<string, string>>(saved?.models ?? {});
+  const [provider, setProvider] = useState<string | null>(saved?.provider ?? last?.provider ?? null);
+  const [models, setModels] = useState<Record<string, string>>(saved?.models ?? last?.models ?? {});
   const [levels, setLevels] = useState(lastLevels);
   const [trust, setTrust] = useState<Trust | null>(saved?.trust ?? null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -102,7 +95,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
   // "" keeps the provider's own default.
   const model = chosen ? (models[chosen] ?? "") : "";
   const reasoning = offeredLevel(choice, levels);
-  const level = trust ?? defaultTrust;
+  const level = trust ?? (last && carriedTrust(last, defaultTrust)) ?? defaultTrust;
   const [pending, setPending] = useState<Pending[]>(() => mediaSrc ? pendingFiles(saved?.files ?? [], mediaSrc) : []);
   useEffect(() => {
     if (restore) saveNew({ trust: level, message, project, provider, models, files: pending.map(entry => entry.file) });
@@ -148,7 +141,6 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
   };
   const missingModel = model !== "" && choice?.available && !choice.models.some(option => option.id === model);
   const ready = !missingModel && saving === 0 && (!path || current !== null) && chosen !== null && choice?.available === true && (message.trim() !== "" || pending.length > 0);
-  const trustLabel = TRUST.find((option) => option.value === level);
   const start = (at?: number) => {
     const text = message.trim();
     if (ready)
@@ -159,11 +151,11 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-5 pt-[8vh] pb-4 sm:px-8 sm:pb-10 sm:pt-[25vh]">
+    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[6vh] sm:pt-[16vh]" : "pt-[10vh] sm:pt-[25vh]")}>
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
-        value={project}
+        value={project} first={first}
         composer={composer}
         recent={recentFolders}
         chooseProject={chooseProject}
@@ -196,7 +188,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
               attach(files);
             }}
             autoFocus
-            className="max-h-72 min-h-28 @max-[33rem]/composer:min-h-20 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
+            className="max-h-72 min-h-28 rounded-2xl md:text-base border-0 bg-transparent px-5 pt-4 text-base shadow-none focus-visible:ring-0 dark:bg-transparent @max-[33rem]/composer:min-h-20"
             aria-label="Message" title={touch() ? undefined : "Enter starts · Shift+Enter new line"}
             placeholder="Describe the outcome or ask a question"
             value={message}
@@ -212,32 +204,22 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
           {/* The buttons show together, once the providers are known, so none of them jumps aside. */}
           <div className={cn("flex items-center gap-2 px-3 pb-3 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2", !choicesLoaded && "invisible")}>
             <AttachButton onFiles={attach} />
-            <AgentPicker agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
-              setProvider(picked);
-              setModels({ ...models, [picked]: model });
-            }} />
-            {choice?.available && <Reasoning choice={choice} level={reasoning} onPick={(picked) => setLevels(rememberLevel(choice.provider, picked))} />}
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className={cn(chip, "text-muted-foreground")} aria-label="Trust" title={trustLabel?.note} />}>
-                {trustLabel?.label}
-                <IconChevronDown data-icon="inline-end" className="@max-[33rem]/composer:hidden" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" className="w-auto min-w-72">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Trust</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup value={level} onValueChange={(picked: Trust) => setTrust(picked)}>
-                    {TRUST.map((option) => (
-                      <DropdownMenuRadioItem key={option.value} value={option.value} className="items-start">
-                        <span className="flex flex-col">
-                          <span>{option.label}</span>
-                          <span className="text-xs text-muted-foreground">{option.note}</span>
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <SetupMenu provider={chosen} model={modelName(choice, model)} choice={choice?.available ? choice : null} level={reasoning} trust={level}
+              onTrust={(trust) => {
+                setTrust(trust);
+                rememberSetup({ trust, from: defaultTrust });
+              }}
+              onLevel={(picked) => { if (choice) setLevels(rememberLevel(choice.provider, picked)); }}>
+              <ModelChoices agents={offered} chosen={choice} model={model} usage={usage} onPick={(picked, model) => {
+                setProvider(picked);
+                // The effort on screen goes with the user to a provider that has it.
+                const taken = levelOf(choice, reasoning);
+                if (picked !== chosen && taken && !levels[picked] && offered.find(({ provider }) => provider === picked)?.thoughtLevels.some(({ id }) => id === taken)) setLevels({ ...levels, [picked]: taken });
+                const next = { ...models, [picked]: model };
+                setModels(next);
+                rememberSetup({ provider: picked, models: next });
+              }} />
+            </SetupMenu>
             <Button type="submit" size="icon-sm" className="ml-auto size-8 rounded-full pointer-coarse:size-10" aria-label="Start thread" disabled={!ready}>
               <IconArrowUp />
             </Button>
@@ -289,6 +271,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </form>
+      {first && choicesLoaded && !message && <FirstRun onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
     </div>
   );
 }

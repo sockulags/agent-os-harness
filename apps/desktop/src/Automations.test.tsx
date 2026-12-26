@@ -50,13 +50,14 @@ it("shows what waits and what went wrong, and asks before deleting", async () =>
   open({ schedules: [row], watches: [] }, { deleteSchedule, enableSchedule });
   expect(await screen.findByText(/Due now. All thread slots are busy./)).toBeTruthy();
   expect(screen.getByText(/Gemini is unavailable/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("checkbox", { name: "Turn on Check the build" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Turn on Check the build" }));
   await waitFor(() => expect(enableSchedule).toHaveBeenCalledWith("s1", false));
-  const remove = screen.getByRole("button", { name: "Delete Check the build" });
+  fireEvent.click(screen.getByRole("button", { name: "Edit Check the build" }));
+  const remove = await screen.findByRole("button", { name: "Delete schedule" });
   await waitFor(() => expect(remove.hasAttribute("disabled")).toBe(false));
   fireEvent.click(remove);
   expect(deleteSchedule).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm deleting Check the build" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }));
   await waitFor(() => expect(deleteSchedule).toHaveBeenCalledWith("s1"));
 });
 
@@ -84,9 +85,9 @@ it("watches a pull request for this thread, and says when another one does", asy
   const calls = { automations: async () => ({ schedules: [], watches }), watchPull, unwatchPull };
   render(<WatchPull api={calls} thread="t1" repository="team/project" number={7} />);
   expect(await screen.findByText(/Another thread watches/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Watch for this thread" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Stop watching" }));
-  expect(await screen.findByText(/Wake this thread when/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Watch this pull request", checked: false }));
+  fireEvent.click(await screen.findByRole("switch", { name: "Watch this pull request", checked: true }));
+  expect(await screen.findByRole("switch", { checked: false })).toBeTruthy();
   expect(watchPull).toHaveBeenCalledWith("t1", 7);
   expect(unwatchPull).toHaveBeenCalledWith("team/project", 7);
 });

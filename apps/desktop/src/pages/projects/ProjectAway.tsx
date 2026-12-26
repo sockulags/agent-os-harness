@@ -29,7 +29,7 @@ const saved = (key: string): Away | null => {
 
 /** One summary when the user is back, instead of one message for each thread to read through.
  * What waits for an answer stands under it as a question, so it is not said here too. */
-export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children }: { visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; onNavigate(): void; children: ReactNode }) {
+export function ProjectAway({ visit, project, rows, toldAt, onOpen, onNavigate, children }: { /** When the chat's agent last wrote. */ toldAt?: string; visit: NonNullable<Api["visitProject"]>; project: string; rows: ThreadRow[]; onOpen(thread: string): void; onNavigate(): void; children: ReactNode }) {
   const key = `harness.project.${project}.away`;
   const [away, setAway] = useState(() => saved(key));
   // What stands below waits for the first answer, so the summary never pushes it.
@@ -74,10 +74,13 @@ export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children
   // A question that was answered meanwhile has moved on, so the rows say where each stands now.
   const items = away.items.flatMap((item) => {
     const row = rows.find(({ meta }) => meta.id === item.thread);
-    return row && row.status !== "waiting" ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
+    // What waited then is asked below, and what the user has answered since is not news. What is done and already told by the chat's agent is not news.
+    const told = row && ["idle", "done"].includes(row.status) && toldAt && row.lastActivity < toldAt;
+    return row && !told && item.status !== "waiting" && row.status !== "waiting" ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
   });
   if (!items.length) return children;
   return <>
+    {children}
     <section ref={section} aria-label="While you were away" className={cn("scroll-mt-4 max-w-3xl rounded-2xl px-4 pt-3 pb-4", RAISED)}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-heading text-sm font-semibold">While you were away <span className="font-sans text-xs font-normal text-muted-foreground">since {moment(away.since)}</span></h3>
@@ -88,7 +91,7 @@ export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children
         const group = items.filter(({ now }) => statuses.includes(now));
         return group.length > 0 && (
           <div key={label} className="mt-2">
-            <h4 className={cn("text-xs font-medium text-muted-foreground", urgent && "text-amber-800 dark:text-amber-300")}>{label}</h4>
+            <h4 className={cn("text-xs font-medium text-muted-foreground", urgent && "text-red-700 dark:text-red-300")}>{label}</h4>
             <ul>
               {group.map((item) => (
                 <li key={item.thread}>
@@ -103,6 +106,5 @@ export function ProjectAway({ visit, project, rows, onOpen, onNavigate, children
         );
       })}
     </section>
-    {children}
   </>;
 }

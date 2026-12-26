@@ -45,6 +45,7 @@ type Rule = [when: RegExp, say: string | ((match: RegExpExecArray, text: string)
 
 /** Programs that did not start. "program not found" is Rust's own text on Windows. */
 const START: Rule[] = [
+  [/could not start the MCP server: (?=[^\n]*(?:in use|os error (?:10048|98|48)\b))/i, "Threads cannot start, because another program uses the connection Harness needs. Close any other copy of Harness and start Harness again."],
   [/could not (?:run|start) `?([\w.@/\\:-]+?)`?: (?:program not found|[^\n]*\(os error (?:2|3)\))/i, ([, program]) => missing(program!)],
 ];
 

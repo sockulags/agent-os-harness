@@ -1,7 +1,7 @@
 //! The two timers. GitHub has its own, so a slow answer never delays a schedule.
 use super::*;
 use harness_core::automations::Next;
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 const SCHEDULES: Duration = Duration::from_secs(20);
 const PULLS: Duration = Duration::from_secs(120);
@@ -13,10 +13,11 @@ pub(super) fn start(app: &AppHandle, desk: Arc<Desk>, threads: Arc<Threads>) {
     );
     tauri::async_runtime::spawn(async move {
         let (app, desk, threads) = first;
+        let mut waits = HashMap::new();
         loop {
             // The adapters and the window come first.
             tokio::time::sleep(SCHEDULES).await;
-            run_due(&app, &desk, &threads).await;
+            run_due(&app, &desk, &threads, &mut waits).await;
         }
     });
     tauri::async_runtime::spawn(async move {
@@ -32,11 +33,19 @@ pub(super) fn start(app: &AppHandle, desk: Arc<Desk>, threads: Arc<Threads>) {
     });
 }
 
-async fn run_due(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
+/// `waits` keeps why a due run has not started, for the day it is given up.
+async fn run_due(
+    app: &AppHandle,
+    desk: &Desk,
+    threads: &Arc<Threads>,
+    waits: &mut HashMap<String, String>,
+) {
     let now = store::local_now();
     let missed = desk.change(|all| {
         let at = clock::now_utc();
-        let gone = |row: &mut ScheduledThread| store::missed(row, now, &at);
+        let gone = |row: &mut ScheduledThread| {
+            store::missed(row, now, &at, waits.get(&row.id).map(String::as_str))
+        };
         Ok(all
             .schedules
             .iter_mut()
@@ -55,9 +64,11 @@ async fn run_due(app: &AppHandle, desk: &Desk, threads: &Arc<Threads>) {
         .map(|all| store::due_now(&all.schedules, now))
         .unwrap_or_default();
     for row in due {
-        if threads.schedule_waits(&row).is_some() {
+        if let Some(reason) = threads.schedule_waits(&row) {
+            waits.insert(row.id, reason);
             continue;
         }
+        waits.remove(&row.id);
         let started = desk
             .start(threads, &row.id, |row| {
                 // It may have been changed or turned off since the list was read.

@@ -65,7 +65,7 @@ describe("settings page", () => {
     const work = within(await screen.findByRole("region", { name: "How the work is done" }));
     const slots = within(work.getByRole("listitem", { name: "workers.maxParallel" }));
     expect((slots.getByRole("spinbutton", { name: "Workers at the same time" }) as HTMLInputElement).value).toBe("3");
-    expect(work.getByRole("listitem", { name: "workers.maxParallel" }).textContent).toContain("without restarting");
+    expect(work.getByRole("listitem", { name: "workers.maxParallel" }).textContent).toContain("Across all threads");
     expect(work.getByRole("listitem", { name: "roles.builder.provider" })).toBeTruthy();
     // Locked keys cannot be changed, so they are not listed. The patterns are under Permissions.
     for (const name of ["mcp.port", "agentOs.path", "gate.confirmPatterns"]) expect(screen.queryByRole("listitem", { name })).toBeNull();
@@ -130,7 +130,7 @@ describe("settings page", () => {
   it("switches at once and restores a default", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
-    const toggle = await control("switch", "Approve the plan first");
+    const toggle = await control("switch", "Approve the plan before anything is changed");
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(toggle);
     expect(calls.changeSetting).toHaveBeenCalledWith("gate.planFirst", "false", "Changed in settings");
@@ -142,7 +142,7 @@ describe("settings page", () => {
   it("holds a number to its limits and saves it on Enter", async () => {
     const calls = api();
     render(<App api={calls} initial={settings} />);
-    const percent = await control("spinbutton", "Start fresh when memory is this full (%)") as HTMLInputElement;
+    const percent = await control("spinbutton", "Start a fresh session when the conversation is this full (%)") as HTMLInputElement;
     expect([percent.min, percent.max]).toEqual(["0", "100"]);
     fireEvent.change(percent, { target: { value: "120" } });
     fireEvent.submit(percent);

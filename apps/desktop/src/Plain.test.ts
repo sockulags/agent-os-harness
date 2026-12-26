@@ -55,6 +55,10 @@ it("leaves Harness's own sentences and unknown codes alone", () => {
   expect(plain("this thread has no folder")).toBe("This thread has no folder.");
 });
 
+it("says what to do when another copy holds the connection threads use", () => {
+  expect(plain("could not start the MCP server: Only one usage of each socket address is normally permitted. (os error 10048)")).toMatch(/^Threads cannot start, .*start Harness again\.$/);
+});
+
 it("reads any kind of failure", () => {
   expect(message(new Error("could not open x: nej (os error 5)"))).toContain(again);
   expect(message("Error: Thread changed.")).toBe("Thread changed.");

@@ -37,6 +37,20 @@ function background(view: ThreadView) {
   return { commands, agents: workers.length + helpers.length - commands.length };
 }
 
+/** The workers that go on while the agent waits for an answer. */
+export function running({ workers }: ThreadView): string | undefined {
+  const active = workers.filter((worker) => worker.state === "running");
+  if (active.length > 1) return `${active.length} workers are still running`;
+  if (active[0]?.role === "reviewer") return "The review is still running";
+  return active[0] && `“${active[0].title}” is still running`;
+}
+
+/** The same beside an open question, by its name: the user should not take it for the work that waits. */
+export function goesOn(view: ThreadView): string | undefined {
+  const active = view.workers.filter((worker) => worker.state === "running");
+  return active.length === 1 && active[0]!.title ? `Still running: ${active[0]!.title}` : running(view);
+}
+
 /** What goes on between turns, in words: a lone command by its own name. */
 export function backgroundWork(view: ThreadView): { label: string; now: string } | null {
   const { commands, agents } = background(view);

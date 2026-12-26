@@ -64,7 +64,7 @@ export function ResourcesPage({ resources, error }: Pick<Props, "resources" | "e
   const total = rows.reduce((sum, row) => sum + row.memoryBytes, 0);
   const cpuTotal = rows.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0);
   return (
-    <Page title="Resources">
+    <Page title="Activity">
       <Panel className="@container grid grid-cols-3 gap-3" aria-label="In total" aria-busy={!resources}>
         <Figure label={resources?.privateAgentTrees ? "Private memory" : "Memory"} value={resources ? memory(total) : "…"} />
         <Figure label="CPU" value={cpu(resources ? cpuTotal : null)} />

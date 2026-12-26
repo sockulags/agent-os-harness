@@ -12,7 +12,7 @@ import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { api } from "./fixtures/threadApi";
 import { turnFacts } from "./pages/TurnResult";
-import { waitingCards } from "./pages/WaitingBar";
+import { waitingCards } from "./pages/waiting";
 
 afterEach(() => {
   cleanup();
@@ -42,7 +42,7 @@ describe("thread list", () => {
     expect(statusText(running, now)).toBe("Working");
     expect(statusText({ ...running, now: "wait_workers" }, now)).toBe("Waits for workers");
     expect(statusText({ ...running, now: "read_skill" }, now)).toBe("read skill");
-    expect(statusText({ ...running, now: "pnpm test", turnStartedAt: "2026-12-10T11:55:30Z" }, now)).toBe("4 min · pnpm test");
+    expect(statusText({ ...running, now: "pnpm test", turnStartedAt: "2026-12-10T11:55:30Z" }, now)).toBe("4 min");
     expect(statusText({ ...running, now: "pnpm test", steps: { done: 2, total: 5 }, turnStartedAt: "2026-12-10T10:45:00Z" }, now)).toBe("2 of 5 steps · 1 h 15 min");
     expect(statusText({ ...running, status: "waiting" }, now)).toBe("Waits for your answer");
     expect(statusText({ ...running, status: "idle" }, now)).toBeNull();
@@ -162,22 +162,22 @@ describe("result line", () => {
 });
 
 describe("start page", () => {
-  it("starts in a recent project with one press", async () => {
+  it("offers the recent folders in the field", async () => {
     render(<App api={api(SAMPLE_THREAD, { listThreads: async () => SAMPLE_ROWS })} />);
-    const recent = await screen.findByRole("group", { name: "Recent folders" });
-    expect(within(recent).getAllByRole("button").map((button) => button.textContent)).toEqual(["e-shop", "billing", "my-store"]);
-    fireEvent.click(within(recent).getByRole("button", { name: "my-store" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Folder: / }));
+    const recent = await screen.findByRole("listbox", { name: "Folders" });
+    expect(within(recent).getAllByRole("option").map((option) => option.title.split(/[\\/]/).at(-1))).toEqual(["e-shop", "billing", "my-store"]);
+    fireEvent.click(within(recent).getByRole("option", { name: /my-store/ }));
     expect(await screen.findByRole("button", { name: "Folder: my-store" })).toBeTruthy();
-    expect(screen.queryByRole("group", { name: "Recent folders" })).toBeNull();
   });
 
   it("warns when the provider is nearly out and offers one that is not", async () => {
     const levels: Record<string, number> = { claude: 94, codex: 20 };
     render(<App api={api(SAMPLE_THREAD, { providerUsage: async () => [usage("claude", 94)], refreshProviderUsage: async (provider) => usage(provider, levels[provider] ?? 95) })} />);
     const notice = await screen.findByRole("status", { name: "Usage limit" });
-    expect(notice.textContent).toContain("Claude has 6 % left (5-hour)");
+    expect(notice.textContent).toContain("Claude has 6 % left");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
-    expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Codex · gpt-5.5-codex");
+    expect(screen.getByRole("button", { name: "Model, effort and permissions" }).textContent).toContain("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());
   });
 });
@@ -200,8 +200,8 @@ describe("general settings", () => {
   it("turns notifications off and shows why a change was refused", async () => {
     const changeSetting = vi.fn(async () => { throw new Error("The file is read-only"); });
     render(<App api={api(SAMPLE_THREAD, { settingsPage: async () => SAMPLE_SETTINGS, changeSetting })} initial={{ kind: "settings" }} />);
-    const notify = await screen.findByRole("radiogroup", { name: "Notifications" });
-    await act(async () => { fireEvent.click(within(notify).getByRole("radio", { name: "Off" })); });
+    const notify = await screen.findByRole("switch", { name: "Notifications" });
+    await act(async () => { fireEvent.click(notify); });
     expect(changeSetting).toHaveBeenCalledWith("threads.notify", "false", "Changed in settings");
     expect(await screen.findByText("The file is read-only.")).toBeTruthy();
   });

@@ -16,9 +16,9 @@ const groups = [
 ] as const;
 
 const choices = [
-  { value: "allow", title: "Allow", active: "bg-teal-700 text-white dark:bg-teal-300 dark:text-teal-950" },
-  { value: "ask", title: "Ask", active: "bg-background text-foreground ring-1 ring-border" },
-  { value: "deny", title: "Refuse", active: "bg-red-700 text-white dark:bg-red-300 dark:text-red-950" },
+  { value: "allow", title: "Allow", active: "bg-background text-foreground dark:bg-white/15" },
+  { value: "ask", title: "Ask", active: "bg-background text-foreground dark:bg-white/15" },
+  { value: "deny", title: "Refuse", active: "bg-background text-red-700 dark:bg-white/15 dark:text-red-300" },
 ] as const;
 
 type Props = {
@@ -52,7 +52,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
   }
 
   return (
-    <Page title="Permissions" description="What agents may do in threads on Auto. Refuse applies to every thread.">
+    <Page title="Permissions" description="Used when a thread is set to Auto. Refuse always applies.">
       {error && <ErrorText>{error}</ErrorText>}
       <span className="sr-only" role="status">{saving ? "Saving…" : notice}</span>
       {groups.map(({ title, icon: Icon, keys }) => (
@@ -60,7 +60,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
           <h3 className="mb-2 mt-1 flex items-center gap-2 text-sm font-medium">
             <Icon className="size-4 text-muted-foreground" aria-hidden />{title}
           </h3>
-          <Panel className="gap-0 divide-y py-0">
+          <Panel className="gap-0 divide-y divide-black/[0.05] dark:divide-white/[0.05] py-0">
             {keys.map((category) => {
               const row = byCategory.get(category);
               if (!row) return null;
@@ -70,7 +70,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
               return (
                 <div key={category} className="py-2.5" aria-busy={busy}>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-                    <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-sm font-medium">
+                    <div className={cn("flex flex-wrap items-center gap-x-2 text-sm leading-5 font-medium", (detail || !selected) ? "@min-[34rem]:self-end" : "@min-[34rem]:row-span-2")}>
                       {label}
                       {row.locked && <IconLock aria-label="Locked" className="size-3.5 text-muted-foreground" />}
                       {row.selected && !row.locked && (
@@ -81,13 +81,13 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
                     </div>
                     <div className="@min-[34rem]:row-span-2">
                       <div role="radiogroup" aria-label={label} aria-describedby={detail || !selected ? `detail-${category}` : undefined}
-                        className="grid w-44 grid-cols-3 rounded-xl bg-foreground/5 p-1 @min-[34rem]:w-52">
+                        className="grid w-44 grid-cols-3 rounded-xl bg-foreground/5 p-0.5 @min-[34rem]:w-52">
                         {choices.map(({ value, title, active }) => (
                           <label key={value} className="relative">
                             <input type="radio" name={category} checked={selected === value} value={value}
                               disabled={row.locked} aria-disabled={!!saving || row.locked}
                               className="peer sr-only" onChange={() => void save(category, value)} />
-                            <span className={cn("block cursor-pointer rounded-lg px-1 py-1.5 text-center text-xs font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default peer-disabled:opacity-60",
+                            <span className={cn("block cursor-pointer rounded-[10px] px-1 py-1.5 pointer-coarse:py-2.5 text-center text-xs font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-default peer-disabled:opacity-60",
                               selected === value ? [active, "shadow-sm"] : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground")}>
                               {title}
                             </span>
@@ -95,7 +95,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
                         ))}
                       </div>
                     </div>
-                    {(detail || !selected) && <p id={`detail-${category}`} className="text-xs leading-relaxed text-muted-foreground @max-[34rem]:col-span-2">
+                    {(detail || !selected) && <p id={`detail-${category}`} className="text-xs text-muted-foreground @min-[34rem]:self-start @max-[34rem]:col-span-2">
                       {[detail, !selected && "Your own rules decide by command."].filter(Boolean).join(" ")}
                     </p>}
                   </div>

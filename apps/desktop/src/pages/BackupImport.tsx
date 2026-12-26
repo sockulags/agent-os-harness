@@ -110,10 +110,8 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
     <Panel className="gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-40">
-          <h3 ref={heading} tabIndex={-1} className="font-heading text-base font-semibold outline-none">{preview ? "What to import" : "Import"}</h3>
-          <p className="text-xs text-muted-foreground wrap-anywhere">{preview
-            ? `${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Harness ${preview.harnessVersion}`
-            : "Adds what is missing. You see what it holds first."}</p>
+          <h3 ref={heading} tabIndex={-1} className={preview ? "font-heading text-base font-semibold outline-none" : "text-sm font-normal outline-none"}>{preview ? "What to import" : "Restore from a backup file"}</h3>
+          {preview && <p className="text-xs text-muted-foreground wrap-anywhere">{`${preview.file} · saved ${preview.createdAt.slice(0, 10)} with Harness ${preview.harnessVersion}`}</p>}
         </div>
         {!preview && <Button size="sm" variant="outline" disabled={disabled || busy !== null} onClick={() => void open()}>{busy === "opening" ? "Checking the backup…" : "Import…"}</Button>}
       </div>
@@ -141,12 +139,12 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
           )}
           {preview.missingFolders.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-sm text-amber-800 dark:text-amber-300">These folders are not on this computer. You can read their threads. To continue one, put the folder at the same path.</p>
+              <p className="text-sm text-foreground">These folders are not on this computer. You can read their threads. To continue one, put the folder at the same path.</p>
               <ul aria-label="Missing folders" className="max-h-32 overflow-y-auto font-mono text-xs">{preview.missingFolders.map((path) => <li key={path} className="wrap-anywhere">{path}</li>)}</ul>
             </div>
           )}
           {preview.guarded.length > 0 && (
-            <fieldset className="flex flex-col gap-2 rounded-xl border border-amber-700/30 p-3 dark:border-amber-300/30" disabled={busy !== null}>
+            <fieldset className="flex flex-col gap-2 rounded-xl border p-3" disabled={busy !== null}>
               <legend className="px-1 text-sm font-medium">Settings that need your approval</legend>
               <p className="text-xs text-muted-foreground">These decide what agents may do and which programs start. They stay as they are here unless you approve them.</p>
               <ul className="flex max-h-80 flex-col gap-3 overflow-y-auto">

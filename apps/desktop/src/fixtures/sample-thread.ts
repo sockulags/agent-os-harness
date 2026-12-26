@@ -24,11 +24,11 @@ export const SAMPLE_THREAD: ThreadView = {
     { type: "user", at: "2026-12-10T14:01:00.000Z", text: "Why does the address form lose the postcode?", attachments: [], steered: false },
     {
       type: "turn", seconds: 134, inputTokens: 42100, outputTokens: 1830,
-      summary: "read 1 file · 1 search · thought · 1 refused",
+      summary: "read 1 file · 1 search · 1 step not allowed",
       items: [
       {
         type: "activity",
-        summary: "read_playbook",
+        summary: "read playbook",
         steps: [
           {
             type: "harnessTool",
@@ -47,7 +47,7 @@ export const SAMPLE_THREAD: ThreadView = {
       },
       {
         type: "activity",
-        summary: "begin_stage",
+        summary: "begin stage",
         steps: [
           {
             type: "harnessTool",
@@ -60,7 +60,7 @@ export const SAMPLE_THREAD: ThreadView = {
       { type: "stage", run: "lost-postcode", journey: "it-is-broken", stage: "runtime-forensics" },
       {
         type: "activity",
-        summary: "read 1 file · 1 search · thought",
+        summary: "read 1 file · 1 search",
         steps: [
           { type: "tool", id: "c1", title: "Read src/forms/address.ts", kind: "read", status: "completed", diffs: [] },
           { type: "tool", id: "c2", title: "grep -n postcode src/forms", kind: "search", status: "completed", diffs: [] },
@@ -119,6 +119,9 @@ export const SAMPLE_THREAD: ThreadView = {
       approval: {
         action: "command", subject: "git push --force origin main", effects: ["forcePush"],
         why: { type: "category", category: "forcePush" }, purpose: "Update main with the rebased fix",
+        overwrites: { branch: "origin/main", commits: 3, latest: [
+          { subject: "Round totals to whole öre", author: "Elin" }, { subject: "Show delivery time in the cart", author: "Elin" }, { subject: "Fix typo in the receipt", author: "You" },
+        ] },
       },
     },
   ],
@@ -207,7 +210,7 @@ export const SAMPLE_THREAD: ThreadView = {
   turnRunning: true,
   live: null,
   now: "pnpm vitest run src/forms",
-  turnStartedAt: "2026-12-10T14:01:00.000Z",
+  turnStartedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
   thumbnails: 4,
   renderMaxHeight: 1200,
   historyPageSize: 12,

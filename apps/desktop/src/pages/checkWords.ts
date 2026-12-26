@@ -57,9 +57,9 @@ export const CHECKS: Record<CheckId, Words> = {
   cancel: {
     title: "Stops when you ask",
     about: "It stops in the middle of a reply.",
-    problem: (name) => `${name} did not stop when asked`,
-    means: () => "Stop may take a while or have no effect on a running reply.",
-    next: (name) => `If a thread will not stop, end ${name} under Settings → System. Then ${AGAIN}.`,
+    problem: (name) => `${name} did not stop in the last test`,
+    means: () => "When you press Stop, a reply may go on for a while.",
+    next: (name) => `End ${name} yourself if a thread will not stop. Then ${AGAIN}.`,
   },
   resume: {
     title: "Continues after a restart",
@@ -71,8 +71,8 @@ export const CHECKS: Record<CheckId, Words> = {
   gateRefusedWrite: {
     title: "Harness can stop it from changing files",
     about: "A change that Harness refuses is not made.",
-    problem: (name) => `${name} may change files without asking you`,
-    means: (name) => `Harness may be unable to stop ${name} from writing to your files. Until this test passes, Harness does not start work with ${name}.`,
+    problem: (name) => `${name} is not used, because it could change files without asking you`,
+    means: (name) => `The test could not show that Harness can stop ${name} from writing to your files. Threads with it start again when the test passes.`,
     next: (name) => `Check that ${name}'s own settings do not approve changes automatically, and update it. Then ${AGAIN}.`,
   },
   mcpTool: {

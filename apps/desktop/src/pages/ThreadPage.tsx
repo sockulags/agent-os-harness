@@ -8,7 +8,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace } from "./projects/place";
-import { isNews } from "./projects/news";
+import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
@@ -30,11 +30,16 @@ import { VisualPinContext } from "@/components/visual-pin";
 import { AnnotationContext } from "@/components/annotate";
 import { AttachButton, DropZone, MediaContext, PendingFiles, type MediaActions } from "@/components/media";
 import { ErrorText } from "@/components/page";
+import { menuItems, RenameField, type ThreadActions } from "@/components/thread-row";
+import type { ThreadRow } from "@/contracts/ThreadRow";
 import { ThreadHold } from "@/components/thread-hold";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
+import { useAnswering, useCardContext } from "./useAnswering";
+import { FailedTurn } from "./FailedTurn";
+import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
@@ -94,6 +99,9 @@ interface Props {
   origin?: string;
   onRerun?(): void;
   onMove?(): void;
+  /** The thread as the list knows it, for what its menu can do. */
+  row?: ThreadRow;
+  actions?: ThreadActions;
   /** The window buttons sit at the header's right end, so the header leaves them room. */
   headerInset?: boolean;
 }
@@ -131,6 +139,8 @@ export function ThreadPage({
   origin,
   onRerun,
   onMove,
+  row,
+  actions: threadActions,
   headerInset = false,
 }: Props) {
   const threadId = view.meta.id;
@@ -143,7 +153,6 @@ export function ThreadPage({
   const [previewOpen, showPreview] = useState(false);
   const held = Boolean(view.run.userPaused);
   const activeWork = view.turnRunning || backgroundCount(view) > 0;
-  const { pause, pausing, pauseError } = usePause(threadId, onPause);
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
   // Spec 70: the earlier message being changed.
@@ -153,20 +162,36 @@ export function ThreadPage({
   // A stable component, so an open transcript keeps its state while the view updates.
   const WorkerItem = useMemo(() => ({ item }: { item: ThreadItem }) => <Item item={item} onAnswer={onAnswer} />, [onAnswer]);
   const block = view.run.blocked;
+  const answering = useAnswering(view, draft);
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const skills = useSkillPicker(playbooks, draft, setDraft, composerRef);
+  const { lastSent, hasTurn } = useHistoryActions(view.items);
+  const end = view.items.at(-1);
+  const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
+  // The card under the history says it, with the ways on.
+  const told = Boolean(failed) && !held && !view.uncertain;
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue);
   // Without tasks only the changes can fill the details, so look once the turn is over.
-  const review = useThreadReview(view, onReview, onArtifact, details || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
-  const hasWork = hasTasks || Boolean(review?.hasRows);
+  const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
+  // What stands under the answer already leads to the changes, so they alone need no panel.
+  const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
   // One thing at a time beside the text.
-  const showSide = Boolean(place?.side) && !previewOpen && !pinned && !(details && hasWork);
+  const showSide = Boolean(place?.side) && !previewOpen && !pinned;
+  // A project has one panel, so its own work stands in it.
+  const ownPanel = hasWork && !place?.side;
+  const side = place?.side?.(hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />);
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
+    // Files and commands cannot be an answer, so they go to the agent as a message.
+    if (answering.card && pending.length === 0 && at === undefined && editing === null && !typed.startsWith("/")) {
+      onAnswer(answering.card.id, answering.answer(typed)!);
+      setDraft("");
+      return toBottom();
+    }
     // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
@@ -181,21 +206,22 @@ export function ThreadPage({
     setEditing(null);
     toBottom();
   };
+  const showWorker = (worker: string) => { pin(null); setDetails(true); setAsked({ worker }); };
   const edit = useCallback((text: string) => {
     setEditing(text);
     setDraft(text);
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
+  const spare = agents?.find(({ available, provider }) => available && provider !== view.meta.provider)?.provider;
   const { first, earlier, sentinel, reach } = useHistoryWindow(view, navigation.open, itemsRef);
-  const history = useMemo(() => view.items.slice(first).map((item, index) => (
+  const history = useMemo(() => view.items.slice(first, told ? -1 : undefined).map((item, index) => (
     <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-  )), [first, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
+  )), [first, told, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (messages: WaitingMessage[]) => {
     restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
     restore(messages.flatMap(item => item.attachments));
   };
-  const { lastSent, hasTurn } = useHistoryActions(view.items);
-  const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
+  const { stop, pausing, pauseError } = usePause(threadId, onPause, () => onStop().then(takeBack));
   // Sending the same task again could do the finished half twice.
   const begun = failed && view.items.slice(view.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
   const openGit = useRef<() => void>(null);
@@ -211,27 +237,38 @@ export function ThreadPage({
     {projectApi?.projectContext && <ThreadFolder api={projectApi} meta={view.meta} origin={origin} opener={openFolder} onWaiting={setServersWait} />}
   </>, [view, threadId, hasGit, projectApi, origin, media.src, onSend]);
   const folder = projectApi?.projectContext ? threadFolder(view.meta, origin) : undefined;
+  const [renaming, setRenaming] = useState(false);
   const { setOpen: setFinding } = navigation;
+  const stoppable = (view.turnRunning || (activeWork && Boolean(onPause))) && !held;
   const menu = useMemo(() => <ThreadMenu
+    onStop={stoppable && answering.waits ? () => void stop() : undefined}
     onGit={hasGit ? () => openGit.current?.() : undefined}
     folder={folder === undefined ? undefined : { name: folder, waiting: serversWait, open: () => openFolder.current?.() }}
     onPreview={() => { pin(null); setDetails(false); showPreview(true); }}
     onFind={() => setFinding(true)}
-    onReport={review && (view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show("Report") : undefined}
-    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding]);
+    onReport={review && (review.hasRows || view.run.run || view.workers.some(worker => worker.role === "reviewer")) ? () => review.show(review.hasRows && review.onlyChanges ? "Changes" : "Report") : undefined}
+    own={row && threadActions && menuItems(row, threadActions, () => setRenaming(true)).filter(({ label }) => ["Pin", "Unpin", "Rename", "Archive"].includes(label))}
+    onRerun={!block && !view.turnRunning && hasTurn ? onRerun : undefined} onMove={onMove} />, [stop, stoppable, answering.waits, review, view, block, hasTurn, onRerun, onMove, hasGit, folder, serversWait, setDetails, setFinding, row, threadActions]);
   const trouble = useFolderTrouble(view.meta.project, projectApi?.folderTrouble);
+  // While a question waits, a phone needs the room for it more than for the buttons.
+  const [opened, setOpened] = useState(false);
+  const small = answering.waits && !opened && !draft && pending.length === 0;
+  const cards = useCardContext(answering, view, review, projectApi, showWorker);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
-    <ThreadReplies>
+    <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:gap-1", headerInset && "pr-36")} data-tauri-drag-region>
         {place?.back}
-        <h2
+        {renaming && threadActions ? <div className="w-80 max-w-[60%] min-w-0"><RenameField title={view.meta.title} onDone={(title) => {
+          setRenaming(false);
+          if (title) threadActions.rename(threadId, title);
+        }} /></div> : <h2
           data-tauri-drag-region
-          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1"
+          className={cn("min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1", !place?.home && "@max-[34rem]:line-clamp-2 @max-[34rem]:leading-[1.125rem] @max-[34rem]:whitespace-normal")}
           title={[
             view.meta.project ?? "no folder",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -241,8 +278,9 @@ export function ThreadPage({
             .filter(Boolean)
             .join(" · ")}
         >
+          {place?.home && <span className="hidden truncate text-xs leading-4 font-normal text-muted-foreground @max-[34rem]:block">{place.home}</span>}
           {view.meta.title}
-        </h2>
+        </h2>}
         {view.isolatedWorktree && (
           <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:hidden"
             title={`This thread works in its own copy of the folder. Its changes stay there until you merge them.\n${view.meta.project}`}>
@@ -250,12 +288,12 @@ export function ThreadPage({
           </span>
         )}
         {projectControls}
-        {hasWork && (
-          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="@min-[56rem]:hidden" />
+        {ownPanel && (
+          <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
         )}
-        {place?.side && <ProjectSheet className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
+        {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
         {menu}
-        {hasWork && !view.turnRunning && (
+        {ownPanel && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
             onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
@@ -272,46 +310,36 @@ export function ThreadPage({
             ref={itemsRef}
             onScroll={event => rememberPosition(event.currentTarget)}
           >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-10 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
+            <div className="mx-auto flex max-w-3xl flex-col gap-3 pt-6 pb-6 [&_[data-thread-match]]:rounded-lg [&_[data-thread-match]]:outline-2 [&_[data-thread-match]]:outline-offset-4 [&_[data-thread-match]]:outline-primary/50" ref={contentRef}>
               {first > 0 && <button type="button" ref={sentinel} onClick={earlier}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider>
+                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider></OpenThread.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
-              {failed && !held && !view.uncertain && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}>
-                    {begun ? "Continue" : "Try again"}
-                  </Button>
-                </div>
+              {told && failed && lastSent && (
+                <FailedTurn why={failed} provider={view.meta.provider} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
+                  onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
+                  other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
               {!held && <TurnResult view={view} review={review} onSend={onSend} />}
-              {!held && !view.turnRunning && <BackgroundWork view={view} />}
-              {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive}>
-                {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex text-muted-foreground"
-                  aria-expanded={details && !pinned} onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
-                  {details && !pinned ? "Hide details" : "Details"}
-                </Button>}
-              </RunningTurn>}
-              <TroubleNotices view={view} held={held} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
+              {!held && !view.turnRunning && !view.interrupted && <BackgroundWork view={view} />}
+              {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
+              <TroubleNotices view={view} held={held || answering.allowing} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
                 stopTurn={() => void onStop().then(takeBack)} />
-              <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
-                onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
-                restore={restore} />
             </div>
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
             {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
-            <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-1 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
+            <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden has-[[data-asks]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
                 <Button
                   variant="secondary"
                   size="xs"
-                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full shadow-sm", RAISED)}
+                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full bg-popover shadow-md ring-1 ring-foreground/10")}
                   onClick={toBottom}
                 >
                   <IconArrowDown data-icon="inline-start" />
@@ -319,9 +347,12 @@ export function ThreadPage({
                 </Button>
               )}
               <WaitingBar view={view} viewport={itemsRef} reach={reach} onNavigate={readHistory} onAnswer={onAnswer}
-                showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
+                showWorker={showWorker} />
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
+              <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
+                onUnqueue={onUnqueue} takeBack={texts => restoreDraft(texts.join("\n\n"))} dismiss={projectApi?.dismissDelivery}
+                restore={restore} />
               {recovery}
               {place?.notice}
               {error && <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{error}</ErrorText>}
@@ -339,6 +370,7 @@ export function ThreadPage({
                   onUndoBuilder={onUndoBuilder}
                 />
               )}
+              {editing === null && !held && answering.note}
               {editing !== null && (
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
@@ -360,18 +392,19 @@ export function ThreadPage({
                 <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{attachError}</ErrorText>
                 <Button size="sm" variant="outline" onClick={acknowledge}>Continue without failed files</Button>
               </div>}
-              {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
+              {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED, trouble && "*:not-first:invisible")} onFiles={attach}>
+                {trouble && <FolderTrouble text={trouble} project={view.meta.project} />}
                 <SkillList picker={skills} />
                 <SkillProblem picker={skills} />
                 <PendingFiles pending={pending} onRemove={remove} />
                 <SkillField
                   picker={skills} field={composerRef}
                   autoFocus={focusComposer}
-                  onSelect={event => rememberSelection(event.currentTarget)}
-                  className="max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent"
-                  aria-label="Message" title={sendHint(view)}
+                  onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
+                  className={cn("max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
+                  aria-label="Message" title={answering.card ? "Enter answers the question" : sendHint(view)}
                   value={draft}
-                  placeholder={!view.turnRunning ? "Message the main agent" : view.followUp === "steer" ? "Add to what it is doing" : "Add a message; it goes when this turn ends"}
+                  placeholder={answering.hint}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -390,7 +423,7 @@ export function ThreadPage({
                   }}
                   onKeyDown={(event) => {
                     // Spec 69: Up in an empty box brings back the last message, to send again or change.
-                    if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text)) {
+                    if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text) && fromChat(lastSent.text) === null) {
                       event.preventDefault();
                       setDraft(lastSent.text);
                       return;
@@ -404,34 +437,32 @@ export function ThreadPage({
                     }
                   }}
                 />
-                <div className="flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2">
+                <div className={cn("flex items-center gap-2 px-2.5 pb-2.5 @max-[33rem]/composer:gap-0.5 @max-[33rem]/composer:px-2 @max-[33rem]/composer:pb-2", small && "max-sm:absolute max-sm:right-0 max-sm:inset-y-0 max-sm:!pb-0 max-sm:[&>:not(:last-child)]:hidden max-sm:[&_[aria-label=Send]]:hidden")}>
                   <AttachButton onFiles={attach} />
-                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} />
-                  <ContextMeter view={view} onCompact={onCompact} />
-                  <span className="sr-only">{sendHint(view)}</span>
+                  <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} usage={projectApi} />
+                  {/* Beside both Stop and Send a phone has no room for it, and it is back when the agent is done. */}
+                  <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
+                  <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
-                    {(view.turnRunning || (activeWork && onPause)) && !held && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full text-destructive" aria-label="Stop"
+                    {stoppable && !answering.waits && (
+                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-foreground/10" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
                         onClick={event => {
-                          if (!onPause) return void onStop().then(takeBack);
                           const button = event.currentTarget;
                           button.disabled = true;
-                          void pause().finally(() => { button.disabled = false; });
+                          void stop().finally(() => { button.disabled = false; });
                         }}>
                         <IconPlayerStopFilled />
                       </Button>
                     )}
-                    {(!view.turnRunning || ready) && (
-                      <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
+                    <button type="button" className={cn(buttonVariants({ size: "icon-sm" }), "rounded-full")} data-slot="button" aria-label="Send" onClick={() => send()} disabled={!ready}>
                         <IconArrowUp />
                       </button>
-                    )}
                   </div>
                 </div>
               </DropZone>}
               <ComposerLine>
-                {trouble ? <FolderTrouble text={trouble} /> : !held && <QuotaNotice source={projectApi} provider={view.meta.provider}
+                {!held && !trouble && <QuotaNotice source={projectApi} provider={view.meta.provider}
                   others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
                   onSwitch={activeWork ? undefined : onSwitchAgent}
                   later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
@@ -440,26 +471,18 @@ export function ThreadPage({
           </footer>
         </div>
         {previewOpen && <ThreadPreview title={view.meta.title} key={threadId} thread={threadId} items={view.items} close={() => showPreview(false)} send={async (text, files = []) => (await onSend(text, await Promise.all(files.map(file => onAttach(file))))) !== false} />}
-        {pinned && (
-          <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>Pinned visual</span>
-              {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex" onClick={() => { setDetails(true); pin(null); }}>Show work</Button>}
-            </div>
-            <div ref={setPanel} className="pinned-content h-[var(--visual-height,28dvh)] max-h-[28dvh] min-h-0 @min-[56rem]:h-auto @min-[56rem]:max-h-none @min-[56rem]:flex-1" />
-          </aside>
-        )}
-        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{place?.side}</aside>}
+        {pinned && <PinnedVisual setPanel={setPanel} onWork={hasWork ? () => { setDetails(true); pin(null); } : undefined} />}
+        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{side}</aside>}
         {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
         <aside
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
             "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
             details && !pinned && "@min-[56rem]:flex",
-            hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
+            ownPanel ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >
-          {hasWork && (
+          {ownPanel && (
             <div className="shrink-0 py-6 pr-6">
               <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} />
             </div>

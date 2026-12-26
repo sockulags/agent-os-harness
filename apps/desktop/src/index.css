@@ -6,6 +6,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    /* 13 px: the smallest text that is still easy to read. */
+    --text-xs: 0.8125rem;
     --font-heading: var(--font-sans);
     --font-sans: 'Outfit Variable', sans-serif;
     --font-mono: 'Cascadia Code', Consolas, ui-monospace, 'SF Mono', monospace;
@@ -61,7 +63,7 @@
     --secondary: oklch(0.967 0.001 286.375);
     --secondary-foreground: oklch(0.21 0.006 285.885);
     --muted: oklch(0.97 0.001 106.424);
-    --muted-foreground: oklch(0.49 0.016 213);
+    --muted-foreground: oklch(0.45 0.016 213);
     --accent: oklch(0.97 0.001 106.424);
     --accent-foreground: oklch(0.216 0.006 56.043);
     --destructive: oklch(0.52 0.212 27.325);
@@ -97,11 +99,11 @@
     --secondary: oklch(0.274 0.006 286.033);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.268 0.007 34.298);
-    --muted-foreground: oklch(0.765 0.012 203);
+    --muted-foreground: oklch(0.8 0.012 203);
     --accent: oklch(0.268 0.007 34.298);
     --accent-foreground: oklch(0.985 0.001 106.423);
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
+    --border: oklch(1 0 0 / 15%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.553 0.013 58.071);
     --chart-1: oklch(0.855 0.138 181.071);
@@ -137,10 +139,31 @@
     height: 100%;
   }
   code {
-    @apply font-mono text-[0.85em];
+    @apply font-mono;
+    font-size: max(0.85em, 0.75rem);
   }
   ::selection {
     @apply bg-primary/20;
+  }
+  /* Every fold has the same chevron, not the browser's own triangle. */
+  summary:not(.list-none) {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:not(.list-none)::before {
+    content: "";
+    display: inline-block;
+    width: 0.4em;
+    height: 0.4em;
+    margin: 0 0.6em 0.15em 0.15em;
+    border: solid currentColor;
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+  }
+  details[open] > summary:not(.list-none)::before {
+    transform: rotate(135deg);
   }
 }
 
@@ -148,6 +171,51 @@
 html.glass,
 html.glass body {
   background: transparent;
+}
+
+/* On a phone a menu comes up from the bottom, in reach of the thumb, and leaves what it is about in sight. */
+@media (pointer: coarse) and (max-width: 40rem) {
+  .phone-sheet {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    width: 100% !important;
+    transform: none !important;
+    will-change: auto !important;
+  }
+  .phone-sheet::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgb(0 0 0 / 0.45);
+    pointer-events: none;
+  }
+  .phone-sheet > [role="menu"] {
+    width: 100% !important;
+    max-width: none;
+    max-height: 90dvh !important;
+    padding: 0.75rem 0.5rem max(0.75rem, env(safe-area-inset-bottom));
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+  .phone-sheet :is([role="menuitem"], [role="menuitemradio"]) {
+    min-height: 2.75rem;
+    padding-inline: 0.75rem;
+    align-items: center;
+    font-size: 1rem;
+  }
+}
+
+/* Shows that more is coming, so words cut in the middle do not read as the end. */
+.live-words > div > p:last-child::after,
+.live-words > div > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 0.2em;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--primary);
 }
 
 /* Spec 61: three bars that rise and fall while a thread works. They scale instead of changing
@@ -193,10 +261,10 @@ html.glass body {
 
 /* Long lists fade out under their edges instead of being cut. */
 .fade-edges {
-  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
 }
 .fade-bottom {
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
 }
 /* Every scroll area gets the sidebar's thin, quiet bar, never the system one with arrows. */
 * {
@@ -297,8 +365,16 @@ select option {
   background: var(--muted);
 }
 @media (width < 40rem) {
-  .visual-inline { padding-right: 1rem; }
-  .visual-actions { right: -1rem; }
+  /* No margin to stand in, so they come under what they belong to. */
+  .visual-inline { display: flex; flex-direction: column; }
+  .visual-inline > * { flex-shrink: 0; }
+  .visual-actions {
+    order: 1;
+    position: static;
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+  .visual-actions > button { width: 2.5rem; height: 2.5rem; }
 }
 [data-pinned-visual] .visual-inline { padding-right: 2rem; }
 [data-pinned-visual] .visual-actions { right: 0; }
@@ -312,4 +388,10 @@ select option {
 /* iPhone zooms into a field whose text is smaller than this, and does not zoom out again. */
 @media (pointer: coarse) {
   input, textarea, select { font-size: 16px !important; }
+  /* A small button that a finger still hits, without room taken from what is around it. */
+  .tap { position: relative; }
+  .tap::after { content: ""; position: absolute; inset: -0.6rem -0.4rem; }
+  /* A finger needs this much. */
+  select, summary { min-height: 2.5rem; }
+  summary { align-content: center; }
 }

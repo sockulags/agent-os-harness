@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { IconX } from "@tabler/icons-react";
+import { IconAlertCircle, IconX } from "@tabler/icons-react";
 
 import type { Api } from "@/api";
 import { Button } from "@/components/ui/button";
@@ -25,10 +25,12 @@ export function HealthNotice({ api }: { api: Pick<Api, "appHealth" | "openLogs">
   const problems = health?.problems ?? [];
   if (!health || !problems.length || closed === problems.join("\n")) return null;
   return (
-    <div role="alert" className="absolute inset-x-3 top-12 z-20 mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-600/40 bg-popover px-4 py-2 text-sm shadow-lg">
-      <div className="min-w-0 flex-1 basis-72 wrap-anywhere">
+    <div role="alert" className="absolute inset-x-3 bottom-3 z-20 mx-auto sm:top-12 sm:bottom-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-red-500/50 bg-popover px-4 py-2 text-sm shadow-lg">
+      <IconAlertCircle className="size-4.5 shrink-0 text-red-700 dark:text-red-300" aria-hidden />
+      <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
         {problems.map((problem) => <p key={problem}>{plain(problem)}</p>)}
       </div>
+      <Button size="xs" onClick={load}>Check again</Button>
       <Button variant="outline" size="xs" onClick={() => {
         navigator.clipboard.writeText(health.diagnostics).then(
           () => setNote("Copied"),

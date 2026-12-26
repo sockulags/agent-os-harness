@@ -26,10 +26,10 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("shows the lead's result in the overview and chip and keeps failed attempts inspectable", async () => {
   render(<App api={api({ ...base, graph: graph("completed") })} initial={thread} />);
-  const chip = await screen.findByRole("button", { name: "Work overview, 1 of 2 tasks done" });
-  expect(chip.textContent).toBe("1/2");
+  const chip = await screen.findByRole("button", { name: "Work overview, 1 of 2 steps done" });
+  expect(chip.textContent).toBe("Details");
   const card = within(screen.getByRole("region", { name: "Workers" }));
-  expect(card.getByText("1 of 2 tasks done")).toBeTruthy();
+  expect(card.getByText("1 of 2 steps done")).toBeTruthy();
   const task = card.getByText("Build").closest("li")!;
   expect(within(task).getByRole("img", { name: "done" })).toBeTruthy();
   expect(card.queryByText(/Waiting for build/)).toBeNull();
@@ -38,7 +38,7 @@ it("shows the lead's result in the overview and chip and keeps failed attempts i
   fireEvent.click(toggle);
   fireEvent.click(card.getByRole("button", { name: "Show builder w1 on codex" }));
   expect(card.getByText("Limit reached")).toBeTruthy();
-  expect(card.queryByRole("button", { name: /Run w1 again|Retry build/ })).toBeNull();
+  expect(card.queryByRole("button", { name: /Run w1 again|Try build again/ })).toBeNull();
   expect(card.queryByRole("img", { name: "stuck" })).toBeNull();
 });
 
@@ -54,10 +54,10 @@ it("shows an unresolved failure and a waiting dependency, then counts only curre
     dots: ["queued", "blocked"], done: 0, attention: "",
   });
   expect(overview({ ...base, workers: [previous, { ...retry, state: "done" }] })).toMatchObject({
-    dots: ["done"], progress: "1 of 1 part done", attention: "",
+    dots: ["done"], progress: "1 of 1 step done", attention: "",
   });
   expect(overview({ ...base, workers: [failed, { ...retry, state: "done" }] })).toMatchObject({
-    dots: ["stuck"], progress: "0 of 1 part done", attention: ", worker failed",
+    dots: ["stuck"], progress: "0 of 1 step done", attention: ", worker failed",
   });
 });
 

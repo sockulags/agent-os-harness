@@ -1,3 +1,4 @@
+import { Switch } from "@/components/ui/switch";
 import { IconPlayerPlay, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -9,7 +10,7 @@ import { plain } from "@/lib/plain";
 import { message } from "@/lib/utils";
 import { ScheduleForm } from "../ScheduleForm";
 import { dayNames, moment } from "../scheduleWords";
-import { iconButton, Part, useChange } from "./parts";
+import { iconButton, rowButton, Part, useChange } from "./parts";
 
 export type SchedulesApi = "automations" | "saveSchedule" | "enableSchedule" | "deleteSchedule" | "runSchedule" | "onAutomationsChanged";
 
@@ -68,19 +69,19 @@ export function ProjectSchedules({ api, project, known }: Props) {
           const title = row.message.split("\n")[0] ?? row.message;
           return (
             <li key={row.id} className="flex items-start gap-2 rounded-lg px-2.5 py-1 hover:bg-foreground/[0.035]">
-              <input type="checkbox" checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`} className="mt-1 size-3.5 pointer-coarse:size-5 accent-teal-600 dark:accent-teal-400"
-                onChange={(event) => change(api.enableSchedule?.(row.id, event.target.checked))} />
               <button type="button" className="min-h-8 min-w-0 flex-1 text-left" title="Edit schedule" onClick={() => setEditing(row)}>
                 <span className="line-clamp-2 text-sm wrap-anywhere">{title}</span>
                 <span className="block text-xs text-muted-foreground" title={row.nextAt ? `Next ${moment(row.nextAt)}` : undefined}>{dayNames(row.days)} {row.time}{row.waiting ? ` · Due now. ${row.waiting}` : row.nextAt ? "" : " · Off"}{row.byAgent && " · Made by the agent"}</span>
-                {row.lastRun?.problem && <span className="block text-xs text-amber-800 wrap-anywhere dark:text-amber-300">{plain(row.lastRun.problem)}</span>}
+                {row.lastRun?.problem && <span className="block text-xs wrap-anywhere text-foreground">{plain(row.lastRun.problem)}</span>}
               </button>
               {confirming === row.id
                 ? <Button variant="destructive" size="xs" disabled={busy} aria-label={`Confirm deleting ${title}`} onClick={() => change(api.deleteSchedule?.(row.id))}>Delete</Button>
                 : <>
-                  <button type="button" disabled={busy} className={iconButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
-                  <button type="button" disabled={busy} className={iconButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
+                  <button type="button" disabled={busy} className={rowButton} aria-label={`Run ${title} now`} title="Run now" onClick={() => change(api.runSchedule?.(row.id))}><IconPlayerPlay /></button>
+                  <button type="button" disabled={busy} className={rowButton} aria-label={`Delete ${title}`} title="Delete" onClick={() => setConfirming(row.id)}><IconTrash /></button>
                 </>}
+              <Switch checked={row.enabled} disabled={busy} aria-label={`Turn on ${title}`}
+                onChange={(on) => change(api.enableSchedule?.(row.id, on))} />
             </li>
           );
         })}

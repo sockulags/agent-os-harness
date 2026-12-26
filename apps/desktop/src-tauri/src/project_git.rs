@@ -1,4 +1,5 @@
 mod assignments;
+pub(crate) mod open;
 mod remote;
 pub(crate) mod watching;
 use crate::threads::Threads;
@@ -74,6 +75,27 @@ fn text<'a>(data: &'a Value, key: &str) -> &'a str {
     data[key].as_str().unwrap_or_default()
 }
 
+/// Whether a check has said no. The others may still run.
+fn failing(value: &Value) -> bool {
+    value["statusCheckRollup"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|check| {
+            ["conclusion", "state"].iter().any(|key| {
+                matches!(
+                    text(check, key),
+                    "FAILURE"
+                        | "ERROR"
+                        | "TIMED_OUT"
+                        | "CANCELLED"
+                        | "ACTION_REQUIRED"
+                        | "STARTUP_FAILURE"
+                )
+            })
+        })
+}
+
 fn parse_pull(value: &Value) -> Result<ProjectPull> {
     let status = text(value, "mergeStateStatus");
     let blocked = if text(value, "state") != "OPEN" {
@@ -90,7 +112,8 @@ fn parse_pull(value: &Value) -> Result<ProjectPull> {
             "DIRTY" => "Merge conflicts",
             "BEHIND" => "Update branch",
             "BLOCKED" => "Blocked by GitHub",
-            "UNSTABLE" => "Checks pending or failing",
+            "UNSTABLE" if failing(value) => "Checks failed",
+            "UNSTABLE" => "Checks running",
             _ => "Refresh to check merge status",
         })
     } else {

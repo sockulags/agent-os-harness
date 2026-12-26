@@ -210,7 +210,7 @@ export function SkillsPage({ library }: { library: Library }) {
                 ? "Restore this version as a new revision."
                 : readonly
                   ? "Managed by its source. Copy it under a new name to customize it."
-                  : "Save as SKILL.md instructions for every provider. Keep secrets out of skills."}
+                  : "Every provider can use it. Keep passwords and keys out of it."}
           </p>
           <Textarea
             aria-label="SKILL.md"
@@ -262,11 +262,11 @@ export function SkillsPage({ library }: { library: Library }) {
                   )
                 }
               >
-                Save and enable
+                Save
               </Button>
             )}
             <Button variant="outline" disabled={busy} onClick={cancel}>
-              Back to skills
+              Cancel
             </Button>
           </div>
         </Panel>
@@ -274,7 +274,7 @@ export function SkillsPage({ library }: { library: Library }) {
         <>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-36 flex-1 max-sm:basis-full">
-              <IconSearch className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+              <IconSearch className="absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground" />
               <Input
                 className="pl-9"
                 aria-label="Search skills"
@@ -297,6 +297,7 @@ export function SkillsPage({ library }: { library: Library }) {
             </Button>
             <Button
               size="sm"
+              variant="outline"
               disabled={busy}
               onClick={() => {
                 cancel();
@@ -317,10 +318,10 @@ export function SkillsPage({ library }: { library: Library }) {
               <section key={group} aria-label={group}>
                 <div className="my-2 flex items-center justify-between text-xs text-muted-foreground">
                   <h3 className="font-medium">
-                    {group} · {rows.length}
+                    {group === "Shared" ? "For every agent" : group} · {rows.length}
                   </h3>
                 </div>
-                <Panel className="gap-0 divide-y py-0">
+                <Panel className="gap-0 divide-y divide-black/[0.05] dark:divide-white/[0.05] py-0">
                   {rows.map((skill) => (
                     <div key={skill.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                       <span className="row-span-2 grid size-9 max-sm:hidden shrink-0 place-items-center self-start rounded-xl bg-primary/10 text-primary">
@@ -328,7 +329,7 @@ export function SkillsPage({ library }: { library: Library }) {
                       </span>
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 wrap-anywhere">
                         <span className="font-mono text-sm font-medium">/{skill.name}</span>
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                        <span className="rounded-md bg-foreground/[0.07] px-1.5 py-0.5 text-xs text-muted-foreground">
                           {skill.source}
                         </span>
                       </div>
@@ -337,13 +338,13 @@ export function SkillsPage({ library }: { library: Library }) {
                           <Button
                             disabled={busy}
                             variant="outline"
-                            size="sm"
+                            size="xs"
                             onClick={() => void change({ action: "install", ...skill.github! }, "Package refreshed.")}
                           >
                             Update
                           </Button>
                         )}
-                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void open(skill)}>
+                        <Button size="xs" variant="outline" disabled={busy} onClick={() => void open(skill)}>
                           {skill.draft ? "Review" : skill.versions && !skill.github ? "Edit" : "View"}
                         </Button>
                         {!skill.draft && (

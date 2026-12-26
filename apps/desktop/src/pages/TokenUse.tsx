@@ -177,7 +177,7 @@ export function TokenPanel({ use, carded, onOpenThread }: PanelProps) {
               <li key={thread.id} className="flex items-center gap-3 py-1.5 text-sm">
                 {thread.title !== null && onOpenThread ? (
                   <button type="button" title={thread.title} onClick={() => onOpenThread(thread.id)}
-                    className="min-w-0 flex-1 truncate rounded-md text-left underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+                    className="min-w-0 flex-1 truncate pointer-coarse:min-h-10 rounded-md text-left underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
                     {thread.title}
                   </button>
                 ) : (

@@ -7,7 +7,7 @@ import type { PairingCode } from "@/contracts/PairingCode";
 import type { RemoteStatus } from "@/contracts/RemoteStatus";
 import { message } from "@/lib/utils";
 
-const day = (seconds: number) => new Date(seconds * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+const day = (seconds: number) => new Date(seconds * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /** Turns phone access on, pairs a phone with a QR code and removes phones. */
 export function PhonePage({ phone }: { phone: PhoneAccess }) {
@@ -61,7 +61,7 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
               {status.help && <a className="text-sm text-primary underline" href={status.help} target="_blank" rel="noreferrer">Open Tailscale’s page</a>}
               <Button variant="outline" size="sm" disabled={busy} onClick={() => toggle(false)}>Turn off</Button>
             </div>
-            {status.warnings.map((warning) => <p key={warning} className="text-sm text-amber-800 dark:text-amber-300">{warning}</p>)}
+            {status.warnings.map((warning) => <p key={warning} className="text-sm text-foreground">{warning}</p>)}
             {status.address && !code && (
               <Button className="self-start" disabled={busy} onClick={() => void run(phone.pair(), setCode)}>Show QR code</Button>
             )}

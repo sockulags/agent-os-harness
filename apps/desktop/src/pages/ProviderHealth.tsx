@@ -1,5 +1,6 @@
+import { type ReactNode, useState } from "react";
 import { plain } from "@/lib/plain";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 
 import { CHECKS, problemsIn } from "./checkWords";
 import type { CheckStatus } from "../contracts/CheckStatus";
@@ -33,7 +34,7 @@ const STATUS_CLASS: Record<CheckStatus, string> = {
   fail: "bg-destructive/10 text-destructive",
   unsupported: "bg-muted text-muted-foreground",
   error: "bg-destructive/10 text-destructive",
-  notReached: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  notReached: "bg-muted text-muted-foreground",
 };
 
 const VERSION_LABEL = {
@@ -52,20 +53,25 @@ export function TechnicalDetail({ children }: { children: string }) {
 }
 
 /** Spec 65: what went wrong, what it means and what to do. What could touch files stands out. */
-export function Problems({ report }: { report: ProviderReport }) {
+export function Problems({ report, onRunning, test }: { report: ProviderReport; /** Leads to the running agents, where one can be ended. */ onRunning?(): void; /** Tests the provider again. */ test?: ReactNode }) {
   const problems = problemsIn(report);
   if (problems.length === 0) return null;
   return (
     <ul className="flex flex-col gap-2" aria-label={`Problems for ${providerName(report.provider)}`}>
-      {problems.map((problem) => (
-        <li key={problem.id} className={cn("rounded-xl px-3 py-2.5 text-sm", problem.unsafe ? "bg-destructive/[0.07] ring-1 ring-destructive/25" : "bg-amber-500/[0.07]")}>
-          <p className={cn("flex items-start gap-1.5 font-medium", problem.unsafe ? "text-destructive" : "text-amber-950 dark:text-amber-200")}>
+      {problems.map((problem, index) => (
+        <li key={problem.id} className={cn("rounded-xl px-3 py-2.5 text-sm", problem.unsafe ? "bg-destructive/[0.07] ring-1 ring-destructive/25" : "bg-foreground/[0.05]")}>
+          <p className={cn("flex items-start gap-1.5 font-medium", problem.unsafe && "text-destructive")}>
             {problem.unsafe && <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />}
             {problem.title}
           </p>
           <p className="mt-0.5 whitespace-pre-wrap">{problem.means}</p>
-          {problem.next && <p className="mt-0.5 text-muted-foreground">{problem.next}</p>}
-          <TechnicalDetail>{problem.detail}</TechnicalDetail>
+          {problem.next && !(problem.id === "cancel" && onRunning) && <p className="mt-0.5 text-muted-foreground">{problem.next}</p>}
+          {(problem.id === "cancel" && onRunning || index === 0 && test) && <div className="mt-2 flex flex-wrap gap-2">
+            {problem.id === "cancel" && onRunning && <Button size="sm" variant="outline" onClick={onRunning}>See running agents</Button>}
+            {index === 0 && test}
+          </div>}
+          {/* The details under the provider have every check in its own words. */}
+          {!report.checks.some(({ id }) => id === problem.id) && <TechnicalDetail>{problem.detail}</TechnicalDetail>}
         </li>
       ))}
     </ul>
@@ -102,7 +108,16 @@ export function versionNeedsUser(v: ProviderVersion | undefined): boolean {
 }
 
 export function AllChecks({ report, className }: { report: ProviderReport; className?: string }) {
-  return (
+  // What works is one line until someone asks which.
+  const [all, setAll] = useState(false);
+  const passed = report.checks.filter(({ status }) => status === "pass").length;
+  const shown = all || passed < 2 ? report.checks : report.checks.filter(({ status }) => status !== "pass");
+  const more = !all && passed > 1 && <button type="button" className="flex items-center gap-1.5 py-1.5 text-sm hover:underline pointer-coarse:min-h-10" onClick={() => setAll(true)}>
+    <IconCheck className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden />{passed} {passed === report.checks.length ? "checks passed, all of them" : "checks passed"}
+  </button>;
+  if (!shown.length) return more;
+  return <>
+    {more}
     <Table aria-label={`Checks for ${providerName(report.provider)}`} className={cn(className)}>
       <TableHeader>
         <TableRow>
@@ -111,12 +126,12 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
         </TableRow>
       </TableHeader>
       <TableBody>
-        {report.checks.map((check) => (
+        {shown.map((check) => (
           <TableRow key={check.id}>
             <TableCell className="whitespace-normal">
               {CHECKS[check.id].title}
-              <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>
-              <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground wrap-anywhere">{check.detail}</span>
+              {check.status !== "pass" && <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>}
+              {check.status !== "pass" && check.detail && <span className="mt-0.5 block font-mono text-xs text-muted-foreground wrap-anywhere">{check.detail}</span>}
             </TableCell>
             <TableCell className="align-top">
               <Badge className={STATUS_CLASS[check.status]}>{STATUS_LABEL[check.status]}</Badge>
@@ -125,5 +140,5 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
         ))}
       </TableBody>
     </Table>
-  );
+  </>;
 }

@@ -63,12 +63,12 @@ describe("Thread review", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(await dialog.findByText("May contain other edits.")).toBeTruthy();
-    fireEvent.click(dialog.getByRole("button", { name: "Verification" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Checks" }));
     expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
-    expect(dialog.getByText("after/order.txt")).toBeTruthy();
+    expect(dialog.getByText("order.txt")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Review" }));
     expect(dialog.getByText(snapshot.reviews[0]!)).toBeTruthy();
-    fireEvent.click(dialog.getByRole("button", { name: "Decisions" }));
+    fireEvent.click(dialog.getByRole("button", { name: "Changes" }));
     expect(dialog.getByText(snapshot.decisions[0]!)).toBeTruthy();
     expect(load).toHaveBeenCalledTimes(2);
   });
@@ -80,11 +80,11 @@ describe("Thread review", () => {
       return { kind: "text" as const, content: path.startsWith("before") ? "150" : "0150" };
     });
     render(<Panel load={load} artifact={artifact} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Evidence/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Checks/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(artifact).not.toHaveBeenCalled();
     fireEvent.click(await dialog.findByRole("button", { name: /Before.*before.txt/ }));
-    fireEvent.click(dialog.getByRole("button", { name: /After.*after\/order.txt/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /After.*order.txt/ }));
     expect(await dialog.findByText("0150")).toBeTruthy();
     expect(dialog.getByText("150")).toBeTruthy();
     expect(artifact).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, snapshot.run, "after/order.txt");
@@ -117,20 +117,21 @@ describe("Thread review", () => {
 
 it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async mode => {
   localStorage.clear();
-  const view = { ...ASKED, turnRunning: false };
+  // A question of leave reads the review at once, to say what is not done.
+  const view = { ...ASKED, turnRunning: false, items: ASKED.items.filter((item) => item.type !== "card") };
   const load = vi.fn(async () => snapshot);
   const calls = api(view, { threadReview: load });
   render(<App api={calls} initial={{ kind: "thread", id: view.meta.id }} />);
   const button = await screen.findByRole("button", {
-    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 workers done",
+    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 steps done",
   });
   expect(load).not.toHaveBeenCalled();
   fireEvent.click(button);
   const container = mode === "wide" ? screen.getByRole("region", { name: "Workers" }) : await screen.findByRole("dialog");
   expect(await within(container).findByText("1/2 confirmed")).toBeTruthy();
   expect(load).toHaveBeenCalledExactlyOnceWith(view.meta.id);
-  fireEvent.click(within(container).getByText("Evidence"));
-  const review = await screen.findByRole("dialog", { name: /^Review ·/ });
+  fireEvent.click(within(container).getByText("Checks"));
+  const review = await screen.findByRole("dialog", { name: /^Review/ });
   expect(await within(review).findByText("Keeps postal codes")).toBeTruthy();
 });
 
@@ -141,11 +142,11 @@ it("keeps stale evidence inspectable without counting it as a current pass", asy
       criteria: ["Keeps postal codes", "Exports CSV"], retired: ["Saves locally"] },
   }));
   render(<Panel load={load} />);
-  fireEvent.click(await screen.findByText("Evidence out of date"));
+  fireEvent.click(await screen.findByText("Out of date"));
   const dialog = within(await screen.findByRole("dialog"));
   expect(await dialog.findByText("Exports CSV")).toBeTruthy();
-  expect(dialog.getByText("Missing")).toBeTruthy();
-  expect(dialog.getByText("Reported pass")).toBeTruthy();
+  expect(dialog.getByText("Not checked")).toBeTruthy();
+  expect(dialog.getByText("Passed, says the agent")).toBeTruthy();
   expect(dialog.getByText(/No longer required · Saves locally/)).toBeTruthy();
   expect(dialog.getByText("aaaaaaaaaa")).toBeTruthy();
   expect(dialog.queryByText("VERIFIED")).toBeNull();

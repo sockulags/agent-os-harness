@@ -4,8 +4,12 @@ import { sampleAutomations } from "./fixtures/sample-automations";
 import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
+import type { ThreadItem } from "./contracts/ThreadItem";
+import { isPermission } from "./pages/ThreadItems";
+import { waitingCards } from "./pages/waiting";
 import type { Role } from "./contracts/Role";
-import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { SAMPLE_CHOICES, SAMPLE_META } from "./fixtures/sample-thread";
+import { projectPull, SAMPLE_THREAD } from "./fixtures/preview-thread";
 import { CHECKOUT_THREAD, SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
 
@@ -29,6 +33,10 @@ const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
 let previewRows = sampleRows();
+const previewAnswers = new Map<string, string>();
+const checkoutCards = SAMPLE_ROWS.find(({ meta }) => meta.id === CHECKOUT_THREAD)?.decisions ?? [];
+// Two threads finished since the user last looked.
+for (const id of ["t9", "p1-api"]) localStorage.setItem(`harness.thread.${id}.result`, "earlier");
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
 
 const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
@@ -42,9 +50,15 @@ const STREAM_REPLY = Array.from({ length: 12 }, (_, index) => [
 /** Used by `pnpm dev` in a plain browser, where there is no Rust core. */
 let previewPermissions = SAMPLE_SETTINGS.commandPermissions;
 
+/** Codex works here, as in the sample threads that use it, but stops late. */
+const previewMatrix = { ...SAMPLE_MATRIX, providers: SAMPLE_MATRIX.providers.map((report) => report.provider !== "codex" ? report : {
+  ...report, gateMode: "default",
+  checks: report.checks.map((check) => check.id === "cancel" ? { ...check, status: "fail" as const, detail: "still running 12 s after stop" } : check.status === "fail" ? { ...check, status: "pass" as const, detail: "" } : check),
+}) };
+
 export const previewApi: Api = {
   appVersion: async () => "0.0.1-preview",
-  probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : SAMPLE_MATRIX),
+  probeMatrix: async () => (new URLSearchParams(window.location.search).has("empty") ? null : previewMatrix),
   themeOverride: async () => null,
   providerUsage: async () => [],
   tokenUse: async () => sampleTokens,
@@ -57,6 +71,10 @@ export const previewApi: Api = {
   listThreads: async () => {
     const query = new URLSearchParams(window.location.search);
     if (query.has("empty")) return [];
+    // The sample thread asks something, and its row says so.
+    const asks = query.get("thread") === SAMPLE_META.id ? waitingCards(await previewApi.threadView(SAMPLE_META.id)).filter(({ worker }) => !worker) : [];
+    if (asks.length) return previewRows.map(row => row.meta.id !== SAMPLE_META.id ? row
+      : { ...row, status: "waiting", questions: asks.length, decisions: asks.map(({ card }) => ({ ...card, reviewInThread: isPermission(card) || card.steps.length > 0, steps: card.steps.length ? card.steps : undefined })) });
     if (!query.has("visual")) return previewRows;
     const { meta } = visualThread(query.get("thread") ?? "lookup");
     return SAMPLE_ROWS.map(row => row.meta.id === SAMPLE_META.id ? { ...row, meta, status: "idle" } : row);
@@ -125,7 +143,11 @@ export const previewApi: Api = {
     previewMemory.set(folder, next);
     return next;
   },
-  gitProject: async () => ({
+  folderPulls: async (ids) => Object.fromEntries(ids.map((id, index) => {
+    const pull = (number: number, blocked: string | null) => ({ number, title: "Sample", blocked, url: "" });
+    return [id, { name: "", path: "", repository: "", problem: null, pulls: index === 0 ? [pull(42, null)] : index === 1 ? [pull(17, "Checks failed"), pull(18, null)] : index === 4 ? [pull(42, null)] : [] }];
+  })),
+  gitProject: async (id) => projectPull(previewRows.find(({ meta }) => meta.id === id)?.meta.project) ?? ({
     repository: "studio/my-store", branch: "address",
     pulls: [{ number: 42, title: "Keep the postcode when changing country", branch: "address",
       head: "a".repeat(40), base: "main", fork: false, blocked: null, dependsOn: null, issues: [32],
@@ -176,12 +198,15 @@ export const previewApi: Api = {
     summary: "Median lookup time fell from 86 to 32 ms in the example.",
     claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
     decisions: [], reviews: [], warnings: [],
+  } : id !== SAMPLE_META.id ? {
+    run: "sample", scope: "", files: id === "p1-chat" ? [] : id === "p1-codes" ? ["src/codes.ts", "src/codes.test.ts"] : ["src/receipts/theme.css", "src/receipts/theme.test.ts"],
+    summary: null, claims: [], decisions: [], reviews: [], warnings: [],
   } : ({
     run: "lost-postcode",
     verification: { status: "blocked", outcome: "Keep the postcode when submitting a Norwegian address", revision: null,
       criteria: ["A postcode starting with zero survives submission", "Mobile checkout keeps the same layout"], retired: [] },
     scope: "Current checkout since the run began. May include other edits.",
-    files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
+    files: ["public/postcode.png", "src/forms/legacy.ts", "src/forms/serialize.test.ts", "src/forms/serialize.ts"],
     summary: "The address form keeps the postcode when submitting a Norwegian address.",
     claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: [{ side: "before", path: "baseline/forms.txt" }, { side: "after", path: "treatment/forms.txt" }] },
       { claim: "Mobile checkout keeps the same layout", verdict: "INCONCLUSIVE", check: "Compare the mobile screenshots", artifacts: [{ side: "after", path: "treatment/mobile.png" }] }],
@@ -199,9 +224,9 @@ export const previewApi: Api = {
       return {
         ...SAMPLE_THREAD,
         meta: row.meta,
-        items: (row.decisions ?? []).map(card => ({
+        items: checkoutCards.map(card => ({
           type: "card" as const, id: card.id, question: card.question, options: card.options,
-          recommended: card.recommended, answer: null, dismissed: false, auto: false, at: row.lastActivity,
+          recommended: card.recommended, answer: previewAnswers.get(card.id) ?? null, dismissed: false, auto: false, at: row.lastActivity,
           steps: card.reviewInThread ? [
             "Migrate existing addresses to the saved address list.",
             "Verify that customers can select a saved address at checkout.",
@@ -299,6 +324,18 @@ export const previewApi: Api = {
         live: { thought: false, text: "While you decide: the same order bug is in `contact-step.tsx`, where the phone number is checked before" },
         queued: ["Also run the e2e tests for the address step"],
       };
+    // Every other row opens as a short thread of its own, in the state that its row tells.
+    const row = id === SAMPLE_META.id ? undefined : previewRows.find(({ meta }) => meta.id === id);
+    if (row) return {
+      ...SAMPLE_THREAD, meta: row.meta, plan: [], workers: [], subagents: [], queued: [], now: row.now ?? null,
+      turnRunning: row.status === "running", turnStartedAt: row.turnStartedAt ?? null, lastActivityAt: row.lastActivity,
+      run: { ...SAMPLE_THREAD.run, run: "", stage: "", stages: [], tasks: false },
+      items: [
+        { type: "user" as const, at: row.lastActivity, text: `${row.meta.title}.`, attachments: [], steered: false },
+        ...(row.status === "stuck" ? [{ type: "error" as const, message: row.problem ?? "The agent stopped." }]
+          : row.status === "running" ? [] : [{ type: "agent" as const, text: `${row.result ?? "Done, and the tests pass"}.`, at: row.lastActivity, media: [], diffs: [{ path: "src/receipts/theme.css", added: 24, removed: 6, patch: "@@ -1 +1 @@\n-color: #111;\n+color: var(--ink);" }, { path: "src/receipts/theme.test.ts", added: 18, removed: 0, patch: "@@ -0,0 +1 @@\n+it(\"follows the system theme\", () => {});" }] }]),
+      ],
+    };
     return SAMPLE_THREAD;
   },
   listFolders: sampleListFolders,
@@ -321,7 +358,7 @@ export const previewApi: Api = {
   stopTurn: async () => [],
   steerTurn: async () => undefined,
   unqueueMessage: async () => null,
-  dismissCard: async () => undefined,
+  dismissCard: (id, card) => previewApi.answerCard(id, card, ""),
   ...previewSkills,
   rerunThread: async () => SAMPLE_META.id,
   switchMainAgent: async () => undefined,
@@ -334,7 +371,8 @@ export const previewApi: Api = {
   restartWorker: async () => undefined,
   compactThread: async () => undefined,
   undoSetting: async () => undefined,
-  answerCard: async (id, card) => {
+  answerCard: async (id, card, answer) => {
+    previewAnswers.set(card, answer);
     previewRows = previewRows.map(row => {
       if (row.meta.id !== id || !row.decisions?.some(item => item.id === card)) return row;
       const decisions = row.decisions.filter(item => item.id !== card);
@@ -356,7 +394,7 @@ export const previewApi: Api = {
   undoSettingChange: async () => undefined,
   resources: async () => SAMPLE_RESOURCES,
   stopProcess: async () => undefined,
-  runProbe: async () => SAMPLE_MATRIX,
+  runProbe: async () => previewMatrix,
   onProbeProgress: () => () => undefined,
   onThreadChanged: (refresh) => {
     holdUpdates.add(refresh);
@@ -376,4 +414,13 @@ export const previewApi: Api = {
   },
   onUpdateReady: () => () => undefined,
   onOpenThread: () => () => undefined,
+};
+
+const { threadView } = previewApi;
+/** What was answered in the preview stays answered. */
+const withAnswers = (item: ThreadItem): ThreadItem => item.type !== "card" || !previewAnswers.has(item.id) ? item
+  : { ...item, answer: previewAnswers.get(item.id) ?? null, dismissed: previewAnswers.get(item.id) === "" };
+previewApi.threadView = async (id) => {
+  const view = await threadView(id);
+  return { ...view, items: view.items.map(withAnswers) };
 };

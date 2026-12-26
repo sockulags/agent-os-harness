@@ -34,7 +34,7 @@ it("holds later instructions on failure, even across a reload and continued typi
   await act(async () => finish(SAMPLE_META.id));
   fireEvent.change(box, { target: { value: "Next draft" } });
   await act(async () => show());
-  await screen.findByRole("button", { name: "Details" });
+  await screen.findByRole("button", { name: "Work details" });
   expect(sendMessage).toHaveBeenCalledTimes(1);
   expect(screen.getByDisplayValue("Next draft")).toBeTruthy();
   cleanup();

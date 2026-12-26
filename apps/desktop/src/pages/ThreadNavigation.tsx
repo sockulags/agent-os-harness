@@ -5,6 +5,7 @@ import { IconBookmark, IconBookmarkFilled, IconChevronDown, IconChevronUp, IconF
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
+import { hasOpenQuestion } from "./work-status";
 
 const draftEvent = "harness-draft-changed";
 export function appendDraft(thread: string, text: string, prepend = false) {
@@ -148,8 +149,8 @@ function Find({ navigation, items, content, onNavigate }: Props) {
   };
   return (
     <div role="search" aria-label="Thread history" className="@container/history mx-auto w-full max-w-3xl shrink-0 px-4 py-2 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="flex-1 rounded-lg border-border bg-background text-sm focus-visible:border-teal-600 focus-visible:ring-teal-600/15"
+      <div className="flex items-center gap-2">
+        <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="min-w-0 flex-1 rounded-lg border-border bg-background text-sm focus-visible:border-teal-600 focus-visible:ring-teal-600/15"
           onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -157,17 +158,17 @@ function Find({ navigation, items, content, onNavigate }: Props) {
             move(event.shiftKey ? -1 : 1);
           }}
         />
-        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="app-select h-8 rounded-lg border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
+        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="app-select h-8 rounded-lg @max-[30rem]/history:hidden border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
           onChange={(event) => { setFilter(event.target.value as Filter); setIndex(0); }}>
           {filters.map((name) => <option key={name} value={name}>{name === "All" ? "All types" : name}</option>)}
         </select>
-        <div className="flex items-center gap-1 @max-[30rem]/history:basis-full">
-          <span className="mr-auto px-1 text-muted-foreground tabular-nums" aria-live="polite">
+        <div className="flex items-center gap-1 @max-[30rem]/history:gap-0">
+          <span className="mr-auto px-1 whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
             {searching && (count ? `${current + 1} of ${count}` : "No matches")}
           </span>
           <Button variant="ghost" size="icon-sm" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Collapse activity" title="Collapse activity" onClick={() => {
+          <Button variant="ghost" size="icon-sm" aria-label="Collapse activity" title="Collapse activity" className="@max-[30rem]/history:hidden" onClick={() => {
             setQuery("");
             setFilter("All");
             content.current?.querySelectorAll("details[open]").forEach((detail) => detail.removeAttribute("open"));
@@ -219,10 +220,11 @@ export function ThreadNavigation(props: Props) {
     };
   }, [key, latest, props.items]);
   if (props.navigation.open) return <Find {...props} />;
-  if (!updates) return null;
+  // The thread opens at a question that stands last, and this would lie over it.
+  if (!updates || hasOpenQuestion(props.items.slice(-1))) return null;
   return (
-    <div className="flex items-center justify-center gap-1 py-1 text-xs">
-      <Button variant="secondary" size="xs" onClick={() => {
+    <div className="absolute top-2 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full border bg-popover p-0.5 text-xs shadow-md">
+      <Button variant="ghost" size="xs" className="rounded-full" onClick={() => {
         const first = [...(props.content.current?.querySelectorAll<HTMLElement>("[data-thread-at]") ?? [])]
           .find((entry) => (entry.dataset.threadAt ?? "") > updates.since);
         if (first) { props.onNavigate(); reveal(first); }
@@ -230,7 +232,7 @@ export function ThreadNavigation(props: Props) {
       }}>
         {updates.count} new since your last visit
       </Button>
-      <Button variant="ghost" size="icon-xs" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
+      <Button variant="ghost" size="icon-xs" className="rounded-full text-muted-foreground" aria-label="Dismiss updates" onClick={() => setUpdates(null)}><IconX /></Button>
     </div>
   );
 }
