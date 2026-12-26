@@ -25,6 +25,8 @@ export interface ProjectPlace {
   /** What happened since the last visit and the threads' open questions, after the chat's last message.
    * `onNavigate` says that the chat shows something else than its end. */
   questions?(onNavigate: () => void): ReactNode;
+  /** Opens another of the project's threads. */
+  open?(id: string): void;
   /** Said over the composer. */
   notice?: ReactNode;
 }
@@ -47,6 +49,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   const last = view.items.at(-1);
   const toldAt = last?.type === "agent" ? last.at ?? undefined : undefined;
   return {
+    open: actions.open,
     // The chat's own row comes with the others, so before that nobody knows which threads there are.
     side: rows.some((row) => row.meta.id === project.chat) ? <ProjectPanel api={api} project={project} rows={members} actions={actions} /> : <div />,
     questions: (onNavigate) => api.visitProject
@@ -66,8 +69,8 @@ export function ProjectSheet({ name, children, className }: { name: string; chil
   const mounted = useDialogMount(open);
   return (
     <>
-      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground [&_svg]:size-4 pointer-coarse:size-10 ${className ?? ""}`} aria-label="Project threads and files" title="Project" onClick={() => setOpen(true)}>
-        <IconLayoutSidebarRight className="size-4" />
+      <Button size="xs" variant="ghost" className={`h-7 rounded-lg px-1.5 text-muted-foreground [&_svg]:size-4 pointer-coarse:h-10 ${className ?? ""}`} aria-label="Project threads and files" title="The project’s threads and files" onClick={() => setOpen(true)}>
+        <IconLayoutSidebarRight className="size-4" />Project
       </Button>
       {mounted && (
         <Dialog open={open} onOpenChange={setOpen}>

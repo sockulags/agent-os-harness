@@ -205,16 +205,16 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
   // Lights up while the words are still on their way.
   const likely = answerCommand(hearing, card, null);
   return (
-    <section aria-label="Question" className="mb-4 rounded-xl border border-primary/40 p-3">
+    <section aria-label="Question" className="mb-4 rounded-xl border border-amber-600/80 p-3 dark:border-amber-400/65">
       <h3 className="mb-1 text-xs text-muted-foreground">{title}{more > 0 && ` · ${more} more`}</h3>
       <p className="mb-2 font-medium whitespace-pre-wrap wrap-anywhere">{card.question}</p>
       <ol className="space-y-1">
         {card.options.map((option, index) => (
           <li key={option}>
             <button type="button" aria-pressed={picked === option} data-likely={likely?.kind === "pick" && likely.answer === option || undefined} onClick={() => store.pick(question, option)}
-              className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
-              <span className="font-semibold text-primary tabular-nums">{index + 1}</span>
-              <span className="min-w-0 wrap-anywhere">{option}{option === card.recommended && <span className="text-xs text-muted-foreground"> · Recommended</span>}</span>
+              className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 pointer-coarse:py-2.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
+              <span className="text-xs text-muted-foreground tabular-nums">{index + 1}</span>
+              <span className="min-w-0 wrap-anywhere">{option}{option === card.recommended && <span className="ml-3 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}</span>
             </button>
           </li>
         ))}

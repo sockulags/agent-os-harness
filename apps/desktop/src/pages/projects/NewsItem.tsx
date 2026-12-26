@@ -1,6 +1,7 @@
 import { IconChevronRight } from "@tabler/icons-react";
+import { useContext } from "react";
 
-import { readNews } from "./news";
+import { newsThreads, OpenThread, readNews } from "./news";
 
 /** What the project's chat asked of this thread. It stands where a message does, but not in the user's own colour. */
 export function ChatMessage({ text, at }: { text: string; at: string }) {
@@ -14,6 +15,20 @@ export function ChatMessage({ text, at }: { text: string; at: string }) {
 
 /** What Harness told the chat, about its threads or from a schedule. The agent's answer below says what matters. */
 export function NewsItem({ text, at }: { text: string; at?: string }) {
+  const open = useContext(OpenThread);
+  const threads = newsThreads(text);
+  if (threads.length) return (
+    <ul className="flex max-w-3xl flex-col text-xs text-muted-foreground" data-kind="news" data-thread-entry="tool" data-thread-at={at} aria-label="News from the threads">
+      {threads.map(({ id, title, state, words }) => (
+        <li key={id}>
+          <button type="button" disabled={!open} title={words || undefined} className="group/news flex max-w-full items-center gap-1 py-0.5 text-left enabled:hover:text-foreground pointer-coarse:min-h-10" onClick={() => open?.(id)}>
+            <span className="min-w-0 truncate">{title}</span><span className="shrink-0">· {state}</span>
+            <IconChevronRight className="size-3.5 shrink-0" aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   const { from, body } = readNews(text);
   return (
     <details className="group max-w-3xl text-xs text-muted-foreground" data-kind="news" data-thread-entry="tool" data-thread-at={at}>

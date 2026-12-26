@@ -4,7 +4,7 @@ import type { PathConflict } from "../contracts/PathConflict";
 import { useEffect, useState } from "react";
 
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { DecisionInbox } from "./decision-inbox";
+import { ProjectQuestions } from "@/pages/projects/ProjectQuestions";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 
 interface Props {
@@ -59,15 +59,18 @@ function ConflictList({ scan, onOpen, rows }: { scan: () => Promise<PathConflict
 
 export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer }: Props) {
   const inbox = tool === "inbox";
+  const asking = rows.some((row) => row.decisions?.length);
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl bg-background shadow-2xl">
+      <DialogContent className="flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl">
         <header className="flex items-center justify-between px-5 pt-4">
-          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Questions for you" : "Files that several threads change"}</DialogTitle>
-          <DialogClose aria-label="Close" className="rounded-lg p-2 hover:bg-muted"><IconX className="size-4" /></DialogClose>
+          <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Waiting for you" : "Files that several threads change"}</DialogTitle>
+          <DialogClose aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-muted pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </header>
         <div className="thin-scrollbar overflow-auto">
-          {inbox ? <DecisionInbox rows={rows} onOpen={onOpen} onAnswer={onAnswer} /> :
+          {inbox ? <div className="flex flex-col gap-4 px-5 pt-3 pb-5 max-sm:px-3">
+              {asking ? <ProjectQuestions rows={rows} permissions={false} onOpen={onOpen} onAnswer={onAnswer} /> : <p className="py-6 text-sm text-muted-foreground">No questions for you right now</p>}
+            </div> :
             scan && <div className="p-5"><ConflictList rows={rows} scan={scan} onOpen={onOpen} /></div>}
         </div>
       </DialogContent>

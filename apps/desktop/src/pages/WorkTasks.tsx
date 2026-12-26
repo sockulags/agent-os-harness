@@ -55,7 +55,7 @@ function Task({ node, workers, Item, onStop, ...steering }: {
       <DotMark dot={dot} />
       <span className="min-w-0 flex-1 wrap-anywhere">
         <span className={cn("block text-[0.8125rem] leading-5", TITLE[dot])}>{task.text}</span>
-        {note && <span className={cn("block leading-4 text-muted-foreground", dot === "stuck" && "text-red-800 dark:text-red-300", (dot === "blocked" || dot === "needsYou") && "text-amber-800 dark:text-amber-300")}>{note}</span>}
+        {note && <span className={cn("block leading-4 text-muted-foreground", dot === "stuck" && "text-red-800 dark:text-red-300", dot === "needsYou" && "text-amber-800 dark:text-amber-300")}>{note}</span>}
       </span>
     </>
   );
@@ -113,7 +113,7 @@ export function TaskList({ plan, open: alone }: { plan: PlanStep[]; open: boolea
   return (
     <div aria-label="Plan" role="group" className={cn(alone || "mt-1 border-t pt-1")}>
       {!alone && (
-        <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="flex w-full items-center gap-2 px-2.5 py-1.5 pointer-coarse:min-h-10 text-left text-muted-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
           <IconChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
           Plan
         </button>

@@ -210,7 +210,7 @@ A project is for work that takes many threads or several repositories. Select **
   write to. Removing one from the list leaves its folder and threads as they are.
 - When a thread finishes, stops on a problem or asks you something, the chat's agent hears of it and
   tells you what matters. It never answers a question, a plan or a permission for you. Those wait in
-  the thread, in the project's chat, under **Questions for you** and as a number by the project's name.
+  the thread, in the project's chat, under **Waiting for you** and as a number by the project's name.
 - Answer in the chat or in the thread, whichever you are in. An answer in one place counts in both.
   A permission shows all it allows and can be answered in the chat. A plan opens in its thread.
 - When you have been away from the chat for 30 minutes, **While you were away** sums up the threads:
@@ -308,8 +308,9 @@ and after session load. Probes run real turns and can consume provider usage.
   with the next step. An answer that changed nothing has no such line.
 - Select **Go through all** beside **Waiting for you** in the sidebar to see every open question. Answer one there
   or choose Review in thread to inspect a plan or permission request in context.
-- Choose the arrow in a question's corner to decide later. **Skip question** closes it without an answer. It keeps an unfinished reply while the thread stays open.
-  Select Review to continue typing. Switching threads or restarting clears the reply.
+- Choose the arrow in a question's corner to decide later. **Close without answering** closes it: the agent
+  is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
+  while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
   main agent** means the reply still awaits delivery to the coordinator.
 - In the work card, a task and its workers share one row. Open the row for the workers.

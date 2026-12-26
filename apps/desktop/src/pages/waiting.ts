@@ -1,9 +1,14 @@
+import { approvalTitle } from "./ApprovalDetails";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { ThreadView } from "../contracts/ThreadView";
 
 export type Card = Extract<ThreadItem, { type: "card" }>;
 /** An open question: the row of the history it is under, or the worker that asks. */
 export type Waiting = { card: Card; index: number; worker?: string };
+
+/** What a question is called where the card itself is not shown. */
+export const cardTitle = ({ approval, steps, question }: Pick<Card, "approval" | "steps" | "question">) =>
+  approval ? approvalTitle(approval) : steps.length ? `Approve this plan? ${question}` : question;
 
 function open(item: ThreadItem): Card[] {
   if (item.type === "card") return item.answer === null ? [item] : [];

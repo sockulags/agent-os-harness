@@ -386,7 +386,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" inert={compact && drawer}>
           <button type="button" className="absolute left-2 top-2 z-20 grid size-8 pointer-coarse:top-1 pointer-coarse:left-1 pointer-coarse:size-10 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 hover:text-foreground" aria-label={sidebarVisible ? "Hide threads" : waiting ? `Show threads, ${waiting} ${waiting === 1 ? "needs" : "need"} you` : "Show threads"} aria-expanded={sidebarVisible} aria-controls="thread-sidebar" title="Toggle threads (Ctrl+B)" onClick={toggleSidebar}>
             {compact ? <IconMenu2 className="size-4.5" /> : <IconLayoutSidebar className="size-4.5" />}
-            {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[0.625rem] font-semibold ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
+            {!sidebarVisible && waiting > 0 && <span aria-hidden className={`absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full px-1 text-xs leading-none font-semibold ${asked ? "bg-amber-500 text-black" : "bg-red-600 text-white"}`}>{waiting}</span>}
           </button>
           {shell.customFrame && <WindowControls className="absolute top-0 right-0 z-20" />}
           {page.kind !== "thread" && <div className="h-12 shrink-0" data-tauri-drag-region />}

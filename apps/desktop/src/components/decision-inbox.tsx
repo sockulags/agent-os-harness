@@ -4,17 +4,20 @@ import { useState } from "react";
 import type { PendingDecision } from "../contracts/PendingDecision";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import { ApprovalDetails, permissionAnswer } from "@/pages/ApprovalDetails";
-import { projectPath } from "@/lib/project";
 import { Button } from "./ui/button";
 
 interface Props {
-  rows: ThreadRow[];
   onOpen(id: string): void;
   onAnswer(thread: string, card: string, answer: string): Promise<void>;
 }
 
+/** Says what it does before it is pressed: the agent gets no answer and leaves what depends on it. */
+export function CloseQuestion({ onClick }: { onClick(): void }) {
+  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent gets no answer and leaves the work that depends on it" onClick={onClick}>Close without answering</Button>;
+}
+
 /** `permissions` also takes the answer to a permission here, since all of it is shown. A plan is read in its thread. */
-export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: Omit<Props, "rows"> & { /** Closes the question without an answer. */ onSkip?(thread: string, card: string): Promise<void>; meta: ThreadRow["meta"]; card: PendingDecision; permissions?: boolean }) {
+export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: Props & { /** Closes the question without an answer. */ onSkip?(thread: string, card: string): Promise<void>; meta: ThreadRow["meta"]; card: PendingDecision; permissions?: boolean }) {
   const elsewhere = card.reviewInThread && !(permissions && card.approval);
   const [draft, setDraft] = useState("");
   // The options come first, so the field waits until it is asked for.
@@ -65,35 +68,13 @@ export function Decision({ meta, card, permissions, onOpen, onAnswer, onSkip }: 
             <input autoFocus={card.options.length > 0} aria-label="Your answer" placeholder="Your answer" value={draft} onChange={event => setDraft(event.target.value)} className="h-8 min-w-0 flex-1 rounded-2xl bg-input/50 px-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/30 pointer-coarse:h-10" />
             <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : "Answer"}</Button>
           </form>}
-          {!card.approval && (!writing || onSkip) && <div className="mt-1 -mb-1 -ml-2.5 flex gap-1 pointer-coarse:-mb-3">
+          {!card.approval && (!writing || onSkip) && <div className="mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 pointer-coarse:-mb-3">
             {!writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>Write your own answer</Button>}
-            {onSkip && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => void act(onSkip(meta.id, card.id))}>Skip question</Button>}
+            {onSkip && <CloseQuestion onClick={() => void act(onSkip(meta.id, card.id))} />}
           </div>}
           {error && <p role="alert" className="mt-2 break-words text-destructive">{error}</p>}
         </>
       )}
     </fieldset>
-  );
-}
-
-export function DecisionInbox({ rows, onOpen, onAnswer }: Props) {
-  const pending = rows.filter(row => row.decisions?.length);
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4 sm:p-6">
-      {!pending.length && <p className="py-6 text-sm text-muted-foreground">No questions for you right now</p>}
-      {pending.map(row => (
-        <div key={row.meta.id} className="rounded-2xl border bg-card p-4 shadow-xs sm:p-5">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1 text-xs text-muted-foreground">
-            <button type="button" className="text-left text-sm font-medium wrap-anywhere text-teal-800 hover:underline dark:text-teal-300" onClick={() => onOpen(row.meta.id)}>
-              {row.meta.title}
-            </button>
-            <span className="break-all">{projectPath(row) ?? "No folder"} · {row.meta.provider}</span>
-          </div>
-          {row.decisions?.map(card => (
-            <Decision key={card.id} meta={row.meta} card={card} onOpen={onOpen} onAnswer={onAnswer} />
-          ))}
-        </div>
-      ))}
-    </div>
   );
 }

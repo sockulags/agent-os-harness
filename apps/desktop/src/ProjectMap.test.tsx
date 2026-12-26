@@ -8,11 +8,11 @@ it("does not start mapping on mount, remembers decline and allows later opt-in",
   const request = vi.fn().mockResolvedValueOnce("Ask").mockResolvedValueOnce("Declined")
     .mockResolvedValueOnce("Declined").mockResolvedValueOnce("Enabled");
   const prompt = render(<ProjectMap id="one" request={request}><MapControl /></ProjectMap>);
-  fireEvent.click(await screen.findByText("No, continue without"));
+  fireEvent.click(await screen.findByText("No thanks"));
   expect(request.mock.calls).toEqual([["one", null], ["one", "Decline"]]);
   prompt.unmount();
   render(<ProjectMap id="two" request={request}><MapControl /></ProjectMap>);
-  fireEvent.click(await screen.findByText("Enable folder map"));
-  expect(await screen.findByText("Folder map enabled")).toBeTruthy();
+  fireEvent.click(await screen.findByText("Make a map"));
+  expect(await screen.findByText("Agents use a map of this folder.")).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith("two", "Enable");
 });

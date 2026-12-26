@@ -27,7 +27,7 @@ describe("thread view", () => {
     fireEvent.click(worker.getByRole("button", { name: "Decide later" }));
     fireEvent.click(screen.getByRole("button", { name: "Hide reviewer w2 on claude" }));
     fireEvent.click(screen.getByRole("button", { name: "Show reviewer w2 on claude" }));
-    fireEvent.click(screen.getByRole("button", { name: /Deferred · Which test/ }));
+    fireEvent.click(screen.getByRole("button", { name: /For later.*Which test/ }));
     expect(screen.getByDisplayValue("Address")).toBeTruthy();
     expect(calls.answerCard).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Answer" }));
@@ -53,7 +53,7 @@ describe("thread view", () => {
     expect(calls.answerCard).not.toHaveBeenCalled();
     calls.threadView = async () => ({ ...view, turnRunning: false, items: [{ ...card, id: "another-card", question: "Which test?" }, card, reply, { type: "turnEnded", stopReason: "end_turn" }] });
     await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
-    fireEvent.click(screen.getByRole("button", { name: /Deferred · Which issue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /For later.*Which issue/ }));
     const restored = screen.getByDisplayValue("#14");
     calls.threadView = async () => ({ ...view, items: [{ ...card, id: "another-card", question: "Which test?" }, card] });
     await act(async () => changed.mock.calls.at(-1)?.[0](SAMPLE_META.id));
@@ -87,13 +87,13 @@ describe("spec 68: media in the thread", () => {
     const card = await screen.findByRole("group", { name: "Question for you" });
     const field = screen.getByLabelText("Message");
     fireEvent.change(field, { target: { value: "Both" } });
-    expect(screen.getByText("Goes as your answer to the question")).toBeTruthy();
+    expect(screen.getByText("Answers the question")).toBeTruthy();
     fireEvent.keyDown(field, { key: "Enter" });
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Both");
     expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
-    fireEvent.click(within(card).getByRole("button", { name: "Skip question" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Close without answering" }));
     expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
     cleanup();
 
@@ -122,14 +122,14 @@ describe("spec 68: media in the thread", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Decide later" }));
     expect(calls.answerCard).not.toHaveBeenCalled();
     expect(calls.dismissCard).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Deferred/ }));
+    fireEvent.click(screen.getByRole("button", { name: /For later/ }));
     const reopened = screen.getByRole("group", { name: "Plan for you" });
     fireEvent.click(within(reopened).getByRole("button", { name: "Reject and stop" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Reject plan");
     fireEvent.click(within(reopened).getByRole("button", { name: "Approve and start" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Run it");
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Skip the reviewer" } });
-    expect(screen.getByText("Goes as a change to the plan")).toBeTruthy();
+    expect(screen.getByText("Changes the plan")).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-p", "Skip the reviewer");
     cleanup();
@@ -167,7 +167,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-3", "Contact");
     fireEvent.keyDown(option, { key: "Escape" });
     expect(calls.dismissCard).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /Deferred/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /For later/ })).toBeTruthy();
   });
 
   it("does not grant command permission by number or free text", async () => {

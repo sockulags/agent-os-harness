@@ -175,7 +175,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
     )} data-state={worker.state}>
       <button
         type="button"
-        className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/5"
+        className="flex w-full items-start gap-2 rounded-xl px-2.5 py-2 pointer-coarse:py-2.5 text-left transition-colors hover:bg-foreground/5"
         aria-expanded={open}
         aria-label={`${open ? "Hide" : "Show"} ${label}`}
         onClick={() => {
@@ -211,7 +211,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
           {report && <p className="leading-relaxed text-muted-foreground">{report}</p>}
           {worker.model && <p className="text-muted-foreground" title={worker.model}>{modelLabel(worker, models)}</p>}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <button type="button" className="flex min-h-7 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
+            <button type="button" className="flex min-h-7 pointer-coarse:min-h-10 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
               {detail ? "Hide details" : worker.files.length > 0 ? `Show the change · ${worker.files.length === 1 ? "1 file" : `${worker.files.length} files`}` : "Show what it did"}
             </button>

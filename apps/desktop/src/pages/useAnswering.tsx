@@ -30,8 +30,8 @@ export function useAnswering(view: ThreadView, draft: string) {
     /** Who gets what is in the field, once there is something in it. */
     note: only && draft.trim() ? (
       <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
-        <span className="min-w-0 flex-1 truncate">{card ? card.steps.length ? "Goes as a change to the plan" : "Goes as your answer to the question" : "Goes to the agent as a message"}</span>
-        <Button variant="ghost" size="xs" className="h-5 px-1.5" onClick={() => setAside(card ? only.id : null)}>{card ? "Send as a message instead" : "Use as the answer"}</Button>
+        <span className="min-w-0 flex-1">{card ? card.steps.length ? "Changes the plan" : "Answers the question" : "A message to the agent"}</span>
+        <Button variant="ghost" size="xs" className="h-5 px-1.5 pointer-coarse:h-10" onClick={() => setAside(card ? only.id : null)}>{card ? "Send as a message instead" : "Use as the answer"}</Button>
       </div>
     ) : null,
   };

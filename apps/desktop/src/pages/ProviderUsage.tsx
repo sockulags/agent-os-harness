@@ -190,7 +190,7 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
         {lines.map((line) => <span key={line}>{line}</span>)}
         {hidden > 0 && (
-          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setAll(true)}>
+          <button type="button" className="tap underline underline-offset-2 hover:text-foreground" onClick={() => setAll(true)}>
             {`Show ${hidden} more ${hidden === 1 ? "limit" : "limits"}`}
           </button>
         )}

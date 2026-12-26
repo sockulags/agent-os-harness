@@ -9,6 +9,9 @@ const TITLE = {
   tool: "Allow the agent to use this tool?",
 };
 
+/** What a permission asks for, in the same words wherever it is named. */
+export const approvalTitle = ({ action, overwrites }: Approval) => overwrites ? `Allow a force push to ${overwrites.branch}?` : TITLE[action];
+
 /** Why Harness asks, when the card does not already show it. */
 function reason({ why }: Approval): string | null {
   switch (why.type) {
@@ -60,7 +63,7 @@ export function ApprovalDetails({ approval }: { approval: Approval }) {
   const known = approval.effects.map((category) => ({ category, ...effects[category] })).sort((a, b) => Number(b.final) - Number(a.final));
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <p className="pr-8 text-[0.9375rem] font-medium pointer-coarse:pr-10">{overwrites ? `Allow a force push to ${overwrites.branch}?` : TITLE[action]}</p>
+      <p className="pr-8 text-[0.9375rem] font-medium pointer-coarse:pr-10">{approvalTitle(approval)}</p>
       {known.length > 0 && (
         <ul className="flex flex-col gap-2 text-sm" aria-label="What it does">
           {known.map(({ category, does, final, back }) => (

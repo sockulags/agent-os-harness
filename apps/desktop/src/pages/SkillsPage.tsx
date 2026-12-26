@@ -210,7 +210,7 @@ export function SkillsPage({ library }: { library: Library }) {
                 ? "Restore this version as a new revision."
                 : readonly
                   ? "Managed by its source. Copy it under a new name to customize it."
-                  : "Save as SKILL.md instructions for every provider. Keep secrets out of skills."}
+                  : "Every provider can use it. Keep passwords and keys out of it."}
           </p>
           <Textarea
             aria-label="SKILL.md"
@@ -262,11 +262,11 @@ export function SkillsPage({ library }: { library: Library }) {
                   )
                 }
               >
-                Save and enable
+                Save
               </Button>
             )}
             <Button variant="outline" disabled={busy} onClick={cancel}>
-              Back to skills
+              Cancel
             </Button>
           </div>
         </Panel>

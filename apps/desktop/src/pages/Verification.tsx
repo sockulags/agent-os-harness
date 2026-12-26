@@ -30,13 +30,13 @@ export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapsho
   const { status, revision } = snapshot;
   return <section className={cn("mb-3 rounded-xl border p-3",
     status === "current" ? "border-teal-600/25 bg-teal-500/5" :
-    status === "pending" ? "bg-muted/40" : "border-amber-500/30 bg-amber-500/10")}>
+    status === "failed" ? "border-red-500/30 bg-red-500/5" : "bg-foreground/[0.03]")}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <strong>{verificationLabel[status]}</strong>
       {revision && <span className="text-xs text-muted-foreground">Report commit <code title={revision}>{revision.slice(0, 10)}</code></span>}
     </div>
     <p className="mt-1 text-[0.8125rem]">{guidance[status]}</p>
-    {snapshot.outcome && <p className="mt-2 font-medium">{snapshot.outcome}</p>}
+    {snapshot.outcome && <p className="mt-2 text-[0.8125rem]"><span className="text-muted-foreground">Goal: </span>{snapshot.outcome}</p>}
     {!!snapshot.retired.length && <p className="mt-1 text-xs text-muted-foreground">No longer required · {snapshot.retired.join(" · ")}</p>}
   </section>;
 }

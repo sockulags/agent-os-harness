@@ -134,7 +134,7 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
           : kind
           ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
           : media.open(file.path)}
-        className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
+        className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 pointer-coarse:min-h-10 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <span className="truncate text-sm">{fileName(file.path)}</span>
@@ -218,7 +218,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
       label="Image viewer"
       onClose={onClose}
       onKey={page}
-      title={<><span className="font-mono text-xs" title={file.path}>{file.path}</span> <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span></>}
+      title={<><span title={file.path}>{fileName(file.path)}</span> {total > 1 && <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span>}</>}
       actions={<>
         {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
         <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>

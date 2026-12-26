@@ -23,7 +23,7 @@ export function CodeBlock({ language, file, code, plain = false }: { language: s
       <div className="flex items-center gap-2 bg-muted px-3 py-1.5 text-xs text-muted-foreground">
         {file && <span className="truncate rounded-md bg-background px-2 py-0.5 text-foreground">{file}</span>}
         {language && <span>{language}</span>}
-        <button type="button" className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:text-foreground" onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
+        <button type="button" className="tap ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:text-foreground" onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
           {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </button>

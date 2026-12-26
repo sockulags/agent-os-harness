@@ -1,4 +1,4 @@
-import { IconFolderOpen, IconX } from "@tabler/icons-react";
+import { IconChevronRight, IconFolderOpen, IconX } from "@tabler/icons-react";
 import { createContext, type Ref, useContext, useEffect, useImperativeHandle, useMemo, useState, type ReactNode } from "react";
 
 import { MapControl, ProjectMap } from "./ProjectMap";
@@ -11,7 +11,7 @@ import type { Role } from "@/contracts/Role";
 import type { ThreadMeta } from "@/contracts/ThreadMeta";
 import { Button } from "@/components/ui/button";
 import { useDialogMount, Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { cn, providerName, message } from "@/lib/utils";
+import { providerName, message } from "@/lib/utils";
 
 export type ProjectApi = Pick<Api, "automations" | "watchPull" | "unwatchPull" | "onAutomationsChanged" | "dismissDelivery" | "gitProject" | "gitIssue" | "gitSearchIssues" | "gitCompare" | "gitDiff" | "gitMerge" | "threadChanges" | "filePatch" | "keepSeen" | "checkpoints" | "projectMap" | "projectMemory" | "projectContext" | "approveProjectServers" | "projectServersWait" | "overrideRoute" | "openThreadFolder">;
 
@@ -46,46 +46,47 @@ export function PlanRouting({ revise }: { revise: (message: string) => void }) {
     return () => { active = false; };
   }, [source]);
   if (!source) return null;
-  if (snapshot?.source !== source) return <p role="status" className="text-xs text-muted-foreground">Checking worker assignments…</p>;
+  if (snapshot?.source !== source) return <p role="status" className="text-xs text-muted-foreground">Looking up who does what…</p>;
   const routes = snapshot.data?.routes ?? [];
   const pinned = routes.flatMap(({ role, overrideProvider }) => overrideProvider ? [providerName(role) + " → " + providerName(overrideProvider)] : []);
-  const assignments = routes.map(({ role, assignment }) => providerName(role) + " · " + (assignment ? providerName(assignment.provider) : "Unavailable"));
+  const assignments = routes.map(({ role, assignment }) => ({ role: providerName(role), who: assignment ? providerName(assignment.provider) : "Nobody available" }));
   return (
     <section aria-label="Assignments for new workers" className="space-y-1.5 rounded-xl bg-muted/60 px-3 py-2 text-xs">
-      <p className="font-medium">New workers</p>
-      <p className="text-muted-foreground [overflow-wrap:anywhere]">{assignments.join(" / ") || "Could not check the current assignments."}</p>
+      {assignments.length ? <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {assignments.map(({ role, who }) => <div key={role} className="contents"><dt className="text-muted-foreground">{role}</dt><dd>{who}</dd></div>)}
+      </dl> : <p className="text-muted-foreground">Could not look up who does what.</p>}
       {pinned.length > 0 && (
-        <p role="status" className="text-amber-800 dark:text-amber-300">
-          Your own choices in this thread apply before the proposal: {pinned.join(", ")}.
+        <p role="status" className="text-foreground">
+          You chose this for the thread, and it goes before the plan: {pinned.join(", ")}.
         </p>
       )}
-      <p className="text-muted-foreground">Existing workers keep their providers.</p>
-      <Button variant="outline" size="xs" onClick={() => revise(`Revise the plan before starting. Confirm which providers will take the remaining work and account for these current assignments: ${assignments.join(", ") || "recheck the routes"}.`)}>
-        Request revised plan
+      <Button variant="outline" size="xs" onClick={() => revise(`Revise the plan before starting. Confirm which providers will take the remaining work and account for these current assignments: ${assignments.map(({ role, who }) => `${role} · ${who}`).join(", ") || "recheck the routes"}.`)}>
+        Ask for a plan that fits this
       </Button>
     </section>
   );
 }
 
 function RouteDetails({
-  data, change, saving,
+  data, change, saving, folded,
 }: {
+  folded: boolean;
   data: ProjectContext;
   change: (role: Role, provider: string | null) => void;
   saving: boolean;
 }) {
   const allowed = data.allowedProviders;
   return (
-    <section aria-label="Worker routing" className="space-y-2">
-      <h3 className="font-heading text-sm font-semibold">Worker routing</h3>
+    <section aria-label="Who does what" className="space-y-2">
+      {!folded && <h3 className="font-heading text-sm font-semibold">Who does what</h3>}
       <p className="text-xs leading-relaxed text-muted-foreground">
         {allowed === null
-          ? "No provider list. Workers use the configured role or the main provider."
+          ? "Each part of the work goes to the provider you set for it, or to the thread’s own."
           : allowed.length
-            ? <>Allowed in order: <span className="text-foreground">{allowed.map(providerName).join(", ")}.</span></>
+            ? <>Harness tries <span className="text-foreground">{allowed.map(providerName).join(", then ")}</span>.</>
             : "No providers are allowed in this folder."}{" "}
         {data.canOverride
-          ? "Changes affect only new workers in this thread."
+          ? "A change here counts for new work in this thread."
           : "Open the thread to choose providers."}
       </p>
       <div className="divide-y divide-border">
@@ -127,7 +128,7 @@ function ProjectNotes({ data }: { data: ProjectContext }) {
   const files = Object.entries(data.guidance);
   return (
     <section aria-label="Folder guidance" className="space-y-2">
-      <h3 className="font-heading text-sm font-semibold">Checks &amp; guidance</h3>
+      <h3 className="font-heading text-sm font-semibold">Checks and instructions</h3>
       {checks.map(([name, command]) => (
         <div key={name} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-xs wrap-anywhere">
           <span className="font-medium">{name}</span>
@@ -181,13 +182,12 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
   }
 
   return (
-    <section aria-label="Folder memory" className="space-y-2 border-t pt-4 text-sm">
-      <h3 className="font-semibold">Folder memory</h3>
-      <p className="text-xs leading-relaxed text-muted-foreground">The main agent receives approved decisions on its next turn in this folder, even if you switch providers.</p>
+    <section aria-label="Folder memory" className="space-y-2 text-sm">
+      <h3 className="font-heading font-semibold">Memory</h3>
+      <p className="text-xs leading-relaxed text-muted-foreground">Every agent that works in this folder is told this.</p>
       {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
       {data && (
         <fieldset disabled={saving} className="min-w-0 space-y-3">
-          {!data.entries.length && <p className="text-xs text-muted-foreground">No approved decisions yet.</p>}
           {data.entries.map((entry, index) => (
             <div key={index} className="space-y-1 rounded-xl bg-muted/50 p-3">
               <p className="whitespace-pre-wrap break-words">{entry.text}</p>
@@ -195,22 +195,22 @@ function ProjectDecisions({ id, memory }: { id: string; memory: NonNullable<Api[
               <div className="flex flex-wrap gap-2">
                 {removing === index ? (
                   <>
-                    <Button size="xs" variant="destructive" onClick={() => void save(index, null)}>Confirm removal</Button>
+                    <Button size="xs" variant="destructive" aria-label="Confirm: remove from memory" onClick={() => void save(index, null)}>Remove</Button>
                     <Button size="xs" variant="ghost" onClick={() => setRemoving(null)}>Cancel</Button>
                   </>
                 ) : (
                   <>
-                    <Button size="xs" variant="outline" disabled={!!draft || editing !== null} onClick={() => { setEditing(index); setDraft(entry.text); setRemoving(null); }}>Edit decision</Button>
-                    <Button size="xs" variant="ghost" disabled={!!draft || editing !== null} onClick={() => setRemoving(index)}>Remove decision</Button>
+                    <Button size="xs" variant="outline" disabled={!!draft || editing !== null} onClick={() => { setEditing(index); setDraft(entry.text); setRemoving(null); }}>Edit</Button>
+                    <Button size="xs" variant="ghost" disabled={!!draft || editing !== null} onClick={() => setRemoving(index)}>Remove</Button>
                   </>
                 )}
               </div>
             </div>
           ))}
-          <textarea aria-label="Folder decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border p-3 text-sm" placeholder="What should future agents remember?" value={draft} onChange={event => setDraft(event.target.value)} />
+          <textarea aria-label="Folder decision" disabled={removing !== null} className="block w-full resize-y rounded-xl border bg-transparent p-3 text-sm" placeholder="What should they remember?" value={draft} onChange={event => setDraft(event.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!draft.trim()} onClick={() => void save(editing, draft.trim())}>Approve and save</Button>
-            {editing !== null && <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setDraft(""); }}>Cancel edit</Button>}
+            <Button size="sm" disabled={!draft.trim()} onClick={() => void save(editing, draft.trim())}>Save</Button>
+            {editing !== null && <Button size="sm" variant="ghost" onClick={() => { setEditing(null); setDraft(""); }}>Cancel</Button>}
           </div>
         </fieldset>
       )}
@@ -268,7 +268,7 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
     return () => { active = false; };
   }, [projectServersWait, meta.id, meta.project, onWaiting]);
   const name = threadFolder(meta, origin);
-  const title = name ? `Folder · ${name}` : "Worker routing";
+  const title = name ?? "Who does what";
 
   useImperativeHandle(opener, () => () => { setOpen(true); setData(null); void load(); });
 
@@ -314,19 +314,12 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
   return (
     <>
       {mountDialog && <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={cn(
-          "flex max-h-[90vh] w-[min(36rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-xl",
-          meta.project && "min-[56rem]:w-[min(60rem,calc(100vw-3rem))]",
-        )}>
-          <div className="flex shrink-0 items-center gap-2 border-b bg-teal-600/5 px-4 py-3 sm:px-5">
+        <DialogContent className="flex max-h-[90vh] w-[min(36rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl border bg-background text-foreground shadow-xl">
+          <div className="flex shrink-0 items-center gap-2 border-b px-4 py-3 sm:px-5">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate">{title}</DialogTitle>
               {meta.project && <p className="truncate text-xs text-muted-foreground" title={meta.project}>{meta.project}</p>}
             </div>
-            <p className="max-w-[35%] text-right text-xs">
-              <span className="block text-muted-foreground">Main agent</span>
-              <span className="font-medium wrap-anywhere">{providerName(meta.provider)}{meta.model && meta.model !== "default" && " · " + meta.model}</span>
-            </p>
             {meta.project && (
               <Button variant="ghost" size="icon-sm" aria-label="Open folder" title="Open folder"
                 onClick={() => void api.openThreadFolder(meta.id).catch((reason: unknown) => setError(message(reason)))}>
@@ -342,21 +335,31 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
                 <Button variant="outline" size="xs" disabled={saving} onClick={() => void load()}>Refresh</Button>
               </div>
             )}
-            {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading folder context…</p>}
+            {!data && !error && <p role="status" className="text-sm text-muted-foreground">Reading the folder…</p>}
             {data && (
-              <div className={cn("grid gap-5", meta.project && "min-[56rem]:grid-cols-[1.1fr_1fr]")}>
+              <div className="flex flex-col gap-6">
                 {data.pendingServers.length > 0 && (
                   <PendingServers servers={data.pendingServers} saving={saving} onApprove={api.approveProjectServers && approve} />
                 )}
-                <RouteDetails data={data} change={change} saving={saving || !api.overrideRoute} />
-                {meta.project && (
-                  <div className="min-w-0 space-y-4 border-t pt-4 min-[56rem]:border-t-0 min-[56rem]:border-l min-[56rem]:pt-0 min-[56rem]:pl-5">
-                    <MapControl />
-                    <ProjectNotes data={data} />
-                    {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
-                    {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
-                  </div>
-                )}
+                {meta.project ? <>
+                  <ProjectNotes data={data} />
+                  {open && api.projectMemory && <ProjectDecisions key={meta.id} id={meta.id} memory={api.projectMemory} />}
+                  <details className="group/who border-t pt-3">
+                    <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
+                      <IconChevronRight className="size-3.5 transition-transform group-open/who:rotate-90" aria-hidden />Who does what
+                    </summary>
+                    <div className="pt-1 pl-4.5"><RouteDetails folded data={data} change={change} saving={saving || !api.overrideRoute} /></div>
+                  </details>
+                  <details className="group/more -mt-4">
+                    <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground pointer-coarse:min-h-10 [&::-webkit-details-marker]:hidden">
+                      <IconChevronRight className="size-3.5 transition-transform group-open/more:rotate-90" aria-hidden />Advanced
+                    </summary>
+                    <div className="flex flex-col gap-4 pt-2 pl-4.5">
+                      <MapControl />
+                      {open && api.checkpoints && <Checkpoints key={"checkpoints-" + meta.id} id={meta.id} load={api.checkpoints} />}
+                    </div>
+                  </details>
+                </> : <RouteDetails folded={false} data={data} change={change} saving={saving || !api.overrideRoute} />}
               </div>
             )}
           </div>

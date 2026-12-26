@@ -100,9 +100,9 @@ describe("thread view", () => {
     expect(activity?.open).toBe(true);
     expect(within(activity as HTMLElement).getByText("grep -n postcode src/forms")).toBeTruthy();
     // Harness calls read as their values, not as JSON.
-    expect(screen.getByText("read_playbook playbooks/investigation.md")).toBeTruthy();
+    expect(screen.getByText("playbooks/investigation.md").parentElement?.textContent).toBe("Read playbook playbooks/investigation.md");
     expect(screen.getByRole("button", { name: "Model" }).textContent).toBe("Claude · Opus 5.5");
-    expect(screen.getByRole("button", { name: "Permissions" }).getAttribute("title")).toContain("uses the command rules in Settings → Permissions");
+    expect(screen.getByRole("button", { name: "Permissions" }).getAttribute("title")).toContain("under Settings → Permissions");
     expect(screen.getByRole("heading", { name: SAMPLE_META.title }).getAttribute("title")).toMatch(/^C:\\code\\my-store · 18.2k in \/ 940 out · /);
     // The project stays accessible without a second visible line.
     const section = screen.getByRole("region", { name: "In progress" });

@@ -29,9 +29,9 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         <IconDots className="size-4" />
         {folder?.waiting && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500" />}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-56 pointer-coarse:[&_[role=menuitem]]:min-h-11">
+      <DropdownMenuContent align="end" className="w-auto min-w-56">
         {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />{folder?.name ? `Pull requests for ${folder.name}` : "Pull requests"}</DropdownMenuItem>}
-        {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Open folder ${folder.name}` : "Worker routing"}
+        {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Checks and memory for ${folder.name}` : "Who does what"}
           {folder.waiting && <span className="ml-auto text-xs text-amber-800 dark:text-amber-300">Needs approval</span>}</DropdownMenuItem>}
         <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>

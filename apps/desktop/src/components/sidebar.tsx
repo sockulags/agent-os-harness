@@ -52,7 +52,7 @@ export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
   return SECTIONS.flatMap(({ statuses }) => rows.filter((row) => statuses.includes(row.status) && !row.older));
 }
 
-export function Section({ label, rows, current, actions, action, projects, quiet }: { quiet?: boolean; action?: ReactNode; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
+export function Section({ label, rows, current, actions, action, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; action?: ReactNode; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
     if (!row.older || row.meta.id === current) return false;
@@ -65,13 +65,13 @@ export function Section({ label, rows, current, actions, action, projects, quiet
   return (
     <section className="pb-2" aria-label={label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
-      <h2 className="sticky top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
+      <h2 className="sticky pointer-coarse:static top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
         {label}
         {action}
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
-          <Row key={row.meta.id} row={row} quiet={quiet} home={row.meta.member && projects?.get(row.meta.member.project)} current={row.meta.id === current} actions={actions} />
+          <Row key={row.meta.id} row={row} quiet={quiet} mark={mark} home={row.meta.member && projects?.get(row.meta.member.project)} current={row.meta.id === current} actions={actions} />
         ))}
       </ul>
       {older.length > 0 && (
@@ -157,7 +157,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>
         )}
         </div>
-        {git}
+        {!term && git}
       </div>
       {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {!term && projects}
@@ -168,9 +168,10 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
             projects={grouped}
             action={hasDecisions && section.statuses.includes("waiting") && (
               <button type="button" onClick={() => onTool("inbox")} title="All open questions in one window"
-                className="-my-1 -mr-1.5 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:py-2">Go through all</button>
+                className="-my-1 -mr-1.5 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:-my-2 pointer-coarse:min-h-10">Go through all</button>
             )}
             rows={matches.filter((row) => section.statuses.includes(row.status))}
+            mark={term || undefined}
             current={current}
             actions={actions}
           />
@@ -179,13 +180,13 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <section className="pb-3" aria-label="Found in messages">
             <h2 className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground">Found in messages</h2>
             <ul className="flex flex-col gap-px">
-              {said.map(({ row, excerpt }) => <Row key={row.meta.id} row={row} excerpt={excerpt} current={row.meta.id === current} actions={actions} />)}
+              {said.map(({ row, excerpt }) => <Row key={row.meta.id} row={row} excerpt={excerpt} mark={term} current={row.meta.id === current} actions={actions} />)}
             </ul>
           </section>
         )}
         {content.failed && <p className="px-2.5 py-2 text-xs text-muted-foreground">Could not search the messages.</p>}
         {term && !matches.length && !said.length && (
-          <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}</p>
+          <p className="px-2.5 py-2 text-xs text-muted-foreground" role="status">{content.searching ? "Searching messages…" : "No matching threads"}{!content.searching && <button type="button" className="ml-2 text-foreground underline underline-offset-2 pointer-coarse:min-h-10" onClick={() => setQuery("")}>Clear the search</button>}</p>
         )}
       </div>}
       <div className="mt-auto flex items-center gap-1 border-t border-black/5 pt-1.5 dark:border-white/5">

@@ -99,7 +99,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                         {row.waiting && ` · Due now. ${row.waiting}`}
                         {last?.thread && <>
                           <span className="max-sm:hidden">{" · "}</span><br className="sm:hidden" />
-                          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
+                          <button type="button" className="tap underline underline-offset-2 hover:text-foreground" onClick={() => last.thread && onOpenThread(last.thread)}>
                             Last run {moment(last.at)}
                           </button>
                         </>}

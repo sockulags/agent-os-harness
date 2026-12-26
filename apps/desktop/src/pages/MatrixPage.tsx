@@ -45,7 +45,7 @@ function Status({ label, tone }: { label: string; tone: Tone }) {
 function Fold({ summary, open, onToggle }: { summary: string; open: boolean; onToggle(): void }) {
   return (
     <button type="button" aria-expanded={open} onClick={onToggle}
-      className="-ml-1.5 flex min-w-0 items-center gap-1 rounded-lg px-1.5 py-1 transition-colors hover:bg-foreground/5 hover:text-foreground">
+      className="-ml-1.5 flex min-w-0 pointer-coarse:min-h-10 items-center gap-1 rounded-lg px-1.5 py-1 transition-colors hover:bg-foreground/5 hover:text-foreground">
       <IconChevronDown className={cn("size-3 shrink-0 transition-transform", !open && "-rotate-90")} aria-hidden />
       <span className="truncate">{summary}</span>
     </button>
@@ -192,8 +192,8 @@ function Actions({ probe, onRunProbe, versions, onVersion, tested }: Actioned) {
 function Frame({ children, ...actions }: Actioned & { children: ReactNode }) {
   return (
     <Page title="Providers">
-      <Actions {...actions} />
-      {children}
+      {/* What is wrong with a provider comes before what can be done with all of them. */}
+      {actions.tested ? <>{children}<Actions {...actions} /></> : <><Actions {...actions} />{children}</>}
     </Page>
   );
 }

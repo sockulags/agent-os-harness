@@ -97,13 +97,13 @@ type Picker = ReturnType<typeof useSkillPicker>;
 export function SkillList({ picker }: { picker: Picker }) {
   if (!picker.offered.length) return null;
   return (
-    <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-56 w-96 max-w-full overflow-auto rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10">
+    <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-56 w-[30rem] max-w-full overflow-auto rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-foreground/15">
       {picker.offered.map((command, index) => (
         <button key={command.name} type="button" role="option" aria-selected={index === picker.at}
-          className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-foreground/5 aria-selected:bg-foreground/10"
+          className="flex w-full items-baseline gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs pointer-coarse:min-h-11 hover:bg-foreground/5 aria-selected:bg-foreground/10"
           onMouseDown={(event) => event.preventDefault()} onClick={() => picker.choose(command)}>
           <span className="shrink-0 font-mono">/{command.name}</span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground">{command.description}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-muted-foreground">{command.description}</span>
         </button>
       ))}
     </div>

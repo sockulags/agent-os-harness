@@ -11,7 +11,7 @@ export function levelOf(choice: MainAgentChoice | null | undefined, picked: stri
 }
 
 /** Spec 63: how much the agent reasons, picked beside its model. */
-export function Reasoning({ choice, level, fallback, label = "Reasoning", onPick }: {
+export function Reasoning({ choice, level, fallback, label = "Effort", onPick }: {
   choice: MainAgentChoice | null | undefined;
   level: string | null;
   /** Set when the live session's model did not offer the level. */
@@ -22,12 +22,12 @@ export function Reasoning({ choice, level, fallback, label = "Reasoning", onPick
   const levels = choice?.thoughtLevels ?? [];
   const selected = levelOf(choice, level);
   if (levels.length === 0) return null;
-  const name = levels.find((option) => option.id === selected)?.name ?? selected ?? "Reasoning";
+  const name = levels.find((option) => option.id === selected)?.name ?? selected ?? "Effort";
   const shown = !fallback ? name : fallback.runsOn ? `${fallback.runsOn} instead of ${name}` : `${name} not available`;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="xs" className="min-w-0 shrink font-normal text-muted-foreground data-popup-open:bg-muted" aria-label="Reasoning"
+        render={<Button variant="ghost" size="xs" className="min-w-0 shrink font-normal text-muted-foreground data-popup-open:bg-muted" aria-label="Effort"
           title={fallback ? `This model does not offer ${name}.` : "How much the agent reasons"} />}
       >
         <span className="truncate">{shown}{!fallback && <span className="@max-[33rem]/composer:hidden"> effort</span>}</span>

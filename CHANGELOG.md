@@ -25,7 +25,8 @@ What changed for the person using Harness, newest first. The app shows this file
 - A question of leave says when checks or other agents are not done, and **Ask me again after the
   checks** makes the agent wait for them.
 - With one open question, the message field answers it. You can send the text to the agent instead.
-- The arrow in a question's corner puts it off for later. **Skip question** closes it.
+- The arrow in a question's corner puts it off for later. **Close without answering**
+  closes it, and says what the agent does then.
 - While a question is open, the thread no longer says **Working**.
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
   question is open, the thread's menu has **Stop the work**.
@@ -55,6 +56,16 @@ What changed for the person using Harness, newest first. The app shows this file
 - Schedules that a project's agent made count among the 20 turns it takes without you, and wait when
   they are used up.
 - A thread that a project's chat starts is told that the task comes from the chat and not from you.
+- On a phone, menus and a thread's details come up from the bottom of the screen, and small buttons are
+  easier to hit.
+- **Pull requests and issues** lists your folders, not your threads.
+- A thread's folder has its checks, instructions and memory first. Who does what and the restore points
+  are folded away.
+- Search in the sidebar marks the words you look for.
+- News from a project's threads is one row for each thread, and a row opens its thread.
+- When another copy of Harness is running, the message says so and what to do.
+- A schedule that did not run says why: Harness was closed, or what it waited for.
+- Yellow means only that something waits for you, and red that something failed or cannot be undone.
 
 ## 0.21.0 · 2026-12-25
 

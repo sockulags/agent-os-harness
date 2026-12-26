@@ -54,7 +54,7 @@ export function ZoomPan({ children, size }: { children: ReactNode; size?: { widt
           {children}
         </div>
       </div>
-      <div className="absolute inset-x-0 bottom-3 mx-auto flex w-fit rounded-full bg-black/80 text-sm text-white shadow [&_button]:px-3 [&_button]:py-1.5">
+      <div className="absolute inset-x-0 bottom-3 mx-auto flex w-fit rounded-full bg-black/80 text-sm text-white shadow [&_button]:px-3 [&_button]:py-1.5 pointer-coarse:[&_button]:min-h-10 pointer-coarse:[&_button]:min-w-11">
         <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>
         <button type="button" aria-label="Reset zoom" onClick={() => setPose(start.current)}>{Math.round(pose.scale * 100)}%</button>
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)}>+</button>

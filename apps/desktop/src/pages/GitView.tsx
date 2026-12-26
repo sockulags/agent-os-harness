@@ -127,21 +127,22 @@ function ThreadGit(props: GitViewProps) {
         if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);
       }}>
-        <DialogContent className="flex h-[84vh] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
-          <header className="flex items-center gap-2 border-b px-5 py-3">
+        <DialogContent className="flex max-h-[84vh] min-h-[min(14rem,84vh)] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
+          <header className="flex flex-wrap items-center gap-2 border-b px-5 py-3 max-sm:px-4">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
-              {data?.repository ?? "Folder Git"}
-              {props.standalone && <span className="block truncate text-xs font-normal text-muted-foreground" title={view.meta.title}>{view.meta.title}</span>}
+              Pull requests and issues
+              {data && <span className="block truncate text-xs font-normal text-muted-foreground">{data.repository}</span>}
             </DialogTitle>
             <form
+              className="max-sm:order-last max-sm:basis-full"
               onSubmit={(e) => {
                 e.preventDefault();
                 void search();
               }}
             >
               <input
-                className="w-32 rounded-md border bg-transparent px-2 py-1 text-sm"
-                placeholder={api.gitSearchIssues ? "Find issue" : "Issue #"}
+                className="h-8 w-44 rounded-lg border bg-transparent px-2.5 text-sm pointer-coarse:h-10 max-sm:w-full"
+                placeholder={api.gitSearchIssues ? "Find an issue" : "Issue number"}
                 aria-label="Find issue"
                 value={lookup}
                 onChange={(e) => {
@@ -211,10 +212,10 @@ function ThreadGit(props: GitViewProps) {
                   }}
                   disabled={!data}
                 >
-                  Prepare task
+                  Write a message about it
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => { if (data) write(positionKey + ".issue." + data.repository, ""); setIssue(undefined); }}>
-                  Dismiss
+                  Close
                 </Button>
               </article>
             )}

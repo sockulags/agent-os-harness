@@ -88,7 +88,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
           Time
           <Input type="time" required className="h-8 w-36" value={time} onChange={(event) => setTime(event.target.value)} />
         </label>
-        <div role="group" aria-label="Days" className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Days" className="flex flex-wrap gap-1 max-sm:grid max-sm:w-full max-sm:grid-cols-7 max-sm:gap-0.5 max-sm:*:px-0">
           {DAYS.map((name, index) => {
             const day = index + 1;
             const on = days.includes(day);
@@ -102,7 +102,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
       </div>
       {!inProject && <><div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
         <label className={fieldClass}>
-          Project
+          Folder
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>
             <option value="">No folder</option>
             {folders.map((path) => <option key={path} value={path}>{path}</option>)}
@@ -123,7 +123,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
           </select>
         </label>
         <label className={fieldClass}>
-          Reasoning
+          Effort
           <select className={selectClass} value={level} onChange={(event) => setLevel(event.target.value)}>
             <option value="">{usual ? `Default (${usual})` : "Default"}</option>
             {level && !levels.some((option) => option.id === level) && <option value={level}>{level}</option>}
@@ -137,7 +137,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
           </select>
         </label>
       </div>
-      <p className="text-xs text-muted-foreground">{TRUST_LABEL[trust]} {TRUST[trust]}.</p></>}
+      <p className="text-xs text-muted-foreground">{TRUST_LABEL[trust]}: {TRUST[trust].charAt(0).toLowerCase() + TRUST[trust].slice(1)}</p></>}
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={saving || !text.trim() || !(provider || inProject) || !time || days.length === 0}>Save schedule</Button>

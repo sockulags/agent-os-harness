@@ -76,7 +76,7 @@ export const ChoiceMenus = memo(function ChoiceMenus({
             })}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Reasoning choice={choice} level={meta.thoughtLevel} fallback={meta.levelFallback} label="Reasoning, from the next reply"
+      <Reasoning choice={choice} level={meta.thoughtLevel} fallback={meta.levelFallback} label="Effort, from the next reply"
         onPick={(thoughtLevel) => {
           rememberLevel(meta.provider, thoughtLevel);
           onChoice({ ...current, thoughtLevel });

@@ -20,7 +20,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
+import { CloseQuestion } from "@/components/decision-inbox";
 import { hasOpenQuestion } from "./WorkCard";
+import { cardTitle } from "./waiting";
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -83,6 +85,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   const { text, deferred } = replies.drafts.get(item.id) ?? { text: "", deferred: false };
   const setDeferred = (next: boolean) => replies.update(item.id, { text, deferred: next });
   const permission = isPermission(item);
+  // The options come first, so the field waits until it is asked for.
+  const [writing, setWriting] = useState(!plan && item.options.length === 0);
   // What cannot be taken back stands last.
   const lasting = permission && permissionAnswer("Allow", item.approval).variant !== "default";
   if (item.answer !== null) {
@@ -124,8 +128,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   if (deferred) {
     return (
       <Button data-card={item.id} data-thread-entry="question" data-thread-at={item.at} variant="outline" className="w-full justify-start" onClick={() => setDeferred(false)}>
-        <span className="truncate">Deferred · {item.question}</span>
-        <span className="ml-auto">Review</span>
+        <span className="truncate"><span className="text-muted-foreground">For later · </span>{cardTitle(item)}</span>
+        <span className="ml-auto">Show</span>
       </Button>
     );
   }
@@ -172,7 +176,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           </div>
         )}
         {permission && replies.unfinished}
-        <div className={cn("flex gap-2", plan || permission ? "items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
+        <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
           {/* What is not done yet makes waiting the sound answer. */}
           {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>Ask me again after the checks</Button>}
           {(lasting ? [...item.options].reverse() : item.options).map((option, index) => {
@@ -196,19 +200,21 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           })}
           {plan && <Button variant="secondary" className="h-auto rounded-lg py-1.5" onClick={() => onAnswer(item.id, "Reject plan")}>Reject and stop</Button>}
         </div>
-        {!permission && replies.inComposer !== item.id && (
+        {!permission && replies.inComposer !== item.id && (writing || text) && (
           <FreeAnswer
+            focus={writing}
             text={text}
             setText={next => replies.update(item.id, { text: next, deferred: false })}
-            placeholder={plan ? "Or say what to change" : item.options.length ? "Or write your own answer" : "Your answer"}
+            placeholder={plan ? "What to change" : "Your answer"}
             button={plan ? "Change" : "Answer"}
             onAnswer={(text) => onAnswer(item.id, typedAnswer(item, text))}
           />
         )}
         {/* A permission is refused instead. */}
-        {!plan && !permission && onDismiss && (
-          <Button variant="ghost" size="xs" className="-mt-1 -mb-1 -ml-2.5 w-fit pointer-coarse:-mb-3 text-muted-foreground" onClick={() => onDismiss(item.id)}>Skip question</Button>
-        )}
+        {!permission && <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
+          {replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write your own answer"}</Button>}
+          {!plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
+        </div>}
       </CardContent>
     </Card>
   );
@@ -228,7 +234,8 @@ function Chevron() {
 
 const kindClass = "shrink-0 text-muted-foreground first-letter:uppercase";
 
-function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
+function FreeAnswer({ focus, text, setText, onAnswer, placeholder, button }: {
+  focus: boolean;
   text: string;
   setText(text: string): void;
   onAnswer(text: string): void;
@@ -246,7 +253,7 @@ function FreeAnswer({ text, setText, onAnswer, placeholder, button }: {
         send();
       }}
     >
-      <Input className="pointer-coarse:h-10" aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
+      <Input autoFocus={focus} className="pointer-coarse:h-10" aria-label="Your answer" value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} />
       <Button type="submit" size="sm" variant={text.trim() ? "default" : "outline"} disabled={!text.trim()}>
         {button}
       </Button>
@@ -329,9 +336,8 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group text-xs" data-kind="harness" data-thread-entry="tool">
           <summary className={cn(foldSummary, "ml-0 px-0 hover:bg-transparent")}>
             <Chevron />
-            <span className={kindClass}>harness</span>
-            <span className="truncate font-mono">
-              {item.tool} {argumentsLine(item.arguments)}
+            <span className="truncate">
+              {item.tool.charAt(0).toUpperCase() + item.tool.slice(1).replaceAll("_", " ")} <span className="font-mono">{argumentsLine(item.arguments)}</span>
             </span>
           </summary>
           <pre className="mt-1 ml-4 max-h-64 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap">{item.result}</pre>
@@ -378,8 +384,8 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           className={cn(
             "rounded-2xl border px-4 py-3 text-sm",
             item.decision === "refused"
-              ? "border-destructive/30 bg-destructive/5 text-destructive"
-              : "border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400",
+              ? "bg-foreground/[0.03]"
+              : "border-amber-500/30 bg-amber-500/5",
           )}
           role="note"
           aria-label={`Gate ${item.decision}`} data-thread-entry="decision"

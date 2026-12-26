@@ -144,7 +144,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {/* The recent projects come late: they follow the picker, on one row that slides sideways when it is full. */}
-      <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none]">
+      <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
           aria-label={`Folder: ${value?.name ?? "No folder"}`}
@@ -162,7 +162,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
           initialFocus={search}
           finalFocus={() => picked.current ? composer.current : true}
           aria-label="Folders"
-          className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl"
+          className="max-h-[var(--available-height)] w-[min(23rem,calc(100vw-2rem))] gap-0 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-xl ring-foreground/15"
         >
           {!browsing ? (
             <>
@@ -190,7 +190,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
                     }
                   }}
                 />
-                <button type="button" className="shrink-0 whitespace-nowrap rounded-md border px-1.5 text-xs text-muted-foreground" onClick={() => changeOpen(false)}>Esc</button>
+                <button type="button" className="shrink-0 whitespace-nowrap rounded-md border px-1.5 text-xs text-muted-foreground pointer-coarse:hidden" onClick={() => changeOpen(false)}>Esc</button>
               </div>
               <div className="px-2 pt-2 pb-1 text-xs text-muted-foreground">
                 {term ? (matches.length ? "Results" : "No matching folders") : paths.length ? "Recently used" : "Choose a folder to save your first folder"}
@@ -206,7 +206,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
                     type="button"
                     title={path}
                     onClick={() => void select(path)}
-                    className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-muted", active === index && "bg-muted")}
+                    className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-muted pointer-coarse:min-h-11", active === index && "bg-muted")}
                   >
                     <IconCheck className={cn("size-4 shrink-0 text-teal-500", value?.path !== path && "invisible")} />
                     <span className="max-w-[65%] shrink-0 truncate font-medium">{folderName(path)}</span>

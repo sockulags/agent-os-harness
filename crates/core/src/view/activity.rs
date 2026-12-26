@@ -20,7 +20,7 @@ pub(super) fn current_step(items: &[ThreadItem]) -> Option<String> {
     match steps.last()? {
         ThreadItem::Tool { title, .. } if !title.is_empty() => Some(title.clone()),
         ThreadItem::Tool { kind, .. } => Some(kind.clone()),
-        ThreadItem::HarnessTool { tool, .. } => Some(tool.clone()),
+        ThreadItem::HarnessTool { tool, .. } => Some(tool.replace('_', " ")),
         ThreadItem::Thought { .. } => Some("thinking".to_owned()),
         _ => None,
     }

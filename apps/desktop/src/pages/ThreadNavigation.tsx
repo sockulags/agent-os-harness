@@ -149,8 +149,8 @@ function Find({ navigation, items, content, onNavigate }: Props) {
   };
   return (
     <div role="search" aria-label="Thread history" className="@container/history mx-auto w-full max-w-3xl shrink-0 px-4 py-2 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="flex-1 rounded-lg border-border bg-background text-sm focus-visible:border-teal-600 focus-visible:ring-teal-600/15"
+      <div className="flex items-center gap-2">
+        <Input ref={navigation.input} autoFocus aria-label="Search messages" placeholder="Find in thread" value={query} className="min-w-0 flex-1 rounded-lg border-border bg-background text-sm focus-visible:border-teal-600 focus-visible:ring-teal-600/15"
           onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
@@ -158,17 +158,17 @@ function Find({ navigation, items, content, onNavigate }: Props) {
             move(event.shiftKey ? -1 : 1);
           }}
         />
-        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="app-select h-8 rounded-lg border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
+        <select aria-label="Filter thread" title="Filter messages or show bookmarks" className="app-select h-8 rounded-lg @max-[30rem]/history:hidden border bg-background px-2 text-xs focus-visible:outline-teal-600" value={filter}
           onChange={(event) => { setFilter(event.target.value as Filter); setIndex(0); }}>
           {filters.map((name) => <option key={name} value={name}>{name === "All" ? "All types" : name}</option>)}
         </select>
-        <div className="flex items-center gap-1 @max-[30rem]/history:basis-full">
-          <span className="mr-auto px-1 text-muted-foreground tabular-nums" aria-live="polite">
+        <div className="flex items-center gap-1 @max-[30rem]/history:gap-0">
+          <span className="mr-auto px-1 whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
             {searching && (count ? `${current + 1} of ${count}` : "No matches")}
           </span>
           <Button variant="ghost" size="icon-sm" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Collapse activity" title="Collapse activity" onClick={() => {
+          <Button variant="ghost" size="icon-sm" aria-label="Collapse activity" title="Collapse activity" className="@max-[30rem]/history:hidden" onClick={() => {
             setQuery("");
             setFilter("All");
             content.current?.querySelectorAll("details[open]").forEach((detail) => detail.removeAttribute("open"));

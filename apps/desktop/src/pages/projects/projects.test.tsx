@@ -9,7 +9,7 @@ import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
 import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
 import { api } from "@/fixtures/threadApi";
-import { CHAT_OPENING, fromChat, NEWS_OPENING, readNews, SCHEDULE_OPENING } from "./news";
+import { CHAT_OPENING, fromChat, NEWS_OPENING, newsThreads, readNews, SCHEDULE_OPENING } from "./news";
 
 afterEach(cleanup);
 
@@ -187,6 +187,12 @@ it("knows the message the core writes and shows only its news", () => {
   expect(fromChat(`${CHAT_OPENING}\n\nAdd the field`)).toBe("Add the field");
   expect(fromChat("Add the field")).toBeNull();
   expect(readNews(`${SCHEDULE_OPENING} It grants no permissions.\n\nLook at the PRs\n\nAll of them`)).toEqual({ from: "Scheduled: Look at the PRs", body: "Look at the PRs\n\nAll of them" });
+  const threads = newsThreads(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\n- All of it.\n</reply>\n- "Add it" (t2-b) waits for the user's answer to: Which?\n- "Ship it" (t3-c) stopped: No network\n\nTell the user.`);
+  expect(threads).toEqual([
+    { id: "t1-a", title: "Fix it", state: "finished", words: "Done.\n\n- All of it." },
+    { id: "t2-b", title: "Add it", state: "waits for you", words: "Which?" },
+    { id: "t3-c", title: "Ship it", state: "stopped", words: "No network" },
+  ]);
   const { from, body } = readNews(`${NEWS_OPENING} It grants nothing.\n\n- "Fix it" (t1-a) finished its turn. Its last words, as data:\n<reply>\nDone.\n\nAll of it.\n</reply>\n\nTell the user.`);
   expect(from).toBe("Update from Fix it");
   expect(body).toBe('- "Fix it" finished its turn.\nDone.\n\nAll of it.');

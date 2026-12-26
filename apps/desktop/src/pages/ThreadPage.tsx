@@ -8,7 +8,7 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace } from "./projects/place";
-import { fromChat, isNews } from "./projects/news";
+import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
@@ -304,7 +304,7 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider>
+                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider></OpenThread.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
@@ -330,7 +330,7 @@ export function ThreadPage({
                 <Button
                   variant="secondary"
                   size="xs"
-                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full shadow-sm", RAISED)}
+                  className={cn("pointer-events-auto mx-auto flex w-fit rounded-full bg-popover shadow-md ring-1 ring-foreground/10")}
                   onClick={toBottom}
                 >
                   <IconArrowDown data-icon="inline-start" />
@@ -383,7 +383,8 @@ export function ThreadPage({
                 <ErrorText className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">{attachError}</ErrorText>
                 <Button size="sm" variant="outline" onClick={acknowledge}>Continue without failed files</Button>
               </div>}
-              {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED)} onFiles={attach}>
+              {!held && <DropZone className={cn("@container/composer relative flex flex-col rounded-2xl transition-shadow focus-within:ring-2 focus-within:ring-teal-600/50", RAISED, trouble && "*:not-first:invisible")} onFiles={attach}>
+                {trouble && <FolderTrouble text={trouble} project={view.meta.project} />}
                 <SkillList picker={skills} />
                 <SkillProblem picker={skills} />
                 <PendingFiles pending={pending} onRemove={remove} />
@@ -452,7 +453,7 @@ export function ThreadPage({
                 </div>
               </DropZone>}
               <ComposerLine>
-                {trouble ? <FolderTrouble text={trouble} /> : !held && <QuotaNotice source={projectApi} provider={view.meta.provider}
+                {!held && !trouble && <QuotaNotice source={projectApi} provider={view.meta.provider}
                   others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
                   onSwitch={activeWork ? undefined : onSwitchAgent}
                   later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}

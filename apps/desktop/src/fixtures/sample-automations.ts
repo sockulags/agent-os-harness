@@ -19,7 +19,7 @@ export const SAMPLE_SCHEDULE: ScheduledThread = {
 let all: Automations = {
   schedules: [SAMPLE_SCHEDULE, {
     ...SAMPLE_SCHEDULE, id: "s2", provider: "codex", message: "Check for outdated dependencies", time: "16:30", days: [5],
-    lastRun: { at: "2026-12-19T07:12:00.000Z", thread: null, problem: "The run on 2026-12-18 did not start. Harness was closed or busy with other threads." },
+    lastRun: { at: "2026-12-19T07:12:00.000Z", thread: null, problem: "The run on 2026-12-18 did not start. Harness was closed before it could." },
     nextAt: "2026-12-25T16:30",
   }, {
     ...SAMPLE_SCHEDULE, id: "s3", project: null, inProject: "p1", byAgent: true, time: "07:30", lastRun: null, nextAt: "2026-12-28T07:30",

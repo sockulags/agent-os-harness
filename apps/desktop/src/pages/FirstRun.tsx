@@ -13,7 +13,8 @@ export function FirstRun({ agents, onExample, onProviders }: { agents: MainAgent
   const ready = agents.filter((agent) => agent.available).map((agent) => providerName(agent.provider));
   return (
     <section aria-label="Getting started" className="flex flex-col gap-3 text-sm">
-      <h2 className="font-medium">Ideas for the folder you choose</h2>
+      <h2 className="font-medium">Start from an idea</h2>
+      <p className="-mt-2 text-muted-foreground">Pressing one puts it in the field above. You can change it before you send.</p>
       <ul className="flex flex-col gap-2">
         {EXAMPLES.map((text) => (
           <li key={text}>

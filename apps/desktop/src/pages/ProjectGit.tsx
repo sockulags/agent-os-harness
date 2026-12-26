@@ -1,10 +1,11 @@
 import { message } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { IconBrandGithub, IconX } from "@tabler/icons-react";
+import { IconBrandGithub, IconChevronRight, IconFolder, IconX } from "@tabler/icons-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Api } from "../api";
 import type { ThreadRow } from "../contracts/ThreadRow";
+import { folderName } from "@/components/thread-row";
 import { projectPath } from "@/lib/project";
 import type { ThreadView } from "../contracts/ThreadView";
 import { GitView } from "./GitView";
@@ -19,6 +20,9 @@ type Props = {
 };
 
 const key = "harness.projectGit";
+
+/** The folder's newest thread, which gets what the user writes about its pull requests. */
+const latest = (rows: ThreadRow[]) => rows.reduce((newest, row) => (row.lastActivity ?? "") > (newest.lastActivity ?? "") ? row : newest).meta.id;
 
 export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   const [selected, select] = useState<string | null>(() => restore ? read(key) || null : null);
@@ -55,7 +59,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   if (!projects.size && !selected) return <div className="h-8 pointer-coarse:h-10" aria-hidden />;
   const close = () => select(null);
   return <>
-    <button type="button" title="By folder" onClick={() => select("")}
+    <button type="button" onClick={() => select(projects.size === 1 ? latest([...projects.values()][0]!) : "")}
       className="flex h-8 pointer-coarse:h-10 w-full items-center gap-1.5 rounded-lg px-2 text-sm pointer-coarse:text-base text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground">
       <IconBrandGithub className="size-4 shrink-0" />Pull requests and issues
     </button>
@@ -65,17 +69,20 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
           <DialogTitle className="font-semibold">Pull requests and issues</DialogTitle>
           <DialogClose aria-label="Close folders" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </header>
-        {selected && !error && <p role="status">Opening folder…</p>}
+        {selected && !error && <p role="status" className="px-2 py-3 text-sm text-muted-foreground">Asking GitHub…</p>}
         {error && <p role="alert">{error}</p>}
-        {(!selected || error) && Array.from(projects, ([path, entries]) => (
-          <section key={path} className="border-t py-2">
-            <h3 title={path} className="truncate px-2 text-sm font-medium">{path}</h3>
-            {entries.map(({ meta }) => (
-              <button key={meta.id} className="block w-full truncate rounded-lg p-2 text-left text-sm text-muted-foreground hover:bg-foreground/5"
-                onClick={() => select(meta.id)}>{meta.title}</button>
-            ))}
-          </section>
-        ))}
+        {(!selected || error) && <ul>
+          {Array.from(projects, ([path, entries]) => (
+            <li key={path}>
+              <button type="button" title={path} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 pointer-coarse:min-h-12" onClick={() => select(latest(entries))}>
+                <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{folderName(path)}</span>
+                <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</span>
+                <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>}
       </DialogContent>
     </Dialog>}
     {view && view.meta.id === selected && <GitView

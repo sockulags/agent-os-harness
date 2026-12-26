@@ -1,5 +1,6 @@
 import { message } from "@/lib/utils";
 import { read, write as save } from "./localDraft";
+import { IconChevronRight } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ProjectGit } from "@/contracts/ProjectGit";
@@ -76,15 +77,15 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
       save(disclosure, next ? "1" : "");
     }}>
       <summary
-        className="cursor-pointer py-3"
+        className="flex cursor-pointer list-none items-baseline gap-2 py-3 [&::-webkit-details-marker]:hidden"
         onClick={() => {
           if (!read(key + ":seen")) save(key + ":seen", version);
         }}
       >
-        <span className="mr-2 text-muted-foreground">#{number}</span>
-        <strong className="font-medium">{pull.title}</strong>
-        <span className="ml-3 text-xs text-muted-foreground">
-          {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready")}
+        <IconChevronRight className="size-3.5 shrink-0 self-center text-muted-foreground transition-transform [[open]>summary>&]:rotate-90" aria-hidden />
+        <span className="min-w-0 flex-1"><strong className="font-medium">{pull.title}</strong> <span className="text-muted-foreground">#{number}</span></span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {pull.dependsOn ? "After #" + pull.dependsOn : (pull.blocked ?? "Ready to merge")}
         </span>
       </summary>
       <section className="space-y-4 pb-4">

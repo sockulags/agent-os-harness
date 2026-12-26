@@ -68,7 +68,7 @@ export function NewProject({ choices, defaultTrust, create, addRepository, folde
       <DialogContent className="flex max-h-[90vh] w-[min(32rem,94vw)] flex-col overflow-y-auto rounded-2xl border bg-popover p-5 max-sm:p-4 text-popover-foreground shadow-xl">
         <div className="mb-1 flex items-center justify-between">
           <DialogTitle className="text-base">New project</DialogTitle>
-          <DialogClose aria-label="Close" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
+          <DialogClose aria-label="Close" render={<Button size="icon-sm" variant="ghost" className="-mr-2 pointer-coarse:-mr-3 pointer-coarse:size-10" />}><IconX /></DialogClose>
         </div>
         <p className="mb-4 text-sm text-muted-foreground max-sm:mb-3">You talk with one agent. It starts the threads and tells you what matters.</p>
         <form className="flex flex-col gap-4 max-sm:gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>

@@ -25,7 +25,7 @@ export function HealthNotice({ api }: { api: Pick<Api, "appHealth" | "openLogs">
   const problems = health?.problems ?? [];
   if (!health || !problems.length || closed === problems.join("\n")) return null;
   return (
-    <div role="alert" className="absolute inset-x-3 top-12 z-20 mx-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-600/40 bg-popover px-4 py-2 text-sm shadow-lg">
+    <div role="alert" className="absolute inset-x-3 bottom-3 z-20 mx-auto sm:top-12 sm:bottom-auto flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-600/40 bg-popover px-4 py-2 text-sm shadow-lg">
       <div className="min-w-0 flex-1 basis-72 wrap-anywhere">
         {problems.map((problem) => <p key={problem}>{plain(problem)}</p>)}
       </div>

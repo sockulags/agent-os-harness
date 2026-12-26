@@ -70,10 +70,10 @@ describe("the thread's menu", () => {
     render(<App api={api(idle, { threadReview: async () => report })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Show summary" }));
-    const dialog = within(await screen.findByRole("dialog", { name: /^Review ·/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: /^Review/ }));
     expect(await dialog.findByText("Keeps postal codes")).toBeTruthy();
     expect(within(dialog.getByRole("group", { name: "Review sections" })).getAllByRole("button").map((tab) => tab.textContent))
-      .toEqual(["Changes", "Verification", "Decisions"]);
+      .toEqual(["Changes", "Checks", "Decisions"]);
   });
 
   it("does not offer another run while a turn runs", async () => {

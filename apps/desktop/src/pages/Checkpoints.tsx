@@ -37,9 +37,9 @@ export function Checkpoints({ id, load }: { id: string; load: NonNullable<Api["c
   }
 
   return (
-    <fieldset className="min-w-0 space-y-2 border-t pt-3 text-[0.8125rem] leading-5 wrap-anywhere" disabled={busy}>
+    <fieldset className="min-w-0 space-y-2 text-[0.8125rem] leading-5 wrap-anywhere" disabled={busy}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="outline" onClick={() => void act({ kind: "list" })}>Checkpoints</Button>
+        <Button size="sm" variant="outline" onClick={() => void act({ kind: "list" })}>Show checkpoints</Button>
         {data && <Button size="sm" onClick={() => void act({ kind: "save" })}>Save checkpoint</Button>}
       </div>
       {busy && <p role="status">Reading the files…</p>}

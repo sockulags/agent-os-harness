@@ -97,13 +97,13 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
                   {confirming === thread.id ? (
                     <>
                       <p className="basis-full text-xs text-muted-foreground">Removes the conversation, its results and its working copies{thread.project ? "" : ", and the files it made"}. Attachments and working copies with changes stay.</p>
-                      <Button variant="destructive" size="xs" disabled={busy} aria-label={`Delete ${thread.title} permanently`} onClick={() => void run(api.deleteThread?.(thread.id))}>Delete permanently</Button>
+                      <Button variant="destructive" size="xs" disabled={busy} aria-label={`Remove ${thread.title} permanently`} onClick={() => void run(api.deleteThread?.(thread.id))}>Remove permanently</Button>
                       <Button variant="ghost" size="xs" disabled={busy} onClick={() => setConfirming(null)}>Cancel</Button>
                     </>
                   ) : (
                     <>
                       <Button variant="outline" size="xs" disabled={busy} aria-label={`Restore ${thread.title}`} onClick={() => void run(api.restoreThread?.(thread.id))}>Restore</Button>
-                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Delete ${thread.title}`} onClick={() => setConfirming(thread.id)}>Delete…</Button>
+                      <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove ${thread.title}`} onClick={() => setConfirming(thread.id)}>Remove…</Button>
                     </>
                   )}
                 </li>

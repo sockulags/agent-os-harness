@@ -5,7 +5,7 @@ export const GROUPS = {
   threads: {
     title: "Threads",
     keys: {
-      "threads.defaultTrust": ["Trust in new threads", "What a new thread starts with. Ask me asks before every change, Auto follows Settings → Permissions, and Full skips confirmations."],
+      "threads.defaultTrust": ["Permissions in new threads", "What a new thread starts with. Ask me asks before every step, Auto asks before risky ones, and Full never asks."],
       "threads.maxParallel": ["Threads at the same time", "Active threads, including background work. A change applies at once. Two threads still cannot work in the same project folder at the same time."],
       "threads.followUp": ["Sending while an agent works", "What Send does while an agent works. Ctrl+Enter does the other."],
       "threads.freshAtPercent": ["Start fresh when memory is this full (%)", "When the conversation fills this much of the agent's memory, your next message continues in a fresh session. 0 turns it off."],
@@ -21,8 +21,8 @@ export const GROUPS = {
     keys: {
       "roles.allowedProviders": ["Allowed providers", "Which providers may be used. The order you choose them in is the order Harness tries them."],
       "workers.maxParallel": ["Workers at the same time", "Harness workers across all threads. Project limits still apply. Changes take effect without restarting or stopping active workers."],
-      "gate.orchestrateOnly": ["Main agent only leads", "The main agent leaves code changes to workers. Applies when trust is Ask me."],
-      "gate.planFirst": ["Approve the plan first", "Workers wait until you approve the plan, except those that only read. Applies when trust is Ask me."],
+      "gate.orchestrateOnly": ["Main agent only leads", "The main agent leaves code changes to workers. Applies when a thread’s permissions are Ask me."],
+      "gate.planFirst": ["Approve the plan first", "Workers wait until you approve the plan, except those that only read. Applies when a thread’s permissions are Ask me."],
       "gate.workerQuestions": ["Workers may ask you", "Workers may ask you questions. When off, they choose something that can be undone and report it."],
       "roles.reviewerOtherProvider": ["Another provider reviews", "Work is reviewed by a different provider than the one that built it."],
       "gate.reviewRounds": ["Reviews before you are asked", "Reviews in a row that may send work back before the thread stops and waits for you."],

@@ -54,7 +54,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
   const [confirming, setConfirming] = useState(false);
   const [changes, setChanges] = useState<CopyChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const name = copy.title ?? "Leftover copy";
+  const name = copy.title ?? `Copy of ${copy.path.split(/[\\/]/).filter(Boolean).at(-1)}, whose thread is gone`;
   const { thread } = copy;
   const showChanges = () => {
     setError(null);
@@ -71,7 +71,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
         {copy.state === "inUse" && thread && (
           <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
         )}
-        {(copy.state === "changed" || copy.state === "unknown") && (
+        {(copy.state === "changed" || copy.state === "unknown") && !confirming && (
           <Button variant="outline" size="xs" aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
         )}
         {copy.state !== "inUse" && (confirming ? (
@@ -82,14 +82,14 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
         ) : (
           <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
             className={cn(ASKS.includes(copy.state) && "border-red-600/50 text-red-700 hover:bg-red-500/10 hover:text-red-700 dark:border-red-400/50 dark:text-red-300 dark:hover:bg-red-500/10 dark:hover:text-red-300")}
-            onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>{copy.state === "changed" ? "Discard changes…" : ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
+            onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
         ))}
       </div>
       {error && <div className="basis-full"><ErrorText>{error}</ErrorText></div>}
       {changes && (
         <div className="flex max-h-48 basis-full flex-col gap-2 overflow-y-auto text-xs text-muted-foreground" role="region" tabIndex={0} aria-label={`Changes in ${name}`}>
-          <Lines title="Uncommitted files" lines={changes.files} />
-          <Lines title="Commits on no branch" lines={changes.commits} />
+          <Lines title="Files that are not saved in Git" lines={changes.files.map(fileLine)} />
+          <Lines title="Commits that exist only here" lines={changes.commits} />
           <Lines title="Also" lines={changes.notes} />
           <p className="wrap-anywhere">{copy.path}</p>
         </div>
@@ -97,6 +97,15 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     </li>
   );
 }
+
+const GIT: Record<string, string> = { A: "New", "?": "New", D: "Deleted", R: "Renamed", M: "Changed" };
+
+/** Git's `?? a.ts` in words. */
+const fileLine = (line: string) => {
+  const [, code, path] = /^\s*([A-Z?]{1,2})\s+(.+)$/.exec(line) ?? [];
+  const word = code && GIT[code[0]!];
+  return word ? `${word}: ${path}` : line;
+};
 
 function Lines({ title, lines }: { title: string; lines: string[] }) {
   if (lines.length === 0) return null;

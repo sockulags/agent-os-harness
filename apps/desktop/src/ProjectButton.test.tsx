@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ProjectContext } from "./contracts/ProjectContext";
@@ -39,21 +39,20 @@ describe("thread project context", () => {
       openThreadFolder: vi.fn(),
     };
     const revise = vi.fn();
-    render(
+    const { container: plan } = render(
       <ProjectRouting api={api} id={SAMPLE_META.id}>
         <FolderInMenu api={api} meta={SAMPLE_META} />
         <PlanRouting revise={revise} />
       </ProjectRouting>,
     );
-    expect(await screen.findByText("Builder · Codex")).toBeTruthy();
-    await pickInThreadMenu("Open folder my-store");
+    await waitFor(() => expect(plan.textContent).toContain("BuilderCodex"));
+    await pickInThreadMenu("Checks and memory for my-store");
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "claude" } });
     await screen.findByText("Thread override");
     fireEvent.click(screen.getByRole("button", { name: "Close folder context" }));
-    expect(await screen.findByText("Builder · Claude")).toBeTruthy();
+    await waitFor(() => expect(plan.textContent).toContain("BuilderClaude"));
     expect(screen.getByText(/Builder → Claude/)).toBeTruthy();
-    expect(screen.getByText("Existing workers keep their providers.")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Request revised plan" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for a plan that fits this" }));
     expect(revise).toHaveBeenCalledWith(expect.stringContaining("Builder · Claude"));
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });
@@ -63,8 +62,8 @@ describe("thread project context", () => {
       points: ["new", "old"], diff: "-after\n+before", folder: null,
     }));
     render(<FolderInMenu api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), checkpoints }} meta={SAMPLE_META} />);
-    await pickInThreadMenu("Open folder my-store");
-    fireEvent.click(await screen.findByRole("button", { name: "Checkpoints" }));
+    await pickInThreadMenu("Checks and memory for my-store");
+    fireEvent.click(await screen.findByRole("button", { name: "Show checkpoints" }));
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Compare old" }));
     expect(await screen.findByText(/after.*before/)).toBeTruthy();
@@ -81,21 +80,21 @@ describe("thread project context", () => {
       .mockResolvedValueOnce({ revision: 2, entries: [{ text: "Use stable MSVC", source: SAMPLE_META.id, date: "2026-12-13" }] })
       .mockResolvedValueOnce({ revision: 3, entries: [] });
     render(<FolderInMenu api={{ projectContext: async () => context(null), openThreadFolder: vi.fn(), projectMemory: memory }} meta={SAMPLE_META} />);
-    await pickInThreadMenu("Open folder my-store");
+    await pickInThreadMenu("Checks and memory for my-store");
     const field = await screen.findByRole("textbox", { name: "Folder decision" });
     fireEvent.change(field, { target: { value: "Use MSVC" } });
     expect(memory).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Use MSVC")).toBeTruthy();
     expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 0, index: null, text: "Use MSVC" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit decision" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.change(field, { target: { value: "Use stable MSVC" } });
-    fireEvent.click(screen.getByRole("button", { name: "Approve and save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Use stable MSVC")).toBeTruthy();
     expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 1, index: 0, text: "Use stable MSVC" });
-    fireEvent.click(screen.getByRole("button", { name: "Remove decision" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm removal" }));
-    expect(await screen.findByText("No approved decisions yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm: remove from memory" }));
+    await waitFor(() => expect(screen.queryByText("Use stable MSVC")).toBeNull());
     expect(memory).toHaveBeenCalledWith(SAMPLE_META.id, { revision: 2, index: 0, text: null });
   });
 
@@ -105,7 +104,7 @@ describe("thread project context", () => {
     const openThreadFolder = vi.fn().mockResolvedValue(undefined);
     render(<FolderInMenu api={{ projectContext, overrideRoute, openThreadFolder }} meta={SAMPLE_META} />);
     expect(projectContext).not.toHaveBeenCalled();
-    await pickInThreadMenu("Open folder my-store");
+    await pickInThreadMenu("Checks and memory for my-store");
     const picker = await screen.findByRole("combobox", { name: "Provider for builder" });
     expect(projectContext).toHaveBeenCalledWith(SAMPLE_META.id);
     expect(screen.getByText("pnpm test forms")).toBeTruthy();
@@ -129,7 +128,7 @@ describe("thread project context", () => {
       openThreadFolder: vi.fn(),
     };
     render(<FolderInMenu api={api} meta={SAMPLE_META} />);
-    await pickInThreadMenu("Open folder my-store");
+    await pickInThreadMenu("Checks and memory for my-store");
     const picker = await screen.findByRole("combobox");
     fireEvent.change(picker, { target: { value: "codex" } });
     expect((await screen.findByRole("alert")).textContent).toContain("Cannot review your own change");
@@ -139,7 +138,7 @@ describe("thread project context", () => {
   it("does not offer an override or project files for a closed scratch thread", async () => {
     const projectContext = async () => ({ ...context(), canOverride: false, allowedProviders: [] });
     render(<FolderInMenu api={{ projectContext, openThreadFolder: vi.fn() }} meta={{ ...SAMPLE_META, project: null }} />);
-    await pickInThreadMenu("Worker routing");
+    await pickInThreadMenu("Who does what");
     expect(await screen.findByText(/No providers are allowed/)).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByText("AGENTS.md")).toBeNull();

@@ -88,8 +88,8 @@ describe("sidebar (spec 61)", () => {
     const message = await screen.findByRole("textbox", { name: "Message" });
     fireEvent.change(message, { target: { value: "Keep this draft" } });
     fireEvent.click(screen.getByRole("button", { name: "Go through all" }));
-    const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
-    expect(panel.getAllByRole("button", { name: "Let customers save addresses at checkout" })).toHaveLength(1);
+    const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
+    expect(panel.getAllByRole("button", { name: /^Let customers save addresses at checkout/ })).toHaveLength(1);
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
     expect(panel.getByRole("button", { name: "Review in thread" })).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();
@@ -162,7 +162,7 @@ describe("sidebar (spec 61)", () => {
     }));
     render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
-    const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
     const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
     expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
@@ -178,7 +178,7 @@ describe("sidebar (spec 61)", () => {
     const answerCard = vi.fn(async (_thread: string, _card: string, _answer: string) => undefined);
     render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
-    const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     const billing = within(await panel.findByRole("group", { name: "billing" }));
     expect(billing.getByText("Recommended")).toBeTruthy();
     expect(answerCard).not.toHaveBeenCalled();
@@ -198,7 +198,7 @@ describe("sidebar (spec 61)", () => {
     const threadView = vi.fn(async () => SAMPLE_THREAD);
     render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
-    const panel = within(await screen.findByRole("dialog", { name: "Questions for you" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
     const input = await panel.findByRole("textbox", { name: "Your answer" });
     fireEvent.change(input, { target: { value: "  ledger.rs  " } });

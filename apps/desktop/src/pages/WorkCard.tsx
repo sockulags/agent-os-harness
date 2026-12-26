@@ -3,6 +3,7 @@ import { IconAlertCircle, IconLayoutSidebarRight } from "@tabler/icons-react";
 import { memo, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PANEL } from "@/lib/glass";
 import { cn } from "@/lib/utils";
@@ -91,6 +92,11 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const { asked, review } = props;
+  // Over a phone's whole width it comes from the bottom, so it does not cover half of a question.
+  const [sheet] = useState(() => window.matchMedia?.("(pointer: coarse) and (max-width: 40rem)").matches ?? false);
+  // What is opened from the sheet takes its place.
+  if (sheet && open && review?.section) setOpen(false);
+  const change = (next: boolean) => { setOpen(next); review?.setPopover(next); if (next) onOpen?.(); };
   const setPopover = review?.setPopover;
   useEffect(() => {
     // In a wide window the chip is hidden and the card at the side shows the worker.
@@ -98,8 +104,10 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
     setOpen(true);
     setPopover?.(true);
   }, [asked, setPopover]);
+  const card = <WorkCard view={view} {...props} className={cn("overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none", sheet ? "max-h-[75dvh] w-full rounded-b-none pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm" : "max-h-[70vh]")} />;
   return (
-    <Popover open={open} onOpenChange={(open) => { setOpen(open); props.review?.setPopover(open); if (open) onOpen?.(); }}>
+    <>
+    <Popover open={open && !sheet} onOpenChange={change}>
       <PopoverTrigger
         render={
           <Button
@@ -117,8 +125,15 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
         </span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto gap-0 rounded-2xl p-0">
-        <WorkCard view={view} {...props} className="max-h-[70vh] overflow-y-auto bg-transparent shadow-none backdrop-blur-none dark:bg-transparent dark:shadow-none" />
+        {card}
       </PopoverContent>
     </Popover>
+    {sheet && <Dialog open={open} onOpenChange={change}>
+      <DialogContent className="inset-x-0 top-auto bottom-0 left-0 w-full translate-x-0 translate-y-0 overflow-hidden rounded-t-[1.25rem] border-t bg-popover text-popover-foreground shadow-xl">
+        <DialogTitle className="sr-only">Work</DialogTitle>
+        {card}
+      </DialogContent>
+    </Dialog>}
+    </>
   );
 });

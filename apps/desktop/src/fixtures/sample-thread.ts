@@ -28,7 +28,7 @@ export const SAMPLE_THREAD: ThreadView = {
       items: [
       {
         type: "activity",
-        summary: "read_playbook",
+        summary: "read playbook",
         steps: [
           {
             type: "harnessTool",
@@ -47,7 +47,7 @@ export const SAMPLE_THREAD: ThreadView = {
       },
       {
         type: "activity",
-        summary: "begin_stage",
+        summary: "begin stage",
         steps: [
           {
             type: "harnessTool",

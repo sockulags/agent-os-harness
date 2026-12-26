@@ -33,7 +33,7 @@ export function folderName(path: string): string {
 }
 
 const MENU_POPUP =
-  "z-50 min-w-44 origin-(--transform-origin) rounded-2xl bg-popover/80 p-1 text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/5 outline-none backdrop-blur-2xl backdrop-saturate-150 dark:ring-foreground/10";
+  "z-50 min-w-44 origin-(--transform-origin) rounded-2xl bg-popover/90 p-1 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/10 outline-none backdrop-blur-2xl backdrop-saturate-150 dark:ring-foreground/15";
 const MENU_ITEM =
   "flex cursor-default items-center gap-2 rounded-xl px-2.5 py-1.5 outline-none select-none data-highlighted:bg-foreground/10 [&_svg]:size-4 [&_svg]:text-muted-foreground";
 
@@ -135,8 +135,15 @@ export function RenameField({ title, onDone }: { title: string; onDone(title: st
   );
 }
 
+/** `text` with the words searched for marked. */
+function Marked({ text, mark }: { text: string; mark?: string }) {
+  const at = mark ? text.toLowerCase().indexOf(mark) : -1;
+  if (!mark || at < 0) return text;
+  return <>{text.slice(0, at)}<mark className="rounded-sm bg-teal-500/25 text-inherit">{text.slice(at, at + mark.length)}</mark>{text.slice(at + mark.length)}</>;
+}
+
 /** One thread: its title, and where it stands under it. An idle thread keeps to its title, and the tooltip has the folder. */
-export const Row = memo(function Row({ row, home, quiet: untold = false, current, actions, excerpt }: { /** The project it belongs to, where the list does not say. */ home?: string; /** What is asked stands beside the list already. */ quiet?: boolean; row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
+export const Row = memo(function Row({ row, home, quiet: untold = false, current, actions, excerpt, mark }: { mark?: string; /** The project it belongs to, where the list does not say. */ home?: string; /** What is asked stands beside the list already. */ quiet?: boolean; row: ThreadRow; current: boolean; actions: ThreadActions; excerpt?: string }) {
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
@@ -158,7 +165,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
         <IconDots />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner className="z-50 outline-none" align="end" sideOffset={4}>
+        <Menu.Positioner className="phone-sheet z-50 outline-none" align="end" sideOffset={4}>
           <Menu.Popup className={MENU_POPUP}>
             {items.map((item) => (
               <Menu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
@@ -173,7 +180,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   ), [menuOpen, quiet, row.meta.title, items]);
   const context = useMemo(() => (
     <ContextMenu.Portal>
-      <ContextMenu.Positioner className="z-50 outline-none">
+      <ContextMenu.Positioner className="phone-sheet z-50 outline-none">
         <ContextMenu.Popup className={MENU_POPUP} aria-label={`Thread ${row.meta.title}`}>
           {items.map((item) => (
             <ContextMenu.Item key={item.label} className={MENU_ITEM} onClick={item.run}>
@@ -219,12 +226,12 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("text-sm leading-5", current || attention ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
-                  {row.meta.title}
+                <span className={cn("text-sm leading-5", current || attention || working ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
+                  <Marked text={row.meta.title} mark={mark} />
                 </span>
                 {second && (
                   <span className="flex min-w-0 gap-1 text-xs leading-4 text-muted-foreground">
-                    {excerpt ? <span className="line-clamp-2 wrap-anywhere">{excerpt}</span> : <>
+                    {excerpt ? <span className="line-clamp-2 wrap-anywhere"><Marked text={excerpt} mark={mark} /></span> : <>
                       {/* A question or a problem says more than the folder, which the row's tooltip has. */}
                       {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
                       <span className={cn("min-w-0", attention ? "line-clamp-2 wrap-anywhere" : "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>

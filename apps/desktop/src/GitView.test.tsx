@@ -114,7 +114,7 @@ it("keeps line and video feedback local until explicitly sent", async () => {
 it("prepares issue context in the composer without posting a comment", async () => {
   const { prepare, send } = await open();
   fireEvent.click(screen.getByText("Issue #4"));
-  fireEvent.click(await screen.findByText("Prepare task"));
+  fireEvent.click(await screen.findByText("Write a message about it"));
   expect(prepare).toHaveBeenCalledWith(expect.stringContaining("Robin · Example"));
   expect(send).not.toHaveBeenCalled();
 });

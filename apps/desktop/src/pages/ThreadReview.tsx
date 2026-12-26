@@ -142,7 +142,7 @@ export function Unfinished({ view, review }: Open) {
     <div className="flex flex-wrap content-start items-start gap-x-2 gap-y-1 text-sm max-sm:min-h-17 max-sm:pointer-coarse:min-h-18">
       <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
       <span className="min-w-0 flex-1 basis-40 wrap-anywhere  max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
-      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:py-1.5"
+      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:py-1.5 tap"
         onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</button>}
     </div>
   );
@@ -214,6 +214,9 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
   );
 }
 
+/** What a check said, in words. */
+const verdictWords: Record<string, string> = { VERIFIED: "Confirmed", INCONCLUSIVE: "Unclear", FAILED: "Failed", Missing: "Not checked" };
+
 const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
   if (section === "Report") {
     return data.summary ? <Markdown text={data.summary} /> : <p>This work has no report.</p>;
@@ -226,7 +229,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
         {rows.map((claim, index) => (
           <li key={index} className="space-y-2 py-4 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
-              <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "bg-amber-500/15 text-amber-900 dark:text-amber-200")}>{claim.verdict}</strong>
+              <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : /^FAIL/i.test(claim.verdict) ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-foreground/8")}>{verdictWords[claim.verdict] ?? claim.verdict}</strong>
               <span className="font-medium">{claim.claim}</span>
               {claim.required && <span className="text-xs text-muted-foreground">Required</span>}
             </div>
@@ -259,17 +262,17 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
     <Dialog open={section !== null} onOpenChange={(open) => { if (!open) review.close(); }}>
       <DialogContent
         finalFocus={() => review.chip.current?.offsetWidth ? review.chip.current : true}
-        className="flex h-[88vh] w-[min(68rem,96vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
+        className="flex h-[min(88vh,52rem)] w-[min(68rem,96vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl"
       >
         <div className="flex items-center gap-2 px-5 pt-4">
-          <DialogTitle className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={title}>Review · {title}</DialogTitle>
+          <DialogTitle className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={title}>Review<span className="max-sm:hidden"> · {title}</span></DialogTitle>
           <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh className={cn(loading && "motion-safe:animate-spin")} /></Button>
           <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        {tabs.length > 1 && <div className="flex flex-wrap gap-1 border-b px-4 py-3" role="group" aria-label="Review sections">
+        {tabs.length > 1 && <div className="thin-scrollbar flex gap-1 overflow-x-auto border-b px-4 py-3 max-sm:gap-0 max-sm:px-2.5 max-sm:py-2" role="group" aria-label="Review sections">
           {tabs.map((name) => (
-            <Button key={name} variant="ghost" size="sm" className="rounded-lg text-muted-foreground aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
-              {name}
+            <Button key={name} variant="ghost" size="sm" className="shrink-0 rounded-lg text-muted-foreground max-sm:px-2.5 aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
+              {name === "Verification" ? "Checks" : name}
             </Button>
           ))}
         </div>}
@@ -283,10 +286,11 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
             </div>
           ) : section && data ? (
             <>
-              <p className="mb-3 text-xs text-muted-foreground">{data.scope} These are the saved results. Opening the report does not run the checks again.</p>
+              {section === "Report" && <div className="mb-4 text-[0.9375rem]"><ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} /></div>}
               {data.verification && <VerificationNotice snapshot={data.verification} />}
-              {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">{text}</p>)}
-              <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />
+              {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-foreground/[0.05] px-3 py-2">{text}</p>)}
+              {section !== "Report" && <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />}
+              <p className="mt-4 text-xs text-muted-foreground">{data.scope}</p>
             </>
           ) : null}
         </div>
