@@ -1,4 +1,4 @@
-import { IconChevronRight, IconFiles, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
+import { IconChevronRight, IconFiles, IconKeyboard, IconMicrophone, IconPlus, IconSearch, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useState } from "react";
 
 import type { ThreadHit } from "@/contracts/ThreadHit";
@@ -31,6 +31,7 @@ interface Props {
   /** Whether the settings dialog is open. */
   settingsOpen: boolean;
   onSettings(): void;
+  onShortcuts(): void;
   onThink?(): void;
   actions: ThreadActions;
   /** Looks for words in what was said in the threads. */
@@ -75,6 +76,11 @@ export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
 }
 
 export function Section({ label, rows, current, actions, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
+  const [foldedAt, fold] = useState<{ current: string | null; mark?: string } | null>(null);
+  const selected = rows.some(row => row.meta.id === current);
+  const closed = foldedAt !== null && foldedAt.mark === mark && (!selected || foldedAt.current === current);
+  if (foldedAt && !closed) fold(null);
+  else if (foldedAt && foldedAt.current !== current) fold({ current, mark });
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
     if (!row.older || row.meta.pinned || row.meta.id === current) return false;
@@ -85,17 +91,22 @@ export function Section({ label, rows, current, actions, projects, quiet, mark }
   const recent = rows.filter(row => !hidden.has(row));
   if (rows.length === 0) return null;
   return (
-    <section className="pb-2" aria-label={label}>
+    <section className="pb-2" aria-label={quiet ? `Project: ${label}` : label}>
       {/* Each section's name sticks to the top while its threads pass under it. */}
       <h2 className="sticky pointer-coarse:static top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
-        {label}
+        <button type="button" aria-expanded={!closed} className="flex min-h-6 w-full items-center gap-1.5 rounded-md text-left text-sm hover:text-foreground pointer-coarse:min-h-10"
+          onClick={() => fold(closed ? null : { current, mark })}>
+          <IconChevronRight aria-hidden className={cn("size-3.5", !closed && "rotate-90")} />
+          <span>{label}</span>
+          <span className="ml-auto tabular-nums">{rows.length}</span>
+        </button>
       </h2>
-      <ul className="flex flex-col gap-px">
+      <ul hidden={closed} className={closed ? "hidden" : "flex flex-col gap-px"}>
         {(showOlder ? rows : recent).map((row) => (
           <Row key={row.meta.id} row={row} quiet={quiet} mark={mark} home={row.meta.member && projects?.get(row.meta.member.project)} current={row.meta.id === current} actions={actions} />
         ))}
       </ul>
-      {older.length > 0 && (
+      {!closed && older.length > 0 && (
         <button
           type="button"
           className="flex items-center gap-1 rounded-md px-2.5 pt-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:w-full pointer-coarse:pt-0"
@@ -131,7 +142,7 @@ function FootButton({ label, title, current, onClick, children, className }: { l
 const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
-export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
+export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onShortcuts, onThink, actions, search, update = null, onRestart }: Props) {
   const questions = questionCount(rows.filter((row) => row.decisions?.length));
   const [query, setQuery] = useState("");
   // One opened from there keeps its place while it is read.
@@ -175,7 +186,12 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <input id="thread-search" type="search" aria-keyshortcuts="Control+k" title="Search titles, folders and messages (Ctrl+K)" aria-label="Search threads" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => { if (event.key === "Escape") setQuery(""); }}
             className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground" />
+          {!query && <kbd aria-hidden className="rounded border px-1 font-sans text-xs pointer-coarse:hidden">Ctrl+K</kbd>}
         </label>
+        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-foreground/5 pointer-coarse:size-10"
+          onClick={onShortcuts} aria-keyshortcuts="Control+/" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)">
+          <IconKeyboard className="size-4.5" />
+        </button>
         {canCompare && rows.some(row => row.activeWorkers?.length) && (
           <button type="button" onClick={() => onTool("conflicts")} aria-label="Compare active files" title="Compare active files"
             className="rounded-lg p-1.5 text-muted-foreground hover:bg-foreground/5 hover:text-foreground"><IconFiles className="size-4" /></button>

@@ -32,7 +32,7 @@ it("counts a copy as the project it came from and never as its own", () => {
 it("leaves a copy saved by an earlier version out of the picker", () => {
   localStorage.setItem("harness.projectFolders", JSON.stringify([COPY, PROJECT]));
   render(<FolderPicker value={null} composer={createRef()} recent={[]} onChange={vi.fn()} listFolders={vi.fn()} />);
-  fireEvent.click(screen.getByLabelText("Folder: No folder"));
+  fireEvent.click(screen.getByRole("button", { name: "Choose a folder" }));
   expect(screen.getAllByRole("option").map((option) => option.title)).toEqual([PROJECT]);
 });
 

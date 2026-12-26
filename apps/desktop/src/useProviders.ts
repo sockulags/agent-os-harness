@@ -74,13 +74,14 @@ export function useProviders(api: Api) {
   const runProbe = (provider: string | null) => {
     setProbe({ ...IDLE, running: true, provider });
     const stop = api.onProbeProgress((line) => setProbe((run) => ({ ...run, lines: [...run.lines, line] })));
-    api.runProbe(provider).then(
+    return api.runProbe(provider).then(
       (loaded) => {
         stop();
         refreshVersions();
         setMatrix({ state: "ready", matrix: loaded });
         setProbe(IDLE);
         void refreshChoices();
+        return loaded.providers.find(row => row.provider === provider);
       },
       (failure: unknown) => {
         stop();

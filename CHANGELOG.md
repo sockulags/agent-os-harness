@@ -5,6 +5,17 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.2 · 2026-12-26
+
+- On your first visit, test a provider connection and choose a first task. The message box shows
+  the agent’s permissions and explains when to choose a folder.
+- Fold groups in the thread list, follow the current step in a thread, and open keyboard shortcuts
+  beside Search. Narrow windows give the thread title its own line.
+- Try an example from **Settings → Skills** in a new thread with **Ask me** permissions.
+- **Settings → Activity** shows the last 60 memory and CPU samples collected while the page was open.
+- Keyboard users can scroll code blocks, and more controls use the same names on screen and in
+  assistive tools.
+
 ## 0.21.1 · 2026-12-26
 
 - Less to read everywhere. Dates, counts and explanations that said nothing at the moment are gone, and

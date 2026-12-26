@@ -26,7 +26,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 
 it("shows the lead's result in the overview and chip and keeps failed attempts inspectable", async () => {
   render(<App api={api({ ...base, graph: graph("completed") })} initial={thread} />);
-  const chip = await screen.findByRole("button", { name: "Work overview, 1 of 2 steps done" });
+  const chip = await screen.findByRole("button", { name: "Details: Work overview, 1 of 2 steps done" });
   expect(chip.textContent).toBe("Details");
   const card = within(screen.getByRole("region", { name: "Workers" }));
   expect(card.getByText("1 of 2 steps done")).toBeTruthy();
@@ -72,4 +72,9 @@ it("distinguishes stopped work from errors and excludes playbook labels in the n
   expect(overview({ ...base, subagents: [{ id: "native", title: "Native", status: "stopped" }] })).toMatchObject({
     dots: ["stopped"], attention: "",
   });
+});
+
+it("reports the active worker from the same steps as the count, even with a separate plan", () => {
+  expect(overview(SAMPLE_THREAD)).toMatchObject({ current: "Review the fix", progress: "1 of 2 steps done" });
+  expect(overview({ ...SAMPLE_THREAD, workers: SAMPLE_THREAD.workers.map(w => ({ ...w, state: "done" })) }).current).toBeNull();
 });

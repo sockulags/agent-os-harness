@@ -18,7 +18,7 @@ describe("new thread", () => {
     render(<App api={api()} />);
     const message = await screen.findByLabelText("Message");
     fireEvent.change(message, { target: { value: "Keep me" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     const search = await screen.findByRole("combobox", { name: "Search folders" });
     fireEvent.change(search, { target: { value: "CODE/" } });
     expect(screen.getAllByRole("option")).toHaveLength(2);
@@ -37,7 +37,7 @@ describe("new thread", () => {
   it("keeps the selected project when the system folder dialog is cancelled", async () => {
     const chooseProject = vi.fn().mockResolvedValueOnce((await sampleListFolders("C:\\code")).folder).mockResolvedValueOnce(null);
     render(<App api={api(SAMPLE_THREAD, { chooseProject })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     const trigger = await screen.findByRole("button", { name: "Folder: code" });
     fireEvent.click(trigger);
@@ -49,14 +49,14 @@ describe("new thread", () => {
   it("reuses a chosen non-repository after remount without any thread history", async () => {
     const calls = api(SAMPLE_THREAD, { listThreads: async () => [] });
     const first = render(<App api={calls} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     fireEvent.click(await screen.findByRole("button", { name: "Use you" }));
     first.unmount();
 
     for (const prompt of ["First", "Second"]) {
       const page = render(<App api={calls} />);
-      fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
       fireEvent.click(await screen.findByRole("option", { name: /you/ }));
       await screen.findByRole("button", { name: "Folder: you" });
       fireEvent.change(screen.getByLabelText("Message"), { target: { value: prompt } });
@@ -91,7 +91,7 @@ describe("new thread", () => {
     const calls = api();
     render(<App api={calls} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     const recent = await screen.findByRole("option", { name: /my-store/ });
     recent.focus();
     fireEvent.click(recent);
@@ -101,7 +101,7 @@ describe("new thread", () => {
     expect(selected.getAttribute("aria-expanded")).toBe("false");
 
     // Spec 63: one menu picks provider and model; a provider that is not installed is left out.
-    const picker = screen.getByRole("button", { name: "Model, effort and permissions" });
+    const picker = screen.getByRole("button", { name: /^Model, effort and permissions:/ });
     expect(picker.textContent).toContain("Claude · Opus 5.5");
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
@@ -126,9 +126,9 @@ describe("new thread", () => {
         : SAMPLE_CHOICES,
     });
     render(<App api={calls} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Model, effort and permissions" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Model, effort and permissions:/ }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "gpt-5.5" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
     await screen.findByRole("button", { name: "Folder: my-store" });
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Inspect this" } });
@@ -143,8 +143,8 @@ describe("new thread", () => {
     const calls = api(SAMPLE_THREAD, { defaultTrust: async () => "full" });
     render(<App api={calls} />);
 
-    expect((await screen.findByRole("button", { name: "Model, effort and permissions" })).textContent).toContain("Full");
-    fireEvent.click(screen.getByRole("button", { name: "Model, effort and permissions" }));
+    expect((await screen.findByRole("button", { name: /^Model, effort and permissions:/ })).textContent).toContain("Full");
+    fireEvent.click(screen.getByRole("button", { name: /^Model, effort and permissions:/ }));
     expect((await screen.findByRole("menuitemradio", { name: "Opus 5.5" })).getAttribute("aria-checked")).toBe("true");
     // Only the models kept on the Providers page are offered.
     expect(screen.queryByRole("menuitemradio", { name: "Haiku 5.5" })).toBeNull();
@@ -165,7 +165,7 @@ describe("new thread", () => {
     render(<App api={calls} />);
 
     expect(await screen.findByText("Choose a folder")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Browse…" }));
     const browser = await screen.findByRole("region", { name: "Browse folders" });
     expect(document.activeElement).toBe(within(browser).getByLabelText("Folder path"));

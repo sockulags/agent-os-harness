@@ -1,3 +1,4 @@
+import { StepSummary } from "./StepSummary";
 import { usePause } from "./usePause";
 import { useLaunchDelivery } from "./launchDelivery";
 import { ThreadPreview } from "./ThreadPreview";
@@ -177,7 +178,6 @@ export function ThreadPage({
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   // What stands under the answer already leads to the changes, so they alone need no panel.
   const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
-  // One thing at a time beside the text.
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
   // A project has one panel, so its own work stands in it.
   const ownPanel = hasWork && !place?.side;
@@ -261,14 +261,14 @@ export function ThreadPage({
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:gap-1", headerInset && "pr-36")} data-tauri-drag-region>
+      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-x-1 @max-[34rem]:gap-y-0 @max-[34rem]:px-0 @max-[34rem]:before:h-12 @max-[34rem]:before:w-11 @max-[34rem]:before:shrink-0", headerInset && "pr-36 @max-[34rem]:after:ml-auto @max-[34rem]:after:w-36 @max-[34rem]:after:shrink-0")} data-tauri-drag-region>
         {place?.back}
         {renaming && threadActions ? <div className="w-80 max-w-[60%] min-w-0"><RenameField title={view.meta.title} onDone={(title) => {
           setRenaming(false);
           if (title) threadActions.rename(threadId, title);
-        }} /></div> : <h2
+        }} /></div> : <h1
           data-tauri-drag-region
-          className={cn("min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:flex-1", !place?.home && "@max-[34rem]:line-clamp-2 @max-[34rem]:leading-[1.125rem] @max-[34rem]:whitespace-normal")}
+          className="min-w-0 truncate font-heading text-sm font-semibold @max-[34rem]:order-last @max-[34rem]:basis-full @max-[34rem]:px-4 @max-[34rem]:mb-2 @max-[34rem]:line-clamp-3 @max-[34rem]:leading-5 @max-[34rem]:whitespace-normal @max-[34rem]:wrap-anywhere"
           title={[
             view.meta.project ?? "no folder",
             `${compact(view.inputTokens)} in / ${compact(view.outputTokens)} out`,
@@ -280,7 +280,7 @@ export function ThreadPage({
         >
           {place?.home && <span className="hidden truncate text-xs leading-4 font-normal text-muted-foreground @max-[34rem]:block">{place.home}</span>}
           {view.meta.title}
-        </h2>}
+        </h1>}
         {view.isolatedWorktree && (
           <span className="shrink-0 rounded border border-current/20 px-1.5 py-0.5 text-xs text-muted-foreground @max-[34rem]:hidden"
             title={`This thread works in its own copy of the folder. Its changes stay there until you merge them.\n${view.meta.project}`}>
@@ -288,11 +288,11 @@ export function ThreadPage({
           </span>
         )}
         {projectControls}
+        {menu}
         {ownPanel && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
         )}
         {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
-        {menu}
         {ownPanel && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
@@ -302,6 +302,7 @@ export function ThreadPage({
           </Button>
         )}
       </header>
+      <StepSummary view={view} />
       <div className="relative flex min-h-0 flex-1 flex-col @min-[56rem]:flex-row">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <ThreadNavigation navigation={navigation} thread={threadId} items={view.items} content={contentRef} onNavigate={readHistory} />

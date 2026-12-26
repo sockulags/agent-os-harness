@@ -107,7 +107,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                       {last?.problem && <p className="mt-0.5 flex items-start gap-1.5 text-foreground" title={moment(last.at)}><IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden /><span className="min-w-0 wrap-anywhere">{spokenDates(plain(last.problem))}</span></p>}
                     </div>
                     <div className="flex gap-2 max-sm:basis-full items-center">
-                      <Button variant={last?.problem ? "default" : "outline"} size="xs" disabled={busy} aria-label={`Run ${title} now`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
+                      <Button variant={last?.problem ? "default" : "outline"} size="xs" disabled={busy} aria-label={`Run now: ${title}`} onClick={() => void run(api.runSchedule?.(row.id))}>Run now</Button>
                       <Button variant="outline" size="xs" disabled={busy} aria-label={`Edit ${title}`} onClick={() => setEditing(row)}>Edit</Button>
                       <Switch checked={row.enabled} disabled={busy} className="max-sm:ml-auto" aria-label={`Turn on ${title}`}
                         onChange={(on) => void run(api.enableSchedule?.(row.id, on))} />
@@ -126,7 +126,7 @@ export function AutomationsPage({ api, load, choices, recentFolders, onOpenThrea
                 return (
                   <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                     <div className="min-w-0 flex-1 basis-40">
-                      <button type="button" aria-label={`Open the thread for ${name}`} title={row.title} onClick={() => onOpenThread(row.thread)}
+                      <button type="button" aria-label={`${row.title}, open the thread for ${name}`} title={row.title} onClick={() => onOpenThread(row.thread)}
                         className="line-clamp-2 text-left font-medium wrap-anywhere underline-offset-2 hover:underline">{row.title}</button>
                       <p className="text-xs text-muted-foreground wrap-anywhere">
                         {name} · {row.lastWake ? `Woke the thread ${moment(row.lastWake)}` : "Nothing new yet"}

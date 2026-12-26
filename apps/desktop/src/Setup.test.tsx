@@ -7,7 +7,7 @@ import { api } from "./fixtures/threadApi";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-const button = () => screen.findByRole("button", { name: "Model, effort and permissions" });
+const button = () => screen.findByRole("button", { name: /^Model, effort and permissions:/ });
 const pick = async (...names: RegExp[]) => {
   fireEvent.click(await button());
   for (const name of names) fireEvent.click(await screen.findByRole("menuitemradio", { name }));

@@ -86,8 +86,14 @@ export function overview(view: ThreadView) {
   });
   const helpers = view.subagents.map((helper) => STEP_DOT[helper.status]);
   const tasks = view.graph?.map((node) => taskDot(node.status));
-  const steps = visibleSteps(view.plan).map((step) => STEP_DOT[step.status]);
+  const plan = visibleSteps(view.plan);
+  const steps = plan.map((step) => STEP_DOT[step.status]);
   const dots = tasks ?? (groups.length ? groups : steps.length ? steps : helpers);
+  // Use the same source for the count and the active label, even with an older plan.
+  const active = dots.indexOf("working");
+  const current = active < 0 ? null : view.graph ? view.graph[active]?.task.text
+    : groups.length ? rows[active]?.workers.find(worker => dotOf(worker) === "working")?.title
+    : steps.length ? plan[active]?.text : view.subagents[active]?.title;
   const noun = "step";
   const done = dots.filter((dot) => dot === "done").length;
   const progress = `${done} of ${dots.length} ${noun}${dots.length === 1 ? "" : "s"} done`;
@@ -95,5 +101,5 @@ export function overview(view: ThreadView) {
     : dots.includes("stuck") ? noun : null;
   const needsYou = groups.includes("needsYou");
   const attention = needsYou ? ", waiting for you" : failure ? `, ${failure} failed` : "";
-  return { rows, groups, previous, dots, progress, done, attention, failed: !needsYou && !!failure };
+  return { rows, groups, previous, dots, current, progress, done, attention, failed: !needsYou && !!failure };
 }

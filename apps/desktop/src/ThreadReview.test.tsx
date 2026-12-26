@@ -123,7 +123,7 @@ it.each(["wide", "narrow"])("loads a review only when its %s panel opens", async
   const calls = api(view, { threadReview: load });
   render(<App api={calls} initial={{ kind: "thread", id: view.meta.id }} />);
   const button = await screen.findByRole("button", {
-    name: mode === "wide" ? "Work details" : "Work overview, 1 of 2 steps done",
+    name: mode === "wide" ? "Work details" : "Details: Work overview, 1 of 2 steps done",
   });
   expect(load).not.toHaveBeenCalled();
   fireEvent.click(button);

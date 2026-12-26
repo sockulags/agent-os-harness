@@ -13,7 +13,7 @@ import { isLater, openDecisions } from "@/lib/later";
 import { touch } from "@/lib/touch";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
-import { duration, statusDetail, useMinute } from "./thread-status";
+import { duration, plain, statusDetail, useMinute } from "./thread-status";
 
 export interface ThreadActions {
   open(id: string): void;
@@ -159,9 +159,9 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   const attention = later || row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const minute = useMinute(row.status === "running");
   const detail = statusDetail(row, minute);
-  // Work in progress keeps to one line, with its time at the end; the steps and the folder are in the tooltip.
   const working = row.status === "running" && !excerpt;
-  const text = untold && attention || working ? null : detail;
+  const activity = working && [row.steps && `${row.steps.done}/${row.steps.total} steps`, row.now && plain(row.now)].filter(Boolean).join(" · ");
+  const text = working ? activity : untold && attention ? null : detail;
   const second = excerpt ?? text;
   // The menu takes the place of the mark, so the words keep their lines and stay readable when the pointer passes.
   const hideForActions = "group-hover/row:invisible group-focus-within/row:invisible";
@@ -239,17 +239,17 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
                   <Marked text={row.meta.title} mark={mark} />
                 </span>
                 {second && (
-                  <span className="flex min-w-0 gap-1 text-xs leading-4 text-muted-foreground">
+                  <span className="flex min-w-0 gap-1 text-sm leading-5 text-muted-foreground">
                     {excerpt ? <span className="line-clamp-2 wrap-anywhere"><Marked text={excerpt} mark={mark} /></span> : <>
                       {/* A question or a problem says more than the folder, which the row's tooltip has. */}
-                      {!attention && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
+                      {!attention && !working && <><span className="max-w-[45%] shrink-0 truncate">{project}</span><span aria-hidden>·</span></>}
                       <span className={cn("min-w-0", attention ? "line-clamp-2 wrap-anywhere" : "truncate")} data-thread-status>{[home, text].filter(Boolean).join(" · ")}</span>
                     </>}
                   </span>
                 )}
               </span>
             )}
-            <span className="flex h-4 min-w-5 shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground">
+            <span className="flex h-4 min-w-5 shrink-0 items-center justify-end gap-1.5 text-sm tabular-nums text-muted-foreground">
               <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "invisible" : hideForActions)}>
                 {working && row.turnStartedAt && <span className="[&+*]:ml-1.5">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
                 {row.meta.pinned && <IconPin className="size-3.5 text-muted-foreground [&+*]:ml-1.5" aria-label="pinned" />}

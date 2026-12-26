@@ -83,7 +83,7 @@ describe("thread view", () => {
 
     await screen.findAllByRole("region", { name: "Workers" });
     expect(screen.getAllByRole("region", { name: "Workers" })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Work overview, 1 of 2 steps done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Details: Work overview, 1 of 2 steps done" }));
     const dropped = await screen.findByRole("dialog");
     expect(within(dropped).getByRole("region", { name: "Workers" })).toBeTruthy();
     expect(within(dropped).getByRole("button", { name: "Show builder w1 on codex" })).toBeTruthy();
@@ -96,7 +96,7 @@ describe("thread view", () => {
     workers.push({ ...builder, id: "final", state: "failed" });
     render(<App api={api({ ...SAMPLE_THREAD, workers })} initial={thread} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Work overview, 5 of 6 steps done, worker failed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Details: Work overview, 5 of 6 steps done, worker failed" }));
     const dropped = await screen.findByRole("dialog");
     expect(within(dropped).getByRole("button", { name: "Show builder final on codex" })).toBeTruthy();
   });

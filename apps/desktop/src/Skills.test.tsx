@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { api } from "./fixtures/threadApi";
@@ -95,4 +95,24 @@ it("installs a selected GitHub subfolder from main without a provider setting", 
     folder: "plugins/sketch",
     branch: "main",
   });
+});
+
+it("runs an edited example in a fresh Ask me thread without navigating away after closing Skills", async () => {
+  let finish!: (id: string) => void;
+  const startThread = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+  const client = api(undefined, { skills: async () => [shared, draft], startThread, threadView: vi.fn(api().threadView) });
+  render(<App api={client} initial={{ kind: "skills" }} />);
+  fireEvent.click(await screen.findByText("Try /present"));
+  expect(screen.queryByText("Try /chart")).toBeNull();
+  const field = await screen.findByRole("textbox", { name: "Example for /present" });
+  fireEvent.change(field, { target: { value: "Show my idea" } });
+  expect(startThread).not.toHaveBeenCalled();
+  const run = await button("Run example");
+  await waitFor(() => expect(run).toHaveProperty("disabled", false));
+  fireEvent.click(run);
+  expect(startThread).toHaveBeenCalledWith("claude", null, "/present Show my idea", { trust: "ask", model: null, thoughtLevel: null });
+  fireEvent.click(await button("Close settings"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await act(async () => finish(SAMPLE_META.id));
+  expect(client.threadView).not.toHaveBeenCalled();
 });

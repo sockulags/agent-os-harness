@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Api } from "./api";
 import { ErrorBoundary } from "./components/error-boundary";
@@ -40,11 +40,14 @@ interface Props {
 
 /** Everything behind the settings dialog. Each section loads when it opens. */
 export function AppSettings({ onShortcuts, api, section, providers, skills, version, update, setUpdate, error, setError, onSection, onClose, onThreads, recentFolders, onOpenThread }: Props) {
+  // A slow example may finish after the user has left Skills, even if they later return.
+  const visit = useRef(0);
+  useLayoutEffect(() => () => { visit.current++; }, [section]);
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [fields, setFields] = useState<SettingField[]>([]);
   const [updateCheck, setUpdateCheck] = useState<"idle" | "checking" | "current">("idle");
   const [updateError, setUpdateError] = useState<string | null>(null);
-  const { resources, sampleResources } = useResources(api, section === "activity", setError);
+  const { resources, samples, sampleResources } = useResources(api, section === "activity", setError);
   const onSettings = section === "settings" || section === "permissions";
   // Without the allowed values the page still works, with every setting as text.
   const preferences = usePreferences(api.preferences, section === "settings");
@@ -57,7 +60,7 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
   }, [onSettings, loadSettings]);
 
   const running = <>
-    <ResourcesPage resources={resources} error={error} />
+    <ResourcesPage samples={samples} resources={resources} error={error} />
     <RunningAgents
       resources={resources}
       onStop={(row) => {
@@ -99,7 +102,12 @@ export function AppSettings({ onShortcuts, api, section, providers, skills, vers
         {section === "system" && (api.storage ? <StoragePage api={api} load={api.storage} onThreads={onThreads} onOpenThread={onOpenThread}>{backup}</StoragePage> : backup)}
         {section === "phone" && api.phone && <PhonePage phone={api.phone} />}
         {section === "notifications" && api.push && <NotificationsPage push={api.push} />}
-        {section === "skills" && <SkillsPage library={skills} />}
+        {section === "skills" && <SkillsPage library={skills} onRun={async text => {
+          const started = visit.current;
+          const id = await api.startThread(skills.provider, skills.project, text, { trust: "ask", model: null, thoughtLevel: null });
+          onThreads();
+          if (started === visit.current) onOpenThread(id);
+        }} />}
         {onSettings && (
           <SettingsPage onShortcuts={onShortcuts} permissions={section === "permissions"}
             preferences={<PreferencesPage loaded={preferences} save={api.savePreferences} />}

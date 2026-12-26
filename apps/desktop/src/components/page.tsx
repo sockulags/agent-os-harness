@@ -14,10 +14,10 @@ export function Page({ title, description, children, className }: { title?: Reac
   return (
     <div className={cn("mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 pb-6 md:px-6", className)}>
       {(title || description) && (
-        <header data-page className="flex flex-col gap-1 pb-1">
+        <div data-page className="flex flex-col gap-1 pb-1">
           {title && <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>}
           {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
-        </header>
+        </div>
       )}
       {children}
     </div>
