@@ -77,7 +77,13 @@ async function preview(project, call, wait, done) {
   await done(id);
   (await wait("sample thread", () => document.querySelector('[aria-label="say Sample checkout"]'))).click();
   const buttons = root => [...root.querySelectorAll("button")];
-  (await wait("preview button", () => buttons(document).find(el => el.textContent.trim() === "Preview"))).click();
+  const header = await wait("sample thread header", () => {
+    const title = document.querySelector("main header h1");
+    return title?.textContent.trim() === "say Sample checkout" && title.closest("header");
+  });
+  (await wait("thread menu", () => header.querySelector('button[aria-label^="More"]'))).click();
+  (await wait("preview menu item", () => [...document.querySelectorAll('[role="menuitem"]')]
+    .find(el => el.textContent.trim() === "Preview the app"))).click();
   const panel = await wait("preview panel", () => document.querySelector('[aria-label="Thread preview"]'));
   const button = name => buttons(panel).find(el => el.textContent.includes(name));
   const frame = () => panel.querySelector('iframe[title="Preview target"]');
