@@ -20,12 +20,15 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
     if (page.kind === "thread" && view?.meta.id !== page.id) return;
     write("harness.lastThread", page.kind === "thread" ? page.id : "");
   }, [page, view?.meta.id]);
+  /** The thread that could not be opened. Its place stays, with a way to try again. */
+  const [failed, setFailed] = useState<{ id: string; why: string } | null>(null);
   const reload = useRef<{ id: string; load(): void; cancel(): void } | null>(null);
   const openId = pendingId ?? (page.kind === "thread" ? page.id : null);
   function watch(id: string | null) {
     if ((reload.current?.id ?? null) === id) return;
     reload.current?.cancel();
     reload.current = null;
+    setFailed(null);
     if (!id) return;
     let shownId = view?.meta.id;
     const load = refreshQueue(
@@ -49,16 +52,22 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
           setPage(shown => shown.kind === "thread" && shown.id === id ? shown : { kind: "thread", id });
         }
         setPendingId(null);
+        setFailed(null);
       },
       failure => {
-        if (launch.current?.id === id) {
+        const launched = launch.current?.id === id;
+        setPendingId(null);
+        if (launched) {
           launch.current = null;
           surface.current?.clear();
           setPage({ kind: "new" });
+        } else if (!shownId && initial.kind === "thread" && initial.id === id) {
+          setPage({ kind: "new" });
+        } else if (shownId !== id) {
+          setPage(shown => shown.kind === "thread" && shown.id === id ? shown : { kind: "thread", id });
+          setFailed({ id, why: message(failure) });
+          return;
         }
-        setPendingId(null);
-        if (!shownId) setPage({ kind: "new" });
-        else if (shownId !== id) watch(shownId);
         setError(message(failure));
       },
     );
@@ -78,7 +87,7 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
   // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   useLayoutEffect(() => { watch(openId); }, [api, openId, page]);
 
-  return { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload };
+  return { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed };
 }
 
 // Launches may finish after a notification or sidebar click has selected a different thread.

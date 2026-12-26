@@ -16,7 +16,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
-import { needsLook, waitingCount } from "./lib/needs";
+import { needsLook, questionCount } from "./lib/needs";
 import { Sidebar } from "./components/sidebar";
 import { ShortcutList, useShortcuts } from "./components/shortcuts";
 import type { ThreadActions } from "./components/thread-row";
@@ -34,6 +34,7 @@ import { LaunchSurface, type Launch } from "./pages/LaunchSurface";
 import { MarkdownCache } from "./components/markdown";
 import { receiveAnnotation } from "./pages/useThreadFiles";
 import { ThreadResults } from "./components/thread-results";
+import { NotOpened } from "./pages/NotOpened";
 import { MoveThread } from "./pages/projects/MoveThread";
 import { NewProject } from "./pages/projects/NewProject";
 import { ProjectList } from "./pages/projects/ProjectList";
@@ -62,7 +63,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [archived, setArchived] = useState<Archived | null>(null);
   const [defaultTrust, setDefaultTrust] = useState<Trust>("standard");
   const [error, setError] = useState<string | null>(null);
-  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload } =
+  const { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed } =
     useThreadSnapshot(api, isSection(initial) ? { kind: "new" } : initial, setError);
   const { list: projects, refresh: refreshProjects } = useProjects(api, setError);
   const [newProject, setNewProject] = useState(false);
@@ -270,7 +271,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
     openFolder: (id) => void act(api.openThreadFolder(id)),
   }), [act, api, refreshList, reload, rerun, hasProjects]);
 
-  const asked = waitingCount(threads);
+  const asked = questionCount(threads);
   // A question counts first. With none, a problem shows in red.
   const waiting = asked || threads.filter(needsLook).length;
   const grouped = useMemo(() => projects && new Map(projects.projects.map(({ id, name }) => [id, name])), [projects]);
@@ -446,6 +447,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           </LaunchSurface>
         )}
         <ErrorBoundary resetKey={openId} name="This thread" report={api.reportUiError}>{thread}</ErrorBoundary>
+        {failed && failed.id === openId && <NotOpened title={openRow?.meta.title} why={failed.why} onRetry={() => reload.current?.load()} />}
       </main>
       {thinking && canThink && <ThinkAloud store={think} microphone={microphone} rows={threads} compact={compact} inset={shell.customFrame && page.kind === "thread"} onClose={() => showThinking(false)} />}
       </div>
@@ -456,7 +458,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           tool={tool}
           scan={api.conflicts}
           rows={threads}
-          onAnswer={answerThread}
+          onAnswer={answerThread} onSkip={api.dismissCard}
           onClose={() => setTool(null)}
           onOpen={(id) => open({ kind: "thread", id })}
         />

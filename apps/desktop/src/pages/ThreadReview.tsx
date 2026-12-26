@@ -131,7 +131,8 @@ interface Open { view: ThreadView; review: ReviewControls | null }
 /** What is not done before the user allows something: a check that says no, and who still works. */
 export function unfinished(view: ThreadView, review: ReviewControls | null): string | null {
   const status = review?.data?.verification?.status;
-  const open = [status && UNDONE[status], running(view)].filter(Boolean);
+  const failing = view.repeatedFailure;
+  const open = [failing && `${failing.title} failed ${failing.count} times in a row`, status && UNDONE[status], running(view)].filter(Boolean);
   return open.length ? `${open.join(". ")}.` : null;
 }
 
@@ -142,7 +143,7 @@ export function Unfinished({ view, review }: Open) {
     <div className="flex flex-wrap content-start items-start gap-x-2 gap-y-1 text-sm max-sm:min-h-17 max-sm:pointer-coarse:min-h-18">
       <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
       <span className="min-w-0 flex-1 basis-40 wrap-anywhere  max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
-      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:py-1.5 tap"
+      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:min-h-10"
         onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</button>}
     </div>
   );
@@ -287,10 +288,10 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
           ) : section && data ? (
             <>
               {section === "Report" && <div className="mb-4 text-[0.9375rem]"><ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} /></div>}
-              {data.verification && <VerificationNotice snapshot={data.verification} />}
+              {/* Said once, on the page with the points that it is about. */}
+              {data.verification && section === (tabs.includes("Verification") ? "Verification" : tabs[0]) && <VerificationNotice snapshot={data.verification} onAnswer={review.asks ? review.close : undefined} />}
               {data.warnings.map((text, i) => <p key={i} className="mb-3 rounded-lg bg-foreground/[0.05] px-3 py-2">{text}</p>)}
               {section !== "Report" && <ReviewBody data={data} section={section} id={review.id} artifact={review.artifact} />}
-              <p className="mt-4 text-xs text-muted-foreground">{data.scope}</p>
             </>
           ) : null}
         </div>

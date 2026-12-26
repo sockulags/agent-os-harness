@@ -82,6 +82,9 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
     entries.push(row);
     projects.set(path, entries);
   }
+  // The path only helps to tell two folders with the same name apart.
+  const names = [...projects.keys()].map(folderName);
+  const twins = new Set(names.filter((name, index) => names.indexOf(name) !== index));
   useEffect(() => { if (restore) write(key, selected ?? ""); }, [selected, restore]);
 
   if (!api.gitProject) return null;
@@ -99,7 +102,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
             <button type="button" title={path} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 pointer-coarse:min-h-12" onClick={() => select(latest(entries))}>
               <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{folderName(path)}</span>
-              <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</span>
+              {twins.has(folderName(path)) && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</span>}
               <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </li>

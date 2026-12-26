@@ -70,7 +70,7 @@ export function PermissionsPage({ rows, error, own, onChange }: Props) {
               return (
                 <div key={category} className="py-2.5" aria-busy={busy}>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-                    <div className="flex flex-wrap items-center gap-x-2 text-sm leading-5 font-medium @min-[34rem]:self-end">
+                    <div className={cn("flex flex-wrap items-center gap-x-2 text-sm leading-5 font-medium", (detail || !selected) ? "@min-[34rem]:self-end" : "@min-[34rem]:row-span-2")}>
                       {label}
                       {row.locked && <IconLock aria-label="Locked" className="size-3.5 text-muted-foreground" />}
                       {row.selected && !row.locked && (

@@ -1,4 +1,4 @@
-import { IconPlayerPlay } from "@tabler/icons-react";
+import { IconAlertCircle, IconPlayerPlay } from "@tabler/icons-react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ export function StoppedNotices({ view, held, onSend }: Props) {
       {block && !view.turnRunning && (
         <section role="status" aria-label="Run blocked" className={cn(
           "rounded-xl border px-4 py-3 text-sm",
-          reviewing ? "border-teal-600/25 bg-teal-500/5" : "border-amber-500/30 bg-amber-500/5",
+          reviewing ? "border-teal-600/25 bg-teal-500/5" : "bg-foreground/[0.03]",
         )}>
           <h3 className="font-semibold">{blockTitle}</h3>
           <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere">
@@ -74,10 +74,12 @@ interface TroubleProps extends Props {
   onSteer(): void;
   onStopWorker(worker: string): void;
   stopTurn(): void;
+  /** Opens the worker's row, with what it did. */
+  showWorker(worker: string): void;
 }
 
 /** A turn that fails over and over, or has gone quiet. */
-export function TroubleNotices({ view, held, onSend, onSteer, onStopWorker, stopTurn }: TroubleProps) {
+export function TroubleNotices({ view, held, onSend, onSteer, onStopWorker, stopTurn, showWorker }: TroubleProps) {
   // It is the user the thread waits for then, not the agent.
   const asked = waitingCards(view).length > 0;
   const failing = view.repeatedFailure;
@@ -85,10 +87,12 @@ export function TroubleNotices({ view, held, onSend, onSteer, onStopWorker, stop
   return (
     <>
       {view.repeatedFailure && !held && (
-        <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-3 rounded-xl border bg-foreground/[0.03] px-4 py-3 text-sm">
+        <div role="status" aria-label="Repeated failures" className="flex flex-wrap items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm">
+          <IconAlertCircle className="size-4.5 shrink-0 text-red-700 dark:text-red-300" aria-hidden />
           <span className="min-w-0 flex-auto basis-48 wrap-anywhere">
             <span className="font-medium">{view.repeatedFailure.title}</span> failed {view.repeatedFailure.count} times in a row{where ? ` in “${where}”` : ""}.
           </span>
+          {failing?.worker && <Button size="sm" variant="outline" onClick={() => showWorker(failing.worker!)}>See what it did</Button>}
           <Button size="sm" variant="outline" onClick={() => {
             const worker = view.repeatedFailure?.worker;
             if (worker) onStopWorker(worker);

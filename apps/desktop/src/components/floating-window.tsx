@@ -59,7 +59,9 @@ function useTopmost(active = true) {
 export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: (event: KeyboardEvent) => void) {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Box>(firstBox);
-  const [maximized, setMaximized] = useState(false);
+  // A phone has room for one window, so there it takes the whole screen.
+  const phone = viewport().width < 640;
+  const [maximized, setMaximized] = useState(phone);
   const drag = useRef<{ x: number; y: number; box: Box; mode: "move" | "size" } | null>(null);
   const topmost = useTopmost(active);
   const close = useEffectEvent(onClose);
@@ -102,7 +104,7 @@ export function useFloatingWindow(active: boolean, onClose: () => void, onKey?: 
       : { ...from.box, width: Math.max(320, from.box.width + dx), height: Math.max(200, from.box.height + dy) });
   };
   const end = () => { drag.current = null; };
-  const shown = maximized ? { x: 12, y: 12, width: viewport().width - 24, height: viewport().height - 24 } : box;
+  const shown = phone ? { x: 0, y: 0, ...viewport() } : maximized ? { x: 12, y: 12, width: viewport().width - 24, height: viewport().height - 24 } : box;
 
   return {
     ref,

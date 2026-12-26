@@ -3,6 +3,10 @@ import type { Approval } from "./Approval";
 
 export type PendingDecision = { id: string, question: string, options: Array<string>, recommended: string | null, reviewInThread: boolean, approval?: Approval, 
 /**
+ * The steps of a plan, so that it can be read where it is answered.
+ */
+steps?: Array<string>, 
+/**
  * When it was asked, so that the user sees how long it has waited.
  */
 askedAt?: string, };

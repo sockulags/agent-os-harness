@@ -10,6 +10,6 @@ export const TRUST_ORDER: Trust[] = ["ask", "standard", "full"];
 
 export const TRUST: Record<ThreadView["meta"]["trust"], string> = {
   ask: "Asks before every step",
-  standard: "Asks before risky steps. You choose which under Settings → Permissions.",
+  standard: "Asks before risky steps",
   full: "Never asks. What you refuse is still never run.",
 };

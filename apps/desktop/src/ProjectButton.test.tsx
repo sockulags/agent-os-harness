@@ -52,7 +52,7 @@ describe("thread project context", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close folder context" }));
     await waitFor(() => expect(plan.textContent).toContain("BuilderClaude"));
     expect(screen.getByText(/Builder → Claude/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask for a plan that fits this" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for a new plan with these" }));
     expect(revise).toHaveBeenCalledWith(expect.stringContaining("Builder · Claude"));
     expect(revise).not.toHaveBeenCalledWith("Run it");
   });

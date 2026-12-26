@@ -59,7 +59,8 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
     setFreeing(false);
     setAsking(false);
   };
-  const freeable = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, use.unusedAdapters) : 0;
+  const fromCopies = use ? use.copies.reduce((sum, copy) => sum + copy.reclaimable, 0) : 0;
+  const freeable = fromCopies + (use?.unusedAdapters ?? 0);
 
   return (<>
     <Page title="Storage">
@@ -72,14 +73,18 @@ export function StoragePage({ api, load, onThreads, onOpenThread, children }: Pr
               <div className="min-w-0 flex-1 basis-32 max-sm:basis-full">
                 <h3 className="font-heading text-base font-semibold">{freeable > 0 ? `${size(freeable)} can be freed` : "Nothing to free"}</h3>
                 <p className="text-xs text-muted-foreground">{freeable > 0
-                  ? "Old working copies, build files and provider versions. Conversations and unsaved work stay."
+                  ? "Conversations and unsaved work stay."
                   : "Everything here is in use or needs your decision."}</p>
               </div>
               {freeable > 0 && (asking ? <div className="flex gap-2 max-sm:flex-1 max-sm:*:flex-1">
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
-                <Button size="sm" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : `Remove ${size(freeable)}`}</Button>
+                <Button size="sm" variant="destructive" disabled={busy} onClick={() => void free()}>{freeing ? "Freeing up space…" : `Remove ${size(freeable)}`}</Button>
               </div> : <Button size="sm" className="max-sm:flex-1" disabled={busy} onClick={() => setAsking(true)}>Free up space…</Button>)}
             </div>
+            {asking && <ul className="flex flex-col gap-1 border-t pt-2 text-sm" aria-label="What goes">
+              {fromCopies > 0 && <li className="flex justify-between gap-3">Old working copies and build files<span className="text-muted-foreground tabular-nums">{size(fromCopies)}</span></li>}
+              {use.unusedAdapters > 0 && <li className="flex justify-between gap-3">Provider versions that nothing uses<span className="text-muted-foreground tabular-nums">{size(use.unusedAdapters)}</span></li>}
+            </ul>}
           </Panel>
           <StorageCopies api={api} copies={use.copies} busy={busy} onOpenThread={onOpenThread} onRemove={(path) => void run(api.removeCopy?.(path))} />
           {use.archived.length > 0 && <details className="@container text-sm">

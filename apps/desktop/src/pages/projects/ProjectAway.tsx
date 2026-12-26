@@ -91,7 +91,7 @@ export function ProjectAway({ visit, project, rows, toldAt, onOpen, onNavigate, 
         const group = items.filter(({ now }) => statuses.includes(now));
         return group.length > 0 && (
           <div key={label} className="mt-2">
-            <h4 className={cn("text-xs font-medium text-muted-foreground", urgent && "text-amber-800 dark:text-amber-300")}>{label}</h4>
+            <h4 className={cn("text-xs font-medium text-muted-foreground", urgent && "text-red-700 dark:text-red-300")}>{label}</h4>
             <ul>
               {group.map((item) => (
                 <li key={item.thread}>

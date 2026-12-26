@@ -65,6 +65,7 @@ mod tests {
             review_in_thread: true,
             asked_at: None,
             approval: None,
+            steps: None,
         }
     }
 

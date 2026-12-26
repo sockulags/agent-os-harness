@@ -6,7 +6,7 @@ import type { SkillCommand } from "@/lib/skills";
 import { recoverNew, saveNew, pendingFiles, onNewCleared } from "./composeState";
 import { lastLevels, offeredLevel, rememberLevel } from "./lastLevels";
 import { carriedTrust, lastSetup, rememberSetup } from "./lastSetup";
-import { SetupMenu } from "./SetupMenu";
+import { levelOf, SetupMenu } from "./SetupMenu";
 import { IconArrowUp } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -214,6 +214,9 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
               onLevel={(picked) => { if (choice) setLevels(rememberLevel(choice.provider, picked)); }}>
               <ModelChoices agents={offered} chosen={choice} model={model} onPick={(picked, model) => {
                 setProvider(picked);
+                // The effort on screen goes with the user to a provider that has it.
+                const taken = levelOf(choice, reasoning);
+                if (picked !== chosen && taken && !levels[picked] && offered.find(({ provider }) => provider === picked)?.thoughtLevels.some(({ id }) => id === taken)) setLevels({ ...levels, [picked]: taken });
                 const next = { ...models, [picked]: model };
                 setModels(next);
                 rememberSetup({ provider: picked, models: next });

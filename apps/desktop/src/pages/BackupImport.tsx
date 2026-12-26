@@ -144,7 +144,7 @@ export function BackupImport({ backup, disabled, onOpen, onThreads }: { backup: 
             </div>
           )}
           {preview.guarded.length > 0 && (
-            <fieldset className="flex flex-col gap-2 rounded-xl border border-amber-700/30 p-3 dark:border-amber-300/30" disabled={busy !== null}>
+            <fieldset className="flex flex-col gap-2 rounded-xl border p-3" disabled={busy !== null}>
               <legend className="px-1 text-sm font-medium">Settings that need your approval</legend>
               <p className="text-xs text-muted-foreground">These decide what agents may do and which programs start. They stay as they are here unless you approve them.</p>
               <ul className="flex max-h-80 flex-col gap-3 overflow-y-auto">

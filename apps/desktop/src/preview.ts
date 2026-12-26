@@ -193,7 +193,7 @@ export const previewApi: Api = {
     verification: { status: "blocked", outcome: "Keep the postcode when submitting a Norwegian address", revision: null,
       criteria: ["A postcode starting with zero survives submission", "Mobile checkout keeps the same layout"], retired: [] },
     scope: "Current checkout since the run began. May include other edits.",
-    files: ["src/forms/serialize.ts", "src/forms/serialize.test.ts"],
+    files: ["public/postcode.png", "src/forms/legacy.ts", "src/forms/serialize.test.ts", "src/forms/serialize.ts"],
     summary: "The address form keeps the postcode when submitting a Norwegian address.",
     claims: [{ claim: "A postcode starting with zero survives submission", verdict: "VERIFIED", check: "pnpm vitest run src/forms", artifacts: [{ side: "before", path: "baseline/forms.txt" }, { side: "after", path: "treatment/forms.txt" }] },
       { claim: "Mobile checkout keeps the same layout", verdict: "INCONCLUSIVE", check: "Compare the mobile screenshots", artifacts: [{ side: "after", path: "treatment/mobile.png" }] }],
@@ -311,6 +311,18 @@ export const previewApi: Api = {
         live: { thought: false, text: "While you decide: the same order bug is in `contact-step.tsx`, where the phone number is checked before" },
         queued: ["Also run the e2e tests for the address step"],
       };
+    // Every other row opens as a short thread of its own, in the state that its row tells.
+    const row = id === SAMPLE_META.id ? undefined : previewRows.find(({ meta }) => meta.id === id);
+    if (row) return {
+      ...SAMPLE_THREAD, meta: row.meta, plan: [], workers: [], subagents: [], queued: [], now: row.now ?? null,
+      turnRunning: row.status === "running", turnStartedAt: row.turnStartedAt ?? null, lastActivityAt: row.lastActivity,
+      run: { ...SAMPLE_THREAD.run, run: "", stage: "", stages: [], tasks: false },
+      items: [
+        { type: "user" as const, at: row.lastActivity, text: `${row.meta.title}.`, attachments: [], steered: false },
+        ...(row.status === "stuck" ? [{ type: "error" as const, message: row.problem ?? "The agent stopped." }]
+          : row.status === "running" ? [] : [{ type: "agent" as const, text: `${row.result ?? "Done, and the tests pass"}.`, at: row.lastActivity, media: [], diffs: [] }]),
+      ],
+    };
     return SAMPLE_THREAD;
   },
   listFolders: sampleListFolders,

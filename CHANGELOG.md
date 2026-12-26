@@ -16,7 +16,7 @@ What changed for the person using Harness, newest first. The app shows this file
 - A thread's folded lines say what the agent did in plain words, not the names of Harness's own tools.
 - The start page is only for starting something new. A question stands in its own thread, or in its
   project when the thread belongs to one. The sidebar shows which threads and projects wait and what
-  they ask, and **Go through all** asks one question at a time, permissions included.
+  they ask, and **Go through 3 questions** asks them one at a time, whole plans and permissions included.
 - **Finished since last time** in the sidebar has the replies you have not read yet.
 - Model, effort and permissions are one button and one menu. A new thread starts with what you picked
   last, except **Full**, which counts for one thread only.
@@ -24,17 +24,18 @@ What changed for the person using Harness, newest first. The app shows this file
 - In a wide window a thread's **Details** are open from the start, until you close them.
 - A permission's button says what happens, such as **Allow force push**, and is red when it cannot be
   undone. A plan has **Approve and start** and **Reject and stop**, and
-  says when a provider it needs has almost nothing left. A button beside it, such as
+  a step says when its provider has almost nothing left. A button under them, such as
   **Use Claude for steps 2 and 3**, asks for the same plan with another one.
 - Before a force push, the question names the commits that disappear and who made them.
 - A question of leave says when checks or other agents are not done, and **Ask me again after the
   checks** makes the agent wait for them.
 - With one open question, the message field answers it. You can send the text to the agent instead.
-- The arrow in a question's corner puts it off for later. **Close without answering**
+- **Decide later** puts a question off. **Close without answering**
   closes it, and says what the agent does then.
 - While a question is open, the thread no longer says **Working**.
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
   question is open, the thread's menu has **Stop the work**.
+- A thread that cannot be opened says so in its own place, with **Try again**.
 - Amber now only means that something waits for you.
 - The smallest text is larger and easier to read, and times use the 24-hour clock.
 - A provider that Harness does not start for safety is marked in red under **Settings → Providers**.

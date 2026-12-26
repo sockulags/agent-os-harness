@@ -29,7 +29,7 @@ export function roomAgain(usage: ProviderUsage | undefined, now: number): number
 
 export function limitWords(provider: string, { usedPercent, resetsAt }: UsageWindow & { usedPercent: number }, now: number): string {
   const left = Math.max(0, 100 - Math.round(usedPercent));
-  return `${providerName(provider)} has ${left ? `${left} % left` : "reached its limit"}${resetsAt === null ? "" : ` until ${moment(resetsAt, now)}`}`;
+  return `${providerName(provider)} has ${left ? `${left} % left` : "reached its limit"}${resetsAt === null ? "" : left ? `, resets ${moment(resetsAt, now)}` : ` until ${moment(resetsAt, now)}`}`;
 }
 
 interface Props {
@@ -59,12 +59,12 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   return (
     <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
       <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
-        {limitWords(provider, limit, now)}
+        {again !== null && later ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}
       </span>
-      {again !== null && later && <Button type="button" size="xs" variant="outline" disabled={!later.ready}
+      {again !== null && later && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" disabled={!later.ready}
         title="The message waits in the thread. Harness has to stay open until then."
         onClick={() => later.send(again)}>Send {moment(again, now)}</Button>}
-      {free && onSwitch && <Button type="button" size="xs" variant="outline" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
+      {free && onSwitch && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
     </div>
   );
 }

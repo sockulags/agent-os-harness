@@ -186,7 +186,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           </details>
         )}
         {(pull.verification ? !pull.verification.current : files.length > 0) && (
-          <p className="text-xs text-amber-700 dark:text-amber-300">
+          <p className="text-xs text-foreground">
             The evidence here is from an earlier version.
           </p>
         )}

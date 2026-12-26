@@ -20,7 +20,7 @@ export function Segmented({ label, value, options, disabled, onChange }: {
       {options.map(([option, name]) => (
         <button key={option} type="button" role="radio" aria-checked={value === option} disabled={disabled}
           tabIndex={value === option ? 0 : -1} onClick={() => { if (option !== value) onChange(option); }}
-          className="rounded-[10px] px-3 py-1 pointer-coarse:min-h-9 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10">
+          className="rounded-[10px] px-3 py-1 pointer-coarse:min-h-10 text-xs text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-sm dark:aria-checked:bg-white/10">
           {name}
         </button>
       ))}

@@ -64,7 +64,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
     }
   }
   return <>
-    {items?.length && <section aria-label="Unconfirmed message" className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm">
+    {items?.length && <section aria-label="Unconfirmed message" className="rounded-xl border bg-foreground/[0.03] px-4 py-3 text-sm">
       <p>The agent never answered this message, so it may not have arrived.</p>
       <div className="mt-2 max-h-40 overflow-y-auto border-l-2 pl-3 text-muted-foreground">
         {items.map((item, i) => <div key={i} className="whitespace-pre-wrap wrap-anywhere">

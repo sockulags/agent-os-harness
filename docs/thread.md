@@ -306,10 +306,10 @@ and after session load. Probes run real turns and can consume provider usage.
   **Ask me again after the checks** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
-- Select **Go through all** beside **Waiting for you** in the sidebar to answer the open questions one at a time,
+- Select **Go through 3 questions** at the top of the sidebar's lists to answer the open questions one at a time,
   permission requests included. The next one comes when you answer, and **Decide later** puts one off.
-  A plan is read in its thread, with **Review in thread**.
-- Choose the arrow in a question's corner to decide later. **Close without answering** closes it: the agent
+  A plan shows all its steps there.
+- **Decide later** puts a question off. **Close without answering** closes it: the agent
   is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
   while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the

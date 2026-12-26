@@ -17,7 +17,7 @@ export function ContextMeter({ view, onCompact }: { view: ThreadView; onCompact?
   if (share === null || share < HALF) return null;
   const radius = 6;
   const around = 2 * Math.PI * radius;
-  const tone = share >= 0.85 ? "text-red-500" : share >= 0.6 ? "text-amber-500" : "text-primary";
+  const tone = share >= 0.85 ? "text-foreground" : "text-primary";
   const busy = view.turnRunning || backgroundCount(view) > 0;
   const label = `Context ${Math.round(share * 100)}% full`;
   return (

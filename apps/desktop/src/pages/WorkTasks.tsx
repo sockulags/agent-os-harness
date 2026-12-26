@@ -49,6 +49,8 @@ function Task({ node, workers, Item, onStop, ...steering }: {
   const note = dot === "needsYou" ? "Waits for you"
     : waiting.length > 0 ? `Waiting for ${waiting.join(", ")}`
     : dot === "done" || dot === "waiting" ? null
+    // Open, the worker under it says who and how it went.
+    : open && who ? null
     : [who ? providerName(who.provider) : "Main agent", DOT_LABEL[dot]].join(" · ");
   const row = (
     <>
@@ -72,7 +74,7 @@ function Task({ node, workers, Item, onStop, ...steering }: {
       )}
       {open && workers.length > 0 && (
         <ul className="flex flex-col pb-1 pl-3">
-          {workers.map((worker) => <Step key={worker.id} worker={worker} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)}
+          {workers.map((worker) => <Step key={worker.id} worker={worker} named={task.text} Item={Item} onStop={() => onStop(worker.id)} {...steering} />)}
         </ul>
       )}
     </li>

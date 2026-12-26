@@ -175,7 +175,7 @@ describe("start page", () => {
     const levels: Record<string, number> = { claude: 94, codex: 20 };
     render(<App api={api(SAMPLE_THREAD, { providerUsage: async () => [usage("claude", 94)], refreshProviderUsage: async (provider) => usage(provider, levels[provider] ?? 95) })} />);
     const notice = await screen.findByRole("status", { name: "Usage limit" });
-    expect(notice.textContent).toContain("Claude has 6 % left until");
+    expect(notice.textContent).toContain("Claude has 6 % left");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
     expect(screen.getByRole("button", { name: "Model, effort and permissions" }).textContent).toContain("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());

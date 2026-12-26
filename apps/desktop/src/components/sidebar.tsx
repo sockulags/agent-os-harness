@@ -5,6 +5,7 @@ import type { ThreadHit } from "@/contracts/ThreadHit";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
 import { cn } from "@/lib/utils";
+import { questionCount } from "@/lib/needs";
 import { read } from "../pages/localDraft";
 import { Row, type ThreadActions, unread } from "./thread-row";
 import { useThreadSearch } from "./useThreadSearch";
@@ -61,7 +62,7 @@ export function sidebarOrder(rows: ThreadRow[]): ThreadRow[] {
   return sections(rows, (row) => unread(row)).flatMap(({ rows }) => rows.filter((row) => !row.older));
 }
 
-export function Section({ label, rows, current, actions, action, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; action?: ReactNode; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
+export function Section({ label, rows, current, actions, projects, quiet, mark }: { /** The search words, which stand out. */ mark?: string; quiet?: boolean; projects?: ReadonlyMap<string, string> | null; label: string; rows: ThreadRow[]; current: string | null; actions: ThreadActions }) {
   const [showOlder, setShowOlder] = useState(false);
   const older = rows.filter(row => {
     if (!row.older || row.meta.id === current) return false;
@@ -76,7 +77,6 @@ export function Section({ label, rows, current, actions, action, projects, quiet
       {/* Each section's name sticks to the top while its threads pass under it. */}
       <h2 className="sticky pointer-coarse:static top-0 z-10 -mx-1 flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground backdrop-blur-xl">
         {label}
-        {action}
       </h2>
       <ul className="flex flex-col gap-px">
         {(showOlder ? rows : recent).map((row) => (
@@ -86,7 +86,7 @@ export function Section({ label, rows, current, actions, action, projects, quiet
       {older.length > 0 && (
         <button
           type="button"
-          className="flex items-center gap-1 rounded-md px-2.5 pt-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="flex items-center gap-1 rounded-md px-2.5 pt-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground pointer-coarse:min-h-10 pointer-coarse:w-full pointer-coarse:pt-0"
           aria-expanded={showOlder}
           onClick={() => setShowOlder(!showOlder)}
         >
@@ -120,7 +120,7 @@ const NO_PROJECTS: ReadonlyMap<string, string> = new Map();
 
 /** Spec 61: threads by where they stand, and the settings dialog at the foot. */
 export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, page, version, onNew, canCompare, onTool, settingsOpen, onSettings, onThink, actions, search, update = null, onRestart }: Props) {
-  const hasDecisions = rows.some(row => row.decisions?.length);
+  const questions = questionCount(rows.filter((row) => row.decisions?.length));
   const [query, setQuery] = useState("");
   // One opened from there keeps its place while it is read.
   const [kept, keep] = useState<string | null>(null);
@@ -172,16 +172,20 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         {!term && git}
       </div>
       {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+        {/* Over the projects too, since it goes through their questions as well. */}
+        {!term && questions > 0 && (
+          <button type="button" onClick={() => onTool("inbox")} title="One question at a time, from every thread and project"
+            className="mb-1 flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-foreground/5 pointer-coarse:h-10">
+            <span className="min-w-0 flex-1 truncate">{questions === 1 ? "Answer 1 question" : `Go through ${questions} questions`}</span>
+            <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        )}
         {!term && projects}
         {(term ? sections(matches, () => false) : sections(matches, fresh)).map((section) => (
           <Section
             key={section.label}
             label={section.label}
             projects={grouped}
-            action={hasDecisions && section.statuses.includes("waiting") && (
-              <button type="button" onClick={() => onTool("inbox")} title="All open questions in one window"
-                className="-my-1 -mr-1.5 ml-auto rounded-md px-1.5 py-1 text-foreground hover:bg-foreground/10 pointer-coarse:-my-2 pointer-coarse:min-h-10">Go through all</button>
-            )}
             rows={section.rows}
             mark={term || undefined}
             current={current}

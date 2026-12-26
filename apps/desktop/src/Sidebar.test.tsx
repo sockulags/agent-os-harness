@@ -87,21 +87,23 @@ describe("sidebar (spec 61)", () => {
     fireEvent.click(await screen.findByRole("button", { name: SAMPLE_META.title }));
     const message = await screen.findByRole("textbox", { name: "Message" });
     fireEvent.change(message, { target: { value: "Keep this draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Go through all" }));
+    fireEvent.click(screen.getByRole("button", { name: /^(Go through \d+ questions|Answer 1 question)$/ }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
-    expect(panel.getByRole("status").textContent).toBe("1 more after this");
+    expect(panel.getByRole("status").textContent).toBe("1 more after this.");
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
-    expect(panel.queryByRole("button", { name: "Review in thread" })).toBeNull();
+    expect(panel.queryByRole("button", { name: "Approve and start" })).toBeNull();
     fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
-    expect(panel.getByRole("button", { name: "Review in thread" })).toBeTruthy();
+    // The whole plan is here, so it can be approved here.
+    expect(panel.getByText("Migrate existing addresses to the saved address list.")).toBeTruthy();
+    expect(panel.getByRole("button", { name: "Approve and start" })).toBeTruthy();
     expect(panel.queryByText("Where should saved addresses appear?")).toBeNull();
     fireEvent.click(panel.getByRole("button", { name: "Back" }));
     expect(panel.getByText("Where should saved addresses appear?")).toBeTruthy();
     fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
     fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
-    expect(panel.getByText("2 questions wait until you come back to them.")).toBeTruthy();
+    // With nothing left to decide now, the window closes by itself.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waiting for you" })).toBeNull());
     expect(answerCard).not.toHaveBeenCalled();
-    fireEvent.click(panel.getAllByRole("button", { name: "Close" })[0]!);
     expect(screen.getByDisplayValue("Keep this draft")).toBeTruthy();
   });
 
@@ -169,10 +171,10 @@ describe("sidebar (spec 61)", () => {
       steps: expect.arrayContaining([expect.any(String)]), answer: null,
     }));
     render(<App api={api({ listThreads: previewApi.listThreads, threadView: previewApi.threadView })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^(Go through \d+ questions|Answer 1 question)$/ }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     fireEvent.click(await panel.findByRole("button", { name: "Decide later" }));
-    fireEvent.click(await panel.findByRole("button", { name: "Review in thread" }));
+    fireEvent.click(await panel.findByRole("button", { name: /^Let customers save addresses at checkout/ }));
     const plan = within(await screen.findByRole("group", { name: "Plan for you" }));
     expect(plan.getByText("Review the address migration plan before changes begin.")).toBeTruthy();
     expect(plan.getByRole("button", { name: "Approve and start" })).toBeTruthy();
@@ -186,7 +188,7 @@ describe("sidebar (spec 61)", () => {
     }));
     const answerCard = vi.fn(async (_thread: string, _card: string, _answer: string) => undefined);
     render(<App api={api({ answerCard, listThreads: async () => rows.filter(row => row.meta.id !== answerCard.mock.calls[0]?.[0]) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^(Go through \d+ questions|Answer 1 question)$/ }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     fireEvent.click(await panel.findByRole("button", { name: "Decide later" }));
     const billing = within(await panel.findByRole("group", { name: "billing" }));
@@ -195,7 +197,8 @@ describe("sidebar (spec 61)", () => {
     fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
     expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
     await waitFor(() => expect(panel.queryByRole("group", { name: "billing" })).toBeNull());
-    fireEvent.click(panel.getByRole("button", { name: "Go through it now" }));
+    expect(panel.getByRole("status").textContent).toBe("Answered “Compact”. The one you put off still waits.");
+    fireEvent.click(panel.getByRole("button", { name: "Answer it now" }));
     expect(panel.getByRole("group", { name: "orders" })).toBeTruthy();
   });
 
@@ -208,7 +211,7 @@ describe("sidebar (spec 61)", () => {
     const answerCard = vi.fn(async () => { throw new Error("Thread paused"); });
     const threadView = vi.fn(async () => SAMPLE_THREAD);
     render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Go through all" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^(Go through \d+ questions|Answer 1 question)$/ }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
     const input = await panel.findByRole("textbox", { name: "Your answer" });

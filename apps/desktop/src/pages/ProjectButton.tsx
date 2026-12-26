@@ -33,7 +33,7 @@ export function ProjectRouting({ id, api, children, project }: { project?: strin
   </Routing.Provider>;
 }
 
-export function PlanRouting({ revise }: { revise: (message: string) => void }) {
+export function PlanRouting({ steps = [], revise }: { steps?: string[]; revise: (message: string) => void }) {
   const source = useContext(Routing);
   const [snapshot, setSnapshot] = useState<{ source: typeof source; data: ProjectContext | null }>();
   useEffect(() => {
@@ -47,7 +47,10 @@ export function PlanRouting({ revise }: { revise: (message: string) => void }) {
   }, [source]);
   if (!source) return null;
   if (snapshot?.source !== source) return <p role="status" className="text-xs text-muted-foreground">Looking up who does what…</p>;
-  const routes = snapshot.data?.routes ?? [];
+  const all = snapshot.data?.routes ?? [];
+  // The plan names the roles that take part. The others would only be in the way.
+  const named = all.filter(({ role }) => steps.some((step) => step.toLowerCase().startsWith(`${role.toLowerCase()} (`)));
+  const routes = named.length > 0 ? named : all;
   const pinned = routes.flatMap(({ role, overrideProvider }) => overrideProvider ? [providerName(role) + " → " + providerName(overrideProvider)] : []);
   const assignments = routes.map(({ role, assignment }) => ({ role: providerName(role), who: assignment ? providerName(assignment.provider) : "Nobody available" }));
   return (
@@ -61,7 +64,7 @@ export function PlanRouting({ revise }: { revise: (message: string) => void }) {
         </p>
       )}
       <Button variant="outline" size="xs" onClick={() => revise(`Revise the plan before starting. Confirm which providers will take the remaining work and account for these current assignments: ${assignments.map(({ role, who }) => `${role} · ${who}`).join(", ") || "recheck the routes"}.`)}>
-        Ask for a plan that fits this
+        Ask for a new plan with these
       </Button>
     </section>
   );

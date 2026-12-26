@@ -121,6 +121,10 @@ pub struct PendingDecision {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub approval: Option<Approval>,
+    /// The steps of a plan, so that it can be read where it is answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub steps: Option<Vec<String>>,
     /// When it was asked, so that the user sees how long it has waited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

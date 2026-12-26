@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { Approval } from "./contracts/Approval";
 import { sampleUsage } from "./fixtures/sample-usage";
 import { ApprovalDetails } from "./pages/ApprovalDetails";
-import { PlanLimit, PlanSteps, SwapProvider } from "./pages/PlanSteps";
+import { PlanSteps, SwapProvider } from "./pages/PlanSteps";
 
 afterEach(cleanup);
 const command = (rest: Partial<Approval>): Approval => ({ action: "command", subject: "git push", effects: [], why: { type: "askMe" }, ...rest });
@@ -54,8 +54,10 @@ it("counts what a force push takes, and says when it takes nothing", () => {
 it("warns when a plan needs a provider that has almost nothing left", async () => {
   const reading = sampleUsage("codex");
   const source = { providerUsage: async () => [{ ...reading, account: { ...reading.account!, windows: [{ minutes: 300, usedPercent: 93, resetsAt: Math.floor(Date.now() / 1000) + 3600, scope: null }] } }] };
-  render(<PlanLimit source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} />);
-  expect((await screen.findByTitle(/^Codex has 7 % left/)).textContent).toContain("Codex has 7 % left, may stop halfway");
+  render(<PlanSteps source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} />);
+  expect((await screen.findByTitle(/^Codex has 7 % left.*may stop halfway/)).textContent).toBe(" · 7 % left");
+  expect(screen.getAllByRole("listitem")[1]?.textContent).toBe("2.Read itReviewer · Claude");
+  cleanup();
   const change = vi.fn();
   render(<SwapProvider source={source} steps={["Builder (Codex): move the check", "Reviewer (Claude): read it"]} onChange={change} />);
   fireEvent.click(await screen.findByRole("button", { name: /^Use Claude for step 1/ }));

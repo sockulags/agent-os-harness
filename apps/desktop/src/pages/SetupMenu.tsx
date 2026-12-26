@@ -40,7 +40,7 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="min-w-0 shrink font-normal data-popup-open:bg-muted" aria-label="Model, effort and permissions"
-        title={[fallback && `This model does not offer ${name}.`, TRUST[trust]].filter(Boolean).join(" ")} />}>
+        title={[fallback && `This model does not offer ${name}.`, trust === "standard" && "You choose what counts as risky under Settings → Permissions."].filter(Boolean).join(" ")} />}>
         {provider ? <ModelName provider={provider} model={model} /> : "Choose a model"}
         <span className="flex shrink-0 gap-1 text-muted-foreground">
           {effort && <span>· {effort}{!fallback && <span className="@max-[33rem]/composer:hidden"> effort</span>}</span>}
@@ -49,7 +49,7 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
         <IconChevronDown data-icon="inline-end" className="opacity-60" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-auto max-w-96 min-w-80">
-        {when && <p className="px-2 pt-1.5 text-xs text-muted-foreground">{when}</p>}
+        {when && <><p className="px-2 py-1.5 text-xs text-muted-foreground">{when}</p><DropdownMenuSeparator /></>}
         {children}
         {levels.length > 0 && <>
           <DropdownMenuSeparator />

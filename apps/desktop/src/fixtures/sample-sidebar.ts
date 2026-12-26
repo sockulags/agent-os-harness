@@ -23,7 +23,7 @@ export const CHECKOUT_THREAD = "t1";
 export const SAMPLE_ROWS: ThreadRow[] = [
   row(CHECKOUT_THREAD, "Let customers save addresses at checkout", "e-shop", "waiting", { questions: 2, result: "The address form is on both pages, and each needs its own save button.", decisions: [
     { id: "c1", question: "Where should saved addresses appear?", options: ["At checkout", "In account settings"], recommended: "At checkout", reviewInThread: false, askedAt: new Date(Date.now() - 8 * 60_000).toISOString() },
-    { id: "c2", question: "Review the address migration plan before changes begin.", options: ["Run it"], recommended: null, reviewInThread: true },
+    { id: "c2", question: "Review the address migration plan before changes begin.", options: ["Run it"], recommended: null, reviewInThread: true, steps: ["Migrate existing addresses to the saved address list.", "Verify that customers can select a saved address at checkout."] },
   ] }),
   row("t2", "Nightly import fails on empty rows", "billing", "stuck", { problem: "Claude did not answer for 10 minutes" }),
   { ...row(SAMPLE_META.id, SAMPLE_META.title, "my-store", "running", { now: "pnpm vitest run src/forms", steps: { done: 1, total: 3 }, turnStartedAt: ago(4) }), meta: SAMPLE_META },

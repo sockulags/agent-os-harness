@@ -38,6 +38,7 @@ import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { useAnswering, useCardContext } from "./useAnswering";
+import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
@@ -167,10 +168,13 @@ export function ThreadPage({
   const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
     || Boolean(view.run.acceptance || view.run.qualityIssue);
   // Without tasks only the changes can fill the details, so look once the turn is over.
-  const review = useThreadReview(view, onReview, onArtifact, details || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
+  const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   const hasWork = hasTasks || Boolean(review?.hasRows);
   // One thing at a time beside the text.
-  const showSide = Boolean(place?.side) && !previewOpen && !pinned && !(details && hasWork);
+  const showSide = Boolean(place?.side) && !previewOpen && !pinned;
+  // A project has one panel, so its own work stands in it.
+  const ownPanel = hasWork && !place?.side;
+  const side = place?.side && <>{place.side}{hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />}</>;
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
@@ -195,6 +199,7 @@ export function ThreadPage({
     setEditing(null);
     toBottom();
   };
+  const showWorker = (worker: string) => { pin(null); setDetails(true); setAsked({ worker }); };
   const edit = useCallback((text: string) => {
     setEditing(text);
     setDraft(text);
@@ -277,12 +282,12 @@ export function ThreadPage({
           </span>
         )}
         {projectControls}
-        {hasWork && (
+        {ownPanel && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="@min-[56rem]:hidden" />
         )}
-        {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{place.side}</ProjectSheet>}
+        {place?.side && <ProjectSheet name={view.meta.title} className={showSide ? "@min-[56rem]:hidden" : undefined}>{side}</ProjectSheet>}
         {menu}
-        {hasWork && (
+        {ownPanel && (
           <Button size="xs" variant="ghost" className="ml-auto hidden h-7 rounded-lg text-muted-foreground @min-[56rem]:inline-flex"
             aria-label="Work details" title="Work details" aria-expanded={details && !pinned}
             onClick={() => { setDetails(!details || Boolean(pinned)); pin(null); }}>
@@ -317,15 +322,15 @@ export function ThreadPage({
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
               {!held && <TurnResult view={view} review={review} onSend={onSend} />}
-              {!held && !view.turnRunning && <BackgroundWork view={view} />}
+              {!held && !view.turnRunning && !view.interrupted && <BackgroundWork view={view} />}
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
-              <TroubleNotices view={view} held={held} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
+              <TroubleNotices view={view} held={held} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
                 stopTurn={() => void onStop().then(takeBack)} />
             </div>
           </div>
           <footer className="relative px-4 pb-1 sm:px-8">
             {/* Both come and go while reading, so they lie over the end of the history instead of pushing it. */}
-            <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
+            <div className="pointer-events-none has-[[role=status]]:[&>button]:hidden absolute inset-x-4 bottom-full mx-auto mb-3 flex max-w-3xl flex-col gap-2 sm:inset-x-8">
               {showJump && (
                 <Button
                   variant="secondary"
@@ -338,7 +343,7 @@ export function ThreadPage({
                 </Button>
               )}
               <WaitingBar view={view} viewport={itemsRef} reach={reach} onNavigate={readHistory} onAnswer={onAnswer}
-                showWorker={worker => { pin(null); setDetails(true); setAsked({ worker }); }} />
+                showWorker={showWorker} />
             </div>
             <div className="mx-auto flex max-w-3xl flex-col gap-2 [&>:last-child]:-mt-1.5">
               <WaitingMessages view={view} held={held} pausing={pausing} onSteer={onSteer}
@@ -462,26 +467,18 @@ export function ThreadPage({
           </footer>
         </div>
         {previewOpen && <ThreadPreview title={view.meta.title} key={threadId} thread={threadId} items={view.items} close={() => showPreview(false)} send={async (text, files = []) => (await onSend(text, await Promise.all(files.map(file => onAttach(file))))) !== false} />}
-        {pinned && (
-          <aside aria-label="Pinned visual" className="order-first flex shrink-0 flex-col px-6 pt-3 @min-[56rem]:order-last @min-[56rem]:w-[min(42%,36rem)] @min-[56rem]:pb-6 @min-[56rem]:pl-0">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>Pinned visual</span>
-              {hasWork && <Button variant="ghost" size="xs" className="hidden @min-[56rem]:inline-flex" onClick={() => { setDetails(true); pin(null); }}>Show work</Button>}
-            </div>
-            <div ref={setPanel} className="pinned-content h-[var(--visual-height,28dvh)] max-h-[28dvh] min-h-0 @min-[56rem]:h-auto @min-[56rem]:max-h-none @min-[56rem]:flex-1" />
-          </aside>
-        )}
-        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{place?.side}</aside>}
+        {pinned && <PinnedVisual setPanel={setPanel} onWork={hasWork ? () => { setDetails(true); pin(null); } : undefined} />}
+        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{side}</aside>}
         {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
         <aside
           className={cn(
             // The card is pinned to the right edge, so while its column grows it slides in whole instead of being cut off.
             "hidden shrink-0 justify-end overflow-x-hidden overflow-y-auto transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
             details && !pinned && "@min-[56rem]:flex",
-            hasWork ? "w-78 opacity-100" : "w-0 opacity-0",
+            ownPanel ? "w-78 opacity-100" : "w-0 opacity-0",
           )}
         >
-          {hasWork && (
+          {ownPanel && (
             <div className="shrink-0 py-6 pr-6">
               <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} />
             </div>

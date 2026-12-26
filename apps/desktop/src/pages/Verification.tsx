@@ -2,6 +2,7 @@ import type { VerificationSnapshot } from "@/contracts/VerificationSnapshot";
 import type { VerificationStatus } from "@/contracts/VerificationStatus";
 import type { ThreadReview } from "@/contracts/ThreadReview";
 import type { RunState } from "@/contracts/RunState";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const verificationLabel: Record<VerificationStatus, string> = {
@@ -20,13 +21,13 @@ const guidance: Record<VerificationStatus, string> = {
   stale: "Something has changed since the checks ran, so the report may no longer be right. Ask the agent to run the checks again.",
   unconfirmed: "Harness cannot tell whether the report is about the files as they are now. Ask the agent to run the checks again.",
   pending: "The work has no approved report yet. The results so far may change.",
-  blocked: "A question is unanswered or evidence is missing. Go on in the thread.",
+  blocked: "Some points have no evidence yet. Ask the agent to finish the checks.",
   failed: "Look at the failed check and its log before you go on.",
   closed: "You closed this work before everything was checked.",
   interrupted: "Look at the latest changes and what is left before you go on.",
 };
 
-export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapshot }) {
+export function VerificationNotice({ snapshot, onAnswer }: { snapshot: VerificationSnapshot; /** Leads to the question that the checks wait for. */ onAnswer?(): void }) {
   const { status, revision } = snapshot;
   return <section className={cn("mb-3 rounded-xl border p-3",
     status === "current" ? "border-teal-600/25 bg-teal-500/5" :
@@ -35,7 +36,8 @@ export function VerificationNotice({ snapshot }: { snapshot: VerificationSnapsho
       <strong>{verificationLabel[status]}</strong>
       {revision && <span className="text-xs text-muted-foreground">Report commit <code title={revision}>{revision.slice(0, 10)}</code></span>}
     </div>
-    <p className="mt-1 text-[0.8125rem]">{guidance[status]}</p>
+    <p className="mt-1 text-[0.8125rem]">{status === "blocked" && onAnswer ? "The agent waits for your answer before it goes on." : guidance[status]}</p>
+    {status === "blocked" && onAnswer && <Button size="xs" variant="outline" className="mt-2" onClick={onAnswer}>Go to the question</Button>}
     {snapshot.outcome && <p className="mt-2 text-[0.8125rem]"><span className="text-muted-foreground">Goal: </span>{snapshot.outcome}</p>}
     {!!snapshot.retired.length && <p className="mt-1 text-xs text-muted-foreground">No longer required · {snapshot.retired.join(" · ")}</p>}
   </section>;
@@ -71,7 +73,7 @@ export function RunGoal({ run, snapshot }: { run: RunState; snapshot?: Verificat
       </div>
     ))}
     {run.qualityIssue && !run.blocked && (
-      <details className="rounded-lg bg-amber-500/10 px-2 py-1.5 leading-relaxed wrap-anywhere text-amber-800 dark:text-amber-300">
+      <details className="rounded-lg bg-foreground/[0.05] px-2 py-1.5 leading-relaxed wrap-anywhere">
         <summary className="cursor-pointer">Verification needs attention</summary>
         <p className="pt-1">{run.qualityIssue}</p>
       </details>

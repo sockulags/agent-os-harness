@@ -4,11 +4,11 @@ import { read, write } from "./localDraft";
 /** The end of the thread. An open question that would be cut off at the top shows from its first line. */
 function showEnd(items: HTMLElement) {
   items.scrollTop = items.scrollHeight;
-  const card = [...items.querySelectorAll<HTMLElement>("[data-card]")].at(-1)?.getBoundingClientRect();
-  if (!card) return;
   const box = items.getBoundingClientRect();
-  const over = box.top + 12 - card.top;
-  if (over > 0 && card.bottom > box.top) items.scrollTop -= over;
+  // The first of several, or its end would stand there without what it asks.
+  const card = [...items.querySelectorAll<HTMLElement>("[data-card]")].map((card) => card.getBoundingClientRect()).find(({ bottom }) => bottom > box.top);
+  const over = card ? box.top + 12 - card.top : 0;
+  if (over > 0) items.scrollTop -= over;
 }
 
 /** Where they stand beside the thread without taking room from it, the details are open until the user closes them. */
@@ -77,8 +77,13 @@ export function useReadingPosition(thread: string, count: number, draft: string)
     const items = itemsRef.current;
     const content = contentRef.current;
     if (!items || !content || typeof ResizeObserver === "undefined") return;
+    let height = items.clientHeight;
     const observer = new ResizeObserver(() => {
-      if (atBottom.current) showEnd(items);
+      const taken = height - items.clientHeight;
+      height = items.clientHeight;
+      // The message field grows when it gets focus. What stood right above it still does.
+      if (taken !== 0 && document.activeElement === composerRef.current) items.scrollTop += taken;
+      else if (atBottom.current) showEnd(items);
     });
     observer.observe(content);
     observer.observe(items);

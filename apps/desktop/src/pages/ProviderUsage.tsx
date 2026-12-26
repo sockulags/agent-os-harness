@@ -112,9 +112,10 @@ export function ago(at: number, now: number): string {
   return `${Math.floor(seconds / 86400)} d ago`;
 }
 
+/** Red only when it is used up, since nothing has failed before that. */
 function fill(percent: number): string {
-  if (percent >= 90) return "bg-destructive";
-  return "bg-teal-600 dark:bg-teal-400";
+  if (percent >= 100) return "bg-destructive";
+  return percent >= 90 ? "bg-foreground/70" : "bg-teal-600 dark:bg-teal-400";
 }
 
 function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
@@ -128,7 +129,7 @@ function Meter({ window: w, now }: { window: UsageWindow; now: number }) {
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={used === null ? undefined : Math.max(0, 100 - used)}>
         {used !== null && <div className={cn("h-full rounded-full", fill(used))} style={{ width: `${Math.max(1, 100 - used)}%` }} />}
       </div>
-      <span className={cn("text-right", used !== null && used >= 90 && "font-medium text-destructive")}>{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
+      <span className={cn("text-right", used !== null && used >= 90 && "font-semibold", used !== null && used >= 100 && "text-destructive")}>{used === null ? "Unknown" : `${Math.max(0, 100 - Math.round(used))} % left`}</span>
       {reset && <span className="col-start-2 col-end-4 text-muted-foreground @min-[32rem]:col-auto">{reset}</span>}
     </li>
   );

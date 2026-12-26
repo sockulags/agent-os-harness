@@ -24,3 +24,7 @@ export function waitingCards(view: Pick<ThreadView, "items" | "workers">): Waiti
       .map((card) => ({ card, index: -1, worker: worker.id })))),
   ];
 }
+
+/** The words sent for a typed answer. On a plan they always ask for a change, also when they read like one of its buttons. */
+export const typedAnswer = (card: { steps: string[] }, text: string) =>
+  card.steps.length > 0 && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text;

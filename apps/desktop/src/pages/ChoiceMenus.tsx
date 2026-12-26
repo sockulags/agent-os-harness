@@ -29,7 +29,7 @@ export const ChoiceMenus = memo(function ChoiceMenus({
   const models = liveModels(meta, choice?.models ?? []);
   const modelName = meta.confirmedModelName ?? choice?.allModels.find((option) => option.id === meta.model)?.name ?? meta.model ?? "default";
   return (
-    <SetupMenu provider={meta.provider} model={modelName} choice={choice} level={meta.thoughtLevel} fallback={meta.levelFallback} trust={meta.trust} when="Changes count from the next reply."
+    <SetupMenu provider={meta.provider} model={modelName} choice={choice} level={meta.thoughtLevel} fallback={meta.levelFallback} trust={meta.trust} when="Counts from the next reply"
       onLevel={(thoughtLevel) => {
         rememberLevel(meta.provider, thoughtLevel);
         onChoice({ ...current, thoughtLevel });
@@ -50,12 +50,15 @@ export const ChoiceMenus = memo(function ChoiceMenus({
         others.map((agent) => {
           // Spec 73: a model of another provider hands the thread over to it with that model.
           const offered = agent.models.length > 0 ? agent.models : [{ id: "", name: "Default model" }];
-          const why = !agent.available ? (agent.reason ?? undefined) : busy ? "After this thread finishes working" : undefined;
+          const why = !agent.available ? (agent.reason ?? undefined) : busy ? "When this thread is done working" : undefined;
           return (
             <Fragment key={agent.provider}>
               <DropdownMenuSeparator />
               <DropdownMenuGroup aria-label={providerName(agent.provider)}>
-                <DropdownMenuLabel>{providerName(agent.provider)}</DropdownMenuLabel>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <DropdownMenuLabel>{providerName(agent.provider)}</DropdownMenuLabel>
+                  {why && <span className="ml-auto pr-2 text-xs text-muted-foreground">{why}</span>}
+                </div>
                 <DropdownMenuRadioGroup value="" onValueChange={(model: string) => onSwitchAgent(agent.provider, model || null)}>
                   {offered.map((option) => (
                     <DropdownMenuRadioItem key={option.id} value={option.id} disabled={!agent.available || busy} title={why}>

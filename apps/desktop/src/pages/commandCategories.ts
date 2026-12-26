@@ -2,17 +2,17 @@ import type { CommandCategory } from "../contracts/CommandCategory";
 
 /** The name of each kind of command in Settings → Permissions, and its scope where the name does not say it. */
 export const categories = {
-  githubIssues: ["Change GitHub issues", "Create, edit and close them."],
-  pullRequests: ["Change pull requests", "Open, edit and comment on them."],
-  workflows: ["Run GitHub Actions", "Start, stop and run workflows again."],
-  gitPush: ["Push", "Uploads commits to a branch."],
-  forcePush: ["Force push", "Replaces commits in the remote repository."],
+  githubIssues: ["Change GitHub issues", ""],
+  pullRequests: ["Change pull requests", ""],
+  workflows: ["Run GitHub Actions", ""],
+  gitPush: ["Push", ""],
+  forcePush: ["Force push", "Can remove commits that others made."],
   merge: ["Merge", "Branches and pull requests."],
   publish: ["Publish", "Packages and GitHub releases."],
   deploy: ["Deploy", "Also changes to infrastructure and clusters."],
   delete: ["Delete", "Whole folders, and issues and releases on GitHub."],
-  database: ["Database changes", "Deletes rows, tables or databases."],
-  network: ["Send data", "Sends data with commands such as curl and gh api."],
+  database: ["Database changes", "Those that delete rows, tables or databases."],
+  network: ["Send data", "With commands such as curl and gh api."],
   messages: ["Send email", ""],
 } satisfies Record<CommandCategory, [string, string]>;
 

@@ -24,7 +24,7 @@ export const DOT_CLASS: Record<Dot, string> = {
   stopped: "bg-muted-foreground/60",
   previous: "bg-muted-foreground/40",
   queued: "bg-muted-foreground/40",
-  blocked: "bg-amber-500",
+  blocked: "ring-1 ring-inset ring-muted-foreground/70",
   working: "bg-teal-700 dark:bg-teal-300",
   done: "bg-emerald-500",
   needsYou: "bg-amber-500",
@@ -84,6 +84,8 @@ export interface StepProps extends Steering {
   worker: WorkerRow;
   Item: (props: { item: ThreadItem }) => React.ReactNode;
   onStop(): void;
+  /** The task that the row stands under. A worker with the same name says who does it instead. */
+  named?: string;
 }
 
 /** Spec 71: Run again, on the same model or another the provider offers. */
@@ -148,7 +150,7 @@ function WorkerMessage({ worker, onMessage, onDone }: { worker: WorkerRow; onMes
 }
 
 /** One worker: what it is for and how it goes. The rest is behind the row. */
-export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked }: StepProps) {
+export function Step({ worker, named, Item, onStop, onMessage, onRestart, models, asked }: StepProps) {
   const row = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState(false);
@@ -186,7 +188,7 @@ export function Step({ worker, Item, onStop, onMessage, onRestart, models, asked
         <DotMark dot={dot} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-start gap-1">
-            <span className={cn("flex-1 text-[0.8125rem] leading-5 font-medium", (dot === "waiting" || dot === "done" && !open) && "font-normal text-muted-foreground")}>{worker.title ?? ROLE_STEP[worker.role]}</span>
+            <span className={cn("flex-1 text-[0.8125rem] leading-5 font-medium", (dot === "waiting" || dot === "done" && !open) && "font-normal text-muted-foreground")}>{worker.title && worker.title !== named ? worker.title : ROLE_STEP[worker.role]}</span>
             <IconChevronRight className={cn("mt-1 size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />
           </span>
           <span className={cn("flex flex-wrap items-baseline gap-x-1 leading-4 text-muted-foreground", dot === "done" && !open && "sr-only")}>

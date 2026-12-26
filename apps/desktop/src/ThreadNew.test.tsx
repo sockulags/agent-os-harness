@@ -113,7 +113,8 @@ describe("new thread", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     expect(calls.startThread).toHaveBeenCalledWith("codex", "C:\\code\\my-store", "Why is the form slow?", {
       model: "gpt-5.5",
-      thoughtLevel: null,
+      // The effort on screen goes along to the new provider, which has it too.
+      thoughtLevel: "medium",
       trust: "standard",
     });
   });

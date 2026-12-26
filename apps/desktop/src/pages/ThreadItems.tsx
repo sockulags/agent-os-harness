@@ -3,7 +3,7 @@ import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
 import { ApprovalDetails, permissionAnswer } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
-import { PlanLimit, PlanSteps, SwapProvider } from "./PlanSteps";
+import { PlanSteps, SwapProvider } from "./PlanSteps";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
@@ -11,7 +11,7 @@ import { short, argumentsLine } from "./threadLabels";
 import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useMemo, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
-import { IconChevronRight, IconChevronUp, IconPlayerPlay } from "@tabler/icons-react";
+import { IconChevronRight, IconPlayerPlay } from "@tabler/icons-react";
 import { RenderFrame } from "@/components/render-frame";
 import { Markdown } from "@/components/markdown";
 import { DiffRows, MediaGroups } from "@/components/media";
@@ -22,7 +22,7 @@ import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 import { CloseQuestion } from "@/components/decision-inbox";
 import { hasOpenQuestion } from "./WorkCard";
-import { cardTitle } from "./waiting";
+import { cardTitle, typedAnswer } from "./waiting";
 
 /** `"a"` reads as a, and a missing value as unset. */
 function settingValue(json: string | null): string {
@@ -66,10 +66,6 @@ export function useReplies(): RepliesValue {
 }
 
 export const ThreadReplies = Replies.Provider;
-
-/** The words sent for a typed answer. On a plan they always ask for a change, also when they read like one of its buttons. */
-export const typedAnswer = (card: Pick<CardItem, "steps">, text: string) =>
-  card.steps.length > 0 && ["Run it", "Reject plan"].includes(text) ? `Change: ${text}` : text;
 
 export const isPermission = ({ steps, options }: Pick<CardItem, "steps" | "options">) =>
   steps.length === 0 && options.length === 2 && options[0] === "Allow" && options[1] === "Refuse";
@@ -151,26 +147,18 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
       }}
     >
       <CardContent className="flex flex-col gap-3">
-        <div className="relative">
-          <div className="flex min-w-0 flex-col gap-0.5 pt-0.5">
-            {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
-              <p className="pr-8 text-[0.9375rem] font-medium">Approve this plan?</p>
-              <p className="wrap-anywhere">{item.question}</p>
-            </> : <p className="pr-8 text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>}
-          </div>
-          {/* Over the corner, so only the first line gives them room. */}
-          <div className="absolute top-0 right-0 flex gap-1">
-            <Button variant="ghost" size="icon-xs" className="-mr-1.5 text-muted-foreground pointer-coarse:-mt-1.5 pointer-coarse:-mr-3" aria-label="Decide later" title="Decide later (Esc)" onClick={() => setDeferred(true)}>
-                <IconChevronUp />
-              </Button>
-          </div>
+        <div className="flex min-w-0 flex-col gap-1 pt-0.5">
+          {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
+            <p className="text-xs text-muted-foreground">Approve this plan?</p>
+            <p className="text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>
+          </> : <p className="text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>}
         </div>
-        {plan && <PlanSteps steps={item.steps} />}
+        {plan && <PlanSteps steps={item.steps} source={replies.usage} />}
         {plan && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:justify-between max-sm:gap-x-1 max-sm:not-has-[details[open]]:flex-nowrap">
             <details className="max-w-full min-w-0 open:basis-full">
-              <summary className={cn(foldSummary, "min-h-6 max-sm:min-h-10 max-sm:max-w-none whitespace-nowrap pointer-coarse:min-h-10")}><Chevron /><PlanLimit steps={item.steps} source={replies.usage} /></summary>
-              <div className="mt-2"><PlanRouting revise={(message) => onAnswer(item.id, message)} /></div>
+              <summary className={cn(foldSummary, "min-h-6 max-sm:min-h-10 max-sm:max-w-none whitespace-nowrap pointer-coarse:min-h-10")}><Chevron />Change agents</summary>
+              <div className="mt-2"><PlanRouting steps={item.steps} revise={(message) => onAnswer(item.id, message)} /></div>
             </details>
             <SwapProvider steps={item.steps} source={replies.usage} onChange={(text) => onAnswer(item.id, typedAnswer(item, text))} />
           </div>
@@ -210,11 +198,12 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
             onAnswer={(text) => onAnswer(item.id, typedAnswer(item, text))}
           />
         )}
-        {/* A permission is refused instead. */}
-        {!permission && <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
-          {replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write your own answer"}</Button>}
-          {!plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
-        </div>}
+        <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
+          {!permission && replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write your own answer"}</Button>}
+          <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>
+          {/* A permission is refused instead. */}
+          {!permission && !plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
+        </div>
       </CardContent>
     </Card>
   );
@@ -261,11 +250,14 @@ function FreeAnswer({ focus, text, setText, onAnswer, placeholder, button }: {
   );
 }
 
-/** What was not allowed may be missing from the result, so it stands out. */
-function Summary({ text }: { text: string }) {
-  return text.split(" · ").map((part, index) => (
-    <span key={index} className={cn(part.endsWith("not allowed") && "text-foreground")}>{index > 0 && " · "}{part}</span>
-  ));
+/** Harness's own rules are written to the agent. For the user, what happened comes first and the rule after it. */
+function Refused({ subject, reason }: { subject: string; reason: string }) {
+  const early = /^This run has not begun/.test(reason);
+  return <>
+    <strong className="font-medium">{early ? "Too early" : "Not allowed"}</strong> {subject}
+    {early ? <details className="mt-1 text-xs text-muted-foreground"><summary className="w-fit cursor-pointer">The agent had to read its instructions first. Nothing was changed.</summary><p className="mt-1">{reason}</p></details>
+      : <p className="mt-1 text-xs opacity-80">{reason}</p>}
+  </>;
 }
 
 /** On a touch screen the time and buttons under a message come with a tap, so they do not stand under each one. */
@@ -362,7 +354,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
         <details className="group pointer-coarse:mt-1.5" data-kind="turn" open={hasOpenQuestion(item.items) || undefined}>
           <summary className={foldSummary}>
             <Chevron />
-            <span className="truncate first-letter:uppercase" title={item.summary}><Summary text={item.summary} /></span>
+            <span className="truncate first-letter:uppercase" title={item.summary}>{item.summary}</span>
             {/* Spec 70: how long the turn ran. What it spent is in the tooltip. */}
             {item.seconds !== null && (
               <span className="shrink-0 whitespace-pre text-muted-foreground" title={`${item.inputTokens} tokens in, ${item.outputTokens} out`}>
@@ -385,13 +377,15 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
             "rounded-2xl border px-4 py-3 text-sm",
             item.decision === "refused"
               ? "bg-foreground/[0.03]"
-              : "border-amber-500/30 bg-amber-500/5",
+              : "bg-foreground/[0.03]",
           )}
           role="note"
           aria-label={`Gate ${item.decision}`} data-thread-entry="decision"
         >
-          <strong className="font-medium">{item.decision === "refused" ? "Not allowed" : "Asked you"}</strong> {item.subject}
-          <p className="mt-1 text-xs opacity-80">{item.reason}</p>
+          {item.decision === "refused" ? <Refused subject={item.subject} reason={item.reason} /> : <>
+            <strong className="font-medium">Asked you</strong> {item.subject}
+            <p className="mt-1 text-xs opacity-80">{item.reason}</p>
+          </>}
         </div>
       );
     // Spec 72: Agent OS's own bookkeeping is not the thread's news.

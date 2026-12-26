@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ThreadView } from "../contracts/ThreadView";
-import { isPermission, typedAnswer, useReplies } from "./ThreadItems";
+import { isPermission, useReplies } from "./ThreadItems";
 import { type ReviewControls, Unfinished, unfinished } from "./ThreadReview";
 import type { UsageSource } from "./ProviderUsage";
-import { waitingCards } from "./waiting";
+import { typedAnswer, waitingCards } from "./waiting";
 
 /** The open question that the message field answers. With several open, or a permission, each card answers for itself. */
 export function useAnswering(view: ThreadView, draft: string) {

@@ -17,7 +17,7 @@ import { lastLevels, offeredLevel, rememberLevel } from "../lastLevels";
 import { SetupMenu } from "../SetupMenu";
 
 /** The button looks like the fields above it. */
-const CONTROL = "flex w-full *:h-8! *:flex-1 *:justify-start *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground [&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
+const CONTROL = "@container/composer flex w-full *:h-8! *:flex-1 *:justify-start *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground [&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
 
 interface Props {
   choices: MainAgentChoice[];

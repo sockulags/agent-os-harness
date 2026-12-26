@@ -22,30 +22,25 @@ export function usePlanLimits(steps: string[], source: UsageSource | undefined):
   }));
 }
 
-/** Spec 71: a proposed plan's steps, numbered. */
-export function PlanSteps({ steps, muted }: { steps: string[]; muted?: boolean }) {
+/** Spec 71: a proposed plan's steps, numbered. With `source`, a step says when its provider has almost nothing left: it can stop halfway. */
+export function PlanSteps({ steps, muted, source }: { steps: string[]; muted?: boolean; source?: UsageSource }) {
+  const limits = usePlanLimits(steps, source);
   return (
     <ol className={cn("flex flex-col gap-1 text-sm", muted && "text-muted-foreground")} aria-label="Plan steps">
       {steps.map((step, index) => {
         const { what, who } = parted(step);
+        const low = limits.get(providerIn(step) ?? "");
         return (
           <li key={index} className="flex gap-2.5">
             <span className="w-4 shrink-0 text-right text-xs leading-5 text-muted-foreground">{index + 1}.</span>
             <span className="min-w-0 flex-1 leading-5">{what}
-              {who && <span className="block text-xs text-muted-foreground">{who}</span>}
+              {who && <span className="block text-xs text-muted-foreground">{who}{low && <span className="font-medium text-foreground" title={`${low}. The step may stop halfway.`}> · {low.replace(/^\S+ (has )?/, "").replace(/(?:, resets| until) .*/, "")}</span>}</span>}
             </span>
           </li>
         );
       })}
     </ol>
   );
-}
-
-/** The name of the fold with the agents: when one of them may not manage its steps, that. It comes late, so it takes no room of its own. */
-export function PlanLimit({ steps, source }: { steps: string[]; source: UsageSource | undefined }) {
-  const low = [...usePlanLimits(steps, source).values()][0];
-  if (!low) return "Change agents";
-  return <span className="text-foreground whitespace-nowrap" title={low}>{low.replace(/ until .*/, "")}<span className="max-sm:hidden">, </span><span className="max-sm:block max-sm:leading-4">may stop halfway</span></span>;
 }
 
 /** Asks for the plan again without the provider that has almost nothing left, when another one in it has room. */

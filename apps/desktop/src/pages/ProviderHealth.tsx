@@ -1,6 +1,6 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { plain } from "@/lib/plain";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
 
 import { CHECKS, problemsIn } from "./checkWords";
 import type { CheckStatus } from "../contracts/CheckStatus";
@@ -108,7 +108,16 @@ export function versionNeedsUser(v: ProviderVersion | undefined): boolean {
 }
 
 export function AllChecks({ report, className }: { report: ProviderReport; className?: string }) {
-  return (
+  // What works is one line until someone asks which.
+  const [all, setAll] = useState(false);
+  const passed = report.checks.filter(({ status }) => status === "pass").length;
+  const shown = all || passed < 2 ? report.checks : report.checks.filter(({ status }) => status !== "pass");
+  const more = !all && passed > 1 && <button type="button" className="flex items-center gap-1.5 py-1.5 text-sm hover:underline pointer-coarse:min-h-10" onClick={() => setAll(true)}>
+    <IconCheck className="size-4 text-emerald-700 dark:text-emerald-300" aria-hidden />{passed} {passed === report.checks.length ? "checks passed, all of them" : "checks passed"}
+  </button>;
+  if (!shown.length) return more;
+  return <>
+    {more}
     <Table aria-label={`Checks for ${providerName(report.provider)}`} className={cn(className)}>
       <TableHeader>
         <TableRow>
@@ -117,11 +126,11 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
         </TableRow>
       </TableHeader>
       <TableBody>
-        {report.checks.map((check) => (
+        {shown.map((check) => (
           <TableRow key={check.id}>
             <TableCell className="whitespace-normal">
               {CHECKS[check.id].title}
-              <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>
+              {check.status !== "pass" && <span className="block text-xs text-muted-foreground">{CHECKS[check.id].about}</span>}
               {check.status !== "pass" && check.detail && <span className="mt-0.5 block font-mono text-xs text-muted-foreground wrap-anywhere">{check.detail}</span>}
             </TableCell>
             <TableCell className="align-top">
@@ -131,5 +140,5 @@ export function AllChecks({ report, className }: { report: ProviderReport; class
         ))}
       </TableBody>
     </Table>
-  );
+  </>;
 }

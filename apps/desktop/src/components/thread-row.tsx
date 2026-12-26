@@ -80,10 +80,7 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
     <span
       role="img"
       aria-label={stuck ? "stuck" : "verification blocked"}
-      className={cn(
-        "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold",
-        stuck ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-      )}
+      className="flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500/15 px-1 text-xs font-semibold text-red-600 dark:text-red-400"
     >
       !
     </span>
@@ -153,9 +150,10 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   const detail = statusDetail(row, minute);
   // Work in progress keeps to one line, with its time at the end; the steps and the folder are in the tooltip.
   const working = row.status === "running" && !current && !excerpt;
-  const text = (untold || current && !excerpt) && attention || working ? null : detail;
+  const text = untold && attention || working ? null : detail;
   const second = excerpt ?? text;
-  const hideForActions = "group-hover/row:hidden group-focus-within/row:hidden";
+  // The buttons lie over the row's end, so its words keep their lines when the pointer passes.
+  const hideForActions = "group-hover/row:invisible group-focus-within/row:invisible";
   const path = projectPath(row);
   const project = path ? folderName(path) : "No folder";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
@@ -241,14 +239,14 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             )}
             <span className="flex h-4 shrink-0 items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
-              <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "hidden" : hideForActions)}>
+              <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "invisible" : hideForActions)}>
                 {working && row.turnStartedAt && <span className="[&+*]:ml-1.5">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
                 {row.meta.pinned && <IconPin className="size-3.5 text-muted-foreground [&+*]:ml-1.5" aria-label="pinned" />}
                 <Mark row={row} current={current} />
               </span>
               <span
                 className={cn(
-                  "pointer-events-auto relative -mr-1 items-center",
+                  "pointer-events-auto absolute inset-y-px right-1.5 items-center rounded-lg bg-background/90 pl-1 backdrop-blur-sm",
                   menuOpen ? "flex" : "hidden group-hover/row:flex group-focus-within/row:flex",
                 )}
               >

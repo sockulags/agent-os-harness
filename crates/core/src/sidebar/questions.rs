@@ -40,6 +40,7 @@ pub(super) fn open_questions(
                     recommended: recommended.clone(),
                     review_in_thread,
                     approval: approval.clone(),
+                    steps: (!steps.is_empty()).then(|| steps.clone()),
                     asked_at: Some(entry.at.clone()),
                 });
             }

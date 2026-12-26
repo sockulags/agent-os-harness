@@ -72,7 +72,7 @@ try {
   await button("say Ready").click();
   await openReview();
   await button("Send 1 comment", review()).click();
-  await review().getByText("The agent is waiting for your answer.").waitFor();
+  await button("Go to the question", review()).waitFor();
   await shot("asks-behind");
   await button("Go to the question").click();
   await button("Allow").click();

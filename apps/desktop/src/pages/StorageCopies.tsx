@@ -54,7 +54,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
   const [confirming, setConfirming] = useState(false);
   const [changes, setChanges] = useState<CopyChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const name = copy.title ?? `Copy of ${copy.path.split(/[\\/]/).filter(Boolean).at(-1)}, whose thread is gone`;
+  const name = copy.title ?? "Copy from a deleted thread";
   const { thread } = copy;
   const showChanges = () => {
     setError(null);
@@ -65,7 +65,7 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
       <div className="min-w-0 flex-1 basis-32">
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
-        <p className="text-xs text-muted-foreground">{size(copy.bytes)} · {STATES[copy.state]}</p>
+        <p className="text-xs text-muted-foreground wrap-anywhere">{[size(copy.bytes), !copy.title && copy.path.split(/[\\/]/).filter(Boolean).at(-1), STATES[copy.state]].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:basis-full">
         {copy.state === "inUse" && thread && (
@@ -81,7 +81,6 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
           </>
         ) : (
           <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
-            className={cn(ASKS.includes(copy.state) && "border-red-600/50 text-red-700 hover:bg-red-500/10 hover:text-red-700 dark:border-red-400/50 dark:text-red-300 dark:hover:bg-red-500/10 dark:hover:text-red-300")}
             onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
         ))}
       </div>

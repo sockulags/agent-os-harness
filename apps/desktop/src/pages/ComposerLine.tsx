@@ -9,7 +9,7 @@ import type { Api } from "@/api";
  * It always takes the same room, so its words never move the composer or the page.
  */
 export function ComposerLine({ children }: { children?: ReactNode }) {
-  return <div className="flex h-7 items-center gap-2 overflow-hidden px-3 text-xs leading-3.5 text-muted-foreground">{children}</div>;
+  return <div className="flex h-7 pointer-coarse:h-9 items-center gap-2 px-3 text-xs leading-3.5 text-muted-foreground">{children}</div>;
 }
 
 /** Why the thread's folder cannot be opened. Looks again when the user comes back to the window. */

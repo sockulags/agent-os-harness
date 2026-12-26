@@ -1,6 +1,6 @@
 import { IconPlus } from "@tabler/icons-react";
 
-import { needsLook, waitingCount } from "@/lib/needs";
+import { needsLook, questionCount } from "@/lib/needs";
 import { Mark } from "@/components/thread-row";
 import { statusText } from "@/components/thread-status";
 import type { Project } from "@/contracts/Project";
@@ -23,7 +23,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
   const open = rows.find((row) => row.meta.id === current)?.meta.member?.project;
   return (
     <section className="pb-3" aria-label="Projects">
-      <h2 className="flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
+      {projects.length > 0 && <h2 className="flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
         Projects
         {onNew && (
           <button type="button" aria-label="New project" title="New project" onClick={onNew}
@@ -31,11 +31,14 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
             <IconPlus className="size-3.5" />
           </button>
         )}
-      </h2>
+      </h2>}
+      {!projects.length && <button type="button" onClick={onNew} className="flex h-8 w-full items-center gap-1.5 rounded-lg px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground pointer-coarse:h-10">
+        <IconPlus className="size-4 shrink-0" />New project
+      </button>}
       <ul className="flex flex-col gap-px">
         {projects.map((project) => {
           const members = rows.filter((row) => row.meta.member?.project === project.id);
-          const waiting = waitingCount(members);
+          const waiting = questionCount(members);
           const asks = members.find(({ status }) => status === "waiting") ?? members.find(needsLook);
           const chat = members.find((row) => row.meta.id === project.chat);
           const shown = open === project.id;
@@ -47,7 +50,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate", asks && "font-medium")}>{project.name}</span>
                   {/* Its questions are answered in the project, so the project says what they are. */}
-                  {asks && !shown && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : asks.decisions?.[0]?.question ?? statusText(asks, 0)}</span>}
+                  {asks && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : asks.decisions?.[0]?.question ?? statusText(asks, 0)}</span>}
                 </span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0
