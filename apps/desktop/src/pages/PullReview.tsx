@@ -1,7 +1,9 @@
-import { message } from "@/lib/utils";
+import { cn, message } from "@/lib/utils";
 import { read, write as save } from "./localDraft";
+import { checksSaid, checkWords } from "./checks";
 import { IconChevronRight } from "@tabler/icons-react";
 import { useRef, useState } from "react";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import type { ProjectGit } from "@/contracts/ProjectGit";
 import type { ProjectPull } from "@/contracts/ProjectPull";
@@ -38,10 +40,13 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   const [compare, setCompare] = useState<string>();
   const [diff, setDiff] = useState<string>();
   const [pending, setPending] = useState("");
+  const [merging, setMerging] = useState(false);
   const [error, setError] = useState("");
   const editor = useRef<HTMLTextAreaElement>(null);
   const prior = last || read(key + ":seen");
   const changed = Boolean(prior && prior !== version);
+  /** What stands in the way of a merge. It also takes back a question that is already open. */
+  const held = Boolean(pull.blocked || changed || staleDraft || pull.dependsOn);
   const local = data.branch === pull.branch && !pull.fork;
   const files =
     pull.verification?.files ??
@@ -75,7 +80,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
     }
   }
   return (
-    <details className="border-b py-1" open={expanded} onToggle={event => {
+    <details className="not-last:border-b py-1" open={expanded} onToggle={event => {
       if (event.target !== event.currentTarget) return;
       const next = event.currentTarget.open;
       setExpanded(next);
@@ -126,12 +131,12 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
         {pull.blocked && pull.dependsOn && <p>{pull.blocked}</p>}
         <p className="whitespace-pre-wrap">{pull.body}</p>
         {pull.checks.length > 0 && (
-          <details>
-            <summary>Checks ({pull.checks.length})</summary>
-            {pull.checks.map((check, i) => (
-              <p key={i}>{check}</p>
-            ))}
-          </details>
+          <ul aria-label="Checks" className="flex flex-wrap gap-x-4 gap-y-1">
+            {pull.checks.map((check, i) => {
+              const { name, state, tone } = checkWords(check);
+              return <li key={i} className="flex items-center gap-1.5"><span aria-hidden className={cn("size-2 shrink-0 rounded-full", tone)} />{name}<span className="text-muted-foreground">{state}</span></li>;
+            })}
+          </ul>
         )}
         {pull.verification && (
           <details>
@@ -253,22 +258,26 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           >
             Mark reviewed
           </Button>
-          {api.gitMerge && (
+          {api.gitMerge && (!merging || held) && (
             <Button
               size="sm"
               className="ml-auto"
-              disabled={Boolean(pull.blocked || pending || busy || changed || staleDraft || pull.dependsOn)}
-              onClick={() =>
-                void act("merge", async () => {
-                  await api.gitMerge!(id, reviewed);
-                  merged();
-                })
-              }
+              disabled={Boolean(held || pending || busy)}
+              onClick={() => setMerging(true)}
             >
-              Merge into {base}
+              Merge…
             </Button>
           )}
         </footer>
+        {merging && !held && (
+          <div role="group" aria-label="Confirm the merge" className="flex flex-wrap items-center gap-2 rounded-lg bg-foreground/[0.05] px-3 py-2.5">
+            <p className="min-w-0 flex-1 basis-48"><span className="font-medium">Merge #{number} into {base}?</span><span className="text-muted-foreground">{checksSaid(pull.checks)}</span></p>
+            <div className="ml-auto flex gap-2">
+              <Confirm size="sm" variant="default" busy={Boolean(pending)} label={pending === "merge" ? "Merging…" : "Merge"} name={`Merge into ${base}`} onNo={() => setMerging(false)}
+                onYes={() => void act("merge", async () => { await api.gitMerge!(id, reviewed); merged(); })} />
+            </div>
+          </div>
+        )}
       </section>
     </details>
   );

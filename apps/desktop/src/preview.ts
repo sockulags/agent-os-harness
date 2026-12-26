@@ -5,7 +5,8 @@ import { renderExample, visualThread } from "./fixtures/sample-visual";
 import type { ProjectMemory } from "./contracts/ProjectMemory";
 import type { Api } from "./api";
 import type { Role } from "./contracts/Role";
-import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { SAMPLE_CHOICES, SAMPLE_META } from "./fixtures/sample-thread";
+import { projectPull, SAMPLE_THREAD } from "./fixtures/preview-thread";
 import { CHECKOUT_THREAD, SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_MEDIA_THREAD } from "./fixtures/sample-media";
 
@@ -29,6 +30,8 @@ const holdUpdates = new Set<(id: string) => void>();
 import { previewSkills } from "./fixtures/previewSkills";
 let previewThread = SAMPLE_META.id;
 let previewRows = sampleRows();
+const previewAnswers = new Map<string, string>();
+const checkoutCards = SAMPLE_ROWS.find(({ meta }) => meta.id === CHECKOUT_THREAD)?.decisions ?? [];
 // Two threads finished since the user last looked.
 for (const id of ["t9", "p1-api"]) localStorage.setItem(`harness.thread.${id}.result`, "earlier");
 const sampleRoles: Role[] = ["reader", "builder", "verifier", "reviewer", "judge"];
@@ -137,7 +140,11 @@ export const previewApi: Api = {
     previewMemory.set(folder, next);
     return next;
   },
-  gitProject: async () => ({
+  folderPulls: async (ids) => Object.fromEntries(ids.map((id, index) => {
+    const pull = (number: number, blocked: string | null) => ({ number, title: "Sample", blocked, url: "" });
+    return [id, { name: "", path: "", repository: "", problem: null, pulls: index === 0 ? [pull(42, null)] : index === 1 ? [pull(17, "Checks failed"), pull(18, null)] : index === 4 ? [pull(42, null)] : [] }];
+  })),
+  gitProject: async (id) => projectPull(previewRows.find(({ meta }) => meta.id === id)?.meta.project) ?? ({
     repository: "studio/my-store", branch: "address",
     pulls: [{ number: 42, title: "Keep the postcode when changing country", branch: "address",
       head: "a".repeat(40), base: "main", fork: false, blocked: null, dependsOn: null, issues: [32],
@@ -188,6 +195,9 @@ export const previewApi: Api = {
     summary: "Median lookup time fell from 86 to 32 ms in the example.",
     claims: [{ claim: "The median fell by 54 ms", verdict: "VERIFIED", check: "86 ms minus 32 ms", artifacts: [] }],
     decisions: [], reviews: [], warnings: [],
+  } : id !== SAMPLE_META.id ? {
+    run: "sample", scope: "", files: id === "p1-chat" ? [] : id === "p1-codes" ? ["src/codes.ts", "src/codes.test.ts"] : ["src/receipts/theme.css", "src/receipts/theme.test.ts"],
+    summary: null, claims: [], decisions: [], reviews: [], warnings: [],
   } : ({
     run: "lost-postcode",
     verification: { status: "blocked", outcome: "Keep the postcode when submitting a Norwegian address", revision: null,
@@ -211,9 +221,9 @@ export const previewApi: Api = {
       return {
         ...SAMPLE_THREAD,
         meta: row.meta,
-        items: (row.decisions ?? []).map(card => ({
+        items: checkoutCards.map(card => ({
           type: "card" as const, id: card.id, question: card.question, options: card.options,
-          recommended: card.recommended, answer: null, dismissed: false, auto: false, at: row.lastActivity,
+          recommended: card.recommended, answer: previewAnswers.get(card.id) ?? null, dismissed: false, auto: false, at: row.lastActivity,
           steps: card.reviewInThread ? [
             "Migrate existing addresses to the saved address list.",
             "Verify that customers can select a saved address at checkout.",
@@ -320,7 +330,7 @@ export const previewApi: Api = {
       items: [
         { type: "user" as const, at: row.lastActivity, text: `${row.meta.title}.`, attachments: [], steered: false },
         ...(row.status === "stuck" ? [{ type: "error" as const, message: row.problem ?? "The agent stopped." }]
-          : row.status === "running" ? [] : [{ type: "agent" as const, text: `${row.result ?? "Done, and the tests pass"}.`, at: row.lastActivity, media: [], diffs: [] }]),
+          : row.status === "running" ? [] : [{ type: "agent" as const, text: `${row.result ?? "Done, and the tests pass"}.`, at: row.lastActivity, media: [], diffs: [{ path: "src/receipts/theme.css", added: 24, removed: 6, patch: "@@ -1 +1 @@\n-color: #111;\n+color: var(--ink);" }, { path: "src/receipts/theme.test.ts", added: 18, removed: 0, patch: "@@ -0,0 +1 @@\n+it(\"follows the system theme\", () => {});" }] }]),
       ],
     };
     return SAMPLE_THREAD;
@@ -358,7 +368,8 @@ export const previewApi: Api = {
   restartWorker: async () => undefined,
   compactThread: async () => undefined,
   undoSetting: async () => undefined,
-  answerCard: async (id, card) => {
+  answerCard: async (id, card, answer) => {
+    previewAnswers.set(card, answer);
     previewRows = previewRows.map(row => {
       if (row.meta.id !== id || !row.decisions?.some(item => item.id === card)) return row;
       const decisions = row.decisions.filter(item => item.id !== card);

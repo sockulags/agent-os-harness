@@ -65,7 +65,7 @@ describe("settings page", () => {
     const work = within(await screen.findByRole("region", { name: "How the work is done" }));
     const slots = within(work.getByRole("listitem", { name: "workers.maxParallel" }));
     expect((slots.getByRole("spinbutton", { name: "Workers at the same time" }) as HTMLInputElement).value).toBe("3");
-    expect(work.getByRole("listitem", { name: "workers.maxParallel" }).textContent).toContain("without restarting");
+    expect(work.getByRole("listitem", { name: "workers.maxParallel" }).textContent).toContain("Across all threads");
     expect(work.getByRole("listitem", { name: "roles.builder.provider" })).toBeTruthy();
     // Locked keys cannot be changed, so they are not listed. The patterns are under Permissions.
     for (const name of ["mcp.port", "agentOs.path", "gate.confirmPatterns"]) expect(screen.queryByRole("listitem", { name })).toBeNull();

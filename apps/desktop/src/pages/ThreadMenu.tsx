@@ -30,12 +30,12 @@ export function ThreadMenu({ onGit, folder, onPreview, onFind, onReport, onRerun
         {folder?.waiting && <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-amber-500" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-56">
-        {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />{folder?.name ? `Pull requests for ${folder.name}` : "Pull requests"}</DropdownMenuItem>}
-        {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Checks and memory for ${folder.name}` : "Who does what"}
+        {onGit && <DropdownMenuItem onClick={onGit}><IconBrandGithub />{folder?.name ? `Pull requests and issues in ${folder.name}` : "Pull requests and issues"}</DropdownMenuItem>}
+        {folder && <DropdownMenuItem onClick={folder.open}>{folder.name ? <IconFolder /> : <IconRoute />}{folder.name ? `Folder ${folder.name}` : "Who does what"}
           {folder.waiting && <span className="ml-auto text-xs text-amber-800 dark:text-amber-300">Needs approval</span>}</DropdownMenuItem>}
         <DropdownMenuItem onClick={onPreview}><IconAppWindow />Preview the app</DropdownMenuItem>
         <DropdownMenuItem onClick={onFind}><IconSearch />Find in thread{!touch() && <DropdownMenuShortcut>Ctrl+F</DropdownMenuShortcut>}</DropdownMenuItem>
-        {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Show summary</DropdownMenuItem>}
+        {onReport && <DropdownMenuItem onClick={onReport}><IconClipboardCheck />Review</DropdownMenuItem>}
         {onStop && <><DropdownMenuSeparator /><DropdownMenuItem onClick={onStop}><IconPlayerStop />Stop the work</DropdownMenuItem></>}
         {(own.length > 0 || onRerun || onMove) && <DropdownMenuSeparator />}
         {own.filter(({ label }) => label !== "Archive").map(({ label, icon, run }) => <DropdownMenuItem key={label} onClick={run}>{icon}{label}</DropdownMenuItem>)}

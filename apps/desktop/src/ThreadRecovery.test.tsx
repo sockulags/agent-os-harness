@@ -35,12 +35,12 @@ describe("spec 68: media in the thread", () => {
       ],
     });
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(calls.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("already done"), []);
   });
 
   it("warns about repeated failures without stopping work until the user intervenes", async () => {
-    const calls = api({ ...SAMPLE_THREAD, repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
+    const calls = api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), repeatedFailure: { title: "Check forms", count: 3, worker: "w2" } });
     render(<App api={calls} initial={thread} />);
     const line = await screen.findByRole("status", { name: "Repeated failures" });
     expect(line.textContent).toContain("Check forms failed 3 times");

@@ -54,7 +54,7 @@ export function MapControl() {
       {state.error && <span role="alert" className="basis-full text-destructive">{state.error}</span>}
       {state.status ?
         <Button size="xs" disabled={state.busy} onClick={() => choose("Enable")}>Make a map</Button> :
-        <Button size="xs" disabled={state.busy} onClick={() => choose(null)}>Retry</Button>}
+        <Button size="xs" disabled={state.busy} onClick={() => choose(null)}>Try again</Button>}
       {state.status === "Ask" && <Button variant="ghost" size="xs" disabled={state.busy} onClick={() => choose("Decline")}>
         No thanks
       </Button>}

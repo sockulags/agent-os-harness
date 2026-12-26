@@ -142,7 +142,7 @@ function ThreadGit(props: GitViewProps) {
             >
               <input
                 className="h-8 w-44 rounded-lg border bg-transparent px-2.5 text-sm pointer-coarse:h-10 max-sm:w-full"
-                placeholder={api.gitSearchIssues ? "Search issues" : "Issue number"}
+                placeholder={api.gitSearchIssues ? "Search issues, or #number" : "Issue number"}
                 aria-label="Find issue"
                 value={lookup}
                 onChange={(e) => {
@@ -166,7 +166,7 @@ function ThreadGit(props: GitViewProps) {
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6 text-sm leading-relaxed wrap-anywhere">
             {error && (
-              <p role="alert" className="py-3 text-red-500">
+              <p role="alert" className="py-3 text-red-700 dark:text-red-300">
                 {error}
               </p>
             )}
@@ -177,10 +177,11 @@ function ThreadGit(props: GitViewProps) {
             )}
             {searching && <p role="status">Finding issues…</p>}
             {hits?.length === 0 && <p role="status">No matching issues</p>}
+            {(hits ? hits.length > 0 : !searching && !issue && !lookup && Boolean(data?.assignedIssues?.length)) && <h3 className="pt-4 pb-1 text-xs font-medium text-muted-foreground">{hits ? "Issues found" : "Your issues"}</h3>}
             {(hits ?? (!searching && !issue && !lookup ? data?.assignedIssues : undefined))?.map((hit) => (
               <button
                 key={hit.number}
-                className="block w-full border-b py-2 text-left hover:underline"
+                className="block w-full border-b py-2 text-left hover:underline pointer-coarse:min-h-10"
                 onClick={() => void loadIssue(hit.number)}
               >
                 #{hit.number} {hit.title}
@@ -222,6 +223,7 @@ function ThreadGit(props: GitViewProps) {
             {data && !busy && data.pulls.length === 0 && (
               <p className="py-5 text-muted-foreground">No open pull requests.</p>
             )}
+            {data && data.pulls.length > 0 && <h3 className="pt-4 pb-1 text-xs font-medium text-muted-foreground">Open pull requests</h3>}
             {data?.pulls.map((pull) => (
               <Pull
                 key={JSON.stringify([data.repository, pull.number, pull.head, pull.base])}

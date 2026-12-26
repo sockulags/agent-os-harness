@@ -6,14 +6,15 @@ import type { ThreadRow } from "../contracts/ThreadRow";
 import type { ThreadView } from "../contracts/ThreadView";
 import { CHAT_OPENING, NEWS_OPENING } from "../pages/projects/news";
 import { SAMPLE_ROWS } from "./sample-sidebar";
-import { SAMPLE_META, SAMPLE_THREAD } from "./sample-thread";
+import { SAMPLE_THREAD } from "./preview-thread";
+import { SAMPLE_META } from "./sample-thread";
 
 export const SAMPLE_PROJECT: Project = {
   id: "p1", name: "Web shop", about: "The shop, its API and the app that drivers use.", chat: "p1-chat",
   createdAt: "2026-12-25T08:00:00.000Z", archived: false, ownTurns: 2, paused: false,
   repositories: [
     { name: "shop-web", path: "C:\\code\\shop-web", github: "studio/shop-web", byAgent: false },
-    { name: "shop-api", path: "C:\\Users\\you\\.harness\\repositories\\studio\\shop-api", github: "studio/shop-api", byAgent: true },
+    { name: "shop-api", path: "C:\\code\\shop-api", github: "studio/shop-api", byAgent: true },
   ],
   savedByAgent: { "The API is released before the web shop.": "2026-12-25T09:20:00.000Z" },
   memory: ["Prices are stored in öre, never as decimals.", "The API is released before the web shop."],
@@ -56,12 +57,21 @@ const CHAT: ThreadView["items"] = [
 /** `?projects` shows a project with threads in two repositories. */
 export const projectsShown = () => new URLSearchParams(window.location.search).has("projects");
 
+const DONE: ThreadView["items"] = [{
+  type: "agent", at: "2026-12-25T09:20:00.000Z", media: [],
+  text: "The API checks a code and returns the new total. An expired code says when it ended, and all 14 tests pass.",
+  diffs: [
+    { path: "src/codes.ts", added: 42, removed: 3, patch: "@@ -1,2 +1,3 @@\n export const codes = new Map();\n+export const isExpired = (code: Code) => code.ends < now();" },
+    { path: "src/codes.test.ts", added: 31, removed: 0, patch: "@@ -0,0 +1 @@\n+it(\"says when a code has expired\", () => {});" },
+  ],
+}];
+
 export function projectThread(id: string): ThreadView | null {
   const known = SAMPLE_PROJECT_ROWS.find(({ meta }) => meta.id === id);
   if (!projectsShown() || !known) return null;
   const chat = known.meta.member?.chat;
   return {
-    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : [...BRIEFED, ...asks(known)],
+    ...SAMPLE_THREAD, meta: known.meta, items: chat ? CHAT : [...BRIEFED, ...asks(known), ...known.status === "idle" ? DONE : []],
     run: { ...SAMPLE_THREAD.run, run: null, journey: null, stage: null, stages: [] },
     plan: [], workers: [], subagents: [], queued: [], queueRevision: 0, now: null, turnRunning: false, turnStartedAt: null, lastActivityAt: at,
   };
@@ -102,7 +112,7 @@ export const sampleProjects: Pick<Api, "listProjects" | "createProject" | "editP
   moveThread: async () => undefined,
   projectFiles: async () => files,
   projectPulls: async () => [
-    { name: "shop-api", path: "C:\\Users\\you\\.harness\\repositories\\studio\\shop-api", repository: "studio/shop-api", problem: null,
+    { name: "shop-api", path: "C:\\code\\shop-api", repository: "studio/shop-api", problem: null,
       pulls: [{ number: 42, title: "Accept discount codes", blocked: null, url: "https://github.com/studio/shop-api/pull/42" }] },
     { name: "shop-web", path: "C:\\code\\shop-web", repository: "studio/shop-web", problem: null,
       pulls: [{ number: 17, title: "Show what a code took off the total", blocked: "Checks failed", url: "https://github.com/studio/shop-web/pull/17" }] },

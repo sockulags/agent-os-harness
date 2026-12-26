@@ -1,5 +1,6 @@
 import { IconPlus } from "@tabler/icons-react";
 
+import { isLater } from "@/lib/later";
 import { needsLook, questionCount } from "@/lib/needs";
 import { Mark } from "@/components/thread-row";
 import { statusText } from "@/components/thread-status";
@@ -39,7 +40,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
         {projects.map((project) => {
           const members = rows.filter((row) => row.meta.member?.project === project.id);
           const waiting = questionCount(members);
-          const asks = members.find(({ status }) => status === "waiting") ?? members.find(needsLook);
+          const asks = members.find((row) => row.status === "waiting" && !isLater(row)) ?? members.find(needsLook);
           const chat = members.find((row) => row.meta.id === project.chat);
           const shown = open === project.id;
           return (
@@ -50,7 +51,7 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate", asks && "font-medium")}>{project.name}</span>
                   {/* Its questions are answered in the project, so the project says what they are. */}
-                  {asks && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : asks.decisions?.[0]?.question ?? statusText(asks, 0)}</span>}
+                  {asks && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{waiting > 1 ? `${waiting} questions` : statusText(asks, 0)}</span>}
                 </span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0

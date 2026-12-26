@@ -59,11 +59,11 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   return (
     <div role="status" aria-label="Usage limit" className={cn("flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
       <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
-        {again !== null && later ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}
+        {again !== null && later?.ready ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}
       </span>
-      {again !== null && later && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" disabled={!later.ready}
+      {again !== null && later?.ready && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!"
         title="The message waits in the thread. Harness has to stay open until then."
-        onClick={() => later.send(again)}>Send {moment(again, now)}</Button>}
+        onClick={() => later.send(again)}>Send when it resets, {moment(again, now)}</Button>}
       {free && onSwitch && <Button type="button" size="xs" variant="outline" className="tap pointer-coarse:h-7!" onClick={() => onSwitch(free)}>Use {providerName(free)}</Button>}
     </div>
   );

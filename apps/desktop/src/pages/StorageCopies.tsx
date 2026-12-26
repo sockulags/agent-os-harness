@@ -2,6 +2,7 @@ import { IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 
 import type { Api } from "@/api";
+import { Confirm } from "@/components/confirm";
 import { ErrorText, Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import type { CopyChanges } from "@/contracts/CopyChanges";
@@ -61,29 +62,35 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
     if (changes) return setChanges(null);
     api.copyChanges?.(copy.path).then(setChanges, (failure: unknown) => setError(message(failure)));
   };
+  const confirm = () => {
+    setConfirming(true);
+    // What goes is read before it goes.
+    if (!changes && api.copyChanges && copy.state !== "unowned") showChanges();
+  };
+  const lost = changes && [changes.files.length && `${changes.files.length} ${changes.files.length === 1 ? "file" : "files"}`, changes.commits.length && `${changes.commits.length} ${changes.commits.length === 1 ? "commit" : "commits"}`].filter(Boolean);
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 text-sm">
       <div className="min-w-0 flex-1 basis-32">
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
-        <p className="text-xs text-muted-foreground wrap-anywhere">{[size(copy.bytes), !copy.title && copy.path.split(/[\\/]/).filter(Boolean).at(-1), STATES[copy.state]].filter(Boolean).join(" · ")}</p>
+        <p className="text-xs text-muted-foreground wrap-anywhere">{[size(copy.bytes), STATES[copy.state]].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2 max-sm:basis-full">
         {copy.state === "inUse" && thread && (
           <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
         )}
-        {(copy.state === "changed" || copy.state === "unknown") && !confirming && (
+        {(copy.state === "changed" || copy.state === "unknown") && (
           <Button variant="outline" size="xs" aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
         )}
         {copy.state !== "inUse" && (confirming ? (
           <>
-            <Button variant="destructive" size="xs" disabled={busy} aria-label={`Remove the copy of ${name} permanently`} onClick={() => onRemove(copy.path)}>Remove permanently</Button>
-            <Button variant="ghost" size="xs" onClick={() => setConfirming(false)}>Cancel</Button>
+            <Confirm busy={busy} label="Remove permanently" name={`Remove the copy of ${name} permanently`} onYes={() => onRemove(copy.path)} onNo={() => setConfirming(false)} />
           </>
         ) : (
           <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
-            onClick={() => ASKS.includes(copy.state) ? setConfirming(true) : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
+            onClick={() => ASKS.includes(copy.state) ? confirm() : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
         ))}
       </div>
+      {confirming && lost && lost.length > 0 && <p className="basis-full font-medium">{lost.join(" and ")} that exist only here disappear.</p>}
       {error && <div className="basis-full"><ErrorText>{error}</ErrorText></div>}
       {changes && (
         <div className="flex max-h-48 basis-full flex-col gap-2 overflow-y-auto text-xs text-muted-foreground" role="region" tabIndex={0} aria-label={`Changes in ${name}`}>

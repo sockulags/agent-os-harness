@@ -212,7 +212,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
         {card.options.map((option, index) => (
           <li key={option}>
             <button type="button" aria-pressed={picked === option} data-likely={likely?.kind === "pick" && likely.answer === option || undefined} onClick={() => store.pick(question, option)}
-              className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 pointer-coarse:py-2.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
+              className="flex w-full items-baseline gap-2 rounded-xl border px-2.5 py-1.5 pointer-coarse:py-2.5 text-left hover:bg-foreground/5 data-likely:bg-primary/8 aria-pressed:bg-primary/15">
               <span className="text-xs text-muted-foreground tabular-nums">{index + 1}</span>
               <span className="min-w-0 wrap-anywhere">{option}{option === card.recommended && <span className="ml-3 text-xs font-medium text-teal-700 dark:text-teal-300">Recommended</span>}</span>
             </button>
@@ -224,7 +224,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
       )}
       {picked === null ? (
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="mr-auto">{card.options.length ? "Say a number, or “svara” and your answer" : "Say “svara” and your answer"}</span>
+          <span className="mr-auto">{card.options.length ? "Say a number, or “answer” and your words" : "Say “answer” and your words"}</span>
           {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next</Button>}
         </div>
       ) : (
@@ -233,7 +233,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
           <div className="mt-2 flex items-center gap-2">
             <Button size="sm" onClick={() => void store.answer(question, picked)}>Yes</Button>
             <Button size="sm" variant="ghost" onClick={store.undo}>Undo</Button>
-            <span className="text-xs text-muted-foreground">or say “ja” / “ångra”</span>
+            <span className="text-xs text-muted-foreground">or say “yes” or “undo”</span>
           </div>
         </div>
       )}

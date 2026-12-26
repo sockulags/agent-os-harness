@@ -93,7 +93,7 @@ describe("spec 68: media in the thread", () => {
     expect(calls.sendMessage).not.toHaveBeenCalled();
     fireEvent.click(within(card).getByRole("button", { name: "Contact" }));
     expect(calls.answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2", "Contact");
-    fireEvent.click(within(card).getByRole("button", { name: "Close without answering" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Don’t answer" }));
     expect(calls.dismissCard).toHaveBeenCalledWith(SAMPLE_META.id, "card-2");
     cleanup();
 

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
+import { openDecisions } from "@/lib/later";
+import { cardTitle } from "@/pages/waiting";
 import { plain as plainError } from "@/lib/plain";
 
 /** The current time, moving twice a minute while something counts minutes. */
@@ -34,7 +36,9 @@ export function statusDetail(row: ThreadRow, now: number): string | null {
       return [row.steps && `${row.steps.done} of ${row.steps.total} steps`, time].filter(Boolean).join(" · ") || (row.now ? plain(row.now) : null);
     }
     case "waiting": {
-      return row.decisions?.[0]?.question ?? null;
+      // All put off, the first still says what it is about.
+      const card = openDecisions(row)[0] ?? row.decisions?.[0];
+      return card ? cardTitle({ ...card, steps: card.steps ?? [] }) : null;
     }
     case "blocked": return "Checks not finished";
     case "stuck": return row.problem ? plainError(row.problem) : null;

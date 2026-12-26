@@ -97,7 +97,7 @@ export function SettingsPage({ onShortcuts, permissions, preferences, version, u
     );
   };
   if (permissions) return <PermissionsPage rows={page.commandPermissions} error={error} onChange={onChange}
-    own={group("rules", "The ready-made ones decide what the choices above start as. If you remove one, Harness may stop asking.")} />;
+    own={group("rules", "More commands to ask about or refuse. Removing a ready-made rule can make Harness stop asking.")} />;
   return (
     <Page title="General">
       <Appearance onShortcuts={onShortcuts} notify={notify} onChange={change} />

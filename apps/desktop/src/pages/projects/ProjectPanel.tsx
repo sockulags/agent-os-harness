@@ -4,7 +4,8 @@ import { type ReactNode, type FormEvent, useState } from "react";
 import type { Api } from "@/api";
 import { touch } from "@/lib/touch";
 import { ErrorText } from "@/components/page";
-import { Section, SECTIONS } from "@/components/sidebar";
+import { inSection, LATER, Section, SECTIONS } from "@/components/sidebar";
+import { isLater } from "@/lib/later";
 import type { ThreadActions } from "@/components/thread-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -169,10 +170,13 @@ export function ProjectPanel({ api, project, rows, actions, work }: Props) {
       <div>
         {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">The agent starts one for each piece of work.</p></Part>}
         {SECTIONS.map(({ label, statuses }) => (
-          <Section key={label} quiet label={label} rows={rows.filter((row) => statuses.includes(row.status))} current={null} actions={actions} />
+          <Section key={label} quiet label={label} rows={inSection(rows, statuses)} current={null} actions={actions} />
         ))}
+        <Section quiet label={LATER} rows={rows.filter(isLater)} current={null} actions={actions} />
       </div>
       {files.files && schedules.rows && <>
+        {/* The state of the work comes before what it is made of. */}
+        {project.repositories.length > 0 && api.projectPulls && <ProjectPulls api={api} project={project.id} rows={rows} onOpen={actions.open} />}
         {api.projectFiles && <ProjectFiles api={api} project={project.id} known={files} rows={rows} onOpen={actions.open} />}
         <ul aria-label="More about the project" className="flex flex-col border-t border-foreground/8 pt-3">
           {parts.map(([part, count]) => (
@@ -185,9 +189,8 @@ export function ProjectPanel({ api, project, rows, actions, work }: Props) {
             </li>
           ))}
         </ul>
-        {/* Before the pull requests, which come late. */}
+        {/* Its own changes come late, and last they push nothing down. */}
         {work}
-        <ProjectPulls api={api} project={project.id} rows={rows} onOpen={actions.open} />
       </>}
     </div>
   );

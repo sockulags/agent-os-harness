@@ -256,7 +256,7 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
             if (state === "read") onUnread();
             else void onRead().catch((failure: unknown) => setProblem(message(failure)));
           }}>
-          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCircle className="text-muted-foreground" />}<span>{state === "read" ? "Read" : <>Mark<span className="max-sm:hidden"> read</span></>}</span>
+          {state === "read" ? <IconCircleCheck className="text-emerald-700 dark:text-emerald-400" /> : <IconCircle className="text-muted-foreground" />}<span><span className={cn(state !== "read" && "max-sm:hidden")}>{state === "read" ? "Read" : "Mark read"}</span>{state !== "read" && <span className="sm:hidden">Read</span>}</span>
         </Button>
       </div>
       {problem && <p role="alert" className="px-3 py-2 text-xs text-destructive">{problem}</p>}

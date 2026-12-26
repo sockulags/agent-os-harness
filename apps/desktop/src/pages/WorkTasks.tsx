@@ -70,7 +70,7 @@ function Task({ node, workers, Item, onStop, ...steering }: {
         </button>
       ) : <div className="flex items-start gap-2 px-2.5 py-1.5">{row}</div>}
       {retry && owner && onRestart && (
-        <Button className="mb-1.5 ml-7.5" size="xs" variant="outline" aria-label={`Retry ${task.id}`} onClick={() => onRestart(owner, null)}>Retry</Button>
+        <Button className="mb-1.5 ml-7.5" size="xs" variant="outline" aria-label={`Try ${task.id} again`} onClick={() => onRestart(owner, null)}>Try again</Button>
       )}
       {open && workers.length > 0 && (
         <ul className="flex flex-col pb-1 pl-3">

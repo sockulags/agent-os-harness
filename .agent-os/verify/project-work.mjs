@@ -124,7 +124,8 @@ try {
   await page.getByText("Scheduled: List what ships").waitFor();
   const remove = async (name, label = "Remove") => {
     await button(`${label} ${name}`, overview).click();
-    await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).click();
+    // A tap this fast is taken for a double tap, a key is not.
+    await button(`Confirm: ${label.toLowerCase()} ${name}`, overview).press("Enter");
     await button(`${label} ${name}`, overview).waitFor({ state: "detached" });
   };
   const file = overview.getByRole("button", { name: /^prices\.csv/ });

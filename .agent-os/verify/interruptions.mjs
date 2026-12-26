@@ -107,7 +107,7 @@ try {
   agents();
   await thread().getByText(/The agent stopped before it was done/).waitFor();
   await shot("agent-died");
-  await button("Continue").click();
+  await button("Try again").click();
   await thread().getByText("Going on", { exact: true }).waitFor();
   await settled(dying);
   console.log("PASS the agent died");

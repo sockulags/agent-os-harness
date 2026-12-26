@@ -4,6 +4,8 @@ import { IconBrandGithub, IconChevronRight, IconFolder, IconX } from "@tabler/ic
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { Api } from "../api";
+import type { OpenPull } from "../contracts/OpenPull";
+import type { RepositoryPulls } from "../contracts/RepositoryPulls";
 import type { ThreadRow } from "../contracts/ThreadRow";
 import { folderName } from "@/components/thread-row";
 import { projectPath } from "@/lib/project";
@@ -23,6 +25,9 @@ const key = "harness.projectGit";
 
 /** The folder's newest thread, which gets what the user writes about its pull requests. */
 export const latest = (rows: ThreadRow[]) => rows.reduce((newest, row) => (row.lastActivity ?? "") > (newest.lastActivity ?? "") ? row : newest).meta.id;
+
+/** Something in it failed, so it cannot go on by itself. */
+export const needsWork = ({ blocked }: Pick<OpenPull, "blocked">) => blocked === "Checks failed" || blocked === "Merge conflicts";
 
 const missing = "This folder is no longer available.";
 
@@ -72,6 +77,16 @@ export function GitWindow({ api, thread, onClose, onPrepare, children }: { api: 
   );
 }
 
+/** How many are open, and first of all whether one needs work. */
+function State({ found }: { found?: RepositoryPulls }) {
+  if (!found || found.problem) return null;
+  const failed = found.pulls.filter(needsWork).length;
+  return <span className="shrink-0 text-xs text-muted-foreground">
+    {failed > 0 && <span className="font-medium text-red-700 dark:text-red-300">{failed} {failed === 1 ? "needs work" : "need work"} · </span>}
+    {found.pulls.length ? `${found.pulls.length} open` : "None open"}
+  </span>;
+}
+
 export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   const [selected, select] = useState<string | null>(() => restore ? read(key) || null : null);
   const projects = new Map<string, ThreadRow[]>();
@@ -85,6 +100,17 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
   // The path only helps to tell two folders with the same name apart.
   const names = [...projects.keys()].map(folderName);
   const twins = new Set(names.filter((name, index) => names.indexOf(name) !== index));
+  // Which folder to open is easier to say with what is in each.
+  const [pulls, setPulls] = useState<Record<string, RepositoryPulls>>({});
+  const choosing = selected === "";
+  const newest = [...projects.values()].map(latest).join(" ");
+  const { folderPulls } = api;
+  useEffect(() => {
+    if (!choosing || !newest || !folderPulls) return;
+    let current = true;
+    folderPulls(newest.split(" ")).then((found) => { if (current) setPulls(found); }, () => undefined);
+    return () => { current = false; };
+  }, [choosing, newest, folderPulls]);
   useEffect(() => { if (restore) write(key, selected ?? ""); }, [selected, restore]);
 
   if (!api.gitProject) return null;
@@ -103,6 +129,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
               <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{folderName(path)}</span>
               {twins.has(folderName(path)) && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</span>}
+              <State found={pulls[latest(entries)]} />
               <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </button>
           </li>

@@ -115,7 +115,7 @@ export function ago(at: number, now: number): string {
 /** Red only when it is used up, since nothing has failed before that. */
 function fill(percent: number): string {
   if (percent >= 100) return "bg-destructive";
-  return percent >= 90 ? "bg-foreground/70" : "bg-teal-600 dark:bg-teal-400";
+  return "bg-teal-600 dark:bg-teal-400";
 }
 
 function Meter({ window: w, now }: { window: UsageWindow; now: number }) {

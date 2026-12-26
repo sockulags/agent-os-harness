@@ -97,7 +97,7 @@ type Picker = ReturnType<typeof useSkillPicker>;
 export function SkillList({ picker }: { picker: Picker }) {
   if (!picker.offered.length) return null;
   return (
-    <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-56 w-[30rem] max-w-full overflow-auto rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-foreground/15">
+    <div role="listbox" aria-label="Skills" className="absolute bottom-full left-0 z-20 mb-2 max-h-56 max-sm:max-h-[min(14rem,28dvh)] w-[30rem] max-w-full overflow-auto rounded-2xl bg-popover p-1 text-popover-foreground shadow-xl ring-1 ring-foreground/15">
       {picker.offered.map((command, index) => (
         <button key={command.name} type="button" role="option" aria-selected={index === picker.at}
           className="flex w-full items-baseline gap-2 pointer-coarse:flex-col pointer-coarse:gap-0 pointer-coarse:justify-center rounded-xl px-2.5 py-1.5 text-left text-xs pointer-coarse:min-h-11 hover:bg-foreground/5 aria-selected:bg-foreground/10"

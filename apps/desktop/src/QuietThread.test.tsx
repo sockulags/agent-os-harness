@@ -58,7 +58,7 @@ describe("the details of a thread", () => {
     for (const name of [/^Work details/, /^Work overview/]) expect(screen.queryByRole("button", { name })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     await screen.findByRole("menuitem", { name: "Run again in a new thread" });
-    expect(screen.queryByRole("menuitem", { name: "Show summary" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Review" })).toBeNull();
     first.unmount();
     render(<App api={api(bare, { threadReview: async () => ({ ...report, claims: [], decisions: [] }) })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     expect(await screen.findByRole("button", { name: "Work details" })).toBeTruthy();
@@ -69,7 +69,7 @@ describe("the thread's menu", () => {
   it("opens the report on what there is, without empty sections", async () => {
     render(<App api={api(idle, { threadReview: async () => report })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Show summary" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Review" }));
     const dialog = within(await screen.findByRole("dialog", { name: /^Review/ }));
     expect(await dialog.findByText("Keeps postal codes")).toBeTruthy();
     expect(within(dialog.getByRole("group", { name: "Review sections" })).getAllByRole("button").map((tab) => tab.textContent))
@@ -79,7 +79,7 @@ describe("the thread's menu", () => {
   it("does not offer another run while a turn runs", async () => {
     render(<App api={api(SAMPLE_THREAD, { threadReview: async () => report })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    await screen.findByRole("menuitem", { name: "Show summary" });
+    await screen.findByRole("menuitem", { name: "Review" });
     expect(screen.queryByRole("menuitem", { name: "Run again in a new thread" })).toBeNull();
   });
 });

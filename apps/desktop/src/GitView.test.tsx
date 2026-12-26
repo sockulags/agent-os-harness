@@ -73,7 +73,10 @@ it("only merges the displayed head and moves the result to history", async () =>
   const { gitMerge, gitProject, data, meta } = await open();
   expect(gitMerge).not.toHaveBeenCalled();
   gitProject.mockResolvedValue({ ...data, pulls: [] });
-  fireEvent.click(screen.getByText("Merge into main"));
+  fireEvent.click(screen.getByText("Merge…"));
+  expect(screen.getByText(/^Merge #7 into main\?/)).toBeTruthy();
+  expect(gitMerge).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Merge into main" }));
   expect(gitMerge).toHaveBeenCalledWith(meta.id, {
     number: 7,
     head: pull.head,
@@ -125,7 +128,7 @@ it("keeps a changed revision blocked until reviewed again", async () => {
   gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "b".repeat(40) }] });
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Earlier evidence is outdated/);
-  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("keeps a review draft bound to its original target across retargeting", async () => {
@@ -135,7 +138,7 @@ it("keeps a review draft bound to its original target across retargeting", async
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Notes from/);
   expect(screen.queryByText("Send to agent")).toBeNull();
-  expect((screen.getByText("Merge into release") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("a refresh after viewing a PR requires a new review even without a saved approval", async () => {
@@ -143,7 +146,7 @@ it("a refresh after viewing a PR requires a new review even without a saved appr
   gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "c".repeat(40) }] });
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Earlier evidence is outdated/);
-  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
 });
 
 it("warns about outdated local evidence without overruling GitHub", async () => {
@@ -152,7 +155,7 @@ it("warns about outdated local evidence without overruling GitHub", async () => 
     verification: { current: false, revision: "b".repeat(40), files: [], claims: ["Draft saved"] },
   });
   expect(screen.getByText("The evidence here is from an earlier version.")).toBeTruthy();
-  expect((screen.getByText("Merge into main") as HTMLButtonElement).disabled).toBe(false);
+  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(false);
 });
 
 it("searches on submit and opens the selected issue", async () => {

@@ -120,6 +120,8 @@ export interface Api {
   projectFiles?(id: string): Promise<ProjectFile[]>;
   /** The open pull requests in each of the project's repositories. */
   projectPulls?(id: string): Promise<RepositoryPulls[]>;
+  /** The open pull requests in the folders of these threads, by thread. A folder that is not on GitHub is left out. */
+  folderPulls?(ids: string[]): Promise<Record<string, RepositoryPulls>>;
   /** `files` are saved with `saveAttachment` first. */
   addProjectFiles?(id: string, files: MediaFile[]): Promise<void>;
   /** Takes a file off the list. Only one in the project's own folder is deleted. */
@@ -322,6 +324,7 @@ export const createApi = (
   visitProject: (id) => call<ProjectAway | null>("visit_project", { id }),
   moveThread: (id, project) => call<void>("move_thread", { id, project }),
   projectFiles: (id) => call<ProjectFile[]>("project_files", { id }),
+  folderPulls: (ids) => call<Record<string, RepositoryPulls>>("folder_pulls", { ids }),
   projectPulls: (id) => call<RepositoryPulls[]>("project_pulls", { id }),
   addProjectFiles: (id, files) => call<void>("add_project_files", { id, files }),
   removeProjectFile: (id, path) => call<void>("remove_project_file", { id, path }),

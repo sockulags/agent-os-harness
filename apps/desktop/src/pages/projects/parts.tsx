@@ -1,5 +1,5 @@
 import { IconTrash } from "@tabler/icons-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { message } from "@/lib/utils";
@@ -32,9 +32,11 @@ export function useChange() {
 /** Asks once more before something goes. */
 export function Remove({ name, busy, label = "Remove", onRemove }: { name: string; busy: boolean; label?: string; onRemove(): void }) {
   const [sure, setSure] = useState(false);
+  // It takes the place of the button that asked, so the second half of a double click must not reach it.
+  const since = useRef(0);
   return sure
-    ? <Button variant="destructive" size="xs" disabled={busy} autoFocus aria-label={`Confirm: ${label.toLowerCase()} ${name}`} onBlur={() => setSure(false)} onClick={onRemove}>{label}</Button>
-    : <button type="button" disabled={busy} className={rowButton} aria-label={`${label} ${name}`} title={label} onClick={() => setSure(true)}><IconTrash /></button>;
+    ? <Button variant="destructive" size="xs" disabled={busy} autoFocus aria-label={`Confirm: ${label.toLowerCase()} ${name}`} onBlur={() => setSure(false)} onClick={(event) => { if (event.detail === 0 || performance.now() - since.current > 500) onRemove(); }}>{label}</Button>
+    : <button type="button" disabled={busy} className={rowButton} aria-label={`${label} ${name}`} title={label} onClick={() => { since.current = performance.now(); setSure(true); }}><IconTrash /></button>;
 }
 
 export function Part({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {

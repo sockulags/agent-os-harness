@@ -9,6 +9,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "reac
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
+import { isLater } from "@/lib/later";
 import { cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
 import { duration, statusDetail, useMinute } from "./thread-status";
@@ -74,6 +75,7 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
   if (row.status === "idle") return !current && unread(row)
     ? <IconCheck className="size-4 text-teal-700 dark:text-teal-300" stroke={2.5} role="img" aria-label="Unread result" title="Finished since you last looked" /> : null;
+  if (isLater(row)) return <span className="size-2 rounded-full ring-1 ring-muted-foreground ring-inset" role="img" aria-label="Put off for later" />;
   if (row.status === "waiting") return <span className="size-2 rounded-full bg-amber-500" role="img" aria-label={`${row.questions} ${row.questions === 1 ? "question" : "questions"}`} />;
   const stuck = row.status === "stuck";
   return (
@@ -145,14 +147,15 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
   const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
-  const attention = row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
+  const later = isLater(row);
+  const attention = later || row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const minute = useMinute(row.status === "running");
   const detail = statusDetail(row, minute);
   // Work in progress keeps to one line, with its time at the end; the steps and the folder are in the tooltip.
   const working = row.status === "running" && !current && !excerpt;
   const text = untold && attention || working ? null : detail;
   const second = excerpt ?? text;
-  // The buttons lie over the row's end, so its words keep their lines when the pointer passes.
+  // The menu takes the place of the mark, so the words keep their lines and stay readable when the pointer passes.
   const hideForActions = "group-hover/row:invisible group-focus-within/row:invisible";
   const path = projectPath(row);
   const project = path ? folderName(path) : "No folder";
@@ -224,7 +227,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("text-sm leading-5", current || attention || working ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention || current) && "font-medium")} title={row.meta.title}>
+                <span className={cn("text-sm leading-5", current || attention || working ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention && !later || current) && "font-medium")} title={row.meta.title}>
                   <Marked text={row.meta.title} mark={mark} />
                 </span>
                 {second && (
@@ -238,7 +241,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
                 )}
               </span>
             )}
-            <span className="flex h-4 shrink-0 items-center gap-1.5 text-xs text-muted-foreground empty:hidden">
+            <span className="flex h-4 min-w-5 shrink-0 items-center justify-end gap-1.5 text-xs text-muted-foreground">
               <span className={cn("flex shrink-0 items-center empty:hidden", menuOpen ? "invisible" : hideForActions)}>
                 {working && row.turnStartedAt && <span className="[&+*]:ml-1.5">{duration(row.turnStartedAt, minute)?.replace(/ h .*/, " h")}</span>}
                 {row.meta.pinned && <IconPin className="size-3.5 text-muted-foreground [&+*]:ml-1.5" aria-label="pinned" />}
@@ -246,15 +249,10 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
               <span
                 className={cn(
-                  "pointer-events-auto absolute inset-y-px right-1.5 items-center rounded-lg bg-background/90 pl-1 backdrop-blur-sm",
+                  "pointer-events-auto absolute inset-y-px right-1.5 items-center",
                   menuOpen ? "flex" : "hidden group-hover/row:flex group-focus-within/row:flex",
                 )}
               >
-                {row.status !== "running" && row.status !== "queued" && (
-                  <button type="button" className={quiet} aria-label={`Archive ${row.meta.title}`} title="Archive" onClick={() => actions.archive(row.meta.id)}>
-                    <IconArchive />
-                  </button>
-                )}
                 {menu}
               </span>
             </span>

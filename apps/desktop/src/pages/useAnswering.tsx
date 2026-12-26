@@ -1,17 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { ThreadView } from "../contracts/ThreadView";
 import { isPermission, useReplies } from "./ThreadItems";
-import { type ReviewControls, Unfinished, unfinished } from "./ThreadReview";
+import { type ReviewControls, SeeWork, Unfinished, unfinished } from "./ThreadReview";
 import type { UsageSource } from "./ProviderUsage";
 import { typedAnswer, waitingCards } from "./waiting";
 
 /** The open question that the message field answers. With several open, or a permission, each card answers for itself. */
 export function useAnswering(view: ThreadView, draft: string) {
-  const replies = useReplies();
+  const replies = useReplies(view.meta.id);
   const open = useMemo(() => waitingCards(view).filter(({ worker }) => !worker).map(({ card }) => card), [view]);
-  const only = open.length === 1 && !isPermission(open[0]!) && !replies.drafts.get(open[0]!.id)?.deferred ? open[0]! : null;
+  const only = open.length === 1 && !isPermission(open[0]!) && !replies.later(open[0]!.id) ? open[0]! : null;
   // What was being written when the question came is still for the agent.
   const [seen, setSeen] = useState<string | null>(null);
   const [aside, setAside] = useState<string | null>(null);
@@ -38,7 +38,11 @@ export function useAnswering(view: ThreadView, draft: string) {
 }
 
 /** What the cards in the thread know about the field under them, and about what is not done. */
-export function useCardContext({ replies, card, allowing }: ReturnType<typeof useAnswering>, view: ThreadView, review: ReviewControls | null, usage: UsageSource | undefined) {
+export function useCardContext({ replies, card, allowing }: ReturnType<typeof useAnswering>, view: ThreadView, review: ReviewControls | null, usage: UsageSource | undefined, showWorker: (worker: string) => void) {
   const id = card?.id;
-  return useMemo(() => ({ ...replies, inComposer: id, usage, unfinished: allowing && unfinished(view, review) && <Unfinished view={view} review={review} /> }), [replies, id, allowing, view, review, usage]);
+  const latest = useRef(showWorker);
+  useEffect(() => { latest.current = showWorker; });
+  return useMemo(() => ({ ...replies, inComposer: id, usage, unfinished: allowing && unfinished(view, review) && <Unfinished view={view} review={review} showWorker={(worker) => latest.current(worker)} />,
+    seeWork: allowing && review && <SeeWork review={review} />,
+  }), [replies, id, allowing, view, review, usage]);
 }

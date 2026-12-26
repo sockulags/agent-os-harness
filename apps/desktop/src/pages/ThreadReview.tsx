@@ -136,17 +136,22 @@ export function unfinished(view: ThreadView, review: ReviewControls | null): str
   return open.length ? `${open.join(". ")}.` : null;
 }
 
-export function Unfinished({ view, review }: Open) {
-  const status = review?.data?.verification?.status;
-  const files = review?.data?.files.length ?? 0;
+export function Unfinished({ view, review, showWorker }: Open & { showWorker?(worker: string): void }) {
+  const worker = view.repeatedFailure?.worker;
   return (
-    <div className="flex flex-wrap content-start items-start gap-x-2 gap-y-1 text-sm max-sm:min-h-17 max-sm:pointer-coarse:min-h-18">
+    <div className="flex flex-wrap content-start max-sm:min-h-10 items-start gap-x-2 gap-y-1 text-sm">
       <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden />
-      <span className="min-w-0 flex-1 basis-40 wrap-anywhere  max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
-      {review && (status || files > 0) && <button type="button" className="shrink-0 font-medium underline underline-offset-2 max-sm:ml-6 pointer-coarse:min-h-10"
-        onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</button>}
+      <span className="min-w-0 flex-1 basis-40 wrap-anywhere max-sm:basis-[calc(100%-2rem)] sm:max-w-fit">{unfinished(view, review)}</span>
+      {worker && showWorker && <button type="button" className="ml-6 basis-full text-left font-medium underline underline-offset-2 pointer-coarse:min-h-10" onClick={() => showWorker(worker)}>See what it did</button>}
     </div>
   );
+}
+
+/** What there is to look at before the user allows something. It comes late, so it stands last, where it moves nothing. */
+export function SeeWork({ review }: { review: ReviewControls }) {
+  const files = review.data?.files.length ?? 0;
+  if (!files && !review.data?.verification?.status) return null;
+  return <Button variant="ghost" size="xs" className="ml-auto" onClick={() => review.show(files ? "Changes" : "Verification")}>{files ? `See ${files} changed ${files === 1 ? "file" : "files"}` : "See checks"}</Button>;
 }
 
 /** The changes, and the evidence when the user asked for it or a check says no. The whole report is in the thread's menu. */
@@ -205,8 +210,8 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
     <div className="min-w-0 overflow-hidden rounded-xl border">
       <button type="button" className="flex w-full flex-wrap items-baseline gap-2 p-3 text-left hover:bg-muted" aria-expanded={!!preview} disabled={loading} onClick={() => void toggle()}>
         <span className="text-xs font-medium">{label}</span>
-        <code className="break-all text-xs text-muted-foreground">{file.path}</code>
-        <span className="ml-auto text-xs text-primary">{loading ? "Loading…" : preview ? "Hide" : error ? "Retry" : "View"}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground" title={file.path}>{file.path.split(/[\\/]/).at(-1)}</span>
+        <span className="ml-auto text-xs text-primary">{loading ? "Loading…" : preview ? "Hide" : error ? "Try again" : "View"}</span>
       </button>
       {error && <p role="alert" className="px-3 pb-3 text-xs text-destructive">{error}</p>}
       {preview?.kind === "text" && <pre className="max-h-80 overflow-auto border-t bg-muted/40 p-3 text-xs whitespace-pre-wrap">{preview.content}</pre>}
@@ -216,7 +221,7 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
 }
 
 /** What a check said, in words. */
-const verdictWords: Record<string, string> = { VERIFIED: "Confirmed", INCONCLUSIVE: "Unclear", FAILED: "Failed", Missing: "Not checked" };
+const verdictWords: Record<string, string> = { VERIFIED: "Confirmed", INCONCLUSIVE: "Could not be confirmed", FAILED: "Failed", Missing: "Not checked" };
 
 const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
   if (section === "Report") {
@@ -231,8 +236,7 @@ const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { d
           <li key={index} className="space-y-2 py-4 first:pt-0">
             <div className="flex flex-wrap items-baseline gap-2">
               <strong className={cn("rounded-md px-2 py-1 text-xs font-medium", claim.verdict === "VERIFIED" ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : /^FAIL/i.test(claim.verdict) ? "bg-red-500/10 text-red-700 dark:text-red-300" : "bg-foreground/8")}>{verdictWords[claim.verdict] ?? claim.verdict}</strong>
-              <span className="font-medium">{claim.claim}</span>
-              {claim.required && <span className="text-xs text-muted-foreground">Required</span>}
+              <span className="font-medium max-sm:basis-full">{claim.claim}</span>
             </div>
             {claim.check && <pre className="rounded-lg bg-muted p-3 text-xs whitespace-pre-wrap">{claim.check}</pre>}
             {claim.artifacts.length ? (

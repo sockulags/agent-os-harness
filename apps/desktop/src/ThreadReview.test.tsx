@@ -65,7 +65,7 @@ describe("Thread review", () => {
     expect(await dialog.findByText("May contain other edits.")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Checks" }));
     expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
-    expect(dialog.getByText("after/order.txt")).toBeTruthy();
+    expect(dialog.getByText("order.txt")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Review" }));
     expect(dialog.getByText(snapshot.reviews[0]!)).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Decisions" }));
@@ -84,7 +84,7 @@ describe("Thread review", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(artifact).not.toHaveBeenCalled();
     fireEvent.click(await dialog.findByRole("button", { name: /Before.*before.txt/ }));
-    fireEvent.click(dialog.getByRole("button", { name: /After.*after\/order.txt/ }));
+    fireEvent.click(dialog.getByRole("button", { name: /After.*order.txt/ }));
     expect(await dialog.findByText("0150")).toBeTruthy();
     expect(dialog.getByText("150")).toBeTruthy();
     expect(artifact).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id, snapshot.run, "after/order.txt");
@@ -146,7 +146,7 @@ it("keeps stale evidence inspectable without counting it as a current pass", asy
   const dialog = within(await screen.findByRole("dialog"));
   expect(await dialog.findByText("Exports CSV")).toBeTruthy();
   expect(dialog.getByText("Not checked")).toBeTruthy();
-  expect(dialog.getByText("Reported pass")).toBeTruthy();
+  expect(dialog.getByText("Passed, says the agent")).toBeTruthy();
   expect(dialog.getByText(/No longer required · Saves locally/)).toBeTruthy();
   expect(dialog.getByText("aaaaaaaaaa")).toBeTruthy();
   expect(dialog.queryByText("VERIFIED")).toBeNull();

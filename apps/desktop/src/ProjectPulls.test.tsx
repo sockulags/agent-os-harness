@@ -13,7 +13,8 @@ const repository = { name: "shop", path: "/code/shop", repository: "studio/shop"
 it("lists the open pull requests and says what holds each of them", async () => {
   const projectPulls = vi.fn(async () => [{ ...repository, pulls: [pull(4, "Keep the postcode", null), pull(5, "Round the totals", "Merge conflicts")] }]);
   render(<ProjectPulls api={api(SAMPLE_THREAD, { projectPulls })} project="p1" rows={[]} onOpen={vi.fn()} />);
-  const [first, second] = await screen.findAllByRole("listitem");
+  fireEvent.click(await screen.findByRole("button", { name: /^Pull requests1 needs work/ }));
+  const [second, first] = await screen.findAllByRole("listitem");
   expect(first!.textContent).toBe("Keep the postcodeReady to merge");
   expect(second!.textContent).toBe("Round the totalsMerge conflicts");
   // No thread works in the folder, so its checks are read on GitHub.
@@ -25,14 +26,16 @@ it("opens one through a thread in the same folder", async () => {
   const gitReviewView = vi.fn(async () => SAMPLE_THREAD);
   const row = { meta: { ...SAMPLE_META, project: "/code/shop" }, status: "idle" as const, questions: 0, lastActivity: SAMPLE_META.createdAt, older: false };
   render(<ProjectPulls api={api(SAMPLE_THREAD, { projectPulls, gitReviewView })} project="p2" rows={[row]} onOpen={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: /^Pull requests1 open/ }));
   fireEvent.click(await screen.findByRole("button", { name: /Keep the postcode/ }));
   expect(gitReviewView).toHaveBeenCalledWith(SAMPLE_META.id, expect.any(String));
 });
 
-it("says when GitHub did not answer, and nothing when there is nothing", async () => {
+it("says when GitHub did not answer, and that none are open", async () => {
   const quiet = render(<ProjectPulls api={api(SAMPLE_THREAD, { projectPulls: async () => [{ ...repository, pulls: [] }] })} project="p3" rows={[]} onOpen={vi.fn()} />);
-  await Promise.resolve();
-  expect(quiet.container.textContent).toBe("");
+  expect((await screen.findByRole("button", { name: "Pull requestsNone open" })).hasAttribute("disabled")).toBe(true);
+  quiet.unmount();
   render(<ProjectPulls api={api(SAMPLE_THREAD, { projectPulls: async () => [{ ...repository, pulls: [], problem: "Sign in with gh auth login" }] })} project="p4" rows={[]} onOpen={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pull requestsNo answer" }));
   expect((await screen.findByText("GitHub did not answer for shop.")).title).toBe("Sign in with gh auth login");
 });

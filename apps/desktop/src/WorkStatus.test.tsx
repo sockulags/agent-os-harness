@@ -27,7 +27,7 @@ afterEach(() => { cleanup(); localStorage.clear(); });
 it("shows the lead's result in the overview and chip and keeps failed attempts inspectable", async () => {
   render(<App api={api({ ...base, graph: graph("completed") })} initial={thread} />);
   const chip = await screen.findByRole("button", { name: "Work overview, 1 of 2 steps done" });
-  expect(chip.textContent).toBe("");
+  expect(chip.textContent).toBe("Details");
   const card = within(screen.getByRole("region", { name: "Workers" }));
   expect(card.getByText("1 of 2 steps done")).toBeTruthy();
   const task = card.getByText("Build").closest("li")!;
@@ -38,7 +38,7 @@ it("shows the lead's result in the overview and chip and keeps failed attempts i
   fireEvent.click(toggle);
   fireEvent.click(card.getByRole("button", { name: "Show builder w1 on codex" }));
   expect(card.getByText("Limit reached")).toBeTruthy();
-  expect(card.queryByRole("button", { name: /Run w1 again|Retry build/ })).toBeNull();
+  expect(card.queryByRole("button", { name: /Run w1 again|Try build again/ })).toBeNull();
   expect(card.queryByRole("img", { name: "stuck" })).toBeNull();
 });
 

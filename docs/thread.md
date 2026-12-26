@@ -309,7 +309,8 @@ and after session load. Probes run real turns and can consume provider usage.
 - Select **Go through 3 questions** at the top of the sidebar's lists to answer the open questions one at a time,
   permission requests included. The next one comes when you answer, and **Decide later** puts one off.
   A plan shows all its steps there.
-- **Decide later** puts a question off. **Close without answering** closes it: the agent
+- **Decide later** puts a question off. It then waits under **For later** in the
+  sidebar and is no longer counted. **Don’t answer** closes it: the agent
   is told that you did not answer and leaves the work that depends on it. A question put off keeps an unfinished reply
   while the thread stays open. Select **Show** to go on typing. Switching threads or restarting clears the reply.
 - An answered question shows your answer on the card. **Answer queued for the
@@ -541,7 +542,7 @@ Choose **Review changes** after a turn, or **Changes** in the work panel:
 2. **Send** gives the agent all comments as one message.
 3. When the agent is done, files it has changed say **Changed since you read it** and show only what
    is new. **Show the whole change** shows the rest.
-4. When the pull request holds exactly the files on the screen, **Merge into** merges it. Otherwise
+4. When the pull request holds exactly the files on the screen, **Merge…** asks once more and then merges it. Otherwise
    you can ask the agent to create the pull request or push what is missing.
 
 Comments and read marks stay on the device you review from until the merge. A thread with its own

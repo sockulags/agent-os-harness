@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ThreadRow } from "@/contracts/ThreadRow";
+import { putOff, usePutOff } from "@/lib/later";
 import { type Answer, ProjectQuestions } from "@/pages/projects/ProjectQuestions";
 import { Button } from "./ui/button";
 
@@ -19,9 +20,15 @@ interface Props {
 export function OneByOne({ rows, onOpen, onAnswer, onSkip, onClose }: Props) {
   /** Put off for this round, in the order it was done. */
   const [later, setLater] = useState<string[]>([]);
+  // Those put off before are not asked again here.
+  const isPutOff = usePutOff();
+  const [old] = useState(() => new Set(rows.flatMap((row) => (row.decisions ?? []).filter(({ id }) => isPutOff(row.meta.id, id)).map(({ id }) => `${row.meta.id} ${id}`))));
+  const again = (keys: string[]) => {
+    for (const { row, card, key } of cards) if (keys.includes(key)) putOff(row.meta.id, card.id, false);
+  };
   const [said, setSaid] = useState("");
   const body = useRef<HTMLDivElement>(null);
-  const cards = rows.flatMap((row) => (row.decisions ?? []).map((card) => ({ row, card, key: `${row.meta.id} ${card.id}` })));
+  const cards = rows.flatMap((row) => (row.decisions ?? []).map((card) => ({ row, card, key: `${row.meta.id} ${card.id}` }))).filter(({ key }) => !old.has(key));
   const left = cards.filter(({ key }) => !later.includes(key));
   const current = left[0];
   const shown = useRef({ key: current?.key, at: -SETTLE });
@@ -37,7 +44,7 @@ export function OneByOne({ rows, onOpen, onAnswer, onSkip, onClose }: Props) {
       <p role="status">{said && `${said} `}{back.length === 0 ? "Nothing more waits for you." : back.length === 1 ? "The one you put off still waits." : `The ${back.length} you put off still wait.`}</p>
       <div className="flex gap-2">
         <Button size="sm" onClick={onClose}>Close</Button>
-        {back.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setSaid(""); setLater([]); }}>{back.length === 1 ? "Answer it now" : "Answer them now"}</Button>}
+        {back.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setSaid(""); again(back); setLater([]); }}>{back.length === 1 ? "Answer it now" : "Answer them now"}</Button>}
       </div>
     </div>
   );
@@ -58,7 +65,7 @@ export function OneByOne({ rows, onOpen, onAnswer, onSkip, onClose }: Props) {
         }} />
       <div className="flex min-h-7 items-center gap-2 pointer-coarse:min-h-10">
         <span className="mr-auto text-xs text-muted-foreground" role="status">{said && `${said} `}{left.length === 1 ? "This is the last one." : `${left.length - 1} more after this.`}</span>
-        {back.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setSaid(""); setLater(back.slice(0, -1)); }}>Back</Button>}
+        {back.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setSaid(""); again(back.slice(-1)); setLater(back.slice(0, -1)); }}>Back</Button>}
       </div>
     </div>
   );

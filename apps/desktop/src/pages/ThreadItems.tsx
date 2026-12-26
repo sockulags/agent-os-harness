@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { RAISED } from "@/lib/glass";
 import { cn, providerName } from "@/lib/utils";
 import { CloseQuestion } from "@/components/decision-inbox";
+import { putOff, usePutOff } from "@/lib/later";
 import { hasOpenQuestion } from "./WorkCard";
 import { cardTitle, typedAnswer } from "./waiting";
 
@@ -42,27 +43,37 @@ interface ItemProps {
 }
 
 type CardItem = Extract<ThreadItem, { type: "card" }>;
-type Reply = { text: string; deferred: boolean };
+type Reply = { text: string };
 
 interface RepliesValue {
   drafts: Map<string, Reply>;
+  /** Whether a question waits for later, which the thread list knows too. */
+  later(id: string): boolean;
+  defer(id: string, later: boolean): void;
   update(id: string, reply: Reply): void;
   /** The open question that the message field answers, so that its card needs no field of its own. */
   inComposer?: string;
   /** What is not done yet, for the user who is asked to allow something. */
   unfinished?: ReactNode;
+  /** Leads to the changes behind it. */
+  seeWork?: ReactNode;
   /** Where a plan can see which of its providers have little left. */
   usage?: UsageSource;
 }
 const Replies = createContext<RepliesValue | null>(null);
 
 /** What the user has begun to answer, and which questions wait for later. */
-export function useReplies(): RepliesValue {
+export function useReplies(thread: string): RepliesValue {
   const [drafts, setDrafts] = useState(() => new Map<string, Reply>());
   const update = useCallback((id: string, reply: Reply) => {
     setDrafts(previous => new Map(previous).set(id, reply));
   }, []);
-  return useMemo(() => ({ drafts, update }), [drafts, update]);
+  const isPutOff = usePutOff();
+  return useMemo(() => ({
+    drafts, update,
+    later: (id: string) => isPutOff(thread, id),
+    defer: (id: string, later: boolean) => putOff(thread, id, later),
+  }), [drafts, update, isPutOff, thread]);
 }
 
 export const ThreadReplies = Replies.Provider;
@@ -78,8 +89,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
   const plan = item.steps.length > 0;
   const replies = useContext(Replies);
   if (!replies) throw new Error("Missing thread replies");
-  const { text, deferred } = replies.drafts.get(item.id) ?? { text: "", deferred: false };
-  const setDeferred = (next: boolean) => replies.update(item.id, { text, deferred: next });
+  const text = replies.drafts.get(item.id)?.text ?? "";
+  const deferred = replies.later(item.id);
+  const setDeferred = (next: boolean) => replies.defer(item.id, next);
   const permission = isPermission(item);
   // The options come first, so the field waits until it is asked for.
   const [writing, setWriting] = useState(!plan && item.options.length === 0);
@@ -149,8 +161,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
       <CardContent className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col gap-1 pt-0.5">
           {item.approval ? <ApprovalDetails approval={item.approval} /> : plan ? <>
-            <p className="text-xs text-muted-foreground">Approve this plan?</p>
-            <p className="text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>
+            <p className="text-[0.9375rem] font-medium">Approve this plan?</p>
+            <p className="text-sm wrap-anywhere">{item.question}</p>
           </> : <p className="text-[0.9375rem] font-medium wrap-anywhere">{item.question}</p>}
         </div>
         {plan && <PlanSteps steps={item.steps} source={replies.usage} />}
@@ -164,9 +176,9 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           </div>
         )}
         {permission && replies.unfinished}
-        <div className={cn("flex gap-2", plan || permission ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
+        <div className={cn("flex gap-2", permission ? "flex-wrap items-center max-sm:grid max-sm:grid-cols-2 max-sm:items-stretch" : plan ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
           {/* What is not done yet makes waiting the sound answer. */}
-          {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>Ask me again after the checks</Button>}
+          {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal max-sm:col-span-2" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>Ask me again after the checks</Button>}
           {(lasting ? [...item.options].reverse() : item.options).map((option, index) => {
             const answer = permission ? permissionAnswer(option, item.approval) : null;
             return <Button
@@ -192,17 +204,18 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           <FreeAnswer
             focus={writing}
             text={text}
-            setText={next => replies.update(item.id, { text: next, deferred: false })}
+            setText={next => replies.update(item.id, { text: next })}
             placeholder={plan ? "What to change" : "Your answer"}
             button={plan ? "Change" : "Answer"}
             onAnswer={(text) => onAnswer(item.id, typedAnswer(item, text))}
           />
         )}
         <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
-          {!permission && replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write your own answer"}</Button>}
+          {!permission && replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
           <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>
           {/* A permission is refused instead. */}
           {!permission && !plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
+          {permission && replies.seeWork}
         </div>
       </CardContent>
     </Card>
@@ -292,7 +305,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
-        <Tappable className="group/message -mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
+        <Tappable className="group/message -mb-3 pointer-coarse:mb-1 pointer-coarse:data-tapped:-mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}

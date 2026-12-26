@@ -49,11 +49,11 @@ try {
 
   // The agent asks before it changes a file and before it runs a command.
   await send(create("notes.txt", "first try"), "run git push origin fix", "say Changed");
-  await app.page.getByText("Allow the agent to change this?").waitFor();
+  await app.page.locator("main").getByText("Allow the agent to change this?").waitFor();
   await assert.rejects(readFile(join(folder, "notes.txt")), "nothing is written before the answer");
   await shot("asks");
   await button("Allow").click();
-  await app.page.getByText("Allow the agent to run this?").waitFor();
+  await app.page.locator("main").getByText("Allow the agent to run this?").waitFor();
   assert.equal(await readFile(join(folder, "notes.txt"), "utf8"), "first try");
   await button("Refuse").click();
   await app.page.getByText("permission refused").waitFor();
@@ -94,7 +94,9 @@ try {
   await button("Ask the agent to push", review()).waitFor();
   await github([pull(head)]);
   await button("Refresh review", review()).click();
-  await button("Merge into main", review()).click();
+  await button("Merge…", review()).click();
+  // A click this fast is taken for a double click, a key is not.
+  await button("Merge into main", review()).press("Enter");
   await review().getByText("#7 is merged into main.").waitFor();
   await shot("merged");
   const merges = (await work.asked()).filter(args => args.includes("PUT"));

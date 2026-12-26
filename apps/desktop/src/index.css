@@ -193,7 +193,7 @@ html.glass body {
   .phone-sheet > [role="menu"] {
     width: 100% !important;
     max-width: none;
-    max-height: 75dvh !important;
+    max-height: 90dvh !important;
     padding: 0.75rem 0.5rem max(0.75rem, env(safe-area-inset-bottom));
     border-radius: 1.25rem 1.25rem 0 0;
   }

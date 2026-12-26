@@ -16,6 +16,7 @@ import { ErrorBoundary } from "./components/error-boundary";
 import { ArchivedNotice, HealthNotice, type Archived } from "./components/notices";
 import { useProviders } from "./useProviders";
 import { ThreadTools } from "./components/thread-tools";
+import { useLater } from "./lib/later";
 import { needsLook, questionCount } from "./lib/needs";
 import { Sidebar } from "./components/sidebar";
 import { ShortcutList, useShortcuts } from "./components/shortcuts";
@@ -52,7 +53,8 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   const [tool, setTool] = useState<"inbox" | "conflicts" | null>(null);
   const { dialog, setDialog, compact, drawer, setDrawer, sidebarVisible, toggleSidebar } =
     useWorkspace(restore, isSection(initial) ? initial.kind : null);
-  const [threads, setThreads] = useState<ThreadRow[]>([]);
+  const [known, setThreads] = useState<ThreadRow[]>([]);
+  const threads = useLater(known);
   const [rowsRead, setRowsRead] = useState(false);
   // The start page waits for the first answer, so that its field does not move when the threads arrive.
   const [rowsAsked, setRowsAsked] = useState(false);
@@ -200,6 +202,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   };
   const showThinking = (shown: boolean) => {
     setThinking(shown);
+    if (shown) setDrawer(false);
     write("harness.think.open", shown ? "1" : "");
   };
   // From elsewhere the key brings the field into focus; there it closes the panel.

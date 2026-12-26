@@ -6,11 +6,12 @@ import type { ThreadRow } from "../contracts/ThreadRow";
 import { ApprovalDetails, permissionAnswer } from "@/pages/ApprovalDetails";
 import { PlanSteps } from "@/pages/PlanSteps";
 import { typedAnswer } from "@/pages/waiting";
+import { IconPlayerPlay } from "@tabler/icons-react";
 import { Button } from "./ui/button";
 
 /** Says what it does before it is pressed: the agent gets no answer and leaves what depends on it. */
 export function CloseQuestion({ onClick }: { onClick(): void }) {
-  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent gets no answer and leaves the work that depends on it" onClick={onClick}>Close without answering</Button>;
+  return <Button variant="ghost" size="xs" className="text-muted-foreground" title="The agent is told that you did not answer, and leaves the work that depends on it" onClick={onClick}>Don’t answer</Button>;
 }
 
 interface Props {
@@ -60,17 +61,18 @@ export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Prop
     <fieldset disabled={sending} aria-label={meta.title} tabIndex={-1} className="flex min-w-0 flex-col gap-3 border-t py-4 text-sm outline-none last:pb-0" onKeyDown={onKey}>
       {approval ? <ApprovalDetails approval={approval} />
         : <div className="flex flex-col gap-1">
-          {plan && <p className="text-xs text-muted-foreground">Approve this plan?</p>}
-          <p className="whitespace-pre-wrap wrap-anywhere text-[0.9375rem] font-medium">{card.question}</p>
+          {plan && <p className="text-[0.9375rem] font-medium">Approve this plan?</p>}
+          <p className={cn("whitespace-pre-wrap wrap-anywhere", plan ? "text-sm" : "text-[0.9375rem] font-medium")}>{card.question}</p>
         </div>}
       {plan && <PlanSteps steps={steps} />}
       {elsewhere ? (
         <Button size="sm" variant="outline" className="self-start" onClick={() => onOpen(meta.id)}>Review in thread</Button>
       ) : (
-        <div className={cn("flex gap-2", inline ? "flex-wrap" : "flex-col")}>
+        <div className={cn("flex gap-2", approval ? "flex-wrap items-center max-sm:grid max-sm:grid-cols-2" : plan ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
           {card.options.map((option, index) => {
             const answer = approval && permissionAnswer(option, approval);
-            return <Button key={option} variant={answer?.variant ?? (plan ? "default" : "outline")} className={cn("h-auto whitespace-normal wrap-anywhere", answer?.className, inline ? "min-w-20 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => send(option)}>
+            return <Button key={option} variant={answer?.variant ?? (plan ? "default" : "outline")} className={cn("h-auto whitespace-normal wrap-anywhere", answer?.className, inline ? "min-w-20 gap-1.5 rounded-lg py-1.5" : "w-full justify-start gap-3 py-2 text-left font-normal")} onClick={() => send(option)}>
+              {plan && <IconPlayerPlay data-icon="inline-start" />}
               {!inline && <span className="w-3 shrink-0 text-xs text-muted-foreground" aria-hidden>{index + 1}</span>}
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-3"><span>{answer?.label ?? (plan && option === "Run it" ? "Approve and start" : option)}</span>
                 {!inline && option === card.recommended && <span className="text-xs font-medium whitespace-nowrap text-teal-700 dark:text-teal-300">Recommended</span>}</span>
@@ -87,7 +89,7 @@ export function Decision({ meta, card, onOpen, onAnswer, onSkip, onLater }: Prop
         <Button type="submit" variant="outline" className="pointer-coarse:h-10" disabled={!draft.trim() || sending}>{sending ? "Sending…" : plan ? "Change" : "Answer"}</Button>
       </form>}
       <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 pointer-coarse:-mb-3">
-        {!approval && !elsewhere && !writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write your own answer"}</Button>}
+        {!approval && !elsewhere && !writing && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
         <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open" onClick={onLater}>Decide later</Button>
         {!approval && !plan && onSkip && <CloseQuestion onClick={() => void act(onSkip(meta.id, card.id))} />}
       </div>

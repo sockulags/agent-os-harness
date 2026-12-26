@@ -30,11 +30,14 @@ What changed for the person using Harness, newest first. The app shows this file
 - A question of leave says when checks or other agents are not done, and **Ask me again after the
   checks** makes the agent wait for them.
 - With one open question, the message field answers it. You can send the text to the agent instead.
-- **Decide later** puts a question off. **Close without answering**
-  closes it, and says what the agent does then.
+- **Decide later** puts a question off. It then waits under **For later** in the sidebar and is no longer
+  counted or amber. **Don’t answer** closes it, and says what the agent does then.
 - While a question is open, the thread no longer says **Working**.
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
   question is open, the thread's menu has **Stop the work**.
+- When a turn fails, the thread says why, what is kept, and offers **Try again** or another provider.
+- **Merge…** and what removes files ask once more, and say what is merged or lost.
+- Pinned threads have their own place in the sidebar, and **Archive** is in a thread's menu.
 - A thread that cannot be opened says so in its own place, with **Try again**.
 - Amber now only means that something waits for you.
 - The smallest text is larger and easier to read, and times use the 24-hour clock.
@@ -64,7 +67,8 @@ What changed for the person using Harness, newest first. The app shows this file
 - A thread that a project's chat starts is told that the task comes from the chat and not from you.
 - On a phone, menus and a thread's details come up from the bottom of the screen, and small buttons are
   easier to hit.
-- **Pull requests and issues** lists your folders, not your threads.
+- **Pull requests and issues** lists your folders, not your threads, and
+  says how many are open in each and how many need work.
 - A thread's folder has its checks, instructions and memory first. Who does what and the restore points
   are folded away.
 - Search in the sidebar marks the words you look for.

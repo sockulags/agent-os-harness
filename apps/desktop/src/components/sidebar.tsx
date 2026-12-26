@@ -5,6 +5,7 @@ import type { ThreadHit } from "@/contracts/ThreadHit";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import type { ThreadStatus } from "@/contracts/ThreadStatus";
 import { cn } from "@/lib/utils";
+import { isLater } from "@/lib/later";
 import { questionCount } from "@/lib/needs";
 import { read } from "../pages/localDraft";
 import { Row, type ThreadActions, unread } from "./thread-row";
@@ -39,6 +40,10 @@ interface Props {
   onRestart?(): void;
 }
 
+/** Questions put off come after the work that goes on, and a pinned thread before it. */
+export const LATER = "For later";
+const PINNED = "Pinned";
+
 export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Waiting for you", statuses: ["waiting"] },
   { label: "Problems", statuses: ["blocked", "stuck"] },
@@ -48,12 +53,17 @@ export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
   { label: "Done", statuses: ["done"] },
 ];
 
+export const inSection = (rows: ThreadRow[], statuses: ThreadStatus[]) => rows.filter((row) => statuses.includes(row.status) && !isLater(row));
+
 const FINISHED = "Finished since last time";
 
 /** What finished while the user was elsewhere comes before what still goes on. */
 function sections(rows: ThreadRow[], fresh: (row: ThreadRow) => boolean): { label: string; statuses: ThreadStatus[]; rows: ThreadRow[] }[] {
-  const found = SECTIONS.map((section) => ({ ...section, rows: rows.filter((row) => section.statuses.includes(row.status) && !fresh(row)) }));
-  found.splice(2, 0, { label: FINISHED, statuses: [], rows: rows.filter(fresh) });
+  const pinned = (row: ThreadRow) => Boolean(row.meta.pinned) && ["idle", "done", "paused"].includes(row.status);
+  const found = SECTIONS.map((section) => ({ ...section, rows: inSection(rows, section.statuses).filter((row) => !fresh(row) && !pinned(row)) }));
+  const extra = (label: string, some: (row: ThreadRow) => boolean) => ({ label, statuses: [], rows: rows.filter(some) });
+  found.splice(2, 0, extra(FINISHED, fresh), extra(PINNED, (row) => pinned(row) && !fresh(row)));
+  found.splice(5, 0, extra(LATER, isLater));
   return found;
 }
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
 import { App } from "./App";
+import { putOff } from "./lib/later";
 import { previewApi } from "./preview";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
 import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
@@ -72,7 +73,11 @@ function api(overrides: Partial<Api> = {}): Api {
   };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  // A question that was put off stays so until Harness starts again.
+  for (const { meta, decisions } of SAMPLE_ROWS) for (const { id } of decisions ?? []) putOff(meta.id, id, false);
+});
 
 const section = (name: string) => screen.getByRole("region", { name });
 const titles = (name: string) =>
@@ -304,9 +309,9 @@ describe("sidebar (spec 61)", () => {
     expect(within(section("In progress")).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
 
     // Only the folded ones are counted, and the fold opens on a click.
-    expect(titles("Recent")).toHaveLength(3);
+    expect(titles("Recent")).toHaveLength(2);
     fireEvent.click(within(section("Recent")).getByRole("button", { name: "Earlier · 3" }));
-    expect(titles("Recent")).toHaveLength(6);
+    expect(titles("Recent")).toHaveLength(5);
   });
 
   it("puts what finished while you were away by itself, and keeps it there while it is read", async () => {
@@ -324,7 +329,8 @@ describe("sidebar (spec 61)", () => {
     await screen.findByRole("region", { name: "Recent" });
 
     expect(within(section("In progress")).queryByRole("button", { name: /^Archive / })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Archive Fix flaky checkout test" }));
+    fireEvent.click(screen.getByRole("button", { name: "More for Fix flaky checkout test" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
     expect(archiveThread).toHaveBeenCalledWith("t10");
   });
 
@@ -340,7 +346,7 @@ describe("sidebar (spec 61)", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Stop" }));
     expect(stopThread).toHaveBeenCalledWith("t5");
 
-    const done = within(section("Recent")).getByRole("button", { name: "Rename the promo code field" });
+    const done = within(section("Pinned")).getByRole("button", { name: "Rename the promo code field" });
     fireEvent.contextMenu(done);
     const context = await screen.findByRole("menu");
     expect(within(context).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Unpin", "Rename", "Mark as done", "Run again", "Open folder", "Archive"]);

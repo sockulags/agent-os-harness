@@ -258,6 +258,7 @@ pub fn run() {
             think::listen_audio,
             think::listen_stop,
             project_git::git_project,
+            project_git::open::folder_pulls,
             project_git::open::project_pulls,
             project_git::git_issue,
             project_git::git_search_issues,

@@ -62,7 +62,7 @@ export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer, onSki
   const inbox = tool === "inbox";
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className={cn("flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl", inbox && "top-[12dvh] max-h-[80dvh] translate-y-0")}>
+      <DialogContent className={cn("flex max-h-[85vh] w-[min(42rem,95vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl", inbox && "top-[12dvh] max-h-[80dvh] translate-y-0")}>
         <header className="flex items-center justify-between px-5 pt-4">
           <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Waiting for you" : "Files that several threads change"}</DialogTitle>
           <DialogClose aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-muted pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>

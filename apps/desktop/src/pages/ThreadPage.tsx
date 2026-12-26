@@ -38,6 +38,7 @@ import { ContextMeter as Meter } from "./ContextMeter";
 import { RAISED } from "@/lib/glass";
 import { cn } from "@/lib/utils";
 import { useAnswering, useCardContext } from "./useAnswering";
+import { FailedTurn } from "./FailedTurn";
 import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
 import { TurnResult } from "./TurnResult";
@@ -205,17 +206,21 @@ export function ThreadPage({
     setDraft(text);
     composerRef.current?.focus();
   }, [composerRef, setDraft]);
+  const { lastSent, hasTurn } = useHistoryActions(view.items);
+  const end = view.items.at(-1);
+  const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
+  // The card under the history says it, with the ways on.
+  const told = Boolean(failed) && !held && !view.uncertain;
+  const spare = agents?.find(({ available, provider }) => available && provider !== view.meta.provider)?.provider;
   const { first, earlier, sentinel, reach } = useHistoryWindow(view, navigation.open, itemsRef);
-  const history = useMemo(() => view.items.slice(first).map((item, index) => (
+  const history = useMemo(() => view.items.slice(first, told ? -1 : undefined).map((item, index) => (
     <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
-  )), [first, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
+  )), [first, told, view.items, onAnswer, onDismiss, onUndoSetting, edit]);
   const takeBack = (messages: WaitingMessage[]) => {
     restoreDraft(messages.map(item => item.text).filter(Boolean).join("\n\n"));
     restore(messages.flatMap(item => item.attachments));
   };
   const { stop, pausing, pauseError } = usePause(threadId, onPause, () => onStop().then(takeBack));
-  const { lastSent, hasTurn } = useHistoryActions(view.items);
-  const failed = !view.turnRunning && view.items.at(-1)?.type === "error" && lastSent?.text;
   // Sending the same task again could do the finished half twice.
   const begun = failed && view.items.slice(view.items.lastIndexOf(lastSent)).some(item => item.type === "agent" || item.type === "tool" || item.type === "activity");
   const openGit = useRef<() => void>(null);
@@ -247,7 +252,7 @@ export function ThreadPage({
   // While a question waits, a phone needs the room for it more than for the buttons.
   const [opened, setOpened] = useState(false);
   const small = answering.waits && !opened && !draft && pending.length === 0;
-  const cards = useCardContext(answering, view, review, projectApi);
+  const cards = useCardContext(answering, view, review, projectApi, showWorker);
   const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies value={cards}>
@@ -313,18 +318,16 @@ export function ThreadPage({
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
-              {failed && !held && !view.uncertain && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}>
-                    {begun ? "Continue" : "Try again"}
-                  </Button>
-                </div>
+              {told && failed && lastSent && (
+                <FailedTurn why={failed} begun={Boolean(begun)} files={review?.data?.files.length ?? 0}
+                  onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
+                  other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
               {!held && <TurnResult view={view} review={review} onSend={onSend} />}
               {!held && !view.turnRunning && !view.interrupted && <BackgroundWork view={view} />}
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
-              <TroubleNotices view={view} held={held} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
+              <TroubleNotices view={view} held={held || answering.allowing} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}
                 stopTurn={() => void onStop().then(takeBack)} />
             </div>
           </div>

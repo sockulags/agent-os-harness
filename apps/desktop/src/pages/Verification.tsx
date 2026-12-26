@@ -50,7 +50,7 @@ export function verificationRows(data: ThreadReview) {
     const required = criteria.includes(row.claim) && !row.artifacts.some(a => a.side === "log");
     const historical = row.verdict === "VERIFIED" && data.verification &&
       (data.verification.status !== "current" || row.artifacts.some(a => a.side === "log"));
-    return { ...row, required, verdict: historical ? "Reported pass" : row.verdict };
+    return { ...row, required, verdict: historical ? "Passed, says the agent" : row.verdict };
   });
   const missing = criteria.filter(c => !claims.some(row => row.required && row.claim === c))
     .map(claim => ({ claim, required: true, verdict: "Missing", check: "", artifacts: [] }));

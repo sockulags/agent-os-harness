@@ -120,6 +120,7 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, ...pro
         }
       >
         <IconLayoutSidebarRight className="size-4" aria-hidden />
+        <span className="@max-[22rem]:hidden" aria-hidden>Details</span>
         <span className="flex items-center gap-1 empty:hidden" aria-hidden>
           {attention && <IconAlertCircle className={failed ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"} />}
         </span>

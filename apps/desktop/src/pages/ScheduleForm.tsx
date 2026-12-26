@@ -81,7 +81,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
       <label className={fieldClass}>
         {inProject ? "What to write in the chat" : "What the thread should do"}
         <Textarea autoFocus className="max-h-60 min-h-20" value={text} onChange={(event) => setText(event.target.value)}
-          placeholder={inProject ? "Go through the open pull requests in every repository and tell me what needs me" : "Go through last night’s failed tests and suggest fixes"} />
+          placeholder={inProject ? "For example: go through the open pull requests and tell me what needs me" : "For example: go through last night’s failed tests and suggest fixes"} />
       </label>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <label className={fieldClass}>
