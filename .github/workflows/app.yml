@@ -58,7 +58,6 @@ jobs:
       - run: pnpm --dir apps/desktop exec vite build
       - run: cargo build --locked -p harness-desktop -p harness-cli --bins --features tauri/custom-protocol
       - name: Browser for the checks
-        id: ready
         shell: bash
         run: |
           npm install --prefix "$PLAYWRIGHT_ROOT" --ignore-scripts --no-audit --no-fund playwright@1.64.1
@@ -71,33 +70,14 @@ jobs:
           $key = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
           New-Item -Path $key -Force | Out-Null
           Set-ItemProperty -Path $key -Name "harness-desktop.exe" -Value "--remote-debugging-port=0"
-      - name: A day's work
-        timeout-minutes: 5
-        run: node .agent-os/verify/daily-work.mjs target/evidence
-      - name: A project with two repositories
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/projects.mjs target/evidence
-      - name: A project that carries on by itself
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/project-work.mjs target/evidence
-      - name: Interruptions
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/interruptions.mjs target/evidence
-      - name: Starting, restarting and settings
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/native.mjs target/evidence
-      - name: A day on the phone
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/phone-work.mjs target/evidence
-      - name: Pairing a phone
-        if: ${{ !cancelled() && steps.ready.outcome == 'success' && runner.os == 'Windows' }}
-        timeout-minutes: 5
-        run: node .agent-os/verify/phone.mjs target/evidence
+      # Each script creates its own HARNESS_HOME, WebView profile and evidence directory.
+      # Limit simultaneous windows and retain the five-minute deadline per script.
+      - name: Exercise desktop and phone workflows
+        working-directory: .agent-os/verify
+        run: >-
+          node --test --test-concurrency=2 --test-timeout=300000
+          daily-work.mjs projects.mjs project-work.mjs interruptions.mjs native.mjs phone-work.mjs
+          ${{ runner.os == 'Windows' && 'phone.mjs' || '' }}
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
