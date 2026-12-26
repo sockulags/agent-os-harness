@@ -30,7 +30,9 @@ jobs:
         with:
           toolchain: 1.97.0
       - run: pnpm --dir apps/desktop audit
-      - run: cargo install cargo-audit --locked --version 0.23.0
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2
+        with:
+          tool: cargo-audit@0.23.0
         if: always()
       - run: cargo audit
         if: always()
