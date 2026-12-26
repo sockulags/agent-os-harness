@@ -1,4 +1,4 @@
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown, IconGauge, IconShield, IconShieldOff } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
 import type { LevelFallback } from "@/contracts/LevelFallback";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { ModelName } from "./ModelName";
-import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
+import { TRUST, TRUST_LABEL, TRUST_ORDER, TRUST_SHORT } from "./trust";
 
 /** The level an agent runs at: the picked one, else the provider's starting level. */
 export function levelOf(choice: MainAgentChoice | null | undefined, picked: string | null | undefined): string | null {
@@ -43,23 +43,29 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
   const effort = levels.length === 0 || !name ? null : !fallback ? name : fallback.runsOn ? `${fallback.runsOn} instead of ${name}` : `${name} not available`;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="min-w-0 shrink font-normal data-popup-open:bg-muted" aria-label="Model, effort and permissions"
-        title={[fallback && `This model does not offer ${name}.`, trust === "standard" && "You choose what counts as risky under Settings → Permissions."].filter(Boolean).join(" ")} />}>
+      <DropdownMenuTrigger render={<Button variant="secondary" size="xs" className="h-8 min-w-0 shrink gap-2 font-normal data-popup-open:bg-muted max-sm:min-h-10 @max-[24rem]/composer:gap-1"
+        title={[`Permissions: ${TRUST_LABEL[trust]} — ${TRUST_SHORT[trust]}.`, fallback && `This model does not offer ${name}.`, trust === "standard" && "You choose what counts as risky under Settings → Permissions."].filter(Boolean).join(" ")} />}>
+        <span className="sr-only">Model, effort and permissions: </span>
         {provider ? <ModelName provider={provider} model={model} /> : "Choose a model"}
-        <span className="flex shrink-0 gap-1 text-muted-foreground">
-          {effort && <span>· {effort}</span>}
-          {/* The one that never asks is not to be missed. */}
-          <span>· <span className={cn(trust === "full" && "font-medium text-foreground")}>{TRUST_LABEL[trust]}</span></span>
+        {effort && <span className="flex min-w-0 items-center gap-1 border-l border-foreground/20 pl-2 @max-[20rem]/composer:hidden">
+          <IconGauge aria-hidden /><span className="sr-only">Effort: </span><span className="truncate">{effort}</span>
+        </span>}
+        <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold",
+          trust === "full" ? "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200" : "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200")}>
+          {trust === "full" ? <IconShieldOff aria-hidden /> : <IconShield aria-hidden />}
+          <span className="@max-[33rem]/composer:sr-only">Permissions:</span> {TRUST_LABEL[trust]}
+          <span className="sr-only">, {TRUST_SHORT[trust]}</span>
         </span>
         <IconChevronDown data-icon="inline-end" className="opacity-60" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" className="w-auto max-w-96 min-w-80">
+      <DropdownMenuContent side="top" className="w-auto max-w-[min(24rem,94vw)] min-w-[min(20rem,94vw)]">
         {when && <><p className="px-2 py-1.5 text-xs text-muted-foreground">{when}</p><DropdownMenuSeparator /></>}
+        <p className="px-2 pt-1 text-sm font-semibold">Model</p>
         {children}
         {levels.length > 0 && <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Effort</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-sm font-semibold text-foreground">Effort</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={selected ?? ""} onValueChange={(picked: string) => onLevel(picked)} className="flex flex-wrap gap-1 px-1 pb-1">
               {levels.map((option) => <DropdownMenuRadioItem key={option.id} value={option.id} closeOnClick={false} className="pr-3 pl-3 data-checked:bg-primary/15 data-checked:font-medium [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden">{option.name}</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
@@ -76,7 +82,7 @@ export function SetupMenu({ provider, model, choice, level, fallback, trust, whe
 export function TrustChoices({ level, onPick }: { level: Trust; onPick(level: Trust): void }) {
   return (
     <DropdownMenuGroup>
-      <DropdownMenuLabel>Permissions</DropdownMenuLabel>
+      <DropdownMenuLabel className="text-sm font-semibold text-foreground">Permissions</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={level} onValueChange={(picked: Trust) => onPick(picked)}>
         {TRUST_ORDER.map((value) => (
           <DropdownMenuRadioItem key={value} value={value} closeOnClick={false} className="items-start">

@@ -147,7 +147,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
       <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]">
       <Popover open={open} onOpenChange={changeOpen}>
         <PopoverTrigger
-          aria-label={`Folder: ${value?.name ?? "No folder"}`}
+          aria-label={value ? `Folder: ${value.name}` : undefined}
           title={value?.path}
           className={cn(buttonVariants({ variant: "outline" }), "max-w-full shrink-0 gap-2 rounded-xl")}
         >

@@ -206,27 +206,27 @@ describe("providers (spec 65)", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Test Codex" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Test.*: Codex$/ }));
     expect(runProbe).toHaveBeenCalledWith("codex");
     const codex = screen.getByRole("region", { name: "Codex" });
-    expect(within(codex).getByRole("button", { name: "Test Codex" }).textContent).toBe("Testing…");
+    expect(within(codex).getByRole("button", { name: /^Test.*: Codex$/ }).textContent).toBe("Testing…");
     // One probe at a time.
     fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
-        expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", true);
+        expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", true);
     progress("codex: gate-refused write");
     progress("codex: pid 12, 180.0 MB, CPU 900 ms");
     expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
     finish(SAMPLE_MATRIX);
 
     expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Test Claude" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", false);
   });
 
   it("shows why a probe failed in the provider's group", async () => {
     render(<App api={api(SAMPLE_MATRIX)} initial={providers} />);
 
     fireEvent.click(within(await screen.findByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
-    fireEvent.click(screen.getByRole("button", { name: "Test Claude" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Test.*: Claude$/ }));
     const claude = screen.getByRole("region", { name: "Claude" });
     expect((await within(claude).findByRole("alert")).textContent).toBe("No probe in this test.");
   });

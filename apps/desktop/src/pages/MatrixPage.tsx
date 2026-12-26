@@ -83,10 +83,11 @@ function Provider({ report, choice, version, usage, tokens, probe, versionBusy, 
   const details = report.checks.length > 0 || Boolean(version);
   const ready = report.status === "ready";
   const troubled = problemsIn(report).length > 0;
+  const testLabel = mine ? "Testing…" : troubled ? "Test again" : "Test connection";
   const test = (
-    <Button variant="outline" size="sm" className={cn("w-fit shrink-0", tone !== "good" && !troubled && "@min-[28rem]:ml-auto")} disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`Test ${name}`}>
+    <Button variant="outline" size="sm" className={cn("w-fit shrink-0", tone !== "good" && !troubled && "@min-[28rem]:ml-auto")} disabled={probe.running} onClick={onProbe} title="Sends a short prompt and uses a little of your usage" aria-label={`${testLabel}: ${name}`}>
       <IconPlayerPlay data-icon="inline-start" />
-      {mine ? "Testing…" : troubled ? "Test again" : "Test connection"}
+      {testLabel}
     </Button>
   );
   return (

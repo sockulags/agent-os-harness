@@ -20,7 +20,7 @@ it("says why an installed provider cannot lead a thread", async () => {
   const calls = api(SAMPLE_THREAD, { mainAgents: async () => [codex, SAMPLE_CHOICES[2]!] });
   render(<App api={calls} />);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Model, effort and permissions" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Model, effort and permissions:/ }));
   const group = await screen.findByRole("group", { name: "Codex" });
   expect(within(group).getByText(/Not available: it may change files without asking/)).toBeTruthy();
   expect(within(group).queryByRole("menuitemradio")).toBeNull();
@@ -32,7 +32,7 @@ it("says why an installed provider cannot lead a thread", async () => {
 it("picks provider and model in one press, and marks only the chosen one", async () => {
   const onPick = vi.fn();
   menu(SAMPLE_CHOICES.slice(0, 2), onPick);
-  fireEvent.click(screen.getByRole("button", { name: "Model, effort and permissions" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Model, effort and permissions:/ }));
   const codex = await screen.findByRole("group", { name: "Codex" });
   expect(within(codex).queryByRole("menuitemradio", { checked: true })).toBeNull();
   expect(screen.getByRole("menuitemradio", { name: "Opus 5.5" }).getAttribute("aria-checked")).toBe("true");
@@ -45,6 +45,6 @@ it("picks provider and model in one press, and marks only the chosen one", async
 it("still offers the provider's default when it is not among the kept models", async () => {
   const claude = { ...SAMPLE_CHOICES[0]!, models: [{ id: "sonnet", name: "Sonnet 5.5" }] };
   menu([claude], vi.fn());
-  fireEvent.click(screen.getByRole("button", { name: "Model, effort and permissions" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Model, effort and permissions:/ }));
   expect((await screen.findByRole("menuitemradio", { name: "Default (Opus 5.5)" })).getAttribute("aria-checked")).toBe("true");
 });

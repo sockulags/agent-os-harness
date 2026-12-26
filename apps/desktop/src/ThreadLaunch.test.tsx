@@ -15,7 +15,7 @@ describe("thread view", () => {
   it("requests checkout preparation only for the selected repository and releases it on exit", async () => {
     const prepareCheckout = vi.fn(async (_project: string | null) => {});
     const page = render(<App api={api(SAMPLE_THREAD, { prepareCheckout })} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Folder: No folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     expect(prepareCheckout).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("option", { name: /my-store/ }));
     await waitFor(() => expect(prepareCheckout).toHaveBeenCalledWith(SAMPLE_META.project));

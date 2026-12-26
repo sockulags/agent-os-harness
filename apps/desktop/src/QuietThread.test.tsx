@@ -55,7 +55,7 @@ describe("the details of a thread", () => {
     const first = render(<App api={api(bare, { threadReview })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     await waitFor(() => expect(threadReview).toHaveBeenCalledTimes(1));
     await screen.findByRole("textbox", { name: "Message" });
-    for (const name of [/^Work details/, /^Work overview/]) expect(screen.queryByRole("button", { name })).toBeNull();
+    for (const name of [/^Work details/, /^Details: Work overview/]) expect(screen.queryByRole("button", { name })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     await screen.findByRole("menuitem", { name: "Run again in a new thread" });
     expect(screen.queryByRole("menuitem", { name: "Review" })).toBeNull();

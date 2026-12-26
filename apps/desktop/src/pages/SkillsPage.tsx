@@ -1,3 +1,4 @@
+import { SkillExample } from "./SkillExample";
 import { message } from "@/lib/utils";
 import { IconBooks, IconBrandGithub, IconCheck, IconPlus, IconSearch, IconSparkles } from "@tabler/icons-react";
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
@@ -14,12 +15,13 @@ import { SAVE, type SkillCommand } from "@/lib/skills";
 
 
 export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
-  const [draft, setDraft] = useState({ project: null as string | null, provider: "" });
-  const scope = useCallback((project: string | null, provider: string) => setDraft({ project, provider }), []);
+  const [draft, setDraft] = useState({ project: null as string | null, provider: "", ready: false });
+  const scope = useCallback((project: string | null, provider: string) => setDraft({ project, provider, ready: true }), []);
   const { project, provider } = view?.meta ?? draft;
   const [items, setItems] = useState<SkillInfo[]>([]);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  const [source, setSource] = useState<{ project: string | null; provider: string }>();
+  const loaded = Boolean(view || draft.ready) && source?.project === project && source.provider === provider;
   const request = useRef(0);
   const refresh = useCallback(async () => {
     const id = ++request.current;
@@ -27,7 +29,7 @@ export function useSkills(api: Api, view: ThreadView | null, visible: boolean) {
       const result = await api.skills(project, provider);
       if (id === request.current) {
         setItems(result);
-        setLoaded(true);
+        setSource({ project, provider });
         setError("");
       }
     } catch (reason) {
@@ -73,14 +75,14 @@ type Library = ReturnType<typeof useSkills>;
 const template = "---\nname: my-skill\ndescription: When to use this skill\n---\n\n";
 type Edit = { skill?: SkillInfo; text: string; version: number };
 
-export function SkillsPage({ library }: { library: Library }) {
+export function SkillsPage({ library, onRun }: { library: Library; onRun(text: string): Promise<void> }) {
   const [filter, setFilter] = useState("");
   const [edit, setEdit] = useState<Edit | null>(null);
   const [install, setInstall] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
-  const { items } = library;
+  const items = library.loaded ? library.items : [];
   const filtered = items.filter((s) => [s.name, s.description, s.source].join(" ").toLowerCase().includes(filter.toLowerCase()));
   const perform = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -356,6 +358,10 @@ export function SkillsPage({ library }: { library: Library }) {
                       </div>
                       <div className="min-w-0 wrap-anywhere max-sm:col-span-2 sm:col-start-2">
                         <p className="text-sm text-muted-foreground">{skill.description}</p>
+                        {skill.enabled && !skill.draft && <SkillExample key={JSON.stringify([library.provider, library.project, skill.id])}
+                          skill={skill} provider={library.provider} project={library.project} busy={busy}
+                          command={library.commands.some(command => command.skill === skill.name) ? skill.id : skill.name}
+                          onRun={text => void perform(() => onRun(text))} />}
                         {skill.github && (
                           <p className="mt-1 font-mono text-xs">
                             {skill.github.repository} · {skill.github.branch} · {skill.github.commit.slice(0, 8)}

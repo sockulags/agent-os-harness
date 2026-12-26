@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
@@ -74,4 +74,29 @@ describe("resources page", () => {
     await screen.findByRole("heading", { name: "General" });
     expect(vi.mocked(calls.resources).mock.calls.length).toBe(before);
   });
+});
+
+it("retains consecutive samples including missing CPU readings", async () => {
+  let called = 0;
+  render(<App initial={page} api={api({ resources: async () => ++called === 1 ? SAMPLE_RESOURCES : {
+    ...SAMPLE_RESOURCES, rows: SAMPLE_RESOURCES.rows.map(row => ({ ...row, cpuPercent: null })),
+  } })} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Stop Builder w1" }));
+  fireEvent.click(await screen.findByText("Sample values (2)"));
+  const samples = within(screen.getByRole("table", { name: "Recent usage samples" }));
+  expect(samples.getByText("—")).toBeTruthy();
+  expect(samples.getByText(/51\.5 %\*/)).toBeTruthy();
+});
+
+it("ignores a late reading after leaving Activity", async () => {
+  let finish!: (value: typeof SAMPLE_RESOURCES) => void;
+  const resources = vi.fn(async () => SAMPLE_RESOURCES).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<App api={api({ resources })} initial={page} />);
+  fireEvent.click(await screen.findByRole("button", { name: "General" }));
+  await screen.findByRole("heading", { name: "General" });
+  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+  await screen.findByText("Sample values (1)");
+  await act(async () => finish({ ...SAMPLE_RESOURCES, rows: [] }));
+  expect(screen.getByText("Sample values (1)")).toBeTruthy();
+  expect(screen.getByLabelText("In total").textContent).toContain("537 MiB");
 });

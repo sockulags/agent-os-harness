@@ -377,7 +377,7 @@ describe("sidebar (spec 61)", () => {
     });
     expect(screen.getByRole("button", { name: "New thread" }).getAttribute("aria-current")).toBe("true");
 
-    expect(screen.getByRole("group", { name: "Window" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Window" })).toBeTruthy();
     // Spec 64: one dialog over the page, with its own menu.
     fireEvent.click(screen.getByRole("button", { name: "Open settings" }));
     const dialog = await screen.findByRole("dialog", { name: "Settings" });
@@ -413,4 +413,23 @@ it("keeps ordinary replies recent until the user marks a thread done or reopens 
   await choose("Reopen");
   await screen.findByRole("region", { name: "Recent" });
   expect(markThread).toHaveBeenCalledWith("t10", false, source.lastActivity);
+});
+
+it("keeps other groups folded and reveals the group when returning by keyboard", async () => {
+  const running = { ...SAMPLE_ROWS[2]!, meta: SAMPLE_META, status: "running" as const, older: false };
+  const paused = { ...running, meta: { ...SAMPLE_META, id: "paused", title: "Paused thread" }, status: "paused" as const };
+  render(<App initial={{ kind: "thread", id: SAMPLE_META.id }} api={api({
+    listThreads: async () => [running, paused],
+    threadView: async id => ({ ...SAMPLE_THREAD, meta: id === paused.meta.id ? paused.meta : SAMPLE_META }),
+  })} />);
+  const group = await screen.findByRole("region", { name: "In progress" }, { timeout: 5000 });
+  const fold = within(group).getByRole("button", { name: /^In progress/ });
+  fireEvent.click(fold);
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.keyDown(window, { key: "ArrowDown", altKey: true });
+  await screen.findByRole("heading", { name: "Paused thread" }, { timeout: 5000 });
+  expect(fold.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.keyDown(window, { key: "ArrowUp", altKey: true });
+  await screen.findByRole("heading", { name: SAMPLE_META.title }, { timeout: 5000 });
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
 });

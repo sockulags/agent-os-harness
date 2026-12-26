@@ -17,7 +17,7 @@ import type { FolderListing } from "../contracts/FolderListing";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { ThreadChoice } from "../contracts/ThreadChoice";
 import type { Trust } from "../contracts/Trust";
-import { FirstRun } from "./FirstRun";
+import { FirstRun, type Connection } from "./FirstRun";
 import { ModelChoices, modelName } from "./AgentPicker";
 import { FolderPicker } from "./FolderPicker";
 import { ErrorText } from "@/components/page";
@@ -29,6 +29,7 @@ import { cn, message as plainMessage, providerName } from "@/lib/utils";
 interface Props {
   /** No thread has been started yet. */
   first?: boolean;
+  connection: Connection;
   /** Where to read how much is left of each provider's limits. */
   usage?: UsageSource;
   skills?: SkillCommand[];
@@ -58,7 +59,7 @@ interface Props {
 const NO_SKILLS: SkillCommand[] = [];
 
 /** Spec 46, 47: the start page. Pick a project, say what you need; the agent and trust sit in the composer as in a thread. */
-export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, first = false, recentFolders, listFolders, chooseProject, usage }: Props) {
+export function NewThreadPage({ connection, skills = NO_SKILLS, onScope, restore, mediaSrc, choices, choicesError = null, choicesLoaded = true, projectChoices, prepareCheckout, defaultTrust, onStart, saveAttachment, error, onOpenProviders, first = false, recentFolders, listFolders, chooseProject, usage }: Props) {
   const [saved] = useState(() => restore ? recoverNew() : null);
   const [last] = useState(() => restore ? lastSetup() : null);
   const [project, setProject] = useState<FolderEntry | null>(saved?.project ?? null);
@@ -89,7 +90,9 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
   const composer = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(saved?.message ?? "");
   const chosen = provider ?? firstAvailable ?? offered[0]?.provider ?? null;
-  useEffect(()=>onScope?.(path || null, chosen ?? ""),[path,chosen,onScope]);
+  useEffect(() => {
+    if (choicesLoaded) onScope?.(path || null, chosen ?? "");
+  }, [choicesLoaded, path, chosen, onScope]);
   const picker = useSkillPicker(skills, message, setMessage, composer);
   const choice = offered.find((known) => known.provider === chosen) ?? null;
   // "" keeps the provider's own default.
@@ -151,7 +154,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
       }, pending.map(({ file }) => file), at);
   };
   return (
-    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[6vh] sm:pt-[16vh]" : "pt-[10vh] sm:pt-[25vh]")}>
+    <div className={cn("mx-auto flex w-full max-w-3xl flex-col gap-5 px-5 pb-6 sm:px-8", first ? "pt-[4vh] sm:pt-[8vh]" : "pt-[10vh] sm:pt-[25vh]")}>
       <h1 className="font-heading text-[clamp(1.6rem,3vw,2.1rem)] leading-tight font-semibold tracking-tight text-balance">What should we work on?</h1>
 
       <FolderPicker
@@ -271,7 +274,13 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </form>
-      {first && choicesLoaded && !message && <FirstRun onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
+      {!path && message.trim() && (
+        <p className="-mt-2 text-sm text-muted-foreground" role="status">
+          Choose a folder above to read or change project files. You can ask general questions without one.
+        </p>
+      )}
+      {first && choicesLoaded && <FirstRun connection={connection} choice={choice} trust={level} folder={project?.name}
+        onOpenProviders={onOpenProviders} drafting={Boolean(message)} onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
     </div>
   );
 }

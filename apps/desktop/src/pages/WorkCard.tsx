@@ -115,7 +115,7 @@ export const WorkChip = memo(function WorkChip({ view, className, onOpen, bare =
             variant="ghost"
             size="xs"
             className={cn("shrink-0 gap-1.5 rounded-lg px-2 [&_svg]:size-4 text-muted-foreground motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", className)}
-            aria-label={dots.length ? `Work overview, ${progress}${attention}` : "Work overview"}
+            aria-label={dots.length ? `Details: Work overview, ${progress}${attention}` : "Details: Work overview"}
           />
         }
       >

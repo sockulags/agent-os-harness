@@ -164,7 +164,7 @@ describe("result line", () => {
 describe("start page", () => {
   it("offers the recent folders in the field", async () => {
     render(<App api={api(SAMPLE_THREAD, { listThreads: async () => SAMPLE_ROWS })} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Folder: / }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a folder" }));
     const recent = await screen.findByRole("listbox", { name: "Folders" });
     expect(within(recent).getAllByRole("option").map((option) => option.title.split(/[\\/]/).at(-1))).toEqual(["e-shop", "billing", "my-store"]);
     fireEvent.click(within(recent).getByRole("option", { name: /my-store/ }));
@@ -177,7 +177,7 @@ describe("start page", () => {
     const notice = await screen.findByRole("status", { name: "Usage limit" });
     expect(notice.textContent).toContain("Claude has 6 % left");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
-    expect(screen.getByRole("button", { name: "Model, effort and permissions" }).textContent).toContain("Codex · gpt-5.5-codex");
+    expect(screen.getByRole("button", { name: /^Model, effort and permissions:/ }).textContent).toContain("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());
   });
 });

@@ -1,3 +1,4 @@
+import { ResourceHistory, totals, type Sample } from "./ResourceHistory";
 import type { ResourceRow } from "../contracts/ResourceRow";
 import type { Resources } from "../contracts/Resources";
 import { ErrorText, Page, Panel } from "@/components/page";
@@ -59,17 +60,16 @@ function Process({ row, onStop }: { row: ResourceRow; onStop(row: ResourceRow): 
 }
 
 /** Spec 56 and 57: what the app uses in total. The figures keep their place while they are read. */
-export function ResourcesPage({ resources, error }: Pick<Props, "resources" | "error">) {
-  const rows = resources?.rows ?? [];
-  const total = rows.reduce((sum, row) => sum + row.memoryBytes, 0);
-  const cpuTotal = rows.reduce((sum, row) => sum + (row.cpuPercent ?? 0), 0);
+export function ResourcesPage({ resources, error, samples }: Pick<Props, "resources" | "error"> & { samples: Sample[] }) {
+  const summary = resources && totals(resources);
   return (
     <Page title="Activity">
       <Panel className="@container grid grid-cols-3 gap-3" aria-label="In total" aria-busy={!resources}>
-        <Figure label={resources?.privateAgentTrees ? "Private memory" : "Memory"} value={resources ? memory(total) : "…"} />
-        <Figure label="CPU" value={cpu(resources ? cpuTotal : null)} />
-        <Figure label="Agents" value={resources ? String(rows.filter((row) => row.kind !== "harness").length) : "…"} />
+        <Figure label={resources?.privateAgentTrees ? "Private memory" : "Memory"} value={summary ? summary.memory.toLocaleString("en-US") + " MiB" : "…"} />
+        <Figure label="CPU" value={cpu(summary?.cpu ?? null) + (summary?.partial ? "*" : "")} />
+        <Figure label="Agents" value={summary ? String(summary.agents) : "…"} />
       </Panel>
+      <ResourceHistory samples={samples} />
       {error && <ErrorText>{error}</ErrorText>}
     </Page>
   );

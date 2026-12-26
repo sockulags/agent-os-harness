@@ -289,11 +289,12 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       onTool={name => { navigation.current++; setDrawer(false); setTool(name); refreshList(); }}
       onNew={() => openRef.current({ kind: "new" })}
       onThink={canThink ? () => thinkRef.current() : undefined}
+      onShortcuts={() => setListed(true)}
       onSettings={() => openRef.current({ kind: "settings" })}
       actions={actions} search={api.searchThreads} update={update}
       onRestart={() => void api.restartToUpdate().catch((failure: unknown) => setError(message(failure)))}
     />
-  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink]);
+  ), [api, threads, rowsRead, projects, grouped, restore, actions, openId, page.kind, dialog, version, setDrawer, refreshList, update, navigation, canThink, setListed]);
   // The window frame and the providers decide where the buttons stand, so the first thread waits for both.
   const ready = shellKnown && providers.choicesLoaded;
   const openRow = threads.find((row) => row.meta.id === openId);
@@ -407,7 +408,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
           <LaunchSurface ref={surface}
             send={(id, text, alternate) => api.sendMessage(id, text, [], alternate)}
             failed={failure => setError(message(failure))}>
-            <NewThreadPage key={composed} first={rowsRead && threads.length === 0} usage={api} skills={playbooks} onScope={skills.scope}
+            <NewThreadPage key={composed} first={rowsRead && threads.length === 0} connection={providers} usage={api} skills={playbooks} onScope={skills.scope}
               restore={restore}
               mediaSrc={api.mediaSrc}
               choices={choices} choicesError={providers.choicesError} choicesLoaded={providers.choicesLoaded}
