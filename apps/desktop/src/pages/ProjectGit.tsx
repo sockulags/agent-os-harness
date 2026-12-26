@@ -61,7 +61,7 @@ export function GitWindow({ api, thread, onClose, onPrepare, children }: { api: 
   />;
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-h-[80vh] w-[min(28rem,94vw)] overflow-auto rounded-2xl border bg-popover p-4 shadow-xl">
+      <DialogContent className="max-h-[80vh] w-[min(28rem,94vw)] overflow-auto rounded-2xl border bg-popover p-4 shadow-xl max-md:size-full max-md:max-h-none max-md:rounded-none max-md:border-0">
         <header className="mb-2 flex items-center justify-between">
           <DialogTitle className="font-semibold">Pull requests and issues</DialogTitle>
           <DialogClose aria-label="Close folders" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
@@ -74,13 +74,13 @@ export function GitWindow({ api, thread, onClose, onPrepare, children }: { api: 
   );
 }
 
-/** How many are open, and first of all whether one needs work. */
+/** How many are open, and whether one of them failed. */
 function State({ found }: { found?: RepositoryPulls }) {
   if (!found || found.problem) return null;
   const failed = found.pulls.filter(needsWork).length;
   return <span className="shrink-0 text-xs text-muted-foreground">
-    {failed > 0 && <span className="font-medium text-red-700 dark:text-red-300">{failed} {failed === 1 ? "needs work" : "need work"} · </span>}
     {found.pulls.length ? `${found.pulls.length} open` : "None open"}
+    {failed > 0 && <span className="font-medium text-red-700 dark:text-red-300"> · {failed} failed</span>}
   </span>;
 }
 

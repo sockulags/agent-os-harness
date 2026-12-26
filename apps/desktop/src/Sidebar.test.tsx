@@ -201,10 +201,8 @@ describe("sidebar (spec 61)", () => {
     expect(answerCard).not.toHaveBeenCalled();
     fireEvent.click(billing.getByRole("button", { name: /Compact/ }));
     expect(answerCard.mock.calls).toEqual([["billing", "c1", "Compact"]]);
-    await waitFor(() => expect(panel.queryByRole("group", { name: "billing" })).toBeNull());
-    expect(panel.getByRole("status").textContent).toBe("Answered “Compact”. The one you put off still waits.");
-    fireEvent.click(panel.getByRole("button", { name: "Answer it now" }));
-    expect(panel.getByRole("group", { name: "orders" })).toBeTruthy();
+    // Nothing more to decide now, so the window is gone.
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Waiting for you" })).toBeNull());
   });
 
   it("keeps a failed reply editable and routes approval to the original thread", async () => {
@@ -301,9 +299,9 @@ describe("sidebar (spec 61)", () => {
     render(<App api={api()} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
     await screen.findByRole("region", { name: "Waiting for you" });
 
-    expect(titles("Waiting for you")).toEqual(["Let customers save addresses at checkout", "Nightly import fails on empty rows"]);
+    expect(titles("Waiting for you")).toEqual(["Let customers save addresses at checkout"]);
     expect(within(section("Waiting for you")).getByRole("img", { name: "2 questions" }).textContent).toBe("2");
-    expect(within(section("Waiting for you")).getByRole("img", { name: "stuck" }).textContent).toBe("!");
+    expect(within(section("Failed")).getByRole("img", { name: "stuck" }).textContent).toBe("!");
     expect(titles("In progress")).toHaveLength(5);
     expect(within(section("In progress")).getByRole("button", { name: SAMPLE_META.title }).getAttribute("aria-current")).toBe("true");
 

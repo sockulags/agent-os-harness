@@ -1,7 +1,7 @@
 import { fromChat, isNews } from "./projects/news";
 import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
-import { ApprovalDetails, permissionAnswer } from "./ApprovalDetails";
+import { ApprovalDetails, approvalTitle, FIRST, LATER, permissionAnswer, pressed } from "./ApprovalDetails";
 import { settingLabel } from "./settingText";
 import { PlanSteps, SwapProvider } from "./PlanSteps";
 import type { UsageSource } from "./ProviderUsage";
@@ -112,7 +112,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
     const approved = plan && item.answer === "Run it";
     return (
       <div data-thread-entry="answered" data-thread-at={item.at} className="flex flex-col gap-1 rounded-2xl bg-muted/50 px-4 py-2.5 text-sm" role="group" aria-label={plan ? "Answered plan" : "Answered question"}>
-        <p className="text-muted-foreground">{plan ? `Plan: ${item.question}` : item.question}</p>
+        <p className="text-muted-foreground">{plan ? `Plan: ${item.question}` : item.approval ? approvalTitle(item.approval) : item.question}</p>
+        {item.approval && <code className="font-mono text-xs text-muted-foreground wrap-anywhere">{item.approval.subject}</code>}
         {plan && (
           <details className="group">
             <summary className={foldSummary}>
@@ -138,7 +139,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
           ) : plan ? (
             <>You asked for changes: {item.answer}</>
           ) : (
-            <>You answered: {item.answer}</>
+            <>You answered: {pressed(item.answer, item.approval)}</>
           )}
         </p>
       </div>
@@ -191,7 +192,7 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         {permission && replies.unfinished}
         <div className={cn("flex gap-2", permission ? "flex-wrap items-center max-sm:grid max-sm:grid-cols-2 max-sm:items-stretch" : plan ? "flex-wrap items-center max-sm:flex-col max-sm:items-stretch" : "flex-col")}>
           {/* What is not done yet makes waiting the sound answer. */}
-          {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal max-sm:col-span-2" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>Ask me again after the checks</Button>}
+          {permission && replies.unfinished && <Button className="h-auto rounded-lg py-1.5 whitespace-normal max-sm:col-span-2" title="The agent waits, then asks again with the result" onClick={() => onAnswer(item.id, LATER)}>{FIRST}</Button>}
           {(lasting ? [...item.options].reverse() : item.options).map((option, index) => {
             const answer = permission ? permissionAnswer(option, item.approval) : null;
             return <Button
@@ -226,7 +227,8 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
         )}
         <div className="-mt-1 -mb-1 -ml-2.5 flex flex-wrap gap-x-1 empty:hidden pointer-coarse:-mb-3">
           {!permission && replies.inComposer !== item.id && !writing && !text && <Button variant="ghost" size="xs" className="text-muted-foreground" onClick={() => setWriting(true)}>{plan ? "Say what to change" : "Write an answer"}</Button>}
-          <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>
+          {/* To finish the checks first is to decide later. */}
+          {!(permission && replies.unfinished) && <Button variant="ghost" size="xs" className="text-muted-foreground" title="The question stays open (Esc)" onClick={() => setDeferred(true)}>Decide later</Button>}
           {/* A permission is refused instead. */}
           {!permission && !plan && onDismiss && <CloseQuestion onClick={() => onDismiss(item.id)} />}
           {permission && replies.seeWork}
@@ -237,9 +239,6 @@ function Question({ item, onAnswer, onDismiss }: { item: CardItem; onAnswer: (ca
 }
 
 const SETTLE = 600;
-
-/** The core tells the agent to wait and ask again; anything but Allow keeps it from going on. */
-const LATER = "Not until the checks are done";
 
 // A fold reads as one quiet line with a chevron that turns when it opens.
 const foldSummary =

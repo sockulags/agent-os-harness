@@ -25,7 +25,7 @@ export function duration(since: string | undefined, now: number): string | null 
 }
 
 /** A Harness tool reads as its name; anything else is already the agent's own words. */
-const plain = (now: string) => now === "wait_workers" ? "Waits for workers" : (/^[a-z]+(_[a-z]+)+$/.test(now) ? now.replaceAll("_", " ") : now);
+export const plain = (now: string) => now === "wait_workers" ? "Waits for workers" : (/^[a-z]+(_[a-z]+)+$/.test(now) ? now.replaceAll("_", " ") : now);
 
 /** What the user needs to know about where a thread stands. Its section and mark already say which state it is in, so null means there is no more to say. */
 export function statusDetail(row: ThreadRow, now: number): string | null {

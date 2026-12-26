@@ -54,11 +54,12 @@ export function OneByOne({ rows, onOpen, onAnswer, onSkip, onClose }: Props) {
       <ProjectQuestions key={current.key} rows={[{ ...current.row, decisions: [current.card] }]} onOpen={onOpen} onSkip={onSkip}
         onAnswer={async (thread, card, answer) => {
           await onAnswer(thread, card, answer);
+          // With nothing left the window has done its work. The list beside it says what remains.
+          if (left.length === 1) return onClose();
           setSaid(answer.length > 40 || answer === "Run it" || answer === "Reject plan" ? "Answered." : `Answered “${answer}”.`);
         }}
         onLater={() => {
           setSaid("");
-          // With nothing left to decide now, the window has done its work.
           if (left.length === 1) onClose();
           else setLater([...back, current.key]);
         }} />

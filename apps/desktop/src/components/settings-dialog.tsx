@@ -79,14 +79,18 @@ export function SettingsDialog({ section, onSection, onClose, phone, notificatio
           </select>
         </label>
         <div className="flex min-h-0 min-w-0 flex-col">
-          <DialogClose
-            aria-label="Close settings"
-            title="Close (Esc)"
-            className="absolute top-3 right-2 z-10 flex size-7 max-md:top-2 max-md:size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <IconX className="size-4" />
-          </DialogClose>
-          <div ref={body} tabIndex={-1} className={cn("thin-scrollbar min-h-0 flex-1 overflow-y-auto pt-4 outline-none max-md:pt-2 md:[&>:first-child_[data-page]]:sticky md:[&>:first-child_[data-page]]:-top-4 md:[&>:first-child_[data-page]]:z-20 md:[&>:first-child_[data-page]]:-mt-4 md:[&>:first-child_[data-page]]:pt-4 md:[&>:first-child_[data-page]]:pb-2 md:[&>:first-child_[data-page]]:bg-stone-50/92 md:[&>:first-child_[data-page]]:backdrop-blur-xl md:dark:[&>:first-child_[data-page]]:bg-[#0b1413]/92", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base max-md:[&>:first-child_[data-page]]:hidden" : "max-md:[&_[data-page]>h2]:hidden max-md:[&_[data-page]:not(:has(p))]:hidden")}>{children}</div>
+          {/* The page's name stands still over what scrolls, so the page itself only says it to a screen reader. */}
+          <div className="md:flex md:shrink-0 md:items-center md:justify-between md:py-3 md:pr-3 md:pl-6">
+            <span aria-hidden className="font-heading text-xl font-semibold tracking-tight max-md:hidden">{shown.find(({ id }) => id === section)?.label}</span>
+            <DialogClose
+              aria-label="Close settings"
+              title="Close (Esc)"
+              className="flex size-7 max-md:absolute max-md:top-2 max-md:right-2 max-md:z-10 max-md:size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <IconX className="size-4" />
+            </DialogClose>
+          </div>
+          <div ref={body} tabIndex={-1} className={cn("thin-scrollbar relative min-h-0 flex-1 overflow-y-auto pt-1 outline-none max-md:pt-2", section === "system" ? "[&>:not(:first-child)_[data-page]>h2]:text-base [&>:first-child_[data-page]]:sr-only" : "[&_[data-page]>h2]:sr-only [&_[data-page]:not(:has(p))]:sr-only")}>{children}</div>
         </div>
       </DialogContent>
     </Dialog>

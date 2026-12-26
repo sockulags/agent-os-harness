@@ -45,6 +45,7 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
   const [noted, setNoted] = useState(false);
   const [sending, setSending] = useState(false);
   const base = useRef(draft.base);
+  const begun = useRef(false);
   const change = (update: (draft: ReviewDraft) => ReviewDraft) => setDraft((current) => {
     const next = update(current);
     writeDraft(id, next);
@@ -58,6 +59,12 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
       base.current = next.base;
       setError("");
       setList(next);
+      // The first one to read is open from the start. After that the reader decides.
+      if (!begun.current) {
+        begun.current = true;
+        const known = readDraft(id);
+        setOpen(next.files.find((file) => file.kind !== "binary" && fileState(file, known) !== "read")?.path ?? null);
+      }
     }, (failure: unknown) => { if (active) setError(message(failure)); });
     return () => { active = false; };
   }, [api, id, revision]);
@@ -230,7 +237,12 @@ function FileRow({ id, api, base, file, draft, open, onOpen, onRead, onUnread, o
     );
     return () => { active = false; };
   }, [api, id, base, file.path, since, key, open]);
-  useEffect(() => { if (open) row.current?.scrollIntoView?.({ block: "start" }); }, [open]);
+  // One that is open from the start stays under what the agent wrote about the change.
+  const wasShut = useRef(false);
+  useEffect(() => {
+    if (open && wasShut.current) row.current?.scrollIntoView?.({ block: "start" });
+    wasShut.current ||= !open;
+  }, [open]);
 
   const current = patch?.key === key ? patch : undefined;
   const slash = file.path.lastIndexOf("/") + 1;

@@ -112,7 +112,6 @@ it("merges exactly the version on the screen, and not over unsent comments", asy
   const gitMerge = vi.fn(async () => undefined);
   setup({ gitProject: project({}), gitMerge });
   const merge = await screen.findByRole("button", { name: "Merge…" });
-  expect(screen.getByText(/You have not read 4 files/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Comment on the whole change"), { target: { value: "Wait" } });
   expect(merge.hasAttribute("disabled")).toBe(true);
   fireEvent.change(screen.getByLabelText("Comment on the whole change"), { target: { value: "" } });

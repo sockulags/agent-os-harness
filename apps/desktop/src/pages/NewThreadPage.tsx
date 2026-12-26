@@ -167,8 +167,6 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         }}
       />
 
-      {first && !path && <p className="-mt-2 text-sm text-muted-foreground">Choose one when the work is about your own files.</p>}
-
       <form
         className="flex flex-col gap-2"
         aria-label="New thread"
@@ -273,7 +271,7 @@ export function NewThreadPage({ skills = NO_SKILLS, onScope, restore, mediaSrc, 
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </form>
-      {first && choicesLoaded && !message && <FirstRun agents={offered} onProviders={onOpenProviders} onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
+      {first && choicesLoaded && !message && <FirstRun onExample={(text) => { setMessage(text); composer.current?.focus(); }} />}
     </div>
   );
 }

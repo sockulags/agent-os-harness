@@ -176,7 +176,7 @@ export function ThreadPage({
   // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));
   // What stands under the answer already leads to the changes, so they alone need no panel.
-  const hasWork = hasTasks || Boolean(review?.hasRows && !(review.onlyChanges && (told || turnFacts(view)?.files)));
+  const hasWork = hasTasks || Boolean(review?.hasRows && !(review.onlyChanges && (view.turnRunning || told || turnFacts(view)?.files)));
   // One thing at a time beside the text.
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
   // A project has one panel, so its own work stands in it.
@@ -320,7 +320,7 @@ export function ThreadPage({
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
               {told && failed && lastSent && (
-                <FailedTurn why={failed} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
+                <FailedTurn why={failed} provider={view.meta.provider} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
                   onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
                   other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
@@ -445,7 +445,7 @@ export function ThreadPage({
                   <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {stoppable && !answering.waits && (
-                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-destructive/10 text-destructive" aria-label="Stop"
+                      <Button variant="ghost" size="icon-sm" className="rounded-full bg-foreground/10" aria-label="Stop"
                         title={onPause ? "Pause this thread and its workers" : "Stop this turn"} disabled={pausing}
                         onClick={event => {
                           const button = event.currentTarget;

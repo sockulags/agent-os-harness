@@ -142,7 +142,7 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
   // The newest work first: most threads start where the last one was.
   const quick = value ? [] : [...new Set([...recent, ...saved])].slice(0, QUICK);
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="contents">
       {/* The recent projects come late: they follow the picker, on one row that slides sideways when it is full. */}
       <div className="-mx-5 -my-1 flex min-w-0 scroll-px-5 items-center gap-2 overflow-x-auto px-5 py-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,transparent,black_1.25rem,black_calc(100%-1.25rem),transparent)]">
       <Popover open={open} onOpenChange={changeOpen}>
@@ -301,8 +301,9 @@ export function FolderPicker({ first, value, composer, onChange, recent, listFol
         </div>
       )}
       </div>
-      {error && !open && <ErrorText>{error}</ErrorText>}
-      {storageError && <ErrorText>Could not save your folder list on this device.</ErrorText>}
+      {/* Under the field, so that the field stays where it is. */}
+      {error && !open && <ErrorText className="order-1">{error}</ErrorText>}
+      {storageError && <ErrorText className="order-1">Could not save your folder list on this device.</ErrorText>}
     </div>
   );
 }

@@ -44,8 +44,8 @@ interface Props {
 export const LATER = "For later";
 
 export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
-  // Its marks tell a question from a failure.
-  { label: "Waiting for you", statuses: ["waiting", "blocked", "stuck"] },
+  { label: "Waiting for you", statuses: ["waiting"] },
+  { label: "Failed", statuses: ["blocked", "stuck"] },
   { label: "In progress", statuses: ["running", "queued"] },
   { label: "Paused", statuses: ["paused"] },
   { label: "Recent", statuses: ["idle"] },
@@ -53,8 +53,8 @@ export const SECTIONS: { label: string; statuses: ThreadStatus[] }[] = [
 ];
 
 export const inSection = (rows: ThreadRow[], statuses: ThreadStatus[]) => rows.filter((row) => statuses.includes(row.status) && !isLater(row))
-  // The questions come before the failures, and what is pinned before the rest that is quiet.
-  .sort((a, b) => Number(b.status === "waiting") - Number(a.status === "waiting") || Number(quiet(b) && b.meta.pinned) - Number(quiet(a) && a.meta.pinned));
+  // What is pinned comes before the rest that is quiet.
+  .sort((a, b) => Number(quiet(b) && b.meta.pinned) - Number(quiet(a) && a.meta.pinned));
 
 const quiet = (row: ThreadRow) => ["idle", "done", "paused"].includes(row.status);
 
@@ -64,8 +64,8 @@ const FINISHED = "Finished since last time";
 function sections(rows: ThreadRow[], fresh: (row: ThreadRow) => boolean): { label: string; statuses: ThreadStatus[]; rows: ThreadRow[] }[] {
   const found = SECTIONS.map((section) => ({ ...section, rows: inSection(rows, section.statuses).filter((row) => !fresh(row)) }));
   const extra = (label: string, some: (row: ThreadRow) => boolean) => ({ label, statuses: [], rows: rows.filter(some) });
-  found.splice(1, 0, extra(FINISHED, fresh));
-  found.splice(3, 0, extra(LATER, isLater));
+  found.splice(2, 0, extra(FINISHED, fresh));
+  found.splice(4, 0, extra(LATER, isLater));
   return found;
 }
 
@@ -189,7 +189,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
           <button type="button" onClick={() => onTool("inbox")} title="One question at a time, from every thread and project"
             className="mb-1 flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-left text-sm font-medium transition-colors hover:bg-foreground/5 pointer-coarse:h-10">
             <span className="min-w-0 flex-1 truncate">{questions === 1 ? "Answer 1 question" : `Go through ${questions} questions`}</span>
-            <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="mr-1 size-2 shrink-0 rounded-full bg-amber-500" aria-hidden />
           </button>
         )}
         {!term && projects}

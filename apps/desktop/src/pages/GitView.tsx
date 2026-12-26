@@ -127,7 +127,7 @@ function ThreadGit(props: GitViewProps) {
         if (!next) { clearSearch(); props.standalone?.(); }
         setOpen(next);
       }}>
-        <DialogContent className="flex max-h-[84vh] min-h-[min(14rem,84vh)] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl">
+        <DialogContent className="flex max-h-[84vh] min-h-[min(14rem,84vh)] w-[min(60rem,94vw)] flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-xl max-md:size-full max-md:max-h-none max-md:rounded-none max-md:border-0">
           <header className="flex flex-wrap items-center gap-2 border-b px-5 py-3 max-sm:px-4">
             <DialogTitle className="min-w-0 flex-1 truncate font-semibold">
               Pull requests and issues

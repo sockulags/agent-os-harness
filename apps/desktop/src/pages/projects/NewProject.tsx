@@ -14,10 +14,7 @@ import { message } from "@/lib/utils";
 import { isPath } from "./parts";
 import { ModelChoices, modelName } from "../AgentPicker";
 import { lastLevels, offeredLevel, rememberLevel } from "../lastLevels";
-import { SetupMenu } from "../SetupMenu";
-
-/** The button looks like the fields above it. */
-const CONTROL = "@container/composer flex w-full *:h-8! *:flex-1 *:justify-start *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground [&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
+import { CONTROL, SetupMenu } from "../SetupMenu";
 
 interface Props {
   choices: MainAgentChoice[];

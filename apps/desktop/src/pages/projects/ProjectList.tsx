@@ -50,16 +50,16 @@ export function ProjectList({ projects, rows, current, onOpen, onNew }: Props) {
             <li key={project.id}>
               <button type="button" title={project.about || project.name} aria-current={shown} onClick={() => onOpen(project.chat)}
                 className={cn("flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 text-left text-sm leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                  shown ? cn(SELECTED, "font-medium") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
+                  shown ? cn(SELECTED, "relative before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]")}>
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate", asks && "font-medium")}>{project.name}</span>
                   {/* Its questions are answered in the project, so the project says what they are. */}
-                  {said && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{statusText(said, 0)}</span>}
+                  {said && <span className="line-clamp-2 text-xs leading-4 font-normal wrap-anywhere text-muted-foreground">{later && "For later · "}{statusText(said, 0)}</span>}
                 </span>
                 <span className="flex h-4 shrink-0 items-center empty:hidden">
                   {waiting > 0
                     ? <Asks count={waiting} label={`${waiting} waiting for you`} />
-                    : said ? <Mark row={said} current={false} />
+                    : asks ? <Mark row={asks} current={false} />
                     : chat && <Mark row={chat} current={chat.meta.id === current} />}
                 </span>
               </button>

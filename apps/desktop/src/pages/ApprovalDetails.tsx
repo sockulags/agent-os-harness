@@ -36,6 +36,13 @@ export function permissionAnswer(option: string, approval?: Approval | null): { 
   };
 }
 
+/** The choice to wait, in the words the core sends to the agent: anything but Allow keeps it from going on. */
+export const LATER = "Not until the checks are done";
+export const FIRST = "Finish the checks first";
+
+/** The words of the button that was pressed. */
+export const pressed = (answer: string, approval?: Approval | null) => approval ? answer === LATER ? FIRST : permissionAnswer(answer, approval).label : answer;
+
 /** What this force push takes, instead of what force pushes can take. */
 function Overwritten({ commits }: Overwrites) {
   return <span title="Counted when the repository was last fetched">{commits

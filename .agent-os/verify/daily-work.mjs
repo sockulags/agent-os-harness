@@ -62,7 +62,7 @@ try {
 
   // First round: a comment on a line, and a crash before it is sent.
   await openReview();
-  await file("notes.txt").click();
+  // The first file to read is open from the start.
   await button("Comment on line 1", review()).click();
   await app.page.keyboard.type("Say more here");
   await button("Save comment", review()).click();
@@ -82,7 +82,6 @@ try {
 
   // Second round: only what is new, then the merge of exactly that.
   await openReview();
-  await file("notes.txt.*Changed since you read it").click();
   await review().getByText("second try").first().waitFor();
   await shot("second-round");
   await button("Mark notes.txt as read", review()).click();

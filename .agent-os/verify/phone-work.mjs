@@ -63,7 +63,8 @@ try {
   await phone.getByRole("region", { name: "In progress" }).getByRole("button", { name: /say Long job/ }).waitFor();
   await look("waiting");
   await now.getByRole("button", { name: "say Need you", exact: false }).first().tap();
-  await phone.getByText("Allow the agent to run this?").waitFor();
+  // The list, which has slid away, says the question too.
+  await phone.locator("main").getByText("Allow the agent to run this?").waitFor();
   await look("question");
   await button("Refuse").tap();
   await phone.getByText("permission refused").waitFor();
@@ -77,7 +78,7 @@ try {
   await button("Work overview").tap();
   await button(/^Changes/).first().tap();
   const review = phone.getByRole("dialog", { name: /^Review/ });
-  await button(/^price\.txt/, review).tap();
+  // The first file to read is open from the start.
   // The line itself, not its number.
   await review.getByText("price: 12", { exact: true }).tap();
   await phone.keyboard.type("Why 12?");

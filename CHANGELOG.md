@@ -27,8 +27,8 @@ What changed for the person using Harness, newest first. The app shows this file
   a step says when its provider has almost nothing left. A button under them, such as
   **Use Claude for steps 2 and 3**, asks for the same plan with another one.
 - Before a force push, the question names the commits that disappear and who made them.
-- A question of leave says when checks or other agents are not done, and **Ask me again after the
-  checks** makes the agent wait for them.
+- A question of leave says when checks or other agents are not done, and **Finish the
+  checks first** makes the agent wait for them.
 - With one open question, the message field answers it. You can send the text to the agent instead.
 - **Decide later** puts a question off. It then waits under **For later** in the sidebar and is no longer
   counted or amber. **Go on without** closes it, and says what the agent does then.
@@ -36,7 +36,10 @@ What changed for the person using Harness, newest first. The app shows this file
 - Messages that wait for their turn are short rows above the composer, and Stop stands beside Send. While a
   question is open, the thread's menu has **Stop**.
 - When a turn fails, the thread says why, what is kept, and offers **Try again** or another provider.
-- A pull request with failed checks has **Ask the agent to fix it**.
+- A pull request with failed checks has **Ask the agent to fix it**, and **Watch this pull request** is a switch.
+- What failed has a group of its own in the sidebar, and a thread keeps its height when you open it.
+- A review opens on the first file that you have not read.
+- What you answered stands in the project's chat, in the words of the button you pressed.
 - The list of models says which providers have little left.
 - **Review** is one page with what the agent says, its decisions and the files. **Checks** starts with what
   you should look at yourself.

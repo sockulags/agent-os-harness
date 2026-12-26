@@ -252,7 +252,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           )}
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             disabled={last === version || busy}
             onClick={() => {
               save(key, version);
@@ -262,11 +262,11 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
           >
             Mark reviewed
           </Button>
-          {api.gitMerge && (!merging || held) && (
+          {api.gitMerge && !merging && !held && (
             <Button
               size="sm"
               className="ml-auto"
-              disabled={Boolean(held || pending || busy)}
+              disabled={Boolean(pending || busy)}
               onClick={() => setMerging(true)}
             >
               Merge…

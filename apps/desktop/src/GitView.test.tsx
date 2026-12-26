@@ -128,7 +128,7 @@ it("keeps a changed revision blocked until reviewed again", async () => {
   gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "b".repeat(40) }] });
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Earlier evidence is outdated/);
-  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByText("Merge…")).toBeNull();
 });
 
 it("keeps a review draft bound to its original target across retargeting", async () => {
@@ -138,7 +138,7 @@ it("keeps a review draft bound to its original target across retargeting", async
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Notes from/);
   expect(screen.queryByText("Send to agent")).toBeNull();
-  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByText("Merge…")).toBeNull();
 });
 
 it("a refresh after viewing a PR requires a new review even without a saved approval", async () => {
@@ -146,7 +146,7 @@ it("a refresh after viewing a PR requires a new review even without a saved appr
   gitProject.mockResolvedValue({ ...data, pulls: [{ ...pull, head: "c".repeat(40) }] });
   fireEvent.click(screen.getByLabelText("Refresh pull requests"));
   await screen.findByText(/Earlier evidence is outdated/);
-  expect((screen.getByText("Merge…") as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.queryByText("Merge…")).toBeNull();
 });
 
 it("warns about outdated local evidence without overruling GitHub", async () => {

@@ -68,7 +68,7 @@ export function QuotaNotice({ source, provider, others, onSwitch, later }: Props
   return (
     <div role="status" aria-label="Usage limit" className={cn("@container/quota flex min-w-0 flex-1 items-center gap-2", low && "text-foreground")}>
       <span className="line-clamp-2 min-w-0 flex-1" title={`${span(limit.minutes)} limit`}>
-        <span className="hidden @max-[33rem]/quota:inline">{leftWords(limit)}</span>
+        <span className="hidden @max-[33rem]/quota:inline">{providerName(provider)}: {leftWords(limit)}</span>
         <span className="@max-[33rem]/quota:hidden">{again !== null && later?.ready ? limitWords(provider, { ...limit, resetsAt: null }, now) : limitWords(provider, limit, now)}</span>
       </span>
       {/* It comes last, so it stands on the side where it moves no button. */}

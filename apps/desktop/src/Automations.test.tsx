@@ -85,9 +85,9 @@ it("watches a pull request for this thread, and says when another one does", asy
   const calls = { automations: async () => ({ schedules: [], watches }), watchPull, unwatchPull };
   render(<WatchPull api={calls} thread="t1" repository="team/project" number={7} />);
   expect(await screen.findByText(/Another thread watches/)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Tell the agent" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Stop telling the agent" }));
-  expect(await screen.findByText(/When checks fail or someone comments/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("switch", { name: "Watch this pull request", checked: false }));
+  fireEvent.click(await screen.findByRole("switch", { name: "Watch this pull request", checked: true }));
+  expect(await screen.findByRole("switch", { checked: false })).toBeTruthy();
   expect(watchPull).toHaveBeenCalledWith("t1", 7);
   expect(unwatchPull).toHaveBeenCalledWith("team/project", 7);
 });

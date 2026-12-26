@@ -13,7 +13,7 @@ const repository = { name: "shop", path: "/code/shop", repository: "studio/shop"
 it("lists the open pull requests and says what holds each of them", async () => {
   const projectPulls = vi.fn(async () => [{ ...repository, pulls: [pull(4, "Keep the postcode", null), pull(5, "Round the totals", "Merge conflicts")] }]);
   render(<ProjectPulls api={api(SAMPLE_THREAD, { projectPulls })} project="p1" rows={[]} onOpen={vi.fn()} />);
-  fireEvent.click(await screen.findByRole("button", { name: /^Pull requests1 needs work/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Pull requests.*2 open.*1 failed/ }));
   const [second, first] = await screen.findAllByRole("listitem");
   expect(first!.textContent).toBe("Keep the postcodeReady to merge");
   expect(second!.textContent).toBe("Round the totalsMerge conflicts");

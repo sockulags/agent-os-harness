@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { ThreadView } from "../contracts/ThreadView";
+import { plain } from "@/components/thread-status";
 import { waitingCards } from "./waiting";
 import { backgroundWork, goesOn } from "./runStatus";
 
@@ -29,7 +30,7 @@ export function Working({ startedAt, now, label = "Working" }: { startedAt: stri
       </span>
       <span className="shrink-0">{label}</span>
       {!Number.isNaN(started) && <span aria-live="off" className="shrink-0 tabular-nums">· {elapsed((clock - started) / 1000)}</span>}
-      {now && <span className="min-w-0 truncate text-xs" title={now}>· {now}</span>}
+      {now && <span className="min-w-0 truncate text-xs" title={now}>· {plain(now)}</span>}
     </div>
   );
 }

@@ -70,7 +70,7 @@ export function ReviewMerge({ api, id, list, unread, comments, busy, ask, onMerg
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
       <span className="min-w-0 flex-1 basis-52">
         {pull ? `Pull request #${pull.number}${latest ? "" : " does not have the latest changes"}. ` : "No pull request yet. "}
-        {hold ?? (unread > 0 && `You have not read ${unread} ${unread === 1 ? "file" : "files"}.`)}
+        {hold}
       </span>
       {!pull ? <Button size="sm" variant="outline" disabled={working || comments > 0} onClick={() => void act(() => ask(PULL_MESSAGE))}>Ask for a pull request</Button>
         : !latest ? <Button size="sm" variant="outline" disabled={working || comments > 0} onClick={() => void act(() => ask(PUSH_MESSAGE))}>Ask the agent to push</Button>

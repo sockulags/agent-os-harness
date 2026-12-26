@@ -164,7 +164,7 @@ your answer.
 
 ## Let a pull request wake a thread
 
-Open **Git** in a thread with a folder, unfold a pull request and choose **Tell the agent**.
+Open **Git** in a thread with a folder, unfold a pull request and turn on **Watch this pull request**.
 Harness asks GitHub about it every other minute through GitHub CLI, and sends the thread a
 message in three cases.
 
@@ -193,7 +193,7 @@ not report background commands, so their agents still stop after the idle time.
 
 If the agent's process ends first, Harness tells the thread what was lost and the agent goes on
 from there. It does this once until you or another message reach the thread. If Harness itself was
-closed, the thread waits under **Waiting for you** instead, marked red, with **Continue**.
+closed, the thread waits under **Failed** instead, with **Continue**.
 
 ## Let one agent run a project
 
@@ -303,7 +303,7 @@ and after session load. Probes run real turns and can consume provider usage.
 - With one open question in a thread, the message field answers it. A line over the field says where
   the text goes, and lets you send it to the agent as a message instead.
 - When an agent asks for leave while checks or other agents are not done, the card says so.
-  **Ask me again after the checks** makes the agent wait for them and then ask again.
+  **Finish the checks first** makes the agent wait for them and then ask again.
 - After a turn that changed files, ran checks or left steps undone, one line sums that up
   with the next step. An answer that changed nothing has no such line.
 - Select **Go through 3 questions** at the top of the sidebar's lists to answer the open questions one at a time,
@@ -392,8 +392,8 @@ even when the message waits in a queue. Replies, tool calls and background
 work leave that order alone. Older conversations use their recorded user
 messages or the thread creation time if no message was recorded.
 
-- **Waiting for you** comes first, with your open questions. A failed, interrupted or blocked turn stands
-  there too, marked in red.
+- **Waiting for you** comes first, with your open questions.
+- **Failed** has the turns that failed, were interrupted or are blocked.
 - **Finished since last time** has the replies you have not read. A thread you open there stays
   until you open another.
 - **In progress** includes queued messages and active agents. A thread stays

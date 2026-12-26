@@ -154,13 +154,13 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   const [renaming, setRenaming] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const items = useMemo(() => menuItems(row, actions, () => setRenaming(true)), [row, actions]);
-  const compact = row.status === "idle" && !current && !row.meta.pinned && !renaming;
+  const compact = row.status === "idle" && !row.meta.pinned && !renaming;
   const later = isLater(row);
   const attention = later || row.status === "waiting" || row.status === "blocked" || row.status === "stuck";
   const minute = useMinute(row.status === "running");
   const detail = statusDetail(row, minute);
   // Work in progress keeps to one line, with its time at the end; the steps and the folder are in the tooltip.
-  const working = row.status === "running" && !current && !excerpt;
+  const working = row.status === "running" && !excerpt;
   const text = untold && attention || working ? null : detail;
   const second = excerpt ?? text;
   // The menu takes the place of the mark, so the words keep their lines and stay readable when the pointer passes.
@@ -222,7 +222,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               onClick={() => actions.open(row.meta.id)}
             />
           )}
-          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && !second && !unread(row) && "text-muted-foreground")}>
+          <span className={cn("pointer-events-none flex min-w-0 flex-1", "items-center justify-between gap-2", compact && !current && !second && !unread(row) && "text-muted-foreground")}>
             {renaming ? (
               <span className="pointer-events-auto">
                 <RenameField
@@ -235,7 +235,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               </span>
             ) : (
               <span className="min-w-0 flex-1">
-                <span className={cn("text-sm leading-5", (attention || working) && !(second && attention) || current ? "line-clamp-2 wrap-anywhere" : "block truncate", (attention && !later || current) && "font-medium")} title={row.meta.title}>
+                <span className={cn("text-sm leading-5", attention || working ? "line-clamp-2 wrap-anywhere" : "block truncate", attention && !later && "font-medium")} title={row.meta.title}>
                   <Marked text={row.meta.title} mark={mark} />
                 </span>
                 {second && (

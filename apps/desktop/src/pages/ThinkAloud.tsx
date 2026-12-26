@@ -114,7 +114,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
         </p>
       )}
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {question && <Ask store={store} question={question} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
+        {question && <Ask store={store} question={question} voice={mic.on} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
           unsent={shown ? state.unsent[shown] : undefined} hearing={state.hearing} />}
         {state.said.length > 0 && (
           <div aria-label="What you said" role="log" className="space-y-1 text-muted-foreground">
@@ -199,7 +199,7 @@ function Block({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Say the number, hear it back on screen, say yes. The same words always do the same thing. */
-function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkStore; question: Question; more: number; picked: string | null; unsent?: string; hearing: string }) {
+function Ask({ store, question, voice, more, picked, unsent, hearing }: { store: ThinkStore; question: Question; /** The microphone listens. */ voice: boolean; more: number; picked: string | null; unsent?: string; hearing: string }) {
   const { card, title } = question;
   useEffect(() => store.show(question), [store, question]);
   // Lights up while the words are still on their way.
@@ -224,7 +224,7 @@ function Ask({ store, question, more, picked, unsent, hearing }: { store: ThinkS
       )}
       {picked === null ? (
         <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="mr-auto">{card.options.length ? "Say a number, or “answer” and your words" : "Say “answer” and your words"}{more > 0 && ` · ${more} more after this`}</span>
+          <span className="mr-auto">{voice && (card.options.length ? "Say a number, or “answer” and your words. " : "Say “answer” and your words. ")}{more > 0 && `${more} more after this.`}</span>
           {more > 0 && <Button size="sm" variant="ghost" onClick={() => store.skip(question)}>Next</Button>}
         </div>
       ) : (

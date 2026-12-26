@@ -74,7 +74,9 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{[size(copy.bytes), STATES[copy.state]].filter(Boolean).join(" · ")}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-2 max-sm:basis-full">
+      {/* It has its line from the start, so the button under it stays where it is. */}
+      {confirming && copy.state !== "unowned" && <p className="basis-full font-medium">{lost?.length ? `${lost.join(" and ")} that exist only here disappear.` : "What exists only here disappears."}</p>}
+      <div className={cn("flex flex-wrap items-center gap-2 max-sm:basis-full", confirming && "basis-full")}>
         {copy.state === "inUse" && thread && (
           <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
         )}
@@ -90,7 +92,6 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
             onClick={() => ASKS.includes(copy.state) ? confirm() : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
         ))}
       </div>
-      {confirming && lost && lost.length > 0 && <p className="basis-full font-medium">{lost.join(" and ")} that exist only here disappear.</p>}
       {error && <div className="basis-full"><ErrorText>{error}</ErrorText></div>}
       {changes && (
         <div className="flex max-h-48 basis-full flex-col gap-2 overflow-y-auto text-xs text-muted-foreground" role="region" tabIndex={0} aria-label={`Changes in ${name}`}>

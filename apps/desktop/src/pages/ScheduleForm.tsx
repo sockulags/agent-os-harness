@@ -8,10 +8,10 @@ import type { MainAgentChoice } from "@/contracts/MainAgentChoice";
 import type { ScheduleDraft } from "@/contracts/ScheduleDraft";
 import type { ScheduledThread } from "@/contracts/ScheduledThread";
 import type { Trust } from "@/contracts/Trust";
-import { message, providerName } from "@/lib/utils";
-import { levelOf } from "./SetupMenu";
+import { message } from "@/lib/utils";
+import { ModelChoices, modelName } from "./AgentPicker";
+import { CONTROL, SetupMenu } from "./SetupMenu";
 import { DAYS } from "./scheduleWords";
-import { TRUST, TRUST_LABEL, TRUST_ORDER } from "./trust";
 
 interface Props {
   schedule: ScheduledThread | null;
@@ -55,10 +55,6 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
   // A provider that is unavailable right now stays chosen in an existing schedule.
   const provider = picked || offered[0]?.provider || "";
   const agent = offered.find((choice) => choice.provider === provider);
-  const providers = [...new Set([...(provider ? [provider] : []), ...offered.map((choice) => choice.provider)])];
-  const models = agent?.models ?? [];
-  const levels = agent?.thoughtLevels ?? [];
-  const usual = levels.find((option) => option.id === levelOf(agent, null))?.name;
   const folders = [...new Set([...(project ? [project] : []), ...recentFolders])];
 
   const save = async () => {
@@ -100,7 +96,7 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
           })}
         </div>
       </div>
-      {!inProject && <><div className="grid grid-cols-2 gap-3 @min-[40rem]:grid-cols-3">
+      {!inProject && <div className="grid gap-3 @min-[40rem]:grid-cols-2">
         <label className={fieldClass}>
           Folder
           <select className={selectClass} value={project} onChange={(event) => setProject(event.target.value)}>
@@ -108,36 +104,20 @@ export function ScheduleForm({ schedule, inProject = null, choices = NONE, proje
             {folders.map((path) => <option key={path} value={path}>{path}</option>)}
           </select>
         </label>
-        <label className={fieldClass}>
-          Provider
-          <select className={selectClass} value={provider} onChange={(event) => { setPicked(event.target.value); setModel(""); setLevel(""); }}>
-            {providers.map((id) => <option key={id} value={id}>{providerName(id)}</option>)}
-          </select>
-        </label>
-        <label className={fieldClass}>
-          Model
-          <select className={selectClass} value={model} onChange={(event) => setModel(event.target.value)}>
-            <option value="">Provider default</option>
-            {model && !models.some((option) => option.id === model) && <option value={model}>{model}</option>}
-            {models.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-        </label>
-        <label className={fieldClass}>
-          Effort
-          <select className={selectClass} value={level} onChange={(event) => setLevel(event.target.value)}>
-            <option value="">{usual ? `Default (${usual})` : "Default"}</option>
-            {level && !levels.some((option) => option.id === level) && <option value={level}>{level}</option>}
-            {levels.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
-        </label>
-        <label className={fieldClass}>
-          Permissions
-          <select className={selectClass} value={trust} onChange={(event) => setTrust(event.target.value as Trust)}>
-            {TRUST_ORDER.map((level) => <option key={level} value={level}>{TRUST_LABEL[level]}</option>)}
-          </select>
-        </label>
-      </div>
-      <p className="text-xs text-muted-foreground">{TRUST_LABEL[trust]}: {TRUST[trust].charAt(0).toLowerCase() + TRUST[trust].slice(1)}</p></>}
+        <div className={fieldClass}>
+          Agent
+          <span className={CONTROL}>
+            <SetupMenu provider={provider || null} model={modelName(agent ?? null, model)} choice={agent} level={level || null} trust={trust} onTrust={setTrust} onLevel={setLevel}>
+              <ModelChoices agents={offered} chosen={agent ?? null} model={model} onPick={(next, picked) => {
+                // Another provider has efforts of its own.
+                if (next !== provider) setLevel("");
+                setPicked(next);
+                setModel(picked);
+              }} />
+            </SetupMenu>
+          </span>
+        </div>
+      </div>}
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={saving || !text.trim() || !(provider || inProject) || !time || days.length === 0}>Save schedule</Button>

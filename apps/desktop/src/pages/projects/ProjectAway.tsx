@@ -74,9 +74,9 @@ export function ProjectAway({ visit, project, rows, toldAt, onOpen, onNavigate, 
   // A question that was answered meanwhile has moved on, so the rows say where each stands now.
   const items = away.items.flatMap((item) => {
     const row = rows.find(({ meta }) => meta.id === item.thread);
-    // What is done and already told by the chat's agent is not news.
+    // What waited then is asked below, and what the user has answered since is not news. What is done and already told by the chat's agent is not news.
     const told = row && ["idle", "done"].includes(row.status) && toldAt && row.lastActivity < toldAt;
-    return row && !told && row.status !== "waiting" ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
+    return row && !told && item.status !== "waiting" && row.status !== "waiting" ? [{ ...item, title: row.meta.title, now: row.status, words: row.status === item.status ? item.words : null }] : [];
   });
   if (!items.length) return children;
   return <>

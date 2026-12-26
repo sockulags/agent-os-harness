@@ -31,6 +31,9 @@ interface Props {
   children: ReactNode;
 }
 
+/** In a form the button looks like the fields above it. */
+export const CONTROL = "@container/composer flex w-full *:h-8! *:flex-1 *:justify-start *:rounded-[10px] *:border-0 *:bg-input/50! *:px-3 *:text-sm *:text-foreground [&_svg:last-child]:ml-auto pointer-coarse:*:h-10!";
+
 /** Who does the work and how: model, effort and permissions behind one button that says all three. It stays open, so several can be changed. */
 export function SetupMenu({ provider, model, choice, level, fallback, trust, when, onLevel, onTrust, children }: Props) {
   const levels = choice?.thoughtLevels ?? [];
