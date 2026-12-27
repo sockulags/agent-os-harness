@@ -271,10 +271,10 @@ export interface Pending {
 export function PendingFiles({ pending, onRemove }: { pending: Pending[]; onRemove(path: string): void }) {
   if (pending.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Attached files">
+    <div className="pending-files flex flex-wrap gap-2 px-3 pt-3" aria-label="Attached files">
       {pending.map(({ file, preview }) =>
         file.kind === "image" ? (
-          <div key={file.path} className={cn(frame, "relative size-14 shrink-0")} title={baseName(file.path)}>
+          <div key={file.path} className={cn(frame, "pending-image relative size-14 shrink-0")} title={baseName(file.path)}>
             <img src={preview} alt={baseName(file.path)} className="size-full object-cover object-top" />
             <RemoveButton name={baseName(file.path)} onClick={() => onRemove(file.path)} />
           </div>

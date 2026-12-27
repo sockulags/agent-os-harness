@@ -15,6 +15,8 @@ function fitScreen() {
   if (!view) return;
   const fit = () => {
     if (view.scale > 1.01) return;
+    // The keyboard shrinks the visual viewport while the layout viewport stays tall.
+    document.documentElement.toggleAttribute("data-keyboard", window.innerHeight - view.height > 100);
     document.documentElement.style.height = `${view.height}px`;
     window.scrollTo(0, 0);
   };
