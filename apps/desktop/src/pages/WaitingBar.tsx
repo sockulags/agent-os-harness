@@ -20,6 +20,8 @@ interface Props {
   viewport: RefObject<HTMLElement | null>;
   /** Draws the history back to this row, so a question far up exists to scroll to. */
   reach(index: number): void;
+  /** Which rows are drawn. A question that is drawn again is a new element to watch. */
+  drawn: string;
   /** Opens a worker's row in the work card. */
   showWorker(worker: string): void;
   onNavigate(): void;
@@ -27,7 +29,7 @@ interface Props {
 }
 
 /** What waits for an answer, kept in sight over the composer while the question itself is not. */
-export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAnswer }: Props) {
+export function WaitingBar({ view, viewport, reach, drawn: rows, showWorker, onNavigate, onAnswer }: Props) {
   const waiting = useMemo(() => waitingCards(view), [view]);
   const [next, setNext] = useState(0);
   // In sight at all, even if not enough of it to answer. Missing until the browser has said; before that the bar would only flash.
@@ -70,7 +72,7 @@ export function WaitingBar({ view, viewport, reach, showWorker, onNavigate, onAn
     setGlimpsed((old) => new Map([...old, ...absent.map((id) => [id, false] as const)]));
     setSeen((old) => new Set([...old].filter((id) => drawn.has(id))));
     return () => observer.disconnect();
-  }, [ids, viewport]);
+  }, [ids, viewport, rows]);
 
   const show = (target: Waiting) => {
     onNavigate();

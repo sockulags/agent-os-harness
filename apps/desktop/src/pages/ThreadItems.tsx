@@ -3,12 +3,12 @@ import { fromChat, isNews } from "./projects/news";
 import { ChatMessage, NewsItem } from "./projects/NewsItem";
 import { plain } from "@/lib/plain";
 import { ApprovalDetails, approvalTitle, FIRST, LATER, permissionAnswer, pressed } from "./ApprovalDetails";
-import { settingLabel, shown } from "./settingText";
+import { settingLabel } from "./settingText";
 import { PlanSteps, SwapProvider } from "./PlanSteps";
 import type { UsageSource } from "./ProviderUsage";
 import { SkillText } from "@/components/skill-picker";
 import { MessageTools } from "./MessageTools";
-import { short, argumentsLine } from "./threadLabels";
+import { short, argumentsLine, settingValue } from "./threadLabels";
 import { type ComponentProps, createContext, type ReactNode, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import { PlanRouting } from "./ProjectButton";
@@ -26,8 +26,6 @@ import { CloseQuestion } from "@/components/decision-inbox";
 import { putOff, usePutOff } from "@/lib/later";
 import { hasOpenQuestion } from "./work-status";
 import { cardTitle, typedAnswer } from "./waiting";
-
-const settingValue = (json: string | null) => short(json === "null" ? json : shown(json), 60);
 
 export const HistoryItem = memo(Item);
 

@@ -29,11 +29,11 @@ function observed(thread = view) {
   });
   const viewport = { current: box };
   const button = document.createElement("button");
-  const hook = renderHook(({ thread, searching }) => {
-    const history = useHistoryWindow(thread, searching, viewport);
+  const hook = renderHook(({ thread }) => {
+    const history = useHistoryWindow(thread, viewport);
     history.sentinel.current = button;
     return history;
-  }, { initialProps: { thread, searching: false } });
+  }, { initialProps: { thread } });
   return { ...hook, box, fill: () => act(() => frame?.(0)), setHeight: (value: number) => { height = value; } };
 }
 
@@ -52,8 +52,6 @@ it("fills an underfull viewport and prepends full pages without moving the visib
   });
   expect(page.result.current.first).toBe(35);
   expect(page.box.scrollTop).toBe(720);
-  page.rerender({ thread: view, searching: true });
-  expect(page.result.current.first).toBe(0);
 });
 
 it("restores the exact first entry of a previously expanded history", () => {
