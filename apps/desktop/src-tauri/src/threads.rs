@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use harness_contracts::{
-    CapabilityMatrix, FollowUp, LiveText, MainAgentChoice, MediaFile, ProviderDefinition,
-    ResourceKind, Resources, Settings, ThreadChoice, ThreadLive, ThreadMeta, ThreadRow,
-    ThreadStatus, ThreadView, Trust,
+    CapabilityMatrix, FollowUp, ListVersion, LiveText, MainAgentChoice, MediaFile,
+    ProviderDefinition, ResourceKind, Resources, Settings, ThreadChoice, ThreadList, ThreadLive,
+    ThreadMeta, ThreadRow, ThreadStatus, ThreadView, Trust,
 };
 use harness_contracts::{ProviderReport, ProviderVersion, VersionAction};
 use harness_core::mcp::McpServer;
@@ -184,18 +184,17 @@ impl Threads {
 
 type Shared<'a> = State<'a, Arc<Threads>>;
 
-/// Spec 61: the sidebar's rows, pinned first, then the latest activity first.
+/// Spec 61: the sidebar's rows, pinned first, then the latest activity first. `changed` names the
+/// threads to read again. A page that sends the version it holds gets only what differs from it.
 #[tauri::command]
 pub async fn list_threads(
     threads: Shared<'_>,
     changed: Option<Vec<String>>,
-) -> Result<Vec<ThreadRow>, String> {
+    base: Option<ListVersion>,
+) -> Result<ThreadList, String> {
     let threads = Arc::clone(threads.inner());
     tauri::async_runtime::spawn_blocking(move || {
-        let rows = match changed {
-            Some(ids) if !ids.is_empty() => rows::changed_rows(&threads, &ids),
-            _ => thread_rows(&threads),
-        };
+        let rows = rows::listed(&threads, &changed.unwrap_or_default(), base.as_ref());
         rows::saved::save_if_due(&threads);
         rows
     })
@@ -204,6 +203,7 @@ pub async fn list_threads(
 }
 
 pub(crate) mod rows;
+#[cfg(test)]
 use rows::thread_rows;
 
 mod lifecycle;

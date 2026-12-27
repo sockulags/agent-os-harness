@@ -1,5 +1,5 @@
 use super::*;
-use harness_contracts::ThreadUpdate;
+use harness_contracts::{HistoryWindow, ThreadUpdate};
 
 #[tauri::command]
 pub async fn thread_view(
@@ -8,6 +8,7 @@ pub async fn thread_view(
     renders: State<'_, crate::render::Allowed>,
     id: String,
     previous: Option<u32>,
+    history: Option<HistoryWindow>,
 ) -> Result<ThreadUpdate, String> {
     let owner = Arc::clone(threads.inner());
     let view = tauri::async_runtime::spawn_blocking(move || {
@@ -18,11 +19,11 @@ pub async fn thread_view(
     // Spec 68: the app serves exactly the files the view names.
     allowed.allow_view(&view);
     renders.allow_view(&view);
-    let mut history = threads
+    let mut cache = threads
         .history
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    Ok(history.update(previous, view))
+    Ok(cache.update(previous, history.as_ref(), view))
 }
 
 /// Catch up a listener attached after the turn's first event without replaying the ledger.

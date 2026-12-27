@@ -1,6 +1,8 @@
 import { flushSync } from "react-dom";
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { missing } from "@/threadUpdates";
+import { EarlierHistory } from "./earlierHistory";
 import { read, write } from "./localDraft";
 
 /** Which rows of the history are drawn: from `first` to the end, or up to `end` when the reader went far back. */
@@ -24,8 +26,11 @@ export function useHistoryWindow(view: ThreadView, viewport: RefObject<HTMLDivEl
       (seen && (item.type === "agent" || item.type === "render" || item.type === "card") && item.at > seen));
     return { first: Math.max(0, Math.min(length - initial, boundary < 0 ? length : boundary)), end: null };
   });
+  const load = useContext(EarlierHistory);
+  // The rows above this one are not loaded. They are drawn once they are here.
+  const left = useMemo(() => missing(view.items), [view.items]);
   const end = range.end !== null && range.end < length ? range.end : null;
-  const first = Math.min(range.first, Math.max(0, (end ?? length) - initial));
+  const first = Math.max(left, Math.min(range.first, Math.max(0, (end ?? length) - initial)));
   const sentinel = useRef<HTMLButtonElement>(null);
   const endSentinel = useRef<HTMLButtonElement>(null);
   const distance = useRef<number | null>(null);
@@ -34,10 +39,13 @@ export function useHistoryWindow(view: ThreadView, viewport: RefObject<HTMLDivEl
   const earlier = useCallback(() => {
     const box = viewport.current;
     if (!box || !first || paging.current) return;
+    // Ask before the reader gets there. At the last loaded row this runs again when more has come.
+    if (left && first - 2 * size < left) load(Math.max(0, left - 4 * size));
+    if (first === left) return;
     paging.current = true;
     distance.current = box.scrollHeight - box.scrollTop;
-    setRange({ first: Math.max(0, first - size), end });
-  }, [first, end, size, viewport]);
+    setRange({ first: Math.max(left, first - size), end });
+  }, [first, left, load, end, size, viewport]);
   const later = useCallback(() => {
     if (end === null || paging.current) return;
     paging.current = true;

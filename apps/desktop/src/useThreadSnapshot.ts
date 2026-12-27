@@ -87,7 +87,13 @@ export function useThreadSnapshot(api: Api, initial: Main, setError: (message: s
   // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   useLayoutEffect(() => { watch(openId); }, [api, openId, page]);
 
-  return { page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed };
+  const shown = view?.meta.id;
+  const loadEarlier = useCallback((from: number, worker?: string) => {
+    const open = reload.current;
+    if (open && open.id === shown && api.wantHistory?.(open.id, from, worker)) open.load();
+  }, [api, shown]);
+
+  return { loadEarlier, page, setPage, view, setView, pendingId, setPendingId, selectThread, surface, launch, focusThread, setFocusThread, openId, reload, failed };
 }
 
 // Launches may finish after a notification or sidebar click has selected a different thread.

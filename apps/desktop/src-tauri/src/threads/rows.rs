@@ -91,6 +91,7 @@ impl Entry {
 #[derive(Default)]
 pub(super) struct Rows {
     entries: HashMap<String, Entry>,
+    listed: Option<harness_core::thread_list::Listed>,
     complete: bool,
     /// Rows from the last run that no thread has claimed yet. None until the first list.
     saved: Option<HashMap<String, saved::SavedRow>>,
@@ -202,11 +203,16 @@ impl Rows {
     }
 }
 
+#[cfg(test)]
 pub(super) fn thread_rows(threads: &Threads) -> Result<Vec<ThreadRow>, String> {
     changed_rows(threads, &[])
 }
 
-pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<ThreadRow>, String> {
+type Refreshed<'a> = (std::sync::MutexGuard<'a, Rows>, String);
+
+/// The rows after reading these threads again, or every thread when none is named, and the time
+/// before which rows fold.
+fn refreshed<'a>(threads: &'a Threads, ids: &[String]) -> Result<Refreshed<'a>, String> {
     let deps = threads.deps();
     let store = deps.store();
     let fold = sidebar::fold_before(
@@ -254,6 +260,11 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
         }
     }
     cache.complete = true;
+    Ok((cache, fold))
+}
+
+pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<ThreadRow>, String> {
+    let (cache, fold) = refreshed(threads, ids)?;
     let rows = cache
         .entries
         .values()
@@ -324,6 +335,9 @@ pub(super) fn visit_rows(
     }
     Ok(())
 }
+
+mod listing;
+pub(super) use listing::listed;
 
 #[tauri::command]
 pub async fn mark_thread(
