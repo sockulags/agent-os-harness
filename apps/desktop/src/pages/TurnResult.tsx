@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { ThreadView } from "../contracts/ThreadView";
 import { backgroundCount } from "./runStatus";
-import type { ReviewControls } from "./ThreadReview";
 import { visibleSteps } from "./work-status";
+
+export { WorkingTreeReview } from "./ReplyChanges";
 
 export const REMAINING_MESSAGE = "Go on with the steps that are left in the task list.";
 
@@ -28,17 +29,14 @@ export function turnFacts(view: ThreadView) {
   return { files, left: started ? left : 0, failed, verified, unverified, issue: run.qualityIssue };
 }
 
-export function TurnResult({ view, review, onSend }: {
+export function TurnResult({ view, onSend }: {
   view: ThreadView;
-  review: ReviewControls | null;
   onSend(message: string, attachments: MediaFile[]): void | Promise<boolean>;
 }) {
   const facts = turnFacts(view);
   if (!facts) return null;
-  const { files, left, failed, verified, unverified, issue } = facts;
-  const look = files > 0 && review && <Button size="xs" variant="outline" onClick={() => review.show("Changes")}>Review changes</Button>;
-  // The files stand right above, so alone the way to them needs no box.
-  if (look && !verified && !unverified && !failed && !left) return <section aria-label="Result" className="-mt-1">{look}</section>;
+  const { left, failed, verified, unverified, issue } = facts;
+  if (!verified && !unverified && !failed && !left) return null;
   return (
     <section aria-label="Result" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl bg-muted/50 px-3.5 py-2 text-xs text-muted-foreground [&_svg]:size-3.5 [&>span]:flex [&>span]:items-center [&>span]:gap-1.5">
       {verified && <span className="text-emerald-800 dark:text-emerald-300"><IconCircleCheck />Checks passed</span>}
@@ -47,7 +45,6 @@ export function TurnResult({ view, review, onSend }: {
       {left > 0 && <span><IconListCheck />{count(left, "step")} left</span>}
       <div className="ml-auto flex gap-1.5 empty:hidden">
         {left > 0 && <Button size="xs" variant="outline" onClick={() => void onSend(REMAINING_MESSAGE, [])}>Continue</Button>}
-        {look}
       </div>
     </section>
   );

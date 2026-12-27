@@ -4,11 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import logo from "@/assets/agent-os.svg";
 import { Button } from "@/components/ui/button";
 import { message } from "@/lib/utils";
-import type { Connection } from "./host";
+import { pair as pairPhone, type Connection } from "./host";
+import { PairScanner } from "./PairScanner";
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-4 bg-stone-50 px-8 text-center dark:bg-stone-950">
+    <main className="flex h-full flex-col items-center justify-center-safe overflow-y-auto py-4 gap-4 bg-stone-50 px-8 text-center dark:bg-stone-950">
       <img src={logo} alt="" className="size-12" />
       <h1 className="font-heading text-xl font-semibold">{title}</h1>
       <div className="flex max-w-sm flex-col items-center gap-4 text-sm text-muted-foreground">{children}</div>
@@ -24,7 +25,10 @@ interface Props {
   onPaired(): void;
 }
 
-export function PairPage({ code, tab, pair, onPaired }: Props) {
+export function PairPage({ code: initialCode, tab, pair, onPaired }: Props) {
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState<string | null>(null);
+  const code = scanned ?? initialCode;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const connect = async () => {
@@ -39,18 +43,34 @@ export function PairPage({ code, tab, pair, onPaired }: Props) {
       setBusy(false);
     }
   };
+  const scan = (
+    <Button disabled={busy} variant={code ? "outline" : "default"} onClick={() => setScanning(true)}>
+      Scan QR code
+    </Button>
+  );
+  if (scanning) return (
+    <Screen title="Scan QR code">
+      <PairScanner onCancel={() => setScanning(false)} onCode={value => {
+        setScanning(false);
+        setError(null);
+        setScanned(value);
+      }} />
+    </Screen>
+  );
   if (!code) return (
     <Screen title="Pair this phone">
-      <p>On your computer, open Harness, then Settings → Phone → Show QR code. Scan it with the camera.</p>
+      <p>On your computer, open Harness, then Settings → Phone → Show QR code.</p>
+      {scan}
     </Screen>
   );
   const problem = error && <p role="alert" className="text-destructive">{error}</p>;
-  if (tab) return (
+  if (tab && !scanned) return (
     <Screen title="Add Harness to your Home Screen">
       <p>Tap <IconShare2 aria-hidden className="inline size-4" /> Share, then Add to Home Screen. Open Harness from there within ten minutes to connect.</p>
       {problem}
       <p className="text-xs">In this browser you may have to pair again if you do not open Harness for a week.</p>
       <Button variant="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Use this browser instead"}</Button>
+      {error && scan}
     </Screen>
   );
   return (
@@ -58,6 +78,7 @@ export function PairPage({ code, tab, pair, onPaired }: Props) {
       <p>This device gets the same access to Harness as you have on the computer.</p>
       {problem}
       <Button disabled={busy} onClick={() => void connect()}>{busy ? "Connecting…" : "Connect"}</Button>
+      {scan}
     </Screen>
   );
 }
@@ -75,7 +96,7 @@ export function ConnectionNotice({ onState }: { onState(callback: (state: Connec
   }, [state]);
   if (state === "unpaired") return (
     <div className="fixed inset-0 z-[100]">
-      <PairPage code={null} tab={false} pair={async () => undefined} onPaired={() => undefined} />
+      <PairPage code={null} tab={false} pair={pairPhone} onPaired={() => location.reload()} />
     </div>
   );
   if (!late) return null;

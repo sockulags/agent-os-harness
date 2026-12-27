@@ -103,7 +103,15 @@ describe("spec 68: media in the thread", () => {
     expect(calls.openMedia).not.toHaveBeenCalled();
     fireEvent.click(within(preview).getByRole("button", { name: "Close" }));
 
-    const diff = screen.getAllByText("src/steps/AddressStep.tsx")[0]!.closest("details") as HTMLDetailsElement;
+    const summary = screen.getByRole("button", { name: "Review changes, 2 files, 16 added, 5 removed" });
+    expect(summary.textContent).toBe("+16−5");
+    expect(screen.queryByText("src/steps/AddressStep.tsx")).toBeNull();
+    fireEvent.click(summary);
+    const diff = await screen.findByRole("dialog", { name: "Changes in this reply" });
+    expect(within(diff).getByRole("button", { name: /AddressStep/ }).title).toBe("src/steps/AddressStep.tsx");
+    expect(diff.textContent).not.toContain("+new");
+    fireEvent.click(within(diff).getByRole("button", { name: /ContactStep/ }));
+    expect(diff.textContent).toContain("+new");
     expect(diff.textContent).toContain("+2");
     expect(diff.textContent).toContain("−2");
     expect(diff.querySelector("[data-kind=code]")?.textContent).toContain('+    <Stepper steps={steps} current="address" />');

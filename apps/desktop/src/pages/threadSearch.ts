@@ -133,10 +133,9 @@ function parts(item: ThreadItem): (string | null | undefined | false)[] {
       return [...mediaText([{ folder: null, files: item.attachments, total: 0 }]), item.text, item.steered && "Added during the turn", clockTime(item.at)];
     }
     case "render": return [item.title];
-    case "agent": return [markdownText(item.text).text, ...mediaText(item.media),
-      ...item.diffs.flatMap(({ path, added, removed, patch }) => [path + (added > 0 ? `+${added}` : "") + (removed > 0 ? `−${removed}` : ""), `${path}\ndiff`, patch]),
-      item.text && clockTime(item.at)];
-    case "thought": return [item.text];
+    // Recorded patches open in a separate dialog. Only the reply is visible in thread search.
+    case "agent": return [markdownText(item.text).text, ...mediaText(item.media), item.text && clockTime(item.at)];
+    case "thought": return [markdownText(item.text).text];
     case "tool": return [(item.kind || "tool") + short(item.title) + item.status];
     case "harnessTool": return [`${item.tool.charAt(0).toUpperCase()}${item.tool.slice(1).replaceAll("_", " ")} ${argumentsLine(item.arguments)}`, item.result];
     case "gate": return item.decision !== "refused" ? [`Asked you ${item.subject}`, item.reason]
