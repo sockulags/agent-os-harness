@@ -10,12 +10,8 @@ function api(overrides: Partial<Api> = {}): Api {
   return {
     ...previewApi,
     windowShell: async () => ({ glass: false, customFrame: false }),
-    renameThread: async () => undefined,
     markThread: async () => undefined,
-    pinThread: async () => undefined,
     archiveThread: async () => undefined,
-    stopThread: async () => undefined,
-    openThreadFolder: async () => undefined,
     listThreads: async () => [],
     resources: vi.fn(async () => SAMPLE_RESOURCES),
     stopProcess: vi.fn(async () => undefined),
@@ -34,7 +30,7 @@ describe("resources page", () => {
     const total = await screen.findByLabelText("In total");
     expect(total.textContent).toContain("537 MiB");
     expect(total.textContent).toContain("52 %");
-    expect(total.textContent).toContain("3");
+    expect(within(total).getByText("Agents").nextElementSibling?.textContent).toBe("3");
     const thread = screen.getByRole("region", { name: "Why does the address form lose the postcode?" });
     const rows = within(thread).getAllByRole("listitem");
     expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Main agent", "Builder w1", "Reviewer w2"]);
@@ -66,13 +62,22 @@ describe("resources page", () => {
 
   it("samples only while the page is open", async () => {
     const calls = api();
-    render(<App api={calls} initial={page} />);
-
-    await screen.findByLabelText("In total");
-    fireEvent.click(screen.getByRole("button", { name: "General" }));
-    const before = vi.mocked(calls.resources).mock.calls.length;
-    await screen.findByRole("heading", { name: "General" });
-    expect(vi.mocked(calls.resources).mock.calls.length).toBe(before);
+    vi.useFakeTimers();
+    try {
+      const interval = SAMPLE_RESOURCES.sampleSeconds * 1000;
+      const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(interval); });
+      await act(async () => { render(<App api={calls} initial={page} />); });
+      await tick();
+      expect(calls.resources).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "General" }));
+      await tick();
+      expect(calls.resources).toHaveBeenCalledTimes(2);
+      fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+      await tick();
+      expect(calls.resources).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

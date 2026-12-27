@@ -4,9 +4,8 @@
 import assert from "node:assert/strict";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, launch, profile, project, windows } from "./app.mjs";
+import { call, tool, launch, profile, project, windows } from "./app.mjs";
 
-const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
 const work = await profile("project-work", {
   scripts: [
     { contains: "News from this project's threads.", reply: "say The price list is ready." },

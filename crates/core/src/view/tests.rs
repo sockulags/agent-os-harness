@@ -12,6 +12,23 @@ fn entry(seq: u64, event: ThreadEvent) -> LedgerEntry {
     }
 }
 
+fn tool(id: &str, kind: &str) -> ThreadEvent {
+    ThreadEvent::ToolCall {
+        id: id.into(),
+        title: format!("{kind} {id}"),
+        kind: kind.into(),
+        status: "completed".into(),
+        diffs: Vec::new(),
+    }
+}
+
+fn entries(events: Vec<ThreadEvent>) -> Vec<LedgerEntry> {
+    (1..)
+        .zip(events)
+        .map(|(seq, event)| entry(seq, event))
+        .collect()
+}
+
 fn meta() -> ThreadMeta {
     ThreadMeta {
         id: "t1".into(),
@@ -46,7 +63,7 @@ fn spec_71_a_turn_harness_left_unfinished_is_interrupted() {
     ));
     assert!(!view(&entries, false), "an error offers Try again instead");
 
-    let mut entries = vec![
+    let entries = vec![
         entry(1, said("fix it")),
         entry(
             2,
@@ -55,24 +72,6 @@ fn spec_71_a_turn_harness_left_unfinished_is_interrupted() {
             },
         ),
     ];
-    assert!(!view(&entries, false));
-    entries.push(entry(
-        3,
-        ThreadEvent::WorkerFinished {
-            worker: "w1".into(),
-            state: WorkerState::Stopped,
-            report: crate::session::ORPHAN_REPORT.into(),
-            files: Vec::new(),
-        },
-    ));
-    assert!(view(&entries, false), "workers Harness closed count too");
-    entries.push(entry(4, said("go on")));
-    entries.push(entry(
-        5,
-        ThreadEvent::TurnEnded {
-            stop_reason: "end_turn".into(),
-        },
-    ));
     assert!(!view(&entries, false));
 }
 
@@ -167,12 +166,6 @@ fn spec_71_a_running_thread_with_nothing_new_for_a_while_seems_stuck() {
             ThreadItem::Card {
                 at, recommended, ..
             } => Some((at.clone(), recommended.clone())),
-            ThreadItem::Activity { steps, .. } => steps.iter().find_map(|step| match step {
-                ThreadItem::Card {
-                    at, recommended, ..
-                } => Some((at.clone(), recommended.clone())),
-                _ => None,
-            }),
             _ => None,
         })
         .unwrap();

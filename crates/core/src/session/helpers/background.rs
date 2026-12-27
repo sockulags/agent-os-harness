@@ -107,10 +107,6 @@ impl Watch {
         self.stream.answering() && lock(&self.activity).tools.is_empty()
     }
 
-    fn end(&mut self) {
-        self.end_as("completed");
-    }
-
     fn end_as(&mut self, status: &str) {
         lock(&self.activity).tools.clear();
         self.write(|stream, sink| stream.flush(sink));
@@ -165,7 +161,7 @@ impl Watch {
                         break;
                     }
                 },
-                () = tokio::time::sleep(QUIET), if self.may_settle() => self.end(),
+                () = tokio::time::sleep(QUIET), if self.may_settle() => self.end_as("completed"),
             }
         }
         self.write(|stream, sink| stream.flush(sink));

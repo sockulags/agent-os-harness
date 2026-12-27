@@ -16,7 +16,7 @@ impl Workers {
             settings,
             project_model,
         } = current;
-        let (role, plan_revision, group) = {
+        let (role, plan_revision, group, stop_signal, message_signal) = {
             let table = self.table();
             let entry = table
                 .get(id)
@@ -25,6 +25,8 @@ impl Workers {
                 entry.task.role,
                 entry.task.plan_revision,
                 entry.task.group.clone(),
+                Arc::clone(&entry.stop_signal),
+                Arc::clone(&entry.message_signal),
             )
         };
         let (assignment, reason, definition, choice) =
@@ -87,16 +89,6 @@ impl Workers {
                 label: format!("The {} ({id})", assignment.role.name()),
             }))
             .map_err(|error| format!("could not open the worker's MCP access: {error}"))?;
-        let (stop_signal, message_signal) = self
-            .table()
-            .get(id)
-            .map(|entry| {
-                (
-                    Arc::clone(&entry.stop_signal),
-                    Arc::clone(&entry.message_signal),
-                )
-            })
-            .unwrap_or_default();
         let task = async {
             let (sender, mut events) = mpsc::unbounded_channel();
             if (context.worker_plan)(role)? != plan_revision {
@@ -364,10 +356,7 @@ impl Workers {
                     words.join("\n\n")
                 );
             };
-            let stop_reason = serde_json::to_value(response.stop_reason)
-                .ok()
-                .and_then(|value| value.as_str().map(str::to_owned))
-                .unwrap_or_default();
+            let stop_reason = crate::session::plain(&response.stop_reason);
             tagged(ThreadEvent::TurnEnded {
                 stop_reason: stop_reason.clone(),
             });

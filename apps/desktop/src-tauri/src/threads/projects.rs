@@ -185,10 +185,10 @@ impl Threads {
         if !member.chat {
             // A chat that waits for the user to sort out a failed message hears nothing.
             let home = self.deps().home;
-            return crate::projects::chat_tells(&home, &member.project)
-                && store::get(&home, &member.project).is_ok_and(|project| {
-                    self.running(&project.chat) || self.can_wake(&project.chat)
-                });
+            return store::get(&home, &member.project).is_ok_and(|project| {
+                crate::projects::chat_tells(&home, &project)
+                    && (self.running(&project.chat) || self.can_wake(&project.chat))
+            });
         }
         let asked = entries.iter().rev().find_map(|entry| match &entry.event {
             ThreadEvent::UserMessage { text, .. } if entry.worker.is_none() => Some(text),
@@ -271,14 +271,11 @@ impl Threads {
 
     /// Why a scheduled message cannot go to the project's chat now.
     pub(crate) fn chat_waits(&self, project: &str, by_agent: bool) -> Option<String> {
-        if by_agent && let Ok(known) = store::get(&self.deps().home, project) {
-            let waits = self.agent_waits(&known);
-            if waits.is_some() {
-                return waits;
-            }
+        let known = store::get(&self.deps().home, project).ok()?;
+        if by_agent && let Some(reason) = self.agent_waits(&known) {
+            return Some(reason);
         }
-        let chat = store::get(&self.deps().home, project).ok()?.chat;
-        (!self.can_wake(&chat)).then(|| "The project's chat is busy.".into())
+        (!self.can_wake(&known.chat)).then(|| "The project's chat is busy.".into())
     }
 
     /// Sends a schedule's words to the project's chat and gives the chat's id. The user's own

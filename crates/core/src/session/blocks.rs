@@ -36,10 +36,23 @@ pub(super) fn prompt_blocks(
     blocks
 }
 
-pub(super) fn text_of(block: &acp::ContentBlock) -> Option<&str> {
+pub(crate) fn text_of(block: &acp::ContentBlock) -> Option<&str> {
     match block {
         acp::ContentBlock::Text(text) => Some(&text.text),
         _ => None,
+    }
+}
+
+pub(crate) fn plan_of(plan: acp::Plan, hub: Option<&RunHub>) -> ThreadEvent {
+    let (entries, statuses): (Vec<_>, Vec<_>) = plan
+        .entries
+        .into_iter()
+        .map(|entry| (entry.content, plain(&entry.status)))
+        .unzip();
+    ThreadEvent::Plan {
+        plan_revision: hub.map(|hub| hub.plan_progress(statuses.iter().cloned())),
+        entries,
+        statuses,
     }
 }
 
@@ -55,7 +68,7 @@ pub(super) fn starts_subagent(call: &acp::ToolCall) -> bool {
     matches!(name, Some("Agent" | "Task"))
 }
 
-pub(super) fn plain<T: serde::Serialize>(value: &T) -> String {
+pub(crate) fn plain<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_value(value)
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))

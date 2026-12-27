@@ -3,13 +3,7 @@ use super::*;
 #[tokio::test]
 async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("stop", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "stop");
     let controls = threads.activate(&id).await.unwrap();
     let guard = controls.session.lock().await;
     threads.queued.push(&id, message("do not run")).unwrap();
@@ -29,13 +23,7 @@ async fn stopped_before_dispatch_puts_the_batch_back_without_a_prompt() {
 #[tokio::test]
 async fn idle_dispatch_is_durable_before_the_session_lock_is_released() {
     let (_home, deps, threads) = test_threads().await;
-    let id = deps
-        .store()
-        .create("report", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "report");
     let controls = threads.activate(&id).await.unwrap();
     let guard = controls.session.lock().await;
     threads
@@ -125,7 +113,7 @@ async fn busy_checkout_defers_followups_in_place_and_claims_the_batch_once() {
     );
     threads.dispatch_waiting().await;
     assert!(!threads.running(&id));
-    let state = open_view(&threads, id.clone()).await.unwrap();
+    let state = read_view(&threads, id.clone()).unwrap();
     assert_eq!(
         state.waits_for,
         Some(harness_contracts::QueueWait::Checkout)
@@ -187,13 +175,7 @@ async fn taking_back_a_queued_question_prevents_later_delivery() {
 async fn increasing_capacity_releases_waiters_and_protects_in_flight_work() {
     let (home, deps, threads) = test_threads().await;
     let threads = Arc::new(threads);
-    let id = deps
-        .store()
-        .create("queued", "fake", None)
-        .unwrap()
-        .meta()
-        .id
-        .clone();
+    let id = thread(&deps, "queued");
     assert!(threads.idle_for_update().await.is_ok());
     let first = threads.reserve_start(None).await.unwrap();
     assert!(threads.idle_for_update().await.is_err());
@@ -206,7 +188,11 @@ async fn increasing_capacity_releases_waiters_and_protects_in_flight_work() {
         r#"{"threads":{"maxParallel":3}}"#,
     )
     .unwrap();
+    use futures_util::FutureExt;
+    // Consume the wake from defer_if_busy before testing the settings change.
+    assert!(threads.deferred.changed.notified().now_or_never().is_some());
     threads.capacity_changed();
+    assert!(threads.deferred.changed.notified().now_or_never().is_some());
     threads.dispatch_waiting().await;
     drop((first, second));
     assert!(threads.running(&id));

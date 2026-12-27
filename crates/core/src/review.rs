@@ -118,7 +118,12 @@ fn read_report(project: &Path, folder: &str, run: &str, name: &str) -> Result<St
     String::from_utf8(artifact_bytes(project, folder, run, name)?).map_err(|e| e.to_string())
 }
 
-fn artifact_bytes(project: &Path, folder: &str, run: &str, name: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn artifact_path(
+    project: &Path,
+    folder: &str,
+    run: &str,
+    name: &str,
+) -> Result<PathBuf, String> {
     if !valid_run(run)
         || name.is_empty()
         || name.contains(':')
@@ -136,6 +141,11 @@ fn artifact_bytes(project: &Path, folder: &str, run: &str, name: &str) -> Result
     if target != path || !target.is_file() {
         return Err(format!("{name} must be a regular file in this run."));
     }
+    Ok(target)
+}
+
+fn artifact_bytes(project: &Path, folder: &str, run: &str, name: &str) -> Result<Vec<u8>, String> {
+    let target = artifact_path(project, folder, run, name)?;
     let mut bytes = Vec::new();
     File::open(target)
         .and_then(|f| f.take((MAX_BYTES + 1) as u64).read_to_end(&mut bytes))
@@ -146,6 +156,16 @@ fn artifact_bytes(project: &Path, folder: &str, run: &str, name: &str) -> Result
     Ok(bytes)
 }
 
+fn review_state(store: &ThreadStore, id: &str, live: Option<RunState>) -> Result<RunState, String> {
+    match live {
+        Some(state) => Ok(state),
+        None => store
+            .run_state(id)
+            .map(Option::unwrap_or_default)
+            .map_err(|e| e.to_string()),
+    }
+}
+
 pub fn review_artifact(
     store: &ThreadStore,
     id: &str,
@@ -153,13 +173,7 @@ pub fn review_artifact(
     run: &str,
     path: &str,
 ) -> Result<ArtifactPreview, String> {
-    let state = match live {
-        Some(state) => state,
-        None => store
-            .run_state(id)
-            .map_err(|e| e.to_string())?
-            .unwrap_or_default(),
-    };
+    let state = review_state(store, id, live)?;
     if state.run.as_deref() != Some(run) {
         return Err("This run has changed. Refresh the review.".into());
     }
@@ -388,13 +402,7 @@ pub fn thread_review(
     live: Option<RunState>,
 ) -> Result<ThreadReview, String> {
     let meta = store.meta(id).map_err(|e| e.to_string())?;
-    let state = match live {
-        Some(state) => state,
-        None => store
-            .run_state(id)
-            .map_err(|e| e.to_string())?
-            .unwrap_or_default(),
-    };
+    let state = review_state(store, id, live)?;
     let entries = store.entries(id).map_err(|e| e.to_string())?;
     let mut review = ThreadReview {
         run: state.run.clone(),

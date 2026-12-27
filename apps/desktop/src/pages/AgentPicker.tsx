@@ -1,9 +1,8 @@
 import type { UsageSource } from "./ProviderUsage";
 import { ProviderLeft } from "./QuotaNotice";
-import { Fragment } from "react";
 
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
-import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { providerName } from "@/lib/utils";
 
 /** The kept models. The default gets its own row when it is not one of them. */
@@ -15,21 +14,18 @@ function rowsOf(agent: MainAgentChoice) {
 
 /** Spec 63: provider and model in one pick, as in a thread. An empty model keeps the provider's default. */
 export function ModelChoices({ agents, chosen, model, usage, onPick }: Props) {
-  return agents.map((agent, index) => {
+  return agents.map((agent) => {
     const rows = rowsOf(agent);
     const current = model || (rows.some((row) => row.id === "") ? "" : agent.defaultModel);
     return (
-      <Fragment key={agent.provider}>
-        {index > 0 && <DropdownMenuSeparator />}
-        <DropdownMenuGroup aria-label={providerName(agent.provider)}>
-          <DropdownMenuLabel className="flex justify-between gap-2">{providerName(agent.provider)}{agent.available && <ProviderLeft source={usage} provider={agent.provider} />}</DropdownMenuLabel>
-          {agent.available ? (
-            <DropdownMenuRadioGroup value={agent.provider === chosen?.provider ? current : null} onValueChange={(picked: string) => onPick(agent.provider, picked)}>
-              {rows.map((row) => <DropdownMenuRadioItem key={row.id} value={row.id} closeOnClick={false}>{row.name}</DropdownMenuRadioItem>)}
-            </DropdownMenuRadioGroup>
-          ) : <p className="px-2 pb-1.5 text-xs text-muted-foreground">Not available: {agent.reason}</p>}
-        </DropdownMenuGroup>
-      </Fragment>
+      <DropdownMenuGroup key={agent.provider} aria-label={providerName(agent.provider)}>
+        <DropdownMenuLabel className="flex justify-between gap-2">{providerName(agent.provider)}{agent.available && <ProviderLeft source={usage} provider={agent.provider} />}</DropdownMenuLabel>
+        {agent.available ? (
+          <DropdownMenuRadioGroup value={agent.provider === chosen?.provider ? current : null} onValueChange={(picked: string) => onPick(agent.provider, picked)}>
+            {rows.map((row) => <DropdownMenuRadioItem key={row.id} value={row.id}>{row.name}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        ) : <p className="px-2 pb-1.5 text-xs text-muted-foreground">Not available: {agent.reason}</p>}
+      </DropdownMenuGroup>
     );
   });
 }

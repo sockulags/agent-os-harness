@@ -251,15 +251,16 @@ impl CardAnswerer {
 mod tests {
     use super::*;
 
-    /// Closing a question without answering never grants permission.
-    pub const DISMISSED: &str = "The user closed this question without answering. Nothing was approved. Leave dependent work on hold.";
-
-    pub fn dismissed(answer: &str) -> bool {
-        answer == DISMISSED
-            || answer
-                == "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold."
-            || answer
-                == "Lucas closed this question without answering. Go on with your own best judgment."
+    #[test]
+    fn old_dismissals_still_count_as_unanswered() {
+        assert!(dismissed(DISMISSED));
+        assert!(!dismissed("Allow"));
+        assert!(dismissed(
+            "Lucas closed this question without answering. Nothing was approved. Leave dependent work on hold."
+        ));
+        assert!(dismissed(
+            "Lucas closed this question without answering. Go on with your own best judgment."
+        ));
     }
 
     fn setup() -> (Arc<Cards>, Arc<Mutex<Vec<LedgerEntry>>>) {
@@ -299,7 +300,7 @@ mod tests {
         let live = permission(&cards);
         assert_eq!(reply.answer(&stale, "Allow"), Answered::Delivered);
         assert!(matches!(&lock(&events).last().unwrap().event,
-            ThreadEvent::CardAnswer { id, answer, .. } if id == &stale && dismissed(answer)));
+            ThreadEvent::CardAnswer { id, answer, .. } if id == &stale && answer == DISMISSED));
         assert_eq!(reply.answer(&stale, "Allow"), Answered::Delivered);
         let current = reply.pending_ids().into_iter().next().unwrap();
         assert_ne!(current, stale);
@@ -327,7 +328,7 @@ mod tests {
         let reply = CardAnswerer(restored);
         assert_eq!(reply.answer(&approval, "Allow"), Answered::Delivered);
         assert!(matches!(&lock(&recorded)[0].event,
-            ThreadEvent::CardAnswer { answer, .. } if dismissed(answer)));
+            ThreadEvent::CardAnswer { answer, .. } if answer == DISMISSED));
         let ordinary = reply.pending_ids().into_iter().next().unwrap();
         assert!(
             matches!(reply.answer(&ordinary, "Allow"), Answered::AsMessage(message)
@@ -348,7 +349,7 @@ mod tests {
         restored.restore(&entries, None);
         assert_eq!(restored.answer("card-123-1", "Allow"), Answered::Delivered);
         assert!(matches!(&lock(&recorded)[0].event,
-            ThreadEvent::CardAnswer { answer, .. } if dismissed(answer)));
+            ThreadEvent::CardAnswer { answer, .. } if answer == DISMISSED));
     }
 
     #[test]

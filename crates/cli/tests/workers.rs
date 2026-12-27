@@ -28,7 +28,9 @@ mod plans;
 mod policy;
 #[path = "workers/providers.rs"]
 mod providers;
-use providers::{fake, ready};
+mod support;
+use providers::ready;
+use support::fake;
 #[path = "workers/reserve.rs"]
 mod reserve;
 #[path = "workers/retry_models.rs"]

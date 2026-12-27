@@ -5,6 +5,7 @@ import type { Api } from "./api";
 import { App } from "./App";
 import type { Automations } from "./contracts/Automations";
 import type { PullWatch } from "./contracts/PullWatch";
+import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_SCHEDULE } from "./fixtures/sample-automations";
 import { api } from "./fixtures/threadApi";
 import { WatchPull } from "./pages/WatchPull";
@@ -62,10 +63,11 @@ it("shows what waits and what went wrong, and asks before deleting", async () =>
 });
 
 it("opens the thread of the last run and closes the settings", async () => {
-  open({ schedules: [SAMPLE_SCHEDULE], watches: [] });
+  const threadView = vi.fn(async () => SAMPLE_THREAD);
+  open({ schedules: [SAMPLE_SCHEDULE], watches: [] }, { threadView });
   fireEvent.click(await screen.findByRole("button", { name: /Last run/ }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(await screen.findByLabelText("Message")).toBeTruthy();
+  expect(threadView).toHaveBeenCalledWith(SAMPLE_SCHEDULE.lastRun!.thread);
 });
 
 it("reads the list again when Harness reports a change", async () => {
