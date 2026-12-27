@@ -93,13 +93,13 @@ describe("thread view", () => {
   it("changes the model and the trust level from the composer, for the next reply", async () => {
     const calls = api();
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Model, effort and permissions:/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Permissions:/ }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /Ask me/ }));
     expect(calls.changeChoice).toHaveBeenCalledWith(SAMPLE_META.id, expect.objectContaining({ trust: "ask" }));
   });
 });
 
-describe("spec 68: media in the thread", () => {
+describe("queued messages and composer shortcuts", () => {
   it("spec 69: a waiting message can go now, be taken back, and Up brings back the last message", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Also check the tests"], queueRevision: 17 });
     render(<App api={calls} initial={thread} />);
@@ -161,7 +161,7 @@ describe("spec 68: media in the thread", () => {
   it("spec 73: a model of another provider hands the thread over with that model", async () => {
     const calls = api({ ...SAMPLE_THREAD, turnRunning: false, workers: [] });
     render(<App api={calls} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Model, effort and permissions:/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Model:/ }));
     const codex = await screen.findByRole("group", { name: "Codex" });
     fireEvent.click(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }));
     expect(calls.switchMainAgent).toHaveBeenCalledWith(SAMPLE_META.id, "codex", "gpt-5.5");
@@ -169,7 +169,7 @@ describe("spec 68: media in the thread", () => {
 
     // While a turn runs, the other providers wait for it.
     render(<App api={api()} initial={thread} />);
-    fireEvent.click(await screen.findByRole("button", { name: /^Model, effort and permissions:/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Model:/ }));
     const waiting = await screen.findByRole("group", { name: "Codex" });
     expect(within(waiting).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
   });

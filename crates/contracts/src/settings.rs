@@ -50,22 +50,17 @@ pub struct Settings {
 /// The `agents` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct AgentsSettings {
     /// Seconds an agent process may sit unused before Harness stops it.
-    #[serde(default = "default_idle_stop_seconds")]
     #[ts(type = "number")]
     pub idle_stop_seconds: u64,
-}
-
-fn default_idle_stop_seconds() -> u64 {
-    300
 }
 
 impl Default for AgentsSettings {
     fn default() -> Self {
         Self {
-            idle_stop_seconds: default_idle_stop_seconds(),
+            idle_stop_seconds: 300,
         }
     }
 }
@@ -73,28 +68,17 @@ impl Default for AgentsSettings {
 /// The `updates` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct UpdateSettings {
     /// URL of the update manifest: by default the latest GitHub release's `latest.json`. An
     /// empty string, or null, turns update checks off.
-    #[serde(default = "default_endpoint")]
     pub endpoint: Option<String>,
     /// Seconds the app is open before it checks for an update.
-    #[serde(default = "default_check_delay_seconds")]
     #[ts(type = "number")]
     pub check_delay_seconds: u64,
     /// Hours between later checks while the app stays open. 0 checks once.
-    #[serde(default = "default_check_every_hours")]
     #[ts(type = "number")]
     pub check_every_hours: u64,
-}
-
-fn default_check_every_hours() -> u64 {
-    6
-}
-
-fn default_check_delay_seconds() -> u64 {
-    600
 }
 
 fn default_endpoint() -> Option<String> {
@@ -107,8 +91,8 @@ impl Default for UpdateSettings {
     fn default() -> Self {
         Self {
             endpoint: default_endpoint(),
-            check_delay_seconds: default_check_delay_seconds(),
-            check_every_hours: default_check_every_hours(),
+            check_delay_seconds: 600,
+            check_every_hours: 6,
         }
     }
 }
@@ -116,33 +100,22 @@ impl Default for UpdateSettings {
 /// The `workers` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct WorkersSettings {
     /// Global worker capacity. Project settings may further limit a thread.
-    #[serde(default = "default_max_parallel")]
     pub max_parallel: u32,
     /// Longest wait inside one `wait_workers` call. Below the shortest provider tool timeout.
-    #[serde(default = "default_wait_seconds")]
     #[ts(type = "number")]
     pub wait_seconds: u64,
     /// Keep builders' worktrees after the run ends.
-    #[serde(default)]
     pub keep_worktrees: bool,
-}
-
-fn default_max_parallel() -> u32 {
-    4
-}
-
-fn default_wait_seconds() -> u64 {
-    45
 }
 
 impl Default for WorkersSettings {
     fn default() -> Self {
         Self {
-            max_parallel: default_max_parallel(),
-            wait_seconds: default_wait_seconds(),
+            max_parallel: 4,
+            wait_seconds: 45,
             keep_worktrees: false,
         }
     }
@@ -151,25 +124,19 @@ impl Default for WorkersSettings {
 /// The `checks` settings section, usually set in a repository's `.harness/settings.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct ChecksSettings {
     /// Check name to the shell command `run_check` runs in the project folder.
-    #[serde(default)]
     pub commands: BTreeMap<String, String>,
     /// Lines of output `run_check` returns; the whole output is in the evidence folder.
-    #[serde(default = "default_tail_lines")]
     pub tail_lines: u32,
-}
-
-fn default_tail_lines() -> u32 {
-    40
 }
 
 impl Default for ChecksSettings {
     fn default() -> Self {
         Self {
             commands: BTreeMap::new(),
-            tail_lines: default_tail_lines(),
+            tail_lines: 40,
         }
     }
 }
@@ -187,44 +154,57 @@ pub struct McpSettings {
 /// The `probe` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct ProbeSettings {
     /// Exact model id for each provider's probe. Never fall back to another model.
-    #[serde(default)]
     pub models: BTreeMap<String, String>,
     /// Longest wait for one prompt to finish.
-    #[serde(default = "default_turn_timeout_seconds")]
     #[ts(type = "number")]
     pub turn_timeout_seconds: u64,
     /// Longest wait for the first streamed output before the cancel check cancels anyway.
-    #[serde(default = "default_first_output_seconds")]
     #[ts(type = "number")]
     pub first_output_seconds: u64,
     /// Longest wait for a prompt to end after `session/cancel`.
-    #[serde(default = "default_cancel_timeout_seconds")]
     #[ts(type = "number")]
     pub cancel_timeout_seconds: u64,
-}
-
-fn default_turn_timeout_seconds() -> u64 {
-    180
-}
-
-fn default_first_output_seconds() -> u64 {
-    5
-}
-
-fn default_cancel_timeout_seconds() -> u64 {
-    15
 }
 
 impl Default for ProbeSettings {
     fn default() -> Self {
         Self {
             models: BTreeMap::new(),
-            turn_timeout_seconds: default_turn_timeout_seconds(),
-            first_output_seconds: default_first_output_seconds(),
-            cancel_timeout_seconds: default_cancel_timeout_seconds(),
+            turn_timeout_seconds: 180,
+            first_output_seconds: 5,
+            cancel_timeout_seconds: 15,
         }
     }
+}
+
+#[test]
+fn old_sections_keep_their_defaults_and_respect_explicit_values() {
+    let empty: Settings = serde_json::from_str(
+        r#"{"agents":{},"updates":{},"workers":{},"checks":{},"probe":{},"threads":{},"resources":{},"media":{}}"#,
+    ).unwrap();
+    assert_eq!(empty, Settings::default());
+    assert_eq!(empty.threads.max_parallel, 3);
+    let partial: Settings = serde_json::from_str(
+        r#"{"updates":{"endpoint":null},"media":{"thumbnails":0},"threads":{"notify":false}}"#,
+    )
+    .unwrap();
+    assert_eq!(partial.updates.endpoint, None);
+    assert_eq!(partial.updates.check_every_hours, 6);
+    assert_eq!(
+        partial.media,
+        MediaSettings {
+            thumbnails: 0,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        partial.threads,
+        ThreadsSettings {
+            notify: false,
+            ..Default::default()
+        }
+    );
 }

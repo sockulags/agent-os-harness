@@ -44,8 +44,10 @@ jobs:
 
       - name: Version and a signing key for this run only
         run: |
-          cargo run -q -p harness-cli -- release check
-          $version = (cargo run -q -p harness-cli -- release check).Split(' ')[-1]
+          $checked = cargo run -q -p harness-cli -- release check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $checked
+          $version = $checked.Split(' ')[-1]
           "VERSION=$version" >> $env:GITHUB_ENV
           $dir = "$env:RUNNER_TEMP\rehearsal"
           New-Item -ItemType Directory -Force $dir | Out-Null
@@ -55,15 +57,13 @@ jobs:
           "HARNESS_UPDATER_PUBKEY=$pub" >> $env:GITHUB_ENV
           "TAURI_SIGNING_PRIVATE_KEY=$((Get-Content "$dir\key" -Raw).Trim())" >> $env:GITHUB_ENV
           "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$env:KEY_PASSWORD" >> $env:GITHUB_ENV
-          @{
+          $config = @{
             bundle  = @{ createUpdaterArtifacts = $true }
             plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
-          } | ConvertTo-Json -Depth 5 | Set-Content "$dir\candidate.json"
-          @{
-            version = "0.0.0"
-            bundle  = @{ createUpdaterArtifacts = $true }
-            plugins = @{ updater = @{ pubkey = $pub; dangerousInsecureTransportProtocol = $true; windows = @{ installMode = "quiet" } } }
-          } | ConvertTo-Json -Depth 5 | Set-Content "$dir\previous.json"
+          }
+          $config | ConvertTo-Json -Depth 5 | Set-Content "$dir\candidate.json"
+          $config.version = "0.0.0"
+          $config | ConvertTo-Json -Depth 5 | Set-Content "$dir\previous.json"
 
       - name: Add the UI driver to these disposable installers only
         run: |

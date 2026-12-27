@@ -48,6 +48,7 @@ try {
   await until("the words are saved", () => readFile(join(work.home, "threads", writing, "unsaved-words.json"), "utf8")
     .then(text => text.includes("Halfway"), () => false));
   await app.kill();
+  assert.deepEqual(app.problems, []);
   app = await launch(work, "crash");
   await open("say Halfway there");
   await thread().getByText("Harness closed before the agent was done.").waitFor();
@@ -68,11 +69,12 @@ try {
   await call(app.page, "send_message", { id: behind, message: "say Second of two", attachments: [], other: true });
   await until("it waits", async () => (await view(behind)).queued.length === 1);
   await app.kill();
+  assert.deepEqual(app.problems, []);
   app = await launch(work, "question");
   await open("say Question first");
   await thread().getByText(/The agent was waiting for your answer/).waitFor();
   assert.equal(await button("Allow").count(), 0);
-  await assert.rejects(readFile(join((await view(asking)).meta.project, "x.txt")), "an unanswered question is no yes");
+  await assert.rejects(readFile(join((await view(asking)).meta.project, "x.txt")), { code: "ENOENT" }, "an unanswered question is no yes");
   await shot("closed-while-asking");
   await open("say First of two");
   await thread().getByText(/Send the waiting message to go on/).waitFor();
@@ -89,6 +91,7 @@ try {
   const silent = await start("Is anyone there?");
   await until("it runs", async () => (await view(silent)).items.length > 0);
   await app.kill();
+  assert.deepEqual(app.problems, []);
   app = await launch(work, "silent");
   await writeFile(join((await view(silent)).meta.project, "back.txt"), "");
   await open("Is anyone there?");
@@ -112,7 +115,6 @@ try {
   await settled(dying);
   console.log("PASS the agent died");
 
-  // No network, first at once and then halfway.
   const offline = await start("fail API Error: Unable to connect to API (ENOTFOUND)");
   await settled(offline);
   await open("fail API Error: Unable to connect to API (ENOTFOUND)");

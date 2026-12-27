@@ -140,10 +140,8 @@ pub fn map_status(
         _ => return Ok(current),
     };
     if next != current {
-        let mut file = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
-        serde_json::to_writer(&mut file, &next).map_err(|e| e.to_string())?;
-        file.as_file().sync_all().map_err(|e| e.to_string())?;
-        file.persist(preference).map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec(&next).map_err(|e| e.to_string())?;
+        crate::atomic::replace(&preference, &bytes, true).map_err(|e| e.to_string())?;
     }
     Ok(next)
 }

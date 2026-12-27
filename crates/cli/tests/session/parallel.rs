@@ -6,9 +6,7 @@ async fn parallel_agents_can_be_steered_and_cancelled_independently() {
     let mut deps = world.harness().await;
     let state = world.root.path().join("second-agent");
     std::fs::create_dir_all(&state).unwrap();
-    let mut second = fake(&state);
-    second.id = "second".into();
-    deps.providers.push(second);
+    deps.providers.push(fake("second", &state));
     deps.probe = Some(matrix(vec![
         report("fake", Some("default"), CheckStatus::Pass),
         report("second", Some("default"), CheckStatus::Pass),

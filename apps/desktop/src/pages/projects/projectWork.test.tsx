@@ -1,33 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { App } from "@/App";
 import type { Api } from "@/api";
 import type { ThreadRow } from "@/contracts/ThreadRow";
 import { SAMPLE_SCHEDULE } from "@/fixtures/sample-automations";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
-import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
-import { api } from "@/fixtures/threadApi";
+import { openProject, showProject as shown } from "@/fixtures/projectView";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 const [, first] = SAMPLE_PROJECT_ROWS as [ThreadRow, ThreadRow];
-const ALONE: ThreadRow = { meta: { ...SAMPLE_META, id: "alone", title: "On its own" }, status: "idle", questions: 0, lastActivity: SAMPLE_META.createdAt, older: false };
-
-function shown(overrides: Partial<Api>) {
-  const rows = [...SAMPLE_PROJECT_ROWS, ALONE];
-  render(<App api={api(SAMPLE_THREAD, {
-    listThreads: async () => rows,
-    listProjects: async () => ({ projects: [SAMPLE_PROJECT], turnLimit: 20 }),
-    threadView: async (id) => ({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [], turnRunning: false, meta: rows.find(({ meta }) => meta.id === id)?.meta ?? SAMPLE_META }),
-    ...overrides,
-  })} />);
-}
-const openProject = async () => {
-  fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
-  return screen.findByRole("complementary", { name: "Project" });
-};
 
 it("sums up what happened while the user was away, until it is closed", async () => {
   const visitProject = vi.fn<NonNullable<Api["visitProject"]>>().mockResolvedValue(null)
@@ -47,10 +30,12 @@ it("sums up what happened while the user was away, until it is closed", async ()
 it("leaves a thread that waits out of the summary, since its question stands right under it", async () => {
   const asks = SAMPLE_PROJECT_ROWS.find(({ status }) => status === "waiting")!;
   const item = { thread: asks.meta.id, title: asks.meta.title, status: asks.status, words: "Which one?" };
-  shown({ visitProject: async () => ({ since: "2026-12-25T08:00:00.000Z", items: [item] }) });
+  const done = { thread: first.meta.id, title: first.meta.title, status: first.status, words: "The API accepts codes" };
+  shown({ visitProject: async () => ({ since: "2026-12-25T08:00:00.000Z", items: [item, done] }) });
   await openProject();
-  await screen.findByRole("list", { name: "More about the project" });
-  expect(screen.queryByRole("region", { name: "While you were away" })).toBeNull();
+  const summary = within(await screen.findByRole("region", { name: "While you were away" }));
+  expect(summary.getByText(done.words)).toBeTruthy();
+  expect(summary.queryByText(asks.meta.title)).toBeNull();
 });
 
 it("moves a thread into a project from its own menu", async () => {

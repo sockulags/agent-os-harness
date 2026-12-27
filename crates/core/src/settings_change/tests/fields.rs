@@ -24,13 +24,6 @@ fn options(control: SettingControl) -> Vec<String> {
     }
 }
 
-fn user(key: &str, value: Value) -> ChangeRequest<'_> {
-    ChangeRequest {
-        thread: None,
-        ..request(key, value)
-    }
-}
-
 /// Every option and limit offered must be one the core takes, and the core must refuse what
 /// lies past a type's limit.
 #[test]

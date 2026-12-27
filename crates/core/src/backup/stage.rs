@@ -236,7 +236,7 @@ pub(super) fn open_within(
     let own = crate::settings::load_from(&home.join("settings.json"))?;
     let trust = own.threads.default_trust;
     let adapt = Adapt::new(&manifest.home, home, trust);
-    let newer = newer(&manifest.harness_version);
+    let newer = newer(&manifest.harness_version, harness_contracts::VERSION);
     let damaged = |name: &str, error: String| {
         if newer {
             format!(
@@ -391,7 +391,7 @@ pub(super) fn state(theirs: &Path, here: &Path) -> ImportState {
 }
 
 /// Whether a later Harness than this one made the backup.
-fn newer(version: &str) -> bool {
+fn newer(version: &str, current: &str) -> bool {
     let numbers = |version: &str| -> Vec<u64> {
         version
             .split(['.', '-', '+'])
@@ -399,11 +399,13 @@ fn newer(version: &str) -> bool {
             .map(|part| part.parse().unwrap_or(0))
             .collect()
     };
-    numbers(version) > numbers(harness_contracts::VERSION)
+    numbers(version) > numbers(current)
 }
 
 #[test]
 fn versions_compare_by_number() {
-    assert!(newer("999.0.0") && newer("0.999.0"));
-    assert!(!newer(harness_contracts::VERSION) && !newer("0.0.9") && !newer("nonsense"));
+    assert!(newer("0.10.0", "0.9.9"));
+    assert!(!newer("0.999.0", "1.0.0"));
+    assert!(!newer("1.0.0", "1.0.0"));
+    assert!(!newer("nonsense", "0.1.0"));
 }

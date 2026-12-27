@@ -7,7 +7,7 @@ import { thread } from "./fixtures/openThread";
 import { SAMPLE_SHOTS } from "./fixtures/sample-media";
 import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
-describe("spec 68: media in the thread", () => {
+describe("thread recovery and context", () => {
   it("tries a failed message again with its attachments", async () => {
     const calls = api({
       ...SAMPLE_THREAD,

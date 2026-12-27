@@ -75,7 +75,7 @@ export function ProjectOverview({ open, start, onOpenChange, api, project, rows,
           <Button variant="ghost" size="xs" className="hidden text-muted-foreground pointer-coarse:-mt-2 pointer-coarse:inline-flex pointer-coarse:min-h-10" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Button>
           <DialogClose aria-label="Close the overview" title="Close (Esc)" className="grid size-6 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground pointer-coarse:-mt-2 pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </div>
-        <div ref={body} tabIndex={-1} className="thin-scrollbar grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pt-5 pb-6 outline-none md:grid-cols-2">
+        <div ref={body} tabIndex={-1} className="grid min-h-0 flex-1 content-start gap-x-8 gap-y-6 overflow-y-auto px-2.5 pt-5 pb-6 outline-none md:grid-cols-2">
           {COLUMNS.map((column) => (
             <div key={column[0]} className="flex min-w-0 flex-col gap-6">
               {column.map((part) => <div key={part} ref={part === start ? shown : undefined} className="scroll-mt-5 empty:hidden">{parts[part]}</div>)}

@@ -158,7 +158,6 @@ impl Library {
             })
         }
         versions.push(version);
-        self.disabled.remove(&format!("global:{name}"));
         Ok(())
     }
 }
@@ -383,12 +382,7 @@ impl Catalog {
                     {
                         continue;
                     }
-                    let id = format!("global:{name}");
-                    let disabled = lib.disabled.contains(&id);
                     lib.save(version)?;
-                    if disabled {
-                        lib.disabled.insert(id);
-                    }
                     changed = true;
                 }
                 Ok(())
@@ -415,6 +409,7 @@ impl Catalog {
                         .ok_or("Version unavailable.")?
                         .clone();
                     lib.save(old)?;
+                    lib.disabled.remove(&format!("global:{name}"));
                 }
                 SkillChange::Save { name, markdown } | SkillChange::Publish { name, markdown } => {
                     if name != parse(&markdown)?.0 {
@@ -428,6 +423,7 @@ impl Catalog {
                         github: None,
                         directory: None,
                     })?;
+                    lib.disabled.remove(&format!("global:{name}"));
                     lib.drafts.remove(&name);
                 }
                 SkillChange::Discard { name } => {

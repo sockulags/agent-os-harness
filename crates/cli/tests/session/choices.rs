@@ -1,5 +1,15 @@
 use super::*;
 
+fn model_replies(deps: &SessionDeps, id: &str) -> Vec<String> {
+    events(deps, id)
+        .into_iter()
+        .filter_map(|event| match event {
+            ThreadEvent::AgentMessage { text } if text.starts_with("model:") => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
 #[tokio::test]
 async fn normal_chat_still_requires_a_provider_with_verified_permissions() {
     let world = World::new();
@@ -22,15 +32,9 @@ async fn normal_chat_still_requires_a_provider_with_verified_permissions() {
 #[test]
 fn the_picker_says_why_a_provider_cannot_be_main_agent() {
     let providers = vec![
-        fake(Path::new(".")),
-        ProviderDefinition {
-            id: "nomcp".into(),
-            ..fake(Path::new("."))
-        },
-        ProviderDefinition {
-            id: "unprobed".into(),
-            ..fake(Path::new("."))
-        },
+        fake("fake", Path::new(".")),
+        fake("nomcp", Path::new(".")),
+        fake("unprobed", Path::new(".")),
     ];
     let probe = matrix(vec![
         report("fake", Some("default"), CheckStatus::Pass),
@@ -77,19 +81,7 @@ async fn spec_46_the_picked_model_and_thought_level_are_set_on_start_and_after_a
     let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
     session.send("which model\nwhich effort").await.unwrap();
     session.close().await;
-    let replies: Vec<String> = deps
-        .store()
-        .open(&id)
-        .unwrap()
-        .replay()
-        .unwrap()
-        .into_iter()
-        .filter_map(|entry| match entry.event {
-            ThreadEvent::AgentMessage { text } => Some(text),
-            _ => None,
-        })
-        .filter(|text| text.starts_with("model:"))
-        .collect();
+    let replies = model_replies(&deps, &id);
     // The fake streams both answers as chunks of one message.
     assert_eq!(
         replies,
@@ -134,15 +126,6 @@ async fn spec_58_a_choice_made_in_the_thread_holds_from_the_next_turn() {
         (meta.model, meta.thought_level, meta.trust),
         (picked.model, picked.thought_level, picked.trust)
     );
-    let replies: Vec<String> = thread
-        .replay()
-        .unwrap()
-        .into_iter()
-        .filter_map(|entry| match entry.event {
-            ThreadEvent::AgentMessage { text } => Some(text),
-            _ => None,
-        })
-        .filter(|text| text.starts_with("model:"))
-        .collect();
+    let replies = model_replies(&deps, &id);
     assert_eq!(replies, ["model: standard", "model: strongeffort: high"]);
 }

@@ -17,6 +17,15 @@ struct Fake {
     _dir: tempfile::TempDir,
 }
 
+impl Fake {
+    async fn request(&mut self) -> Request {
+        tokio::time::timeout(Duration::from_secs(30), self.seen.recv())
+            .await
+            .expect("push reached the service")
+            .unwrap()
+    }
+}
+
 #[derive(Clone)]
 struct Service {
     answers: Arc<std::sync::Mutex<std::collections::VecDeque<u16>>>,
@@ -91,7 +100,7 @@ async fn a_message_reaches_the_service_signed_and_readable_only_by_the_phone() {
         title: "å".repeat(500),
         ..message()
     });
-    let (_, headers, body) = fake.seen.recv().await.unwrap();
+    let (_, headers, body) = fake.request().await;
     assert_eq!(headers["content-encoding"], "aes128gcm");
     assert_eq!(headers["ttl"], "86400");
     let signed = headers["authorization"].to_str().unwrap();
@@ -139,7 +148,7 @@ async fn trouble_is_tried_again_a_few_times_and_a_refusal_is_not() {
 async fn a_redirect_is_not_followed() {
     let mut fake = fake(&[307]).await;
     assert!(fake.push.deliver(&fake.id, &message()).await.is_err());
-    assert_eq!(fake.seen.recv().await.unwrap().0.path(), "/device");
+    assert_eq!(fake.request().await.0.path(), "/device");
     assert!(fake.seen.try_recv().is_err());
 }
 

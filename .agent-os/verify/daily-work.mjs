@@ -1,11 +1,10 @@
 // A day's work in the real app with scripted agents: ask for a change, answer what the agent asks
 // for, review it in two rounds and merge it. A crash in the middle must not lose the review.
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { call, launch, profile, project } from "./app.mjs";
+import { call, create, launch, profile, project } from "./app.mjs";
 
-const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
 const work = await profile("daily", { scripts: [{ contains: "Say more here", reply: create("notes.txt", "second try") }] });
 const { folder, git } = await project(work.dir);
 git("switch", "-qc", "fix");
@@ -13,7 +12,6 @@ let app = await launch(work, "first");
 const shot = name => app.page.screenshot({ path: join(work.dir, name + ".png"), animations: "disabled" });
 const button = (name, within = app.page) => within.getByRole("button", { name, exact: typeof name === "string" });
 const review = () => app.page.getByRole("dialog", { name: /^Review/ });
-const file = name => review().getByRole("button", { name: new RegExp("^" + name.replace(".", "\\.")) });
 
 async function send(...lines) {
   const input = app.page.getByRole("textbox", { name: "Message", exact: true });
@@ -50,7 +48,7 @@ try {
   // The agent asks before it changes a file and before it runs a command.
   await send(create("notes.txt", "first try"), "run git push origin fix", "say Changed");
   await app.page.locator("main").getByText("Allow the agent to change this?").waitFor();
-  await assert.rejects(readFile(join(folder, "notes.txt")), "nothing is written before the answer");
+  await assert.rejects(readFile(join(folder, "notes.txt")), { code: "ENOENT" }, "nothing is written before the answer");
   await shot("asks");
   await button("Allow").click();
   await app.page.locator("main").getByText("Allow the agent to run this?").waitFor();
@@ -69,6 +67,7 @@ try {
   await review().getByText("No pull request yet.").waitFor();
   await shot("comment");
   await app.kill();
+  assert.deepEqual(app.problems, []);
   app = await launch(work, "second");
   await button("say Ready").click();
   await openReview();

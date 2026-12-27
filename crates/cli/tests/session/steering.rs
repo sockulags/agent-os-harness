@@ -4,18 +4,7 @@ use super::*;
 async fn spec_73_a_message_goes_into_the_running_turn() {
     let world = World::new();
     let mut deps = world.harness().await;
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
+    let (mut session, mut heard) = world::live_session(&world, &mut deps).await;
     let id = session.id();
     let steerer = session.steerer();
     // With no turn running there is nothing to go into; the message waits for a turn.
@@ -76,18 +65,7 @@ async fn spec_73_an_agent_without_steering_leaves_the_message_waiting() {
     deps.providers[0]
         .env
         .insert("FAKE_ACP_NO_STEER".into(), "1".into());
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
+    let (mut session, mut heard) = world::live_session(&world, &mut deps).await;
     while heard.try_recv().is_ok() {}
     let steerer = session.steerer();
     let canceller = session.canceller();
@@ -115,18 +93,7 @@ async fn ambiguous_reply_does_not_authorize_automatic_redelivery() {
     deps.providers[0]
         .env
         .insert("FAKE_ACP_STEER_OUTCOME".into(), "unexpected".into());
-    let (sent, mut heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
-    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
-        let _ = sent.send(words.clone());
-    }));
-    let (mut session, _) = ThreadSession::start(
-        deps.clone(),
-        "fake",
-        Some(world.project.clone()),
-        "say ready",
-    )
-    .await
-    .unwrap();
+    let (mut session, mut heard) = world::live_session(&world, &mut deps).await;
     while heard.try_recv().is_ok() {}
     let steerer = session.steerer();
     let watch = async {

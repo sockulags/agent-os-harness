@@ -1,6 +1,6 @@
 use super::{RowKey, ThreadMeta, ThreadRow, Threads, sidebar};
 use harness_contracts::ThreadStatus;
-use harness_core::ledger::ThreadStore;
+use harness_core::ledger::{Followed, ThreadStore};
 use std::collections::{HashMap, VecDeque};
 
 pub mod search;
@@ -62,6 +62,11 @@ pub(super) struct Rows {
     // Try the last owner of each recent folder first. Never cache absence
     // or a decision to reuse a checkout.
     recent: VecDeque<(std::path::PathBuf, String)>,
+    /// What each running thread's row needs of its ledger, so an event reads only its own line.
+    /// Every other thread is read whole when it changes and keeps nothing here.
+    running: HashMap<String, Followed>,
+    #[cfg(test)]
+    pub(super) replays: usize,
     #[cfg(test)]
     pub(super) scans: usize,
 }
@@ -72,9 +77,40 @@ impl Rows {
         self.recent.truncate(1);
     }
 
+    #[cfg(test)]
+    pub(super) fn followed(&self) -> usize {
+        self.running.len()
+    }
+
     fn take_owner(&mut self, project: &std::path::Path) -> Option<(std::path::PathBuf, String)> {
         let index = self.recent.iter().position(|(path, _)| path == project)?;
         self.recent.remove(index)
+    }
+
+    fn read(
+        &mut self,
+        store: &ThreadStore,
+        meta: ThreadMeta,
+        key: &RowKey,
+        fold_before: &str,
+    ) -> ThreadRow {
+        let id = meta.id.clone();
+        #[cfg(test)]
+        {
+            self.replays += usize::from(!key.running || !self.running.contains_key(&id));
+        }
+        if !key.running {
+            self.running.remove(&id);
+            let entries = store.entries(&id).unwrap_or_default();
+            return sidebar::row(meta, &entries, key.plan_revision, false, fold_before);
+        }
+        let followed = self.running.entry(id.clone()).or_default();
+        let row = {
+            let entries = followed.entries(store, &id).unwrap_or_default();
+            sidebar::row(meta, entries, key.plan_revision, true, fold_before)
+        };
+        followed.trim(sidebar::trim);
+        row
     }
 
     fn update(
@@ -92,8 +128,7 @@ impl Rows {
         {
             row.meta = meta;
         } else {
-            let entries = store.entries(&id).unwrap_or_default();
-            let mut row = sidebar::row(meta, &entries, key.plan_revision, key.running, fold_before);
+            let mut row = self.read(store, meta, &key, fold_before);
             key.apply(&mut row);
             if let Some(workers) = &mut row.active_workers
                 && let Some(live) = threads.controls(&id)
@@ -146,6 +181,7 @@ pub(super) fn changed_rows(threads: &Threads, ids: &[String]) -> Result<Vec<Thre
         let metas = store.list().map_err(|error| error.to_string())?;
         let present: std::collections::HashSet<_> = metas.iter().map(|m| &m.id).collect();
         cache.entries.retain(|id, _| present.contains(id));
+        cache.running.retain(|id, _| present.contains(id));
         for meta in metas {
             cache.update(threads, &store, meta, &fold)?;
         }

@@ -26,18 +26,20 @@ it("shows work between main turns and keeps composing available until helpers fi
   render(<App api={api(view, { pauseThread })} initial={thread} />);
   expect((await screen.findByLabelText("Working")).textContent).toContain("2 background agents");
   expect(screen.getByPlaceholderText("Write a message")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: /^Model, effort and permissions:/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Model:/ }));
   const codex = await screen.findByRole("group", { name: "Codex" });
   expect(within(codex).getByRole("menuitemradio", { name: "gpt-5.5" }).getAttribute("aria-disabled")).toBe("true");
 });
 
 it.each([
-  [["Start the dev server"], "Running in the background· Start the dev server"],
+  [["Start the dev server"], "Running· 1 background command"],
   [["Start the dev server", "Watch the build"], "Running· 2 background commands"],
-])("names commands left running instead of calling them agents: %j", async (titles, text) => {
+])("counts background commands without showing their contents: %j", async (titles, text) => {
   const subagents = titles.map((title, index) => ({ id: `task:${index}`, title, status: "inProgress" as const }));
   render(<App api={api({ ...QUIET, turnRunning: false, workers: [], subagents })} initial={thread} />);
   expect((await screen.findByLabelText("Working")).textContent).toBe(text);
+  expect(screen.queryByLabelText("Helpers")).toBeNull();
+  expect(screen.queryByText(/0 of \d+ steps? done/)).toBeNull();
 });
 
 it("counts agents and commands apart", async () => {

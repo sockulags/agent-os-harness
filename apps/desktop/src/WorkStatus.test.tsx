@@ -78,3 +78,12 @@ it("reports the active worker from the same steps as the count, even with a sepa
   expect(overview(SAMPLE_THREAD)).toMatchObject({ current: "Review the fix", progress: "1 of 2 steps done" });
   expect(overview({ ...SAMPLE_THREAD, workers: SAMPLE_THREAD.workers.map(w => ({ ...w, state: "done" })) }).current).toBeNull();
 });
+
+it("counts actual agents but never background commands as plan steps", () => {
+  const command = { id: "task:server", title: "pnpm dev", status: "inProgress" as const };
+  const helper = { id: "agent", title: "Review", status: "inProgress" as const };
+  expect(overview({ ...base, subagents: [command] }).dots).toEqual([]);
+  expect(overview({ ...base, subagents: [command, helper] })).toMatchObject({
+    dots: ["working"], current: "Review", subagents: [helper],
+  });
+});

@@ -69,7 +69,7 @@ export function ThreadTools({ tool, scan, rows, onClose, onOpen, onAnswer, onSki
           <DialogTitle className="font-heading text-lg font-semibold">{inbox ? "Waiting for you" : "Files that several threads change"}</DialogTitle>
           <DialogClose aria-label="Close" className="grid size-8 place-items-center rounded-lg hover:bg-muted pointer-coarse:size-10"><IconX className="size-4" /></DialogClose>
         </header>
-        <div className="thin-scrollbar overflow-auto">
+        <div className="overflow-auto">
           {inbox ? <div className="flex flex-col gap-4 px-5 pt-3 pb-5 max-sm:px-3">
               <OneByOne rows={rows} onOpen={onOpen} onAnswer={onAnswer} onSkip={onSkip} onClose={onClose} />
             </div> :

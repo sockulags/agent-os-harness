@@ -32,16 +32,7 @@ impl ThreadSession {
         provider: &str,
         model: Option<String>,
     ) -> Result<Self, SessionError> {
-        let definition = deps.provider(provider)?;
-        let choice = main_agent_choices(deps.probe.as_ref(), std::slice::from_ref(&definition))
-            .pop()
-            .expect("one provider gives one choice");
-        if let Some(reason) = choice.reason {
-            return Err(SessionError::NotPickable {
-                provider: provider.to_owned(),
-                reason,
-            });
-        }
+        deps.preflight_main_agent(provider)?;
         let lease = Self::lease(&deps, id)?;
         let store = deps.store();
         let meta = store.meta(id)?;
@@ -230,7 +221,7 @@ impl ThreadSession {
         let (sender, mut events) = mpsc::unbounded_channel();
         let agent = Arc::new(AgentConnection::spawn_for(
             &self.provider,
-            self.connection_gate(),
+            Arc::new(self.hub.clone()),
             sender,
             Some(&self.cwd),
         )?);

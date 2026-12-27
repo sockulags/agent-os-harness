@@ -69,12 +69,13 @@ fn spec_65_one_providers_probe_replaces_only_its_report() {
         definition("gemini"),
     ];
     let previous = CapabilityMatrix {
-        date: "2026-12-01".into(),
+        date: "old".into(),
         os: "windows".into(),
         harness_version: "0.1.0".into(),
         providers: vec![report("claude", "old"), report("gemini", "old")],
     };
 
+    let before = crate::matrix::today();
     let matrix = with_report(Some(previous), report("codex", "new"), &order);
     let seen: Vec<_> = matrix
         .providers
@@ -85,7 +86,7 @@ fn spec_65_one_providers_probe_replaces_only_its_report() {
         seen,
         [("claude", "old"), ("codex", "new"), ("gemini", "old")]
     );
-    assert_ne!(matrix.date, "2026-12-01");
+    assert!([before, crate::matrix::today()].contains(&matrix.date));
 
     let matrix = with_report(Some(matrix), report("claude", "new"), &order);
     assert_eq!(matrix.providers[0].status_detail, "new");

@@ -1,77 +1,23 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api as threadApi } from "./fixtures/threadApi";
 import type { Api } from "./api";
 import { App } from "./App";
 import { SAMPLE_THREAD } from "./fixtures/sample-thread";
 import { SAMPLE_MATRIX } from "./sample-matrix";
 
 function api(matrix: Api["probeMatrix"] extends () => Promise<infer T> ? T : never, overrides: Partial<Api> = {}): Api {
-  return {
-    appVersion: async () => "1.2.3",
+  return threadApi(SAMPLE_THREAD, {
     probeMatrix: async () => matrix,
-    themeOverride: async () => null,
-    defaultTrust: async () => "standard",
     mainAgents: async () => [],
-    windowShell: async () => ({ glass: false, customFrame: false }),
-    renameThread: async () => undefined,
-    markThread: async () => undefined,
-    pinThread: async () => undefined,
-    archiveThread: async () => undefined,
-    stopThread: async () => undefined,
-    openThreadFolder: async () => undefined,
     listThreads: async () => [],
-    threadView: async () => {
-      throw new Error("no threads");
-    },
+    threadView: async () => { throw new Error("no threads"); },
     listFolders: async () => ({ folder: null, parent: null, folders: [] }),
     startThread: async () => "",
-    sendMessage: async () => undefined,
-    saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
-    renderSrc: (id: string) => `render://localhost/${id}`,
-    mediaSrc: (path: string) => `media://${path}`,
-    previewHtml: vi.fn(async () => "preview-id"),
-    openMedia: vi.fn(async () => undefined),
-    revealMedia: vi.fn(async () => undefined),
-    changeChoice: async () => undefined,
-    stopTurn: async () => [],
-    steerTurn: async () => undefined,
     unqueueMessage: async () => null,
-    dismissCard: async () => undefined,
-    stopWorker: async () => undefined,
-    messageWorker: async () => undefined,
-    restartWorker: async () => undefined,
-    compactThread: async () => undefined,
-    undoSetting: async () => undefined,
-    preferences: async () => "",
-    savePreferences: async () => undefined,
-    settingsPage: async () => {
-      throw new Error("no settings in this test");
-    },
-    settingFields: async () => [],
-    changeSetting: async () => undefined,
-    undoSettingChange: async () => undefined,
-    skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),
-    readSkill: async () => "",
-    changeSkill: async () => undefined,
-    resources: async () => ({ rows: [], sampleSeconds: 2 }),
-    stopProcess: async () => undefined,
-    answerCard: async () => undefined,
-    onThreadChanged: () => () => undefined,
-    onThreadLive: () => () => undefined,
-    rerunThread: async () => "t-new",
-    switchMainAgent: async () => undefined,
-    checkForUpdates: async () => null,
-    updateReady: async () => null,
-    restartToUpdate: async () => undefined,
-    onUpdateReady: () => () => undefined,
-    onOpenThread: () => () => undefined,
-    runProbe: async () => {
-      throw new Error("no probe in this test");
-    },
-    onProbeProgress: () => () => undefined,
     ...overrides,
-  };
+  });
 }
 
 const providers = { kind: "providers" } as const;
@@ -212,13 +158,17 @@ describe("providers (spec 65)", () => {
     expect(within(codex).getByRole("button", { name: /^Test.*: Codex$/ }).textContent).toBe("Testing…");
     // One probe at a time.
     fireEvent.click(within(screen.getByRole("region", { name: "Claude" })).getByRole("button", { name: "Details" }));
-        expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", true);
     progress("codex: gate-refused write");
     progress("codex: pid 12, 180.0 MB, CPU 900 ms");
     expect(await within(codex).findByText("Testing Codex: Harness can stop it from changing files")).toBeTruthy();
-    finish(SAMPLE_MATRIX);
+    const result = structuredClone(SAMPLE_MATRIX);
+    const checks = result.providers.find(row => row.provider === "codex")!.checks;
+    checks.find(check => check.id === "cancel")!.status = "fail";
+    finish(result);
 
-    expect(await within(codex).findByRole("list", { name: "Problems for Codex" })).toBeTruthy();
+    const problems = await within(codex).findByRole("list", { name: "Problems for Codex" });
+    expect(await within(problems).findByText("Codex did not stop in the last test")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Test.*: Claude$/ })).toHaveProperty("disabled", false);
   });
 

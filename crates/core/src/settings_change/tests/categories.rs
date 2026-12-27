@@ -2,13 +2,6 @@ use super::*;
 use harness_contracts::{CommandCategory::*, CommandPermission::*};
 use serde_json::json;
 
-fn user<'a>(key: &'a str, value: Value) -> ChangeRequest<'a> {
-    ChangeRequest {
-        thread: None,
-        ..request(key, value)
-    }
-}
-
 const ISSUES: &str = "gate.permissions.githubIssues";
 
 #[test]
