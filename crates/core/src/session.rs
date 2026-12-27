@@ -258,15 +258,9 @@ mod steering;
 use steering::SteerRequest;
 pub use steering::Steerer;
 
-fn lock_words(words: &LiveSlot) -> std::sync::MutexGuard<'_, Option<LiveText>> {
-    words
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// Spec 69: what a view built from the ledger misses while the turn holds the session.
 pub fn live_words(words: &LiveSlot) -> Option<LiveText> {
-    lock_words(words).clone()
+    lock(words).clone()
 }
 
 fn lock<T>(thread: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -276,7 +270,8 @@ fn lock<T>(thread: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 mod blocks;
-use blocks::{plain, prompt_blocks, starts_subagent, text_of};
+pub(crate) use blocks::{plain, plan_of, text_of};
+use blocks::{prompt_blocks, starts_subagent};
 
 impl ThreadSession {
     /// Starts a thread with the user's first message and runs its first turn.

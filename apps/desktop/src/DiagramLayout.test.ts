@@ -57,9 +57,9 @@ function check(layout: Layout, width: number) {
       // No arrow runs through a box it does not start or end at.
       for (const node of layout.nodes) {
         if (node.id === from || node.id === to) continue;
-        for (let t = 0.1; t < 1; t += 0.1) {
-          expect(inside({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, node), `${text} crosses ${node.id}`).toBe(false);
-        }
+        const crosses = Math.max(a.x, b.x) > node.x + 0.5 && Math.min(a.x, b.x) < node.x + node.w - 0.5
+          && Math.max(a.y, b.y) > node.y + 0.5 && Math.min(a.y, b.y) < node.y + node.h - 0.5;
+        expect(crosses, `${text} crosses ${node.id}`).toBe(false);
       }
     }
   });

@@ -87,15 +87,7 @@ fn execute(
     let output = child
         .wait_with_output()
         .map_err(|error| format!("git did not finish: {error}"))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(format!(
-            "git {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))
-    }
+    stdout(args, output).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// What Git printed for `input`, and whether it got to the end. The input is written while the
@@ -134,6 +126,10 @@ fn bytes(mut cmd: Command, dir: &Path, args: &[&str]) -> Result<Vec<u8>, String>
         .args(args)
         .output()
         .map_err(|error| format!("could not run git: {error}"))?;
+    stdout(args, output)
+}
+
+fn stdout(args: &[&str], output: std::process::Output) -> Result<Vec<u8>, String> {
     if output.status.success() {
         Ok(output.stdout)
     } else {

@@ -237,6 +237,15 @@ impl HubInner {
         });
     }
 
+    fn finish_tool(&self, outcome: Outcome) -> ToolOutcome {
+        self.record_all(outcome.events);
+        if outcome.allowed {
+            ToolOutcome::ok(outcome.message)
+        } else {
+            ToolOutcome::refused(outcome.message)
+        }
+    }
+
     pub(super) fn record_all(&self, events: Vec<ThreadEvent>) {
         for event in events {
             (self.record)(event);
@@ -284,21 +293,11 @@ impl ToolHandler for RunHub {
                     let args: BeginArgs =
                         serde_json::from_value(arguments.clone()).unwrap_or_default();
                     let outcome = hub.lock().begin_stage(args);
-                    hub.record_all(outcome.events);
-                    if outcome.allowed {
-                        ToolOutcome::ok(outcome.message)
-                    } else {
-                        ToolOutcome::refused(outcome.message)
-                    }
+                    hub.finish_tool(outcome)
                 }
                 "end_run" => {
                     let outcome = hub.lock().end_run();
-                    hub.record_all(outcome.events);
-                    if outcome.allowed {
-                        ToolOutcome::ok(outcome.message)
-                    } else {
-                        ToolOutcome::refused(outcome.message)
-                    }
+                    hub.finish_tool(outcome)
                 }
                 "gate_status" => ToolOutcome::ok(hub.lock().status()),
                 "write_task_list" => {

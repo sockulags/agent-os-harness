@@ -67,7 +67,7 @@ it("finds HTML once in folded history, even on Windows, keeping file paths separ
   const path = "C:\\work\\prototype.HTM";
   const file = {path,kind:"file",bytes:420} as const;
   const user = {type:"user",attachments:[file],text:"Open",steered:false,at:""} as const;
-  const items = [{...user, attachments:[file]}];
-  expect(sources([...items, {type:"turn",summary:"",seconds:1,inputTokens:0,outputTokens:0,items}]))
-    .toEqual([{path,title:"prototype.HTM"}]);
+  const items = [{...user, attachments:[file, {...file, path:"nested.html"}]}];
+  expect(sources([{...user, attachments:[file]}, {type:"turn",summary:"",seconds:1,inputTokens:0,outputTokens:0,items}]))
+    .toEqual([{path:"nested.html",title:"nested.html"},{path,title:"prototype.HTM"}]);
 });

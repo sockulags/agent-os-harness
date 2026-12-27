@@ -279,7 +279,7 @@ export function ReviewDialog({ review, title, api, send }: { review: ReviewContr
           <Button size="icon-sm" variant="ghost" aria-label="Refresh review" disabled={loading} onClick={review.refresh}><IconRefresh className={cn(loading && "motion-safe:animate-spin")} /></Button>
           <DialogClose aria-label="Close review" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
         </div>
-        {tabs.length > 1 && <div className="thin-scrollbar flex gap-1 overflow-x-auto border-b px-4 py-3 max-sm:gap-0 max-sm:px-2.5 max-sm:py-2" role="group" aria-label="Review sections">
+        {tabs.length > 1 && <div className="flex gap-1 overflow-x-auto border-b px-4 py-3 max-sm:gap-0 max-sm:px-2.5 max-sm:py-2" role="group" aria-label="Review sections">
           {tabs.map((name) => (
             <Button key={name} variant="ghost" size="sm" className="shrink-0 rounded-lg text-muted-foreground max-sm:px-2.5 aria-pressed:bg-teal-600/10 aria-pressed:text-teal-900 dark:aria-pressed:text-teal-200" aria-pressed={section === name} onClick={() => review.show(name)}>
               {name === "Verification" ? "Checks" : name}

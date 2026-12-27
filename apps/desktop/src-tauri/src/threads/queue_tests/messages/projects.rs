@@ -2,11 +2,6 @@ use super::*;
 use harness_contracts::{ProjectDraft, ThreadEvent};
 use harness_core::projects as store;
 
-fn thread(deps: &SessionDeps, title: &str) -> String {
-    let made = deps.store().create(title, "fake", None).unwrap();
-    made.meta().id.clone()
-}
-
 fn join(deps: &SessionDeps, thread: &str, project: &str, chat: bool) {
     let member = harness_contracts::ProjectMember {
         project: project.into(),
@@ -56,10 +51,11 @@ async fn a_chat_wakes_when_every_slot_is_busy_and_takes_none() {
         threads.preparing.lock().unwrap().push(Arc::new(None));
     }
     assert!(threads.start_waits(None).unwrap().contains("slots"));
-    assert_eq!(
-        threads.occupied(Some(&made.chat), &deps).map(|_| ()),
-        Ok(())
-    );
+    controls.scheduled.store(false, Ordering::SeqCst);
+    assert!(matches!(
+        threads.occupied(Some(&made.chat), &deps),
+        Ok(Some(_))
+    ));
 }
 
 #[tokio::test]

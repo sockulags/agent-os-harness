@@ -28,13 +28,7 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
     assert_eq!(state.run.as_deref(), Some("look"));
     assert_eq!(state.stages, ["investigation"]);
 
-    let thread = deps.store().open(&id).unwrap();
-    let events: Vec<ThreadEvent> = thread
-        .replay()
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.event)
-        .collect();
+    let events = world::events(&deps, &id);
     assert!(matches!(&events[0], ThreadEvent::UserMessage { text, .. } if text == INVESTIGATION));
     assert!(
         matches!(&events[1], ThreadEvent::SessionStarted { mode: Some(mode), .. } if mode == "default")
@@ -95,15 +89,7 @@ async fn a_scripted_investigation_runs_to_its_end_and_resumes_after_a_restart() 
         .send("What was the codeword I asked you to remember?\nCall the tool gate_status of the MCP server named harness")
         .await
         .unwrap();
-    let events: Vec<ThreadEvent> = deps
-        .store()
-        .open(&id)
-        .unwrap()
-        .replay()
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.event)
-        .collect();
+    let events = world::events(&deps, &id);
     let last_reply = events
         .iter()
         .rev()
@@ -139,15 +125,7 @@ Call the tool begin_stage of the MCP server named harness with arguments {"journ
             .await
             .unwrap();
     assert_eq!(outcome.missing, None);
-    let events: Vec<ThreadEvent> = deps
-        .store()
-        .open(&session.id())
-        .unwrap()
-        .replay()
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.event)
-        .collect();
+    let events = world::events(&deps, &session.id());
     let turns = events
         .iter()
         .filter(|event| matches!(event, ThreadEvent::TurnEnded { .. }))

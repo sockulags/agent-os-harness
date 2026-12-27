@@ -14,14 +14,10 @@ pub(super) fn beside_others(
 ) -> Result<String, String> {
     let mut added = add();
     for _ in 0..TRIES {
-        match &added {
-            Err(error) if half_registered(error) => {}
-            _ => break,
-        }
-        if added
-            .as_ref()
-            .is_err_and(|error| ready(root, target, error))
-        {
+        let Some(other) = added.as_ref().err().and_then(|error| peer(error)) else {
+            break;
+        };
+        if ready(root, target, other) {
             added = add();
         } else {
             std::thread::sleep(PAUSE);
@@ -50,13 +46,9 @@ fn peer(error: &str) -> Option<(&str, &str)> {
     (known && early).then_some((peer, name))
 }
 
-fn half_registered(error: &str) -> bool {
-    peer(error).is_some()
-}
-
 /// The other copy is finished and ours has not begun.
-fn ready(root: &Path, target: &Path, error: &str) -> bool {
-    let (Some((peer, name)), Some(own)) = (peer(error), target.file_name()) else {
+fn ready(root: &Path, target: &Path, (peer, name): (&str, &str)) -> bool {
+    let Some(own) = target.file_name() else {
         return false;
     };
     let peer = root.join(peer);
@@ -77,7 +69,7 @@ fn sibling_recovery_requires_a_finished_peer_and_an_unstarted_checkout() {
     let peer = entries.join("thread-aba-12-1");
     let target = root.join("thread-aba-12-2");
     let error = "git worktree add failed: fatal: failed to read .git/worktrees/thread-aba-12-1/commondir: No error";
-    let recover = |e: &str| ready(root, &target, e);
+    let recover = |e: &str| self::peer(e).is_some_and(|other| ready(root, &target, other));
     std::fs::create_dir_all(&peer).unwrap();
     assert!(!recover(error));
     std::fs::write(peer.join("commondir"), "../..\n").unwrap();
@@ -87,12 +79,16 @@ fn sibling_recovery_requires_a_finished_peer_and_an_unstarted_checkout() {
     ));
     assert!(!recover(&error.replace("No error", "Input/output error")));
     assert!(!recover(&error.replace("aba", "../aba")));
-    assert!(!ready(root, &root.join("thread-aba-12-1"), error));
+    assert!(!ready(
+        root,
+        &root.join("thread-aba-12-1"),
+        self::peer(error).unwrap()
+    ));
     std::fs::create_dir(entries.join("thread-aba-12-2")).unwrap();
     assert!(!recover(error));
     let created = root.join("thread-aba-12-3");
     std::fs::create_dir(&created).unwrap();
-    assert!(!ready(root, &created, error));
+    assert!(!ready(root, &created, self::peer(error).unwrap()));
 }
 
 #[test]

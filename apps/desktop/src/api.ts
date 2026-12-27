@@ -184,8 +184,8 @@ export interface Api {
   keepSeen?(id: string, base: string, path: string, stamp: string): Promise<void>;
   /** The trust level the new-thread page preselects. */
   defaultTrust(): Promise<Trust>;
-  /** The folder picker: the folders in `path`, or the places to start from. */
   chooseProject?(): Promise<FolderEntry | null>;
+  /** The folder picker: the folders in `path`, or the places to start from. */
   listFolders(path: string | null): Promise<FolderListing>;
   /** Why a thread's project folder cannot be used, or null when it can. */
   folderTrouble?(path: string): Promise<string | null>;
@@ -211,8 +211,8 @@ export interface Api {
   stopTurn(id: string): Promise<WaitingMessage[]>;
   /** Spec 69: stops the running turn so the waiting messages go at once. */
   steerTurn(id: string): Promise<void>;
-  /** Spec 69: takes a waiting message back; its text, or null when it already went. */
   dismissDelivery?(id: string, items: WaitingMessage[], again?: boolean): Promise<void>;
+  /** Spec 69: returns the waiting message with its attachments, or null if already sent. */
   unqueueMessage(id: string, index: number, revision: number): Promise<WaitingMessage | null>;
   /** Spec 69: closes a question without answering it. */
   dismissCard(thread: string, card: string): Promise<void>;
@@ -255,8 +255,7 @@ export interface Api {
   resources(): Promise<Resources>;
   /** Spec 57: stops a main agent (no worker) or a worker of the open thread. */
   stopProcess(thread: string, worker: string | null): Promise<void>;
-  /** Probes every provider again; the result also becomes the latest probe. */
-  /** Probes one provider, or every one with null (spec 65). */
+  /** Spec 65: probes one provider (all with null) and saves the result as the latest probe. */
   runProbe(provider: string | null): Promise<CapabilityMatrix>;
   /** Calls back with each line of a running probe's progress. Returns the unsubscribe. */
   onProbeProgress(callback: (line: string) => void): () => void;

@@ -288,12 +288,10 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
     }
   }
 
-  async function change(role: Role, provider: string | null) {
-    if (!api.overrideRoute) return;
+  async function save(work: () => Promise<void>) {
     setSaving(true);
     try {
-      await api.overrideRoute(meta.id, role, provider);
-      routing?.changed();
+      await work();
       await load();
     } catch (reason) {
       setError(message(reason));
@@ -302,17 +300,17 @@ export function ThreadFolder({ api, meta, origin, opener, onWaiting }: { api: Pr
     }
   }
 
-  async function approve() {
-    if (!api.approveProjectServers || !data) return;
-    setSaving(true);
-    try {
-      await api.approveProjectServers(meta.id, data.pendingServers);
-      await load();
-    } catch (reason) {
-      setError(message(reason));
-    } finally {
-      setSaving(false);
-    }
+  function change(role: Role, provider: string | null) {
+    const { overrideRoute } = api;
+    if (overrideRoute) void save(async () => {
+      await overrideRoute(meta.id, role, provider);
+      routing?.changed();
+    });
+  }
+
+  function approve() {
+    const { approveProjectServers } = api;
+    if (approveProjectServers && data) void save(() => approveProjectServers(meta.id, data.pendingServers));
   }
 
   return (

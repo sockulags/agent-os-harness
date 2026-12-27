@@ -10,10 +10,6 @@ fn begin(id: &str) -> AgentEvent {
     )
 }
 
-fn says(text: &str) -> AgentEvent {
-    event(json!({"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":text}}))
-}
-
 /// A thread whose turn ended while a command runs.
 async fn waiting() -> (tempfile::TempDir, ThreadSession, Sender) {
     let (home, mut session, _) = fixture().await;

@@ -175,10 +175,8 @@ impl RunGate {
         let state = &self.state;
         advanced
             && remaining as usize > state.held_tasks.as_ref().map_or(0, Vec::len)
-            && state.phase == RunPhase::Begun
             && state.run.is_some()
             && state.acceptance.is_some()
-            && revision == state.plan_revision
             && (!self.run_rules() || state.plan_approved)
             && !state.ending
             && !state.paused

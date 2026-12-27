@@ -197,7 +197,7 @@ async fn starting_over_also_refuses_a_turn_still_in_line() {
 #[tokio::test]
 #[ignore = "calls the model"]
 async fn live_speech_is_sorted() {
-    // What was said, the wanted actions, whether it is noted and whether it is answered.
+    // What was said, the wanted actions, whether it is noted and whether a reply is required.
     // None accepts either.
     type Case = (&'static str, &'static [&'static str], Option<bool>, bool);
     let cases: &[Case] = &[
@@ -292,7 +292,7 @@ async fn live_speech_is_sorted() {
     context.open = Some("release".into());
     let mut wrong = Vec::new();
     let mut times = Vec::new();
-    for (said, wanted, noted, answered) in cases {
+    for (said, wanted, noted, requires_reply) in cases {
         let from = std::time::Instant::now();
         let reply = listener.hear(said, &context).await.unwrap();
         times.push(from.elapsed().as_millis());
@@ -325,7 +325,7 @@ async fn live_speech_is_sorted() {
         }
         if actions != *wanted
             || noted.is_some_and(|noted| noted == reply.notes.is_empty())
-            || (*answered && reply.reply.is_empty())
+            || (*requires_reply && reply.reply.is_empty())
         {
             wrong.push(*said);
         }

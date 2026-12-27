@@ -156,7 +156,6 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
   }, [api, refreshList]);
 
   const recentFolders = recentProjects(threads);
-  const origin = threads.find((row) => row.meta.id === openId)?.origin;
   const skills = useSkills(api, page.kind === "thread" ? view : null, dialog === "skills");
   const playbooks = skills.commands;
   const { navigation, rerun } = useRerun(api);
@@ -310,7 +309,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         onPause={api.pauseThread}
         onResume={api.resumeThread}
         onUndoBuilder={api.undoBuilder}
-        projectApi={api} origin={origin}
+        projectApi={api} origin={openRow?.origin}
         place={projectPlace(api, projects, view, threads, actions, answerThread)}
         key={page.id}
         view={view}
@@ -360,7 +359,7 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
       />
     </ThreadResults>
     </MarkdownCache>
-  ), [openRow, ready, page, view, origin, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
+  ), [openRow, ready, page, view, projects, threads, api, picks, select, focusThread, shell.customFrame, error, choices, media, answerCard, playbooks, actions, dismissCard, undoSetting, answerThread, moveOpen]);
   return (
     <div
       className={cn(

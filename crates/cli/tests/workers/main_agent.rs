@@ -59,11 +59,12 @@ async fn a_setting_the_main_agent_changes_holds_from_the_next_turn_and_can_be_un
         "{first}"
     );
 
+    let before = world.entries(&session).len();
     session
         .send(&call("run_check", json!({"name": "hello"})))
         .await
         .unwrap();
-    let second = agent_text(&world.entries(&session), None).join("\n");
+    let second = agent_text(&world.entries(&session)[before..], None).join("\n");
     assert!(second.contains("hello from settings"), "{second}");
 
     let undone =
@@ -81,13 +82,13 @@ async fn a_setting_the_main_agent_changes_holds_from_the_next_turn_and_can_be_un
         })
         .collect();
     assert_eq!(lines, [(1, Some(2)), (2, None)]);
+    let before = world.entries(&session).len();
     session
         .send(&call("run_check", json!({"name": "hello"})))
         .await
         .unwrap();
-    let third = agent_text(&world.entries(&session), None).join("\n");
-    let after_undo = &third[third.find("hello from settings").unwrap()..];
-    assert!(after_undo.contains("no checks are set"), "{third}");
+    let third = agent_text(&world.entries(&session)[before..], None).join("\n");
+    assert!(third.contains("no checks are set"), "{third}");
 }
 
 /// U26 ground truth: the resources page samples the main agent, a running worker and Harness,

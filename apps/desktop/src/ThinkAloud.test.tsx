@@ -276,7 +276,9 @@ it("does not bring a starting message back with a draft", async () => {
   const form = () => document.querySelector<HTMLTextAreaElement>("main textarea:not([aria-label='Follow-up draft'])")!;
   await waitFor(() => expect(form()).toBeTruthy());
   fireEvent.change(form(), { target: { value: "Fix the form" } });
-  await waitFor(() => { fireEvent.keyDown(form(), { key: "Enter" }); expect(screen.getByText("Starting thread…")).toBeTruthy(); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Start thread" })).toHaveProperty("disabled", false));
+  fireEvent.keyDown(form(), { key: "Enter" });
+  await screen.findByText("Starting thread…");
   fireEvent.click(button);
   await say("Kör på glaset i en ny tråd");
   await say("Skicka");

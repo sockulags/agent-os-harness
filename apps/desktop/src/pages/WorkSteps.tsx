@@ -211,7 +211,7 @@ export function Step({ worker, named, Item, onStop, onMessage, onRestart, models
         <div className="flex min-w-0 flex-col gap-2 px-2.5 pb-2">
           {worker.routingReason && <p className="text-muted-foreground">{worker.routingReason}</p>}
           {report && <p className="leading-relaxed text-muted-foreground">{report}</p>}
-          {worker.model && <p className="text-muted-foreground" title={worker.model}>{modelLabel(worker, models)}</p>}
+          {worker.model && <p className="text-muted-foreground" title={worker.model}>{modelLabel(worker.model, worker.provider, models)}</p>}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <button type="button" className="flex min-h-7 pointer-coarse:min-h-10 items-center gap-1 text-teal-800 dark:text-teal-300" aria-expanded={detail} onClick={() => setDetail(!detail)}>
               <IconChevronRight className={cn("size-3 transition-transform", detail && "rotate-90")} />
@@ -281,11 +281,9 @@ export function Group({ name, dot, workers, Item, onStop, ...steering }: { name:
   );
 }
 
-/** Spec 72: the model's name as the pickers show it, or the provider's when none was set. */
-function modelLabel(worker: WorkerRow, models?: MainAgentChoice[]): string {
-  if (worker.model === null) return providerName(worker.provider);
-  const offered = models?.find((choice) => choice.provider === worker.provider)?.models ?? [];
-  return offered.find((model) => model.id === worker.model)?.name ?? worker.model;
+function modelLabel(id: string, provider: string, models?: MainAgentChoice[]): string {
+  const offered = models?.find((choice) => choice.provider === provider)?.models ?? [];
+  return offered.find((model) => model.id === id)?.name ?? id;
 }
 
 /** Helpers the main agent started with its own tool: a dot and the title, like a worker. */

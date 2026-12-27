@@ -72,7 +72,7 @@ pub struct RolesSettings {
     #[serde(default)]
     pub judge: Option<RoleSetting>,
     /// A reviewer may not run on the provider of a builder in the same run.
-    #[serde(default = "yes")]
+    #[serde(default = "default_true")]
     pub reviewer_other_provider: bool,
 }
 
