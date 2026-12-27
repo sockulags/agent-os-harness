@@ -87,6 +87,7 @@ pub fn clean_name(name: &str) -> Result<String, String> {
 /// Keeps a new project whose chat is the thread `chat`.
 pub fn create(home: &Path, name: &str, about: &str, chat: &str) -> Result<Project, String> {
     let project = Project {
+        squad: Default::default(),
         // The chat's id is unique already, and reads well in a file name.
         id: format!("p-{chat}"),
         name: clean_name(name)?,
