@@ -137,7 +137,7 @@ describe("waiting decisions", () => {
 });
 
 describe("result line", () => {
-  const diffs = [{ path: "a.ts", added: 1, removed: 0, hunks: [] }] as never;
+  const diffs = [{ path: "a.ts", added: 1, removed: 0, patch: "@@ -0,0 +1 @@\n+added\n" }];
   const said: ThreadItem = { type: "agent", text: "Done", media: [], diffs: [], at: SAMPLE_META.createdAt };
   const idle = { ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents: [], plan: [], items: [said] };
 

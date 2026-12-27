@@ -1,4 +1,4 @@
-import { message } from "@/lib/utils";
+import { baseName, message } from "@/lib/utils";
 import { type ReactNode, useEffect, useState } from "react";
 import { IconBrandGithub, IconChevronRight, IconFolder, IconX } from "@tabler/icons-react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -7,7 +7,6 @@ import type { Api } from "../api";
 import { needsWork } from "./checks";
 import type { RepositoryPulls } from "../contracts/RepositoryPulls";
 import type { ThreadRow } from "../contracts/ThreadRow";
-import { folderName } from "@/components/thread-row";
 import { projectPath } from "@/lib/project";
 import type { ThreadView } from "../contracts/ThreadView";
 import { GitView } from "./GitView";
@@ -95,7 +94,7 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
     projects.set(path, entries);
   }
   // The path only helps to tell two folders with the same name apart.
-  const names = [...projects.keys()].map(folderName);
+  const names = [...projects.keys()].map(baseName);
   const twins = new Set(names.filter((name, index) => names.indexOf(name) !== index));
   // Which folder to open is easier to say with what is in each.
   const [pulls, setPulls] = useState<Record<string, RepositoryPulls>>({});
@@ -124,8 +123,8 @@ export function ProjectGit({ api, rows, restore, onPrepare }: Props) {
           <li key={path}>
             <button type="button" title={path} className="flex min-h-10 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-foreground/5 pointer-coarse:min-h-12" onClick={() => select(latest(entries))}>
               <IconFolder className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{folderName(path)}</span>
-              {twins.has(folderName(path)) && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -folderName(path).length).replace(/[\\/]$/, "")}</span>}
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{baseName(path)}</span>
+              {twins.has(baseName(path)) && <span className="max-w-[45%] truncate text-xs text-muted-foreground">{path.slice(0, -baseName(path).length).replace(/[\\/]$/, "")}</span>}
               <State found={pulls[latest(entries)]} />
               <IconChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </button>

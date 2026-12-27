@@ -1,26 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { App } from "@/App";
 import type { Api } from "@/api";
 import { SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS } from "@/fixtures/sample-projects";
-import { SAMPLE_META, SAMPLE_THREAD } from "@/fixtures/sample-thread";
-import { api } from "@/fixtures/threadApi";
+import { openOverview, showProject } from "@/fixtures/projectView";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 async function overview(overrides: Partial<Api>) {
-  render(<App api={api(SAMPLE_THREAD, {
-    listThreads: async () => SAMPLE_PROJECT_ROWS,
-    listProjects: async () => ({ projects: [SAMPLE_PROJECT], turnLimit: 20 }),
-    threadView: async (id) => ({ ...SAMPLE_THREAD, workers: [], plan: [], subagents: [], turnRunning: false, meta: SAMPLE_PROJECT_ROWS.find(({ meta }) => meta.id === id)?.meta ?? SAMPLE_META }),
-    ...overrides,
-  })} />);
-  fireEvent.click(await within(await screen.findByRole("region", { name: "Projects" })).findByRole("button", { name: /^Web shop/ }));
-  const side = await screen.findByRole("complementary", { name: "Project" });
-  fireEvent.click(await within(side).findByRole("button", { name: /^Memory/ }));
-  return screen.findByRole("dialog", { name: "Project overview" });
+  showProject(overrides, SAMPLE_PROJECT, SAMPLE_PROJECT_ROWS);
+  return openOverview("Memory");
 }
 
 it("shows who saved each memory and removes one after a second click", async () => {

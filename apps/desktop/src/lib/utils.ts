@@ -22,3 +22,6 @@ export function providerName(id: string) {
 /** A failure in words for the user. Every page shows its errors through this. */
 // eslint-disable-next-line no-restricted-syntax
 export const message = (error: unknown) => plain(error instanceof Error ? error.message : String(error));
+
+/** The last part of a Windows or POSIX path. */
+export const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;

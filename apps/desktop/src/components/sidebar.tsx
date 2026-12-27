@@ -199,7 +199,7 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
         </div>
         {!term && git}
       </div>
-      {projects !== false && <div className="fade-edges thin-scrollbar -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+      {projects !== false && <div className="fade-edges -mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {/* Over the projects too, since it goes through their questions as well. */}
         {!term && questions > 0 && (
           <button type="button" onClick={() => onTool("inbox")} title="One question at a time, from every thread and project"
