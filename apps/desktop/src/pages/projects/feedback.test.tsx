@@ -28,6 +28,39 @@ const send = () => fireEvent.click(screen.getByRole("button", { name: "Send" }))
 const type = (field: HTMLTextAreaElement, value: string) => fireEvent.change(field, { target: { value } });
 const reply = (text: string) => fireEvent.click(within(screen.getByText(text).closest<HTMLElement>("[data-kind]")!).getByRole("button", { name: "Reply" }));
 
+it("shows active delivery only until its result arrives, including when the thread starts unrelated work", () => {
+  const running = [chat, { ...member("t1"), status: "running" as const }];
+  const items = [user(1, "Round it"), receipt()];
+  const history = () => feedbackHistory("p1-chat", running, items);
+  expect(history().deliveries.get(at(1))?.status).toBe("running");
+  items.push(news("t1"));
+  expect(history().deliveries.get(at(1))?.status).toBeUndefined();
+  expect(history().deliveries.get(at(1))?.updates).toHaveLength(1);
+});
+
+it("opens an unread reply outside the rendered page, keeping the draft and read state", async () => {
+  const items = [user(1, "Original comment"), receipt(), ...Array.from({ length: 40 }, (_, n) => agent(n + 10, "Later " + n)), news("t1")];
+  const field = await mount(items);
+  expect(screen.queryByText("Original comment")).toBeNull();
+  type(field, "Still writing");
+  fireEvent.click(screen.getByRole("button", { name: /New reply/ }));
+  expect(screen.getByText("Rounded corners").closest("details")?.open).toBe(true);
+  expect(field.value).toBe("Still writing");
+  expect(screen.queryByLabelText("New replies")).toBeNull();
+  cleanup();
+  await mount(items);
+  expect(screen.queryByRole("button", { name: /New reply/ })).toBeNull();
+});
+
+it("keeps an unlinked thread result accessible without rendering the internal marker", async () => {
+  const row = news("t1");
+  if (row.type !== "user") throw Error();
+  await mount([user(1, "Original"), receipt(), user(3, row.text.replace("\nLinked feedback: p1-chat #17", "")), agent(4, "[feedback-inline]")]);
+  expect(screen.queryByText("[feedback-inline]")).toBeNull();
+  expect(screen.getByTitle("Rounded corners")).toBeTruthy();
+  expect(screen.queryByLabelText("New replies")).toBeNull();
+});
+
 it("keeps free conversation plain and never infers delivery from another chat or a failed tool", async () => {
   const submit = vi.fn(async () => {});
   const field = await mount([agent(1, "Preview")], submit);

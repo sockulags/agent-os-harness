@@ -2,13 +2,17 @@ import { IconArrowBackUp, IconCheck, IconX } from "@tabler/icons-react";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type TouchEvent } from "react";
 import type { ProjectReply } from "@/contracts/ProjectReply";
 import type { ThreadItem } from "@/contracts/ThreadItem";
+import { useWhole } from "../earlierHistory";
+import { readKey } from "./FeedbackJump";
 import { read, write } from "../localDraft";
 import type { AnswerSource } from "./answerHistory";
 import type { MediaFile } from '@/contracts/MediaFile';
 import { feedbackHistory, unpack } from "./feedback";
 
 type Selection = ProjectReply & { choices: string[] };
-type Feedback = ReturnType<typeof feedbackHistory> & {
+export type Feedback = ReturnType<typeof feedbackHistory> & {
+  revision: number;
+  mark(id: string, at: string, latest: string): void;
   reply(text: string, at: string, id?: string): void;
 };
 export const FeedbackContext = createContext<Feedback | null>(null);
@@ -23,6 +27,9 @@ function saved(key: string) {
 }
 
 export function useFeedback(chat: string, source: AnswerSource | undefined, items: ThreadItem[], focus: () => void) {
+  // Receipts and matching replies can span different pages after reconnect.
+  useWhole(items, !!source);
+  const [revision, refresh] = useState(0);
   const key = "feedback:" + chat;
   const [state, set] = useState(() => ({ key, value: saved(key) }));
   if (key !== state.key) set({ key, value: saved(key) });
@@ -33,11 +40,20 @@ export function useFeedback(chat: string, source: AnswerSource | undefined, item
     write(key, value ? JSON.stringify(value) : "");
   }, [key]);
   const clear = useCallback(() => { if (source) choose(null); }, [source, choose]);
-  const value = useMemo<Feedback | null>(() => history ? { ...history, reply(text, at, id) {
-    const choices = id ? [id] : history.sources.get(at) ?? [];
-    choose({ ...(id && history.parents.has(at + ':' + id) && { parent: at }), thread: choices.length === 1 ? choices[0]! : null, quote: Array.from(text.trim()).slice(0, 400).join(""), choices });
-    focus();
-  } } : null, [history, choose, focus]);
+  const value = useMemo<Feedback | null>(() => history ? {
+    ...history, revision,
+    mark(id, at, latest) {
+      const key = readKey(id, at);
+      if (read(key) === latest) return;
+      write(key, latest);
+      refresh(n => n + 1);
+    },
+    reply(text, at, id) {
+      const choices = id ? [id] : history.sources.get(at) ?? [];
+      choose({ ...(id && history.parents.has(at + ':' + id) && { parent: at }), thread: choices.length === 1 ? choices[0]! : null, quote: Array.from(text.trim()).slice(0, 400).join(""), choices });
+      focus();
+    },
+  } : null, [history, choose, focus, revision]);
   const needsChoice = selected && selected.choices.length > 1 && !selected.thread;
   const banner = selected && <div className="flex items-center gap-2 border-l-2 border-teal-600 px-2 text-xs">
     <div className="min-w-0 flex-1">
@@ -90,25 +106,24 @@ export function Receipt({ at }: { at: string }) {
   const feedback = useContext(FeedbackContext);
   const delivery = feedback?.deliveries.get(at);
   const swipe = useSwipe();
-  const [seen, mark] = useState("");
   if (!delivery) return null;
   const { title, updates, id } = delivery;
   const latest = updates.filter(update => !update.mine).at(-1)?.at;
-  const key = "feedback-read:" + id + ":" + at;
-  const unread = latest && (seen || read(key)) !== latest;
+  const unread = latest && read(readKey(id, at)) !== latest;
   const label = <span className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
     <IconCheck className="size-3.5 shrink-0 text-teal-600" /><span className="truncate">{title}</span>
+    {delivery.status && <span className="shrink-0">· {delivery.status === "running" ? "Working" : delivery.status}</span>}
     {latest && <span className="shrink-0">· {updates.length} {updates.length === 1 ? "reply" : "replies"}</span>}
     {unread && <span aria-label="New replies" className="size-1.5 shrink-0 rounded-full bg-teal-600" />}
   </span>;
-  if (!latest) return <div role="status" className="flex max-w-full">{label}</div>;
+  if (!latest) return <div data-feedback-at={at} role="status" className="flex max-w-full">{label}</div>;
   return <details className="max-w-full text-sm" onToggle={event => {
-    if (event.currentTarget.open) { mark(latest); write(key, latest); }
+    if (event.currentTarget.open) feedback?.mark(id, at, latest);
   }}>
-    <summary className="flex cursor-pointer items-center justify-end py-1 [&::-webkit-details-marker]:hidden">{label}</summary>
+    <summary data-feedback-at={at} className="flex cursor-pointer items-center justify-end py-1 [&::-webkit-details-marker]:hidden">{label}</summary>
     {updates.map(update => update.mine
       ? <p key={update.at} className="mt-2 ml-auto w-fit max-w-full rounded-xl bg-primary/15 px-3 py-1.5 whitespace-pre-wrap wrap-anywhere">{update.words}</p>
-      : <div key={update.at} className="mt-2 border-l-2 border-teal-600/40 pl-3" {...swipe(update.words, update.at, id)}>
+      : <div key={update.at} data-update-at={update.at} className="mt-2 border-l-2 border-teal-600/40 pl-3" {...swipe(update.words, update.at, id)}>
       <p className="whitespace-pre-wrap wrap-anywhere">{update.words}</p>
       <ReplyButton text={update.words} at={update.at} id={id} />
     </div>)}
