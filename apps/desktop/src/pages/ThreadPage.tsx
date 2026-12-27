@@ -15,7 +15,8 @@ import { SquadContext, useSquad } from "./projects/squad/Squad";
 import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
-import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
+import { MessageField } from "./MessageField";
+import { SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
 import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
 import { sends, touch } from "@/lib/touch";
@@ -402,7 +403,10 @@ export function ThreadPage({
                 <SkillList picker={skills} />
                 <SkillProblem picker={skills} />
                 <PendingFiles pending={pending} onRemove={remove} />
-                <SkillField
+                <MessageField
+                  thread={threadId} setDraft={setDraft} attach={attach} pasteLimit={view.pasteAsFileLines}
+                  conversation={!activeWork && !answering.waits && !feedback.reply && editing === null && !recovery && !block &&
+                    !view.uncertain && !pending.length && !saving && !attachError && !view.queued.length ? view.items : undefined}
                   picker={skills} field={composerRef}
                   autoFocus={focusComposer} autoComplete="off"
                   onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
@@ -411,21 +415,6 @@ export function ThreadPage({
                   value={draft}
                   placeholder={feedback.reply ? 'Write a reply' : answering.hint}
                   onChange={(event) => setDraft(event.target.value)}
-                  onPaste={(event) => {
-                    // A pasted screenshot arrives as a file; pasted text stays text.
-                    const files = Array.from(event.clipboardData?.files ?? []);
-                    if (files.length) {
-                      event.preventDefault();
-                      attach(files);
-                      return;
-                    }
-                    // Spec 70: a long paste, such as a log, goes as a text file instead.
-                    const text = event.clipboardData?.getData("text/plain") ?? "";
-                    if (view.pasteAsFileLines > 0 && text.split("\n").length >= view.pasteAsFileLines) {
-                      event.preventDefault();
-                      attach([new File([text], "pasted.txt", { type: "text/plain" })]);
-                    }
-                  }}
                   onKeyDown={(event) => {
                     if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text) && fromChat(lastSent.text) === null) {
                       event.preventDefault();
