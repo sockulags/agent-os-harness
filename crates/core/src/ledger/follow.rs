@@ -5,7 +5,7 @@ const KEPT: usize = 4;
 
 /// How much of what was read is compared before reading on. It covers the sequence number and
 /// time of an ordinary last line.
-const CHECKED: usize = 512;
+pub(super) const CHECKED: usize = 512;
 
 struct Lines {
     thread: String,

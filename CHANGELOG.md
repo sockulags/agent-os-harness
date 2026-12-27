@@ -7,6 +7,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 - The thread list keeps up when long threads are running. Each new step reads only what was added
   instead of the whole history.
+- With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
+  conversations that changed since last time.
 
 ## 0.21.3 · 2026-12-27
 

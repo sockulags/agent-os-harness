@@ -48,6 +48,7 @@ mod performance;
 mod projects;
 mod recency;
 mod running_rows;
+mod saved_rows;
 mod waking;
 
 #[tokio::test]

@@ -153,6 +153,7 @@ mod tests {
             "threads/a/deep/meta.json",
             "remote.json",
             "providers.json",
+            "thread-rows.json",
             "logs/harness.log",
             "Settings.json",
         ] {

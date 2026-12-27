@@ -63,7 +63,7 @@ mod deferred;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct RowKey {
-    length: u64,
+    ledger: harness_core::ledger::LedgerMark,
     running: bool,
     plan_revision: u64,
     idle: Option<ThreadStatus>,
@@ -86,6 +86,7 @@ pub struct Threads {
     sampler: Mutex<harness_acp::Sampler>,
     history: Mutex<harness_core::history::HistoryCache>,
     rows: Mutex<rows::Rows>,
+    saved_rows: rows::saved::SavedRows,
     /// Spec 69: each thread's status and open questions, so a notification marks a change.
     notices: Mutex<HashMap<String, notices::Seen>>,
     /// Lines already read for notifications, so each event reads only the new ones.
@@ -99,6 +100,7 @@ impl Threads {
             catalog: Mutex::new(ProviderCatalog { targets, versions }),
             queued: Arc::new(Queues::new(&deps.home)),
             deferred: Default::default(),
+            saved_rows: rows::saved::SavedRows::new(&deps.home),
             deps: Mutex::new(deps),
             settings_reader: Mutex::default(),
             sessions: Mutex::default(),
@@ -189,9 +191,13 @@ pub async fn list_threads(
     changed: Option<Vec<String>>,
 ) -> Result<Vec<ThreadRow>, String> {
     let threads = Arc::clone(threads.inner());
-    tauri::async_runtime::spawn_blocking(move || match changed {
-        Some(ids) if !ids.is_empty() => rows::changed_rows(&threads, &ids),
-        _ => thread_rows(&threads),
+    tauri::async_runtime::spawn_blocking(move || {
+        let rows = match changed {
+            Some(ids) if !ids.is_empty() => rows::changed_rows(&threads, &ids),
+            _ => thread_rows(&threads),
+        };
+        rows::saved::save_if_due(&threads);
+        rows
     })
     .await
     .map_err(|error| error.to_string())?
