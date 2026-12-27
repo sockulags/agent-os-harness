@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- On phones, the project chat menu now has a solid background to keep the controls clear when the keyboard opens.
+
 ## 0.21.6 · 2026-12-27
 
 - Harness checks large sets of edits in fewer Git calls and keeps files you changed yourself.
