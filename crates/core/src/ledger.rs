@@ -262,6 +262,10 @@ impl Thread {
         &self.meta
     }
 
+    pub(crate) fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
     /// The gate's state for this thread's run, saved so a restart continues it.
     pub fn save_run_state(&self, state: &RunState) -> Result<(), LedgerError> {
         write_json(&self.dir, RUN, state)
@@ -315,7 +319,7 @@ impl Thread {
     /// Reads the file again before writing, so a rename or pin from the sidebar is kept.
     fn change_meta(&mut self, change: impl FnOnce(&mut ThreadMeta)) -> Result<(), LedgerError> {
         let _change = meta_lock();
-        let mut meta = read_meta(&self.dir).unwrap_or_else(|_| self.meta.clone());
+        let mut meta = read_meta(&self.dir)?;
         change(&mut meta);
         write_meta(&self.dir, &meta)?;
         self.meta = meta;
@@ -413,27 +417,26 @@ fn read_entries(path: &Path) -> Result<Vec<LedgerEntry>, LedgerError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(io(path)(error)),
     };
-    let lines: Vec<String> = BufReader::new(file)
-        .lines()
-        .collect::<Result<_, _>>()
-        .map_err(io(path))?;
-    let mut entries = Vec::with_capacity(lines.len());
-    for (index, line) in lines.iter().enumerate() {
-        if line.trim().is_empty() {
+    let mut reader = BufReader::new(file);
+    let mut entries = Vec::new();
+    let mut bytes = Vec::new();
+    for line in 1.. {
+        bytes.clear();
+        reader.read_until(b'\n', &mut bytes).map_err(io(path))?;
+        // A writer may still be completing a line, even in the middle of a UTF-8 character.
+        if !bytes.ends_with(b"\n") {
+            break;
+        }
+        if bytes.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        match serde_json::from_str::<LedgerEntry>(line) {
-            Ok(entry) => entries.push(entry),
-            // A torn last line is what a crash mid-write leaves; it was never acknowledged.
-            Err(_) if index + 1 == lines.len() => {}
-            Err(error) => {
-                return Err(LedgerError::Corrupt {
-                    path: path.to_path_buf(),
-                    line: index + 1,
-                    message: error.to_string(),
-                });
-            }
-        }
+        entries.push(
+            serde_json::from_slice(&bytes).map_err(|error| LedgerError::Corrupt {
+                path: path.to_path_buf(),
+                line,
+                message: error.to_string(),
+            })?,
+        );
     }
     Ok(entries)
 }

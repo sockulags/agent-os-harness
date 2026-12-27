@@ -53,6 +53,7 @@ export function StorageCopies({ copies, ...rest }: Props) {
 
 function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copies"> & { copy: ThreadCopy }) {
   const [confirming, setConfirming] = useState(false);
+  const [reading, setReading] = useState(false);
   const [changes, setChanges] = useState<CopyChanges | null>(null);
   const [error, setError] = useState<string | null>(null);
   const name = copy.title ?? "Copy from a deleted thread";
@@ -60,12 +61,15 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
   const showChanges = () => {
     setError(null);
     if (changes) return setChanges(null);
-    api.copyChanges?.(copy.path).then(setChanges, (failure: unknown) => setError(message(failure)));
+    if (reading) return;
+    if (!api.copyChanges) return setError("Cannot check this copy for unsaved work.");
+    setReading(true);
+    void api.copyChanges(copy.path).then(setChanges, (failure: unknown) => setError(message(failure)))
+      .finally(() => setReading(false));
   };
   const confirm = () => {
     setConfirming(true);
-    // What goes is read before it goes.
-    if (!changes && api.copyChanges && copy.state !== "unowned") showChanges();
+    if (!changes) showChanges();
   };
   const lost = changes && [changes.files.length && `${changes.files.length} ${changes.files.length === 1 ? "file" : "files"}`, changes.commits.length && `${changes.commits.length} ${changes.commits.length === 1 ? "commit" : "commits"}`].filter(Boolean);
   return (
@@ -74,19 +78,18 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
         <p className="line-clamp-2 font-medium wrap-anywhere" title={copy.path}>{name}</p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{[size(copy.bytes), STATES[copy.state]].filter(Boolean).join(" · ")}</p>
       </div>
-      {/* It has its line from the start, so the button under it stays where it is. */}
-      {confirming && copy.state !== "unowned" && <p className="basis-full font-medium">{lost?.length ? `${lost.join(" and ")} that exist only here disappear.` : "What exists only here disappears."}</p>}
+      {reading && <p role="status" className="basis-full">Checking for unsaved work…</p>}
+      {confirming && !reading && <p className="basis-full font-medium">{lost?.length ? `${lost.join(" and ")} that exist only here disappear.` : "What exists only here disappears."}</p>}
       <div className={cn("flex flex-wrap items-center gap-2 max-sm:basis-full", confirming && "basis-full sm:justify-end")}>
         {copy.state === "inUse" && thread && (
           <Button variant="outline" size="xs" aria-label={`Open ${name}`} onClick={() => onOpenThread(thread)}>Open thread</Button>
         )}
         {(copy.state === "changed" || copy.state === "unknown") && !confirming && (
-          <Button variant="outline" size="xs" aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
+          <Button variant="outline" size="xs" disabled={reading} aria-expanded={changes !== null} aria-label={`Show changes in ${name}`} onClick={showChanges}>{changes ? "Hide changes" : "Show changes"}</Button>
         )}
         {copy.state !== "inUse" && (confirming ? (
-          <>
-            <Confirm busy={busy} label="Remove permanently" name={`Remove the copy of ${name} permanently`} onYes={() => onRemove(copy.path)} onNo={() => setConfirming(false)} />
-          </>
+          reading ? <Button size="xs" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            : <Confirm busy={busy} label="Remove permanently" name={`Remove the copy of ${name} permanently`} onYes={() => onRemove(copy.path)} onNo={() => setConfirming(false)} />
         ) : (
           <Button variant="outline" size="xs" disabled={busy} aria-label={`Remove the copy of ${name}`}
             onClick={() => ASKS.includes(copy.state) ? confirm() : onRemove(copy.path)}>{ASKS.includes(copy.state) ? "Remove…" : "Remove"}</Button>
@@ -105,11 +108,11 @@ function CopyRow({ api, copy, busy, onRemove, onOpenThread }: Omit<Props, "copie
   );
 }
 
-const GIT: Record<string, string> = { A: "New", "?": "New", D: "Deleted", R: "Renamed", M: "Changed" };
+const GIT: Record<string, string> = { A: "New", "?": "New", "!": "Ignored", D: "Deleted", R: "Renamed", M: "Changed" };
 
 /** Git's `?? a.ts` in words. */
 const fileLine = (line: string) => {
-  const [, code, path] = /^\s*([A-Z?]{1,2})\s+(.+)$/.exec(line) ?? [];
+  const [, code, path] = /^\s*([A-Z?!]{1,2})\s+(.+)$/.exec(line) ?? [];
   const word = code && GIT[code[0]!];
   return word ? `${word}: ${path}` : line;
 };

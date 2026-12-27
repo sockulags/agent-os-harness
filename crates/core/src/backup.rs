@@ -135,12 +135,29 @@ fn leftovers(home: &Path) -> Vec<PathBuf> {
 
 /// The names in a folder, in order. A missing folder has none.
 pub(crate) fn children(folder: &Path) -> Vec<(String, PathBuf)> {
-    let mut all: Vec<_> = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
-        .collect();
+    children_reporting(folder, &mut Vec::new())
+}
+
+fn children_reporting(folder: &Path, skipped: &mut Vec<String>) -> Vec<(String, PathBuf)> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                skipped.push(format!("{} cannot be read: {error}", folder.display()));
+            }
+            return Vec::new();
+        }
+    };
+    let mut all = Vec::new();
+    for entry in entries {
+        match entry {
+            Ok(entry) => match entry.file_name().into_string() {
+                Ok(name) => all.push((name, entry.path())),
+                Err(_) => skipped.push(format!("{} has an invalid name.", entry.path().display())),
+            },
+            Err(error) => skipped.push(format!("{} cannot be read: {error}", folder.display())),
+        }
+    }
     all.sort();
     all
 }

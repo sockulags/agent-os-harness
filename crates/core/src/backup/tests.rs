@@ -251,6 +251,20 @@ fn raw(desk: &Desk, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 #[test]
+fn export_reports_folders_that_cannot_be_listed_but_accepts_absent_ones() {
+    let desk = Desk::new();
+    desk.export();
+    for name in ["threads", "media", "project-memory"] {
+        desk.write(name, "not a directory");
+    }
+    let saved = export(&desk.home(), &desk.file()).unwrap();
+    assert_eq!(saved.skipped.len(), 3);
+    for name in ["threads", "media", "project-memory"] {
+        assert!(saved.skipped.iter().any(|message| message.contains(name)));
+    }
+}
+
+#[test]
 fn a_backup_holds_the_users_own_data_and_nothing_else() {
     let (desk, id) = full();
     let file = desk.export();

@@ -33,6 +33,22 @@ fn a_sidebar_change_survives_the_open_sessions_own_writes() {
     ));
 }
 
+#[test]
+fn an_open_session_does_not_replace_unreadable_metadata_with_its_old_copy() {
+    let home = tempfile::tempdir().unwrap();
+    let mut thread = ThreadStore::new(home.path())
+        .create("t", "fake", None)
+        .unwrap();
+    let path = thread.dir.join(META);
+    std::fs::write(&path, "damaged").unwrap();
+    assert!(matches!(
+        thread.set_session("s1"),
+        Err(LedgerError::Corrupt { .. })
+    ));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "damaged");
+    assert!(thread.meta().session_id.is_none());
+}
+
 fn events() -> Vec<ThreadEvent> {
     vec![
         ThreadEvent::UserMessage {
@@ -116,7 +132,9 @@ fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
     let mut file = OpenOptions::new().append(true).open(&ledger).unwrap();
     file.write_all(br#"{"seq":2,"at":"2026-12-08T00:00:00.000Z","event":{"type":"userMes"#)
         .unwrap();
+    file.write_all(&[0xc3]).unwrap();
     drop(file);
+    assert_eq!(store.entries(&id).unwrap().len(), 1);
 
     let mut thread = store.open(&id).unwrap();
     assert_eq!(thread.replay().unwrap().len(), 1);
@@ -131,7 +149,7 @@ fn a_torn_last_line_is_ignored_and_the_next_append_starts_clean() {
 }
 
 #[test]
-fn a_damaged_line_in_the_middle_is_an_error() {
+fn a_complete_damaged_line_blocks_opening_for_append_even_at_the_end() {
     let home = tempfile::tempdir().unwrap();
     let store = ThreadStore::new(home.path());
     let mut thread = store.create("t", "codex", None).unwrap();
@@ -146,20 +164,15 @@ fn a_damaged_line_in_the_middle_is_an_error() {
     let ledger = home.path().join(&id).join(LEDGER);
     let mut file = OpenOptions::new().append(true).open(&ledger).unwrap();
     file.write_all(b"not json\n").unwrap();
-    drop(file);
-    let mut thread = store.open(&id).unwrap();
-    thread
-        .append(ThreadEvent::UserMessage {
-            text: "three".into(),
-            attachments: Vec::new(),
-        })
-        .unwrap();
-
-    let error = thread.replay().unwrap_err();
-    assert!(
-        matches!(error, LedgerError::Corrupt { line: 2, .. }),
-        "{error}"
-    );
+    assert!(matches!(
+        store.open(&id),
+        Err(LedgerError::Corrupt { line: 2, .. })
+    ));
+    file.write_all(b"{}\n").unwrap();
+    assert!(matches!(
+        store.entries(&id),
+        Err(LedgerError::Corrupt { line: 2, .. })
+    ));
 }
 
 #[test]

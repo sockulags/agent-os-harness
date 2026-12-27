@@ -108,7 +108,7 @@ fn freeing_space_takes_only_what_can_be_made_again() {
         changes(&desk.home, &edited.to_string_lossy())
             .unwrap()
             .files,
-        ["?? notes.txt"]
+        ["?? notes.txt", "!! .env"]
     );
     let lost = changes(&desk.home, &committed.to_string_lossy()).unwrap();
     assert!(lost.files.is_empty() && lost.commits[0].ends_with("only here"));
@@ -127,6 +127,39 @@ fn freeing_space_takes_only_what_can_be_made_again() {
     assert!(edited.join("notes.txt").exists() && edited.join(".env").exists());
     assert_eq!(desk.registered(), 3);
     assert_eq!(roots(&desk.home, &[]).len(), 3);
+}
+
+#[test]
+fn an_ignored_file_alone_protects_the_copy_but_builds_can_still_go() {
+    let desk = desk();
+    let copy = desk.copy();
+    let id = desk.thread("local settings", &copy, true);
+    std::fs::write(copy.join(".env"), "mine").unwrap();
+    assert_eq!(desk.state(&copy), CopyState::Changed);
+    assert_eq!(unsaved(&desk.home).unwrap().len(), 1);
+    assert!(!release::release_thread_copy(&copy).unwrap());
+    retire_for(&desk.home, &id).unwrap();
+    sweep(&desk.home);
+    assert!(copy.join("target/out").exists());
+
+    retire_archived(&desk.home, true).unwrap();
+    delete_retired(&desk.home).unwrap();
+    assert!(!copy.join("target").exists());
+    assert_eq!(std::fs::read_to_string(copy.join(".env")).unwrap(), "mine");
+}
+
+#[test]
+fn a_build_name_alone_does_not_make_a_directory_disposable() {
+    let desk = desk();
+    std::fs::write(desk.project.join(".gitignore"), ".env\n").unwrap();
+    git(&desk.project, &["add", ".gitignore"]).unwrap();
+    commit(&desk.project, "track target");
+    let copy = desk.copy();
+    desk.thread("personal files", &copy, true);
+    std::fs::rename(copy.join("target/out"), copy.join("target/.env")).unwrap();
+    retire_archived(&desk.home, true).unwrap();
+    delete_retired(&desk.home).unwrap();
+    assert!(copy.join("target/.env").exists());
 }
 
 #[test]

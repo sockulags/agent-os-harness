@@ -235,3 +235,39 @@ async fn a_thread_whose_folder_is_elsewhere_is_read_only_and_says_so() {
     std::fs::create_dir(&folder).unwrap();
     assert!(threads.activate(&id).await.is_ok());
 }
+
+#[tokio::test]
+async fn retry_checks_capacity_and_checkout_before_releasing_uncertain_messages() {
+    use crate::threads::inbox::resolve_delivery;
+
+    let (home, deps, threads) = test_threads().await;
+    let threads = Arc::new(threads);
+    let id = deps
+        .store()
+        .create("retry", "fake", home.path().to_str())
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let items = threads.queued.start_prompt(&id, message("once")).unwrap();
+    let _folder = threads
+        .reserve_start(Some(home.path().to_owned()))
+        .await
+        .unwrap();
+    let second = threads.reserve_start(None).await.unwrap();
+    let error = resolve_delivery(&threads, &id, &items, true)
+        .await
+        .unwrap_err();
+    assert!(error.contains("slots are busy"));
+    drop(second);
+    let error = resolve_delivery(&threads, &id, &items, true)
+        .await
+        .unwrap_err();
+    assert_eq!(error, threads.admit_existing(&id).unwrap_err());
+    assert_eq!(threads.queued.uncertain(&id).unwrap().unwrap(), items);
+    assert!(!threads.running(&id));
+    resolve_delivery(&threads, &id, &items, false)
+        .await
+        .unwrap();
+    assert!(threads.queued.check_idle(&id).is_ok());
+}

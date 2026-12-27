@@ -77,6 +77,32 @@ it("shows what a copy holds and asks before unsaved work goes", async () => {
   await waitFor(() => expect(calls.removeCopy).toHaveBeenCalledWith("/home/me/.harness/thread-worktrees/edited"));
 });
 
+it("waits for the list of changes before offering permanent removal", async () => {
+  const { calls } = show({ copies: [copy("edited", "changed")] });
+  let finish!: () => void;
+  calls.copyChanges.mockReturnValueOnce(new Promise((resolve) => {
+    finish = () => resolve({ files: ["!! .env"], commits: [], notes: [] });
+  }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove the copy of edited" }));
+  const remove = { name: "Remove the copy of edited permanently" };
+  expect(screen.queryByRole("button", remove)).toBeNull();
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", false);
+  finish();
+  expect(await screen.findByText("Ignored: .env")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", remove));
+  expect(calls.removeCopy).toHaveBeenCalledOnce();
+});
+
+it("warns when changes cannot be checked and lets the user cancel", async () => {
+  const { calls } = show({ copies: [copy("edited", "unknown")] });
+  calls.copyChanges.mockRejectedValueOnce(new Error("Access denied"));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove the copy of edited" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Access denied");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("button", { name: "Remove the copy of edited permanently" })).toBeNull();
+  expect(calls.removeCopy).not.toHaveBeenCalled();
+});
+
 it("opens the thread of a copy in use and removes a leftover at once", async () => {
   const { calls, onOpenThread } = show({ copies: [copy("live", "inUse"), copy("rest", "leftover", 5)] });
   // Neither holds unsaved work, so they come on request.

@@ -15,8 +15,8 @@ pub(super) struct Stream {
     /// Spec 69: `pending` as the view sees it, and when it was last sent out or will be.
     pub(super) words: LiveSlot,
     words_sent: Option<Instant>,
-    /// A copy of `pending` will be saved in a while.
-    saving: Arc<AtomicBool>,
+    /// First possible ledger sequence of the words awaiting a save, or zero when idle.
+    saving: Arc<AtomicU64>,
     /// Spec 71: the context use last written to the ledger.
     pub(super) context_sent: Option<(u64, u64)>,
 }
@@ -149,9 +149,19 @@ impl Stream {
             thought: pending.thought,
             text: pending.text.clone(),
         };
-        *lock_words(&self.words) = Some(words.clone());
-        sink.unsaved()
-            .save_soon(Arc::clone(&self.words), Arc::clone(&self.saving));
+        let (unsaved, next_seq) = {
+            let thread = lock(sink.thread);
+            (
+                Unsaved::of(&sink.deps.home, &thread.meta().id),
+                thread.next_seq(),
+            )
+        };
+        unsaved.save_soon(
+            Arc::clone(&self.words),
+            Arc::clone(&self.saving),
+            &words,
+            next_seq,
+        );
         let Some(live) = &sink.deps.live else {
             return;
         };

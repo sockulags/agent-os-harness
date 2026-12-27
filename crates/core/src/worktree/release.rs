@@ -25,15 +25,39 @@ fn admin(root: &Path) -> Option<PathBuf> {
     folder.is_dir().then_some(folder)
 }
 
+/// Matching reports an ignored directory as a whole only when the directory itself
+/// is ignored. A lone ignored file under an ordinary directory still needs saving.
+fn status(root: &Path) -> Result<String, String> {
+    let output = super::git_bytes(
+        root,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignored=matching",
+        ],
+    )?;
+    String::from_utf8(output).map_err(|error| error.to_string())
+}
+
+fn ignored_build(line: &str) -> Option<&str> {
+    let folder = line.strip_prefix("!! ")?.strip_suffix('/')?;
+    BUILD_FOLDERS
+        .contains(&folder.rsplit('/').next()?)
+        .then_some(folder)
+}
+
 /// What only this copy has. An error means Git cannot tell.
 pub fn copy_changes(root: &Path) -> Result<CopyChanges, String> {
     let admin = admin(root).ok_or("Git no longer knows this folder.")?;
-    let lines = |text: String| text.lines().map(str::to_owned).collect::<Vec<_>>();
-    let files = lines(git(
-        root,
-        &["status", "--porcelain", "--untracked-files=all"],
-    )?);
-    let commits = lines(git(
+    let files = status(root)?
+        .lines()
+        .filter(|line| ignored_build(line).is_none())
+        .map(str::to_owned)
+        .collect();
+    let commits = git(
         root,
         &[
             "log",
@@ -44,7 +68,10 @@ pub fn copy_changes(root: &Path) -> Result<CopyChanges, String> {
             "--tags",
             "--remotes",
         ],
-    )?);
+    )?
+    .lines()
+    .map(str::to_owned)
+    .collect();
     let mut notes = Vec::new();
     if admin.join("locked").exists() {
         notes.push("The copy is locked in Git.".to_owned());
@@ -120,26 +147,10 @@ fn free_name(root: &Path) -> PathBuf {
 /// Build output in the copy that Git ignores.
 pub fn build_folders(root: &Path) -> Result<Vec<PathBuf>, String> {
     admin(root).ok_or("Git no longer knows this folder.")?;
-    let ignored = git(
-        root,
-        &[
-            "ls-files",
-            "-z",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-        ],
-    )?;
-    Ok(ignored
-        .split('\0')
-        .filter_map(|name| name.strip_suffix('/'))
+    Ok(status(root)?
+        .lines()
+        .filter_map(ignored_build)
         .map(|name| root.join(name))
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| BUILD_FOLDERS.contains(&name))
-        })
         .collect())
 }
 
