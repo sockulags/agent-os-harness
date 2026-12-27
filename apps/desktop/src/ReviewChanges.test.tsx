@@ -63,6 +63,33 @@ it("sends every comment as one round and then shows only what is new", async () 
   await waitFor(() => expect(filePatch).toHaveBeenLastCalledWith("t1", SAMPLE_CHANGES.base, PATH, null));
 });
 
+it("keeps the next note and any edits made while a round is being sent", async () => {
+  const { send } = setup();
+  let finish!: (ok: boolean) => void;
+  send.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  await open(PATH);
+  await comment("line 18", "Shorter.");
+  const note = screen.getByLabelText("Comment on the whole change");
+  fireEvent.change(note, { target: { value: "First note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send 1 comment" }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]![0]).toContain("First note");
+  expect(send.mock.calls[0]![0]).toContain("Shorter.");
+
+  fireEvent.change(note, { target: { value: "Next note" } });
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Edit comment"), { target: { value: "One line." } });
+  fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
+  finish(true);
+  await screen.findByText("1 round sent");
+  expect(note).toHaveProperty("value", "Next note");
+  fireEvent.click(screen.getByRole("button", { name: "Send 1 comment" }));
+  await screen.findByText("2 rounds sent");
+  expect(send.mock.calls[1]![0]).toContain("Next note");
+  expect(send.mock.calls[1]![0]).toContain("One line.");
+  expect(note).toHaveProperty("value", "");
+});
+
 it("keeps comments when they cannot be sent, and after the review is closed", async () => {
   const send = vi.fn(async () => false);
   const { unmount } = setup({}, send);

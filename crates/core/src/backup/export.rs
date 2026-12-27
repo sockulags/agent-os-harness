@@ -10,15 +10,16 @@ use harness_contracts::{BackupCheck, BackupSaved, LeftOut, ThreadMeta};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::{FORMAT, LIMITS, Limits, MANIFEST, Manifest, children, conversations, names};
+use super::{FORMAT, LIMITS, Limits, MANIFEST, Manifest, children_reporting, conversations, names};
 use crate::storage::copies;
 use crate::worktree::thread_origin;
 
 /// What a backup would leave out although it exists nowhere else.
 pub fn check(home: &Path) -> Result<BackupCheck, String> {
-    let loose = children(&home.join("scratch"))
+    let mut skipped = Vec::new();
+    let loose = children_reporting(&home.join("scratch"), &mut skipped)
         .into_iter()
-        .filter(|(_, path)| path.is_dir() && !children(path).is_empty())
+        .filter(|(_, path)| path.is_dir() && !children_reporting(path, &mut skipped).is_empty())
         .map(|(id, path)| LeftOut {
             title: std::fs::read(home.join("threads").join(&id).join("meta.json"))
                 .ok()
@@ -27,6 +28,9 @@ pub fn check(home: &Path) -> Result<BackupCheck, String> {
             path: path.display().to_string(),
         })
         .collect();
+    if !skipped.is_empty() {
+        return Err(skipped.join("\n"));
+    }
     Ok(BackupCheck {
         unsaved: copies::unsaved(home)?,
         loose,
@@ -112,11 +116,23 @@ impl<W: Write + Seek> Pack<W> {
         }
     }
 
+    fn metadata(&mut self, path: &Path) -> Option<std::fs::Metadata> {
+        match path.symlink_metadata() {
+            Ok(data) => Some(data),
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => {
+                self.skipped
+                    .push(format!("{} cannot be read: {error}", path.display()));
+                None
+            }
+        }
+    }
+
     /// Every plain file below a folder. Links are not followed and Git's own data stays out.
     fn folder(&mut self, folder: &Path, name: &str) -> Result<(), String> {
-        for (child, path) in children(folder) {
+        for (child, path) in children_reporting(folder, &mut self.skipped) {
             let name = format!("{name}/{child}");
-            let Ok(data) = path.symlink_metadata() else {
+            let Some(data) = self.metadata(&path) else {
                 continue;
             };
             if data.is_symlink() || child == ".git" {
@@ -181,7 +197,7 @@ impl<W: Write + Seek> Pack<W> {
                 out.flush().map_err(|error| error.to_string())
             });
         if let Err(error) = copied {
-            if folder.exists() {
+            if !matches!(folder.try_exists(), Ok(false)) {
                 self.skipped
                     .push(format!("The conversation “{}”: {error}.", meta.title));
             }
@@ -216,8 +232,8 @@ fn conversations<W: Write + Seek>(
 ) -> Result<(u32, BTreeMap<String, String>), String> {
     let mut count = 0;
     let mut origins = BTreeMap::new();
-    for (id, folder) in children(&home.join("threads")) {
-        if !names::plain_id(&id) || !folder.is_dir() || folder.is_symlink() {
+    for (id, folder) in children_reporting(&home.join("threads"), &mut pack.skipped) {
+        if !names::plain_id(&id) || !pack.metadata(&folder).is_some_and(|data| data.is_dir()) {
             continue;
         }
         let meta = std::fs::read(folder.join("meta.json"))
@@ -235,7 +251,7 @@ fn conversations<W: Write + Seek>(
         let meta = match meta {
             Ok(meta) => meta,
             // A new thread has its folder a moment before its description.
-            Err(_) if !folder.join("meta.json").exists() => continue,
+            Err(_) if matches!(folder.join("meta.json").try_exists(), Ok(false)) => continue,
             Err(error) => {
                 pack.skipped
                     .push(format!("The conversation {id}: {error}."));
@@ -299,7 +315,7 @@ fn write<W: Write + Seek>(home: &Path, to: W) -> Result<(W, u64, u32, Vec<String
         pack.folder(&folder, &format!("packages/{package}"))?;
     }
     pack.folder(&home.join("skills"), "skills")?;
-    for (key, _) in children(&home.join("project-memory")) {
+    for (key, _) in children_reporting(&home.join("project-memory"), &mut pack.skipped) {
         if names::plain_id(&key) {
             let name = |file: &str| format!("project-memory/{key}/{file}");
             pack.checked(

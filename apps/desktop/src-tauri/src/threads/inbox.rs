@@ -283,27 +283,36 @@ pub async fn dismiss_delivery(
     items: Vec<Queued>,
     again: Option<bool>,
 ) -> Result<(), String> {
+    resolve_delivery(&threads, &id, &items, again.unwrap_or(false)).await
+}
+
+pub(super) async fn resolve_delivery(
+    threads: &Threads,
+    id: &str,
+    items: &[Queued],
+    again: bool,
+) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
-    let controls = threads.activate(&id).await?;
+    let controls = threads.activate(id).await?;
     if controls.busy() {
         return Err("Wait for this turn to finish.".into());
     }
-    let Some(batch) = threads.queued.uncertain(&id)? else {
+    let Some(batch) = threads.queued.uncertain(id)? else {
         return Ok(());
     };
     if batch.len() != items.len()
         || batch
             .iter()
-            .zip(&items)
+            .zip(items)
             .any(|(a, b)| a.text != b.text || a.attachments != b.attachments)
     {
         return Err("The waiting messages changed.".into());
     }
-    let again = again.unwrap_or(false);
     if again {
-        threads.check_hold(&id)?;
+        threads.check_hold(id)?;
+        threads.admit_existing(id)?;
     }
-    threads.queued.change(&id, |q| {
+    threads.queued.change(id, |q| {
         if q.claimed == batch {
             q.claimed.clear();
         } else if q.claimed.is_empty() && q.steering == batch {
@@ -320,7 +329,7 @@ pub async fn dismiss_delivery(
         threads.send_waiting(controls)?;
     }
     if let Some(notify) = threads.deps().notify {
-        notify(&id);
+        notify(id);
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
 import { api } from "./fixtures/threadApi";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { App } from "./App";
@@ -72,10 +72,21 @@ describe("spec 68: media in the thread", () => {
     expect(line.textContent).toContain("Nothing new for 12 min");
     fireEvent.click(within(line).getByRole("button", { name: "Ask for an update" }));
     expect(stuck.sendMessage).toHaveBeenCalledWith(SAMPLE_META.id, expect.stringContaining("If you are stuck"), []);
-    expect(stuck.steerTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
+    expect(stuck.steerTurn).not.toHaveBeenCalled();
+    await waitFor(() => expect(stuck.steerTurn).toHaveBeenCalledExactlyOnceWith(SAMPLE_THREAD.meta.id));
     fireEvent.click(within(line).getByRole("button", { name: "Stop" }));
     expect(stuck.stopWorker).toHaveBeenCalledWith(SAMPLE_META.id, "w2");
     expect(stuck.stopTurn).toHaveBeenCalledWith(SAMPLE_THREAD.meta.id);
+  });
+
+  it("leaves queued work alone when the update request fails", async () => {
+    const calls = api({ ...SAMPLE_THREAD, items: [], stalled: true, turnRunning: true, queued: ["Then test"] }, {
+      sendMessage: async () => { throw new Error("Cannot send the update request."); },
+    });
+    render(<App api={calls} initial={thread} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ask for an update" }));
+    expect(await screen.findByText("Cannot send the update request.")).toBeTruthy();
+    expect(calls.steerTurn).not.toHaveBeenCalled();
   });
 
   it("lets the open question speak before an interrupted or quiet turn", async () => {

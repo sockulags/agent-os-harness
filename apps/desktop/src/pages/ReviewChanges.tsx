@@ -99,10 +99,11 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
         if (commented.has(file.path) && fileState(file, draft) !== "read") await markRead(file);
       }
       if (!await send(reviewMessage(ready, note))) throw new Error("The comments could not be sent. They are still here.");
-      const sent = new Set(ready.map((comment) => comment.id));
+      // An edit replaces the comment object but keeps its id. Only the submitted version was sent.
+      const sent = new Set(ready);
       change((current) => ({
         ...current, round: current.round + 1,
-        comments: current.comments.map((comment) => sent.has(comment.id) ? { ...comment, round: current.round + 1 } : comment),
+        comments: current.comments.map((comment) => sent.has(comment) ? { ...comment, round: current.round + 1 } : comment),
       }));
       return true;
     } catch (failure) {
@@ -136,7 +137,7 @@ export function ReviewChanges({ id, api, busy, onAnswer, revision, send }: Props
             }}
             onUnread={() => change((current) => ({ ...current, seen: Object.fromEntries(Object.entries(current.seen).filter(([path]) => path !== file.path)) }))}
             onAdd={add}
-            onEdit={(comment, text) => change((current) => ({ ...current, comments: current.comments.map((old) => old.id === comment.id ? { ...old, text } : old) }))}
+            onEdit={(comment, text) => change((current) => ({ ...current, comments: current.comments.map((old) => old.id === comment.id ? { ...old, text, round: undefined } : old) }))}
             onRemove={(comment) => change((current) => ({ ...current, comments: current.comments.filter((old) => old.id !== comment.id) }))} />
         ))}
       </ul>
@@ -165,12 +166,13 @@ function Counts({ added, removed, className }: { added: number; removed: number;
 /** Keeps what is typed to itself, so each key does not draw the files again. */
 function Round({ ready, sending, onNoted, onSend }: { ready: number; sending: boolean; onNoted(noted: boolean): void; onSend(note: string): Promise<boolean> }) {
   const [note, setNote] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
   const write = (text: string) => { setNote(text); onNoted(Boolean(text.trim())); };
   return (
     <div className="flex items-end gap-2">
-      <textarea aria-label="Comment on the whole change" placeholder="Comment on the whole change" rows={1} value={note} onChange={(event) => write(event.target.value)}
+      <textarea ref={field} aria-label="Comment on the whole change" placeholder="Comment on the whole change" rows={1} value={note} onChange={(event) => write(event.target.value)}
         className="field-sizing-content max-h-32 min-w-0 flex-1 resize-none rounded-lg border bg-transparent px-3 py-1.5 text-sm pointer-coarse:min-h-10 pointer-coarse:py-2" />
-      <Button disabled={sending || (!ready && !note.trim())} onClick={() => void onSend(note).then((sent) => { if (sent) write(""); })}>
+      <Button disabled={sending || (!ready && !note.trim())} onClick={() => void onSend(note).then((sent) => { if (sent && field.current?.value === note) write(""); })}>
         <IconSend />{sending ? "Sending…" : ready ? `Send ${ready} ${ready === 1 ? "comment" : "comments"}` : "Send"}
       </Button>
     </div>

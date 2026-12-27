@@ -5,6 +5,15 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+## 0.21.3 · 2026-12-27
+
+- Archived copies keep ignored files like .env outside target and node_modules. When removing a
+  copy by hand, wait for the review of local changes before confirming.
+- Backups report unreadable folders. Recovery protects thread details, history and unfinished replies
+  when a file is damaged or a reply starts like an earlier one.
+- Keep new review comments typed while sending. Asking for an update now waits for the message to
+  go through, and sending a waiting message again respects busy folders and parallel thread limits.
+
 ## 0.21.2 · 2026-12-26
 
 - On your first visit, test a provider connection and choose a first task. The message box shows

@@ -111,10 +111,10 @@ export function TroubleNotices({ view, held, onSend, onSteer, onStopWorker, stop
             size="sm"
             variant="outline"
             title="Asks the agent for an update"
-            onClick={() => {
-              void onSend(NUDGE_MESSAGE, []);
-              // A message sent during a turn waits; the nudge should go now.
-              if (view.turnRunning) onSteer();
+            onClick={async () => {
+              const sent = await onSend(NUDGE_MESSAGE, []);
+              // Steering acts on the whole queue, so wait until it includes this request.
+              if (sent !== false && view.turnRunning) onSteer();
             }}
           >
             Ask for an update
