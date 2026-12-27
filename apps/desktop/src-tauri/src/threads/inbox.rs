@@ -381,6 +381,7 @@ pub async fn send_later(
 
 #[tauri::command]
 pub async fn send_message(
+    squad: Option<harness_contracts::SquadSelection>,
     threads: Shared<'_>,
     id: String,
     message: String,
@@ -392,15 +393,28 @@ pub async fn send_message(
     use harness_core::projects::tools::Submission;
     let mut message = message;
     let home = &threads.deps().home;
-    let submission = match reply {
-        Some(reply) => Some(Submission::reply(home, &id, &mut message, reply)?),
-        None => Submission::begin(home, &id, &message),
+    let pending = match squad {
+        Some(_) if reply.is_some() || message.trim().is_empty() => {
+            return Err("SQUAD_INVALID: Send a new project message.".into());
+        }
+        Some(selection) => Some(harness_core::projects::squad::Pending::prepare(
+            home, &id, selection,
+        )?),
+        None => None,
+    };
+    let submission = match (reply, &pending) {
+        (None, Some(pending)) => Some(Submission::squad(home, &id, &mut message, pending)?),
+        (Some(reply), _) => Some(Submission::reply(home, &id, &mut message, reply)?),
+        (None, None) => Submission::begin(home, &id, &message),
     };
     threads
         .send_now(id, message, attachments.unwrap_or_default(), other)
         .await?;
     if let Some(submission) = submission {
         submission.accepted();
+    }
+    if let Some(pending) = pending {
+        pending.commit();
     }
     Ok(())
 }

@@ -2,6 +2,7 @@
 //! news a chat hears from its threads.
 
 pub mod answers;
+pub mod roles;
 pub mod visit;
 
 use std::collections::HashSet;

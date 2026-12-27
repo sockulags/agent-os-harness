@@ -16,6 +16,7 @@ use crate::ledger::ThreadStore;
 use crate::mcp::ToolOutcome;
 
 mod decisions;
+mod dispatch;
 pub use decisions::Submission;
 
 /// Agents give up on a tool after about a minute. A longer clone goes on by itself.
@@ -68,7 +69,7 @@ pub trait Host: Send + Sync {
     fn changed(&self);
 }
 
-static HOST: OnceLock<Box<dyn Host>> = OnceLock::new();
+pub(super) static HOST: OnceLock<Box<dyn Host>> = OnceLock::new();
 
 pub fn install(host: impl Host + 'static) {
     let _ = HOST.set(Box::new(host));
@@ -167,6 +168,8 @@ fn schemas(chat: bool) -> Vec<Value> {
                     "repository": text("The repository's name in the project."),
                     "title": text("Three to seven words that say what the thread does."),
                     "brief": text("The whole task: what to reach, what to know, and how to tell that it is done. The thread sees nothing else of this chat."),
+                    "assignment": text("Squad assignment id from the current Squad context, together with role."),
+                    "role": text("Selected role id within that assignment."),
                     "provider": text("Another provider's id, only when the user or the task asks for one."),
                 }, "required": ["repository", "title", "brief"]},
             }),
@@ -285,49 +288,7 @@ async fn run(
                 format!("Saved. {}", schedules::line(&row))
             })
         }
-        "start_thread" => {
-            let name = wanted(arguments, "repository")?;
-            let found = project
-                .repositories
-                .iter()
-                .find(|known| known.name.eq_ignore_ascii_case(name))
-                .ok_or_else(|| {
-                    let names: Vec<_> = project
-                        .repositories
-                        .iter()
-                        .map(|known| known.name.as_str())
-                        .collect();
-                    format!(
-                        "The project has no repository {name}. It has: {}. Add it with add_repository.",
-                        if names.is_empty() { "none".into() } else { names.join(", ") }
-                    )
-                })?;
-            let brief = wanted(arguments, "brief")?;
-            if brief.chars().count() > BRIEF_CHARS {
-                return Err(format!("Keep the brief within {BRIEF_CHARS} characters."));
-            }
-            let title = wanted(arguments, "title")?;
-            let route = decisions::Route::take(home, &project, None, false)?;
-            let brief = relay(brief, route.as_ref());
-            let id = host
-                .start(Start {
-                    project: project.id.clone(),
-                    chat: thread.to_owned(),
-                    folder: PathBuf::from(&found.path),
-                    title: title.chars().take(80).collect(),
-                    brief: brief.clone(),
-                    provider: arguments["provider"].as_str().map(str::to_owned),
-                })
-                .await?;
-            if let Some(route) = route {
-                route.bind(&id, brief);
-            }
-            host.changed();
-            Ok(format!(
-                "Started \"{title}\" as {id} in {}. Harness tells you when it finishes, stops or asks something.",
-                found.name
-            ))
-        }
+        "start_thread" => dispatch::start(host, home, &project, thread, arguments).await,
         "message_thread" => {
             let meta = own(wanted(arguments, "thread")?)?;
             let message = wanted(arguments, "message")?;
@@ -336,8 +297,10 @@ async fn run(
                 &project,
                 Some(&meta.id),
                 arguments["feedback"] == true,
+                None,
             )?;
-            let mut message = relay(message, route.as_ref());
+            let context = dispatch::context(&project, &meta.id);
+            let mut message = relay(&format!("{context}{message}"), route.as_ref());
             if let Some(route) = &route
                 && route.feedback
             {
@@ -446,8 +409,9 @@ fn overview(
     let files = super::files::list(home, &project.id, &shown, &project.hidden_files);
     let or_none = |text: String| if text.is_empty() { "none".into() } else { text };
     Ok(format!(
-        "Project: {}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nFiles:{}\nMemory:\n{}",
+        "Project: {}{}\nRepositories: {}\nThreads:\n{}\nSchedules:\n{}\nFiles:{}\nMemory:\n{}",
         project.name,
+        dispatch::roster(project),
         super::repositories(project),
         or_none(threads.join("\n")),
         or_none(

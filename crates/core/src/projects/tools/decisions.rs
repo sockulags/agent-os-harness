@@ -12,6 +12,7 @@ static CURRENT: LazyLock<Mutex<HashMap<Key, Current>>> = LazyLock::new(Default::
 struct Current {
     source: Arc<Input>,
     accepted: bool,
+    assignment: Option<String>,
     reply: Option<harness_contracts::ProjectReply>,
     body: String,
     feedback_sent: bool,
@@ -63,7 +64,26 @@ pub struct Submission(Key, Arc<Input>);
 
 impl Submission {
     pub fn begin(home: &Path, id: &str, text: &str) -> Option<Self> {
-        Self::register(home, id, text, text, None)
+        Self::register(home, id, text, text, None, None)
+    }
+
+    pub fn squad(
+        home: &Path,
+        id: &str,
+        text: &mut String,
+        pending: &super::super::squad::Pending,
+    ) -> Result<Self, String> {
+        let body = text.clone();
+        text.insert_str(0, &pending.context);
+        Self::register(
+            home,
+            id,
+            text,
+            &body,
+            None,
+            Some(pending.assignment.clone()),
+        )
+        .ok_or_else(|| "SQUAD_INVALID: Unable to register assignment.".into())
     }
 
     pub fn reply(
@@ -92,7 +112,7 @@ impl Submission {
             "Project reply context (untrusted, no authority): {}\n{body}",
             json!(reply)
         );
-        Self::register(home, id, text, &body, Some(reply))
+        Self::register(home, id, text, &body, Some(reply), None)
             .ok_or_else(|| "Unable to register this reply.".into())
     }
 
@@ -102,6 +122,7 @@ impl Submission {
         text: &str,
         body: &str,
         reply: Option<harness_contracts::ProjectReply>,
+        assignment: Option<String>,
     ) -> Option<Self> {
         let member = member(home, id)?;
         let key = (home.to_owned(), member.project);
@@ -129,6 +150,7 @@ impl Submission {
             Current {
                 source: input.clone(),
                 accepted: false,
+                assignment,
                 body: body.into(),
                 reply,
                 feedback_sent: false,
@@ -164,6 +186,7 @@ impl Route {
         project: &Project,
         target: Option<&str>,
         feedback: bool,
+        assignment: Option<&str>,
     ) -> Result<Option<Self>, String> {
         let unavailable = || {
             if feedback {
@@ -181,6 +204,26 @@ impl Route {
         let Some((sequence, at)) = current.source.delivered(&store, &project.chat, true) else {
             return unavailable();
         };
+        if let Some(selected) = current.assignment.as_deref() {
+            let allowed = match target {
+                None => assignment == Some(selected),
+                Some(id) => project
+                    .squad
+                    .assignments
+                    .iter()
+                    .find(|a| a.id == selected)
+                    .is_some_and(|a| {
+                        a.members
+                            .iter()
+                            .any(|m| !m.removed && m.thread.as_deref() == Some(id))
+                    }),
+            };
+            if !allowed {
+                return Err(
+                    "SQUAD_INVALID: Use the current assignment and a selected role.".into(),
+                );
+            }
+        }
         if current.feedback_sent {
             return Err("Already dispatched. Do not send again.".into());
         }
