@@ -536,7 +536,11 @@ tool. Providers can also request approval separately.
 
 ## Review a result
 
-Choose **Review changes** after a turn, or **Changes** in the work panel:
+Select the green and red line counts under a reply to see its recorded edits, even after
+the files have changed again. Expand a file to read its patch.
+
+For comments or a merge, choose **Review working copy** there or **Changes** in the work panel.
+This view reads the current project folder. Its files can differ from the saved reply.
 
 1. Open a file. Choose the number beside a line to comment on it, or comment on the whole file or
    the whole change. Choose **Mark read** to go on to the next unread file.

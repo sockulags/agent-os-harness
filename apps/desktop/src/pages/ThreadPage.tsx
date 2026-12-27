@@ -42,7 +42,7 @@ import { useAnswering, useCardContext } from "./useAnswering";
 import { FailedTurn } from "./FailedTurn";
 import { PinnedVisual } from "./PinnedVisual";
 import { WaitingBar } from "./WaitingBar";
-import { TurnResult } from "./TurnResult";
+import { TurnResult, WorkingTreeReview } from "./TurnResult";
 import { QuotaNotice } from "./QuotaNotice";
 import { ComposerLine, FolderTrouble, useFolderTrouble } from "./ComposerLine";
 import { WorkCard, WorkChip } from "./WorkCard";
@@ -316,7 +316,7 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}>{history}</SkillNames.Provider></OpenThread.Provider>
+                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{history}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {place?.questions?.(readHistory)}
@@ -326,7 +326,7 @@ export function ThreadPage({
                   other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
-              {!held && <TurnResult view={view} review={review} onSend={onSend} />}
+              {!held && <TurnResult view={view} onSend={onSend} />}
               {!held && !view.turnRunning && !view.interrupted && <BackgroundWork view={view} />}
               {view.turnRunning && <RunningTurn view={view} subscribe={projectApi?.onThreadLive} />}
               <TroubleNotices view={view} held={held || answering.allowing} showWorker={showWorker} onSend={onSend} onSteer={onSteer} onStopWorker={onStopWorker}

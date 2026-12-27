@@ -227,8 +227,11 @@ function EvidenceFile({ file, id, run, load }: { file: ReviewArtifact; id: strin
 const verdictWords: Record<string, string> = { VERIFIED: "Confirmed", INCONCLUSIVE: "Could not be confirmed", FAILED: "Failed", Missing: "Not checked" };
 
 const ReviewBody = memo(function ReviewBody({ data, section, id, artifact }: { data: ThreadReview; section: Section; id: string; artifact?: LoadArtifact }) {
-  // The list of files is drawn beside the words over it.
-  if (section === "Changes") return null;
+  if (section === "Changes") {
+    return data.files.length ? (
+      <ul className="divide-y font-mono text-xs">{data.files.map((file) => <li className="py-2" key={file}>{file}</li>)}</ul>
+    ) : <p>No changes were reported in the working copy.</p>;
+  }
   if (section === "Report") {
     return data.summary ? <Markdown text={data.summary} /> : <p>This work has no report.</p>;
   }

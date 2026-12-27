@@ -63,6 +63,7 @@ describe("Thread review", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Changes/ }));
     const dialog = within(await screen.findByRole("dialog"));
     expect(await dialog.findByText("May contain other edits.")).toBeTruthy();
+    expect(dialog.getByText("form.ts")).toBeTruthy();
     fireEvent.click(dialog.getByRole("button", { name: "Checks" }));
     expect(dialog.getByText("NOT VERIFIED")).toBeTruthy();
     expect(dialog.getByText("order.txt")).toBeTruthy();
