@@ -39,7 +39,7 @@ describe("thread navigation", () => {
     expect(composer.value).toBe("still typing");
   });
 
-  it("finds a tool in a folded turn, reveals both folds and leaves the composer and open card alone", () => {
+  it("finds a tool in a folded turn, reveals the turn, activity and tool group and leaves the composer and open card alone", () => {
     const { composer, onDismiss, container } = open();
     fireEvent.change(composer, { target: { value: "continue later" } });
     fireEvent.keyDown(composer, { ctrlKey: true, key: "f" });
@@ -47,7 +47,7 @@ describe("thread navigation", () => {
     fireEvent.change(search, { target: { value: "GREP -N POSTCODE" } });
     expect(container.querySelector("[data-thread-match]")?.textContent).toContain("grep -n postcode");
     expect(container.querySelectorAll("details[open] [data-thread-match]")).toHaveLength(1);
-    expect(container.querySelectorAll("details[open]")).toHaveLength(2);
+    expect(container.querySelector("details[open] details[open] details[open] [data-thread-match]")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Collapse activity" }));
     expect(container.querySelectorAll("details[open]")).toHaveLength(0);
     fireEvent.keyDown(search, { key: "Escape" });

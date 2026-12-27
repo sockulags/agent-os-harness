@@ -1,3 +1,4 @@
+import { ReasoningText } from "./ReasoningText";
 import { useEffect, useState } from "react";
 import type { Api } from "../api";
 import { GoesOn, Working } from "./Working";
@@ -16,8 +17,8 @@ export function settled(text: string) {
 /** Spec 69: what the agent is writing or thinking, before it is a message. */
 export function LiveWords({ live }: { live: NonNullable<ThreadView["live"]> }) {
   if (live.thought) {
-    const text = live.text.replace(/\s+/g, " ").trim();
-    return <div className="truncate text-xs text-muted-foreground italic" data-kind="live-thought">{text.length > 160 ? `…${text.slice(-160)}` : text}</div>;
+    const paragraph = live.text.trim().split(/\n\s*\n/).at(-1) ?? "";
+    return <ReasoningText text={paragraph.length > 240 ? `…${paragraph.slice(-240)}` : paragraph} live />;
   }
   return (
     <div className="live-words flex max-w-3xl flex-col gap-3 text-[0.9375rem]" data-kind="live">
