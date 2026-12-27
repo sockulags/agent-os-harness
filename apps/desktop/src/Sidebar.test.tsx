@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Api } from "./api";
+import { StepSummary } from "./pages/StepSummary";
 import { App } from "./App";
 import { putOff } from "./lib/later";
 import { previewApi } from "./preview";
@@ -85,7 +86,22 @@ const titles = (name: string) =>
     .getAllByRole("listitem")
     .map((item) => item.querySelector("[aria-current]")?.getAttribute("aria-label"));
 
+it("does not turn a command into a step above the conversation", () => {
+  const view = { ...SAMPLE_THREAD, workers: [], subagents: [], graph: undefined, plan: [], turnRunning: true, now: "pnpm test export" };
+  const { container } = render(<StepSummary view={view} />);
+  expect(container.firstChild).toBeNull();
+});
+
 describe("sidebar (spec 61)", () => {
+  it("keeps progress without echoing commands in running rows", async () => {
+    render(<App api={api()} />);
+    const running = await screen.findByRole("button", { name: SAMPLE_META.title });
+    expect(running.title).not.toContain("pnpm vitest");
+    expect(screen.getByText(/1\/3 steps/)).toBeTruthy();
+    expect(screen.queryByText(/pnpm test export/)).toBeNull();
+    expect(screen.queryByText(/pnpm vitest run src\/forms/)).toBeNull();
+  });
+
   it("opens pending decisions directly without answering or losing the thread draft", async () => {
     const answerCard = vi.fn(async () => undefined);
     render(<App api={api({ answerCard })} />);

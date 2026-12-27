@@ -16,7 +16,7 @@ import type { SkillCommand } from "@/lib/skills";
 import { GitView } from "./GitView";
 import { sends, touch } from "@/lib/touch";
 import { short, compact, sendHint } from "./threadLabels";
-import { backgroundCount, status } from "./runStatus";
+import { backgroundCount, isCommand, status } from "./runStatus";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { appendDraft, Bookmarks, ThreadNavigation, useDraft, useHistoryActions, useThreadNavigation } from "./ThreadNavigation";
 import type { MainAgentChoice } from "../contracts/MainAgentChoice";
@@ -172,7 +172,7 @@ export function ThreadPage({
   const failed = !view.turnRunning && lastSent?.text && end?.type === "error" && end.message;
   // The card under the history says it, with the ways on.
   const told = Boolean(failed) && !held && !view.uncertain;
-  const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.length > 0
+  const hasTasks = view.workers.length > 0 || view.plan.length > 0 || view.subagents.some((helper) => !isCommand(helper))
     || Boolean(view.run.acceptance || view.run.qualityIssue);
   // Without tasks only the changes can fill the details, so look once the turn is over.
   const review = useThreadReview(view, onReview, onArtifact, details || Boolean(place?.side) || answering.allowing || (!hasTasks && !view.turnRunning && Boolean(view.run.run || view.meta.project)));

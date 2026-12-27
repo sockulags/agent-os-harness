@@ -24,8 +24,8 @@ interface CardProps extends Steering {
 
 /** How far the work has come, what it is for, then one row per task or worker. */
 export const WorkCard = memo(function WorkCard({ view, review, Item, onStop, className, ...steering }: CardProps & { className?: string }) {
-  const { plan, subagents, run, graph } = view;
-  const { rows, groups, previous, progress, done, dots } = overview(view);
+  const { plan, run, graph } = view;
+  const { rows, groups, previous, subagents, progress, done, dots } = overview(view);
   const working = rows.length > 0 || subagents.length > 0;
   const stage = run.stage && run.stage !== "none" ? run.stage.replaceAll("-", " ") : null;
   const state = [run.paused ? "paused" : run.phase === "ended" ? "ended" : null].filter(Boolean).join(" · ");
