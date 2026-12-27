@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Accepting a builder's result with many changed files no longer starts two Git processes for each
+  file to check that you have not edited it. Files you did edit are still kept, with the same message.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a

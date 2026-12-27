@@ -78,6 +78,7 @@ mod pending;
 mod prepared;
 pub mod release;
 mod sibling;
+mod unchanged;
 pub use directory::*;
 pub use origin::thread_origin;
 pub(crate) use pending::PendingBuilder;
@@ -187,26 +188,14 @@ impl AcceptedEdit {
     }
 }
 
+fn paths(changes: Vec<unchanged::Change>) -> Vec<String> {
+    changes.into_iter().map(|change| change.path).collect()
+}
+
 impl Worktree {
     /// Files the builder changed, added or deleted, relative to the project.
     pub fn changed_files(&self) -> Result<Vec<String>, String> {
-        git(&self.path, &["add", "-A"])?;
-        let paths = git_bytes(
-            &self.path,
-            &[
-                "diff",
-                "--cached",
-                "--name-only",
-                "-z",
-                "--no-renames",
-                &self.base,
-            ],
-        )?;
-        Ok(std::str::from_utf8(&paths)
-            .map_err(|_| "A changed file name cannot be represented in UTF-8.")?
-            .split_terminator('\0')
-            .map(str::to_owned)
-            .collect())
+        Ok(paths(unchanged::changes(self)?))
     }
 
     /// Spec 32, `accept_worker`: applies the builder's changes to the project's working tree.
@@ -220,29 +209,12 @@ impl Worktree {
         &self,
         project: &Path,
     ) -> Result<(Vec<String>, Option<AcceptedEdit>), String> {
-        let files = self.changed_files()?;
-        if files.is_empty() {
-            return Ok((files, None));
+        let changes = unchanged::changes(self)?;
+        if changes.is_empty() {
+            return Ok((Vec::new(), None));
         }
-        let mut moved = Vec::new();
-        for file in &files {
-            // Blob ids, so line endings the checkout converted do not count as a change.
-            let then = git(&self.path, &["rev-parse", &format!("{}:{file}", self.base)])
-                .ok()
-                .map(|id| id.trim().to_owned());
-            let on_disk = project.join(file);
-            let now = if on_disk.exists() {
-                let path = on_disk.to_string_lossy();
-                git(project, &["hash-object", "--path", file, &path])
-                    .ok()
-                    .map(|id| id.trim().to_owned())
-            } else {
-                None
-            };
-            if then != now {
-                moved.push(file.clone());
-            }
-        }
+        let moved = unchanged::moved(&changes, project)?;
+        let files = paths(changes);
         if !moved.is_empty() {
             return Err(format!(
                 "the project changed these files since the builder started, so its changes were not applied: {}. Bring them together by hand, or start a new builder from the project as it is now.",
@@ -288,6 +260,7 @@ mod tests {
     mod origin;
     mod prepared;
     mod snapshot;
+    mod unchanged;
 
     fn repo() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
