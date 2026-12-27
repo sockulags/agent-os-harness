@@ -263,7 +263,9 @@ export function ThreadPage({
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
     <div className="@container flex h-full min-h-0 flex-col">
-      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-x-1 @max-[34rem]:gap-y-0 @max-[34rem]:px-0 @max-[34rem]:before:h-12 @max-[34rem]:before:w-11 @max-[34rem]:before:shrink-0", headerInset && "pr-36 @max-[34rem]:after:ml-auto @max-[34rem]:after:w-36 @max-[34rem]:after:shrink-0")} data-tauri-drag-region>
+      <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-x-1 @max-[34rem]:gap-y-0 @max-[34rem]:px-0 @max-[34rem]:before:h-12 @max-[34rem]:before:w-11 @max-[34rem]:before:shrink-0",
+        /* Solid top edge for the iOS status bar. */ place?.side && "pointer-coarse:max-sm:sticky pointer-coarse:max-sm:top-0 pointer-coarse:max-sm:bg-stone-50 dark:pointer-coarse:max-sm:bg-stone-950",
+        headerInset && "pr-36 @max-[34rem]:after:ml-auto @max-[34rem]:after:w-36 @max-[34rem]:after:shrink-0")} data-tauri-drag-region>
         {place?.back}
         {renaming && threadActions ? <div className="w-80 max-w-[60%] min-w-0"><RenameField title={view.meta.title} onDone={(title) => {
           setRenaming(false);
