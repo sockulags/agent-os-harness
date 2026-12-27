@@ -15,10 +15,8 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { Annotate } from "./annotate";
 import { ZoomPan } from "./zoom-pan";
 
-import type { FileDiff } from "../contracts/FileDiff";
 import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
-import { CodeBlock } from "@/components/markdown";
 import { touch } from "@/lib/touch";
 import { baseName, cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
@@ -259,28 +257,6 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
         </div>
       )}
     </FloatingWindow>
-  );
-}
-
-/** A change the agent made: one quiet line with the file and its counts that opens to the diff. */
-export function DiffRows({ diffs }: { diffs: FileDiff[] }) {
-  if (diffs.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-0.5" data-kind="diffs">
-      {diffs.map((change) => (
-        <details key={change.path} className="group/diff">
-          <summary className="flex w-fit max-w-full cursor-pointer list-none items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-xs text-muted-foreground transition-colors select-none hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <IconChevronRight className="size-3 shrink-0 transition-transform group-open/diff:rotate-90" aria-hidden />
-            <span className="truncate font-mono text-foreground/80">{change.path}</span>
-            {change.added > 0 && <span className="shrink-0 text-emerald-700 dark:text-emerald-400">+{change.added}</span>}
-            {change.removed > 0 && <span className="shrink-0 text-red-700 dark:text-red-400">−{change.removed}</span>}
-          </summary>
-          <div className="mt-1.5">
-            <CodeBlock language="diff" file={change.path} code={change.patch} />
-          </div>
-        </details>
-      ))}
-    </div>
   );
 }
 

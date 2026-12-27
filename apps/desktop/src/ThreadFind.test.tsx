@@ -87,7 +87,7 @@ const EVERY: ThreadItem[] = [
   { type: "render", id: "chart", title: "A chart", height: 200, at },
   user(`${CHAT_OPENING}\n\nDo this`), user(`${SCHEDULE_OPENING}\n\nEach morning\nlook around`),
   user(`${NEWS_OPENING}\n\n- "Fix login" (t-1) finished:\n<reply>\nAll good\n</reply>\n\nFor the agent.`),
-  turn([{ type: "thought", text: "Hmm" }, { type: "activity", summary: "Read", steps: [
+  turn([{ type: "thought", text: "**Checking** the `form`" }, { type: "activity", summary: "Read", steps: [
     { type: "tool", id: "1", title: "Read src/a.ts", kind: "read", status: "completed", diffs: [] },
     { type: "harnessTool", tool: "start_worker", arguments: "{\"role\":\"builder\"}", result: "started" },
   ] }, { type: "gate", rule: "r", subject: "edit a.ts", decision: "allowed", reason: "fine" },
