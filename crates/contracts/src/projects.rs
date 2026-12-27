@@ -80,6 +80,11 @@ pub struct Project {
     #[serde(default)]
     #[ts(skip)]
     pub archived_with: Vec<String>,
+    /// Chat-created threads still following the project picker and their last inherited mode.
+    /// No entry means an independent choice, including threads imported from older versions.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(skip)]
+    pub inherited_trust: BTreeMap<String, Trust>,
     /// The latest news of each thread that the chat has heard.
     #[serde(default)]
     #[ts(skip)]

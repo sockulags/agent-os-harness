@@ -21,6 +21,48 @@ pub(super) fn verified_mode(
 }
 
 impl ThreadSession {
+    /// A queued follow-up, resume or CI wake may bypass message_thread. Limit
+    /// inherited modes again here. Only a project dispatch can promote one.
+    pub(super) fn check_project_limit(&self) -> Result<(), SessionError> {
+        let store = self.deps.store();
+        let meta = store.meta(&self.id())?;
+        let Some(member) = meta.member.filter(|m| !m.chat) else {
+            return Ok(());
+        };
+        let project = crate::projects::get(&self.deps.home, &member.project)
+            .map_err(SessionError::Settings)?;
+        if project.inherited_trust.get(&meta.id) != Some(&meta.trust) {
+            return Ok(());
+        }
+        let chat = store.meta(&project.chat)?;
+        if project.archived
+            || chat.archived
+            || !chat
+                .member
+                .is_some_and(|m| m.chat && m.project == member.project)
+        {
+            return Err(SessionError::Settings(
+                "The original project chat is unavailable.".into(),
+            ));
+        }
+        if chat.trust < meta.trust {
+            lock(&self.thread).set_choice(ThreadChoice {
+                model: meta.model,
+                thought_level: meta.thought_level,
+                trust: chat.trust,
+            })?;
+            self.hub.set_trust(chat.trust);
+            crate::projects::change(&self.deps.home, &member.project, |known| {
+                if known.inherited_trust.get(&meta.id) == Some(&meta.trust) {
+                    known.inherited_trust.insert(meta.id.clone(), chat.trust);
+                }
+                Ok(())
+            })
+            .map_err(SessionError::Settings)?;
+        }
+        Ok(())
+    }
+
     pub async fn apply_choice(&mut self) -> Result<(), SessionError> {
         let Some(choice) = self.choice.take() else {
             return Ok(());

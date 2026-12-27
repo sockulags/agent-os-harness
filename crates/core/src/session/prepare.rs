@@ -79,6 +79,7 @@ impl ThreadSession {
         crate::settings::check_provider(&latest, &self.provider.id)
             .map_err(SessionError::Settings)?;
         self.apply_choice().await?;
+        self.check_project_limit()?;
         if self.first_prompt.is_none() && self.context_full()? {
             self.start_afresh().await?;
         }

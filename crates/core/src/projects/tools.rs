@@ -57,7 +57,7 @@ pub trait Host: Send + Sync {
     /// Starts a thread and gives its id.
     fn start(&self, start: Start) -> Answer<String>;
     /// Gives a thread a message, now or when it is free.
-    fn send(&self, thread: String, message: String) -> Answer<()>;
+    fn send(&self, chat: String, thread: String, message: String) -> Answer<()>;
     /// Where threads stand.
     fn status(&self, threads: &[String]) -> Vec<(String, ThreadStatus)>;
     /// The schedules that write to a project's chat.
@@ -187,7 +187,7 @@ fn schemas(chat: bool) -> Vec<Value> {
     } else {
         all.push(json!({
             "name": VERIFY,
-            "description": "Read the current project user's exact words for this delivery. Verify again before a consequential action. No result means no authority from the relay. Never answers cards.",
+            "description": "Read verified project instructions delivered to this thread and later restrictions in order, including after CI or restart. Recheck before a consequential action. No result means no authority from the relay. Never answers cards.",
             "inputSchema": {"type":"object","properties":{},"additionalProperties":false},
         }));
     }
@@ -309,7 +309,8 @@ async fn run(
                     &format!("\nFeedback link: {} #{}", project.chat, route.sequence),
                 );
             }
-            host.send(meta.id.clone(), message.clone()).await?;
+            host.send(thread.to_owned(), meta.id.clone(), message.clone())
+                .await?;
             if let Some(route) = route {
                 let receipt = route.feedback.then(|| harness_contracts::ProjectDelivery {
                     chat: project.chat,
@@ -317,7 +318,7 @@ async fn run(
                     at: route.at.clone(),
                     sequence: route.sequence.to_string(),
                 });
-                route.bind(&meta.id, message);
+                route.bind(&meta.id, message)?;
                 if let Some(receipt) = receipt {
                     return Ok(format!("Feedback delivered: {}", json!(receipt)));
                 }

@@ -390,28 +390,26 @@ pub async fn send_message(
     reply: Option<harness_contracts::ProjectReply>,
 ) -> Result<(), String> {
     crate::projects::user_wrote(&threads, &id);
-    use harness_core::projects::tools::Submission;
+    use harness_core::projects::{squad::Pending, tools::Submission};
     let mut message = message;
     let home = &threads.deps().home;
     let pending = match squad {
         Some(_) if reply.is_some() || message.trim().is_empty() => {
             return Err("SQUAD_INVALID: Send a new project message.".into());
         }
-        Some(selection) => Some(harness_core::projects::squad::Pending::prepare(
-            home, &id, selection,
-        )?),
+        Some(selection) => Some(Pending::prepare(home, &id, selection)?),
         None => None,
     };
     let submission = match (reply, &pending) {
         (None, Some(pending)) => Some(Submission::squad(home, &id, &mut message, pending)?),
         (Some(reply), _) => Some(Submission::reply(home, &id, &mut message, reply)?),
-        (None, None) => Submission::begin(home, &id, &message),
+        (None, None) => Submission::begin(home, &id, &message)?,
     };
     threads
-        .send_now(id, message, attachments.unwrap_or_default(), other)
+        .send_now(id, message, attachments.unwrap_or_default(), other, None)
         .await?;
     if let Some(submission) = submission {
-        submission.accepted();
+        submission.accepted()?;
     }
     if let Some(pending) = pending {
         pending.commit();
@@ -427,10 +425,14 @@ impl Threads {
         message: String,
         attachments: Vec<MediaFile>,
         other: Option<bool>,
+        chat: Option<String>,
     ) -> Result<(), String> {
         let threads = self;
         let admission = threads.admission.lock().await;
         threads.check_hold(&id)?;
+        if let Some(chat) = &chat {
+            threads.check_relay(chat, &id).await?;
+        }
         if threads.defer_if_busy(&id, &message, &attachments)? {
             return Ok(());
         }

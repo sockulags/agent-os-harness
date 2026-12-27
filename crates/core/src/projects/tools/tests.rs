@@ -19,7 +19,7 @@ impl Host for App {
         let id = self.start_id.clone();
         Box::pin(async move { Ok(id) })
     }
-    fn send(&self, thread: String, message: String) -> Answer<()> {
+    fn send(&self, _chat: String, thread: String, message: String) -> Answer<()> {
         if self.offline {
             return Box::pin(async { Err("Offline".into()) });
         }

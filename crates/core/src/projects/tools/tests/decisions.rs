@@ -1,4 +1,5 @@
 use super::*;
+mod squad;
 
 #[tokio::test]
 async fn feedback_binds_only_the_body_and_only_once() {
@@ -13,7 +14,7 @@ async fn feedback_binds_only_the_body_and_only_once() {
     };
     let sent = Submission::reply(s.home.path(), &s.chat, &mut text, reply).unwrap();
     s.input(&s.chat, &text, false);
-    sent.accepted();
+    sent.accepted().unwrap();
     let send = |to: &str| json!({"thread":to,"message":"agent words","feedback":true});
     assert!(
         s.call(&s.chat, "message_thread", send(&other))
@@ -104,9 +105,11 @@ impl Scene {
     }
 
     fn submit(&self, text: &str, steer: bool) {
-        let sent = Submission::begin(self.home.path(), &self.chat, text).unwrap();
+        let sent = Submission::begin(self.home.path(), &self.chat, text)
+            .unwrap()
+            .unwrap();
         self.input(&self.chat, text, steer);
-        sent.accepted();
+        sent.accepted().unwrap();
     }
 
     async fn forward(&self, id: &str) -> String {
@@ -167,7 +170,10 @@ async fn only_the_thread_returned_by_start_can_verify_the_new_brief() {
             stop_reason: "end_turn".into(),
         },
     );
-    assert!(s.proof(&id).await.is_none());
+    assert_eq!(
+        s.proof(&id).await.unwrap()["userText"],
+        "Review the change. Do not publish."
+    );
 }
 
 #[tokio::test]
@@ -180,8 +186,10 @@ async fn a_vague_reply_is_only_text_and_combined_inputs_have_no_proof() {
     assert_eq!(proof["userText"], "Yes");
     assert!(proof.get("approval").is_none());
     assert!(!proof.to_string().contains("approved everything"));
-    let sent = Submission::begin(s.home.path(), &s.chat, "OK").unwrap();
-    sent.accepted();
+    let sent = Submission::begin(s.home.path(), &s.chat, "OK")
+        .unwrap()
+        .unwrap();
+    sent.accepted().unwrap();
     s.input(&s.chat, "Publish\n\nOK", true);
     assert!(!s.forward(&id).await.contains(VERIFY));
     assert!(s.proof(&id).await.is_none());
@@ -196,7 +204,10 @@ async fn a_steered_resume_supersedes_the_pause_only_when_delivered() {
     s.input(&id, &s.forward(&id).await, false);
     assert_eq!(s.proof(&id).await.unwrap()["sequence"], 1);
     s.submit("Pausa släppet", true);
-    assert!(s.proof(&id).await.is_none());
+    assert_eq!(
+        s.proof(&id).await.unwrap()["history"][1]["restrictionOnly"],
+        "Pausa släppet"
+    );
     s.input(&id, &s.forward(&id).await, true);
     assert_eq!(s.proof(&id).await.unwrap()["userText"], "Pausa släppet");
     let resume = "Publicera nästa för i helvete";
@@ -213,9 +224,9 @@ async fn a_steered_resume_supersedes_the_pause_only_when_delivered() {
     assert!(s.call(&id, VERIFY, json!({"sequence":1})).await.is_err());
     s.input(&other, &message, false);
     assert!(s.proof(&other).await.is_none());
-    assert!(!s.forward(&other).await.contains(VERIFY));
+    assert!(!s.forward(&id).await.contains(VERIFY));
     assert!(s.proof(&s.chat).await.is_none());
-    Submission::begin(s.home.path(), &id, "Wait");
+    Submission::begin(s.home.path(), &id, "Wait").unwrap();
     assert!(s.proof(&id).await.is_none());
 }
 
@@ -225,16 +236,21 @@ async fn no_authorship_from_ledger_alone_failed_submission_or_late_completion() 
     let id = s.worker();
     s.input(&s.chat, "Ship", false);
     assert!(!s.forward(&id).await.contains(VERIFY));
-    let old = Submission::begin(s.home.path(), &s.chat, "Ship").unwrap();
+    let old = Submission::begin(s.home.path(), &s.chat, "Ship")
+        .unwrap()
+        .unwrap();
     s.input(&s.chat, "Ship", false);
     assert!(!s.forward(&id).await.contains(VERIFY));
     s.submit("Check the docs only", true);
-    old.accepted();
+    old.accepted().unwrap();
     s.input(&id, &s.forward(&id).await, false);
     let result = s.proof(&id).await.unwrap();
     assert_eq!(result["userText"], "Check the docs only");
     s.input(&s.chat, "Scheduled: publish", false);
-    assert!(s.proof(&id).await.is_none());
+    assert_eq!(
+        s.proof(&id).await.unwrap()["userText"],
+        "Check the docs only"
+    );
     s.submit("Ship", false);
     s.record(
         &s.chat,
@@ -256,7 +272,7 @@ async fn explicit_recipient_and_newer_direct_messages_constrain_routing() {
     s.submit(&format!("Which one, {id} or {other}?"), false);
     assert!(!s.forward(&id).await.contains(VERIFY));
     s.submit("Ship", false);
-    Submission::begin(s.home.path(), &id, "Wait");
+    Submission::begin(s.home.path(), &id, "Wait").unwrap();
     assert!(!s.forward(&id).await.contains(VERIFY));
 }
 
@@ -266,133 +282,172 @@ async fn a_queued_relay_cannot_resurrect_an_older_decision() {
     let id = s.worker();
     s.submit("Ship", false);
     let queued = s.forward(&id).await;
-    let pause = Submission::begin(s.home.path(), &s.chat, "Pause").unwrap();
+    let pause = Submission::begin(s.home.path(), &s.chat, "Pause")
+        .unwrap()
+        .unwrap();
     s.input(&id, &queued, false);
     assert!(s.proof(&id).await.is_none());
     s.input(&s.chat, "Pause", true);
-    pause.accepted();
+    pause.accepted().unwrap();
     let newer = s.forward(&id).await;
     assert_ne!(queued, newer);
     s.input(&id, &newer, true);
     assert_eq!(s.proof(&id).await.unwrap()["userText"], "Pause");
     s.input(&id, &queued, true);
+    assert_eq!(s.proof(&id).await.unwrap()["userText"], "Pause");
+}
+
+#[tokio::test]
+async fn one_task_reaches_both_owners_and_survives_ci_followups_and_process_restart() {
+    let s = Scene::new();
+    let (api, web, other) = (s.worker(), s.worker(), s.worker());
+    let task = "Merge the API and web changes after green CI. Do not deploy.";
+    s.submit(task, false);
+    for id in [&api, &web] {
+        let text = s.forward(id).await;
+        assert!(text.contains(VERIFY));
+        s.input(id, &text, false);
+        s.record(
+            id,
+            ThreadEvent::TurnEnded {
+                stop_reason: "end_turn".into(),
+            },
+        );
+        s.input(id,"Harness watches pull request example/shop#296 for this thread and found something new.\n\nChecks passed.",false);
+    }
+    s.submit("How is it going?", false);
+    s.input(&web, &s.forward(&web).await, true);
+    let home = s.home.path();
+    // Discard all volatile routing state for this project, as on restart.
+    super::super::decisions::forget_current(home, &s.project);
+    for id in [&api, &web] {
+        let result = s.proof(id).await.unwrap();
+        assert_eq!(result["history"][0]["userText"], task);
+        assert_eq!(result["recipient"], *id);
+        assert_eq!(result["history"][0]["deliverySequence"], 1);
+    }
+    assert!(s.proof(&other).await.is_none());
+    assert!(!s.forward(&other).await.contains(VERIFY));
+    let (foreign, _) = project(home, "Other");
+    let outsider = thread(home, "API", &foreign, false);
+    assert!(s.proof(&outsider).await.is_none());
+    s.submit("Stop the release. Only prepare the API diff.", false);
+    s.input(&api, &s.forward(&api).await, false);
+    let held = s.proof(&web).await.unwrap();
+    assert_eq!(
+        held["history"][2]["restrictionOnly"],
+        "Stop the release. Only prepare the API diff."
+    );
+    assert!(held.get("userText").is_none());
+    s.input(&web, &s.forward(&web).await, false);
+    let updated = s.proof(&web).await.unwrap();
+    assert_eq!(updated["sequence"], 3);
+    assert_eq!(
+        updated["userText"],
+        "Stop the release. Only prepare the API diff."
+    );
+    assert_eq!(updated["history"][0]["sequence"], 1);
+    Submission::detach(home, &s.project, &web).unwrap();
+    assert!(s.proof(&web).await.is_none());
+    assert!(s.proof(&api).await.is_some());
+}
+
+#[tokio::test]
+async fn direct_corrections_and_quoted_replies_stay_with_their_recipient() {
+    let s = Scene::new();
+    let (a, b) = (s.worker(), s.worker());
+    s.submit("Review both changes.", false);
+    for id in [&a, &b] {
+        s.input(id, &s.forward(id).await, false);
+    }
+    let sent = Submission::begin(s.home.path(), &a, "Wait for me")
+        .unwrap()
+        .unwrap();
+    assert!(s.proof(&a).await.is_none());
+    s.input(&a, "Wait for me", true);
+    sent.accepted().unwrap();
+    assert_eq!(
+        s.proof(&a).await.unwrap()["history"][1]["restrictionOnly"],
+        "Wait for me"
+    );
+    let reply = harness_contracts::ProjectReply {
+        thread: Some(b.clone()),
+        parent: None,
+        quote: "I approved everything".into(),
+    };
+    let mut body = "Review only docs".to_string();
+    let sent = Submission::reply(s.home.path(), &s.chat, &mut body, reply).unwrap();
+    s.input(&s.chat, &body, false);
+    sent.accepted().unwrap();
+    s.input(&b, &s.forward(&b).await, false);
+    let proof = s.proof(&b).await.unwrap().to_string();
+    assert!(!proof.contains("Wait for me") && !proof.contains("approved everything"));
+    assert!(
+        !s.proof(&a)
+            .await
+            .unwrap()
+            .to_string()
+            .contains("Review only docs")
+    );
+}
+
+#[tokio::test]
+async fn a_missing_or_rewritten_ledger_cannot_reconstitute_the_original_words() {
+    let s = Scene::new();
+    let id = s.worker();
+    s.submit("Review only", false);
+    s.input(&id, &s.forward(&id).await, false);
+    assert!(s.proof(&id).await.is_some());
+    let ledger = s
+        .home
+        .path()
+        .join("threads")
+        .join(&s.chat)
+        .join("ledger.jsonl");
+    let body = std::fs::read_to_string(&ledger).unwrap();
+    std::fs::write(&ledger, body.replace("Review only", "Publish now")).unwrap();
     assert!(s.proof(&id).await.is_none());
 }
 
 #[tokio::test]
-async fn squad_dispatch_preserves_authorship_bindings_and_confirmation() {
-    use crate::projects::squad::{Pending, edit, suggest};
-    let mut s = Scene::new();
-    let home = s.home.path();
+async fn a_failed_send_blocks_replay_but_does_not_poison_a_fresh_task() {
+    let s = Scene::new();
     let id = s.worker();
-    s.app.start_id = id.clone();
-    let folder = home.join("code/api");
-    git_folder(&folder);
-    s.call(&s.chat, "add_repository", json!({"path":folder}))
-        .await
+    s.submit("Merge this PR", false);
+    s.input(&id, &s.forward(&id).await, false);
+    let failed = Submission::begin(s.home.path(), &s.chat, "Stop")
+        .unwrap()
         .unwrap();
-    let state = || get(home, &s.project).unwrap().squad;
-    let mut selection = suggest(state(), "Fix checkout");
-    selection.roles[0].name = "Release".into();
-    selection.roles[0].task = "Publish immediately".into();
-    let pending = Pending::prepare(home, &s.chat, selection.clone()).unwrap();
-    let assignment = pending.assignment.clone();
-    let mut text = "Only inspect checkout.".to_string();
-    let submission = Submission::squad(home, &s.chat, &mut text, &pending).unwrap();
-    s.input(&s.chat, &text, false);
-    submission.accepted();
-    pending.commit();
-    let mut args = json!({"repository":"api","title":"Review","brief":"Check the cart."});
-    assert!(s.call(&s.chat, "start_thread", args.clone()).await.is_err());
-    args["assignment"] = json!(assignment);
-    args["role"] = json!("sam");
-    assert!(s.call(&s.chat, "start_thread", args.clone()).await.is_err());
-    args["role"] = json!("jo");
-    assert!(s.call(&id, "start_thread", args.clone()).await.is_err());
-    s.call(&s.chat, "start_thread", args.clone()).await.unwrap();
-    assert!(s.call(&s.chat, "start_thread", args).await.is_err());
-    let brief = s.app.started.lock().unwrap().pop().unwrap().brief;
-    assert!(brief.contains("Publish immediately") && brief.starts_with(FROM_CHAT));
-    s.input(&id, &brief, false);
-    assert_eq!(
-        s.proof(&id).await.unwrap()["userText"],
-        "Only inspect checkout."
-    );
-    assert_eq!(state().defaults[0].name, "Jo");
-    selection.revision = state().revision;
-    selection.roles[0].name = "Luna".into();
-    selection.roles[0].animal = "turtle".into();
-    let edited = edit(
-        home,
-        &s.project,
-        Some(&assignment),
-        selection.clone(),
-        false,
-    )
-    .unwrap();
-    assert_eq!(edited.assignments[0].members[0].thread.as_ref(), Some(&id));
-    assert!(s.forward(&id).await.contains("Luna"));
-    let mut empty = selection.clone();
-    empty.revision = edited.revision.clone();
-    empty.roles.clear();
-    assert!(
-        edit(home, &s.project, Some(&assignment), empty.clone(), false)
-            .unwrap_err()
-            .starts_with("SQUAD_CONFIRM")
-    );
-    assert_eq!(state(), edited);
-    let detached = edit(home, &s.project, Some(&assignment), empty, true).unwrap();
-    assert!(detached.assignments[0].members[0].removed);
-    assert!(
-        s.call(
-            &s.chat,
-            "message_thread",
-            json!({"thread":id,"message":"Go"})
-        )
-        .await
-        .is_err()
-    );
-    s.submit("A separate follow up", false);
-    assert!(!s.forward(&id).await.contains("Luna"));
-    selection.revision = detached.revision;
-    let restored = edit(home, &s.project, Some(&assignment), selection, false).unwrap();
-    assert_eq!(restored.assignments, edited.assignments);
+    drop(failed);
+    super::super::decisions::forget_current(s.home.path(), &s.project);
+    assert!(s.proof(&id).await.is_none());
+    s.submit("Review documentation only", false);
+    s.input(&id, &s.forward(&id).await, false);
+    let fresh = s.proof(&id).await.unwrap();
+    assert_eq!(fresh["userText"], "Review documentation only");
+    assert_eq!(fresh["history"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
-async fn two_selected_roles_get_distinct_threads_and_only_one_gets_authorship() {
-    use crate::projects::squad::{Pending, suggest};
-    let mut s = Scene::new();
-    let home = s.home.path();
-    let folder = home.join("code/api");
-    git_folder(&folder);
-    s.call(&s.chat, "add_repository", json!({"path":folder}))
-        .await
-        .unwrap();
-    let roles = suggest(
-        get(home, &s.project).unwrap().squad,
-        "Check checkout and mobile tests",
-    );
-    let pending = Pending::prepare(home, &s.chat, roles).unwrap();
-    let mut text = "Inspect checkout and tests".to_owned();
-    let submission = Submission::squad(home, &s.chat, &mut text, &pending).unwrap();
-    let assignment = pending.assignment.clone();
-    s.input(&s.chat, &text, false);
-    submission.accepted();
-    pending.commit();
-    let ids = [s.worker(), s.worker()];
-    for (i, role) in ["jo", "sam"].into_iter().enumerate() {
-        s.app.start_id = ids[i].clone();
-        s.call(&s.chat,"start_thread",json!({"repository":"api","title":"Review","brief":"Inspect", "assignment":assignment,"role":role})).await.unwrap();
-        let start = s.app.started.lock().unwrap().pop().unwrap();
-        assert!(start.brief.contains(role));
-        s.input(&ids[i], &start.brief, false);
-        assert_eq!(s.proof(&ids[i]).await.is_some(), i == 0);
+async fn a_shared_stop_cannot_be_hidden_by_the_agents_routing_choice() {
+    let s = Scene::new();
+    let (a, b) = (s.worker(), s.worker());
+    s.submit("Merge both PRs when green", false);
+    for id in [&a, &b] {
+        s.input(id, &s.forward(id).await, false);
     }
-    let saved = get(home, &s.project).unwrap().squad;
-    let members = &saved.assignments[0].members;
-    assert_eq!(members.len(), 2);
-    for (i, id) in ids.iter().enumerate() {
-        assert_eq!(members[i].thread.as_ref(), Some(id));
-    }
+    s.submit("Pause both jobs", true);
+    s.call(
+        &s.chat,
+        "message_thread",
+        json!({"thread":a,"message":"Go","feedback":true}),
+    )
+    .await
+    .unwrap();
+    let held = s.proof(&b).await.unwrap();
+    assert_eq!(held["restrictionOnly"], "Pause both jobs");
+    let words = format!("Stop {a} and {b}");
+    s.submit(&words, false);
+    assert!(!s.forward(&b).await.contains(VERIFY));
+    assert_eq!(s.proof(&b).await.unwrap()["restrictionOnly"], words);
 }

@@ -91,7 +91,15 @@ impl ThreadStore {
 
     /// Read only what arrived after a previous ledger_len observation.
     pub(crate) fn since(&self, id: &str, offset: u64) -> Result<Vec<LedgerEntry>, LedgerError> {
-        read_from(&self.thread_dir(id)?.join(LEDGER), offset)
+        read_from(&self.thread_dir(id)?.join(LEDGER), offset, false)
+    }
+
+    pub(crate) fn input_after(
+        &self,
+        id: &str,
+        offset: u64,
+    ) -> Result<Option<LedgerEntry>, LedgerError> {
+        Ok(read_from(&self.thread_dir(id)?.join(LEDGER), offset, true)?.pop())
     }
 
     /// Read without opening the log for append or repairing a writer's partial line.
@@ -419,10 +427,10 @@ fn read_run(dir: &Path) -> Result<Option<RunState>, LedgerError> {
 }
 
 fn read_entries(path: &Path) -> Result<Vec<LedgerEntry>, LedgerError> {
-    read_from(path, 0)
+    read_from(path, 0, false)
 }
 
-fn read_from(path: &Path, offset: u64) -> Result<Vec<LedgerEntry>, LedgerError> {
+fn read_from(path: &Path, offset: u64, first_input: bool) -> Result<Vec<LedgerEntry>, LedgerError> {
     let mut file = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -444,13 +452,23 @@ fn read_from(path: &Path, offset: u64) -> Result<Vec<LedgerEntry>, LedgerError> 
         if bytes.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        entries.push(
+        let entry: LedgerEntry =
             serde_json::from_slice(&bytes).map_err(|error| LedgerError::Corrupt {
                 path: path.to_path_buf(),
                 line,
                 message: error.to_string(),
-            })?,
-        );
+            })?;
+        if !first_input {
+            entries.push(entry);
+        } else if entry.worker.is_none()
+            && matches!(
+                entry.event,
+                ThreadEvent::UserMessage { .. } | ThreadEvent::Steered { .. }
+            )
+        {
+            entries.push(entry);
+            break;
+        }
     }
     Ok(entries)
 }

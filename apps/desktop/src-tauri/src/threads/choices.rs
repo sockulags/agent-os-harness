@@ -67,6 +67,7 @@ pub async fn change_choice(
     choice: ThreadChoice,
 ) -> Result<(), String> {
     let _admission = threads.admission.lock().await;
+    threads.record_trust_choice(&id, choice.trust)?;
     let Some(controls) = threads.controls(&id) else {
         return session::change_stored_choice(&threads.deps(), &id, choice)
             .map_err(|error| error.to_string());

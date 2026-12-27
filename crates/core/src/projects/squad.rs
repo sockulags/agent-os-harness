@@ -105,7 +105,8 @@ pub fn edit(
     confirm: bool,
 ) -> Result<SquadState, String> {
     let _guard = Reservation::take(home, id, None)?;
-    change(home, id, |project| {
+    let mut detached = Vec::new();
+    let updated = change(home, id, |project| {
         check(project, &selection)?;
         let state = &mut project.squad;
         if let Some(id) = assignment {
@@ -129,6 +130,11 @@ pub fn edit(
                             "SQUAD_CONFIRM: Let the existing thread finish separately?".into()
                         );
                     }
+                    if !prior.removed
+                        && let Some(thread) = &prior.thread
+                    {
+                        detached.push(thread.clone());
+                    }
                     prior.removed = true;
                     row.members.push(prior);
                 }
@@ -138,7 +144,13 @@ pub fn edit(
         }
         update(state, &selection)?;
         Ok(state.clone())
-    })
+    })?;
+    // Keep the reservation while invalidating the original receipts. Re-adding
+    // this role later must not restore its old authorization.
+    for thread in detached {
+        super::tools::Submission::detach(home, id, &thread)?;
+    }
+    Ok(updated)
 }
 
 pub fn suggest(state: SquadState, message: &str) -> SquadSelection {

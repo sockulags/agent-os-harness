@@ -78,7 +78,7 @@ pub(super) async fn start(
         })
         .await?;
     if let Some(route) = route {
-        route.bind(&id, brief);
+        route.bind(&id, brief)?;
     }
     if let Some((_guard, assignment, role)) = role {
         change(home, &project.id, |p| {

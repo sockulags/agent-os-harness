@@ -68,12 +68,13 @@ async fn harness_files_wait_for_the_user_even_at_full_trust() {
     let write = |path: PathBuf| hub.0.clone().change_with_trust(&[path], "write".into());
     for path in [
         home.join("settings.json"),
+        home.join("project-decisions/t-chat.json"),
         project.join("../home/providers.json"),
         home.join("media/../settings.json"),
     ] {
         assert!(matches!(write(path).await, GateDecision::Refuse { .. }));
     }
-    assert_eq!(asker.0.lock().unwrap().len(), 3);
+    assert_eq!(asker.0.lock().unwrap().len(), 4);
     for path in [
         project.join("src/main.rs"),
         home.join("media/t1/shot.png"),
@@ -81,7 +82,7 @@ async fn harness_files_wait_for_the_user_even_at_full_trust() {
     ] {
         assert_eq!(write(path).await, GateDecision::Allow);
     }
-    assert_eq!(asker.0.lock().unwrap().len(), 3);
+    assert_eq!(asker.0.lock().unwrap().len(), 4);
 }
 
 #[tokio::test]

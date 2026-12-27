@@ -290,7 +290,9 @@ async fn the_chat_cannot_lead_a_thread_with_more_trust() {
             .unwrap();
     };
     trust(&made.chat, Trust::Ask);
-    let sent = threads.send_from_chat(id.clone(), "Do it".into()).await;
+    let sent = threads
+        .send_from_chat(made.chat.clone(), id.clone(), "Do it".into())
+        .await;
     assert!(sent.unwrap_err().contains("more trust"));
     trust(&made.chat, Trust::Standard);
     // A choice that waits for the next turn counts already.
@@ -299,10 +301,15 @@ async fn the_chat_cannot_lead_a_thread_with_more_trust() {
         trust: Trust::Full,
         ..Default::default()
     });
-    let sent = threads.send_from_chat(id.clone(), "Do it".into()).await;
+    let sent = threads
+        .send_from_chat(made.chat.clone(), id.clone(), "Do it".into())
+        .await;
     assert!(sent.unwrap_err().contains("more trust"));
     trust(&made.chat, Trust::Full);
-    threads.send_from_chat(id, "Do it".into()).await.unwrap();
+    threads
+        .send_from_chat(made.chat.clone(), id, "Do it".into())
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -318,4 +325,79 @@ async fn a_thread_tells_the_user_itself_when_its_chat_hears_nothing() {
         .start_prompt(&made.chat, message("News"))
         .unwrap();
     assert!(!threads.finishes_quietly(&id, &place, &[]));
+}
+
+#[tokio::test]
+async fn project_mode_follows_the_chat_but_never_changes_an_independent_choice() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let other = project(&deps, "Other");
+    let id = member(&deps, &made.id, "Managed");
+    let independent = member(&deps, &made.id, "Imported");
+    let selected = |id: &str| deps.store().meta(id).unwrap().trust;
+    let pick = |trust| {
+        deps.store()
+            .update_meta(&made.chat, |m| m.trust = trust)
+            .unwrap()
+    };
+    store::change(&deps.home, &made.id, |project| {
+        project.inherited_trust.insert(id.clone(), Trust::Standard);
+        Ok(())
+    })
+    .unwrap();
+    deps.store()
+        .update_meta(&id, |m| m.model = Some("keep".into()))
+        .unwrap();
+    for trust in [Trust::Full, Trust::Ask, Trust::Standard] {
+        pick(trust);
+        threads.check_relay(&made.chat, &id).await.unwrap();
+        assert_eq!(selected(&id), trust);
+        assert_eq!(
+            deps.store().meta(&id).unwrap().model.as_deref(),
+            Some("keep")
+        );
+        assert!(threads.check_relay(&other.chat, &id).await.is_err());
+    }
+    pick(Trust::Full);
+    threads.check_relay(&made.chat, &independent).await.unwrap();
+    assert_eq!(selected(&independent), Trust::Standard);
+    threads.record_trust_choice(&id, Trust::Ask).unwrap();
+    deps.store()
+        .update_meta(&id, |m| m.trust = Trust::Ask)
+        .unwrap();
+    for trust in [Trust::Ask, Trust::Full] {
+        pick(trust);
+        threads.check_relay(&made.chat, &id).await.unwrap();
+        assert_eq!(selected(&id), Trust::Ask);
+    }
+}
+
+#[tokio::test]
+async fn pending_promotion_never_authorizes_a_running_chat_or_steers_a_stronger_turn() {
+    let (_home, deps, threads) = test_threads().await;
+    let made = project(&deps, "Shop");
+    let id = member(&deps, &made.id, "Worker");
+    let chat = threads.activate(&made.chat).await.unwrap();
+    chat.scheduled.store(true, Ordering::SeqCst);
+    chat.choice.set(ThreadChoice {
+        trust: Trust::Full,
+        ..Default::default()
+    });
+    let worker = threads.activate(&id).await.unwrap();
+    worker
+        .apply_picker(ThreadChoice {
+            trust: Trust::Full,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(threads.check_relay(&made.chat, &id).await.is_err());
+    worker.scheduled.store(true, Ordering::SeqCst);
+    worker.choice.set(ThreadChoice {
+        trust: Trust::Ask,
+        ..Default::default()
+    });
+    assert!(threads.check_relay(&made.chat, &id).await.is_err());
+    assert_eq!(worker.hub.trust(), Trust::Full);
+    assert_eq!(worker.choice.peek().unwrap().trust, Trust::Ask);
 }

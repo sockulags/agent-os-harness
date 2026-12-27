@@ -79,9 +79,9 @@ impl tools::Host for Agents {
         Box::pin(async move { threads.start_for_chat(start).await })
     }
 
-    fn send(&self, thread: String, message: String) -> Answer<()> {
+    fn send(&self, chat: String, thread: String, message: String) -> Answer<()> {
         let threads = Arc::clone(&self.threads);
-        Box::pin(async move { threads.send_from_chat(thread, message).await })
+        Box::pin(async move { threads.send_from_chat(chat, thread, message).await })
     }
 
     fn status(&self, threads: &[String]) -> Vec<(String, ThreadStatus)> {
