@@ -319,9 +319,9 @@ export function App({ api, initial = { kind: "new" }, restore = false }: { api: 
         error={error}
         choice={choices.find((known) => known.provider === view.meta.provider) ?? null}
         onChoice={picked => select(page.id, () => api.changeChoice(page.id, picked))}
-        onSend={(text, attachments, other, at, reply) => {
+        onSend={(text, attachments, other, at, reply, squad) => {
           setError(null);
-          const sent = picks.after(page.id, () => reply ? api.sendMessage(page.id, text, attachments, other, reply) : at !== undefined && api.sendLater ? api.sendLater(page.id, text, attachments, at) : other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
+          const sent = picks.after(page.id, () => reply ? api.sendMessage(page.id, text, attachments, other, reply) : at !== undefined && api.sendLater ? api.sendLater(page.id, text, attachments, at) : squad ? api.sendMessage(page.id, text, attachments, other, undefined, squad) : other ? api.sendMessage(page.id, text, attachments, true) : api.sendMessage(page.id, text, attachments));
           return sent.then(() => true, (failure: unknown) => {
             if (selected.current === page.id) setError(message(failure));
             return false;

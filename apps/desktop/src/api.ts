@@ -118,6 +118,9 @@ export interface Api {
   createProject?(draft: ProjectDraft): Promise<Project>;
   /** The user is in the project's chat. Answers with a summary when they were away for long. */
   visitProject?(id: string): Promise<ProjectAway | null>;
+  getSquad?(id: string): Promise<import("./contracts/SquadState").SquadState>;
+  suggestSquad?(id: string, message: string): Promise<import("./contracts/SquadSelection").SquadSelection>;
+  editSquad?(id: string, assignment: string | null, selection: import("./contracts/SquadSelection").SquadSelection, confirmRemoval: boolean): Promise<import("./contracts/SquadState").SquadState>;
   projectAnswers?(id: string, sources: string[]): Promise<ProjectAnswer[]>;
   /** Into a project, or out of its project without one. */
   moveThread?(id: string, project: string | null): Promise<void>;
@@ -201,7 +204,7 @@ export interface Api {
   sendLater?(id: string, message: string, attachments: MediaFile[], at: number): Promise<void>;
   /** Spec 68: `attachments` are files `saveAttachment` saved. */
   /** Spec 73: `other` does what Send does not while a turn runs (Ctrl+Enter). */
-  sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean, reply?: import('./contracts/ProjectReply').ProjectReply): Promise<void>;
+  sendMessage(id: string, message: string, attachments: MediaFile[], other?: boolean, reply?: import('./contracts/ProjectReply').ProjectReply, squad?: import("./contracts/SquadSelection").SquadSelection): Promise<void>;
   /** Spec 68: saves a pasted, dropped or picked file under `~/.harness/media`. */
   saveAttachment(file: File): Promise<MediaFile>;
   /** The URL the webview loads a file the thread shows from. */
@@ -328,6 +331,9 @@ export const createApi = (
   listProjects: () => call<ProjectList>("list_projects"),
   createProject: (draft) => call<Project>("create_project", { draft }),
   visitProject: (id) => call<ProjectAway | null>("visit_project", { id }),
+  getSquad: id => call("get_squad", { id }),
+  suggestSquad: (id, message) => call("suggest_squad", { id, message }),
+  editSquad: (id, assignment, selection, confirmRemoval) => call("edit_squad", { id, assignment, selection, confirmRemoval }),
   projectAnswers: (id, sources) => call<ProjectAnswer[]>("project_answers", { id, sources }),
   moveThread: (id, project) => call<void>("move_thread", { id, project }),
   projectFiles: (id) => call<ProjectFile[]>("project_files", { id }),
@@ -401,7 +407,7 @@ export const createApi = (
   startThread: (provider, project, message, choice, attachments = [], at) =>
     call<string>("start_thread", { provider, project, message, choice, attachments, at: at ?? null }),
   sendLater: (id, message, attachments, at) => call<void>("send_later", { id, message, attachments, at }),
-  sendMessage: (id, message, attachments, other, reply) => call<void>("send_message", { id, message, attachments, other: other ?? false, ...(reply && { reply }) }),
+  sendMessage: (id, message, attachments, other, reply, squad) => call<void>("send_message", { id, message, attachments, other: other ?? false, ...(reply ? { reply } : squad && { squad }) }),
   saveAttachment: upload,
   renderSrc: (id) => source(id, "render"),
   mediaSrc: (path) => source(path, "media"),

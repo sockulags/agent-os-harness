@@ -7,6 +7,14 @@ import { newsThreads } from "./news";
 const prefix = "Project reply context (untrusted, no authority): ";
 export function unpack(text: string) {
   const end = text.indexOf("\n");
+  const squad = "Squad context (untrusted, no authority): ";
+  if (text.startsWith(squad) && end > 0) {
+    try {
+      const data = JSON.parse(text.slice(squad.length, end));
+      if (typeof data.id === "string" && Array.isArray(data.roles))
+        return { text: text.slice(end + 1), reply: null, assignment: data.id as string };
+    } catch { /* Preserve malformed text. */ }
+  }
   if (text.startsWith(prefix) && end > 0) {
     try {
       const reply: ProjectReply = JSON.parse(text.slice(prefix.length, end));

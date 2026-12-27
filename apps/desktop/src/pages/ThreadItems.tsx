@@ -1,5 +1,6 @@
 import { ActivityItems, ReasoningText } from "./ReasoningText";
 import { FeedbackContext, Receipt, useSwipe } from "./projects/ProjectFeedback";
+import { Roster } from "./projects/squad/Squad";
 import { unpack } from "./projects/feedback";
 import { fromChat, isNews } from "./projects/news";
 import { ChatMessage, NewsItem } from "./projects/NewsItem";
@@ -324,13 +325,13 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
       if (isNews(item.text)) return <NewsItem text={item.text} at={item.at} />;
       const asked = fromChat(item.text);
       if (asked !== null) return <ChatMessage text={asked} at={item.at} />;
-      const { text, reply } = feedback ? unpack(item.text) : { text: item.text, reply: null };
+      const { text, reply, assignment } = feedback ? unpack(item.text) : { text: item.text, reply: null };
       const bubble = text && (
         <div className="rounded-2xl rounded-br-md bg-primary/15 px-4 py-2.5 text-[0.9375rem] leading-relaxed whitespace-pre-wrap wrap-anywhere"><SkillText text={text} /></div>
       );
       // Spec 68: what the user attached sits above their bubble, on the same side.
       return (
-        <Tappable {...swipe(text, item.at)} className="group/message -mb-3 pointer-coarse:mb-1 pointer-coarse:data-tapped:-mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
+        <><Tappable {...swipe(text, item.at)} className="group/message -mb-3 pointer-coarse:mb-1 pointer-coarse:data-tapped:-mb-3 flex max-w-[80%] flex-col items-end gap-1.5 self-end" data-kind="user" data-thread-entry="user">
           {item.attachments.length > 0 && (
             <MediaGroups groups={[{ folder: null, files: item.attachments, total: item.attachments.filter((file) => file.kind !== "file").length }]} compact />
           )}
@@ -339,7 +340,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           <Receipt at={item.at} />
           {item.steered && <span className="text-xs text-muted-foreground">Added during the turn</span>}
           <MessageTools author="user" text={text} at={item.at} className="-mt-1" onEdit={onEdit && text ? () => onEdit(text) : undefined} />
-        </Tappable>
+        </Tappable>{assignment && <Roster id={assignment} text={text} />}</>
       );
     }
     case "render":
