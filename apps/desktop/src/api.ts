@@ -3,6 +3,7 @@ import type { FilePatch } from "./contracts/FilePatch";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import type { ViewerAnnotation } from "./contracts/ViewerAnnotation";
 import { threadReader } from "./threadUpdates";
+import { savedOpening } from "./pages/earlierHistory";
 import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
 import type { IssueHit } from "./contracts/IssueHit";
@@ -161,7 +162,10 @@ export interface Api {
   gitReviewView?(id: string, token: string): Promise<ThreadView>;
   closeGitReview?(token: string): Promise<void>;
   restoreNewFiles?(): Promise<void>;
+  /** Old items may be missing at first: see `EARLIER` in threadUpdates.ts. */
   threadView(id: string): Promise<ThreadView>;
+  /** Makes the next `threadView` bring the items from this row on. False when one on its way does. */
+  wantHistory?(id: string, from: number, worker?: string): boolean;
   checkpoints?(id: string, action: CheckpointAction): Promise<CheckpointView>;
   conflicts?(): Promise<PathConflict[]>;
   projectMap?(id: string, choice: MapChoice | null): Promise<MapStatus>;
@@ -290,7 +294,7 @@ type Reader = ReturnType<typeof threadReader>;
 
 export const createApi = (
   { call, upload, listenTo, source }: Host,
-  readThread: Reader = threadReader((id, previous) => call("thread_view", { id, previous })),
+  readThread: Reader = threadReader((id, previous, history) => call("thread_view", { id, previous, history })),
 ): Api => ({
   appVersion: () => call<string>("app_version"),
   openViewer: (request) => call<void>("open_viewer", { request }),
@@ -365,8 +369,9 @@ export const createApi = (
   threadView: async id => {
     const files = loadFiles(id, () => "").map(entry => entry.file);
     if (files.length) await call<void>("restore_attachments", { files });
-    return readThread(id);
+    return readThread(id, savedOpening(id));
   },
+  wantHistory: readThread.want,
   checkpoints: (id, action) => call<CheckpointView>("checkpoints", { id, action }),
   conflicts: () => call<PathConflict[]>("conflicts"),
   projectMap: (id, choice) => call<MapStatus>("project_map", { id, choice }),

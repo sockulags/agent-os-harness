@@ -5,7 +5,9 @@
 use std::collections::VecDeque;
 use std::hash::{BuildHasher, Hasher};
 
-use harness_contracts::{HistorySlice, ThreadItem, ThreadUpdate, ThreadView};
+use harness_contracts::{HistorySlice, HistoryWindow, ThreadItem, ThreadUpdate, ThreadView};
+
+mod window;
 
 /// The computer and its phones may each have a thread open.
 const THREADS: usize = 4;
@@ -95,9 +97,9 @@ fn replace(old: &mut Vec<ThreadItem>, current: &[ThreadItem], bytes: &mut usize)
     HistorySlice { prefix, suffix }
 }
 
-fn trim(items: &mut Vec<ThreadItem>, kept: HistorySlice) {
+fn trim(items: &mut Vec<ThreadItem>, kept: HistorySlice, omitted: usize) {
     items.truncate(items.len() - kept.suffix);
-    items.drain(..kept.prefix);
+    items.drain(..kept.prefix + omitted);
 }
 
 impl Transcripts {
@@ -152,7 +154,13 @@ impl Transcripts {
 }
 
 impl HistoryCache {
-    pub fn update(&mut self, previous: Option<u32>, mut view: ThreadView) -> ThreadUpdate {
+    /// `window` says which old items the reply may leave out.
+    pub fn update(
+        &mut self,
+        previous: Option<u32>,
+        window: Option<&HistoryWindow>,
+        mut view: ThreadView,
+    ) -> ThreadUpdate {
         let mut held = match self.threads.iter().position(|t| t.thread == view.meta.id) {
             Some(at) => self.threads.remove(at),
             None => Transcripts {
@@ -173,13 +181,21 @@ impl HistoryCache {
             || vec![HistorySlice::default(); view.workers.len() + 1],
             |kept| kept.slices.clone(),
         );
-        let transcripts =
-            std::iter::once(&mut view.items).chain(view.workers.iter_mut().map(|w| &mut w.items));
+        let transcripts = std::iter::once(&view.items).chain(view.workers.iter().map(|w| &w.items));
         for (items, slice) in transcripts.zip(&mut slices) {
             // `ALL` becomes the whole transcript as a prefix.
             slice.prefix = slice.prefix.min(items.len());
             slice.suffix = slice.suffix.min(items.len() - slice.prefix);
-            trim(items, *slice);
+        }
+        let part = window.map(|window| window::part(window, base.is_some(), &view, &slices));
+        let transcripts =
+            std::iter::once(&mut view.items).chain(view.workers.iter_mut().map(|w| &mut w.items));
+        for (at, (items, slice)) in transcripts.zip(&slices).enumerate() {
+            trim(
+                items,
+                *slice,
+                part.as_ref().map_or(0, |part| part.omitted[at]),
+            );
         }
         let workers = slices.split_off(1);
         self.threads.push(held);
@@ -190,6 +206,7 @@ impl HistoryCache {
             main: slices[0],
             workers,
             view,
+            part,
         }
     }
 
@@ -205,3 +222,5 @@ impl HistoryCache {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod window_tests;

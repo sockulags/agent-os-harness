@@ -1,6 +1,8 @@
 import { flushSync } from "react-dom";
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ThreadView } from "@/contracts/ThreadView";
+import { missing } from "@/threadUpdates";
+import { EarlierHistory } from "./earlierHistory";
 import { read, write } from "./localDraft";
 
 export function useHistoryWindow(view: ThreadView, searching: boolean, viewport: RefObject<HTMLDivElement | null>) {
@@ -18,15 +20,21 @@ export function useHistoryWindow(view: ThreadView, searching: boolean, viewport:
       (seen && (item.type === "agent" || item.type === "render" || item.type === "card") && item.at > seen));
     return Math.max(0, Math.min(view.items.length - initial, boundary < 0 ? view.items.length : boundary));
   });
-  const first = searching ? 0 : Math.min(offset, Math.max(0, view.items.length - initial));
+  const load = useContext(EarlierHistory);
+  // The rows above this one are not loaded. They are drawn once they are here.
+  const left = useMemo(() => missing(view.items), [view.items]);
+  const first = searching && !left ? 0 : Math.max(left, Math.min(offset, Math.max(0, view.items.length - initial)));
   const sentinel = useRef<HTMLButtonElement>(null);
   const distance = useRef<number | null>(null);
   const earlier = useCallback(() => {
     const box = viewport.current;
     if (!box || !first) return;
+    // Ask before the reader gets there. At the last loaded row this runs again when more has come.
+    if (left && first - 2 * size < left) load(Math.max(0, left - 4 * size));
+    if (first === left) return;
     distance.current = box.scrollHeight - box.scrollTop;
-    setOffset(Math.max(0, first - size));
-  }, [first, size, viewport]);
+    setOffset(Math.max(left, first - size));
+  }, [first, left, load, size, viewport]);
 
   /** Draws row `index` now, if it is not there yet. */
   const reach = useCallback((index: number) => {

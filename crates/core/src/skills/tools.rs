@@ -28,6 +28,11 @@ fn slash_words(message: &str) -> impl Iterator<Item = &str> {
         .filter(|word| !word.is_empty() && !word.contains('/'))
 }
 
+/// The page asks the same with `asksForProof`.
+pub(crate) fn asks_for_proof(message: &str) -> bool {
+    slash_words(message).any(|word| matches!(word, "proof" | "global:proof"))
+}
+
 impl SkillTools {
     pub fn new(home: &Path, project: &Path, provider: &str, main: bool) -> Self {
         Self {

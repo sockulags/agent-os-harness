@@ -17,6 +17,8 @@ import type { MainAgentChoice } from "../contracts/MainAgentChoice";
 import type { SubagentRow } from "../contracts/SubagentRow";
 import type { ThreadItem } from "../contracts/ThreadItem";
 import type { WorkerRow } from "../contracts/WorkerRow";
+import { EARLIER } from "../threadUpdates";
+import { useWhole } from "./earlierHistory";
 import { dotOf, STEP_DOT, type Dot } from "./work-status";
 
 export const DOT_CLASS: Record<Dot, string> = {
@@ -155,6 +157,7 @@ export function Step({ worker, named, Item, onStop, onMessage, onRestart, models
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState(false);
   const [writing, setWriting] = useState(false);
+  const loading = useWhole(worker.items, open && detail, worker.id);
   useEffect(() => {
     if (asked?.worker !== worker.id) return;
     setOpen(true);
@@ -162,7 +165,7 @@ export function Step({ worker, named, Item, onStop, onMessage, onRestart, models
   }, [asked, worker.id]);
   useEffect(() => {
     if (asked?.worker === worker.id && detail) row.current?.querySelector<HTMLElement>("[data-card]")?.scrollIntoView?.({ block: "center" });
-  }, [asked, detail, worker.id]);
+  }, [asked, detail, loading, worker.id]);
   const dot = dotOf(worker);
   const label = `${worker.role} ${worker.id} on ${worker.provider}`;
   const live = worker.state === "queued" || worker.state === "running";
@@ -243,7 +246,8 @@ export function Step({ worker, named, Item, onStop, onMessage, onRestart, models
                   ))}
                 </ul>
               )}
-              {worker.items.map((item, index) => (
+              {loading && <p role="status" className="text-muted-foreground">Loading older steps…</p>}
+              {worker.items.map((item, index) => item !== EARLIER && (
                 <Item key={item.type === "card" ? `card:${item.id}` : index} item={item} />
               ))}
               <span className="text-muted-foreground">

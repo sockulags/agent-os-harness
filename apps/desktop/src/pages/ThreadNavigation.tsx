@@ -6,6 +6,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ThreadItem } from "@/contracts/ThreadItem";
 import { hasOpenQuestion } from "./work-status";
+import { useWhole } from "./earlierHistory";
 
 const draftEvent = "harness-draft-changed";
 export function appendDraft(thread: string, text: string, prepend = false) {
@@ -124,12 +125,14 @@ function Find({ navigation, items, content, onNavigate }: Props) {
   const [hits, setHits] = useState<{ entries: HTMLElement[]; needle: string; filter: Filter }>({ entries: [], needle: "", filter: "All" });
   const needle = query.trim().toLowerCase();
   const searching = filter !== "All" || !!needle;
+  // Counts and order are right only with every message here.
+  const loading = useWhole(items, true);
   useLayoutEffect(() => {
-    const all = searching && content.current?.querySelectorAll<HTMLElement>("[data-thread-entry]");
+    const all = searching && !loading && content.current?.querySelectorAll<HTMLElement>("[data-thread-entry]");
     const entries = all ? [...all].filter((entry) =>
       matches(entry, filter) && (!needle || entry.textContent?.toLowerCase().includes(needle))) : [];
     setHits({ entries, needle, filter });
-  }, [items, content, filter, needle, searching, navigation.bookmarks]);
+  }, [items, content, filter, needle, searching, loading, navigation.bookmarks]);
   const count = hits.entries.length;
   const current = count ? index % count : 0;
   const selected = hits.entries[current];
@@ -164,7 +167,7 @@ function Find({ navigation, items, content, onNavigate }: Props) {
         </select>
         <div className="flex items-center gap-1 @max-[30rem]/history:gap-0">
           <span className="mr-auto px-1 whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
-            {searching && (count ? `${current + 1} of ${count}` : "No matches")}
+            {loading ? "Loading older messages…" : searching && (count ? `${current + 1} of ${count}` : "No matches")}
           </span>
           <Button variant="ghost" size="icon-sm" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!count} onClick={() => move(-1)}><IconChevronUp /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Next match" title="Next match (Enter)" disabled={!count} onClick={() => move(1)}><IconChevronDown /></Button>

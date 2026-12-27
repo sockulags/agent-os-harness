@@ -9,6 +9,7 @@ import type { ProjectGit } from "@/contracts/ProjectGit";
 import type { ProjectPull } from "@/contracts/ProjectPull";
 import type { GitViewProps as Props } from "./GitView";
 import { WatchPull } from "./WatchPull";
+import { useWhole } from "./earlierHistory";
 
 
 type PullProps = Props & {
@@ -52,6 +53,7 @@ export function Pull({ api, data, pull, view, src, busy, loadIssue, merged, send
   /** What stands in the way of a merge. It also takes back a question that is already open. */
   const held = Boolean(pull.blocked || changed || staleDraft || pull.dependsOn);
   const local = data.branch === pull.branch && !pull.fork;
+  useWhole(view.items, expanded && local && !pull.verification?.files);
   const files =
     pull.verification?.files ??
     (local

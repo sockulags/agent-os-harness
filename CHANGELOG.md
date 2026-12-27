@@ -5,6 +5,8 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Long threads open much faster on a phone with a slow connection. Harness sends the newest messages
+  first and brings older ones when you scroll up, search the thread or open a worker's steps.
 - With a thread open on the computer and a phone at once, each now receives only what changed. Before,
   every step of a turn sent the whole conversation again to both, which was slow on mobile data.
 
