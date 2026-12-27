@@ -2,6 +2,7 @@ import type { ChangeList } from "./contracts/ChangeList";
 import type { FilePatch } from "./contracts/FilePatch";
 import type { ViewerRequest } from "./contracts/ViewerRequest";
 import type { ViewerAnnotation } from "./contracts/ViewerAnnotation";
+import { listReader } from "./threadList";
 import { threadReader } from "./threadUpdates";
 import { loadFiles, recoverNew } from "./pages/composeState";
 import type { WaitingMessage } from "./contracts/WaitingMessage";
@@ -308,7 +309,7 @@ export const createApi = (
   mainAgents: (project) => call<MainAgentChoice[]>("main_agents", { project: project ?? null }),
   prepareCheckout: project => call<void>("prepare_checkout", { project }),
   windowShell: () => call<WindowShell>("window_shell"),
-  listThreads: changed => call<ThreadRow[]>("list_threads", { changed: changed ?? null }),
+  listThreads: listReader((changed, base) => call("list_threads", { changed, base })),
   renameThread: (id, title) => call<void>("rename_thread", { id, title }),
   markThread: (id, done, activity) => call<void>("mark_thread", { id, done, activity }),
   pinThread: (id, pinned) => call<void>("pin_thread", { id, pinned }),

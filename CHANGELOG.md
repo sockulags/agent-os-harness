@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- While an agent works, a phone downloads only the threads that changed, instead of the whole thread
+  list at every step. With many threads this saves most of the data.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a
