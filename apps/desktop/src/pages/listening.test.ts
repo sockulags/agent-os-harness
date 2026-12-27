@@ -121,7 +121,10 @@ it("closes the microphone at once and still hears the last words", async () => {
   expect(mic.listening.snapshot().phase).toBe("off");
 });
 
-it("closes a microphone that opens after it was turned off", async () => {
+it.each([
+  { when: "after it was turned off", restart: false },
+  { when: "while a restart waits", restart: true },
+])("closes a microphone that opens $when", async ({ restart }) => {
   const mic = await setup();
   mic.listening.stop();
   mic.tell({ kind: "stopped" });
@@ -130,6 +133,7 @@ it("closes a microphone that opens after it was turned off", async () => {
   const starting = mic.listening.start("sv", []);
   await later(0);
   mic.listening.stop();
+  if (restart) void mic.listening.toggle("sv", []);
   const close = vi.fn();
   opened(close);
   await starting;
@@ -294,20 +298,4 @@ it("can take back a restart that waits, and never opens the microphone for it", 
   await later(0);
   expect(mic.open).toHaveBeenCalledTimes(1);
   expect(mic.listening.snapshot()).toMatchObject({ on: false, phase: "off" });
-});
-
-it("closes a microphone that opens while a restart waits", async () => {
-  const mic = await setup();
-  mic.listening.stop();
-  mic.tell({ kind: "stopped" });
-  let opened: (close: () => void) => void = () => undefined;
-  mic.open.mockImplementationOnce(() => new Promise(done => { opened = done; }));
-  const starting = mic.listening.start("sv", []);
-  await later(0);
-  mic.listening.stop();
-  void mic.listening.toggle("sv", []);
-  const close = vi.fn();
-  opened(close);
-  await starting;
-  expect(close).toHaveBeenCalledOnce();
 });

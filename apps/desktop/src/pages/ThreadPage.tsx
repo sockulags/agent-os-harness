@@ -473,7 +473,7 @@ export function ThreadPage({
         </div>
         {previewOpen && <ThreadPreview title={view.meta.title} key={threadId} thread={threadId} items={view.items} close={() => showPreview(false)} send={async (text, files = []) => (await onSend(text, await Promise.all(files.map(file => onAttach(file))))) !== false} />}
         {pinned && <PinnedVisual setPanel={setPanel} onWork={hasWork ? () => { setDetails(true); pin(null); } : undefined} />}
-        {showSide && <aside aria-label="Project" className="thin-scrollbar hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{side}</aside>}
+        {showSide && <aside aria-label="Project" className="hidden w-76 shrink-0 overflow-y-auto border-l border-foreground/8 px-1.5 @min-[56rem]:block">{side}</aside>}
         {/* Keep open worker transcripts when a visual temporarily occupies the panel. */}
         <aside
           className={cn(

@@ -55,12 +55,6 @@ function workRows(workers: WorkerRow[]): WorkRow[] {
   return rows;
 }
 
-/** A playbook the task list names, shown as its label rather than as a step. */
-function playbookOf(step: PlanStep): string | null {
-  const match = /^(?:skills\/work\/)?playbooks\/([\w-]+)\.md$/.exec(step.text.trim());
-  return match ? match[1]!.replaceAll("-", " ") : null;
-}
-
 export const STEP_DOT: Record<StepStatus, Dot> = {
   pending: "waiting", inProgress: "working", completed: "done", queued: "queued",
   failed: "stuck", stopped: "stopped", blocked: "blocked",
@@ -72,7 +66,7 @@ export function taskDot(status: string): Dot {
 }
 
 export function visibleSteps(plan: PlanStep[]) {
-  return plan.filter((step) => playbookOf(step) === null);
+  return plan.filter((step) => !/^(?:skills\/work\/)?playbooks\/[\w-]+\.md$/.test(step.text.trim()));
 }
 
 /** Count each linked task once, even when the lead owns it or it has no worker yet.

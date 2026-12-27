@@ -9,8 +9,6 @@ export function dayNames(days: number[]): string {
   return days.map((day) => DAYS[day - 1]).join(", ");
 }
 
-export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-
 /** A time in the user's own zone. Without a zone in the text, it already is. Today needs no date. */
 export function moment(at: string): string {
   const time = { hour: "2-digit", minute: "2-digit" } as const;

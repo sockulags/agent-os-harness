@@ -13,7 +13,6 @@ import { ReviewLinks, type ReviewControls } from "./ThreadReview";
 import { overview } from "./work-status";
 import { Group, Step, Subagent, type Steering, type StepProps } from "./WorkSteps";
 import { TaskGraph, TaskList, workersOf } from "./WorkTasks";
-export { hasOpenQuestion } from "./work-status";
 
 interface CardProps extends Steering {
   view: ThreadView;

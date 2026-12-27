@@ -11,7 +11,7 @@ import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
 import { isLater, openDecisions } from "@/lib/later";
 import { touch } from "@/lib/touch";
-import { cn } from "@/lib/utils";
+import { baseName, cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
 import { duration, statusDetail, useMinute } from "./thread-status";
 
@@ -27,11 +27,6 @@ export interface ThreadActions {
   move?(row: ThreadRow): void;
   /** Spec 70: a new thread with the same folder and first message. */
   rerun(id: string): void;
-}
-
-/** The last part of a Windows or POSIX path. */
-export function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
 const MENU_POPUP =
@@ -163,7 +158,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   // The menu takes the place of the mark, so the words keep their lines and stay readable when the pointer passes.
   const hideForActions = "group-hover/row:invisible group-focus-within/row:invisible";
   const path = projectPath(row);
-  const project = path ? folderName(path) : "No folder";
+  const project = path ? baseName(path) : "No folder";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   const menu = useMemo(() => (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>

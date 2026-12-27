@@ -99,7 +99,7 @@ describe("thread view", () => {
   });
 });
 
-describe("spec 68: media in the thread", () => {
+describe("queued messages and composer shortcuts", () => {
   it("spec 69: a waiting message can go now, be taken back, and Up brings back the last message", async () => {
     const calls = api({ ...SAMPLE_THREAD, items: SAMPLE_THREAD.items.filter((item) => item.type !== "card"), queued: ["Also check the tests"], queueRevision: 17 });
     render(<App api={calls} initial={thread} />);

@@ -1,77 +1,29 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { api as threadApi } from "./fixtures/threadApi";
 import type { Api } from "./api";
 import { StepSummary } from "./pages/StepSummary";
 import { App } from "./App";
 import { putOff } from "./lib/later";
 import { previewApi } from "./preview";
 import { SAMPLE_ROWS } from "./fixtures/sample-sidebar";
-import { SAMPLE_CHOICES, SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
+import { SAMPLE_META, SAMPLE_THREAD } from "./fixtures/sample-thread";
 
 function api(overrides: Partial<Api> = {}): Api {
   const fail = async () => {
     throw new Error("not in this test");
   };
-  return {
-    appVersion: async () => "1.2.3",
+  return threadApi(SAMPLE_THREAD, {
     windowShell: async () => ({ glass: false, customFrame: true }),
-    probeMatrix: async () => null,
-    themeOverride: async () => null,
-    defaultTrust: async () => "standard",
-    mainAgents: async () => SAMPLE_CHOICES,
     listThreads: async () => SAMPLE_ROWS,
-    renameThread: async () => undefined,
-    markThread: async () => undefined,
-    pinThread: async () => undefined,
-    archiveThread: async () => undefined,
-    stopThread: async () => undefined,
-    openThreadFolder: async () => undefined,
-    threadView: async () => SAMPLE_THREAD,
+    settingsPage: fail,
+    runProbe: fail,
     listFolders: async () => ({ folder: null, parent: null, folders: [] }),
     startThread: async () => "",
-    sendMessage: async () => undefined,
-    saveAttachment: vi.fn(async (file: File) => ({ path: `C:\\media\\${file.name}`, kind: "image" as const, bytes: file.size })),
-    renderSrc: (id: string) => `render://localhost/${id}`,
-    mediaSrc: (path: string) => `media://${path}`,
-    previewHtml: vi.fn(async () => "preview-id"),
-    openMedia: vi.fn(async () => undefined),
-    revealMedia: vi.fn(async () => undefined),
-    changeChoice: async () => undefined,
-    stopTurn: async () => [],
-    steerTurn: async () => undefined,
     unqueueMessage: async () => null,
-    dismissCard: async () => undefined,
-    stopWorker: async () => undefined,
-    messageWorker: async () => undefined,
-    restartWorker: async () => undefined,
-    compactThread: async () => undefined,
-    undoSetting: async () => undefined,
-    answerCard: async () => undefined,
-    preferences: async () => "",
-    savePreferences: async () => undefined,
-    settingsPage: fail,
-    settingFields: async () => [],
-    changeSetting: async () => undefined,
-    undoSettingChange: async () => undefined,
-    skills: async () => [{name:"bug-fix", description:"Bug fix"}, {name:"investigation",description:"Investigation"}].map(skill=>({...skill, id:skill.name, enabled:true, source:"Harness", draft:false, versions:1, github:null})),
-    readSkill: async () => "",
-    changeSkill: async () => undefined,
-    resources: async () => ({ rows: [], sampleSeconds: 2 }),
-    stopProcess: async () => undefined,
-    runProbe: fail,
-    onProbeProgress: () => () => undefined,
-    onThreadChanged: () => () => undefined,
-    onThreadLive: () => () => undefined,
-    rerunThread: vi.fn(async () => "t-new"),
-    switchMainAgent: async () => undefined,
-    checkForUpdates: async () => null,
-    updateReady: async () => null,
-    restartToUpdate: async () => undefined,
-    onUpdateReady: () => () => undefined,
-    onOpenThread: () => () => undefined,
     ...overrides,
-  };
+  });
 }
 
 afterEach(() => {
@@ -231,8 +183,9 @@ describe("sidebar (spec 61)", () => {
       { id: "c2", question: "Run the plan?", options: ["Run it"], recommended: null, reviewInThread: true },
     ] }];
     const answerCard = vi.fn(async () => { throw new Error("Thread paused"); });
-    const threadView = vi.fn(async () => SAMPLE_THREAD);
-    render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} initial={{ kind: "thread", id: SAMPLE_META.id }} />);
+    const threadView = vi.fn(async (id: string) => ({ ...SAMPLE_THREAD, meta: { ...SAMPLE_META, id } }));
+    render(<App api={api({ answerCard, threadView, listThreads: async () => rows })} initial={{ kind: "thread", id: "another" }} />);
+    await waitFor(() => expect(threadView).toHaveBeenCalledWith("another"));
     fireEvent.click(await screen.findByRole("button", { name: /^(Go through \d+ questions|Answer 1 question)$/ }));
     const panel = within(await screen.findByRole("dialog", { name: "Waiting for you" }));
     expect(panel.queryByRole("button", { name: "Run it" })).toBeNull();
@@ -244,7 +197,7 @@ describe("sidebar (spec 61)", () => {
     expect(answerCard).toHaveBeenCalledWith(SAMPLE_META.id, "c1", "ledger.rs");
     fireEvent.click(panel.getByRole("button", { name: "Decide later" }));
     fireEvent.click(panel.getByRole("button", { name: "Review in thread" }));
-    expect(threadView).toHaveBeenCalledWith(SAMPLE_META.id);
+    await waitFor(() => expect(threadView).toHaveBeenLastCalledWith(SAMPLE_META.id));
     expect(answerCard).toHaveBeenCalledTimes(1);
   });
 

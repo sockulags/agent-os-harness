@@ -53,6 +53,7 @@ it("gives the draft back when the thread cannot keep it", async () => {
 it("offers no later time while the agent works", async () => {
   render(<App api={api({ ...SAMPLE_THREAD, turnRunning: true }, { ...low, sendLater: vi.fn(async () => undefined) })} initial={initial} />);
   const notice = await screen.findByRole("status", { name: "Usage limit" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "Go on" } });
   expect(within(notice).queryByRole("button", { name: /^Send / })).toBeNull();
 });
 
