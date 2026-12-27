@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
+  conversations that changed since last time.
+
 ## 0.21.4 · 2026-12-27
 
 - Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
@@ -19,8 +22,6 @@ What changed for the person using Harness, newest first. The app shows this file
   every step of a turn sent the whole conversation again to both, which was slow on mobile data.
 - **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
   thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
-- With hundreds of threads, the thread list shows sooner after Harness starts. It reads only the
-  conversations that changed since last time.
 
 ## 0.21.3 · 2026-12-27
 
