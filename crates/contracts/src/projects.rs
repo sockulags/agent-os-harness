@@ -45,6 +45,9 @@ pub struct Project {
     #[serde(default)]
     #[ts(skip)]
     pub squad: SquadState,
+    #[serde(default)]
+    #[ts(skip)]
+    pub squad_defaults_version: u8,
     pub id: String,
     pub name: String,
     /// What the project is about, in the user's words.
@@ -223,8 +226,10 @@ impl Default for SquadState {
         Self {
             revision: "0".into(),
             defaults: [
-                ("jo", "Jo", "rabbit", "Checkout"),
-                ("sam", "Sam", "owl", "Mobile tests"),
+                ("jo", "Jo", "rabbit", "Builder"),
+                ("sam", "Sam", "owl", "Reviewer"),
+                ("kit", "Kit", "octopus", "Researcher"),
+                ("pip", "Pip", "turtle", "Tester"),
             ]
             .into_iter()
             .map(|(id, name, animal, task)| SquadRole {

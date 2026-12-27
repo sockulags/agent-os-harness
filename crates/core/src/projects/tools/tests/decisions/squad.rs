@@ -94,7 +94,7 @@ async fn both_selected_roles_can_verify_the_same_task_after_restart() {
         .unwrap();
     let roles = suggest(
         get(home, &s.project).unwrap().squad,
-        "Check checkout and mobile tests",
+        "Review checkout and run tests",
     );
     let pending = Pending::prepare(home, &s.chat, roles).unwrap();
     let mut text = "Inspect checkout and tests".to_owned();
@@ -104,7 +104,7 @@ async fn both_selected_roles_can_verify_the_same_task_after_restart() {
     submission.accepted().unwrap();
     pending.commit();
     let ids = [s.worker(), s.worker()];
-    for (i, role) in ["jo", "sam"].into_iter().enumerate() {
+    for (i, role) in ["sam", "pip"].into_iter().enumerate() {
         s.app.start_id = ids[i].clone();
         s.call(&s.chat,"start_thread",json!({"repository":"api","title":"Review","brief":"Inspect", "assignment":assignment,"role":role})).await.unwrap();
         let start = s.app.started.lock().unwrap().pop().unwrap();

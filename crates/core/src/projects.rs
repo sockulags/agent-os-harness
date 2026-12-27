@@ -26,7 +26,11 @@ pub fn path(home: &Path) -> PathBuf {
 pub fn load(home: &Path) -> Result<Vec<Project>, String> {
     let path = path(home);
     match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes)
+        Ok(bytes) => serde_json::from_slice::<Vec<Project>>(&bytes)
+            .map(|mut projects| {
+                projects.iter_mut().for_each(squad::upgrade);
+                projects
+            })
             .map_err(|error| format!("{} cannot be read: {error}", path.display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(format!("{} cannot be read: {error}", path.display())),
@@ -89,6 +93,7 @@ pub fn clean_name(name: &str) -> Result<String, String> {
 pub fn create(home: &Path, name: &str, about: &str, chat: &str) -> Result<Project, String> {
     let project = Project {
         squad: Default::default(),
+        squad_defaults_version: 1,
         // The chat's id is unique already, and reads well in a file name.
         id: format!("p-{chat}"),
         name: clean_name(name)?,
