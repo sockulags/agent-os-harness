@@ -13,7 +13,7 @@ const TITLE = {
 export const approvalTitle = ({ action, overwrites }: Approval) => overwrites ? `Allow a force push to ${overwrites.branch}?` : TITLE[action];
 
 /** Why Harness asks, when the card does not already show it. */
-function reason({ why }: Approval): string | null {
+export function reason({ why }: Approval): string | null {
   switch (why.type) {
     // The composer shows Ask me, and what the command does says which kind it is.
     case "askMe":

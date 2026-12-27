@@ -17,6 +17,8 @@ What changed for the person using Harness, newest first. The app shows this file
   instead of the whole history.
 - With a thread open on the computer and a phone at once, each now receives only what changed. Before,
   every step of a turn sent the whole conversation again to both, which was slow on mobile data.
+- **Find in thread** opens at once and jumps between matches without a pause, also in a thread with
+  thousands of messages. The names of buttons, such as Copy, are no longer among the matches.
 
 ## 0.21.3 · 2026-12-27
 
