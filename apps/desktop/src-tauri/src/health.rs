@@ -37,7 +37,7 @@ pub fn start() {
     }
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        log::note(format!("Harness panicked: {info}"));
+        log::note(format!("Squad panicked: {info}"));
         before(info);
     }));
 }
@@ -66,7 +66,7 @@ const SETTINGS: &str = "settings.json";
 
 fn diagnostics(version: &str, problems: &[String], log: &str) -> String {
     let text = format!(
-        "Harness {version} on {} {}\n\nProblems:\n{}\n\nLog:\n{log}",
+        "Squad {version} on {} {}\n\nProblems:\n{}\n\nLog:\n{log}",
         std::env::consts::OS,
         std::env::consts::ARCH,
         if problems.is_empty() {
@@ -84,7 +84,7 @@ fn diagnostics(version: &str, problems: &[String], log: &str) -> String {
 
 #[tauri::command(async)]
 pub fn open_logs() -> Result<(), String> {
-    let home = paths::harness_home().ok_or("no home folder for Harness")?;
+    let home = paths::harness_home().ok_or("no home folder for Squad")?;
     let folder = log::folder(&home);
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     crate::open_folder(&folder)
@@ -101,6 +101,6 @@ fn diagnostics_name_the_problem_but_not_the_users_folder() {
     let home = std::env::home_dir().unwrap();
     let problem = format!("{} is damaged", home.join("x").display());
     let text = diagnostics("1.2.3", &[problem], "a line");
-    assert!(text.contains("Harness 1.2.3") && text.ends_with("a line"));
+    assert!(text.contains("Squad 1.2.3") && text.ends_with("a line"));
     assert!(text.contains("~") && !text.contains(&*home.join("x").to_string_lossy()));
 }

@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 const skill = (id: string, name: string): SkillInfo =>
-  ({ id, name, description: `About ${name}`, source: "Harness", enabled: true, draft: false, versions: 1, github: null });
+  ({ id, name, description: `About ${name}`, source: "Squad", enabled: true, draft: false, versions: 1, github: null });
 const rows = [skill("global:present", "present"), skill("global:review", "review"), skill("project:1", "review")];
 
 async function composer(kind: "new" | "thread", view: ThreadView = { ...SAMPLE_THREAD, turnRunning: false }) {
@@ -66,7 +66,7 @@ describe.each(["new", "thread"] as const)("skills in the composer of a %s", (kin
   it("says so when the first word is no skill, or is the name of two", async () => {
     const { type } = await composer(kind);
     type("/presnt a flow");
-    expect(screen.getByText(/\/presnt is not a Harness skill/)).toBeTruthy();
+    expect(screen.getByText(/\/presnt is not a Squad skill/)).toBeTruthy();
     type("/review this");
     expect(screen.getByText(/More than one skill is called \/review/)).toBeTruthy();
     type("/rev");

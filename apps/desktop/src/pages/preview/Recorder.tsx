@@ -73,7 +73,7 @@ export function Recorder({ disabled, target, thread, send, size, version, source
   return <>
     {stop ? <button className={button+" text-destructive"} title="Stop recording" aria-label="Stop recording" onClick={stop}>
       <IconPlayerStopFilled/><span className="max-[30rem]:sr-only">Stop</span></button> :
-      <button className={button} disabled={disabled || starting} title={source ? "Record this window for up to 12 seconds" : "Choose the Harness window to record just the preview for up to 12 seconds"}
+      <button className={button} disabled={disabled || starting} title={source ? "Record this window for up to 12 seconds" : "Choose the Squad window to record just the preview for up to 12 seconds"}
         onClick={() => void start()}><IconVideo/><span className="max-[30rem]:sr-only">{starting ? "Starting" : "Record"}</span></button>}
     {clip && <Review {...{clip,target,thread,send}} close={() => setClip(undefined)} />}
     {error && <button className="text-left text-destructive" onClick={() => setError("")}>{error} ×</button>}

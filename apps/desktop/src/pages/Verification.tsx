@@ -19,7 +19,7 @@ export const verificationLabel: Record<VerificationStatus, string> = {
 const guidance: Record<VerificationStatus, string> = {
   current: "Nothing has changed since the checks ran. You can see the evidence for each point below.",
   stale: "Something has changed since the checks ran, so the report may no longer be right. Ask the agent to run the checks again.",
-  unconfirmed: "Harness cannot tell whether the report is about the files as they are now. Ask the agent to run the checks again.",
+  unconfirmed: "Squad cannot tell whether the report is about the files as they are now. Ask the agent to run the checks again.",
   pending: "The work has no approved report yet. The results so far may change.",
   blocked: "Some points have no evidence yet. Ask the agent to finish the checks.",
   failed: "Look at the failed check and its log before you go on.",

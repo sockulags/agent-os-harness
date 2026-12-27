@@ -42,12 +42,12 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
   };
 
   return (
-    <Page title="Phone" description="Use Harness from your phone while this computer does the work.">
+    <Page title="Phone" description="Use Squad from your phone while this computer does the work.">
       {error && <ErrorText>{error}</ErrorText>}
       {status && !status.enabled && (
         <Panel className="gap-3">
-          <p className="text-sm">Install Tailscale on this computer and on your phone, and sign in to the same account on both. Only devices in your Tailscale network can reach Harness, and only paired phones can use it.</p>
-          <p className="text-sm text-muted-foreground">While phone access is on, Harness starts when you sign in to Windows, stays open in the tray and keeps the computer from going to sleep by itself. If Windows restarts, someone has to sign in before the phone can connect again.</p>
+          <p className="text-sm">Install Tailscale on this computer and on your phone, and sign in to the same account on both. Only devices in your Tailscale network can reach Squad, and only paired phones can use it.</p>
+          <p className="text-sm text-muted-foreground">While phone access is on, Squad starts when you sign in to Windows, stays open in the tray and keeps the computer from going to sleep by itself. If Windows restarts, someone has to sign in before the phone can connect again.</p>
           <Button className="self-start" disabled={busy} onClick={() => toggle(true)}>{busy ? "Turning on…" : "Turn on phone access"}</Button>
         </Panel>
       )}
@@ -72,9 +72,9 @@ export function PhonePage({ phone }: { phone: PhoneAccess }) {
                   <li>Check that Tailscale is on in the phone.</li>
                   <li>Scan the code with the camera and open the link in Safari.</li>
                   <li>Tap Share, then Add to Home Screen.</li>
-                  <li>Open Harness from the Home Screen and tap Connect.</li>
+                  <li>Open Squad from the Home Screen and tap Connect.</li>
                 </ol>
-                <p className="basis-full text-xs text-muted-foreground">The code pairs one phone and works until {day(code.expiresAt)}. A paired phone can do everything you can do in Harness.</p>
+                <p className="basis-full text-xs text-muted-foreground">The code pairs one phone and works until {day(code.expiresAt)}. A paired phone can do everything you can do in Squad.</p>
               </div>
             )}
           </Panel>

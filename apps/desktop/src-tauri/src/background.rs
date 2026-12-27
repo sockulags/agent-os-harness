@@ -71,7 +71,7 @@ fn quit(app: &AppHandle) {
     std::thread::spawn(move || {
         let sure = !active(&app)
             || rfd::MessageDialog::new()
-                .set_title("Quit Harness?")
+                .set_title("Quit Squad?")
                 .set_description("Threads are still working. Quitting interrupts them.")
                 .set_buttons(rfd::MessageButtons::YesNo)
                 .show()
@@ -92,13 +92,13 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, OPEN, "Open Harness", true, None::<&str>)?,
-            &MenuItem::with_id(app, QUIT, "Quit Harness", true, None::<&str>)?,
+            &MenuItem::with_id(app, OPEN, "Open Squad", true, None::<&str>)?,
+            &MenuItem::with_id(app, QUIT, "Quit Squad", true, None::<&str>)?,
         ],
     )?;
     let tray = TrayIconBuilder::with_id(ID)
         .icon(image.clone())
-        .tooltip("Open Harness")
+        .tooltip("Open Squad")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

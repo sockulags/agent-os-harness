@@ -96,7 +96,7 @@ export const previewApi: Api = {
   ...sampleThink,
   appHealth: async () => ({
     problems: new URLSearchParams(window.location.search).has("broken") ? ["Threads are unavailable: could not start the MCP server: the address is in use"] : [],
-    diagnostics: "Harness preview",
+    diagnostics: "Squad preview",
   }),
   stopThread: async () => undefined,
   pauseThread: async () => {

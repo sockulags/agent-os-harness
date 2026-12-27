@@ -55,6 +55,6 @@ it("says plainly when a provider reports no usage", async () => {
   render(<MatrixPage loaded={{ state: "ready", matrix: { ...SAMPLE_MATRIX, providers } }} probe={idle} onRunProbe={vi.fn()}
     usage={{ providerUsage: async () => [sampleUsage("gemini")], refreshProviderUsage: async (p) => sampleUsage(p) }} />);
   const gemini = await screen.findByRole("region", { name: "Gemini" });
-  expect(await within(gemini).findByText("Gemini does not report account usage to Harness.")).toBeTruthy();
+  expect(await within(gemini).findByText("Gemini does not report account usage to Squad.")).toBeTruthy();
   expect(within(gemini).queryByRole("button", { name: "Read usage for Gemini" })).toBeNull();
 });

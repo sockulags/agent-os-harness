@@ -39,6 +39,49 @@ fn event(update: Value) -> AgentEvent {
     }
 }
 
+#[tokio::test]
+async fn resuming_an_inherited_turn_checks_the_project_before_any_provider_action() {
+    use harness_contracts::{ProjectMember, Trust};
+    let (home, session, _) = fixture().await;
+    let store = session.deps.store();
+    let id = session.id();
+    let chat = store
+        .create("project", "fake", None)
+        .unwrap()
+        .meta()
+        .id
+        .clone();
+    let project = crate::projects::create(home.path(), "Shop", "", &chat).unwrap();
+    for (thread, trust) in [(&chat, Trust::Ask), (&id, Trust::Standard)] {
+        store
+            .update_meta(thread, |meta| {
+                meta.trust = trust;
+                meta.member = Some(ProjectMember {
+                    chat: thread == &chat,
+                    project: project.id.clone(),
+                });
+            })
+            .unwrap();
+    }
+    crate::projects::change(home.path(), &project.id, |p| {
+        p.inherited_trust.insert(id.clone(), Trust::Standard);
+        Ok(())
+    })
+    .unwrap();
+    session.check_project_limit().unwrap();
+    assert_eq!(session.hub.trust(), Trust::Ask);
+    assert_eq!(store.meta(&id).unwrap().trust, Trust::Ask);
+    store
+        .update_meta(&chat, |meta| meta.trust = Trust::Full)
+        .unwrap();
+    session.check_project_limit().unwrap();
+    assert_eq!(
+        session.hub.trust(),
+        Trust::Ask,
+        "a wake cannot promote the thread"
+    );
+}
+
 fn start(session: &mut ThreadSession, id: &str, name: &str) {
     session
         .take(event(json!({

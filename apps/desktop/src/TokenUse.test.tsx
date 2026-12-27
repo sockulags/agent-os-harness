@@ -32,12 +32,12 @@ it("shows today and 7 days per model, with a total for several models", async ()
   const { today, week } = localDays(new Date());
   expect(tokenUse).toHaveBeenCalledWith(today, week);
   await openDetails();
-  expect(cells(await screen.findByRole("table", { name: "Tokens Harness used with Claude" }))).toEqual([
+  expect(cells(await screen.findByRole("table", { name: "Tokens Squad used with Claude" }))).toEqual([
     ["Opus 5.5", "48k in91k out", "412k in638k out"],
     ["Sonnet 5.5", "None", "39k in72k out"],
     ["All models", "48k in91k out", "451k in710k out"],
   ]);
-  expect(cells(screen.getByRole("table", { name: "Tokens Harness used with Codex" }))).toHaveLength(1);
+  expect(cells(screen.getByRole("table", { name: "Tokens Squad used with Codex" }))).toHaveLength(1);
   expect(within(screen.getByRole("region", { name: "Claude" })).getByText("2 turns not counted")).toBeTruthy();
 });
 
@@ -45,7 +45,7 @@ it("says that Gemini reports nothing and never shows a zero for it", async () =>
   show(async () => sampleTokens);
   await openDetails();
   const gemini = await screen.findByRole("region", { name: "Gemini" });
-  expect(await within(gemini).findByText(/Gemini does not tell Harness how many tokens a turn uses/)).toBeTruthy();
+  expect(await within(gemini).findByText(/Gemini does not tell Squad how many tokens a turn uses/)).toBeTruthy();
   expect(within(gemini).queryByRole("table", { name: /^Tokens/ })).toBeNull();
 });
 
@@ -53,7 +53,7 @@ it("says when an adapter's numbers may not be for one turn", async () => {
   const unclear = { ...none, turns: 3, unclear: 3 };
   show(async () => ({ providers: [{ provider: "codex", models: [{ model: null, today: none, week: unclear }] }], threads: [], skipped: 1 }));
   await openDetails();
-  expect(cells(await screen.findByRole("table", { name: "Tokens Harness used with Codex" }))).toEqual([["Model not reported", "None", "Not counted"]]);
+  expect(cells(await screen.findByRole("table", { name: "Tokens Squad used with Codex" }))).toEqual([["Model not reported", "None", "Not counted"]]);
   expect(screen.getByTitle(/3 turns left out/)).toBeTruthy();
   expect(screen.getByText("1 damaged line could not be read.")).toBeTruthy();
 });
@@ -78,7 +78,7 @@ it("draws the page once the counts have arrived or failed, so they never push it
 
 it("keeps the tokens of a provider that has no card", async () => {
   render(<MatrixPage loaded={{ state: "ready", matrix: null }} probe={idle} onRunProbe={vi.fn()} usage={{ tokenUse: async () => sampleTokens }} />);
-  expect(await screen.findByRole("table", { name: "Tokens Harness used with Codex" })).toBeTruthy();
+  expect(await screen.findByRole("table", { name: "Tokens Squad used with Codex" })).toBeTruthy();
 });
 
 it("starts the days at local midnight, also over a month's end", () => {

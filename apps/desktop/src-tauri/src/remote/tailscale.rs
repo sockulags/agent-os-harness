@@ -100,11 +100,11 @@ fn refused(output: &str) -> Problem {
         .find(|word| word.starts_with("https://login.tailscale.com/"));
     match link {
         Some(link) => Problem::new(
-            "Allow HTTPS for this computer in Tailscale. Harness continues by itself.",
+            "Allow HTTPS for this computer in Tailscale. Squad continues by itself.",
             Some(link),
         ),
         None => Problem::new(
-            format!("Tailscale could not publish Harness. {}", output.trim()),
+            format!("Tailscale could not publish Squad. {}", output.trim()),
             Some("https://login.tailscale.com/admin/dns"),
         ),
     }

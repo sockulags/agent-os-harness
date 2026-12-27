@@ -136,7 +136,7 @@ export function SkillsPage({ library, onRun }: { library: Library; onRun(text: s
         <Panel className="gap-3">
           <h3 className="font-heading font-medium">Install from GitHub</h3>
           <p className="text-sm text-muted-foreground">
-            Choose a trusted public repository. All skills in the selected folder will be available across providers. Harness
+            Choose a trusted public repository. All skills in the selected folder will be available across providers. Squad
             never runs install scripts.
           </p>
           <form
@@ -187,7 +187,7 @@ export function SkillsPage({ library, onRun }: { library: Library; onRun(text: s
       ) : edit ? (
         <Panel className="gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-heading font-medium">{current ? "/" + current.name : "New Harness skill"}</h3>
+            <h3 className="font-heading font-medium">{current ? "/" + current.name : "New Squad skill"}</h3>
             {current && current.versions > 1 && (
               <select
                 className={selectClass + " max-w-48"}
@@ -352,7 +352,7 @@ export function SkillsPage({ library, onRun }: { library: Library; onRun(text: s
                         {!skill.draft && (
                           <Switch checked={skill.enabled} disabled={busy} aria-label={"Enable " + skill.name}
                             onChange={(enabled) =>
-                              void change({ action: "enable", id: skill.id, enabled }, enabled ? "Enabled in Harness." : "Disabled in Harness.")
+                              void change({ action: "enable", id: skill.id, enabled }, enabled ? "Enabled in Squad." : "Disabled in Squad.")
                             } />
                         )}
                       </div>

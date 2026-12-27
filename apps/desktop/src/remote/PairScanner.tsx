@@ -65,7 +65,7 @@ export function PairScanner({ onCode, onCancel }: {
               const qr = decode(ctx!.getImageData(0, 0, width, height).data, width, height);
               if (qr) {
                 const code = pairingCode(qr.data, location.origin);
-                if (!code) return fail("Scan the Harness code from this computer.");
+                if (!code) return fail("Scan the Squad code from this computer.");
                 stop();
                 onCode(code);
                 return;

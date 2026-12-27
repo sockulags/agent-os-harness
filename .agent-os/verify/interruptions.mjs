@@ -51,7 +51,7 @@ try {
   assert.deepEqual(app.problems, []);
   app = await launch(work, "crash");
   await open("say Halfway there");
-  await thread().getByText("Harness closed before the agent was done.").waitFor();
+  await thread().getByText("Squad closed before the agent was done.").waitFor();
   // The words are in the message and in the agent's own answer.
   assert.equal((await view(writing)).items.filter(item => item.type === "agent" && item.text.includes("Halfway there")).length, 1);
   assert.equal((await view(writing)).uncertain, undefined, "the message is known to have arrived");
@@ -59,7 +59,7 @@ try {
   await button("Continue").click();
   await thread().getByText("Going on", { exact: true }).waitFor();
   await settled(writing);
-  assert.equal(await count("Harness closed before the agent was done"), 0);
+  assert.equal(await count("Squad closed before the agent was done"), 0);
   console.log("PASS closed while the agent wrote");
 
   const asking = await start("say Question first\nCreate a file named x.txt containing exactly the text: hi", "ask");

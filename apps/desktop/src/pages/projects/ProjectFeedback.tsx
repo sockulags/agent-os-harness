@@ -51,7 +51,7 @@ export function useFeedback(chat: string, source: AnswerSource | undefined, item
   return { value, banner, needsChoice, reply: selected && { thread: selected.thread, quote: selected.quote, ...(selected.parent && { parent: selected.parent }) },
     retry(raw: string, files: MediaFile[], send: (text: string, files: MediaFile[], other?: boolean, at?: number, reply?: ProjectReply) => unknown) {
       const body = source && unpack(raw);
-      return body?.reply ? send(body.text, files, false, undefined, body.reply) : send(raw, files);
+      return body?.reply ? send(body.text, files, false, undefined, body.reply) : send(body?.text ?? raw, files);
     },
     clear, restore: () => { if (!read(key)) choose(selected); } };
 }

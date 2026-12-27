@@ -179,7 +179,7 @@ export function UsageBlock({ provider, state }: { provider: string; state: Usage
   const [first] = useState(!usage);
   if (!usage && reading) return <WaitingLimits name={name} />;
   if (usage && !usage.supported) {
-    return <p className={cn("text-xs text-muted-foreground", first && ROOM)}>{`${name} does not report account usage to Harness.`}</p>;
+    return <p className={cn("text-xs text-muted-foreground", first && ROOM)}>{`${name} does not report account usage to Squad.`}</p>;
   }
   return (
     <div className={cn("flex flex-col gap-2", first && ROOM)} role="group" aria-label={`Usage for ${name}`}>

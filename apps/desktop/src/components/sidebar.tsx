@@ -164,9 +164,9 @@ export function Sidebar({ git, projects, grouped = NO_PROJECTS, rows, current, p
     <nav className="flex min-h-0 flex-1 flex-col p-2 text-foreground" aria-label="Threads">
       <div className="-mt-2 flex h-12 shrink-0 items-center pr-2.5 pl-2" data-tauri-drag-region>
         {/* The logo is the sidebar's first row, so the window needs no title strip. */}
-        <span className="flex items-center gap-1 text-sm" data-tauri-drag-region title={version ? `Harness v${version}` : "Harness"}>
+        <span className="flex items-center gap-1 text-sm" data-tauri-drag-region title={version ? `Squad v${version}` : "Squad"}>
           <img src={logo} alt="" className="pointer-events-none size-4.5" />
-          <span className="pointer-events-none font-heading font-semibold">Harness</span>
+          <span className="pointer-events-none font-heading font-semibold">Squad</span>
         </span>
         <button
           type="button"

@@ -27,6 +27,7 @@ export interface ProjectPlace {
   /** What happened since the last visit and the threads' open questions, after the chat's last message.
    * `onNavigate` says that the chat shows something else than its end. */
   questions?(onNavigate: () => void, answer: Answer): ReactNode;
+  squad?: import("./squad/Squad").Source;
   history?: AnswerSource;
   /** Opens another of the project's threads. */
   open?(id: string): void;
@@ -53,6 +54,7 @@ export function projectPlace(api: Api, list: ProjectList | null, view: ThreadVie
   const toldAt = last?.type === "agent" ? last.at ?? undefined : undefined;
   return {
     open: actions.open,
+    squad: { api, id: project.id, name: project.name, rows: members, open: actions.open },
     // The chat's own row comes with the others, so before that nobody knows which threads there are.
     side: rows.some((row) => row.meta.id === project.chat) ? (work) => <ProjectPanel api={api} project={project} rows={members} actions={actions} work={work} /> : () => <div />,
     history: { project: project.id, members, answer, load: api.projectAnswers },

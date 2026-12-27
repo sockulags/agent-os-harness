@@ -134,7 +134,7 @@ impl Remote {
     fn start_with_windows(&self, on: bool) {
         if let Err(error) = start_with_windows(on) {
             if on {
-                let text = format!("Harness will not start when you sign in to Windows. {error}");
+                let text = format!("Squad will not start when you sign in to Windows. {error}");
                 self.live().warnings.push(text);
             } else {
                 // The entry may already be gone, which is what was asked for.
@@ -185,7 +185,7 @@ fn stay_awake() -> Result<Awake, String> {
 
 #[cfg(not(windows))]
 fn stay_awake() -> Result<Awake, String> {
-    Err("Harness keeps only Windows awake.".into())
+    Err("Squad keeps only Windows awake.".into())
 }
 
 /// Another `HARNESS_HOME` is a test profile, which leaves the user's own startup alone.

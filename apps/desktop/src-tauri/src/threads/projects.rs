@@ -3,6 +3,8 @@ use super::*;
 use harness_contracts::{LedgerEntry, Project, ProjectDraft, ProjectMember, ThreadEvent};
 use harness_core::projects::{self as store, news, tools::Start};
 
+mod trust;
+
 impl Threads {
     pub(super) fn is_chat(&self, id: &str) -> bool {
         self.deps
@@ -69,7 +71,7 @@ impl Threads {
         let choice = ThreadChoice {
             model: chat.model.filter(|_| same),
             thought_level: chat.thought_level.filter(|_| same),
-            trust: chat.trust,
+            trust: self.chat_limit(&asked.project, &asked.chat)?,
         };
         let (session, brief, slot) = self
             .prepare_start(provider, Some(asked.folder), asked.brief, choice)
@@ -77,36 +79,30 @@ impl Threads {
         let _admission = self.admission.lock().await;
         let id = session.id();
         self.join(&id, &asked.project, false)?;
+        let trust = self.chat_limit(&asked.project, &asked.chat)?;
+        store::change(&self.deps().home, &asked.project, |project| {
+            project.inherited_trust.insert(id.clone(), trust);
+            Ok(())
+        })?;
         self.deps()
             .store()
             .update_meta(&id, |meta| meta.title = asked.title)
             .map_err(|error| error.to_string())?;
         let controls = self.adopt(session).await;
+        self.align_trust(&id, trust).await?;
         self.run_turn_with(controls, brief, Vec::new())?;
         drop(slot);
         Ok(id)
     }
 
-    pub(crate) async fn send_from_chat(&self, id: String, message: String) -> Result<(), String> {
-        self.within_chats_trust(&id)?;
-        self.send_now(id, message, Vec::new(), None).await
-    }
-
-    /// A thread that was moved in, or that the user trusts more, may do what its chat may not.
-    fn within_chats_trust(&self, id: &str) -> Result<(), String> {
-        let trust = |id: &str| {
-            let meta = self.deps().store().meta(id);
-            let saved = meta.map_err(|error| error.to_string())?.trust;
-            // A new choice counts from the next turn, which this message may start.
-            let next = self.controls(id).and_then(|open| open.choice.peek());
-            Ok::<_, String>(next.map_or(saved, |choice| choice.trust))
-        };
-        let (_, project) = self.project_of(id)?;
-        let chat = store::get(&self.deps().home, &project)?.chat;
-        if trust(id)? > trust(&chat)? {
-            return Err("This thread has more trust than the chat, so only the user can write to it. Tell them what it should do, or that they can give both the same trust.".into());
-        }
-        Ok(())
+    pub(crate) async fn send_from_chat(
+        &self,
+        chat: String,
+        id: String,
+        message: String,
+    ) -> Result<(), String> {
+        self.send_now(id, message, Vec::new(), None, Some(chat))
+            .await
     }
 
     pub(crate) fn status_of(&self, ids: &[String]) -> Vec<(String, ThreadStatus)> {
@@ -224,6 +220,9 @@ impl Threads {
         }
         // The next message opens the session again, with the tools of where the thread is then.
         self.retire_idle_session(id).await?;
+        if let Some(previous) = from {
+            store::tools::Submission::detach(&deps.home, &previous.project, id)?;
+        }
         if let Some(project) = &to {
             let repository = meta
                 .project
@@ -256,6 +255,7 @@ impl Threads {
         if let Some(project) = gone {
             store::change(&deps.home, &project, |project| {
                 project.told.remove(id);
+                project.inherited_trust.remove(id);
                 Ok(())
             })?;
         }

@@ -20,7 +20,7 @@ async function show(data) {
     // Still show something: iOS ends a subscription that stays silent.
   }
   const open = (await windows()).some((client) => client.visibilityState === "visible");
-  await self.registration.showNotification(message.title || "Harness", {
+  await self.registration.showNotification(message.title || "Squad", {
     body: WORDS[message.kind] ?? "Something needs you",
     icon: "/icon-180.png",
     // A thread's newer notification takes the place of its older one.

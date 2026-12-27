@@ -7,7 +7,7 @@ export const openMicrophone: OpenMicrophone = async (onSound, onLost) => {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch (failure) {
     const name = failure instanceof DOMException ? failure.name : "";
-    if (name === "NotAllowedError") throw new Error("Harness may not use the microphone. Allow it in Windows under Privacy, then try again.", { cause: failure });
+    if (name === "NotAllowedError") throw new Error("Squad may not use the microphone. Allow it in Windows under Privacy, then try again.", { cause: failure });
     if (name === "NotFoundError") throw new Error("No microphone was found.", { cause: failure });
     throw failure;
   }

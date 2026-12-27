@@ -23,7 +23,7 @@ it("shows the whole command, and what cannot be undone first", () => {
 it("does not pretend to know a command", () => {
   render(<ApprovalDetails approval={command({ subject: "make world" })} />);
   expect(screen.queryByRole("list")).toBeNull();
-  expect(text()).toContain("Harness does not know what this command does.");
+  expect(text()).toContain("Squad does not know what this command does.");
 });
 
 it("says why it asks only when that is not in sight", () => {
@@ -34,7 +34,7 @@ it("says why it asks only when that is not in sight", () => {
   expect(text()).toContain("One of your own rules under Settings → Permissions matches: git push");
 });
 
-it("warns before one of Harness's own files changes", () => {
+it("warns before one of Squad's own files changes", () => {
   render(<ApprovalDetails approval={command({ action: "files", subject: "settings.json", why: { type: "ownFile" } })} />);
   expect(text()).toContain("can loosen what agents are allowed to do");
   expect(text()).not.toContain("does not know");

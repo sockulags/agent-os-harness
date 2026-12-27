@@ -19,7 +19,7 @@ export const GROUPS = {
   work: {
     title: "How the work is done",
     keys: {
-      "roles.allowedProviders": ["Allowed providers", "Harness tries them in the order you choose them."],
+      "roles.allowedProviders": ["Allowed providers", "Squad tries them in the order you choose them."],
       "workers.maxParallel": ["Workers at the same time", "Across all threads."],
       "gate.orchestrateOnly": ["The main agent leaves code changes to workers", "In threads set to Ask me."],
       "gate.planFirst": ["Approve the plan before anything is changed", "In threads set to Ask me."],
@@ -59,11 +59,11 @@ export const GROUPS = {
   technical: {
     title: "Technical values",
     keys: {
-      "agents.idleStopSeconds": ["Close an idle agent after (seconds)", "Seconds an agent may sit unused before Harness closes it to free memory. It starts again when needed."],
+      "agents.idleStopSeconds": ["Close an idle agent after (seconds)", "Seconds an agent may sit unused before Squad closes it to free memory. It starts again when needed."],
       "checks.tailLines": ["Check output an agent reads (lines)", "Lines of a check's output the agent reads. The full output is always saved."],
-      "gate.followUpLimit": ["Reminders to finish", "How many times in a row Harness asks an agent to finish the work it left before the turn ends anyway."],
+      "gate.followUpLimit": ["Reminders to finish", "How many times in a row Squad asks an agent to finish the work it left before the turn ends anyway."],
       "gate.questionWaitSeconds": ["Wait for your answer (seconds)", "Seconds an agent waits for your answer before it ends its turn. You can still answer later. Agents may give up on their own after about a minute."],
-      "mcp.port": ["Local port", "The local port agents use to reach Harness. 0 picks a free one."],
+      "mcp.port": ["Local port", "The local port agents use to reach Squad. 0 picks a free one."],
       "media.fileExtensions": ["File types shown", "File types shown as a row when a message names one. One per line, without the dot."],
       "media.folderLimit": ["Images from one folder", "The most images a thread lists from one folder."],
       "media.pasteAsFileLines": ["Pasted lines before it becomes a file", "Pasted text with at least this many lines is sent as a file."],
@@ -83,9 +83,9 @@ export const GROUPS = {
       "threads.historyPageSize": ["Entries loaded at a time", "Entries loaded at a time when you scroll back in a thread."],
       "threads.liveRefreshMs": ["Update live text every (ms)", "Milliseconds between updates of the text an agent is writing."],
       "threads.notifyButtons": ["Answer buttons on a notification", "A notification shows answer buttons for a question with at most this many options."],
-      "updates.checkDelaySeconds": ["First update check after (seconds)", "Seconds after start before Harness looks for an update."],
+      "updates.checkDelaySeconds": ["First update check after (seconds)", "Seconds after start before Squad looks for an update."],
       "updates.checkEveryHours": ["Check for updates every (hours)", "Hours between checks for an update. 0 checks once."],
-      "updates.endpoint": ["Update address", "Where Harness looks for updates. Empty turns checks off."],
+      "updates.endpoint": ["Update address", "Where Squad looks for updates. Empty turns checks off."],
       "workers.keepWorktrees": ["Keep workers' working copies", "Keep workers' working copies after the work is done."],
       "workers.waitSeconds": ["Wait for workers (seconds)", "The longest an agent waits for its workers at a time before it checks on them."],
     },

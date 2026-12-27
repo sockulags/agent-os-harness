@@ -21,7 +21,7 @@ const antigravity = "In Antigravity, open /permissions and make sure nothing is 
 export const CHECKS: Record<CheckId, Words> = {
   start: {
     title: "Starts",
-    about: "Harness can start it on this computer.",
+    about: "Squad can start it on this computer.",
     problem: (name) => `${name} did not start`,
     means: (name) => `You cannot use ${name} until it starts.`,
     next: (name) => `Check that ${name} is installed and up to date, then ${AGAIN}.`,
@@ -35,14 +35,14 @@ export const CHECKS: Record<CheckId, Words> = {
   },
   usage: {
     title: "Reports how much it used",
-    about: "It tells Harness how much each reply used.",
+    about: "It tells Squad how much each reply used.",
     problem: () => "Usage is not reported",
-    means: (name) => `Harness cannot show how much each reply from ${name} uses. The rest still works.`,
+    means: (name) => `Squad cannot show how much each reply from ${name} uses. The rest still works.`,
     next: (name) => `You can keep using it. Update ${name} if you want usage figures.`,
   },
   write: {
     title: "Can change files",
-    about: "It can write a file when Harness allows it.",
+    about: "It can write a file when Squad allows it.",
     problem: (name) => `${name} could not change a file`,
     means: (name) => `${name} may not be able to do work that edits your files.`,
     next: (name) => `Check that ${name}'s own settings let it edit files, then ${AGAIN}.`,
@@ -65,21 +65,21 @@ export const CHECKS: Record<CheckId, Words> = {
     title: "Continues after a restart",
     about: "It remembers the conversation after it restarts.",
     problem: (name) => `${name} did not pick up a conversation after a restart`,
-    means: (name) => `${name} may lose what was said earlier in a thread when it or Harness restarts.`,
+    means: (name) => `${name} may lose what was said earlier in a thread when it or Squad restarts.`,
     next: (name) => `Close other apps that use ${name}, then ${AGAIN}.`,
   },
   gateRefusedWrite: {
-    title: "Harness can stop it from changing files",
-    about: "A change that Harness refuses is not made.",
+    title: "Squad can stop it from changing files",
+    about: "A change that Squad refuses is not made.",
     problem: (name) => `${name} is not used, because it could change files without asking you`,
-    means: (name) => `The test could not show that Harness can stop ${name} from writing to your files. Threads with it start again when the test passes.`,
+    means: (name) => `The test could not show that Squad can stop ${name} from writing to your files. Threads with it start again when the test passes.`,
     next: (name) => `Check that ${name}'s own settings do not approve changes automatically, and update it. Then ${AGAIN}.`,
   },
   mcpTool: {
-    title: "Can use Harness's tools",
-    about: "It can use the tools Harness gives it, for example to ask you a question.",
-    problem: (name) => `${name} could not use Harness's tools`,
-    means: (name) => `${name} needs them to ask you questions and share work. Until this test passes, Harness does not start work with ${name}.`,
+    title: "Can use Squad's tools",
+    about: "It can use the tools Squad gives it, for example to ask you a question.",
+    problem: (name) => `${name} could not use Squad's tools`,
+    means: (name) => `${name} needs them to ask you questions and share work. Until this test passes, Squad does not start work with ${name}.`,
     next: (name) => `Check that ${name}'s own settings allow MCP tools, then ${AGAIN}.`,
   },
   steering: {
@@ -118,7 +118,7 @@ function explain(check: CheckResult, report: ProviderReport): Problem {
       ...base, detail,
       title: check.id === "start" ? words.problem(name) : `The test stopped at “${words.title}”`,
       means: check.id === "start" ? words.means(name)
-        : `Harness could not finish the test${unsafe ? `, so ${name} may change files without asking you` : ""}. Until a full test passes, Harness does not start work with ${name}.`,
+        : `Squad could not finish the test${unsafe ? `, so ${name} may change files without asking you` : ""}. Until a full test passes, Squad does not start work with ${name}.`,
       next: check.id === "start" ? words.next(name) : `Check your connection and that ${name} is signed in and up to date, then ${AGAIN}.`,
     };
   }
@@ -139,7 +139,7 @@ export function problemsIn(report: ProviderReport): Problem[] {
   const stopped = signedOut ? report.checks.find((check) => check.status === "error") : undefined;
   return [{
     id: "status",
-    title: signedOut ? `${name} is not signed in` : `Harness cannot use ${name} yet`,
+    title: signedOut ? `${name} is not signed in` : `Squad cannot use ${name} yet`,
     // These lines are written for the user: how to sign in, or which version to install.
     means: report.statusDetail,
     next: signedOut && report.provider !== "gemini" ? `Then ${AGAIN}.` : null,
@@ -154,11 +154,11 @@ export function installHelp(report: ProviderReport): { help: string; detail: str
   // Harness's own instructions already say what to do.
   if (!command) return { help: report.statusDetail, detail: null };
   const name = providerName(report.provider);
-  const after = "Restart Harness and choose Check again.";
+  const after = "Restart Squad and choose Check again.";
   return {
     help: /^(npx|node)(\.cmd|\.exe)?$/.test(command)
-      ? `Harness needs Node.js to run ${name}, and could not find it. Install Node.js from nodejs.org. ${after}`
-      : `Harness could not find the program for ${name}. Install it and check that ${command} runs in a new terminal window. ${after}`,
+      ? `Squad needs Node.js to run ${name}, and could not find it. Install Node.js from nodejs.org. ${after}`
+      : `Squad could not find the program for ${name}. Install it and check that ${command} runs in a new terminal window. ${after}`,
     detail: report.statusDetail,
   };
 }

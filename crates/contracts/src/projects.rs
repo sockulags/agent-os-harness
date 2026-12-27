@@ -42,6 +42,9 @@ pub struct ProjectAnswer {
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
+    #[serde(default)]
+    #[ts(skip)]
+    pub squad: SquadState,
     pub id: String,
     pub name: String,
     /// What the project is about, in the user's words.
@@ -77,6 +80,11 @@ pub struct Project {
     #[serde(default)]
     #[ts(skip)]
     pub archived_with: Vec<String>,
+    /// Chat-created threads still following the project picker and their last inherited mode.
+    /// No entry means an independent choice, including threads imported from older versions.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(skip)]
+    pub inherited_trust: BTreeMap<String, Trust>,
     /// The latest news of each thread that the chat has heard.
     #[serde(default)]
     #[ts(skip)]
@@ -163,4 +171,70 @@ pub struct ProjectDraft {
     pub about: String,
     pub provider: String,
     pub choice: ThreadChoice,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadRole {
+    pub id: String,
+    pub name: String,
+    pub animal: String,
+    pub task: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadMember {
+    pub role: SquadRole,
+    pub thread: Option<String>,
+    pub removed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadAssignment {
+    pub id: String,
+    pub members: Vec<SquadMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadSelection {
+    pub revision: String,
+    pub roles: Vec<SquadRole>,
+    pub save_default: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct SquadState {
+    pub revision: String,
+    pub defaults: Vec<SquadRole>,
+    pub assignments: Vec<SquadAssignment>,
+}
+
+impl Default for SquadState {
+    fn default() -> Self {
+        Self {
+            revision: "0".into(),
+            defaults: [
+                ("jo", "Jo", "rabbit", "Checkout"),
+                ("sam", "Sam", "owl", "Mobile tests"),
+            ]
+            .into_iter()
+            .map(|(id, name, animal, task)| SquadRole {
+                id: id.into(),
+                name: name.into(),
+                animal: animal.into(),
+                task: task.into(),
+            })
+            .collect(),
+            assignments: Vec::new(),
+        }
+    }
 }

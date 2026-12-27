@@ -51,7 +51,7 @@ pub async fn open_zip(window: tauri::WebviewWindow) -> Result<Option<PathBuf>, S
 }
 
 #[cfg(not(windows))]
-const NO_DIALOG: &str = "Harness can choose files only on Windows.";
+const NO_DIALOG: &str = "Squad can choose files only on Windows.";
 
 #[cfg(not(windows))]
 pub async fn save_zip(_: tauri::WebviewWindow, _: String) -> Result<Option<PathBuf>, String> {

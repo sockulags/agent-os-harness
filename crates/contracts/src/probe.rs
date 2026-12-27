@@ -47,9 +47,9 @@ impl CheckId {
             CheckId::ReadOnly => "Leaves files alone in read-only mode",
             CheckId::Cancel => "Stops when you ask",
             CheckId::Resume => "Continues after a restart",
-            CheckId::GateRefusedWrite => "Harness can stop it from changing files",
+            CheckId::GateRefusedWrite => "Squad can stop it from changing files",
             CheckId::Steering => "Takes a message while it works",
-            CheckId::McpTool => "Can use Harness's tools",
+            CheckId::McpTool => "Can use Squad's tools",
         }
     }
 }

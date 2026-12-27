@@ -33,7 +33,7 @@ export function Keep(shot: Shot) {
   const [error,setError] = useState("");
   const selected = useSnapshots().some(s => s.version === shot.version);
   return <>
-    <button className={control} aria-pressed={selected} title="Keep a comparison copy in memory until Harness closes"
+    <button className={control} aria-pressed={selected} title="Keep a comparison copy in memory until Squad closes"
       onClick={() => {
         setError("");
         try { if (selected) forget(shot.version); else keep(shot); }

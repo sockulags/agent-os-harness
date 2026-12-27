@@ -123,7 +123,7 @@ pub async fn open_viewer(window: WebviewWindow, request: ViewerRequest) -> Resul
     registry.entries().insert(label.clone(), Arc::new(view));
     // Always load the trusted app shell. Documents only enter its sandboxed iframe.
     let result = WebviewWindowBuilder::new(window.app_handle(), &label, WebviewUrl::default())
-        .title(format!("{title} — Harness"))
+        .title(format!("{title} — Squad"))
         .inner_size(1024., 740.)
         .min_inner_size(340., 240.)
         .resizable(true)
@@ -145,7 +145,7 @@ pub fn viewer_annotation(
 ) -> Result<(), String> {
     use tauri::Emitter;
     let selection = window.state::<Viewers>().get(window.label())?;
-    let home = harness_core::paths::harness_home().ok_or("Missing Harness home.")?;
+    let home = harness_core::paths::harness_home().ok_or("Missing Squad home.")?;
     if !harness_core::media::is_saved(&home, &file) {
         return Err("Missing saved annotation.".into());
     }

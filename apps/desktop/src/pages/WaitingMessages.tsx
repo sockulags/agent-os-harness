@@ -27,7 +27,7 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const wait = view.waitsFor;
   // While a question is open the answer comes first, so what waits after it takes one line.
   const asked = view.turnRunning && !wait && waitingCards(view).some(({ worker }) => !worker);
-  const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
+  const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Squad is open`
     : wait ? "Waiting · Sends when the project folder and a thread place are free"
       : view.turnRunning ? asked ? "Queued until you answer" : "Queued until the agent is done" : "Waiting";
   async function run(work: () => Promise<void>) {

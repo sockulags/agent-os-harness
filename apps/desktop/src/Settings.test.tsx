@@ -32,13 +32,13 @@ describe("settings page", () => {
     const check = vi.fn(async () => "1.2.4");
     const restart = vi.fn(async () => undefined);
     render(<App api={api({ appVersion: async () => "1.2.3", checkForUpdates: check, restartToUpdate: restart })} initial={settings} />);
-    const panel = within(await screen.findByRole("region", { name: "Harness updates" }));
+    const panel = within(await screen.findByRole("region", { name: "Squad updates" }));
     expect(await panel.findByText("1.2.3")).toBeTruthy();
     expect(check).not.toHaveBeenCalled();
     fireEvent.click(panel.getByRole("button", { name: "Check for updates" }));
     expect(check).toHaveBeenCalledTimes(1);
     expect(panel.getByRole("button", { name: "Checking…" }).hasAttribute("disabled")).toBe(true);
-    expect(await panel.findByText("Harness 1.2.4 is ready to install.")).toBeTruthy();
+    expect(await panel.findByText("Squad 1.2.4 is ready to install.")).toBeTruthy();
     expect(restart).not.toHaveBeenCalled();
     fireEvent.click(panel.getByRole("button", { name: "Restart to update" }));
     expect(restart).toHaveBeenCalledOnce();
@@ -47,11 +47,11 @@ describe("settings page", () => {
   it("distinguishes a failed check from an up-to-date installation and allows retry", async () => {
     const check = vi.fn(async () => null).mockRejectedValueOnce(new Error("Offline"));
     render(<App api={api({ checkForUpdates: check })} initial={settings} />);
-    const panel = within(await screen.findByRole("region", { name: "Harness updates" }));
+    const panel = within(await screen.findByRole("region", { name: "Squad updates" }));
     fireEvent.click(panel.getByRole("button", { name: "Check for updates" }));
     expect(await panel.findByText("Offline")).toBeTruthy();
     fireEvent.click(panel.getByRole("button", { name: "Check for updates" }));
-    expect(await panel.findByText("Harness is up to date.")).toBeTruthy();
+    expect(await panel.findByText("Squad is up to date.")).toBeTruthy();
     expect(panel.queryByText("Offline")).toBeNull();
   });
 

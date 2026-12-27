@@ -57,7 +57,7 @@ export function ThreadHold({ view, id, reserve, stopping, undoBuilder, files, on
       </div>
       {confirm && undoBuilder && onUndoBuilder ? (
         <>
-          <p className="wrap-anywhere">Undo the last accepted edit from {undoBuilder}? Harness blocks the undo if an affected file has changed since then.</p>
+          <p className="wrap-anywhere">Undo the last accepted edit from {undoBuilder}? Squad blocks the undo if an affected file has changed since then.</p>
           {files?.length ? (
             <ul aria-label="Affected files" className="max-h-20 overflow-auto rounded-lg bg-background/70 px-3 py-2 font-mono text-xs wrap-anywhere">
               {files.map((file) => <li key={file}>{file}</li>)}

@@ -391,3 +391,48 @@ select option {
   select, summary { min-height: 2.5rem; }
   summary { align-content: center; }
 }
+
+
+/* Keep controls still when a tap blurs the field before the keyboard closes. */
+@media (pointer: coarse) and (max-width: 40rem) {
+  html[data-keyboard] [data-project-chat]:has(.message-field) {
+    & > header {
+      flex-wrap: nowrap;
+    }
+    & > header h1 {
+      display: block;
+      flex: 1;
+      margin: 0;
+      padding-inline: 0.5rem 1rem;
+      white-space: nowrap;
+    }
+    .composer-notice:empty {
+      display: none;
+    }
+    footer {
+      padding-bottom: 0.5rem;
+    }
+    .message-field {
+      min-height: 2.5rem;
+      max-height: 7rem;
+      padding-block: 0.5rem;
+    }
+    .pending-files {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-block: 0.5rem 0.125rem;
+    }
+    .pending-files > div {
+      flex-shrink: 0;
+      height: 2.5rem;
+    }
+    .pending-image {
+      width: 2.5rem;
+    }
+    .pending-files button::after {
+      content: "";
+      position: absolute;
+      inset: -0.25rem -0.25rem -1.25rem -1.25rem;
+    }
+  }
+}

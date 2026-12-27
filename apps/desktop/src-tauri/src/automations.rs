@@ -97,7 +97,7 @@ impl Desk {
             if !claim(row) {
                 return Ok(None);
             }
-            row.last_run = run(None, Some("Harness closed before this run started.".into()));
+            row.last_run = run(None, Some("Squad closed before this run started.".into()));
             Ok(Some(row.clone()))
         })?;
         let Some(row) = row else {
@@ -305,7 +305,7 @@ async fn watch_for_agent(
         "checks fail or someone comments"
     };
     let answer = format!(
-        "Harness watches {repository}#{} and wakes this thread when {told}. End your turn when nothing else is left to do. Do not wait for the checks yourself.",
+        "Squad watches {repository}#{} and wakes this thread when {told}. End your turn when nothing else is left to do. Do not wait for the checks yourself.",
         asked.number
     );
     let fresh = new_watch(repository, asked.number, title, asked.thread);

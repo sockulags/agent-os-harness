@@ -10,6 +10,7 @@ import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace, useAnswerHistory } from "./projects/place";
 import { FeedbackContext, useFeedback } from "./projects/ProjectFeedback";
+import { SquadContext, useSquad } from "./projects/squad/Squad";
 import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
@@ -62,7 +63,7 @@ interface Props {
   /** The user's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   /** `at` keeps the message in the thread until that time, in Unix seconds. */
-  onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number, reply?: import('../contracts/ProjectReply').ProjectReply): void | Promise<boolean>;
+  onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number, reply?: import('../contracts/ProjectReply').ProjectReply, squad?: import("../contracts/SquadSelection").SquadSelection): void | Promise<boolean>;
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
@@ -111,10 +112,7 @@ const ContextMeter = memo(Meter);
 const NO_SKILLS: SkillCommand[] = [];
 export function ThreadPage({
   place,
-  focusComposer,
-  projectApi,
-  view,
-  onReview,
+  focusComposer, projectApi, view, onReview,
   onArtifact,
   onSend: submitMessage,
   onAttach,
@@ -168,6 +166,7 @@ export function ThreadPage({
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom: scrollDown, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
   const feedback = useFeedback(threadId, place?.history, view.items, useCallback(() => { setEditing(null); composerRef.current?.focus(); }, [composerRef]));
+  const squad = useSquad(place?.squad, draft, !feedback.reply && !answering.card && editing === null);
   const history = useHistoryWindow(view, itemsRef);
   const { first, end: drawnEnd, latest } = history;
   const toBottom = () => { latest(); scrollDown(); };
@@ -190,7 +189,7 @@ export function ThreadPage({
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
-    if (feedback.needsChoice || (feedback.reply && !typed)) return;
+    if (squad.stale || feedback.needsChoice || (feedback.reply && !typed)) return;
     if (!feedback.reply && answering.card && pending.length === 0 && at === undefined && editing === null && !typed.startsWith("/")) {
       onAnswer(answering.card.id, answering.answer(typed)!);
       setDraft("");
@@ -198,10 +197,11 @@ export function ThreadPage({
     }
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
-    const sent = feedback.reply ? onSend(message, files, other, undefined, feedback.reply) : at !== undefined ? onSend(message, files, false, at) : other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
+    const sent = feedback.reply ? onSend(message, files, other, undefined, feedback.reply) : at !== undefined ? onSend(message, files, false, at) : squad.send(choice =>
+      choice ? onSend(message, files, other && view.turnRunning, undefined, undefined, choice) : other && view.turnRunning ? onSend(message, files, true) : onSend(message, files));
     if (feedback.reply) feedback.clear();
     void sent?.then((accepted) => {
-      if (accepted) return;
+      if (accepted !== false) return;
       if (feedback.reply) feedback.restore();
       restoreDraft(message);
       restore(files);
@@ -260,13 +260,13 @@ export function ThreadPage({
   const [opened, setOpened] = useState(false);
   const small = answering.waits && !opened && !draft && pending.length === 0;
   const cards = useCardContext(answering, view, review, projectApi, showWorker);
-  const ready = !feedback.needsChoice && (!feedback.reply || !!draft.trim()) && !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
+  const ready = !squad.stale && !feedback.needsChoice && (!feedback.reply || !!draft.trim()) && !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
     <MediaContext.Provider value={actions}>
       <AnnotationContext.Provider value={save}>
-    <div className="@container flex h-full min-h-0 flex-col">
+    <div data-project-chat={place?.side ? "" : undefined} className="@container flex h-full min-h-0 flex-col">
       <header className={cn("relative flex min-h-12 shrink-0 items-center gap-2 border-b border-foreground/8 pl-12 pr-2 @max-[34rem]:flex-wrap @max-[34rem]:gap-x-1 @max-[34rem]:gap-y-0 @max-[34rem]:px-0 @max-[34rem]:before:h-12 @max-[34rem]:before:w-11 @max-[34rem]:before:shrink-0",
         /* Solid top edge for the iOS status bar. */ place && "pointer-coarse:max-sm:sticky pointer-coarse:max-sm:top-0 pointer-coarse:max-sm:bg-stone-50 dark:pointer-coarse:max-sm:bg-stone-950",
         headerInset && "pr-36 @max-[34rem]:after:ml-auto @max-[34rem]:after:w-36 @max-[34rem]:after:shrink-0")} data-tauri-drag-region>
@@ -295,7 +295,7 @@ export function ThreadPage({
             Own working copy
           </span>
         )}
-        {projectControls}
+        {squad.header}{projectControls}
         {menu}
         {ownPanel && (
           <WorkChip view={view} asked={asked} review={review} onOpen={pinned ? () => pin(null) : undefined} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} bare={Boolean(place?.home)} className="@min-[56rem]:hidden" />
@@ -324,7 +324,7 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider>
+                  <SquadContext.Provider value={squad.context}><FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider></SquadContext.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
@@ -406,7 +406,7 @@ export function ThreadPage({
                   picker={skills} field={composerRef}
                   autoFocus={focusComposer} autoComplete="off"
                   onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
-                  className={cn("max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
+                  className={cn("message-field max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
                   aria-label="Message" title={answering.card && !feedback.reply ? "Enter answers the question" : sendHint(view)}
                   value={draft}
                   placeholder={feedback.reply ? 'Write a reply' : answering.hint}
@@ -466,7 +466,7 @@ export function ThreadPage({
                 {!held && !trouble && <QuotaNotice source={projectApi} provider={view.meta.provider}
                   others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
                   onSwitch={activeWork ? undefined : onSwitchAgent}
-                  later={!feedback.reply && projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
+                  later={!squad.custom && !feedback.reply && projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
               </ComposerLine>
             </div>
           </footer>

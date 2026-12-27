@@ -40,7 +40,7 @@ export function StoppedNotices({ view, held, onSend }: Props) {
       {view.interrupted && !view.uncertain && !block && !view.turnRunning && !held && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-foreground/[0.03] px-4 py-3 text-sm" role="status" aria-label="Interrupted">
           <span className="flex-auto basis-48">
-            Harness closed before the agent was done.
+            Squad closed before the agent was done.
             {view.questionLost && " The agent was waiting for your answer. It asks again if it still needs it."}
             {asked ? " It goes on when you answer." : waiting && " Send the waiting message to go on."}
           </span>

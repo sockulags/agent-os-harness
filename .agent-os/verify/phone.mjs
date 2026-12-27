@@ -37,7 +37,7 @@ try {
     if (line.type() === "error" && /Content Security Policy/.test(line.text())) problems.push(line.text());
   });
   await phone.goto(url);
-  await phone.getByText("Add Harness to your Home Screen").waitFor();
+  await phone.getByText("Add Squad to your Home Screen").waitFor();
   await shot(phone, "phone-install");
   await phone.getByRole("button", { name: "Use this browser instead" }).click();
   const message = phone.getByRole("textbox", { name: "Message", exact: true });

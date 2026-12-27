@@ -52,6 +52,6 @@ it("says what to install", () => {
 it("turns the test's log into words", () => {
   expect(progressWords([])).toBe("Starting…");
   expect(progressWords(["codex: starting npx.cmd -y adapter"])).toBe("Starting Codex…");
-  expect(progressWords(["codex: MCP tool", "codex: pid 7, 1.0 MB, CPU 2 ms"])).toBe("Testing Codex: Can use Harness's tools");
+  expect(progressWords(["codex: MCP tool", "codex: pid 7, 1.0 MB, CPU 2 ms"])).toBe("Testing Codex: Can use Squad's tools");
   expect(progressWords(["Gemini: testing an instruction during a running turn"])).toBe("Gemini: testing an instruction during a running turn");
 });
