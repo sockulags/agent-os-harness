@@ -386,10 +386,16 @@ pub async fn send_message(
     message: String,
     attachments: Option<Vec<MediaFile>>,
     other: Option<bool>,
+    reply: Option<harness_contracts::ProjectReply>,
 ) -> Result<(), String> {
     crate::projects::user_wrote(&threads, &id);
-    let submission =
-        harness_core::projects::tools::Submission::begin(&threads.deps().home, &id, &message);
+    use harness_core::projects::tools::Submission;
+    let mut message = message;
+    let home = &threads.deps().home;
+    let submission = match reply {
+        Some(reply) => Some(Submission::reply(home, &id, &mut message, reply)?),
+        None => Submission::begin(home, &id, &message),
+    };
     threads
         .send_now(id, message, attachments.unwrap_or_default(), other)
         .await?;

@@ -19,7 +19,7 @@ export const isNews = (text: string) => text.startsWith(NEWS_OPENING) || text.st
 export const OpenThread = createContext<((id: string) => void) | null>(null);
 
 /** Each thread the news is about: what happened to it, and its words. */
-export function newsThreads(text: string): { id: string; title: string; state: string; words: string }[] {
+export function newsThreads(text: string): { id: string; title: string; state: string; words: string; link?: { chat: string; sequence: string } }[] {
   if (!text.startsWith(NEWS_OPENING)) return [];
   const body = text.split("\n\n").slice(1, -1).join("\n\n");
   return body.split(/^- (?=")/m).flatMap((part) => {
@@ -27,9 +27,11 @@ export function newsThreads(text: string): { id: string; title: string; state: s
     if (!title || !id || !rest) return [];
     const asks = /^waits for the user's answer to: ([\s\S]*)$/.exec(rest);
     if (asks) return { id, title, state: "waits for you", words: asks[1] ?? "" };
-    const stopped = /^stopped: ([\s\S]*)$/.exec(rest);
-    if (stopped) return { id, title, state: "stopped", words: stopped[1] ?? "" };
-    return { id, title, state: "finished", words: /<reply>\n([\s\S]*?)\n<\/reply>/.exec(rest)?.[1]?.replace(/^\(none\)$/, "") ?? "" };
+    const marker = /\nLinked feedback: ([\w-]+) #(\d+)$/.exec(rest);
+    const link = marker ? { chat: marker[1]!, sequence: marker[2]! } : undefined;
+    const stopped = /^stopped: ([\s\S]*)$/.exec(rest.slice(0, marker?.index));
+    if (stopped) return { id, title, state: "stopped", ...(link && { link }), words: stopped[1] ?? "" };
+    return { id, title, state: "finished", ...(link && { link }), words: /<reply>\n([\s\S]*?)\n<\/reply>/.exec(rest)?.[1]?.replace(/^\(none\)$/, "") ?? "" };
   });
 }
 

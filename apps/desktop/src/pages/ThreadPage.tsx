@@ -9,6 +9,8 @@ import { RunningTurn } from "./LiveWords";
 import { WaitingMessages, type WaitingMessage } from "./WaitingMessages";
 import { BackgroundWork } from "./Working";
 import { ProjectSheet, type ProjectPlace, useAnswerHistory } from "./projects/place";
+import { FeedbackContext, useFeedback } from "./projects/ProjectFeedback";
+import { unpack } from "./projects/feedback";
 import { fromChat, isNews, OpenThread } from "./projects/news";
 import { ThreadMenu } from "./ThreadMenu";
 import { SkillField, SkillList, SkillNames, SkillProblem, useSkillPicker } from "@/components/skill-picker";
@@ -60,7 +62,7 @@ interface Props {
   /** The user's message with the files attached to it (spec 68). */
   /** Spec 73: `other` while a turn runs: wait if Send goes into the turn, or the other way round. */
   /** `at` keeps the message in the thread until that time, in Unix seconds. */
-  onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number): void | Promise<boolean>;
+  onSend(message: string, attachments: MediaFile[], other?: boolean, at?: number, reply?: import('../contracts/ProjectReply').ProjectReply): void | Promise<boolean>;
   /** Saves a pasted, dropped or picked file so it can go with the next message. */
   onAttach(file: File): Promise<MediaFile>;
   /** URLs and the system's apps for the media the thread shows. */
@@ -156,7 +158,6 @@ export function ThreadPage({
   const activeWork = view.turnRunning || backgroundCount(view) > 0;
   const [draft, setDraft, restoreDraft] = useDraft(threadId);
   const navigation = useThreadNavigation(threadId);
-  // Spec 70: the earlier message being changed.
   const [editing, setEditing] = useState<string | null>(null);
   const { pending, saving, save, remove, restore, attachFiles: attach, attachError, acknowledge } = useThreadFiles(threadId, media.src, onAttach);
   const actions = useMemo<MediaActions>(() => ({ ...media, thumbnails: view.thumbnails, tableRows: view.tableRows }), [media, view.thumbnails, view.tableRows]);
@@ -166,6 +167,7 @@ export function ThreadPage({
   const answering = useAnswering(view, draft);
   const { itemsRef, contentRef, composerRef, details, setDetails, showJump, toBottom: scrollDown, readHistory, rememberPosition, rememberSelection } =
     useReadingPosition(threadId, view.items.length + view.queued.length, draft);
+  const feedback = useFeedback(threadId, place?.history, view.items, useCallback(() => { setEditing(null); composerRef.current?.focus(); }, [composerRef]));
   const history = useHistoryWindow(view, itemsRef);
   const { first, end: drawnEnd, latest } = history;
   const toBottom = () => { latest(); scrollDown(); };
@@ -182,25 +184,25 @@ export function ThreadPage({
   // What stands under the answer already leads to the changes, so they alone need no panel.
   const hasWork = hasTasks || Boolean(review?.hasRows && !review.onlyChanges);
   const showSide = Boolean(place?.side) && !previewOpen && !pinned;
-  // A project has one panel, so its own work stands in it.
   const ownPanel = hasWork && !place?.side;
   const side = place?.side?.(hasWork && <WorkCard view={view} asked={asked} review={review} Item={WorkerItem} onStop={onStopWorker} onMessage={onMessageWorker} onRestart={onRestartWorker} models={agents} className="mb-4 w-full bg-transparent p-0 shadow-none ring-0 backdrop-blur-none dark:bg-transparent dark:shadow-none" />);
   const send = (other = false, at?: number) => {
     const typed = draft.trim();
     if (recovery || held || pausing || saving || attachError) return;
     if (!typed && pending.length === 0) return;
-    // Files and commands cannot be an answer, so they go to the agent as a message.
-    if (answering.card && pending.length === 0 && at === undefined && editing === null && !typed.startsWith("/")) {
+    if (feedback.needsChoice || (feedback.reply && !typed)) return;
+    if (!feedback.reply && answering.card && pending.length === 0 && at === undefined && editing === null && !typed.startsWith("/")) {
       onAnswer(answering.card.id, answering.answer(typed)!);
       setDraft("");
       return toBottom();
     }
-    // Spec 70: a changed earlier message says which one it replaces, so the agent redoes from there.
     const message = editing !== null && typed ? `Instead of my earlier message ("${short(editing, 80)}"), I mean:\n\n${typed}` : typed;
     const files = pending.map((entry) => entry.file);
-    const sent = at !== undefined ? onSend(message, files, false, at) : other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
+    const sent = feedback.reply ? onSend(message, files, other, undefined, feedback.reply) : at !== undefined ? onSend(message, files, false, at) : other && view.turnRunning ? onSend(message, files, true) : onSend(message, files);
+    if (feedback.reply) feedback.clear();
     void sent?.then((accepted) => {
       if (accepted) return;
+      if (feedback.reply) feedback.restore();
       restoreDraft(message);
       restore(files);
     });
@@ -210,11 +212,13 @@ export function ThreadPage({
     toBottom();
   };
   const showWorker = (worker: string) => { pin(null); setDetails(true); setAsked({ worker }); };
+  const clearReply = feedback.clear;
   const edit = useCallback((text: string) => {
+    clearReply();
     setEditing(text);
     setDraft(text);
     composerRef.current?.focus();
-  }, [composerRef, setDraft]);
+  }, [composerRef, setDraft, clearReply]);
   const spare = agents?.find(({ available, provider }) => available && provider !== view.meta.provider)?.provider;
   const rows = useMemo(() => view.items.slice(first, drawnEnd ?? (told ? -1 : undefined)).map((item, index) => (
     <HistoryItem key={item.type === "card" ? `card:${item.id}` : first + index} item={item} onAnswer={onAnswer} onDismiss={onDismiss} onUndo={onUndoSetting} onEdit={edit} />
@@ -256,7 +260,7 @@ export function ThreadPage({
   const [opened, setOpened] = useState(false);
   const small = answering.waits && !opened && !draft && pending.length === 0;
   const cards = useCardContext(answering, view, review, projectApi, showWorker);
-  const ready = !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
+  const ready = !feedback.needsChoice && (!feedback.reply || !!draft.trim()) && !recovery && !saving && !attachError && (Boolean(draft.trim()) || pending.length > 0);
   return (
     <ThreadReplies value={cards}>
     <ProjectRouting id={threadId} api={projectApi} project={view.meta.project}>
@@ -320,17 +324,17 @@ export function ThreadPage({
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show earlier messages</button>}
               <Bookmarks.Provider value={navigation.bookmarks}>
                 <VisualPinContext.Provider value={visual}>
-                  <OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider>
+                  <FeedbackContext.Provider value={feedback.value}><OpenThread.Provider value={place?.open ?? null}><SkillNames.Provider value={skills.names}><WorkingTreeReview value={review ? () => review.show("Changes") : null}>{answers.insert(rows, first)}</WorkingTreeReview></SkillNames.Provider></OpenThread.Provider></FeedbackContext.Provider>
                 </VisualPinContext.Provider>
               </Bookmarks.Provider>
               {drawnEnd !== null && <button type="button" ref={history.endSentinel} onClick={history.later}
                 className="self-center text-xs text-muted-foreground hover:text-foreground">Show later messages</button>}
               {/* What stands under the last message waits until that message is drawn. */}
               <div className={drawnEnd === null ? "contents" : "hidden"}>
-                {place?.questions?.(readHistory, answers.reply)}
+                <FeedbackContext.Provider value={feedback.value}>{place?.questions?.(readHistory, answers.reply)}</FeedbackContext.Provider>
               {told && failed && lastSent && (
                 <FailedTurn why={failed} provider={view.meta.provider} begun={Boolean(begun)} files={review?.data?.files.length ?? 0} onFiles={() => review?.show("Changes")}
-                  onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : onSend(lastSent.text, lastSent.attachments)}
+                  onRetry={() => begun ? onSend(RESUME_MESSAGE, []) : feedback.retry(lastSent.text, lastSent.attachments, onSend)}
                   other={spare && onSwitchAgent ? { provider: spare, take: () => onSwitchAgent(spare, null) } : undefined} />
               )}
               <StoppedNotices view={view} held={held} onSend={onSend} />
@@ -375,7 +379,7 @@ export function ThreadPage({
                   onUndoBuilder={onUndoBuilder}
                 />
               )}
-              {editing === null && !held && answering.note}
+              {!held && (feedback.banner ?? (editing === null && answering.note))}
               {editing !== null && (
                 <div className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
                   <IconPencil className="size-3.5" />
@@ -403,9 +407,9 @@ export function ThreadPage({
                   autoFocus={focusComposer} autoComplete="off"
                   onSelect={event => rememberSelection(event.currentTarget)} onFocus={() => setOpened(true)}
                   className={cn("max-h-60 min-h-14 rounded-2xl border-0 bg-transparent px-4 pt-3.5 text-[0.9375rem] shadow-none md:text-[0.9375rem] focus-visible:ring-0 dark:bg-transparent", small && "max-sm:min-h-12 max-sm:py-3 max-sm:pr-14")}
-                  aria-label="Message" title={answering.card ? "Enter answers the question" : sendHint(view)}
+                  aria-label="Message" title={answering.card && !feedback.reply ? "Enter answers the question" : sendHint(view)}
                   value={draft}
-                  placeholder={answering.hint}
+                  placeholder={feedback.reply ? 'Write a reply' : answering.hint}
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={(event) => {
                     // A pasted screenshot arrives as a file; pasted text stays text.
@@ -423,15 +427,11 @@ export function ThreadPage({
                     }
                   }}
                   onKeyDown={(event) => {
-                    // Spec 69: Up in an empty box brings back the last message, to send again or change.
                     if (event.key === "ArrowUp" && !draft && lastSent?.text && !isNews(lastSent.text) && fromChat(lastSent.text) === null) {
                       event.preventDefault();
-                      setDraft(lastSent.text);
+                      setDraft(feedback.value ? unpack(lastSent.text).text : lastSent.text);
                       return;
                     }
-                    // Enter sends, also while a turn runs (spec 73: into the turn or after it, as
-                    // threads.followUp says; Ctrl+Enter does the other); Shift+Enter is a new line.
-                    // On a phone Enter is a new line.
                     if (sends(event)) {
                       event.preventDefault();
                       send(!touch() && (event.ctrlKey || event.metaKey));
@@ -443,7 +443,7 @@ export function ThreadPage({
                   <ChoiceMenus meta={view.meta} choice={choice} onChoice={onChoice} agents={agents} onSwitchAgent={onSwitchAgent} busy={activeWork} usage={projectApi} />
                   {/* Beside both Stop and Send a phone has no room for it, and it is back when the agent is done. */}
                   <span className={cn("flex", activeWork && "@max-[24rem]/composer:hidden")}><ContextMeter view={view} onCompact={onCompact} /></span>
-                  <span className="sr-only">{answering.card ? "Enter answers the question" : sendHint(view)}</span>
+                  <span className="sr-only">{answering.card && !feedback.reply ? "Enter answers the question" : sendHint(view)}</span>
                   <div className="ml-auto flex shrink-0 items-center gap-2 @max-[33rem]/composer:gap-0.5">
                     {stoppable && !answering.waits && (
                       <Button variant="ghost" size="icon-sm" className="rounded-full bg-foreground/10" aria-label="Stop"
@@ -466,7 +466,7 @@ export function ThreadPage({
                 {!held && !trouble && <QuotaNotice source={projectApi} provider={view.meta.provider}
                   others={(agents ?? []).filter(agent => agent.available && agent.provider !== view.meta.provider).map(agent => agent.provider)}
                   onSwitch={activeWork ? undefined : onSwitchAgent}
-                  later={projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
+                  later={!feedback.reply && projectApi?.sendLater && !activeWork ? { ready, send: at => send(false, at) } : undefined} />}
               </ComposerLine>
             </div>
           </footer>
