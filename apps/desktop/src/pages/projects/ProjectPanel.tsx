@@ -167,6 +167,9 @@ export function ProjectPanel({ api, project, rows, actions, work }: Props) {
   return (
     <div className="flex flex-col gap-4 py-4">
       <ProjectOverview open={open !== null} start={open} onOpenChange={(next) => { if (!next) setOpen(null); }} api={api} project={project} rows={rows} files={files} schedules={schedules} onOpen={actions.open} />
+      {api.getSquad && <button type="button" className="flex min-h-9 items-center justify-between rounded-lg px-2.5 text-sm hover:bg-foreground/5 pointer-coarse:min-h-11" onClick={() => setOpen("Roles")}>
+        Project settings<IconChevronRight className="size-4 text-muted-foreground" />
+      </button>}
       <div>
         {rows.length === 0 && <Part title="Threads"><p className="px-2.5 text-xs text-muted-foreground">The agent starts one for each piece of work.</p></Part>}
         {SECTIONS.map(({ label, statuses }) => (

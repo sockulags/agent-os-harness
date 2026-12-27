@@ -340,7 +340,7 @@ export function Item({ item, onAnswer, onDismiss, onUndo, onEdit }: ItemProps) {
           <Receipt at={item.at} />
           {item.steered && <span className="text-xs text-muted-foreground">Added during the turn</span>}
           <MessageTools author="user" text={text} at={item.at} className="-mt-1" onEdit={onEdit && text ? () => onEdit(text) : undefined} />
-        </Tappable>{assignment && <Roster id={assignment} text={text} />}</>
+        </Tappable>{assignment && <Roster id={assignment} />}</>
       );
     }
     case "render":

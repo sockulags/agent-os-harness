@@ -23,6 +23,7 @@ export function Animal({ role }: { role: SquadRole }) {
 
 interface Props {
   title: string;
+  projectDefaults?: boolean;
   defaults: SquadRole[];
   initial: SquadSelection;
   members?: SquadMember[];
@@ -35,7 +36,7 @@ function unique(roles: SquadRole[]) {
   return Array.from(new Map(roles.map(role => [role.id, role])).values());
 }
 
-export function RolePicker({ title, defaults, initial, members, suggested, close, apply }: Props) {
+export function RolePicker({ projectDefaults, title, defaults, initial, members, suggested, close, apply }: Props) {
   const [roles, setRoles] = useState(() => unique([...defaults, ...(members?.map(m => m.role) ?? []), ...initial.roles]));
   const [chosen, choose] = useState(initial.roles.map(role => role.id));
   const [saveDefault, save] = useState(initial.saveDefault);
@@ -81,7 +82,7 @@ export function RolePicker({ title, defaults, initial, members, suggested, close
     <DialogContent className={cn(WINDOW, "bg-stone-50! dark:bg-[#131817]! flex max-h-[min(94dvh,94%)] w-full max-w-md flex-col overflow-y-auto rounded-3xl p-5 font-heading max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]")}>
       <div className="mx-auto mb-4 h-1 w-12 shrink-0 rounded-full bg-muted-foreground/60 sm:hidden" />
       <div className="flex items-center justify-between gap-2">
-        <DialogTitle className="text-2xl">{confirm ? "Remove from this task?" : edit ? original ? "Edit role" : "Add role" : "Roles for this task"}</DialogTitle>
+        <DialogTitle className="text-2xl">{confirm ? "Remove from this task?" : edit ? original ? "Edit role" : "Add role" : projectDefaults ? "Project roles" : "Roles for this task"}</DialogTitle>
         <button className={cn(accent, "min-h-10")} disabled={busy} onClick={() => edit ? setEdit(undefined) : close()}>{edit || confirm ? "Cancel" : "Close"}</button>
       </div>
       <p className="mt-1 mb-5 line-clamp-2 shrink-0 text-sm wrap-anywhere text-muted-foreground">{original ? original.name + " / " + original.task : title}</p>
@@ -113,7 +114,7 @@ export function RolePicker({ title, defaults, initial, members, suggested, close
                 className="min-h-10 rounded-lg font-medium text-muted-foreground aria-pressed:bg-teal-600/20 aria-pressed:text-foreground">{label}</button>)}
             </div>}
             <div>
-              <p className={cn(accent, "text-sm font-semibold")}>{members ? "Assigned roles" : manual ? "Choose up to 8 roles" : selected.length ? "Suggested for this task" : "The project agent can handle this alone"}</p>
+              <p className={cn(accent, "text-sm font-semibold")}>{projectDefaults ? "Select the roles Squad can suggest" : members ? "Assigned roles" : manual ? "Choose up to 8 roles" : selected.length ? "Suggested for this task" : "The project agent can handle this alone"}</p>
               {roles.map(role => <div key={role.id} className="flex min-h-17 items-center border-b border-foreground/15">
                 <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left" disabled={busy || (chosen.length >= 8 && !chosen.includes(role.id))} onClick={() => setEdit(role)}>
                   <Animal role={role} />
@@ -129,10 +130,10 @@ export function RolePicker({ title, defaults, initial, members, suggested, close
                 onClick={() => setEdit({ id: crypto.randomUUID(), animal: "rabbit", name: "", task: "" })}><IconPlus className="size-4" />Add role</button>
             </div>
             {members && <p className="text-sm text-muted-foreground">Changes apply to future work. New roles are available on the next turn.</p>}
-            <label className="flex min-h-10 items-center gap-3 text-sm"><input className="size-5 accent-teal-600" type="checkbox" disabled={busy} checked={saveDefault} onChange={e => save(e.target.checked)} />Save selected roles as project defaults{!members && " when sent"}</label>
+            {projectDefaults ? <p className="text-sm text-muted-foreground">Changes apply to new tasks. Unchecked roles will be removed from project defaults.</p> : <label className="flex min-h-10 items-center gap-3 text-sm"><input className="size-5 accent-teal-600" type="checkbox" disabled={busy} checked={saveDefault} onChange={e => save(e.target.checked)} />Save selected roles as project defaults{!members && " when sent"}</label>}
           </>}
         {error && <p role="alert" className="text-sm wrap-anywhere text-destructive">{error}</p>}
-        <button className={action} disabled={busy || (!!edit && !valid)}>{confirm ? "Let work continue separately" : edit ? "Apply to this task" : selected.length ? "Use " + countRoles(selected.length) : "Use project agent only"}</button>
+        <button className={action} disabled={busy || (!!edit && !valid)}>{confirm ? "Let work continue separately" : edit ? projectDefaults ? "Apply changes" : "Apply to this task" : projectDefaults ? "Save project defaults" : selected.length ? "Use " + countRoles(selected.length) : "Use project agent only"}</button>
       </form>
     </DialogContent>
   </Dialog>;
