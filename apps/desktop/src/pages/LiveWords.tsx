@@ -46,6 +46,6 @@ export function RunningTurn({ view, subscribe }: {
   return <>
     {live && <LiveWords live={live} />}
     {/* The card says that the thread waits; this says who goes on. A question about leave says that too. */}
-    {open.length ? open.some(({ card }) => card.approval) || !beside ? null : <GoesOn beside={beside} /> : <Working startedAt={view.turnStartedAt} now={live && !live.thought ? null : view.now} />}
+    {open.length ? open.some(({ card }) => card.approval) || !beside ? null : <GoesOn beside={beside} /> : <Working startedAt={view.turnStartedAt} />}
   </>;
 }
