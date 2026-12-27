@@ -7,6 +7,8 @@ What changed for the person using Squad, newest first. The app shows this file u
 
 ## 0.22.0 · 2026-12-27
 
+- Verified instructions can follow assigned project threads across restarts. Individual restrictions still apply.
+- Project chat leaves more space for messages when the phone keyboard opens.
 - Choose project roles for a task, give each a name and animal, and follow their threads from project chat. Save a team for the project or adjust it for one message.
 - Reply to a project thread in place or add a follow-up and choose the thread when needed.
 - Harness is now Squad. Look for the whale on your desktop and phone. Your projects and settings stay where they are.
