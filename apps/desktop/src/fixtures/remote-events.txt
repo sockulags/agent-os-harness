@@ -1,0 +1,8 @@
+event: hello
+data: 1.2.3
+
+event: ping
+data: null
+
+event: resync
+data: null

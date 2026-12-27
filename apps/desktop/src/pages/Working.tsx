@@ -13,8 +13,8 @@ export function elapsed(seconds: number): string {
   return h ? `${h} h ${m} min` : `${m}:${pad(s % 60)}`;
 }
 
-/** Spec 69: the running line: how long the turn has run and the step it is on. */
-export function Working({ startedAt, now, label = "Working" }: { startedAt: string | null; now: string | null; label?: string }) {
+/** Spec 69: the running line: how long the turn has run and any background activity. */
+export function Working({ startedAt, now, label = "Working" }: { startedAt: string | null; now?: string | null; label?: string }) {
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     if (!startedAt) return;

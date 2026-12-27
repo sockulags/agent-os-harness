@@ -4,11 +4,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, launch, profile, project } from "./app.mjs";
+import { call, create, tool, launch, profile, project } from "./app.mjs";
 
 const NEWS = "News from this project's threads.";
-const tool = (name, args) => `Quietly: Call the tool ${name} of the MCP server named harness with arguments ${JSON.stringify(args)}`;
-const create = (name, text) => `Create a file named ${name} containing exactly the text: ${text}`;
 const work = await profile("projects");
 const shop = await project(work.dir, "shop");
 const api = await project(work.dir, "api");
@@ -76,6 +74,7 @@ try {
   await button("Back to Web shop").click();
   // The answer to the question ends the second thread's turn, which is news again.
   await app.page.getByText("A thread is done.").last().waitFor();
+  await app.page.getByRole("button", { name: "Add a discount field · finished", exact: true }).waitFor();
   await app.page.waitForFunction(() => document.querySelectorAll('[data-kind="news"]').length >= 2);
   await list().getByRole("img", { name: "1 waiting for you" }).waitFor({ state: "detached" });
   assert.equal((await readFile(join(api.folder, "codes.txt"), "utf8")).trim(), "SUMMER 20");
@@ -84,9 +83,11 @@ try {
 
   const { meta: { id: codes } } = (await call(app.page, "list_threads")).find(({ meta }) => meta.title === "Check discount codes");
   await app.kill();
+  assert.deepEqual(app.problems, []);
   await work.script([
     { contains: "Winter codes too", reply: create("winter.txt", "WINTER 10") + "\nsay Winter codes work" },
-    { contains: "News from", reply: "say Winter is done." },
+    { contains: "Winter codes work", reply: "say Winter is done." },
+    { contains: NEWS, reply: "say A thread is done." },
     { contains: "Add winter codes", reply: tool("message_thread", { thread: codes, message: "Winter codes too" }) + "\nsay The same thread goes on." },
   ]);
   app = await open("second");

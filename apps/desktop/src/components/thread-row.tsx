@@ -11,9 +11,9 @@ import { SELECTED } from "@/lib/glass";
 import { projectPath } from "@/lib/project";
 import { isLater, openDecisions } from "@/lib/later";
 import { touch } from "@/lib/touch";
-import { cn } from "@/lib/utils";
+import { baseName, cn } from "@/lib/utils";
 import { read, write } from "../pages/localDraft";
-import { duration, plain, statusDetail, useMinute } from "./thread-status";
+import { duration, statusDetail, useMinute } from "./thread-status";
 
 export interface ThreadActions {
   open(id: string): void;
@@ -27,11 +27,6 @@ export interface ThreadActions {
   move?(row: ThreadRow): void;
   /** Spec 70: a new thread with the same folder and first message. */
   rerun(id: string): void;
-}
-
-/** The last part of a Windows or POSIX path. */
-export function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
 const MENU_POPUP =
@@ -75,10 +70,7 @@ export function Mark({ row, current }: { row: ThreadRow; current: boolean }) {
     }
   }, [current, key, seen, row.status, row.lastActivity]);
   if (row.status === "done") return <IconCheck className="size-4 text-muted-foreground" aria-label="Marked done" />;
-  if (row.status === "running") return <>
-    {!!row.activeWorkers?.length && <span className="text-muted-foreground" aria-label="Active agents">{row.activeWorkers.length}</span>}
-    {current && <Meter active />}
-  </>;
+  if (row.status === "running") return current ? <Meter active /> : null;
   if (row.status === "queued") return <IconClock className="size-4 text-muted-foreground" aria-label="Queued" title="The message waits for its time, or until the project folder and a thread place are free" />;
   if (row.status === "paused") return <IconPlayerPause className="size-4 text-muted-foreground" aria-label="Paused" />;
   if (row.status === "idle") return !current && unread(row)
@@ -160,13 +152,13 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
   const minute = useMinute(row.status === "running");
   const detail = statusDetail(row, minute);
   const working = row.status === "running" && !excerpt;
-  const activity = working && [row.steps && `${row.steps.done}/${row.steps.total} steps`, row.now && plain(row.now)].filter(Boolean).join(" · ");
+  const activity = row.steps && `${row.steps.done}/${row.steps.total} steps`;
   const text = working ? activity : untold && attention ? null : detail;
   const second = excerpt ?? text;
   // The menu takes the place of the mark, so the words keep their lines and stay readable when the pointer passes.
   const hideForActions = "group-hover/row:invisible group-focus-within/row:invisible";
   const path = projectPath(row);
-  const project = path ? folderName(path) : "No folder";
+  const project = path ? baseName(path) : "No folder";
   const quiet = "flex size-5 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground [&_svg]:size-3.5";
   const menu = useMemo(() => (
     <Menu.Root open={menuOpen} onOpenChange={setMenuOpen}>
@@ -207,7 +199,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
         <ContextMenu.Trigger
           className={cn(
             "group/row relative flex rounded-lg px-2.5 py-1.5 pointer-coarse:py-2.5 transition-colors duration-150",
-            current ? cn(SELECTED, "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-600 dark:before:bg-teal-300") : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
+            current ? SELECTED : "hover:bg-black/[0.035] dark:hover:bg-white/[0.05]",
             menuOpen && !current && "bg-black/[0.035] dark:bg-white/[0.05]",
           )}
         >
@@ -217,7 +209,7 @@ export const Row = memo(function Row({ row, home, quiet: untold = false, current
               type="button"
               className="absolute inset-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               aria-label={row.meta.title}
-              title={[row.meta.title, path ?? project, detail, row.now].filter(Boolean).join(" · ")}
+              title={[row.meta.title, path ?? project, working ? activity : detail].filter(Boolean).join(" · ")}
               aria-current={current}
               onClick={() => actions.open(row.meta.id)}
             />

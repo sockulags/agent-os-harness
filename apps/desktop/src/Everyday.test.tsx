@@ -137,7 +137,7 @@ describe("waiting decisions", () => {
 });
 
 describe("result line", () => {
-  const diffs = [{ path: "a.ts", added: 1, removed: 0, hunks: [] }] as never;
+  const diffs = [{ path: "a.ts", added: 1, removed: 0, patch: "@@ -0,0 +1 @@\n+added\n" }];
   const said: ThreadItem = { type: "agent", text: "Done", media: [], diffs: [], at: SAMPLE_META.createdAt };
   const idle = { ...SAMPLE_THREAD, turnRunning: false, workers: [], subagents: [], plan: [], items: [said] };
 
@@ -177,7 +177,7 @@ describe("start page", () => {
     const notice = await screen.findByRole("status", { name: "Usage limit" });
     expect(notice.textContent).toContain("Claude has 6 % left");
     fireEvent.click(await within(notice).findByRole("button", { name: "Use Codex" }));
-    expect(screen.getByRole("button", { name: /^Model, effort and permissions:/ }).textContent).toContain("Codex · gpt-5.5-codex");
+    expect(screen.getByRole("button", { name: /^Model:/ }).textContent).toContain("Codex · gpt-5.5-codex");
     await waitFor(() => expect(screen.queryByRole("status", { name: "Usage limit" })).toBeNull());
   });
 });

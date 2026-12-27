@@ -13,10 +13,6 @@ export const PANEL =
 export const SELECTED =
   "bg-gradient-to-b from-white/90 to-white/60 shadow-[inset_0_1px_0_rgb(255_255_255/1),0_0_0_1px_rgb(0_0_0/0.07),0_4px_10px_-4px_rgb(0_0_0/0.12)] dark:from-white/[0.11] dark:to-white/[0.05] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_0_0_1px_rgb(255_255_255/0.06),0_4px_12px_-4px_rgb(0_0_0/0.6)]";
 
-/** An unchosen item that can be picked: a faint tone that firms up on hover. */
-export const PICKABLE =
-  "bg-white/30 shadow-[0_0_0_1px_rgb(0_0_0/0.05)] transition-colors duration-150 hover:bg-white/55 dark:bg-white/[0.025] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.05)] dark:hover:bg-white/[0.06]";
-
 /** The window's soft light, for a panel that covers the window's own. */
 export const GLOW = "bg-[radial-gradient(40rem_28rem_at_0%_0%,rgb(13_148_136/0.16),transparent_70%)] dark:bg-[radial-gradient(40rem_28rem_at_0%_0%,rgb(45_212_191/0.14),transparent_70%)]";
 

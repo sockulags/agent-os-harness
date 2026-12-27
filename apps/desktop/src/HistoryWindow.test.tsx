@@ -31,11 +31,11 @@ function observed(thread = view, load = (_from: number) => {}) {
   });
   const viewport = { current: box };
   const button = document.createElement("button");
-  const hook = renderHook(({ thread, searching }) => {
-    const history = useHistoryWindow(thread, searching, viewport);
+  const hook = renderHook(({ thread }) => {
+    const history = useHistoryWindow(thread, viewport);
     history.sentinel.current = button;
     return history;
-  }, { initialProps: { thread, searching: false }, wrapper: ({ children }) => <EarlierHistory.Provider value={load}>{children}</EarlierHistory.Provider> });
+  }, { initialProps: { thread }, wrapper: ({ children }) => <EarlierHistory.Provider value={load}>{children}</EarlierHistory.Provider> });
   return { ...hook, box, fill: () => act(() => frame?.(0)), setHeight: (value: number) => { height = value; } };
 }
 
@@ -54,8 +54,6 @@ it("fills an underfull viewport and prepends full pages without moving the visib
   });
   expect(page.result.current.first).toBe(35);
   expect(page.box.scrollTop).toBe(720);
-  page.rerender({ thread: view, searching: true });
-  expect(page.result.current.first).toBe(0);
 });
 
 it("restores the exact first entry of a previously expanded history", () => {
@@ -89,14 +87,10 @@ it("asks for older rows before the reader reaches them and draws them without mo
   // The last row that is here. A placeholder is never drawn.
   expect(page.result.current.first).toBe(38);
   act(() => page.result.current.earlier());
-  page.rerender({ thread: without(38), searching: true });
-  expect(page.result.current.first).toBe(38);
-  page.rerender({ thread: without(10), searching: false });
+  page.rerender({ thread: without(10) });
   expect(page.result.current.first).toBe(38);
   page.box.scrollTop = 20;
   act(() => { page.result.current.earlier(); page.setHeight(1300); });
   expect(page.result.current.first).toBe(28);
   expect(page.box.scrollTop).toBe(520);
-  page.rerender({ thread: view, searching: true });
-  expect(page.result.current.first).toBe(0);
 });

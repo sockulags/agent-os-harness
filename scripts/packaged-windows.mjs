@@ -1,5 +1,7 @@
 import { recover } from "./recovery.mjs";
 
+const call = (name, args = {}) => window.__TAURI_INTERNALS__.invoke(name, args);
+
 // Only the rehearsal workflow adds this module to the two disposable installers.
 // Both the home path and the runner marker must match before a test can run.
 async function exercise(version, home, phase) {
@@ -15,7 +17,6 @@ async function exercise(version, home, phase) {
   };
   const button = name => [...document.querySelectorAll('[aria-label="Harness updates"] button')]
     .find(el => el.textContent.trim() === name && !el.disabled);
-  const call = (name, args = {}) => window.__TAURI_INTERNALS__.invoke(name, args);
   const view = async id => (await call("thread_view", {id, previous:null})).view;
   if (phase === "interrupt" || phase === "reopen")
     return recover(home + "\\recovery", phase === "reopen", call, wait, view);
@@ -67,7 +68,6 @@ async function exercise(version, home, phase) {
 }
 
 async function rehearsal() {
-  const call = (name,args = {}) => window.__TAURI_INTERNALS__.invoke(name,args);
   const home = import.meta.env.VITE_REHEARSAL_HOME;
   const version = import.meta.env.VITE_REHEARSAL_VERSION;
   if (!home || !version) return;

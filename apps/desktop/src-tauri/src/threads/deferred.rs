@@ -21,7 +21,7 @@ struct Held {
 #[derive(Default)]
 pub(super) struct Deferred {
     order: Mutex<Vec<Held>>,
-    changed: tokio::sync::Notify,
+    pub(super) changed: tokio::sync::Notify,
 }
 
 impl Deferred {
@@ -108,9 +108,7 @@ impl Threads {
         attachments: &[MediaFile],
         at: u64,
     ) -> Result<(), String> {
-        if self.running(id) {
-            return Err("Wait for this thread and its workers to finish.".into());
-        }
+        self.check_session_change(id)?;
         self.defer(id, text, attachments, Some(at))
     }
 

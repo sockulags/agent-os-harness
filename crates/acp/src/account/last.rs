@@ -15,12 +15,20 @@ pub(super) fn reports(provider: &str) -> bool {
 
 /// Keeps a read. A failed read keeps the last good figures and says why the new one failed.
 pub(super) fn keep(provider: &str, usage: Option<&AccountUsage>) {
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    record(&mut last, provider, usage);
+}
+
+fn record(
+    last: &mut BTreeMap<String, ProviderUsage>,
+    provider: &str,
+    usage: Option<&AccountUsage>,
+) {
     let problem = if !reports(provider) {
         "This provider does not report account usage."
     } else {
         "The provider did not answer the usage request."
     };
-    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
     let entry = last
         .entry(provider.to_owned())
         .or_insert_with(|| ProviderUsage {
@@ -83,14 +91,16 @@ mod tests {
             }],
             ..Default::default()
         };
-        keep("claude-cache-test", Some(&usage));
-        keep("claude-cache-test", None);
-        let kept = cached()
-            .into_iter()
-            .find(|u| u.provider == "claude-cache-test")
-            .unwrap();
+        let mut last = BTreeMap::new();
+        record(&mut last, "claude", Some(&usage));
+        record(&mut last, "claude", None);
+        let kept = &last["claude"];
         assert_eq!(kept.account, Some(usage));
-        assert!(kept.problem.is_some());
+        assert!(kept.supported);
+        assert_eq!(
+            kept.problem.as_deref(),
+            Some("The provider did not answer the usage request.")
+        );
         assert!(kept.read_at > 0);
     }
 

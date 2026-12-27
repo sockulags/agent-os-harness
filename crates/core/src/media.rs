@@ -212,10 +212,6 @@ mod tests {
     use super::mentions::from_file_url;
     use super::*;
 
-    fn settings() -> MediaSettings {
-        MediaSettings::default()
-    }
-
     #[test]
     fn spec_68_a_named_folder_of_images_is_one_group_in_name_order() {
         let project = tempfile::tempdir().unwrap();
@@ -227,7 +223,7 @@ mod tests {
         let groups = find(
             "Screenshots: `shots/` (3 PNG).",
             project.path(),
-            &settings(),
+            &MediaSettings::default(),
         );
         assert_eq!(groups.len(), 1);
         let group = &groups[0];
@@ -264,7 +260,7 @@ mod tests {
             std::fs::write(project.path().join(name), b"abc").unwrap();
         }
         let text = "See shot.png, then (resume.md) and `main.rs`; also ./clip.mp4 and missing.png.";
-        let mut media = settings();
+        let mut media = MediaSettings::default();
         let defaults = find(text, project.path(), &media);
         assert_eq!(defaults[0].files.len(), 4);
         assert_eq!(defaults[0].files[2].kind, MediaKind::File);
@@ -281,7 +277,7 @@ mod tests {
         let project = tempfile::tempdir().unwrap();
         std::fs::write(project.path().join("a.png"), b"x").unwrap();
         let text = "a.png and `a.png` and https://example.com/a.png";
-        let groups = find(text, project.path(), &settings());
+        let groups = find(text, project.path(), &MediaSettings::default());
         assert_eq!(groups[0].files.len(), 1);
     }
 
@@ -308,7 +304,7 @@ mod tests {
             url
         };
         let text = format!("See ![shot](<my shots/a.png>), [the other](b.png \"B\") and {url}.");
-        let groups = find(&text, project.path(), &settings());
+        let groups = find(&text, project.path(), &MediaSettings::default());
         let names: Vec<String> = groups[0]
             .files
             .iter()
@@ -334,7 +330,7 @@ mod tests {
         let (groups, missing) = show(
             &["notes.xyz".into(), "gone.png".into()],
             project.path(),
-            &settings(),
+            &MediaSettings::default(),
         );
         assert_eq!(groups[0].files[0].kind, MediaKind::File);
         assert_eq!(missing, ["gone.png"]);

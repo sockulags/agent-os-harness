@@ -27,8 +27,15 @@ async fn extra_mcp_servers_reach_the_main_agent_and_the_roles_they_name() {
             ];
         })
         .await;
+    let (mut session, _) =
+        ThreadSession::start(deps, "fake", Some(world.project.clone()), "which servers")
+            .await
+            .unwrap();
+    assert_eq!(
+        agent_text(&world.entries(&session), None),
+        ["servers: harness (http), basis (stdio)"]
+    );
     let script = [
-        "which servers".to_owned(),
         call(
             "delegate",
             json!({"role": "reader", "brief": "which servers"}),
@@ -40,16 +47,8 @@ async fn extra_mcp_servers_reach_the_main_agent_and_the_roles_they_name() {
         call("wait_workers", json!({"ids": ["w1", "w2"]})),
     ]
     .join("\n");
-    let (session, _) = ThreadSession::start(deps, "fake", Some(world.project.clone()), &script)
-        .await
-        .unwrap();
-
+    session.send(&script).await.unwrap();
     let entries = world.entries(&session);
-    let main = agent_text(&entries, None).join("\n");
-    assert!(
-        main.starts_with("servers: harness (http), basis (stdio)"),
-        "{main}"
-    );
     assert_eq!(
         agent_text(&entries, Some("w1")),
         ["servers: harness (http), basis (stdio), docs (http)"]

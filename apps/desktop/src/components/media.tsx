@@ -20,7 +20,7 @@ import type { MediaFile } from "../contracts/MediaFile";
 import type { MediaGroup } from "../contracts/MediaGroup";
 import { CodeBlock } from "@/components/markdown";
 import { touch } from "@/lib/touch";
-import { cn } from "@/lib/utils";
+import { baseName, cn } from "@/lib/utils";
 import { FileViewer, previewKind } from "./file-viewer";
 import { useViewer } from "./viewer-context";
 import { FloatingWindow } from "./floating-window";
@@ -42,10 +42,6 @@ export const MediaContext = createContext<MediaActions>(NONE);
 
 function useMedia() {
   return useContext(MediaContext);
-}
-
-export function fileName(path: string) {
-  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
 /** 2048 reads as 2 KB. */
@@ -73,8 +69,8 @@ function PlayMark({ small = false }: { small?: boolean }) {
 /** A still of an image or the first frame of a video. */
 function Still({ file, className }: { file: MediaFile; className?: string }) {
   const { src } = useMedia();
-  if (file.kind === "video") return <video src={src(file.path)} preload="metadata" muted className={className} aria-label={fileName(file.path)} />;
-  return <img src={src(file.path)} alt={fileName(file.path)} loading="lazy" className={className} />;
+  if (file.kind === "video") return <video src={src(file.path)} preload="metadata" muted className={className} aria-label={baseName(file.path)} />;
+  return <img src={src(file.path)} alt={baseName(file.path)} loading="lazy" className={className} />;
 }
 
 /** The room a picture will take, known before it has loaded so the text around it stays still. */
@@ -131,19 +127,19 @@ export function FileRow({ file, plain }: { file: MediaFile; plain?: boolean }) {
         type="button"
         title={plain ? `${file.path} · ${size(file.bytes)}` : file.path}
         onClick={() => visual(file)
-          ? openViewer(fileName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
+          ? openViewer(baseName(file.path), { type: "gallery", files: [file], start: 0, total: 1 }, () => setViewing(true))
           : kind
-          ? openViewer(fileName(file.path), { type: "file", path: file.path }, () => setViewing(true))
+          ? openViewer(baseName(file.path), { type: "file", path: file.path }, () => setViewing(true))
           : media.open(file.path)}
         className={cn("flex max-w-full items-center text-left transition-colors", plain ? "min-h-6 w-full gap-2 pointer-coarse:min-h-10 hover:text-primary" : "w-fit gap-2.5 rounded-xl px-3 py-2 ring-1 ring-black/[0.07] hover:bg-muted dark:ring-white/[0.08]")}
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="truncate text-sm">{fileName(file.path)}</span>
+        <span className="truncate text-sm">{baseName(file.path)}</span>
         {!plain && <span className="shrink-0 text-xs text-muted-foreground">{size(file.bytes)}</span>}
       </button>
       {viewing && visual(file) && <Viewer files={[file]} total={1} start={0} onClose={() => setViewing(false)} />}
       {viewing && kind && (
-        <FileViewer path={file.path} name={fileName(file.path)} kind={kind} media={media} onClose={() => setViewing(false)} />
+        <FileViewer path={file.path} name={baseName(file.path)} kind={kind} media={media} onClose={() => setViewing(false)} />
       )}
     </>
   );
@@ -158,7 +154,7 @@ function Group({ group, compact, tiles }: { group: MediaGroup; compact?: boolean
   // A folder counts every image it holds; loose files count what was named.
   const total = group.folder ? group.total : pictures.length;
   const openViewer = useViewer();
-  const openPicture = (start: number) => openViewer(fileName(pictures[start]!.path),
+  const openPicture = (start: number) => openViewer(baseName(pictures[start]!.path),
     { type: "gallery", files: pictures, start, total }, () => setOpen(start));
   return (
     <div className="flex flex-col gap-1.5" data-kind="media">
@@ -219,9 +215,9 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
       label="Image viewer"
       onClose={onClose}
       onKey={page}
-      title={<><span title={file.path}>{fileName(file.path)}</span> {total > 1 && <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span>}</>}
+      title={<><span title={file.path}>{baseName(file.path)}</span> {total > 1 && <span className="ml-2 text-xs text-muted-foreground">{index + 1} / {total}</span>}</>}
       actions={<>
-        {file.kind === "image" && <Annotate src={src(file.path)} name={fileName(file.path)} onClose={onClose} />}
+        {file.kind === "image" && <Annotate src={src(file.path)} name={baseName(file.path)} onClose={onClose} />}
         {!touch() && <button type="button" onClick={() => reveal(file.path)}><IconFolderOpen className="size-4" /> <span className="max-sm:sr-only">Show in folder</span></button>}
         <button type="button" onClick={() => void navigator.clipboard?.writeText(file.path).then(() => setCopied(true))} onMouseLeave={() => setCopied(false)}>
           <IconCopy className="size-4" /> <span className="max-sm:sr-only">{copied ? "Copied" : "Copy path"}</span>
@@ -238,7 +234,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
             <video key={file.path} src={src(file.path)} controls autoPlay className="max-h-full max-w-full rounded-lg" />
           ) : (
             <ZoomPan key={file.path}>
-              <img src={src(file.path)} alt={fileName(file.path)} className="max-h-full max-w-full rounded-lg ring-1 ring-border" />
+              <img src={src(file.path)} alt={baseName(file.path)} className="max-h-full max-w-full rounded-lg ring-1 ring-border" />
             </ZoomPan>
           )}
         </div>
@@ -253,7 +249,7 @@ export function Viewer({ files, total, start, onClose }: { files: MediaFile[]; t
               key={thumb.path}
               type="button"
               data-index={at}
-              aria-label={fileName(thumb.path)}
+              aria-label={baseName(thumb.path)}
               onClick={() => setIndex(at)}
               className={cn("relative h-10 w-14 shrink-0 overflow-hidden rounded-md ring-1 transition", at === index ? "opacity-100 ring-foreground/70" : "opacity-45 ring-border hover:opacity-80")}
             >
@@ -302,18 +298,18 @@ export function PendingFiles({ pending, onRemove }: { pending: Pending[]; onRemo
     <div className="flex flex-wrap gap-2 px-3 pt-3" aria-label="Attached files">
       {pending.map(({ file, preview }) =>
         file.kind === "image" ? (
-          <div key={file.path} className={cn(frame, "relative size-14 shrink-0")} title={fileName(file.path)}>
-            <img src={preview} alt={fileName(file.path)} className="size-full object-cover object-top" />
-            <RemoveButton name={fileName(file.path)} onClick={() => onRemove(file.path)} />
+          <div key={file.path} className={cn(frame, "relative size-14 shrink-0")} title={baseName(file.path)}>
+            <img src={preview} alt={baseName(file.path)} className="size-full object-cover object-top" />
+            <RemoveButton name={baseName(file.path)} onClick={() => onRemove(file.path)} />
           </div>
         ) : (
           <div key={file.path} className="relative flex h-14 max-w-56 items-center gap-2 rounded-xl px-3 pr-7 ring-1 ring-black/[0.07] dark:ring-white/[0.08]" title={file.path}>
             {file.kind === "video" ? <IconMovie className="size-4 shrink-0 text-muted-foreground" /> : <IconFileText className="size-4 shrink-0 text-muted-foreground" />}
             <span className="min-w-0">
-              <span className="block truncate text-xs">{fileName(file.path)}</span>
+              <span className="block truncate text-xs">{baseName(file.path)}</span>
               <span className="block text-xs text-muted-foreground">{size(file.bytes)}</span>
             </span>
-            <RemoveButton name={fileName(file.path)} onClick={() => onRemove(file.path)} />
+            <RemoveButton name={baseName(file.path)} onClick={() => onRemove(file.path)} />
           </div>
         ),
       )}

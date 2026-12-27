@@ -113,7 +113,7 @@ export function ThinkAloud({ store, microphone = null, rows, compact, inset, onC
           The microphone needs Referat’s dictation component.
         </p>
       )}
-      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {question && <Ask store={store} question={question} voice={mic.on} more={asked.length - 1} picked={state.picked?.card === shown ? state.picked?.answer ?? null : null}
           unsent={shown ? state.unsent[shown] : undefined} hearing={state.hearing} />}
         {state.said.length > 0 && (

@@ -4,7 +4,7 @@ import { type UsageSource, useProviderUsage } from "./ProviderUsage";
 import { FRESH_SECONDS, limitWords, NOTE, tightest } from "./QuotaNotice";
 
 /** "Builder (Codex): move the check" says who first. The user reads what first. */
-function parted(step: string): { what: string; who: string | null } {
+export function parted(step: string): { what: string; who: string | null } {
   const match = /^([A-Z][\w-]*) \(([^)]+)\): (\S)([\s\S]*)$/.exec(step);
   return match ? { what: match[3]!.toUpperCase() + match[4]!, who: `${match[1]!} · ${match[2]!}` } : { what: step, who: null };
 }

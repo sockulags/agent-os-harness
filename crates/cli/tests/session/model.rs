@@ -81,6 +81,9 @@ async fn picks_the_named_model_when_the_default_id_changes_on_resume() {
             .as_deref(),
         Some("Opus")
     );
+    let id = session.id();
+    session.close().await;
+    let mut session = ThreadSession::open(deps.clone(), &id).unwrap();
     session.send("model fallback").await.unwrap();
     assert!(
         deps.store().entries(&session.id()).unwrap().iter().any(

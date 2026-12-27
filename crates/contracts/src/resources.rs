@@ -5,23 +5,16 @@ use ts_rs::TS;
 /// The `resources` settings section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct ResourcesSettings {
     /// Spec 56: seconds between samples while the resources page is open.
-    #[serde(default = "default_sample_seconds")]
     #[ts(type = "number")]
     pub sample_seconds: u64,
 }
 
-fn default_sample_seconds() -> u64 {
-    2
-}
-
 impl Default for ResourcesSettings {
     fn default() -> Self {
-        Self {
-            sample_seconds: default_sample_seconds(),
-        }
+        Self { sample_seconds: 2 }
     }
 }
 

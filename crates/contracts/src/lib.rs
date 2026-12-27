@@ -69,10 +69,6 @@ fn default_true() -> bool {
     true
 }
 
-fn yes() -> bool {
-    true
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

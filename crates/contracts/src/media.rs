@@ -54,34 +54,25 @@ pub struct FileDiff {
 /// The `media` settings section (spec 68).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct MediaSettings {
-    #[serde(default = "default_render_max_height")]
     pub render_max_height: u32,
-    #[serde(default = "default_render_max_kb")]
     pub render_max_kb: u32,
     /// HTTPS hosts a visual reply may load scripts, styles and fonts from. Empty by default:
     /// public package CDNs serve anyone's code, and every request leaves the machine.
     /// Chart.js ships inside Harness.
-    #[serde(default)]
     pub render_hosts: Vec<String>,
     /// Thumbnails in a row before "+N".
-    #[serde(default = "default_thumbnails")]
     pub thumbnails: u32,
     /// The most images of one folder the thread lists.
-    #[serde(default = "default_folder_limit")]
     pub folder_limit: u32,
     /// The largest file the user can attach to a message.
-    #[serde(default = "default_attachment_max_mb")]
     pub attachment_max_mb: u32,
     /// Files other than images and videos that show as a row when a message names them.
-    #[serde(default = "default_file_extensions")]
     pub file_extensions: Vec<String>,
     /// Maximum number of data rows shown in a CSV or TSV.
-    #[serde(default = "default_table_rows")]
     pub table_rows: u32,
     /// Spec 70: pasted text with at least this many lines goes as a text file instead.
-    #[serde(default = "default_paste_as_file_lines")]
     pub paste_as_file_lines: u32,
 }
 
@@ -92,34 +83,6 @@ pub struct ShowHtml {
     pub html: Option<String>,
     pub path: Option<String>,
     pub height: Option<u32>,
-}
-
-fn default_render_max_height() -> u32 {
-    1200
-}
-
-fn default_render_max_kb() -> u32 {
-    512
-}
-
-fn default_paste_as_file_lines() -> u32 {
-    40
-}
-
-fn default_thumbnails() -> u32 {
-    4
-}
-
-fn default_folder_limit() -> u32 {
-    200
-}
-
-fn default_attachment_max_mb() -> u32 {
-    20
-}
-
-fn default_table_rows() -> u32 {
-    5000
 }
 
 fn default_file_extensions() -> Vec<String> {
@@ -136,15 +99,15 @@ fn default_file_extensions() -> Vec<String> {
 impl Default for MediaSettings {
     fn default() -> Self {
         Self {
-            render_max_height: default_render_max_height(),
-            render_max_kb: default_render_max_kb(),
+            render_max_height: 1200,
+            render_max_kb: 512,
             render_hosts: Vec::new(),
-            thumbnails: default_thumbnails(),
-            folder_limit: default_folder_limit(),
-            attachment_max_mb: default_attachment_max_mb(),
+            thumbnails: 4,
+            folder_limit: 200,
+            attachment_max_mb: 20,
             file_extensions: default_file_extensions(),
-            table_rows: default_table_rows(),
-            paste_as_file_lines: default_paste_as_file_lines(),
+            table_rows: 5000,
+            paste_as_file_lines: 40,
         }
     }
 }

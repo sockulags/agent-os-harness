@@ -30,38 +30,35 @@ export function WaitingMessages({ view, held, pausing, onSteer, onUnqueue, takeB
   const waiting = wait?.type === "time" ? `Sends ${moment(wait.at, Math.floor(Date.now() / 1000))} if Harness is open`
     : wait ? "Waiting · Sends when the project folder and a thread place are free"
       : view.turnRunning ? asked ? "Queued until you answer" : "Queued until the agent is done" : "Waiting";
-  async function unqueue(index: number, edit: boolean) {
+  async function run(work: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const back = await onUnqueue(index);
-      if (!back) setError("The waiting messages changed. Check the updated queue.");
-      else if (edit) {
-        takeBack([back.text]);
-        restore(back.attachments);
-      }
+      await work();
     } catch (e) {
       setError(message(e));
     } finally {
       setBusy(false);
     }
   }
-  async function resolve(then: "edit" | "send" | "remove") {
-    if (!items || !dismiss || busy) return;
-    setBusy(true);
-    setError("");
-    try {
+  const unqueue = (index: number, edit: boolean) => run(async () => {
+    const back = await onUnqueue(index);
+    if (!back) setError("The waiting messages changed. Check the updated queue.");
+    else if (edit) {
+      takeBack([back.text]);
+      restore(back.attachments);
+    }
+  });
+  function resolve(then: "edit" | "send" | "remove") {
+    if (!items || !dismiss) return;
+    return run(async () => {
       await dismiss(view.meta.id, items, then === "send");
       if (then === "edit") {
         takeBack(items.map(item => item.text));
         restore(items.flatMap(item => item.attachments));
       }
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
   return <>
     {items?.length && <section aria-label="Unconfirmed message" className="rounded-xl border bg-foreground/[0.03] px-4 py-3 text-sm">
