@@ -5,6 +5,10 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Harness on your phone uses almost no data while nothing happens. Before, an open page downloaded
+  the thread list and the open thread again about every 30 seconds. A phone that falls behind during
+  busy work now catches up at once.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a

@@ -262,6 +262,11 @@ async fn call(
     }
 }
 
+/// An event that says it all by its name. Browsers drop an event without data, so it carries some.
+fn signal(name: &str) -> Event {
+    Event::default().event(name).data("null")
+}
+
 /// What changes in the app, as it happens. The stream ends when the phone is forgotten.
 async fn events(
     State(server): State<Server>,
@@ -276,11 +281,9 @@ async fn events(
                 Some(hello) => hello,
                 None => match tokio::time::timeout(PING, notices.recv()).await {
                     Ok(Ok((name, payload))) => Event::default().event(name).data(payload),
-                    Ok(Err(broadcast::error::RecvError::Lagged(_))) => {
-                        Event::default().event("resync").data("")
-                    }
+                    Ok(Err(broadcast::error::RecvError::Lagged(_))) => signal("resync"),
                     Ok(Err(broadcast::error::RecvError::Closed)) => return None,
-                    Err(_) => Event::default().event("ping").data(""),
+                    Err(_) => signal("ping"),
                 },
             };
             if !server.store.allows(&id) {

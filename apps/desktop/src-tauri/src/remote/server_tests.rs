@@ -290,6 +290,66 @@ async fn events_stream_until_the_phone_is_forgotten() {
     assert!(after.starts_with("HTTP/1.1 401"));
 }
 
+/// Reads until the stream holds `last`, and gives the events as they are on the wire.
+async fn wire(stream: &mut TcpStream, last: &str) -> Vec<String> {
+    let mut seen = String::new();
+    let mut buffer = [0; 1024];
+    while !seen.contains(last) {
+        let count = stream.read(&mut buffer).await.unwrap();
+        assert!(count > 0, "{seen}");
+        seen.push_str(&String::from_utf8_lossy(&buffer[..count]));
+    }
+    // Each event is one chunk: its size, its text and an empty line.
+    let body = seen.split_once("\r\n\r\n").map_or(&*seen, |(_, body)| body);
+    body.split("\r\n")
+        .filter(|part| part.starts_with("event: "))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The page's own test reads the same file through a parser that follows the standard.
+/// The file cannot end in the last event's empty line.
+fn fixture() -> Vec<String> {
+    concat!(
+        include_str!("../../../src/fixtures/remote-events.txt"),
+        "\n"
+    )
+    .split_inclusive("\n\n")
+    .map(str::to_owned)
+    .collect()
+}
+
+#[tokio::test]
+async fn a_quiet_stream_pings_with_data_so_the_browser_delivers_it() {
+    let app = running().await;
+    let cookie = app.cookie().await;
+    let mut stream = app.open("GET /api/events", &cookie, "").await;
+    let hello = wire(&mut stream, "1.2.3\n\n").await;
+    // With nothing else to do, the paused clock jumps to the ping.
+    tokio::time::pause();
+    let before = tokio::time::Instant::now();
+    let ping = wire(&mut stream, "event: ping\n").await;
+    assert!(before.elapsed() >= PING && before.elapsed() < PING * 2);
+    assert_eq!([hello, ping].concat(), fixture()[..2]);
+}
+
+#[tokio::test]
+async fn a_phone_that_missed_events_is_told_to_read_again() {
+    let app = running().await;
+    let cookie = app.cookie().await;
+    let mut stream = app.open("GET /api/events", &cookie, "").await;
+    wire(&mut stream, "1.2.3\n\n").await;
+    // One more than the queue holds, before the stream gets a turn.
+    for number in 0..9 {
+        let changed = ("thread-changed", format!("\"t{number}\""));
+        app.host.notices.send(changed).unwrap();
+    }
+    let events = wire(&mut stream, "\"t8\"\n\n").await;
+    assert_eq!(events[0], fixture()[2]);
+    assert_eq!(events[1], "event: thread-changed\ndata: \"t1\"\n\n");
+    assert_eq!(events.len(), 9);
+}
+
 #[tokio::test]
 async fn the_service_worker_covers_the_whole_app_and_is_never_kept_stale() {
     let app = running().await;
