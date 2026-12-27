@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- Long threads open much faster on a phone with a slow connection. Harness sends the newest messages
+  first and brings older ones when you scroll up, search the thread or open a worker's steps.
+
 ## 0.21.5 · 2026-12-27
 
 - Select the added and removed line counts under a reply to see its saved edits, even after
