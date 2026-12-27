@@ -79,7 +79,7 @@ export function ProjectSheet({ name, children, className }: { name: string; chil
               <DialogTitle className="truncate text-sm">{name}</DialogTitle>
               <DialogClose aria-label="Close project" render={<Button size="icon-sm" variant="ghost" />}><IconX /></DialogClose>
             </div>
-            <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-1.5">{children}</div>
           </DialogContent>
         </Dialog>
       )}

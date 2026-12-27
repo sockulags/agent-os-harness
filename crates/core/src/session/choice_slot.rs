@@ -8,21 +8,15 @@ pub struct ChoiceSlot(Arc<Mutex<Option<ThreadChoice>>>);
 
 impl ChoiceSlot {
     pub fn set(&self, choice: ThreadChoice) {
-        *self.lock() = Some(choice);
+        *lock(&self.0) = Some(choice);
     }
 
     pub fn peek(&self) -> Option<ThreadChoice> {
-        self.lock().clone()
+        lock(&self.0).clone()
     }
 
     pub(super) fn take(&self) -> Option<ThreadChoice> {
-        self.lock().take()
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<ThreadChoice>> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        lock(&self.0).take()
     }
 }
 

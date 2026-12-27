@@ -45,7 +45,7 @@ export function Notes({ thread, target, selection, setSelection, send, stale, im
 
   return <fieldset disabled={busy} className="flex max-h-[34%] min-h-24 flex-col gap-2">
     {stale && <p>Stale selection · View {selection.version.slice(0,8)} · {dimensions(selection.size)}. Remove old notes and select again.</p>}
-    <div className="thin-scrollbar min-h-0 space-y-2 overflow-auto">
+    <div className="min-h-0 space-y-2 overflow-auto">
       {selection.pins.map((pin, i) => <div key={pin.id} className="space-y-1">
         <div className="flex items-center gap-1">
           <span className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">{i+1}</span>

@@ -404,7 +404,14 @@ mod tests {
         ] {
             assert!(!policy.contains(blocked));
         }
-        assert!(crate::mcp::thread_tools().to_string().contains("show_html"));
-        assert!(!crate::mcp::worker_tools().to_string().contains("show_html"));
+        let offers_html = |tools: serde_json::Value| {
+            tools
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["name"] == "show_html")
+        };
+        assert!(offers_html(crate::mcp::thread_tools()));
+        assert!(!offers_html(crate::mcp::worker_tools()));
     }
 }

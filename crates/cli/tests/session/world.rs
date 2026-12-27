@@ -1,55 +1,5 @@
 use super::*;
 
-pub(super) fn fake(state: &Path) -> ProviderDefinition {
-    ProviderDefinition {
-        id: "fake".into(),
-        command: env!("CARGO_BIN_EXE_harness-fake-agent").into(),
-        args: Vec::new(),
-        env: [("FAKE_ACP_STATE".to_owned(), state.display().to_string())]
-            .into_iter()
-            .collect(),
-        login_hint: None,
-    }
-}
-
-pub(super) fn report(provider: &str, gate_mode: Option<&str>, mcp: CheckStatus) -> ProviderReport {
-    ProviderReport {
-        provider: provider.into(),
-        launch_id: None,
-        command: String::new(),
-        status: ProviderStatus::Ready,
-        status_detail: String::new(),
-        agent: None,
-        protocol_version: Some(1),
-        load_session: true,
-        modes: vec!["default".into()],
-        gate_mode: gate_mode.map(str::to_owned),
-        read_only_mode: None,
-        models: Vec::new(),
-        default_model: None,
-        thought_levels: Vec::new(),
-        default_thought_level: None,
-        checks: vec![CheckResult {
-            id: CheckId::McpTool,
-            title: CheckId::McpTool.title().into(),
-            status: mcp,
-            detail: String::new(),
-            ms: None,
-        }],
-        peak_memory_bytes: None,
-        cpu_time_ms: None,
-    }
-}
-
-pub(super) fn matrix(reports: Vec<ProviderReport>) -> CapabilityMatrix {
-    CapabilityMatrix {
-        date: "2026-12-08".into(),
-        os: std::env::consts::OS.into(),
-        harness_version: "test".into(),
-        providers: reports,
-    }
-}
-
 pub(super) struct World {
     pub(super) root: tempfile::TempDir,
     pub(super) beta: PathBuf,
@@ -69,33 +19,7 @@ impl World {
             "# investigation\nLook before you change.",
         )
         .unwrap();
-        let project = root.path().join("my-store");
-        std::fs::create_dir_all(&project).unwrap();
-        std::fs::write(project.join("README.md"), "my-store\n").unwrap();
-        for args in [
-            &["init", "-q"][..],
-            &["add", "."],
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.test",
-                "commit",
-                "-q",
-                "-m",
-                "start",
-            ],
-        ] {
-            assert!(
-                Command::new("git")
-                    .arg("-C")
-                    .arg(&project)
-                    .args(args)
-                    .status()
-                    .unwrap()
-                    .success()
-            );
-        }
+        let project = support::project(root.path());
         let agent_state = root.path().join("agent-state");
         std::fs::create_dir_all(&agent_state).unwrap();
         Self {
@@ -120,7 +44,7 @@ impl World {
             home: self.root.path().join("home"),
             mcp: Arc::new(McpServer::start(&settings.mcp).await.unwrap()),
             settings,
-            providers: vec![fake(&self.agent_state)],
+            providers: vec![fake("fake", &self.agent_state)],
             probe: Some(matrix(vec![report(
                 "fake",
                 Some("default"),
@@ -139,4 +63,26 @@ pub(super) fn events(deps: &SessionDeps, id: &str) -> Vec<ThreadEvent> {
         .into_iter()
         .map(|entry| entry.event)
         .collect()
+}
+
+pub(super) async fn live_session(
+    world: &World,
+    deps: &mut SessionDeps,
+) -> (
+    ThreadSession,
+    tokio::sync::mpsc::UnboundedReceiver<LiveText>,
+) {
+    let (sent, heard) = tokio::sync::mpsc::unbounded_channel::<LiveText>();
+    deps.live = Some(Arc::new(move |_: &str, words: &LiveText| {
+        let _ = sent.send(words.clone());
+    }));
+    let (session, _) = ThreadSession::start(
+        deps.clone(),
+        "fake",
+        Some(world.project.clone()),
+        "say ready",
+    )
+    .await
+    .unwrap();
+    (session, heard)
 }

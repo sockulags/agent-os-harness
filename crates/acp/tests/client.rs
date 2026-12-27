@@ -84,14 +84,15 @@ async fn initializes_opens_a_session_and_prompts() {
     supervisor.stop_all().await;
 }
 
-#[tokio::test]
-async fn allowed_permission_lets_the_agent_write() {
-    let state = tempfile::tempdir().unwrap();
-    let target = state.path().join("out").join("allowed.txt");
-    let (mut supervisor, mut events) = supervisor(state.path(), 60, allow_all());
+async fn prompt_write(
+    state: &Path,
+    gate: Arc<dyn Gate>,
+    target: &Path,
+) -> (Supervisor, mpsc::UnboundedReceiver<AgentEvent>) {
+    let (mut supervisor, events) = supervisor(state, 60, gate);
     let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
     let session = agent
-        .new_session(state.path(), Vec::new())
+        .new_session(state, Vec::new())
         .await
         .unwrap()
         .session_id;
@@ -100,7 +101,14 @@ async fn allowed_permission_lets_the_agent_write() {
         .prompt(&session, &format!("write {}", target.display()))
         .await
         .unwrap();
+    (supervisor, events)
+}
 
+#[tokio::test]
+async fn allowed_permission_lets_the_agent_write() {
+    let state = tempfile::tempdir().unwrap();
+    let target = state.path().join("out").join("allowed.txt");
+    let (mut supervisor, mut events) = prompt_write(state.path(), allow_all(), &target).await;
     assert_eq!(next_text(&mut events).await, ("agent", "write done".into()));
     assert_eq!(
         std::fs::read_to_string(&target).unwrap(),
@@ -119,19 +127,7 @@ async fn refused_permission_reaches_the_agent_as_refused() {
         },
         _ => GateDecision::Allow,
     });
-    let (mut supervisor, mut events) = supervisor(state.path(), 60, gate);
-    let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent
-        .new_session(state.path(), Vec::new())
-        .await
-        .unwrap()
-        .session_id;
-
-    agent
-        .prompt(&session, &format!("write {}", target.display()))
-        .await
-        .unwrap();
-
+    let (mut supervisor, mut events) = prompt_write(state.path(), gate, &target).await;
     assert_eq!(
         next_text(&mut events).await,
         ("agent", "permission refused".into())
@@ -150,19 +146,7 @@ async fn a_write_the_gate_refuses_never_reaches_disk() {
         },
         _ => GateDecision::Allow,
     });
-    let (mut supervisor, mut events) = supervisor(state.path(), 60, gate);
-    let agent = supervisor.agent(FAKE, Instant::now()).await.unwrap();
-    let session = agent
-        .new_session(state.path(), Vec::new())
-        .await
-        .unwrap()
-        .session_id;
-
-    agent
-        .prompt(&session, &format!("write {}", target.display()))
-        .await
-        .unwrap();
-
+    let (mut supervisor, mut events) = prompt_write(state.path(), gate, &target).await;
     let (_, text) = next_text(&mut events).await;
     assert_eq!(
         text,

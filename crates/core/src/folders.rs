@@ -42,16 +42,10 @@ fn roots(home: Option<&Path>) -> Vec<FolderEntry> {
             (b'A'..=b'Z')
                 .map(|letter| PathBuf::from(format!("{}:\\", letter as char)))
                 .filter(|drive| drive.is_dir())
-                .map(|drive| FolderEntry {
-                    name: drive.display().to_string(),
-                    ..entry(&drive)
-                }),
+                .map(|drive| entry(&drive)),
         );
     } else {
-        roots.push(FolderEntry {
-            name: "/".into(),
-            ..entry(Path::new("/"))
-        });
+        roots.push(entry(Path::new("/")));
     }
     roots
 }

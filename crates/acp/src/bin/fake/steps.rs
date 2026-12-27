@@ -4,19 +4,18 @@ use super::*;
 
 impl Agent {
     pub(super) fn step(&mut self, session: &str, text: &str, past: &[String]) {
-        let session = session.to_owned();
         if gemini::enabled() && text == "check project mode" {
             let rule = std::fs::read_to_string("GEMINI.md").unwrap_or_default();
-            let mode = &self.sessions[&session].mode;
+            let mode = &self.sessions[session].mode;
             self.update(
-                &session,
+                session,
                 "agent_message_chunk",
                 &format!("verified {mode} {rule}"),
             );
             return;
         }
         if let Some(said) = text.strip_prefix("say ") {
-            self.update(&session, "agent_message_chunk", &said.replace("\\n", "\n"));
+            self.update(session, "agent_message_chunk", &said.replace("\\n", "\n"));
             return;
         }
         if let Some(path) = text.strip_prefix("diff ") {
@@ -34,7 +33,7 @@ impl Agent {
             }));
             return;
         }
-        if let Some(update) = models::scripted_update(text) {
+        if let Some(update) = models::scripted_update(text, self.sessions.get_mut(session)) {
             self.send(&json!({
                 "jsonrpc": "2.0", "method": "session/update",
                 "params": {"sessionId": session, "update": update},
@@ -55,11 +54,11 @@ impl Agent {
         }
         if text == "which images" {
             let answer = format!("images: {}", self.images);
-            self.update(&session, "agent_message_chunk", &answer);
+            self.update(session, "agent_message_chunk", &answer);
             return;
         }
         if let Some(path) = text.strip_prefix("write ") {
-            self.write(&session, PathBuf::from(path), "written by fake agent");
+            self.write(session, PathBuf::from(path), "written by fake agent");
             return;
         }
         if let Some(rest) = text.strip_prefix("Create a file named ") {
@@ -69,10 +68,10 @@ impl Agent {
                 .map_or("", |(_, content)| content);
             let cwd = self
                 .sessions
-                .get(&session)
+                .get(session)
                 .map(|entry| entry.cwd.clone())
                 .unwrap_or_default();
-            self.write(&session, cwd.join(name), content);
+            self.write(session, cwd.join(name), content);
             return;
         }
         if let Some(rest) = text.strip_prefix("plan: ") {
@@ -85,13 +84,13 @@ impl Agent {
                 "method": "session/update",
                 "params": {"sessionId": session, "update": {"sessionUpdate": "plan", "entries": entries}},
             }));
-            self.update(&session, "agent_message_chunk", "planned");
+            self.update(session, "agent_message_chunk", "planned");
             return;
         }
         if gemini::enabled()
             && let Some(prompt) = text.strip_prefix("Use the terminal tool once")
         {
-            self.terminal_test(&session, prompt);
+            self.terminal_test(session, prompt);
             return;
         }
         if let Some(command) = text.strip_prefix("run ") {
@@ -118,7 +117,7 @@ impl Agent {
             } else {
                 "permission refused".into()
             };
-            self.update(&session, "agent_message_chunk", &answer);
+            self.update(session, "agent_message_chunk", &answer);
             return;
         }
         // An agent rarely repeats what a tool answered.
@@ -127,42 +126,38 @@ impl Agent {
             None => (false, text),
         };
         if let Some(rest) = asked.strip_prefix("Call the tool ") {
-            let tool = rest
-                .split_whitespace()
-                .next()
-                .unwrap_or_default()
-                .to_owned();
+            let tool = rest.split_whitespace().next().unwrap_or_default();
             let name = rest
                 .split_once("server named ")
                 .and_then(|(_, after)| after.split_whitespace().next())
                 .unwrap_or_default();
             let server = self
                 .sessions
-                .get(&session)
-                .and_then(|entry| entry.mcp.iter().find(|server| server.name == name).cloned());
+                .get(session)
+                .and_then(|entry| entry.mcp.iter().find(|server| server.name == name));
             let arguments = rest
                 .split_once(" with arguments ")
                 .and_then(|(_, json)| serde_json::from_str(json).ok())
                 .unwrap_or_else(|| json!({}));
             let reply = match server {
                 Some(server) => server
-                    .call_tool(&tool, arguments)
+                    .call_tool(tool, arguments)
                     .unwrap_or_else(|error| format!("tool call failed: {error}")),
                 None => format!("I have no MCP server named {name}"),
             };
             if !quiet {
-                self.update(&session, "agent_message_chunk", &reply);
+                self.update(session, "agent_message_chunk", &reply);
             }
             return;
         }
         if text == "which servers" {
             let servers = self
                 .sessions
-                .get(&session)
+                .get(session)
                 .map(|entry| entry.servers.join(", "))
                 .unwrap_or_default();
             self.update(
-                &session,
+                session,
                 "agent_message_chunk",
                 &format!("servers: {servers}"),
             );
@@ -171,23 +166,19 @@ impl Agent {
         if text == "which effort" {
             let effort = self
                 .sessions
-                .get(&session)
+                .get(session)
                 .map(|entry| entry.effort.clone())
                 .unwrap_or_default();
-            self.update(
-                &session,
-                "agent_message_chunk",
-                &format!("effort: {effort}"),
-            );
+            self.update(session, "agent_message_chunk", &format!("effort: {effort}"));
             return;
         }
         if text == "which model" {
             let model = self
                 .sessions
-                .get(&session)
+                .get(session)
                 .map(|entry| entry.model.clone())
                 .unwrap_or_default();
-            self.update(&session, "agent_message_chunk", &format!("model: {model}"));
+            self.update(session, "agent_message_chunk", &format!("model: {model}"));
             return;
         }
         let reply = if text.starts_with("Reply with exactly the word PONG") {
@@ -204,6 +195,6 @@ impl Agent {
         } else {
             format!("echo: {text}")
         };
-        self.update(&session, "agent_message_chunk", &reply);
+        self.update(session, "agent_message_chunk", &reply);
     }
 }

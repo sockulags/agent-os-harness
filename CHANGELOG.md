@@ -8,6 +8,8 @@ What changed for the person using Harness, newest first. The app shows this file
 ## 0.21.4 · 2026-12-27
 
 - Scan a fresh QR code inside Harness on your phone if the Home Screen app opens without a pairing code or the previous code has expired.
+- Searching the sidebar for words in your threads answers much sooner, most of all with a long
+  history. It finds the same threads as before.
 
 ## 0.21.3 · 2026-12-27
 

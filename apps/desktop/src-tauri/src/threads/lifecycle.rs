@@ -73,15 +73,6 @@ pub fn storage(threads: Shared<'_>) -> Result<harness_contracts::StorageUse, Str
     harness_core::storage::usage(&threads.deps().home, &used_adapters(&threads))
 }
 
-/// Runs disk work away from the window's own threads.
-async fn on_disk<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|error| error.to_string())?
-}
-
 /// An idle agent keeps its working folder open, which stops the folder from going.
 async fn close_session(threads: &Threads, id: &str) {
     let open = threads.sessions().remove(id);
@@ -133,7 +124,7 @@ pub async fn delete_thread(threads: Shared<'_>, id: String) -> Result<(), String
             close_session(&threads, &id).await;
         }
         let home = home.clone();
-        on_disk(move || {
+        crate::aside(move || {
             if archived {
                 copies::retire_for(&home, &id)?;
             }
@@ -142,7 +133,7 @@ pub async fn delete_thread(threads: Shared<'_>, id: String) -> Result<(), String
         .await?;
     }
     // Starts need not wait for a large folder to go.
-    settled(on_disk(move || copies::delete_retired(&home)).await?)
+    settled(crate::aside(move || copies::delete_retired(&home)).await?)
 }
 
 /// Removes everything that can be made again: finished threads' copies, their build output and
@@ -155,9 +146,9 @@ pub async fn free_space(threads: Shared<'_>) -> Result<(), String> {
         let _admission = threads.admission.lock().await;
         close_archived(&threads).await?;
         let home = home.clone();
-        on_disk(move || copies::retire_archived(&home, true)).await?
+        crate::aside(move || copies::retire_archived(&home, true)).await?
     };
-    problems.extend(on_disk(move || copies::delete_retired(&home)).await?);
+    problems.extend(crate::aside(move || copies::delete_retired(&home)).await?);
     if let Err(problem) = remove_unused_adapters(threads).await {
         problems.push(problem);
     }
@@ -173,9 +164,9 @@ pub async fn remove_copy(threads: Shared<'_>, path: String) -> Result<(), String
         let _admission = threads.admission.lock().await;
         close_archived(&threads).await?;
         let home = home.clone();
-        on_disk(move || copies::retire_chosen(&home, &path)).await?;
+        crate::aside(move || copies::retire_chosen(&home, &path)).await?;
     }
-    settled(on_disk(move || copies::delete_retired(&home)).await?)
+    settled(crate::aside(move || copies::delete_retired(&home)).await?)
 }
 
 /// What would be lost with a working copy.
@@ -197,7 +188,7 @@ async fn remove_unused_adapters(threads: Arc<Threads>) -> Result<(), String> {
     if threads.has_work() {
         return Err("Unused provider versions stay until running threads finish. One may use an older version.".into());
     }
-    on_disk(move || harness_core::storage::remove_unused_adapters(&home, &used)).await
+    crate::aside(move || harness_core::storage::remove_unused_adapters(&home, &used)).await
 }
 
 /// Removes the working copies of threads archived before this start.

@@ -28,7 +28,7 @@ mod selection;
 pub(crate) use selection::Selection;
 
 use crate::mcp::{self, McpServer, ToolFuture, ToolHandler, ToolOutcome};
-use crate::run_gate::{Asker, command_of, evidence_dir, gate_event, real};
+use crate::run_gate::{Asker, command_of, evidence_dir, gate_event, paths_of, real};
 use crate::worktree::{self, Worktree};
 
 /// Writes one event to the thread's ledger, tagged with the worker when there is one.
@@ -319,7 +319,6 @@ impl Workers {
         Ok(())
     }
 
-    /// Cancels the worker's turn; it then stops and reads as stopped.
     /// Spec 56: the workers whose process runs now: id, role, provider and process id.
     pub fn processes(&self) -> Vec<(String, Role, String, u32)> {
         self.table()
@@ -359,6 +358,7 @@ impl Workers {
         Ok(())
     }
 
+    /// Cancels the worker's turn; it then stops and reads as stopped.
     pub fn stop(&self, id: &str) -> Result<(), String> {
         self.stop_or_finished(id).map(|_| ())
     }
