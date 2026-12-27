@@ -5,6 +5,9 @@ What changed for the person using Harness, newest first. The app shows this file
 
 ## Unreleased
 
+- With a thread open on the computer and a phone at once, each now receives only what changed. Before,
+  every step of a turn sent the whole conversation again to both, which was slow on mobile data.
+
 ## 0.21.3 · 2026-12-27
 
 - Archived copies keep ignored files like .env outside target and node_modules. When removing a
