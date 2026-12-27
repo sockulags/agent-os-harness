@@ -63,10 +63,41 @@ impl SavedRows {
         self.changed.store(true, Ordering::Release);
     }
 
+    // Windows can deny a replacement while another instance has the destination open.
+    // Lock a stable sibling, since replacing the cache changes its file identity.
+    #[cfg(windows)]
+    fn access(&self) -> std::io::Result<std::fs::File> {
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("lock"))?;
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(file),
+                Err(std::fs::TryLockError::WouldBlock)
+                    if start.elapsed() < Duration::from_millis(100) =>
+                {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+
     pub(super) fn load(&self) -> HashMap<String, SavedRow> {
         // Fixed now, before an update can replace the program.
         let build = made_by();
-        std::fs::read(&self.path)
+        let bytes = {
+            #[cfg(windows)]
+            let Ok(_guard) = self.access() else {
+                return HashMap::new();
+            };
+            std::fs::read(&self.path)
+        };
+        bytes
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
             .filter(|saved| saved.made_by == build)
@@ -87,11 +118,14 @@ impl SavedRows {
         };
         let written = serde_json::to_vec(&saved)
             .map_err(std::io::Error::from)
-            .and_then(|bytes| harness_core::atomic::replace(&self.path, &bytes, false));
+            .and_then(|bytes| {
+                #[cfg(windows)]
+                let _guard = self.access()?;
+                harness_core::atomic::replace(&self.path, &bytes, false)
+            });
         if let Err(error) = written {
             harness_core::log::note(format!("Could not save the thread list: {error}"));
-            // The old file may still hold a deleted thread.
-            let _ = std::fs::remove_file(&self.path);
+            self.changed();
         }
     }
 }
@@ -196,8 +230,12 @@ pub(in crate::threads) fn forget(threads: &Threads, id: &str) {
     };
     if listed {
         save(threads);
-    } else {
+    }
+    if !listed || threads.saved_rows.changed.load(Ordering::Acquire) {
+        // A failed replacement must not keep a deleted thread on disk.
         let _writing = threads.saved_rows.writing();
+        #[cfg(windows)]
+        let _guard = threads.saved_rows.access();
         let _ = std::fs::remove_file(&threads.saved_rows.path);
     }
 }
