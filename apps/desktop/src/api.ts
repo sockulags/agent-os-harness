@@ -63,6 +63,7 @@ import type { Trust } from "./contracts/Trust";
 import type { Project } from "./contracts/Project";
 import type { ProjectAway } from "./contracts/ProjectAway";
 import type { ProjectFile } from "./contracts/ProjectFile";
+import type { ProjectAnswer } from "./contracts/ProjectAnswer";
 import type { ProjectDraft } from "./contracts/ProjectDraft";
 import type { ProjectList } from "./contracts/ProjectList";
 import type { WindowShell } from "./contracts/WindowShell";
@@ -117,6 +118,7 @@ export interface Api {
   createProject?(draft: ProjectDraft): Promise<Project>;
   /** The user is in the project's chat. Answers with a summary when they were away for long. */
   visitProject?(id: string): Promise<ProjectAway | null>;
+  projectAnswers?(id: string, sources: string[]): Promise<ProjectAnswer[]>;
   /** Into a project, or out of its project without one. */
   moveThread?(id: string, project: string | null): Promise<void>;
   projectFiles?(id: string): Promise<ProjectFile[]>;
@@ -326,6 +328,7 @@ export const createApi = (
   listProjects: () => call<ProjectList>("list_projects"),
   createProject: (draft) => call<Project>("create_project", { draft }),
   visitProject: (id) => call<ProjectAway | null>("visit_project", { id }),
+  projectAnswers: (id, sources) => call<ProjectAnswer[]>("project_answers", { id, sources }),
   moveThread: (id, project) => call<void>("move_thread", { id, project }),
   projectFiles: (id) => call<ProjectFile[]>("project_files", { id }),
   folderPulls: (ids) => call<Record<string, RepositoryPulls>>("folder_pulls", { ids }),

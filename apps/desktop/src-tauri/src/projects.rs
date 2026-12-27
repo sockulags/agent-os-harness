@@ -1,6 +1,7 @@
 //! Projects in the open app: what the window asks for, what a chat's agent asks for, and the
 //! news a chat hears from its threads.
 
+pub mod answers;
 pub mod visit;
 
 use std::collections::HashSet;
