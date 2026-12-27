@@ -87,8 +87,9 @@ pub fn row(
 
 mod active;
 use active::active_workers;
-
 mod doing;
+mod trim;
+pub use trim::trim;
 
 mod questions;
 use questions::open_questions;
@@ -99,7 +100,6 @@ pub use idle::interrupted;
 
 mod order;
 pub use order::sorted;
-
 #[cfg(test)]
 mod tests {
     use super::*;
